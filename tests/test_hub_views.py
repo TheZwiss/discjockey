@@ -1585,6 +1585,22 @@ def test_a_rename_offer_counts_the_files_of_a_folder_spelled_another_way_on_disk
     assert [(i["files"], i["detail"]) for i in items] == [(2, "One folder move instead of 2 file moves.")]
 
 
+def test_a_rename_offer_says_when_the_folder_carries_more_files_than_the_songs_the_change_moves():
+    """The folder move of a rename carries every file in the folder (its batch counts them all), the headline of the
+    preview counts the songs: when they differ the detail says both."""
+    files = [f"Library/Old/{n}.aiff" for n in "abc"]
+    song = TidyRow("k1", 1, "Library/Old/a.aiff", "Library/New/a.aiff", "app", None)
+    songs = [song, TidyRow("k2", 2, "Library/Old/b.aiff", "Library/New/b.aiff", "app", None)]
+    pairs, offer = [("Old", "New")], (lambda *a, **k: None)
+    [item] = views._rename_items(pairs, [], files, {"Old"}, offer, songs)
+    assert (item["files"], item["detail"]) == (
+        3, "One folder move carries every file in the folder: 3 files, 2 of them are songs this change moves.")
+    [item] = views._rename_items(pairs, [], files, {"Old"}, offer, [song])
+    assert "3 files, 1 of them is a song this change moves." in item["detail"]
+    assert views._rename_items(pairs, [], files[:2], {"Old"}, offer, songs)[0]["detail"] == \
+        "One folder move instead of 2 file moves."  # as many songs as files: the old words
+
+
 def test_track_detail_link_is_the_first_fetched_tracks_else_the_keys():
     qobuz = SourceTrack("900000001", "Song", ("Artist",), "Al", None, 180000, None, service="qobuz")
     entry = e("lossless", aliases=["qobuz:900000001"])

@@ -2144,11 +2144,24 @@ class HubApi:
             if old != keep:
                 old.unlink(missing_ok=True)
 
-    def _save_checked(self, lines: list | None, files: SaveFiles | None, op: PlaylistOp | None
-                      ) -> tuple[SaveChoice | None, list[pf.Row] | None, dict | None]:
+    @staticmethod
+    def _version_guard(current: str, loaded_version: str | None, is_change: bool) -> None:
+        """A `loaded_version` that is not the file's refuses the save, the one place that says so: a change (`op`) as
+        `version_changed` with `playlist list` next, the window's rows as `PlaylistsChanged`. None: no check."""
+        if loaded_version is None or current == loaded_version:
+            return
+        if not is_change:
+            raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)
+        raise OpProblem(playlist_words.PLAYLISTS_VERSION_CHANGED, "changed", reason="version_changed",
+                        next=[{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}])
+
+    def _save_checked(self, lines: list | None, files: SaveFiles | None, op: PlaylistOp | None,
+                      loaded_version: str | None = None) -> tuple[SaveChoice | None, list[pf.Row] | None, dict | None]:
         """What `save_playlists` decides before any job: `(choice, rows, filled)`, the save question's answer, the
         window's rows (None for a change) and the change made ready (None for rows). `ValueError` / `BadId` with the
-        words when the call or the change can't be made."""
+        words when the call or the change can't be made. A change's `loaded_version` is checked first of all its
+        checks (a stale line answers `version_changed` whatever the name or link checks would say of the file as it is
+        now); the rows' save asks it in the job."""
         if lines is not None and op is not None:
             raise ValueError(playlist_words.SAVE_LINES_OR_OP)
         if lines is None and op is None:
@@ -2156,7 +2169,9 @@ class HubApi:
         choice = save_choice(files)
         if op is None:
             return choice, rows_from(lines), None
-        now = pf.load(self._paths.playlists_file).rows
+        loaded = pf.load(self._paths.playlists_file)
+        self._version_guard(loaded.version, loaded_version, True)
+        now = loaded.rows
         filled = self._op(op, now)
         pf.apply(now, filled)  # refused here, before a job starts, when it can't be made
         return choice, None, filled
@@ -2167,11 +2182,7 @@ class HubApi:
         would put files elsewhere with no `files` answer (`needs_choice`, whose `next` has the two `--files` lines).
         Returns the rows after the save and, for a change asked without `files`, its preview. The job asks it under the
         lock; `prejob_save_playlists` asks it before the job."""
-        if loaded_version is not None and before.version != loaded_version:
-            if filled is None:
-                raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)
-            raise OpProblem(playlist_words.PLAYLISTS_VERSION_CHANGED, "changed", reason="version_changed",
-                            next=[{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}])
+        self._version_guard(before.version, loaded_version, filled is not None)
         new_rows = rows if filled is None else pf.apply(before.rows, filled)  # no rows on the command line or in a job file
         answer = None
         if filled is not None and files is None:
@@ -2198,7 +2209,7 @@ class HubApi:
         (`needs_choice`) with the change preview as its data. A save that changes the file is logged for `history` with
         the file as it was. The result is `{version, batches: [BatchResultJSON]}`; a Stop after the save still delivers
         the batches so far."""
-        choice, rows, filled = self._save_checked(lines, files, op)
+        choice, rows, filled = self._save_checked(lines, files, op, loaded_version)
 
         def work(ctx) -> dict:
             path = self._paths.playlists_file
@@ -4183,7 +4194,7 @@ class CliApi(HubApi):
         """`save_playlists`' refusals (a change that can't be made, a version that is not the file's, a change that
         needs `files`) answered before the job: `{ok: true}` when the save would go ahead. The job asks again under
         the lock, so a file that changes in between is still caught there."""
-        _, rows, filled = self._save_checked(lines, files, op)
+        _, rows, filled = self._save_checked(lines, files, op, loaded_version)
         self._save_gate(pf.load(self._paths.playlists_file), loaded_version, rows, filled, files)
         return {}
 

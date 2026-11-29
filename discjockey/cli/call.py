@@ -25,6 +25,10 @@ from .parser import (BATCH_SELECTION_WORDS, DRY_RUN_ONLY_WORDS, GUARD_FLAGS, IF_
                      SWITCH_ALONE_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError, parameters_of, selects, signature_of)
 
 NOT_BUILT = "{command} is not built yet."
+FIXED_NEEDS_WORDS = "{method} needs {keys} with one of the values it takes."
+FIXED_GIVEN_WORDS = "{method} takes {key} {takes} here, not {given}."
+FIXED_HINTS = {("preview_playlist_change", "read_unread"):  # a fixed value that leaves something out says what to do instead
+               "This call can't read playlists that are not read yet; `playlist check LINK` reads one."}
 JOB_FLAGS_WORDS = "{command} answers at once: {given} is for a command that runs as a job."
 START_WAIT_S = 15.0  # how long the client waits for a worker to leave `queued` (with --wait-busy: that much more)
 FOLLOW_POLL_S = 0.05
@@ -503,14 +507,23 @@ def _pick(entries: list[Entry], args: Mapping) -> Entry | None:
 
 def _pick_failed(method: str, entries: list[Entry], args: Mapping) -> str:
     """Why no entry of `method` is picked, in words: the fixed keys that are missing and that no entry has as its
-    default; else the given keys whose value no entry takes; else every fixed key (they only fit together)."""
+    default ("needs ... with one of the values it takes"); else each given key whose value no entry takes, saying the
+    value it was given and the ones it takes (and what to do instead, `FIXED_HINTS`); else every fixed
+    key (they only fit together)."""
     parameters = parameters_of(method)
     keys = sorted({k for e in entries for k in e.fixed})
-    missing = [k for k in keys if not _fixed_value(args, k)[0]
-               and not any(k in e.fixed and _fixed_holds(e, args, k, parameters) for e in entries)]
-    given = [k for k in keys if _fixed_value(args, k)[0]
-             and not any(k in e.fixed and _fixed_holds(e, args, k, parameters) for e in entries)]
-    return f"{method} needs {', '.join(missing or given or keys)} with one of the values it takes."
+    holds = lambda k: any(k in e.fixed and _fixed_holds(e, args, k, parameters) for e in entries)  # noqa: E731
+    missing = [k for k in keys if not _fixed_value(args, k)[0] and not holds(k)]
+    given = [k for k in keys if _fixed_value(args, k)[0] and not holds(k)]
+    if missing or not given:
+        return FIXED_NEEDS_WORDS.format(method=method, keys=", ".join(missing or keys))
+    said = []
+    for k in given:
+        takes = sorted({json.dumps(e.fixed[k]) for e in entries if k in e.fixed})
+        said.append(" ".join(filter(None, (FIXED_GIVEN_WORDS.format(
+            method=method, key=k, given=json.dumps(_fixed_value(args, k)[1]), takes=" or ".join(takes)),
+            FIXED_HINTS.get((method, k))))))
+    return " ".join(said)
 
 
 def run_method(method: str, args: object, flags: Flags, *, password: str | None = None, api=None) -> dict:

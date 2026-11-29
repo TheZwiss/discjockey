@@ -164,6 +164,20 @@ def test_the_undo_of_a_change_is_refused_after_a_hand_edit_of_the_file(lib, caps
     assert [typed(n) for n in env["next"]] == [["playlist", "list"]]
 
 
+def test_a_rename_dry_run_says_the_folder_carries_the_files_its_batch_counts(lib, capsys):
+    """A file in the folder that no playlist song owns moves with the folder: the dry run says so beside the songs
+    headline, and the batch counts the same files."""
+    write(lib, "Library/Hard_Bounce/stray.aiff", b"mine")
+    assert run_json(["library", "scan"], capsys)[0] == OK
+    code, env = run_json(["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2", "--dry-run"], capsys)
+    assert env["data"]["tidy"]["headline"] == "2 files would sit in a different folder"  # the songs
+    [offer] = env["data"]["renames"]
+    assert (offer["files"], offer["detail"]) == (
+        3, "One folder move carries every file in the folder: 3 files, 2 of them are songs this change moves.")
+    code, env = run_json(["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2", "--files", "move"], capsys)
+    assert code == OK and [b["moved"] for b in env["data"]["batches"]] == [3]
+
+
 def test_the_undo_of_a_rename_with_its_files_puts_the_file_and_the_folder_back(lib, capsys):
     original = lib.playlists_file.read_bytes()
     assert run_json(["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2", "--files", "move"], capsys)[0] == OK
@@ -184,6 +198,34 @@ def test_a_stale_version_is_refused_with_the_command_that_lists_the_playlists_an
     assert env["message"] == playlist_words.PLAYLISTS_VERSION_CHANGED
     assert [typed(n) for n in env["next"]] == [["playlist", "list"]]
     assert len(rows(lib)) == 2 and jobs_of(lib) == []
+
+
+# each op with a name or link the playlists file would refuse today: a stale line answers version_changed first
+STALE_LINES = {
+    "add": ["playlist", "add", HARD, "--folder", "A_set"],  # already in the list
+    "remove": ["playlist", "remove", "Nope"],
+    "rename": ["playlist", "rename", "Nope", "A_set"],
+    "move": ["playlist", "move", "Nope", "--to", "1"],
+    "enable": ["playlist", "enable", "Nope"],
+    "disable": ["playlist", "disable", "Nope"],
+    "edit": ["playlist", "edit", "--file", "other.txt"],
+}
+
+
+def test_every_playlist_write_has_a_stale_line_in_this_test():
+    assert set(STALE_LINES) == set(CHANGES)
+
+
+@pytest.mark.parametrize("op", STALE_LINES)
+def test_a_stale_version_comes_before_the_name_and_link_checks_of_every_playlist_write(op, lib, tmp_path, capsys):
+    (tmp_path / "elsewhere" / "other.txt").write_text(f"Powertrance = {POWER}\n")
+    before = lib.playlists_file.read_bytes()
+    code, env = run_json([*STALE_LINES[op], "--if-version", "a" * 64], capsys)
+    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "version_changed")
+    assert [typed(n) for n in env["next"]] == [["playlist", "list"]]
+    assert lib.playlists_file.read_bytes() == before and jobs_of(lib) == []
+    code, env = run_json([*STALE_LINES[op], "--if-version", pf.load(lib.playlists_file).version], capsys)
+    assert env["reason"] != "version_changed"  # the file's own version passes the guard: the checks say their own words
 
 
 def test_a_version_that_is_none_is_refused_in_its_words(lib, capsys):
@@ -301,7 +343,8 @@ def test_call_of_the_preview_reads_nothing_on_the_network(lib, capsys):
     assert code == OK and env["data"]["kind"] == "moves"
     code, env = run_json(["call", "preview_playlist_change", "--args", json.dumps({"read_unread": True})], capsys)
     assert (code, env["reason"]) == (BAD_ARGS, "usage")
-    assert env["message"] == "preview_playlist_change needs read_unread with one of the values it takes."
+    assert env["message"] == ("preview_playlist_change takes read_unread false here, not true. "
+                              "This call can't read playlists that are not read yet; `playlist check LINK` reads one.")
 
 
 # --- help ---
