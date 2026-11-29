@@ -284,6 +284,24 @@ def test_skipped_moves_are_never_undoable(log):
     assert undoable(log, batch) == 0
 
 
+def test_a_move_out_of_a_folder_no_longer_watched_lists_and_is_not_undoable(log, tmp_path):
+    """The import folder a file was tidied out of was removed since: the list still answers, and that move is not
+    counted (tidy.undo_preview skips it back as `failed`); the batch's other moves still are."""
+    away = tmp_path / "away"
+    away.mkdir()
+    folder = db.add_watched_folder(log.conn, away, NOW).id
+    src = f"{away.resolve().as_posix()}/House/A - One.aiff"
+    log.conn.execute("UPDATE files SET content_key = ? WHERE id = ?", (f"key-{src}", log.ids["sp1"]))
+    batch = log.batch([log.file_move("sp1", src, "Library/New/A - One.aiff"),
+                       log.file_move("sp2", TWO, "Library/New/B - Two.aiff")])
+    for move in log.move_ids(batch):
+        db.finish_move(log.conn, move)
+    db.close_batch(log.conn, batch, LATER)
+    assert undoable(log, batch) == 2
+    db.remove_watched_folder(log.conn, folder, NOW.date())
+    assert undoable(log, batch) == 1
+
+
 def test_a_folder_move_is_undoable_while_rows_sit_under_its_target(log):
     batch = log.batch([folder_move()], started_by="rename", about={"from": "Old", "to": "New"})
     db.finish_move(log.conn, log.move_ids(batch)[0])
