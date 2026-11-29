@@ -1686,7 +1686,18 @@ Results:
         12 calls, cache 0.8M, fresh 95k, out 8k, advisor 0k). A+B ran in parallel (user allowed 2). Merged into main
         (9cc9ca2e, f1d2f947, this merge). Docs total 377k. Also: bash-guard.py SUBCOMMANDS gained doctor, history,
         call, sync (need overrides), where (free); `sync run` without --dry-run refused.
-      - **RESUME HERE (LATEST, 2026-11-24, PAUSED by the user after V4.2b; docs done):** v1.4.0 published. AGENTS.md,
+      - 2026-11-29: the user's agent did the gig clean-up with AGENTS.md, no problems. User: pause over; decided
+        (open-scope): after row 24, `npm run verify` + CI → merge wave A (V4.1-V4.4) into main and release v1.5.0 in
+        full; a Sonnet docs agent first brings AGENTS.md/README/manual/llms.txt current for V4.1-V4.4; wave B after,
+        on a new branch from main. main merged into `feat/cli-4-writes` (ecb88b8d: 4 conflicts resolved; phase 4's
+        README edits moved into docs/manual.md; CI watched). Measure note: `discjockey/hub/static` is ~265k of the
+        V4.2a diff; review diffs exclude it (part A 41k, part B 27k).
+      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** row 13 V4.2 review A (Sonnet, exp. 240k, WT
+        cli4-rv detached at 147697f6, base 85d9b8ec) running. Then row 14 review B (base 147697f6, tip 60c59473), row
+        15 fix round, row 16 rehearsal, rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`,
+        measured first; then the docs agent, verify, CI, merge into main, release v1.5.0 (bump, CI, tag, draft,
+        publish). Rules 12 + 14 in every prompt. Phase 4 so far 5 028k.
+      - RESUME HERE (superseded, 2026-11-24, PAUSED by the user after V4.2b; docs done): v1.4.0 published. AGENTS.md,
         short README, docs/manual.md, llms.txt on main (no release needed). V4.2 built and merged into
         `feat/cli-4-writes` (60c59473). PAUSED: dispatch nothing until the user says go on. Then merge main into
         `feat/cli-4-writes` (docs moves), rows 13-16 (V4.2 reviews A/B, fix, rehearsal) by
