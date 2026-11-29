@@ -186,6 +186,11 @@ def _redirect_target(url: str) -> str | None:
         raise
 
 
+def is_short(link: str) -> bool:
+    """Whether `link` is an `on.soundcloud.com/<code>` short link, which `expand` can follow."""
+    return bool(_SHORT.fullmatch(link.strip()))
+
+
 def expand(link: str, paths: SupportPaths, token: CancelToken) -> str:
     """The link a pasted SoundCloud link stands for. `on.soundcloud.com/<code>` follows its redirect once; the target
     must be a set or likes list we read, else the link comes back unchanged (and is refused as any other link).

@@ -350,6 +350,14 @@ def test_a_key_that_is_there_is_taken_as_it_is_and_the_other_is_filled_to_fit_it
     assert load_state(root)["tracks"]["t2"]["path"].startswith("Library/Hard_New/")
 
 
+def test_a_null_key_is_an_absent_key_in_both_steps(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move", "renames": None}))
+    assert f.ok and [b["title"] for b in f.result["batches"]] == ["Renamed Hard_Bounce to Hard_New"]  # as {"choice": "move"} does
+    assert (root.library / "Hard_New").is_dir() and not (root.library / "Hard_Bounce").exists()
+
+
 def test_leave_without_a_list_makes_the_files_the_users_own(root):
     api, rec = make_api(root)
     refreshed(api, rec)

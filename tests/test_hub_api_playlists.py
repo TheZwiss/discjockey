@@ -749,6 +749,28 @@ def test_a_short_link_names_no_playlist_until_it_is_opened_so_a_change_does_not_
     assert opened == []
 
 
+def words_of_clean_link(url):
+    with pytest.raises(ValueError) as refused:
+        pf.clean_link(url)
+    return str(refused.value)
+
+
+def test_a_link_no_source_could_open_is_refused_in_clean_links_words_with_no_next(root):
+    api, _ = make_api(root)
+    for url in ("banana", "https://music.apple.com/us/playlist/x/pl.123"):
+        for call in (api.preview_playlist_change, api.save_playlists):
+            answer = call(op={"op": "add", "url": url, "folder": "X"})
+            assert (answer["kind"], answer["message"]) == ("refused", words_of_clean_link(url))
+            assert not answer.get("next")
+
+
+def test_only_soundcloud_says_a_short_link_is_one():
+    assert soundcloud.is_short(SHORT) and soundcloud.is_short(f"  {SHORT} ")
+    assert not soundcloud.is_short(SC_SET) and not soundcloud.is_short("banana")
+    assert sources.is_short_link(SHORT) and not sources.is_short_link(SC_SET)
+    assert not sources.is_short_link("https://music.apple.com/us/playlist/x/pl.123")
+
+
 def test_the_liked_music_link_is_refused_while_its_choice_is_off(root):
     api, _ = make_api(root)
     answer = api.preview_playlist_change(op={"op": "add", "url": youtube_music.canonical_link("LM"), "folder": "Liked"})
@@ -815,6 +837,25 @@ def test_a_saved_change_is_logged_with_its_undo_and_history_offers_it(tmp_path, 
     assert entry["text"] == message and entry["cant_text"] is None
     assert entry["undo"] == shlex.join([*logged["undo"], GUARD["playlists"], f.result["version"]])  # the built command, guarded
     assert copies(root) == []  # no copy: the undo is a change, not the file back
+
+
+@pytest.mark.parametrize("undo, built", [(["batch", "undo", "1"], True), (["tidy", "run"], False)])
+def test_history_offers_an_undo_only_when_its_command_is_built_not_only_a_stand_in(tmp_path, monkeypatch, undo, built):
+    """`batch undo` is built; `tidy run` has only the read that stands in for its `--dry-run` (the write is planned)."""
+    fake_spotify(monkeypatch, TRACKS)
+    root = make_root(tmp_path)
+    api, _ = make_api(root, api_class=CliApi)
+    version = api.playlists()["version"]
+    root.operations_log.parent.mkdir(parents=True, exist_ok=True)
+    root.operations_log.write_text(json.dumps({
+        "time": "2026-10-20T21:40:00", "track_id": "", "artist": None, "title": None, "operation": "playlist_remove",
+        "result": "done", "message": "Removed the playlist X.", "group": "playlists", "undo": undo, "version": version}) + "\n")
+    entry = newest(api)
+    line = shlex.join([*undo, GUARD["playlists"], version])
+    if built:
+        assert (entry["undo"], entry["cant_text"]) == (line, None)
+    else:
+        assert (entry["undo"], entry["cant_text"]) == (None, words.UNDO_NOT_YET.format(command=line))
 
 
 def test_a_change_made_on_a_stale_version_is_refused_with_the_command_that_lists_the_playlists(root):
@@ -904,6 +945,8 @@ def test_only_the_newest_twenty_copies_are_kept_by_time_then_number_not_by_name(
     root = make_root(tmp_path)
     api, _ = make_api(root)  # a fixed clock: every copy has the same stamp, then _2, _3 ... _21
     paths = [Path(api._keep_copy(f"{n}".encode())) for n in range(1, PLAYLIST_COPIES + 2)]
+    assert len(copies(root)) == PLAYLIST_COPIES + 1  # writing a copy prunes nothing
+    api._prune_copies(paths[-1])
     assert paths[0].name == "2026-10-20_214700.txt" and paths[1].name == "2026-10-20_214700_2.txt"
     assert paths[-1].name == f"2026-10-20_214700_{PLAYLIST_COPIES + 1}.txt"
     kept = copies(root)
@@ -912,11 +955,48 @@ def test_only_the_newest_twenty_copies_are_kept_by_time_then_number_not_by_name(
     later = datetime(2026, 10, 21, 9, 0)
     api._svc.now = lambda: later
     newest_copy = Path(api._keep_copy(b"later"))
+    api._prune_copies(newest_copy)
     assert newest_copy.name == "2026-10-21_090000.txt" and len(copies(root)) == PLAYLIST_COPIES
     assert paths[1] not in copies(root) and newest_copy in copies(root)
     (root.playlist_copies / "notes.txt").write_text("not a copy")  # a file that is no copy is left alone
-    api._keep_copy(b"x")
+    api._prune_copies(Path(api._keep_copy(b"x")))
     assert (root.playlist_copies / "notes.txt").exists()
+
+
+def full_of_copies(root):
+    """An api whose copies folder already holds the newest `PLAYLIST_COPIES` (a fixed clock: `<stamp>`, `_2` ... `_20`)."""
+    api, rec = make_api(root)
+    made = [Path(api._keep_copy(f"{n}".encode())) for n in range(PLAYLIST_COPIES)]
+    api._prune_copies(made[-1])
+    assert len(copies(root)) == PLAYLIST_COPIES
+    return api, rec, set(copies(root))
+
+
+def test_a_save_that_changes_nothing_or_is_refused_keeps_every_copy(root, monkeypatch):
+    api, rec, before = full_of_copies(root)
+    current = api.playlists()
+    same = lines(*((r["folder"], r["link"], r["enabled"]) for r in current["rows"]))
+    f = wait_job(api, rec, api.save_playlists(same, current["version"]))
+    assert f.ok and set(copies(root)) == before and oplog(root) == []
+    real = pf.save
+
+    def refuse(*args):
+        raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)  # the file changed between the check and the write
+    monkeypatch.setattr(pf, "save", refuse)
+    f = wait_job(api, rec, api.save_playlists(lines(POWER, HARD), current["version"]))
+    assert (f.ok, f.problem) == (False, "changed") and set(copies(root)) == before
+    monkeypatch.setattr(pf, "save", real)
+
+
+def test_a_save_that_changes_the_file_keeps_the_newest_twenty_copies(root):
+    api, rec, before = full_of_copies(root)
+    oldest = root.playlist_copies / "2026-10-20_214700.txt"
+    f = wait_job(api, rec, api.save_playlists(lines(POWER, HARD), api.playlists()["version"]))
+    assert f.ok and len(oplog(root)) == 1
+    after = set(copies(root))
+    new = root.playlist_copies / f"2026-10-20_214700_{PLAYLIST_COPIES + 1}.txt"
+    assert len(after) == PLAYLIST_COPIES and oldest in before and oldest not in after and new in after
+    assert before - after == {oldest} and root.playlist_copies / "2026-10-20_214700_2.txt" in after  # `_10` was not before `_2`
 
 
 def test_adding_liked_music_is_logged_with_its_undo(tmp_path, monkeypatch):
@@ -939,3 +1019,14 @@ def test_an_add_of_liked_music_by_a_change_is_logged_the_same_way(tmp_path, monk
     save_settings(root.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}, read_liked_music=True))
     f = wait_job(api, rec, api.save_playlists(op={"op": "add", "url": youtube_music.canonical_link("LM"), "folder": "Likes"}))
     assert f.ok and oplog(root)[0]["operation"] == "liked_music_add"
+
+
+def test_a_saves_words_count_the_files_its_move_batches_skipped(root):
+    api, _ = make_api(root)
+    skipped = {"reason": "name_taken"}
+    assert api._result_words("save_playlists", {"version": "v", "batches": [{"skipped": [skipped, skipped]}, {"skipped": []}]}) == {
+        "outcome": "partial", "message": playlist_words.SAVE_NOT_MOVED.format(n=2)}
+    assert api._result_words("save_playlists", {"version": "v", "batches": [{"skipped": [skipped]}]})["message"] == (
+        playlist_words.SAVE_NOT_MOVED_ONE)
+    assert api._result_words("save_playlists", {"version": "v", "batches": []}) == {}
+    assert api._result_words("save_playlists", {"version": "v", "batches": [{"moved": 1}]}) == {}

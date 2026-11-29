@@ -10,7 +10,7 @@ import json
 import shlex
 
 import pytest
-from hub_helpers import ID1, ID2, PLAYLISTS, QOBUZ_LINK, choose_music, make_root
+from hub_helpers import ID1, ID2, PLAYLISTS, QOBUZ_LINK, choose_music, make_root, write
 from test_cli_golden import check_golden, golden_page, with_read
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
 from test_hub_api_playlists import SC_SET
@@ -20,7 +20,7 @@ from discjockey.cli import parser
 from discjockey.hub import catalog
 from discjockey.settings import Account, Settings, save_settings
 
-OK, BAD_ARGS, REFUSED = 0, 2, 7
+OK, BAD_ARGS, PARTIAL, REFUSED = 0, 2, 6, 7
 HARD = f"https://open.spotify.com/playlist/{ID1}"
 POWER = f"https://open.spotify.com/playlist/{ID2}"
 COMMANDS = [e for e in parser.built() if e.method in ("save_playlists", "add_liked_music")]
@@ -76,7 +76,7 @@ def test_every_example_runs_on_the_fixture(entry, lib, tmp_path, capsys):
     assert code == OK and env["outcome"] == "ok" and env["command"] == " ".join(entry.command), env
 
 
-def test_the_nine_commands_are_built_and_the_preview_has_no_command():
+def test_the_eight_commands_are_built_and_the_preview_has_no_command():
     assert {" ".join(e.command) for e in COMMANDS} == {f"playlist {w}" for w in (
         "add", "remove", "rename", "move", "enable", "disable", "edit", "add-liked")}
     assert catalog.entry_of("preview_playlist_change", "").command == ()
@@ -208,6 +208,18 @@ def test_a_change_that_moves_files_is_refused_without_the_answer_and_says_the_tw
     assert code == OK and [r[0] for r in rows(lib)] == ["Powertrance", "Hard_Bounce"]
 
 
+def test_a_move_that_skips_a_file_is_partial_and_says_so(lib, capsys):
+    write(lib, "Library/Powertrance/not_lossless/Armin Hermann - Get Naughty.aiff", b"in the way")  # the destination is taken
+    code, env = run_json(["playlist", "move", "Powertrance", "--to", "1", "--files", "move"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (PARTIAL, "partial", None)
+    assert env["message"] == playlist_words.SAVE_NOT_MOVED_ONE
+    [batch] = env["data"]["batches"]
+    assert batch["moved"] == 0 and [s["reason"] for s in batch["skipped"]] == ["name_taken"]
+    assert [r[0] for r in rows(lib)] == ["Powertrance", "Hard_Bounce"]  # the file is saved
+    code, env = run_json(["playlist", "move", "Hard_Bounce", "--to", "1", "--files", "leave"], capsys)
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", None)  # nothing in the way: ok, as before
+
+
 def test_a_files_answer_that_is_neither_move_nor_leave_is_refused_in_its_words(lib, capsys):
     code, env = run_json(["playlist", "move", "Powertrance", "--to", "1", "--files", "bogus"], capsys)
     assert (code, env["outcome"], env["reason"], env["message"]) == (BAD_ARGS, "bad_args", "usage", "--files is move or leave, not bogus.")
@@ -266,6 +278,17 @@ def test_call_of_the_save_by_a_change_equals_the_noun_verb_dry_run(lib, capsys):
     assert code == OK and called == direct and called["command"] == "playlist remove"
 
 
+def test_call_of_the_save_with_a_version_guard_refuses_a_dry_run_and_checks_it_otherwise(lib, capsys):
+    stale = "a" * 64
+    args = json.dumps({"op": {"op": "remove", "playlist": "Powertrance"}, "loaded_version": stale})
+    code, env = run_json(["call", "save_playlists", "--args", args, "--dry-run"], capsys)
+    assert (code, env["outcome"], env["reason"], env["message"]) == (BAD_ARGS, "bad_args", "conflicting_flags",
+                                                                     parser.IF_VERSION_ON_DRY_RUN)
+    code, env = run_json(["call", "save_playlists", "--args", args], capsys)  # without --dry-run the version is checked
+    assert (env["outcome"], env["reason"]) == ("refused", "version_changed")
+    assert [r[0] for r in rows(lib)] == ["Hard_Bounce", "Powertrance"]
+
+
 def test_call_of_the_whole_list_save_picks_no_entry_and_says_which_key_it_needs(lib, capsys):
     code, env = run_json(["call", "save_playlists", "--args", '{"lines": []}'], capsys)
     assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "usage")
@@ -317,3 +340,42 @@ def test_golden_the_pages_of_a_move_a_rename_and_an_add_liked(lib, tmp_path, cap
     code, page, _, _ = golden_page(["playlist", "add-liked"], tmp_path, capsys, also=scrub)
     assert code == OK
     check_golden("playlist_add_liked", page)
+
+
+# --- what the commands need and leave behind ---
+
+NO_LIBRARY_LINES = [shlex.split(e.example) for e in COMMANDS] + [
+    ["playlist", "remove", "Powertrance", "--dry-run"],
+    ["call", "preview_playlist_change", "--args", json.dumps({"op": {"op": "remove", "playlist": "Powertrance"}})]]
+
+
+@pytest.mark.parametrize("argv", NO_LIBRARY_LINES, ids=lambda a: " ".join(a[:3]))
+def test_the_commands_refuse_without_a_music_folder(argv, capsys, inline_workers):
+    code, env = run_json(argv, capsys)  # conftest: an empty support folder, so Setup was never done
+    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "no_library"), env
+    assert "music folder" in env["message"]
+
+
+def test_a_path_with_a_tilde_is_read_from_the_home_folder(lib, tmp_path, capsys, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "mine.txt").write_text(f"Powertrance = {POWER}\n")
+    monkeypatch.setenv("HOME", str(home))
+    code, env = run_json(["playlist", "edit", "--file", "~/mine.txt", "--files", "leave"], capsys)
+    assert code == OK and [r[0] for r in rows(lib)] == ["Powertrance"], env
+
+
+def test_no_job_file_holds_a_link_of_the_file_only_the_one_typed(lib, capsys):
+    typed_link = f"{SC_SET}/s-AbCdEf123"  # a private SoundCloud set: its token must not reach rows or results
+    for argv in (["playlist", "add", typed_link, "--folder", "Private"], ["playlist", "remove", "Powertrance"]):
+        assert run_json(argv, capsys)[0] == OK
+    files = [p for p in (lib.support / "jobs").rglob("*") if p.is_file()]
+    assert files
+    for p in files:
+        text = p.read_text(errors="replace")
+        assert not any(other in text for other in (HARD, POWER, ID1, ID2)), p
+    states = [json.loads(p.read_text()) for p in files if p.name == "state.json"]
+    given = [{k: v for k, v in s["args"].items() if v is not None} for s in states]  # (the worker's args hold every parameter)
+    assert {json.dumps(g, sort_keys=True) for g in given} == {  # the typed changes, no rows
+        json.dumps({"op": {"op": "add", "url": typed_link, "folder": "Private"}}, sort_keys=True),
+        json.dumps({"op": {"op": "remove", "playlist": "Powertrance"}}, sort_keys=True)} and len(given) == 2

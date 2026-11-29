@@ -47,4 +47,6 @@ SAVE_NEEDS_CHOICE_ONE = ("This change puts 1 file in another folder: say whether
                          "Nothing was done.")
 SAVE_NEEDS_CHOICE = ("This change puts {n} files in another folder: say whether to move them or leave them where they "
                      "are. Nothing was done.")
+SAVE_NOT_MOVED_ONE = "playlists.txt was saved, but 1 file was not moved. The batches below say which and why."
+SAVE_NOT_MOVED = "playlists.txt was saved, but {n} files were not moved. The batches below say which and why."
 PLAYLIST_LOGGED_ADD_OFF = "Added the playlist {folder} at place {at}, switched off."
