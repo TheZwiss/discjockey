@@ -1718,12 +1718,15 @@ Results:
         rename dry run 9 vs batch 10 files. Record: a Sonnet rehearsal of 14 steps on a real clone = 155k. Fix round
         (Sonnet fix-round, exp. 170k) running: A on `fix/undoable-unwatched` from main (WT fix-undo) → main, then main
         into `feat/cli-4-writes`; B on `fix/cli-4-v42b` (WT cli4-fx). Phase 4 so far 5 680k.
-      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** V4.2 rehearsal fix round running (A: F1 on
-        fix/undoable-unwatched → main + CI, then main into feat/cli-4-writes; B: F2 + nits on fix/cli-4-v42b → feat +
-        CI). Then rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; then the docs
-        agent, verify, CI, merge into main, release v1.5.0 (bump, CI, tag, draft, publish). Ask the user whether F1
-        warrants a v1.4.2 now (their window's history list fails on the real library). Rules 12 + 14 in every prompt.
-        Phase 4 so far 5 680k.
+      - V4.2 rehearsal fix round STOPPED by the user's "pause the agent, pause the run for now" (Sonnet fix-round,
+        `a041d0ad`: 13 calls, cache 0.7M, fresh 56k, out 6k, advisor 0k ≈ 60k). Left: uncommitted F1 WIP in WT fix-undo
+        (db.py, test_db_moves.py, test_tidy.py), WT cli4-fx untouched at a54477fa. Phase 4 so far ~5 740k.
+      - **RESUME HERE (LATEST, 2026-11-29, PAUSED by the user):** dispatch nothing until the user says go on. Then: a
+        fresh Sonnet fix round (same brief: F1 in WT fix-undo, check/finish its WIP first; F2 + nits in WT cli4-fx),
+        F1 → main + CI (v1.4.2 if the user says yes; asked, my recommendation yes), main into feat/cli-4-writes, B into
+        feat + CI; then rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; then
+        the docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - RESUME HERE (superseded, 2026-11-29, fix round running).
       - RESUME HERE (superseded, 2026-11-29, row 16 rehearsal running).
       - RESUME HERE (superseded, 2026-11-24, PAUSED by the user after V4.2b; docs done): v1.4.0 published. AGENTS.md,
         short README, docs/manual.md, llms.txt on main (no release needed). V4.2 built and merged into
