@@ -1721,7 +1721,13 @@ Results:
       - V4.2 rehearsal fix round STOPPED by the user's "pause the agent, pause the run for now" (Sonnet fix-round,
         `a041d0ad`: 13 calls, cache 0.7M, fresh 56k, out 6k, advisor 0k ≈ 60k). Left: uncommitted F1 WIP in WT fix-undo
         (db.py, test_db_moves.py, test_tidy.py), WT cli4-fx untouched at a54477fa. Phase 4 so far ~5 740k.
-      - **RESUME HERE (LATEST, 2026-11-30 night, fix round running; user asleep, go given):** pause ended (user
+      - 2026-11-30 night: V4.2 rehearsal fix round (fresh Sonnet, exp. 170k): **143k**, 65 calls, cache read 6.1M,
+        fresh 142k, out 37k, advisor 0k. A e894ccbd (fix/undoable-unwatched: `_Folders.find`, unwatched src/dst never
+        counted, agrees with undo_preview; 6921 passed) → merged into main. B 460e4944 (fix/cli-4-v42b: `_version_guard`
+        first for all 7 ops, stale save refused before the job; n1 fixed-value words; n2 both counts right, rename detail
+        says both; 7196 passed). Seen: `tidyModel.ts` renameDetail/saveFileCount build words in the window = PLANNED
+        V6.11/V6.12 (scope-check: tidyModel OWNED). Phase 4 so far ~5 883k.
+      - **RESUME HERE (LATEST, 2026-11-30 night, v1.4.2 release; user asleep, go given):** fix round done (143k, logged above); pause ended (user
         "continue"; "release 1.4.2 tonight"). Fresh Sonnet fix round (exp. 170k: F1 in WT fix-undo, finishing the
         stopped WIP, commit first; then F2 + nits in WT cli4-fx) running. On its notice: ps, agent-cost (advisor 0k),
         log; merge fix/undoable-unwatched into main, CI → RELEASE v1.4.2 in full (bump, uv lock, CI, tag, draft,
