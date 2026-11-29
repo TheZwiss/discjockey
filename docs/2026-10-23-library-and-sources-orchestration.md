@@ -1692,11 +1692,17 @@ Results:
         on a new branch from main. main merged into `feat/cli-4-writes` (ecb88b8d: 4 conflicts resolved; phase 4's
         README edits moved into docs/manual.md; CI watched). Measure note: `discjockey/hub/static` is ~265k of the
         V4.2a diff; review diffs exclude it (part A 41k, part B 27k).
-      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** row 13 V4.2 review A (Sonnet, exp. 240k, WT
-        cli4-rv detached at 147697f6, base 85d9b8ec) running. Then row 14 review B (base 147697f6, tip 60c59473), row
-        15 fix round, row 16 rehearsal, rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`,
+      - Row 13 V4.2 review A done (Sonnet, `a685adf0`): **162k** (exp. 240k; 36 calls, cache 3.9M, fresh 162k, out 38k,
+        advisor 0k; 629 touched pytest + 110 vitest). 0 Critical, 2 Important (`_keep_copy` prunes before the save is
+        known to change anything: 20 copies → 19 on a no-change/refused save; `_op` answers "check the link first" for
+        any unreadable link, only a short SoundCloud link should), 2 Minor (`null` in `files.renames`/`moves` read two
+        ways; the "undo built" rule written twice, untested built branch). No PLANNED, no DECIDE. CI green on ecb88b8d.
+        Record: a Sonnet review of a 41k diff = 162k. Phase 4 so far 5 190k.
+      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** row 14 V4.2 review B (Sonnet, WT cli4-rv
+        detached at 60c59473, base 147697f6) running; findings-V4.2A.md done. Then row
+        15 fix round (A + B findings), row 16 rehearsal, rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`,
         measured first; then the docs agent, verify, CI, merge into main, release v1.5.0 (bump, CI, tag, draft,
-        publish). Rules 12 + 14 in every prompt. Phase 4 so far 5 028k.
+        publish). Rules 12 + 14 in every prompt. Phase 4 so far 5 190k.
       - RESUME HERE (superseded, 2026-11-24, PAUSED by the user after V4.2b; docs done): v1.4.0 published. AGENTS.md,
         short README, docs/manual.md, llms.txt on main (no release needed). V4.2 built and merged into
         `feat/cli-4-writes` (60c59473). PAUSED: dispatch nothing until the user says go on. Then merge main into
