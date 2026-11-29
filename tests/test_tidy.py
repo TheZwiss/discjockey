@@ -674,6 +674,8 @@ def test_an_undo_never_moves_a_file_into_a_folder_that_is_no_longer_watched(xpat
     with db.connect(xpaths.db_file) as conn:
         folder_id = next(f.id for f in db.watched_folders(conn) if f.kind == "import")
     folders.remove(xpaths, folder_id)  # the user stops watching the folder the file came from
+    with db.connect(xpaths.db_file, read_only=True) as conn:  # the list answers, and counts what the undo skips
+        assert [(b.id, b.moved, b.undoable) for b in db.batches(conn)[0]] == [(result.batch_id, 1, 0)]
     assert [m.skip for m in tidy.undo_preview(xpaths, load_state(xpaths), result.batch_id)] == [("failed", None)]
     back = tidy.undo(xpaths, result.batch_id)
     assert back.moved == 0 and [m.reason for m in back.skipped] == ["failed"]  # "Couldn't move it"

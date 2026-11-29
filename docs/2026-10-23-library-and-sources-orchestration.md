@@ -1686,7 +1686,58 @@ Results:
         12 calls, cache 0.8M, fresh 95k, out 8k, advisor 0k). A+B ran in parallel (user allowed 2). Merged into main
         (9cc9ca2e, f1d2f947, this merge). Docs total 377k. Also: bash-guard.py SUBCOMMANDS gained doctor, history,
         call, sync (need overrides), where (free); `sync run` without --dry-run refused.
-      - **RESUME HERE (LATEST, 2026-11-24, PAUSED by the user after V4.2b; docs done):** v1.4.0 published. AGENTS.md,
+      - 2026-11-29: the user's agent did the gig clean-up with AGENTS.md, no problems. User: pause over; decided
+        (open-scope): after row 24, `npm run verify` + CI → merge wave A (V4.1-V4.4) into main and release v1.5.0 in
+        full; a Sonnet docs agent first brings AGENTS.md/README/manual/llms.txt current for V4.1-V4.4; wave B after,
+        on a new branch from main. main merged into `feat/cli-4-writes` (ecb88b8d: 4 conflicts resolved; phase 4's
+        README edits moved into docs/manual.md; CI watched). Measure note: `discjockey/hub/static` is ~265k of the
+        V4.2a diff; review diffs exclude it (part A 41k, part B 27k).
+      - Row 13 V4.2 review A done (Sonnet, `a685adf0`): **162k** (exp. 240k; 36 calls, cache 3.9M, fresh 162k, out 38k,
+        advisor 0k; 629 touched pytest + 110 vitest). 0 Critical, 2 Important (`_keep_copy` prunes before the save is
+        known to change anything: 20 copies → 19 on a no-change/refused save; `_op` answers "check the link first" for
+        any unreadable link, only a short SoundCloud link should), 2 Minor (`null` in `files.renames`/`moves` read two
+        ways; the "undo built" rule written twice, untested built branch). No PLANNED, no DECIDE. CI green on ecb88b8d.
+        Record: a Sonnet review of a 41k diff = 162k. Phase 4 so far 5 190k.
+      - Row 14 V4.2 review B done (Sonnet, `a6c9727d`): **206k** (exp. 180k; 56 calls, cache 7.7M, fresh 192k, out 53k,
+        advisor 0k; 864 touched tests). 0 Critical, 1 Important (`playlist … --files move` with skipped moves answers
+        ok, exit 0: c8.4's `partial` not built, `_result_words` has no branch), 3 Minor (`call save_playlists --dry-run`
+        drops `loaded_version` silently; `sync run` usage order changed unpinned; test gaps: no-music-folder refusal,
+        `~` in `--file`, job-file link pin, "nine commands" test asserts eight). No PLANNED, no DECIDE. Record: Sonnet
+        review of a 27k diff = 206k. Phase 4 so far 5 396k.
+      - Row 15 V4.2 fix round done (Sonnet fix-round, `a7188ae6`): **129k** (exp. 170k; 55 calls, cache 5.2M, fresh
+        115k, out 27k, advisor 0k). All 8 fixed (b974744d, acae936c), full suite 7185 passed / 4 skipped; no goldens
+        changed; B3 decided: positionals first (`usage_of`'s rule). Merged into `feat/cli-4-writes` a54477fa, CI
+        watched. Phase 4 so far 5 525k.
+      - CI on a54477fa (V4.2 fix merge) green.
+      - Row 16 V4.2 rehearsal done (Sonnet, `ac5df330`): **155k** (exp. 120k; 83 calls, cache 8.0M, fresh 142k, out
+        68k, advisor 0k). 11 PASS, 3 FAIL (steps 2-4), G1/B1/B2 PASS, clone deleted, no worker left. F1 (PRE-EXISTING,
+        in the released app): `db._undoable` locates a done move's `src` unguarded; the real library's tidy batch of
+        2026-11-24 moved 71 files out of a since-unwatched import folder, so every move-batch list (window history/undo
+        list, `history`, `batch list`) raises. F2 (V4.2): stale `--if-version` undo lines of `remove`/`add`/`rename`
+        answer `refused`, not `version_changed` (name checks before the guard). Nits: `read_unread` refusal words;
+        rename dry run 9 vs batch 10 files. Record: a Sonnet rehearsal of 14 steps on a real clone = 155k. Fix round
+        (Sonnet fix-round, exp. 170k) running: A on `fix/undoable-unwatched` from main (WT fix-undo) → main, then main
+        into `feat/cli-4-writes`; B on `fix/cli-4-v42b` (WT cli4-fx). Phase 4 so far 5 680k.
+      - V4.2 rehearsal fix round STOPPED by the user's "pause the agent, pause the run for now" (Sonnet fix-round,
+        `a041d0ad`: 13 calls, cache 0.7M, fresh 56k, out 6k, advisor 0k ≈ 60k). Left: uncommitted F1 WIP in WT fix-undo
+        (db.py, test_db_moves.py, test_tidy.py), WT cli4-fx untouched at a54477fa. Phase 4 so far ~5 740k.
+      - 2026-11-30 night: V4.2 rehearsal fix round (fresh Sonnet, exp. 170k): **143k**, 65 calls, cache read 6.1M,
+        fresh 142k, out 37k, advisor 0k. A e894ccbd (fix/undoable-unwatched: `_Folders.find`, unwatched src/dst never
+        counted, agrees with undo_preview; 6921 passed) → merged into main. B 460e4944 (fix/cli-4-v42b: `_version_guard`
+        first for all 7 ops, stale save refused before the job; n1 fixed-value words; n2 both counts right, rename detail
+        says both; 7196 passed). Seen: `tidyModel.ts` renameDetail/saveFileCount build words in the window = PLANNED
+        V6.11/V6.12 (scope-check: tidyModel OWNED). Phase 4 so far ~5 883k.
+      - **RESUME HERE (LATEST, 2026-11-30 night, v1.4.2 release; user asleep, go given):** fix round done (143k, logged above); pause ended (user
+        "continue"; "release 1.4.2 tonight"). Fresh Sonnet fix round (exp. 170k: F1 in WT fix-undo, finishing the
+        stopped WIP, commit first; then F2 + nits in WT cli4-fx) running. On its notice: ps, agent-cost (advisor 0k),
+        log; merge fix/undoable-unwatched into main, CI → RELEASE v1.4.2 in full (bump, uv lock, CI, tag, draft,
+        publish, memory); main into feat/cli-4-writes, fix/cli-4-v42b into feat + CI; then rows 17-24 (V4.3, V4.4) by
+        `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge into main, release
+        v1.5.0 in full. Rules 12 + 14 in every prompt. Stop only for product decisions.
+      - RESUME HERE (superseded, 2026-11-29, PAUSED by the user).
+      - RESUME HERE (superseded, 2026-11-29, fix round running).
+      - RESUME HERE (superseded, 2026-11-29, row 16 rehearsal running).
+      - RESUME HERE (superseded, 2026-11-24, PAUSED by the user after V4.2b; docs done): v1.4.0 published. AGENTS.md,
         short README, docs/manual.md, llms.txt on main (no release needed). V4.2 built and merged into
         `feat/cli-4-writes` (60c59473). PAUSED: dispatch nothing until the user says go on. Then merge main into
         `feat/cli-4-writes` (docs moves), rows 13-16 (V4.2 reviews A/B, fix, rehearsal) by
