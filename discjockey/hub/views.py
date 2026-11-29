@@ -2770,11 +2770,18 @@ CHECK_UNDO = "Moves can be undone on this page"
 RenameOffer = Callable[..., "str | None"]
 
 
+RENAME_DETAIL = "One folder move instead of {n} file moves."
+RENAME_DETAIL_ONE = "One folder move instead of 1 file move."
+RENAME_DETAIL_ALL = "One folder move carries every file in the folder: {files}, {songs} this change moves."
+
+
 def _rename_items(pairs: list[tuple[str, str]], rows: list, files: list[str], library_dirs: Collection[str],
-                  rename_offer: RenameOffer) -> list[dict]:
-    """The on-disk folder renames this save could do, with the files each would carry along. `pairs` go to the offer
+                  rename_offer: RenameOffer, moving: Sequence[TidyRow] | None = None) -> list[dict]:
+    """The on-disk folder renames this save could do, with the files each would carry along: every file in the
+    folder (`files`), which can be more than the songs the change moves (`moving`, the tidy rows: a file of no playlist
+    song, one in not_lossless/), and the move batch of the rename counts all of them. `pairs` go to the offer
     as well (all renames of the change), so what is offered is never refused when it runs. A folder that isn't in
-    the Library (`no_folder`) has nothing to rename and is left out."""
+    the Library (`no_folder`) has nothing to rename and is left out. Without `moving` the detail counts the files only."""
     items = []
     for was, now in pairs:
         why = rename_offer(was, now, rows, library_dirs, pairs=pairs)
@@ -2782,9 +2789,12 @@ def _rename_items(pairs: list[tuple[str, str]], rows: list, files: list[str], li
             continue
         n = sum(1 for f in files if fold(f).startswith(fold(f"Library/{was}/")))  # the rename finds it case-blind too
         text = {"folder_taken": FOLDER_TAKEN.format(new=now), "folder_in_use": FOLDER_IN_USE.format(old=was)}
+        songs = None if moving is None else sum(1 for r in moving if _by_rename(r, pairs) == was)
+        detail = (plural(n, RENAME_DETAIL_ONE, RENAME_DETAIL) if songs in (None, n)
+                  else RENAME_DETAIL_ALL.format(files=plural(n, "1 file", "{n} files"),
+                                                      songs=plural(songs, "1 of them is a song", "{n} of them are songs")))
         items.append({"from": was, "to": now, "files": n, "offered": why is None,
-                      "why_not": None if why is None else text.get(why), "option": RENAME_OPTION,
-                      "detail": f"One folder move instead of {n} file move{'s' if n != 1 else ''}."})
+                      "why_not": None if why is None else text.get(why), "option": RENAME_OPTION, "detail": detail})
     return items
 
 
@@ -2821,7 +2831,7 @@ def playlist_change(old: list, new: list, tracks_by_id: dict, state: dict, files
     c = pf.preview_change(old, new, tracks_by_id, state, files, today)
     tidy_list = tidy_rows(state, placement, only=retargeted) if retargeted else []
     renames = pf.renames(old, new)
-    rename_items = _rename_items(renames, new, files, library_dirs, rename_offer)
+    rename_items = _rename_items(renames, new, files, library_dirs, rename_offer, tidy_list)
     folders = list(dict.fromkeys([r.folder for r in new + old if r.folder in c.before or r.folder in c.after] +
                                  sorted(set(c.before) | set(c.after), key=fold)))
     tracks = state["tracks"]

@@ -809,8 +809,8 @@ def test_a_method_call_that_names_no_entry_says_which_keys_it_needs(trial):
         return env["message"]
 
     assert said("save_playlists", {"lines": []}) == "save_playlists needs op.op with one of the values it takes."
-    assert said("save_playlists", {"op": {"op": "add"}}) == "save_playlists needs op.op with one of the values it takes."
-    assert said("refresh", {"auto": True}) == "refresh needs auto with one of the values it takes."
+    assert said("save_playlists", {"op": {"op": "add"}}) == 'save_playlists takes op.op "remove" or "rename" here, not "add".'
+    assert said("refresh", {"auto": True}) == "refresh takes auto false here, not true."
     assert said("never_download", {"track_id": ["a"]}) == "never_download needs never with one of the values it takes."
 
 

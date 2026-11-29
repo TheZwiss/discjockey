@@ -16,6 +16,7 @@ from discjockey import playlists_file as pf
 from discjockey.hub import views
 from discjockey.hub.api import CliApi, HubApi, PLAYLIST_COPIES
 from discjockey.hub.history import GUARD
+from discjockey.ops import OpProblem
 from discjockey.events import CancelToken
 from discjockey.models import FetchedPlaylist, PlaylistInfo, PlaylistLine
 from discjockey.sources.base import LoginState, SourceError
@@ -859,15 +860,26 @@ def test_history_offers_an_undo_only_when_its_command_is_built_not_only_a_stand_
 
 
 def test_a_change_made_on_a_stale_version_is_refused_with_the_command_that_lists_the_playlists(root):
+    """Before any job, and before the name checks of the change (the file as it is now may no longer hold the name)."""
     api, rec = make_api(root)
     stale = api.playlists()["version"]
     root.playlists_file.write_text(PLAYLISTS + "# edited by hand\n")
-    f = wait_job(api, rec, api.save_playlists(op={"op": "remove", "playlist": "Powertrance"}, loaded_version=stale))
-    assert (f.ok, f.problem, f.message) == (False, "changed", playlist_words.PLAYLISTS_VERSION_CHANGED)
-    envelope = api._jobs.registry.get(f.job_id).result()
-    assert (envelope["outcome"], envelope["reason"]) == ("refused", "version_changed")
-    assert envelope["next"] == [{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}]
+    for op in ({"op": "remove", "playlist": "Powertrance"}, {"op": "remove", "playlist": "Gone"}):
+        answer = api.save_playlists(op=op, loaded_version=stale)
+        assert (answer["ok"], answer["kind"], answer["message"]) == (False, "changed", playlist_words.PLAYLISTS_VERSION_CHANGED)
+        assert (answer["outcome"], answer["reason"]) == ("refused", "version_changed")
+        assert answer["next"] == [{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}]
     assert root.playlists_file.read_text() == PLAYLISTS + "# edited by hand\n" and oplog(root) == [] and copies(root) == []
+    assert api._jobs.registry.list() == []
+
+
+def test_a_file_that_changes_after_the_check_is_refused_again_under_the_lock(root):
+    api, rec = make_api(root)
+    stale = api.playlists()["version"]
+    root.playlists_file.write_text(PLAYLISTS + "# edited by hand\n")
+    with pytest.raises(OpProblem) as raised:
+        api._save_gate(pf.load(root.playlists_file), stale, None, {"op": "remove", "playlist": "Powertrance"}, None)
+    assert raised.value.reason == "version_changed"
 
 
 def test_a_change_with_no_version_is_made_on_the_file_as_it_is(root):
