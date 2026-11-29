@@ -599,6 +599,14 @@ class _Folders:
                 return best[0], p.relative_to(best[1]).as_posix()
         raise ValueError(f"{path!r} is not a file in a watched folder (Library/... or an absolute path)")
 
+    def find(self, path: str) -> tuple[int, str] | None:
+        """locate, for a path a stored move names: None when no watched folder holds it (the import folder it was
+        in has been removed since)."""
+        try:
+            return self.locate(path)
+        except ValueError:
+            return None
+
 
 def sync_library_path(conn: sqlite3.Connection, library: Path) -> int:
     """Library/ always belongs to the music folder the user chose now: a moved music folder or a renamed drive would
@@ -1353,19 +1361,26 @@ def batch_moves(conn: sqlite3.Connection, batch_id: int) -> list[MoveRow]:
 
 def _undoable(conn: sqlite3.Connection, folders: _Folders, batch_id: int) -> int:
     """The done moves of a batch whose undo could run today, from the rows alone (no disk): a file move whose row
-    is at `dst` with its key unchanged and no row at `src`; a folder move while any row sits under `dst` + "/"."""
+    is at `dst` with its key unchanged and no row at `src`; a folder move while any row sits under `dst` + "/".
+    A place no watched folder holds (the import folder a file was tidied out of is not watched any more) is never
+    an error: tidy.undo_preview skips such a move back to it as `failed` (it would leave the records' sight) and
+    one whose `dst` is gone as `moved_on`, so neither counts."""
     n = 0
     for kind, src, dst, key, folder, rel, now_key in conn.execute(
             "SELECT m.kind, m.src, m.dst, m.content_key, f.folder, f.path, f.content_key FROM moves m "
             "LEFT JOIN files f ON f.id = m.file WHERE m.batch = ? AND m.state = 'done'", (batch_id,)):
+        target = folders.find(dst)
+        if target is None:
+            continue
         if kind == "folder":
-            under, prefix = folders.locate(dst)
+            under, prefix = target
             prefix += "/"
             n += conn.execute("SELECT 1 FROM files WHERE folder = ? AND substr(path, 1, ?) = ? LIMIT 1",
                               (under, len(prefix), prefix)).fetchone() is not None
-        elif folder is not None and (folder, rel) == folders.locate(dst) and now_key == key:
-            n += conn.execute("SELECT 1 FROM files WHERE folder = ? AND path = ?",
-                              folders.locate(src)).fetchone() is None
+        elif folder is not None and (folder, rel) == target and now_key == key:
+            old = folders.find(src)
+            n += old is not None and conn.execute("SELECT 1 FROM files WHERE folder = ? AND path = ?",
+                                                  old).fetchone() is None
     return n
 
 
