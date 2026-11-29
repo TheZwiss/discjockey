@@ -1704,11 +1704,14 @@ Results:
         drops `loaded_version` silently; `sync run` usage order changed unpinned; test gaps: no-music-folder refusal,
         `~` in `--file`, job-file link pin, "nine commands" test asserts eight). No PLANNED, no DECIDE. Record: Sonnet
         review of a 27k diff = 206k. Phase 4 so far 5 396k.
-      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** row 15 V4.2 fix round (Sonnet fix-round, WT
-        cli4-fx on `fix/cli-4-v42` from ecb88b8d; findings-V4.2A.md + findings-V4.2B.md, 8 findings) running. Then
-        merge into `feat/cli-4-writes` + CI, row 16 rehearsal, rows 17-24, row 16 rehearsal, rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`,
+      - Row 15 V4.2 fix round done (Sonnet fix-round, `a7188ae6`): **129k** (exp. 170k; 55 calls, cache 5.2M, fresh
+        115k, out 27k, advisor 0k). All 8 fixed (b974744d, acae936c), full suite 7185 passed / 4 skipped; no goldens
+        changed; B3 decided: positionals first (`usage_of`'s rule). Merged into `feat/cli-4-writes` a54477fa, CI
+        watched. Phase 4 so far 5 525k.
+      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** row 16 V4.2 rehearsal (Sonnet,
+        `rehearse-V4.2.md`, WT cli4-rv detached at a54477fa, clones in the session scratchpad) running. Then rows 17-24, row 16 rehearsal, rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`,
         measured first; then the docs agent, verify, CI, merge into main, release v1.5.0 (bump, CI, tag, draft,
-        publish). Rules 12 + 14 in every prompt. Phase 4 so far 5 396k.
+        publish). Rules 12 + 14 in every prompt. Phase 4 so far 5 525k.
       - RESUME HERE (superseded, 2026-11-24, PAUSED by the user after V4.2b; docs done): v1.4.0 published. AGENTS.md,
         short README, docs/manual.md, llms.txt on main (no release needed). V4.2 built and merged into
         `feat/cli-4-writes` (60c59473). PAUSED: dispatch nothing until the user says go on. Then merge main into
