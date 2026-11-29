@@ -2105,6 +2105,8 @@ class HubApi:
         try:
             link = pf.clean_link(url)
         except ValueError:  # a short link names no playlist until it is opened, and a preview opens nothing
+            if not sources.is_short_link(url):
+                raise  # a link no source could open: clean_link's own words are the true ones
             raise BadId("usage", playlist_words.PLAYLIST_ADD_LINK,
                         next=[{"run": shlex.join(["playlist", "check", url]), "why": playlist_words.PLAYLIST_CHECK_LINK_WHY}]) from None
         if pf.listed(rows, link) is not None:
@@ -2122,8 +2124,8 @@ class HubApi:
 
     def _keep_copy(self, data: bytes) -> str:
         """Keeps `data` (playlists.txt as it was) in `<music>/.discjockey/playlists/<stamp>.txt` for the undo that puts it
-        back, `<stamp>_2.txt` ... when the second is taken, and the newest `PLAYLIST_COPIES` of them (by stamp, then
-        number: `_10` comes after `_2`). Returns the absolute path."""
+        back, `<stamp>_2.txt` ... when the second is taken. Returns the absolute path. Prunes nothing: the save may still
+        change nothing or be refused, which removes this copy again (`_prune_copies` runs once the save has changed the file)."""
         folder = self._paths.playlist_copies
         folder.mkdir(parents=True, exist_ok=True)
         stamp = self._svc.now().strftime("%Y-%m-%d_%H%M%S")
@@ -2132,11 +2134,15 @@ class HubApi:
             n += 1
             path = folder / f"{stamp}_{n}.txt"
         path.write_bytes(data)
+        return str(path)
+
+    def _prune_copies(self, keep: Path) -> None:
+        """Deletes all but the newest `PLAYLIST_COPIES` copies (by stamp, then number: `_10` comes after `_2`), never `keep`."""
+        folder = self._paths.playlist_copies
         kept = sorted(((m[1], int(m[2] or 1), f) for f in folder.iterdir() if (m := COPY_NAME.fullmatch(f.name))))
         for _, _, old in kept[:-PLAYLIST_COPIES]:
-            if old != path:
+            if old != keep:
                 old.unlink(missing_ok=True)
-        return str(path)
 
     def _save_checked(self, lines: list | None, files: SaveFiles | None, op: PlaylistOp | None
                       ) -> tuple[SaveChoice | None, list[pf.Row] | None, dict | None]:
@@ -2202,7 +2208,8 @@ class HubApi:
             if choice is not None and choice.files == "move" and (files.get("renames") is None or files.get("moves") is None):
                 offers = views.save_offers(answer or self._change_answer(before.rows, new_rows, before.version),
                                            files.get("renames"))
-                picked = save_choice({"renames": offers[0], "moves": offers[1], **files})
+                picked = save_choice({"renames": offers[0], "moves": offers[1],
+                                      **{k: v for k, v in files.items() if v is not None}})  # a null is an absent key
             retargeted, all_renames = {}, []
             if picked is not None:  # the targets before the save are what the save changes
                 retargeted = pf.retargeted(before.rows, new_rows, self._tracks_by_id(), self._state())
@@ -2218,6 +2225,8 @@ class HubApi:
             if version != before.version:
                 operation, message, undo = pf.change_log(before.rows, filled, copy)
                 ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version)
+                if copy is not None:
+                    self._prune_copies(Path(copy))
             elif copy is not None:  # nothing changed: nothing to undo
                 Path(copy).unlink(missing_ok=True)
             if picked is None:
@@ -5107,8 +5116,7 @@ class CliApi(HubApi):
         `text` is its logged message and whose `undo` carries `--if-version <the file's version>`."""
         def built(method: str | None, command: str) -> bool:
             if method is None:  # the words of a change's undo name no method: a command the line runs, not a dry run alone
-                return any(" ".join(e.command) == command and not e.planned and e.kind not in ("W", "dropped")
-                           and not catalog.stands_in(e) for e in catalog.ENTRIES)
+                return catalog.command_built(command)
             entry = catalog.entry_of(method, command)
             return entry is not None and entry.planned is None
 

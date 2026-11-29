@@ -194,10 +194,21 @@ def stands_in(entry: "Entry") -> bool:
 STAND_INS_ON_SCAN = frozenset(("tidy_preview", "undo_preview"))  # stand-ins that plan on the last scan's files: their dry run says `library scan` when a folder changed since (a limit's what-if or a folder check does not)
 
 
+def _is_built(entry: "Entry") -> bool:
+    """Whether `entry` is a command the command line has now: not planned, and not a window-only or dropped row."""
+    return not entry.planned and entry.kind not in ("W", "dropped")
+
+
+def command_built(command: str) -> bool:
+    """Whether the command line runs `command` (its words joined by spaces) as a write, not only as a stand-in's
+    `--dry-run`: an undo command that is not built yet is no undo to offer."""
+    return any(" ".join(e.command) == command and _is_built(e) and not stands_in(e) for e in ENTRIES)
+
+
 def dry_run_only(command: tuple[str, ...]) -> bool:
     """Whether every built entry of `command` stands in for a write that is not built: the command line offers it with
     `--dry-run` alone (`tidy run`, `limits set`, `setup music`); `batch undo` is not one (its AIFF write is built)."""
-    built = [e for e in ENTRIES if e.command == command and not e.planned and e.kind not in ("W", "dropped")]
+    built = [e for e in ENTRIES if e.command == command and _is_built(e)]
     return bool(built) and all(stands_in(e) for e in built)
 
 
