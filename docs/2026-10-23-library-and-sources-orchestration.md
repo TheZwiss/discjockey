@@ -1721,11 +1721,14 @@ Results:
       - V4.2 rehearsal fix round STOPPED by the user's "pause the agent, pause the run for now" (Sonnet fix-round,
         `a041d0ad`: 13 calls, cache 0.7M, fresh 56k, out 6k, advisor 0k ≈ 60k). Left: uncommitted F1 WIP in WT fix-undo
         (db.py, test_db_moves.py, test_tidy.py), WT cli4-fx untouched at a54477fa. Phase 4 so far ~5 740k.
-      - **RESUME HERE (LATEST, 2026-11-29, PAUSED by the user):** dispatch nothing until the user says go on. Then: a
-        fresh Sonnet fix round (same brief: F1 in WT fix-undo, check/finish its WIP first; F2 + nits in WT cli4-fx),
-        F1 → main + CI (v1.4.2 if the user says yes; asked, my recommendation yes), main into feat/cli-4-writes, B into
-        feat + CI; then rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; then
-        the docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - **RESUME HERE (LATEST, 2026-11-30 night, fix round running; user asleep, go given):** pause ended (user
+        "continue"; "release 1.4.2 tonight"). Fresh Sonnet fix round (exp. 170k: F1 in WT fix-undo, finishing the
+        stopped WIP, commit first; then F2 + nits in WT cli4-fx) running. On its notice: ps, agent-cost (advisor 0k),
+        log; merge fix/undoable-unwatched into main, CI → RELEASE v1.4.2 in full (bump, uv lock, CI, tag, draft,
+        publish, memory); main into feat/cli-4-writes, fix/cli-4-v42b into feat + CI; then rows 17-24 (V4.3, V4.4) by
+        `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge into main, release
+        v1.5.0 in full. Rules 12 + 14 in every prompt. Stop only for product decisions.
+      - RESUME HERE (superseded, 2026-11-29, PAUSED by the user).
       - RESUME HERE (superseded, 2026-11-29, fix round running).
       - RESUME HERE (superseded, 2026-11-29, row 16 rehearsal running).
       - RESUME HERE (superseded, 2026-11-24, PAUSED by the user after V4.2b; docs done): v1.4.0 published. AGENTS.md,
