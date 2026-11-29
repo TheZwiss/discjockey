@@ -2,7 +2,7 @@
 
 Discjockey keeps a lossless DJ library in step with the user's Spotify, Qobuz, SoundCloud and YouTube Music playlists: Qobuz as 16-bit AIFF first, then the
 best fallback (YouTube Music, SoundCloud, YouTube), and it never deletes a music file. Two front ends share one engine:
-the console (`discjockey`) and the hub, a Mac window (pywebview + Svelte). `README.md` is the user's manual — read it for
+the console (`discjockey`) and the hub, a Mac window (pywebview + Svelte). `docs/manual.md` is the user's manual — read it for
 how a feature behaves from the user's side. `CONTRIBUTING.md` holds the developer notes (checkout, UI workflow,
 building, releasing).
 
@@ -93,6 +93,9 @@ A user's data never sits in the repo and none of it is in git — never test aga
 | `docs/hub-bridge-contract.md` | The rules between `discjockey/hub` and `hub-ui` (shapes are generated), pinned by tests |
 | `docs/issues.md` | Open bugs, wishes and pending live checks |
 | `docs/hub-mockups/` | Approved HTML mockups; `hub-ui/scripts/shots.mjs --compare` renders against them |
+| `README.md` | The public landing page (what it is, screenshots, DJ questions, install with the Open Anyway steps, quick start); the user's full manual is `docs/manual.md`. `tests/test_docs_links.py` keeps its links, anchors and length |
+| `AGENTS.md` | The guide for AI agents to the command line: the contract (`help --json`, the envelope, exit codes), a task map and the safety rules. Keep it current with every change to the command line (issue 39, V8.1) |
+| `llms.txt` | The llmstxt.org index of the public docs for LLM tools: absolute links into the repo's `main` branch; the link test checks that each file and anchor exists |
 | `CONTRIBUTING.md` | Developer notes: checkout, the Terminal version, tests, the UI workflow, building, the public check, releasing and the CI secrets |
 | `docs/archive/` | Finished specs, plans and handovers. `pre-public/` holds everything archived before the repo went public (gitignored, on the maintainer's disk only); plans archived from now on go into `docs/archive/` itself and are public. See "Docs and plans" |
 
@@ -118,7 +121,7 @@ are leftovers of an old layout in the maintainer's checkout; nothing writes them
 | Sign an app by hand | `.venv/bin/python packaging/sign_app.py dist/app/Discjockey.app` (ad-hoc without the identity; `--require-identity` for releases) |
 | Build the app + .dmg | `scripts/build_app.sh` (background, ~5–10 min) → `dist/app/Discjockey.app`, `dist/Discjockey-<version>.dmg`; the app bundles the checkout's `hub/static` and the build fails when `hub-ui` builds something else (`SKIP_UI_BUILD=1` skips that check), `REQUIRE_IDENTITY=1` refuses ad-hoc signing and a checkout with uncommitted changes. Never copy the result into `/Applications` |
 | Self-test of a built app | `DISCJOCKEY_SUPPORT=$(mktemp -d) dist/app/Discjockey.app/Contents/MacOS/Discjockey --self-test` |
-| rekordbox and upgrade commands by hand | `DISCJOCKEY_SUPPORT=<scratch folder> DISCJOCKEY_REKORDBOX=<fixture folder or empty folder> bin/discjockey rekordbox status\|preview\|backups\|restore …` (`restore`, `batch undo`, `track undo` and `upgrade discard` need `--yes`; `--dry-run` first), `bin/discjockey upgrade …`, `bin/discjockey aiff convert …` and `aiff rename …` (`--dry-run` first, then the same line with `--plan <id>`), `bin/discjockey batch …`, `bin/discjockey check …`, `bin/discjockey folder add \| remove …` (`remove` needs `--yes`; `--dry-run` first), `bin/discjockey settings show` and `settings set auto-upgrade on\|off`, and the sync with `sync run --dry-run` only (the old words: `bin/discjockey setup --help` / `update --help`; the rebuilt ones: `bin/discjockey help --json`, see CONTRIBUTING.md > "Commands for scripts and agents"). Never without both overrides on the maintainer's Mac: they would read, and every command `help --json` lists with `writes: true` would write, the real rekordbox library, music folder and support folder. Print both variables before running anything |
+| rekordbox and upgrade commands by hand | `DISCJOCKEY_SUPPORT=<scratch folder> DISCJOCKEY_REKORDBOX=<fixture folder or empty folder> bin/discjockey rekordbox status\|preview\|backups\|restore …` (`restore`, `batch undo`, `track undo` and `upgrade discard` need `--yes`; `--dry-run` first), `bin/discjockey upgrade …`, `bin/discjockey aiff convert …` and `aiff rename …` (`--dry-run` first, then the same line with `--plan <id>`), `bin/discjockey batch …`, `bin/discjockey check …`, `bin/discjockey folder add \| remove …` (`remove` needs `--yes`; `--dry-run` first), `bin/discjockey settings show` and `settings set auto-upgrade on\|off`, and the sync with `sync run --dry-run` only (the old words: `bin/discjockey setup --help` / `update --help`; the rebuilt ones: `bin/discjockey help --json`, see AGENTS.md). Never without both overrides on the maintainer's Mac: they would read, and every command `help --json` lists with `writes: true` would write, the real rekordbox library, music folder and support folder. Print both variables before running anything |
 | Scratch run (own support folder, asks for a music folder; runs in the terminal) | `DISCJOCKEY_SUPPORT=/tmp/dj bin/discjockey app open` |
 | Public check (before every commit) | `scripts/check_public.sh` (`--dir DIR` scans a folder instead of the tracked files); the maintainer adds `--require-denylist`, which fails when the denylist file is missing, unreadable or empty |
 | Public tree, trial | `scripts/make_public_tree.sh --dry-run --email <id>+TheZwiss@users.noreply.github.com` (the real run only at the go-moment, `docs/issues.md`) |
@@ -171,7 +174,7 @@ their Qobuz daily limit. Long commands run in the background with a status line.
 - **Bridge methods never reject:** `{"ok": true, …}` or `{"ok": false, "kind", "message"}`; write methods return a
   `job_id` and finish with a `JobFinished` event, except the brief saves above, which answer their result at once
   and start no job.
-- User-facing text is plain English for a non-technical DJ — no jargon, no stack traces (see README's tone).
+- User-facing text is plain English for a non-technical DJ — no jargon, no stack traces (see the manual's tone).
 
 ---
 
@@ -190,7 +193,7 @@ their Qobuz daily limit. Long commands run in the background with a status line.
   (`discjockey/hub/catalog.py`). A new or changed hub action brings its command and its catalogue row in the same
   change. An agent's command counts as the user starting it, so the same invariants hold: the lock, Qobuz protection,
   never deleting a file, moves only in batches the user started, and a dry run where the hub has one. How to use them
-  is in CONTRIBUTING.md > "Commands for scripts and agents"; issue 39 holds the audit of today's gaps.
+  is in AGENTS.md; issue 39 holds the audit of today's gaps.
 
 ## Critical rules
 
@@ -249,7 +252,8 @@ their Qobuz daily limit. Long commands run in the background with a status line.
 - **Design language:** any change to `hub-ui/src/lib/styles/tokens.css`, a frame or a block updates
   `docs/hub-design-language.md` (and the gallery) in the same commit; a system-level design decision goes into its
   decision log with its reason.
-- **README:** update it when user-visible behaviour, commands or folders change. Not for internal refactors.
+- **Manual:** update `docs/manual.md` when user-visible behaviour, commands or folders change. Not for internal refactors.
+  `README.md` is the short landing page (what it is, download, install, quick start); touch it only when one of those changes.
 - **Issues:** a bug or wish you find but don't fix goes into `docs/issues.md` (newest on top); remove the entry in
   the commit that fixes it.
 - **New specs and plans** go in `docs/` as `YYYY-MM-DD-<topic>-design.md` / `-plan.md`.

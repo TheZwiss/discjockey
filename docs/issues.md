@@ -3,6 +3,20 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 48. Discjockey keeps rekordbox's playlists in step with the synced playlists (user, 2026-11-24; to discuss and plan)
+
+The user's flow today: after a sync, drag a playlist's `Library/<Folder>/` into the rekordbox playlist of the same name
+with "skip duplicates". That can't stay complete or free of doubles: rekordbox tells tracks apart by path only, a song
+that is in several playlists has its one file in only one folder (40 of the user's 546 playlist songs), and a song the
+user owns in another version than the service's (an extended mix with cue points beside the downloaded edit) leaves two
+files of it. Wish: Discjockey updates rekordbox's playlists itself after a sync, each holding exactly its playlist's
+songs, pointing at the file that carries the cue points, with the master.db writer of issue 33 (backup, journal, undo,
+rekordbox closed). Open questions for the design round: which rekordbox playlists it manages (the user's own of the
+same name, adding only, or its own in a "Discjockey" folder that mirrors exactly, removals included); whether a version
+the user owns counts as the playlist song (no download of the service's edit) or both are kept; songs removed from a
+playlist; the CLI command (agent-ready). Found while cleaning up a real library: until it exists, the second versions
+were moved out by hand and those playlist songs wait as missing (don't Download again).
+
 ## 46. The Playlists change panel words the rekordbox and undo notes itself (issue 39 phase 3 fix round, 2026-11-22)
 
 `ChangePanel.svelte` (the save question's warning card) joins the window's own constants `R1`, `R2`, `U1` from
@@ -42,11 +56,11 @@ rekordbox runs is queued and done once it is closed, and Relocate still works me
 Needs its own short design round (where the queue shows, what an undo of the move does to the repoint).
 
 **Not for moves the user makes by hand** in Finder: those stay with rekordbox's own (Auto) Relocate. Instead, an
-audit of what Discjockey itself does, written down and pinned by tests, then said in plain words in the README: a file
+audit of what Discjockey itself does, written down and pinned by tests, then said in plain words in the manual (docs/manual.md): a file
 moved or renamed inside one watched folder, between watched folders, to another drive, out of every watched folder
-(waits as missing in To-do, never downloaded by itself: issue 43, README "Missing files"), copied instead of moved (a duplicate), and a whole watched
+(waits as missing in To-do, never downloaded by itself: issue 43, manual "Missing files"), copied instead of moved (a duplicate), and a whole watched
 folder moved or renamed (today it waits as "Folder not found"). Today's behaviour: inside `Library/` and the watched
-folders a file is found again by its content key, with no new download or import (README, `scanner.py`).
+folders a file is found again by its content key, with no new download or import (manual, `scanner.py`).
 
 ## 39. Discjockey fully usable by an AI agent: audit, agent docs, commands (user, 2026-11-07)
 
@@ -64,7 +78,9 @@ repointed 38 rekordbox entries for the user with throwaway scripts of its own ra
 - **Agent docs:** what Discjockey is, the safety rules an agent must keep (the invariants: lock, Qobuz protection,
   never delete, never move outside a batch the user started, dry run first), and every command with an example. Put
   them where agents look (e.g. `AGENTS.md` at the repo root, plus a README section for users who point their agent
-  at the app).
+  at the app). Hand-written `AGENTS.md` for v1.4.0 done 2026-11-24 (Commands for scripts and agents moved out of
+  CONTRIBUTING.md into it); V8.1 generates the rest (`help agents`, `help concepts`, `help --markdown`, T11) and keeps
+  AGENTS.md current.
 - **Pin it:** a test that fails when a bridge method has no command or no agent-docs entry.
 - The 33 work (rekordbox repoint) has its commands under the rule (phase 1): `rekordbox status | preview | backups |
   restore`, `upgrade list | apply | discard`, `track undo`, `batch list | show | resume | undo`, `check list | done`,

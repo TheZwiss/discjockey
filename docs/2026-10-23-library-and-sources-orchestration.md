@@ -1636,7 +1636,90 @@ Results:
         us. B2 clean. Then the user reported a live SoundCloud bug (private set: ~30 of 35 tracks nameless, Qobuz search
         400 x3): investigation agent (Sonnet, branch `fix/soundcloud-set-tracks` from main, worktree fix-sc) dispatched
         first. Phase 4 so far 4 198k.
-      - **RESUME HERE (LATEST, 2026-11-23, SoundCloud fix, then V4.1 pre-job fix):** the user's live SoundCloud bug
+      - SoundCloud set fix done (Sonnet, `a1010035`, outside phase 4): **103k** (exp. 180k; 35 calls, cache 2.6M, fresh
+        88k, out 19k, advisor 0k). Root cause `soundcloud._is_stub` counted a stub with a `policy` as full: 35 of 40
+        tracks of the user's private set came out nameless (one anonymous probe confirmed the shape; the fixture's
+        `{id, kind}` stubs hid it). Fix: stub = no title/user/permalink; `_fill` unchanged; unfillable stub skipped
+        ("no longer shows"); `SourceTrack.named` guards every name search (acquire, candidates, fallback: the empty
+        query's 400s counted toward the Qobuz 3-failure pause). 1e57d571, suite 6901 passed. Merged into main 1d3cc4e5
+        and main into `feat/cli-4-writes` 8a4d331b (touched tests 229 passed); CI watched on both. Reaches the user's
+        app only with a release (user's go).
+      - V4.1 pre-job fix round done (Sonnet, `a4299c48`): **116k** (exp. 150k; 35 calls, cache 3.0M, fresh 103k, out
+        21k, advisor 0k). The window already refused before `_jobs.start`; the gap was `call.run` sending every J/RJ
+        entry to `start_job`. Fix: `HubApi._sync_start_checked` (shared by `start_sync`), `CliApi.prejob_start_sync`,
+        `call._prejob` runs `prejob_<method>` before any job when the api has one (generic; only `start_sync` uses it).
+        Tests: every refusal (incl. rehearsal 6b's `conflicting_flags`) leaves no job, worker or plan file. Suite 6923
+        passed. Rehearse-V4.2/3/4 briefs got the V4.1 lessons. 1edbfed3 on `fix/cli-4-sync-prejob`. Hand-back decided
+        by the rules: each J entry gets its `prejob_<method>` from its owning group (V4.3 `save_playlists`, V4.4
+        `tidy_up`: their build prompts say so; `convert`/`rename` OWNED by their later group). Meanwhile the user said
+        "Make the release now": v1.4.0 commit 4eaa05d0 on main (suite 6901 passed; verify last green on c3ebc31e,
+        no hub-ui/static change since), CI on it running, then tag + draft; publish only on the user's word. Phase 4
+        so far 4 314k.
+      - Release v1.4.0: CI green on 4eaa05d0, tag pushed by name, release.yml green (signed app, self-test);
+        draft with Discjockey-1.4.0.dmg (111 MB) waits for the user's look and "publish". The user asked about clone
+        traffic: CI runs + crawlers, no referrer but github.com (answered from the traffic API and run counts).
+      - V4.2a done (Sonnet, `a2e6b4ab`, row 11): **316k** (exp. 220k: +96k; 117 calls, cache 23.9M, fresh 303k, out
+        111k, advisor 0k). bf7c2cf3, d583f07c, 9e79bb39 (contract commit), suite 7057 passed. Deviations: playlist
+        words in `discjockey/playlist_words.py` (words.py imports yt-dlp via convert, caught by the registry import
+        test); `views.save_offers(answer, renames=None)`; enable/disable undo restores the previous switch. Static was
+        left unbuilt by the agent: I ran `npm run build` (53 files, hash cascade) and committed `build(hub): static`.
+        Merged into `feat/cli-4-writes` 147697f6; CI watched. Hand-backs none. Phase 4 so far 4 630k. Record: a Sonnet
+        build with a contract commit + fake + window edits logs ~316k: V4.2b's ~200k is likely low.
+      - V4.2b split before dispatch (brief 200k × V4.2a's 1.44 overshoot = 288k > 250k) at its commit boundary:
+        part 1 = §2.1 mechanism + commit (1); part 2 = §2.2-2.6 + commits (2)-(3), same branch
+        `feat/cli-4-playlist-commands` (WT cli4-2b). V4.2b-1 done (Sonnet, `a14fc633`): **165k** (exp. 150k; 36 calls,
+        cache 4.3M, fresh 163k, out 40k, advisor 0k). 47473ef1, suite 7075 passed. Hand-off for part 2 in
+        `.claude/issue39/phase4/handoff-V4.2b-1.md`. No hand-backs. Phase 4 so far 4 795k.
+      - v1.4.0 PUBLISHED 2026-11-23 15:50 UTC on the user's "publish"; memory + open-scope updated. The user said
+        "pause after that agent" (open-scope Decided): after V4.2b-2 only its loop, merge and CI, then nothing.
+      - V4.2b-2 done (Sonnet, `ab8cacd6`): **233k** (exp. 200k; 75 calls, cache 10.6M, fresh 218k, out 53k, advisor
+        0k). d2c7322b (resolvers, 9 entries, GUARD_FLAGS, `_apply_next`, goldens, PLANNED_CEILING 52→43), 0aecdbe0
+        (README, contract doc); suite 7143 passed. Pre-job: `prejob_save_playlists` + `prejob_add_liked_music` built
+        here (J entries; shared `_save_checked`/`_save_gate`/`_liked_music_checked`), so V4.3 needs none for
+        `save_playlists`; V4.4 still adds `prejob_tidy_up`. No hub-ui change. Merged into `feat/cli-4-writes`
+        60c59473; CI watched. V4.2b total 398k (2 parts). Phase 4 so far 5 028k.
+      - 2026-11-24, docs pulled forward on the user's request (their gig agent had to read the code): A `AGENTS.md`
+        (Sonnet, exp. 150k, logged 188k; 58 calls, cache 6.3M, fresh 186k, out 46k, advisor 0k), CONTRIBUTING's agent
+        section moved into it; B short README + `docs/manual.md` + `llms.txt` (Sonnet, exp. 160k, logged 80k; 24 calls,
+        cache 1.5M, fresh 65k, out 17k, advisor 0k), `gh repo edit` description + 20 topics applied; C screenshots back
+        in the README + CLAUDE.md rows + link test for AGENTS.md/llms.txt (Sonnet fix-round, exp. 90k, logged 109k;
+        12 calls, cache 0.8M, fresh 95k, out 8k, advisor 0k). A+B ran in parallel (user allowed 2). Merged into main
+        (9cc9ca2e, f1d2f947, this merge). Docs total 377k. Also: bash-guard.py SUBCOMMANDS gained doctor, history,
+        call, sync (need overrides), where (free); `sync run` without --dry-run refused.
+      - **RESUME HERE (LATEST, 2026-11-24, PAUSED by the user after V4.2b; docs done):** v1.4.0 published. AGENTS.md,
+        short README, docs/manual.md, llms.txt on main (no release needed). V4.2 built and merged into
+        `feat/cli-4-writes` (60c59473). PAUSED: dispatch nothing until the user says go on. Then merge main into
+        `feat/cli-4-writes` (docs moves), rows 13-16 (V4.2 reviews A/B, fix, rehearsal) by
+        `.claude/issue39/phase4/phase4-dispatch.md`, measured first; V4.4 adds `prejob_tidy_up`; V8.1 keeps AGENTS.md
+        current. Rules 12 + 14 in every prompt. Phase 4 so far 5 028k. v1.4.1 (cover fixes, tag dc726309) PUBLISHED
+        2026-11-24. Phase 4 → v1.5.0 later.
+      - RESUME HERE (superseded, 2026-11-23, PAUSED by the user after V4.2b): v1.4.0 published. V4.2 built and merged
+        (60c59473). PAUSED: dispatch nothing until the user says go on. Then rows 13-16 (V4.2 reviews A/B, fix,
+        rehearsal) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; V4.4 adds `prejob_tidy_up`. Rules
+        12 + 14 in every prompt. Phase 4 so far 5 028k. No release beyond v1.4.0.
+      - RESUME HERE (superseded, 2026-11-23, V4.2b-2, then PAUSE): v1.4.0 published. PAUSE after V4.2b-2 (user). V4.2b-2 (Sonnet, exp. 200k, WT
+        cli4-2b on top of 47473ef1, brief V4.2b.md §2.2-2.6 + commits (2)-(3) + handoff-V4.2b-1.md) running; then
+        merge `feat/cli-4-playlist-commands` into `feat/cli-4-writes`, CI, rows 13-16 (V4.2 reviews A/B, fix,
+        rehearsal) by `.claude/issue39/phase4/phase4-dispatch.md`. V4.3/V4.4 add `prejob_save_playlists` /
+        `prejob_tidy_up`. Rules 12 + 14 in every prompt. Phase 4 so far 4 795k. No release beyond v1.4.0.
+      - RESUME HERE (superseded, 2026-11-23, V4.2b): v1.4.0 draft waits for the user's "publish" (then
+        `gh release edit v1.4.0 --draft=false` + memory `project_public_release.md`). Phase 4: CI on 147697f6, then
+        V4.2b (row 12) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first (V4.2a overshot to 316k: split
+        if the record puts it over ~250k); its prompt says: a J entry's engine refusal → `CliApi.prejob_<method>`.
+        V4.3/V4.4 add `prejob_save_playlists` / `prejob_tidy_up`. Rules 12 + 14 in every prompt. Phase 4 so far
+        4 630k. No release beyond v1.4.0.
+      - RESUME HERE (superseded, 2026-11-23, release v1.4.0 + V4.2a): v1.4.0: CI on 4eaa05d0 green → `git tag v1.4.0
+        4eaa05d0`, `git push origin v1.4.0` (by name), watch release.yml, give the user the draft link; publish only
+        on the user's "publish", then memory `project_public_release.md`. Phase 4: merge `fix/cli-4-sync-prejob` into
+        `feat/cli-4-writes` (cli4-3), CI; then V4.2a (row 11) by `.claude/issue39/phase4/phase4-dispatch.md`; V4.3/V4.4
+        build prompts add `prejob_save_playlists` / `prejob_tidy_up`. Every prompt carries checklist rules 12 + 14.
+        Phase 4 so far 4 314k. No release beyond v1.4.0.
+      - RESUME HERE (superseded, 2026-11-23, V4.1 pre-job fix): SoundCloud fix merged (main 1d3cc4e5; release waits for
+        the user's go). Next: a Sonnet V4.1 fix round (engine-decided `sync run` refusals answered before the job: no
+        worker, no job record; `.claude/issue39/phase4/rehearsal-V4.1.md`), then V4.2a (row 11) by
+        `.claude/issue39/phase4/phase4-dispatch.md`. Every prompt carries checklist rules 12 + 14. Phase 4 so far
+        4 198k. No release.
+      - RESUME HERE (superseded, 2026-11-23, SoundCloud fix, then V4.1 pre-job fix): the user's live SoundCloud bug
         first: Sonnet investigation+fix on `fix/soundcloud-set-tracks` (worktree `.claude/worktrees/fix-sc`, from main)
         running. On its notice: ps, agent-cost, log; merge into main (public check, push, CI), then main into
         `feat/cli-4-writes`. Release only on the user's go. Next: a Sonnet V4.1 fix round (engine-decided `sync run`
