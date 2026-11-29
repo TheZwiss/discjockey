@@ -1019,3 +1019,14 @@ def test_an_add_of_liked_music_by_a_change_is_logged_the_same_way(tmp_path, monk
     save_settings(root.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}, read_liked_music=True))
     f = wait_job(api, rec, api.save_playlists(op={"op": "add", "url": youtube_music.canonical_link("LM"), "folder": "Likes"}))
     assert f.ok and oplog(root)[0]["operation"] == "liked_music_add"
+
+
+def test_a_saves_words_count_the_files_its_move_batches_skipped(root):
+    api, _ = make_api(root)
+    skipped = {"reason": "name_taken"}
+    assert api._result_words("save_playlists", {"version": "v", "batches": [{"skipped": [skipped, skipped]}, {"skipped": []}]}) == {
+        "outcome": "partial", "message": playlist_words.SAVE_NOT_MOVED.format(n=2)}
+    assert api._result_words("save_playlists", {"version": "v", "batches": [{"skipped": [skipped]}]})["message"] == (
+        playlist_words.SAVE_NOT_MOVED_ONE)
+    assert api._result_words("save_playlists", {"version": "v", "batches": []}) == {}
+    assert api._result_words("save_playlists", {"version": "v", "batches": [{"moved": 1}]}) == {}

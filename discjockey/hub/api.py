@@ -3707,7 +3707,8 @@ class HubApi:
         (`results[].person_steps`: a New track's file to relocate to, a Same track's tag to reload) and say them once
         for the whole run. An undo says how many tracks went back; "Done, checked" gives each track a row, `done` or
         `skipped` (nothing to check; `outcome: "ok"` when no track had one), and says that the undo ended. Read only: it looks at the records after the job. A
-        method with no words says nothing. Download again and Remove from library (and their preview) give their one line
+        method with no words says nothing. A `save_playlists` whose move batches skipped a file is `partial` (the file is
+        saved) and says how many were not moved. Download again and Remove from library (and their preview) give their one line
         (`words`); their rows already carry theirs."""
         if method in ("upgrade", "upgrade_all") and isinstance(result.get("results"), list):
             return self._upgrade_words(result)
@@ -3754,6 +3755,12 @@ class HubApi:
             return {"message": plans.NOTHING_TO_CHANGE}  # a plan whose files are all clean AIFFs already
         if method in ("convert", "rename", "make_aiff") and isinstance(result.get("results"), list) and result.get("total"):
             return self._upgrade_words(result, aiff=True)
+        if method == "save_playlists" and isinstance(result.get("batches"), list):
+            # the file is saved: a batch that skipped a move leaves it `partial`, never `ok` with the failures hidden
+            not_moved = sum(len(b.get("skipped") or ()) for b in result["batches"])
+            if not_moved:
+                return {"outcome": "partial",
+                        "message": engine_words.plural(not_moved, playlist_words.SAVE_NOT_MOVED_ONE, playlist_words.SAVE_NOT_MOVED)}
         return {}
 
     def _sync_words(self, result: dict) -> dict:

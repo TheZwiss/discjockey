@@ -271,6 +271,12 @@ def test_the_usage_of_a_flag_says_what_it_takes(capsys):
     assert code == 0 and "--in COLLECTION" in capsys.readouterr().out
 
 
+def test_the_usage_puts_the_positionals_before_the_flags_as_sync_run_shows(capsys):
+    """The one rule for every command (`usage_of`): the words after the command are the positionals, then the flags."""
+    assert _row(capsys, "sync", "run")["usage"] == (
+        "sync run [act:ID...] [--plan plan:ID] [--how-many 5|10|25|50|fits|all|N] [--auto-upgrade-only] [--dry-run]")
+
+
 def test_a_flag_a_command_cannot_run_without_has_no_brackets(capsys):
     tidy = _row(capsys, "tidy", "run")  # its write is not built: it can only be tried
     assert tidy["required_flags"] == ["--dry-run"]
