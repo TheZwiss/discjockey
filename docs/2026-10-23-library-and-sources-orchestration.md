@@ -1708,10 +1708,23 @@ Results:
         115k, out 27k, advisor 0k). All 8 fixed (b974744d, acae936c), full suite 7185 passed / 4 skipped; no goldens
         changed; B3 decided: positionals first (`usage_of`'s rule). Merged into `feat/cli-4-writes` a54477fa, CI
         watched. Phase 4 so far 5 525k.
-      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** row 16 V4.2 rehearsal (Sonnet,
-        `rehearse-V4.2.md`, WT cli4-rv detached at a54477fa, clones in the session scratchpad) running. Then rows 17-24, row 16 rehearsal, rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`,
-        measured first; then the docs agent, verify, CI, merge into main, release v1.5.0 (bump, CI, tag, draft,
-        publish). Rules 12 + 14 in every prompt. Phase 4 so far 5 525k.
+      - CI on a54477fa (V4.2 fix merge) green.
+      - Row 16 V4.2 rehearsal done (Sonnet, `ac5df330`): **155k** (exp. 120k; 83 calls, cache 8.0M, fresh 142k, out
+        68k, advisor 0k). 11 PASS, 3 FAIL (steps 2-4), G1/B1/B2 PASS, clone deleted, no worker left. F1 (PRE-EXISTING,
+        in the released app): `db._undoable` locates a done move's `src` unguarded; the real library's tidy batch of
+        2026-11-24 moved 71 files out of a since-unwatched import folder, so every move-batch list (window history/undo
+        list, `history`, `batch list`) raises. F2 (V4.2): stale `--if-version` undo lines of `remove`/`add`/`rename`
+        answer `refused`, not `version_changed` (name checks before the guard). Nits: `read_unread` refusal words;
+        rename dry run 9 vs batch 10 files. Record: a Sonnet rehearsal of 14 steps on a real clone = 155k. Fix round
+        (Sonnet fix-round, exp. 170k) running: A on `fix/undoable-unwatched` from main (WT fix-undo) → main, then main
+        into `feat/cli-4-writes`; B on `fix/cli-4-v42b` (WT cli4-fx). Phase 4 so far 5 680k.
+      - **RESUME HERE (LATEST, 2026-11-29, phase 4 wave A going on):** V4.2 rehearsal fix round running (A: F1 on
+        fix/undoable-unwatched → main + CI, then main into feat/cli-4-writes; B: F2 + nits on fix/cli-4-v42b → feat +
+        CI). Then rows 17-24 (V4.3, V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; then the docs
+        agent, verify, CI, merge into main, release v1.5.0 (bump, CI, tag, draft, publish). Ask the user whether F1
+        warrants a v1.4.2 now (their window's history list fails on the real library). Rules 12 + 14 in every prompt.
+        Phase 4 so far 5 680k.
+      - RESUME HERE (superseded, 2026-11-29, row 16 rehearsal running).
       - RESUME HERE (superseded, 2026-11-24, PAUSED by the user after V4.2b; docs done): v1.4.0 published. AGENTS.md,
         short README, docs/manual.md, llms.txt on main (no release needed). V4.2 built and merged into
         `feat/cli-4-writes` (60c59473). PAUSED: dispatch nothing until the user says go on. Then merge main into
