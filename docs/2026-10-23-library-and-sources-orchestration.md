@@ -1760,8 +1760,10 @@ Results:
         163 773 chars ≈ 41k: one review part (record V4.3 36k → 192k).
       - 2026-11-30 night: CI on 35e74e72 GREEN. USAGE LIMIT reached: the row 22 review agent was STOPPED by me
         (unfinished, no findings file to trust; delete a partial findings-V4.4.md before re-dispatch).
-      - **RESUME HERE (LATEST, 2026-11-30 night, usage limit; row 22 V4.4 review to RE-DISPATCH fresh):** same prompt
-        (Sonnet, exp. 215k, WT cli4-rv at 35e74e72, base adbde34d, part 2 deviations + `upgrade discard` plan_id). Then rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md` (fix round also:
+      - **RESUME HERE (LATEST, 2026-11-30, limit reset; row 22 V4.4 review RE-DISPATCHED, running):** Sonnet, exp.
+        215k, WT cli4-rv at 35e74e72, base adbde34d. Then rows 23-24, docs agent, verify, CI, merge into main,
+        release v1.5.0 in full. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-11-30, usage limit; review to re-dispatch). Then rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md` (fix round also:
         `upgrade discard --plan`; part 2 notes: tidy dry-run text page duplicates rows/items, no `next` line for
         `--plan`), measured first; docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14.
       - RESUME HERE (superseded, 2026-11-30, row 21 V4.4 part 2).
