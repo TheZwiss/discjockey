@@ -710,7 +710,8 @@ class ChangePreview(TypedDict):
     items: Annotated[list[SaveItem], F("Every offered folder rename and file move, each with its id; `--rename`, "
                                        "`--move`, `--no-move` and `--plan` name them. No window page reads it yet.")]
     plan_extra: NotRequired[Annotated[ChangePlanExtra, F(
-        "With `op` only: what the dry run's plan keeps beside its items.", shown=False)]]
+        "With `op` only: what the dry run's plan keeps beside its items. The command line keeps it in the plan and "
+        "does not print it.", shown=False)]]
     next: NotRequired[Annotated[list[FailNext], F(
         "What to run next on the command line: `playlist check <link>` for each line not read yet and, for a change "
         "(`op`), the command that makes it. The window ignores it.")]]

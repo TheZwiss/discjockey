@@ -236,6 +236,7 @@ def _dry_run(entry: Entry, command: str, kwargs: Mapping, api) -> dict:
             line = f"{command} {flag}" if (flag := catalog.switch_of(entry)) else command
             if (plan_id := api.save_plan(command, answer, line)) is not None:
                 env["data"]["plan_id"] = plan_id
+                env["data"].pop("plan_extra", None)  # the plan holds it (`save_plan` read the answer); the page and JSON do not repeat it
             words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
             if words.get("ok") and words.get("message"):
                 env["message"] = words["message"]

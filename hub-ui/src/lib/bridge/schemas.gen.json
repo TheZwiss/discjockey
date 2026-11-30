@@ -3112,7 +3112,7 @@
         },
         "plan_extra": {
           "$ref": "#/$defs/ChangePlanExtra",
-          "description": "With `op` only: what the dry run's plan keeps beside its items.",
+          "description": "With `op` only: what the dry run's plan keeps beside its items. The command line keeps it in the plan and does not print it.",
           "x-shown": false
         },
         "problem": {
@@ -3259,7 +3259,7 @@
         },
         "plan_extra": {
           "$ref": "#/$defs/ChangePlanExtra",
-          "description": "With `op` only: what the dry run's plan keeps beside its items.",
+          "description": "With `op` only: what the dry run's plan keeps beside its items. The command line keeps it in the plan and does not print it.",
           "x-shown": false
         },
         "plan_id": {

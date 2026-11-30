@@ -455,7 +455,7 @@ command line names it by (`SaveItem`: `key` `rename:<old folder>` or `file:<id>`
 `file_id`, `from_path`, `ticked` (the window's tick), `by_rename` (the old folder whose rename on disk carries it); for a
 rename `files`, how many files it carries): first the folder renames that are offered, then the files that can move, in
 row order; no page reads it yet. A change `op` on the file's own rows (no `lines`) adds `plan_extra` `{version, change}`,
-what the plan of its dry run keeps beside `items`: the command line stores every such dry run as a plan, also one with no
+what the plan of its dry run keeps beside `items` (the command line keeps it in the plan and does not print it): the command line stores every such dry run as a plan, also one with no
 items, and `change` (12 hex of the list the change leaves) makes `rename A B` and `rename A C` two plans. A change that can't be made is `refused` with its words ("None of your
 playlists is called {name}.", "A place in your playlists goes from 1 to {n}.", …); an `add` of a short SoundCloud link is
 `bad_args` (`usage`) with `next` `playlist check <link>` (a preview opens nothing), an `add` without `folder` of a playlist

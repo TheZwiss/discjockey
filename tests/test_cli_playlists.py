@@ -17,7 +17,7 @@ from test_hub_api_playlists import SC_SET
 
 from discjockey import playlist_words, playlists_file as pf, words
 from discjockey.cli import parser
-from discjockey.hub import catalog
+from discjockey.hub import catalog, plan_store
 from discjockey.settings import Account, Settings, save_settings
 
 OK, BAD_ARGS, PARTIAL, REFUSED = 0, 2, 6, 7
@@ -460,7 +460,9 @@ def test_a_dry_run_lists_every_offer_with_its_id_and_stores_its_plan(lib, capsys
         "rename", "Hard_Bounce", "Hard_Bounce_2", 2, None)
     assert [(m["kind"], m["by_rename"], m["ticked"], m["files"]) for m in moves] == [("move", "Hard_Bounce", True, None)] * 2
     assert all(m["from_path"].startswith("Library/Hard_Bounce/") and m["to"].startswith("Hard_Bounce_2") for m in moves)
-    assert data["plan_extra"] == {"version": pf.load(lib.playlists_file).version, "change": data["plan_extra"]["change"]}
+    assert "plan_extra" not in data  # the plan keeps it: the page and the JSON do not print it twice
+    extra = plan_store.load(lib.support, plan_id, str(lib.root)).extra
+    assert extra["version"] == pf.load(lib.playlists_file).version and extra["change"]
     assert len(list((lib.support / "plans").iterdir())) == 1 and plan_id.startswith("plan:")
 
 
