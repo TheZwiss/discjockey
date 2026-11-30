@@ -281,8 +281,6 @@ def test_every_refusal_the_engine_decides_for_sync_run_is_answered_before_any_jo
         (["sync", "run", "act:x"], 2, "bad_args", "usage", words.SYNC_IDS_NEED_PLAN),
         (["sync", "run", "--how-many", "many"], 2, "bad_args", "usage", words.BAD_HOW_MANY),
         (["sync", "run", "--plan", unknown], 2, "bad_args", "unknown_id", None),
-        (["sync", "run", "act:x", "--how-many", "5", "--plan", unknown], 2, "bad_args", "conflicting_flags",
-         words.SYNC_IDS_OR_HOW_MANY),
     ]
 
     def check_all():
@@ -299,7 +297,8 @@ def test_every_refusal_the_engine_decides_for_sync_run_is_answered_before_any_jo
     plan_id, ids = plan_of(run_json(["sync", "run", "--dry-run"], capsys)[1])
     stored = plan_files(found)
     for line, outcome in ((["sync", "run", "act:nope", "--plan", plan_id], "refused"),  # an id the plan has not
-                          (["sync", "run", "--plan", unknown], "bad_args")):
+                          (["sync", "run", "--plan", unknown], "bad_args"),
+                          (["sync", "run", "act:x", "--how-many", "5", "--plan", plan_id], "bad_args")):  # (the plan is judged first: with one that stands, the two say different things)
         code, env = run_json(line, capsys)
         assert env["outcome"] == outcome and code != OK, (line, env)
         assert env["job"] is None and len(spawned) == 0, line

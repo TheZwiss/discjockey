@@ -141,7 +141,7 @@ LIBRARY_METHODS = frozenset((
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
                                  "library_superseded", "status_view", "prejob_start_sync",
-                                 "prejob_save_playlists", "prejob_add_liked_music"))  # `settings_view` needs none
+                                 "prejob_save_playlists", "prejob_add_liked_music", "plan_checked"))  # `settings_view` needs none
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
@@ -4369,6 +4369,18 @@ class CliApi(HubApi):
     # no worker and leaves no job record, as the window's refusal starts no job. Plain methods (the window has none).
 
     @_answering
+    def plan_checked(self, plan_id: str, command: str) -> dict:
+        """The one check every write that takes `--plan` starts with (`call.run`, before the selection is judged and
+        before any job): the plan exists, is not expired, is of this music folder and was made by `command` (`_load_plan`).
+        `{ok: true}` or the refusal (`bad_args` / `refused`); changes nothing. The methods load the plan again where they
+        bind it (`_bind_plan`), so the window's calls and a job's own run keep the check. `upgrade discard` has no plan,
+        so a plan named for it is `upgrade`'s own answer: no plan goes with Discard, not a plan of another command."""
+        if command == "upgrade discard":
+            raise ValueError(PLAN_NOT_DISCARD)
+        self._load_plan(plan_id, command)
+        return {}
+
+    @_answering
     def prejob_start_sync(self, plan_id: str | None = None, selected: list | None = None, how_many: str | None = None) -> dict:
         """`start_sync`'s refusals (an unknown or expired plan, action ids without a plan, a bad `how_many`, no stored
         read yet) answered before the job: `{ok: true}` when `start_sync` would start the sync."""
@@ -4496,8 +4508,10 @@ class CliApi(HubApi):
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
         extra = {"state": self._state()} if kind in ("track", "file_move") else {}  # the records once for the whole call
+        if extra:  # and the file indexes once, not a scan of every song per value
+            extra["by_path"] = self._songs_by_path(extra["state"])
         if kind == "file_move":
-            extra["by_file"] = self._songs_by_file(extra["state"])  # and the file index once, not a scan per value
+            extra["by_file"] = self._songs_by_file(extra["state"])
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
 
     @cli_first
@@ -4569,9 +4583,10 @@ class CliApi(HubApi):
             scanned, read = db.freshness(conn) if conn is not None else (None, None)
         return {"scanned_at": scanned, "read_at": read}
 
-    def _resolve_track(self, text: str, state: dict | None = None) -> str:
+    def _resolve_track(self, text: str, state: dict | None = None, by_path: dict[str, str] | None = None) -> str:
         """A song key as typed, or the path of a file of the library as its key; a well-formed key the records lack is
-        `unknown_id` (nothing was looked at: the whole command is `bad_args`)."""
+        `unknown_id` (nothing was looked at: the whole command is `bad_args`). `by_path` is `resolve`'s index of the
+        songs by their file's path (`_songs_by_path`), built once for all the values typed."""
         state = state if state is not None else self._state()
         found = parse_id(text, ("track",))
         if found.kind == "track" and found.value != "-":
@@ -4579,7 +4594,7 @@ class CliApi(HubApi):
         elif found.kind != "path":
             raise BadId("unknown_id", "A song key is missing: say a key or the path of a file of your library.")
         else:
-            key = self._song_holding(text, state)
+            key = self._song_holding(text, state, by_path)
             if key is None:
                 raise BadId("unknown_id", engine_words.NO_TRACK_FILE.format(path=text))
         if key not in state["tracks"]:
@@ -4751,11 +4766,13 @@ class CliApi(HubApi):
                 by_file.setdefault(entry["file_id"], entry)
         return by_file
 
-    def _resolve_file_move(self, text: str, state: dict | None = None, by_file: dict[int, dict] | None = None) -> list:
+    def _resolve_file_move(self, text: str, state: dict | None = None, by_file: dict[int, dict] | None = None,
+                           by_path: dict[str, str] | None = None) -> list:
         """`--move`, `--no-move`: a file of the library as `[file_id, path]`, the pair `files.moves` takes: `file:<n>`
         (the song that holds file n), the path of a file of the library (absolute, or relative to the music folder) or
         a song's key. A file or path nothing holds, a key the records lack and a song without a file are `bad_args`,
-        `unknown_id`. `by_file` is `resolve`'s index of the records by file id, built once for all the values typed."""
+        `unknown_id`. `by_file` and `by_path` are `resolve`'s indexes of the records by file id and the songs by path, built once for
+        all the values typed."""
         state = state if state is not None else self._state()
         found = parse_id(text, ("file", "track"))
         if found.kind == "file":
@@ -4763,7 +4780,7 @@ class CliApi(HubApi):
             if entry is None:
                 raise BadId("unknown_id", engine_words.NO_FILE_ID.format(file=text.strip()))
         else:
-            key = self._resolve_track(text, state)
+            key = self._resolve_track(text, state, by_path)
             entry = state["tracks"][key]
             if entry.get("file_id") is None or not entry.get("path"):
                 raise BadId("unknown_id", engine_words.SONG_NO_FILE.format(key=key))
@@ -4776,15 +4793,22 @@ class CliApi(HubApi):
             raise BadId("usage", engine_words.LOCAL_PATH_MISSING)
         return os.path.abspath(os.path.expanduser(text))
 
-    def _song_holding(self, text: str, state: dict | None = None) -> str | None:
-        """The song key whose file is the path `text` (absolute, or relative to the music folder), else None."""
+    def _songs_by_path(self, state: dict) -> dict[str, str]:
+        """The song keys by the normalised absolute path of the file each holds; a file two records hold is the first
+        one's (as `_songs_by_file`). A relative path is the music folder's."""
         root = self._paths.root
+        by_path: dict[str, str] = {}
+        for key, e in state["tracks"].items():
+            if e.get("path"):
+                by_path.setdefault(os.path.normpath(root / e["path"]), key)
+        return by_path
+
+    def _song_holding(self, text: str, state: dict | None = None, by_path: dict[str, str] | None = None) -> str | None:
+        """The song key whose file is the path `text` (absolute, or relative to the music folder), else None. `by_path`
+        is `_songs_by_path`, which a caller with many paths builds once (`resolve`); alone, it is built for this one."""
         typed = Path(os.path.expanduser(text))
-        wanted = os.path.normpath(typed if typed.is_absolute() else root / typed)
-        for key, e in (state or self._state())["tracks"].items():
-            if e.get("path") and os.path.normpath(root / e["path"]) == wanted:
-                return key
-        return None
+        wanted = os.path.normpath(typed if typed.is_absolute() else self._paths.root / typed)
+        return (by_path if by_path is not None else self._songs_by_path(state or self._state())).get(wanted)
 
     @cli_first
     def find_tracks(self, words: str | list[str] | None = None, path: str | None = None) -> dict:

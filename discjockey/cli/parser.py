@@ -96,12 +96,15 @@ class Flags:
 @dataclass
 class Parsed:
     """One line understood. `entries` are the built entries of the command (empty for `call`); `args` the values the
-    person gave, by the method's parameter names (for `call`: `method`, `args_text`, `password_stdin`)."""
+    person gave, by the method's parameter names (for `call`: `method`, `args_text`, `password_stdin`). `missing`: the
+    usage error of a song, id or flag the line leaves out, held back instead of raised when the line has `--plan`, so the
+    plan is judged first (`call.run`: a plan of another command is the answer whatever else is missing)."""
     command: tuple[str, ...]
     entries: list[Entry]
     args: dict
     flags: Flags
     words: list[str] = field(default_factory=list)
+    missing: UsageError | None = None
 
 
 def split_globals(argv: list[str]) -> tuple[Flags, list[str]]:
@@ -420,6 +423,7 @@ def parse(argv: list[str]) -> Parsed:
     signature = signature_of(primary.method)
     if catalog.dry_run_only(command) and not flags.dry_run:
         raise UsageError(DRY_RUN_ONLY_WORDS.format(command=" ".join(command)))
+    missing: UsageError | None = None
     for name, arg in catalog.effective_params(primary, signature).items():
         if flags.dry_run and arg.flag in GUARD_FLAGS and name in ns:
             raise UsageError(IF_VERSION_ON_DRY_RUN, "conflicting_flags")
@@ -429,8 +433,10 @@ def parse(argv: list[str]) -> Parsed:
         needed = catalog.required(name, arg, signature)
         if (arg.positional and name not in ns and needed
                 and not (selected and name == "track_ids")):  # --all / --rows say which songs instead
-            raise UsageError(_selection_words("batch_id" in signature.parameters) if name == "track_ids"
-                             else "Say on or off." if arg.type == "bool" else f"Say which {_what(name)}: {form_of(name, arg, command)}.")
+            missing = missing or UsageError(_selection_words("batch_id" in signature.parameters) if name == "track_ids"
+                                            else "Say on or off." if arg.type == "bool" else f"Say which {_what(name)}: {form_of(name, arg, command)}.")
         if arg.flag and name not in ns and needed and not flags.all:  # a flag the method cannot do without; the verb's own --all has its meaning without it
-            raise UsageError(f"{arg.flag} is missing.")
-    return Parsed(command, entries, ns, flags, words)
+            missing = missing or UsageError(f"{arg.flag} is missing.")
+    if missing is not None and ns.get("plan_id") is None:
+        raise missing
+    return Parsed(command, entries, ns, flags, words, missing)

@@ -184,6 +184,45 @@ def test_a_plan_of_another_command_is_unknown_id_with_that_commands_dry_run_to_r
     assert (lib.db_file.read_bytes() if lib.db_file.exists() else b"") == before
 
 
+# a plan of another command is refused FIRST, whatever the selection is and before any job (`call._plan_checked`): an
+# empty selection (`--all` with nothing to do, no song named) never hides it, and a refusal leaves no job record.
+FOREIGN_PLAN_LINES = {
+    "upgrade apply --all": ["upgrade", "apply", "--all"],
+    "upgrade apply (no songs)": ["upgrade", "apply"],
+    "upgrade apply (a song)": ["upgrade", "apply", "t1", "--way", "same-track"],
+    "upgrade apply (no way)": ["upgrade", "apply", "t1"],
+    "aiff rename (no songs)": ["aiff", "rename"],
+    "aiff rename --all": ["aiff", "rename", "--all"],
+    "aiff convert --all": ["aiff", "convert", "--all"],
+    "aiff convert (no songs)": ["aiff", "convert"],
+    "sync run --auto-upgrade-only": ["sync", "run", "--auto-upgrade-only"],
+    "sync run": ["sync", "run"],
+    "playlist rename": ["playlist", "rename", "Hard_Bounce", "Hard_New"],
+}
+
+
+@pytest.mark.parametrize("name", FOREIGN_PLAN_LINES)
+def test_a_plan_of_another_command_is_refused_before_the_selection_and_before_any_job(name, lib, capsys, monkeypatch):
+    started = []
+    monkeypatch.setattr(call, "spawn_worker", lambda *a, **k: started.append(a))
+    plan = plan_store.save(lib.support, "tidy run", str(lib.root), {}, {"command": "tidy run"})
+    code = cli.main([*FOREIGN_PLAN_LINES[name], "--plan", plan, "--json"])
+    env = json.loads(capsys.readouterr().out)
+    assert code != 0 and (env["outcome"], env["reason"]) == ("bad_args", "unknown_id"), (env["message"], env["reason"])
+    assert env["message"].startswith("That plan was made by tidy run, not by "), env["message"]
+    jobs = lib.support / "jobs"
+    assert env["job"] is None and started == [] and not (jobs.exists() and list(jobs.iterdir()))  # no job record
+    assert env["next"][0]["run"].endswith("--dry-run")
+
+
+def test_a_plan_of_this_command_with_no_song_named_still_says_which_songs(lib, capsys):
+    """The plan is judged first, not instead: once it is this command's, what the line leaves out is said."""
+    plan = plan_store.save(lib.support, "aiff rename", str(lib.root), {}, {"command": "aiff rename"})
+    code = cli.main(["aiff", "rename", "--plan", plan, "--json"])
+    env = json.loads(capsys.readouterr().out)
+    assert code != 0 and (env["outcome"], env["reason"]) == ("bad_args", "usage") and "Say which songs" in env["message"]
+
+
 def test_the_phases_plan_is_no_syncs_and_a_syncs_plan_is_no_phases(lib):
     api = bind.default()
     phase = plan_store.save(lib.support, "auto", str(lib.root), {}, {"command": "sync run --auto-upgrade-only"})

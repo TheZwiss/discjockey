@@ -141,7 +141,7 @@ BANNED_IMPORTS = {"sqlite3", "views", "db", "planner", "library", "run"}
 
 
 def test_t3_a_cli_module_calls_only_what_its_entries_name():
-    allowed = {e.method for e in catalog.ENTRIES} | {"resolve", "save_plan", "scan_next", "_job_envelope"}  # the last three: a dry run's plan, `next`, and the envelope of a finished job (the worker, `HubApi._job_envelope`)
+    allowed = {e.method for e in catalog.ENTRIES} | {"resolve", "save_plan", "scan_next", "plan_checked", "_job_envelope"}  # the last four: a dry run's plan, `next`, a `--plan` checked before anything, and the envelope of a finished job (the worker, `HubApi._job_envelope`)
     assert (CLI_DIR / "housekeeping.py").is_file()  # the command line's own words are checked like every module
     checked = 0
     for path in sorted(CLI_DIR.rglob("*.py")):
@@ -331,6 +331,23 @@ def test_resolve_turns_a_path_into_the_song_key_and_a_key_stays(tmp_path, monkey
     assert answer["resolved"] == ["t1", "t1", "qobuz:12"]  # a key stays; one the library lacks is unknown_id
     lacking = api.resolve("track", ["local:7"])
     assert (lacking["outcome"], lacking["reason"]) == ("bad_args", "unknown_id") and "local:7" in lacking["message"]
+
+
+def test_resolve_builds_the_path_index_once_for_all_the_paths_typed(tmp_path, monkeypatch):
+    """Two typed paths answer from one index of the songs by path, not a scan of every song per value."""
+    from discjockey.hub.api import CliApi
+    paths = make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    api = bind.default()
+    state = library.load_state(paths)
+    state["tracks"]["qobuz:12"] = {**state["tracks"]["t1"], "path": "Library/Hard_Bounce/Other - Song.aiff"}
+    write_state(paths, state)
+    built = []
+    real = CliApi._songs_by_path
+    monkeypatch.setattr(CliApi, "_songs_by_path", lambda self, st: (built.append(1), real(self, st))[1])
+    typed = [str(paths.root / LOSSLESS), "Library/Hard_Bounce/Other - Song.aiff"]
+    assert api.resolve("track", typed[:2])["resolved"] == ["t1", "qobuz:12"] and len(built) == 1
+    assert api.resolve("file_move", typed[:2])["resolved"][1][1] == "Library/Hard_Bounce/Other - Song.aiff" and len(built) == 2
 
 
 def test_resolve_file_move_turns_a_file_a_path_or_a_key_into_the_pair_a_move_takes(tmp_path, monkeypatch):

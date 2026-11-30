@@ -289,13 +289,16 @@ def _tidy(paths: Paths, state: dict, moves: Sequence[tuple[int, str]], started_b
                                        None, None, skip=("not_found", None)))
             continue
         row = rows.get(file_id)
+        src = e["path"]
         if fold(e["path"]) != fold(path):
             skip, dst = "changed", row.dst if row else e["path"]
+            if PurePosixPath(path).name == PurePosixPath(dst).name:  # a move never renames: another name is no move of this file
+                src = path  # the move as the list showed it, not where the file stands now
         elif row is None:
             skip, dst = "not_found", e["path"]
         else:
             skip, dst = row.skip, row.dst
-        planned.append(PlannedMove("file", file_id, _label(e), e["path"], dst, content.get(file_id),
+        planned.append(PlannedMove("file", file_id, _label(e), src, dst, content.get(file_id),
                                    e.get("placed_by"), "app", skip=None if skip is None else (skip, None)))
     if not planned:
         return BatchResult(None, started_by, 0, (), False)
