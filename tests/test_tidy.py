@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from discjockey import db, library, planner, quality, tidy
+from discjockey.hub import views
 from discjockey.events import CancelToken, MovesProgress, no_emit
 from discjockey.library import Paths, empty_state, load_state, save_state
 from discjockey.models import MoveRow, PlannedMove, SaveChoice
@@ -136,6 +137,17 @@ def test_a_file_whose_path_changed_since_the_list_was_shown_is_not_moved(paths):
     result = tidy.tidy_up(paths, [(state["tracks"]["s1"]["file_id"], "Library/C/A - s1.aiff")])
     assert [m.reason for m in result.skipped] == ["changed"] and result.moved == 0
     assert (paths.library / "B" / "A - s1.aiff").exists()
+
+
+def test_a_skipped_move_says_the_move_the_list_planned_not_where_the_file_stands(paths):
+    """The file was put at its planned place by hand since the list: the list said it went from C to A, so the skipped
+    row says C to A (it used to say where the file stands now, A, for both)."""
+    state = library_with(paths, ("s1", "A", "A"))
+    result = tidy.tidy_up(paths, [(state["tracks"]["s1"]["file_id"], "Library/C/A - s1.aiff")])
+    [skipped] = result.skipped
+    assert (skipped.reason, skipped.src, skipped.dst) == ("changed", "Library/C/A - s1.aiff", "Library/A/A - s1.aiff")
+    assert views.batch_result(result, "Saved playlists")["skipped"][0]["from"] == "C"
+    assert views.batch_result(result, "Saved playlists")["skipped"][0]["to"] == "A"
 
 
 def test_a_file_id_without_a_row_is_logged_as_not_found(paths):

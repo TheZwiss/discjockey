@@ -97,7 +97,7 @@ def stale_keys(monkeypatch):
     """A test of the engine's per-song answer for a key the records lack (a song gone between the line and the run):
     the real resolver would refuse the line first (`unknown_id`), so the key reaches the engine as typed."""
     from discjockey.hub.api import CliApi
-    monkeypatch.setattr(CliApi, "_resolve_track", lambda self, text, state=None: text)
+    monkeypatch.setattr(CliApi, "_resolve_track", lambda self, text, state=None, by_path=None: text)
 
 
 def run(argv, capsys):

@@ -271,9 +271,12 @@ def refuse_job_flags(flags: Flags, command: str, allowed: tuple[str, ...] = ()) 
     return envelope.usage(command, JOB_FLAGS_WORDS.format(command=command, given=" and ".join(given)))
 
 
-def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = False) -> dict:
+def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = False,
+        missing: UsageError | None = None) -> dict:
     """Runs one entry. `args` are the method's parameters by name as the person gave them (what the command line
-    typed; `resolve` turns them into arguments), or, with `exact` (`call`), already the bridge's own arguments."""
+    typed; `resolve` turns them into arguments), or, with `exact` (`call`), already the bridge's own arguments.
+    `missing`: what the line leaves out (`Parsed.missing`, only held back for a line with `--plan`): said once the plan
+    is known to be this command's."""
     command = command_of(entry)
     if entry.kind in ("W", "dropped"):
         return envelope.usage(command, f"{entry.method} is not a command of the command line.")
@@ -290,6 +293,10 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
     if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run:
         return _needs_yes(entry, command)  # nothing to show: refused before anything is looked up
     api = api or bind.default()
+    if (refused := _plan_checked(entry, command, args, api)) is not None:  # first: whatever the selection is
+        return refused
+    if missing is not None:
+        return envelope.usage(command, missing.message, missing.reason)
     chosen: tuple[str, ...] = ()
     if not exact and selects(entry):
         args, failed = _selection(entry, args, flags, command, api)
@@ -343,6 +350,20 @@ def paged(entry: Entry, env: dict, flags: Flags) -> dict:
     page = {"list": entry.pages, "offset": flags.offset, "limit": flags.limit, "total": len(whole),
             "next_offset": flags.offset + len(rows) if flags.offset + len(rows) < len(whole) else None}
     return {**env, "data": {**env["data"], entry.pages: rows}, "page": page}
+
+
+def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None:
+    """The refusal of a `--plan` that is no plan of this command (design §7.1), None when the line has no `--plan` or
+    the plan is this command's. It comes before the selection is judged and before any job, so an empty selection
+    (`upgrade apply --all`, `aiff rename` with no song) never hides a plan of another command and a refused plan leaves
+    no job. The command a dry run saves its plan under is the command line, a switch's flag included
+    (`_dry_run`'s `line`)."""
+    plan_id = args.get("plan_id")
+    if plan_id is None:
+        return None
+    flag = catalog.switch_of(entry)
+    answer = api.plan_checked(plan_id, f"{command} {flag}" if flag else command)
+    return None if answer.get("ok") else envelope.from_answer(command, answer)
 
 
 def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> dict | None:
