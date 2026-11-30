@@ -84,6 +84,7 @@ class Flags:
     yes: bool = False
     limit: int = DEFAULT_LIMIT
     offset: int = 0
+    paged: bool = False  # --limit or --offset was given: a real run of a write refuses them (they page a dry run's list)
     all: bool = False  # the selection forms of a bulk write (design §7.3): --all, --rows with --in / --todo / --search / --quality
     rows: bool = False
     where: str | None = None
@@ -207,6 +208,7 @@ GUARD_FLAGS = ("--if-version",)  # the flags that guard a change against what it
 IF_VERSION_ON_DRY_RUN = ("--if-version guards a change, and a dry run changes nothing: leave it out. The dry run's Next: "
                          "lines give the command that makes the change, with its version.")
 PLAN_ON_DRY_RUN = ("--plan runs the plan a dry run made, and a dry run changes nothing: leave --plan out.")
+PAGING_ON_RUN = "--limit and --offset page the list of a --dry-run: say --dry-run, or leave them out."
 DRY_RUN_ONLY_WORDS = "{command} can only be tried for now: say --dry-run."  # a command whose write is not built (`catalog.dry_run_only`)
 
 SELECTION_FLAGS = {"--rows": ("rows", True, None), "--in": ("where", False, "COLLECTION"),
@@ -413,6 +415,7 @@ def parse(argv: list[str]) -> Parsed:
             if value < 0:
                 raise UsageError(f"--{key} cannot be negative.")
             setattr(flags, key, value)
+            flags.paged = True
     if command in HOUSEKEEPING:
         if command in JOB_ARGS and "job" in JOB_ARGS[command] and "job" not in ns:
             raise UsageError(f"Say which job: {ids.FORMS['job']}.")

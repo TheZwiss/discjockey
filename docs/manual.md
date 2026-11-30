@@ -589,7 +589,7 @@ The keys work while you type in a field, but not while a dialog is open.
 **In the Terminal:** `discjockey library list [--in all | unlisted | playlist:<name> | folder:<path>] [--search <words>]
 [--quality <quality>] [--sort <sort>]` lists the songs of a collection and `library collections` lists the collections;
 with `--json`, `--limit <n>` (default 200, `0` is all) and `--offset <n>` cut the list to a page, and the answer's `page`
-says where the next one starts. A dry run's list pages the same way. `track spectrum <track> [--which current|upgrade]` reads a file's spectrum.
+says where the next one starts. A dry run's list pages the same way; a command that really changes something refuses them, so a count word never reads as "do this many". `track spectrum <track> [--which current|upgrade]` reads a file's spectrum.
 `library superseded` lists what sits in `Superseded/` with its size and which of those files rekordbox still points at (Discjockey
 never deletes them: you can, in the Finder), and `rekordbox match [--in <collection>]` lists the rekordbox tracks whose file is
 missing, in `Superseded/`, on a drive that is not connected or in your music folder but no song's file, and your files

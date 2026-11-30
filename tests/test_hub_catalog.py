@@ -93,11 +93,13 @@ def test_every_parameter_has_a_flag_or_positional_or_fixed_value(entry):
     assert {heads(n) for n in entry.params} <= names, "an override names a parameter the method does not have"
     assert {heads(n) for n in entry.fixed} <= names, "a fixed value names a parameter the method does not have"
     assert not set(entry.params) & set(entry.fixed)
+    assert set(entry.without) <= names, "a left-out parameter is not one the method has"
+    assert not set(entry.without) & (set(entry.params) | set(entry.fixed))
     for name in (*entry.params, *entry.fixed):  # a dotted name is a key of a TypedDict parameter
         if "." in name:
             assert catalog.key_of(name) in catalog.typed_dict_keys(signature.parameters[heads(name)].annotation), name
     words = effective(entry)
-    assert {heads(n) for n in words} | {heads(n) for n in entry.fixed} == names
+    assert {heads(n) for n in words} | {heads(n) for n in entry.fixed} | set(entry.without) == names
     # a planned entry's words are its group's to write; an entry with no command takes its TypedDict whole (`call --args`)
     whole_ok = not entry.command or entry.planned
     for name, arg in words.items():
