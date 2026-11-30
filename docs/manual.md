@@ -324,7 +324,20 @@ Mixes = https://music.youtube.com/playlist?list=...
   only Go+ plays in full (everyone else gets a 30 s preview) is downloaded only through your Go+ login. If Go+ gives it
   at about 128 kbps only, that stream counts like any other source of that quality: a better one, or an equal one
   that costs no Go+ download, goes first.
-- **In the Terminal:** `playlist add <link> [--folder <name>] [--at <place>] [--off]`, `playlist remove <playlist>`, `playlist rename <playlist> <new folder>`, `playlist move <playlist> --to <place>`, `playlist enable <playlist>`, `playlist disable <playlist>` and `playlist edit --file <file>` (the whole list from a file) change `playlists.txt` as the **Playlists** page does. A place counts from 1 at the top. Add `--dry-run` to see what a change does first: its `Next:` lines include the command that makes it, with `--if-version`, so nothing is changed if `playlists.txt` changed in between. When a change would put files in another folder, say `--files move` to move them or `--files leave` to leave them where they are; without either, nothing is done. To choose one by one, the dry run lists each folder rename and file move with its id: `--rename <old>=<new>` or `--no-rename` choose the folder renames, `--move <file>` or `--no-move <file>` the files (each with `--files move`), and `--plan <id>` makes only what that dry run showed. `playlist add` without `--folder` takes the playlist's own name once `playlist check <link>` has read it. `playlist add-liked` adds YouTube Music's Liked music when Settings reads it. `history` lists each change, the newest one with the command that undoes it.
+- **In the Terminal:** `playlist add <link> [--folder <name>] [--at <place>] [--off]`, `playlist remove <playlist>`,
+  `playlist rename <playlist> <new folder>`, `playlist move <playlist> --to <place>`, `playlist enable <playlist>`,
+  `playlist disable <playlist>` and `playlist edit --file <file>` (the whole list from a file) change `playlists.txt` as
+  the **Playlists** page does. A place counts from 1 at the top, and `<playlist>` is the folder name or the link.
+  `playlist add` without `--folder` takes the playlist's own name once `playlist check <link>` has read it, and
+  `playlist add-liked` adds YouTube Music's Liked music when Settings reads it.
+  - **Look first:** add `--dry-run` to see what a change does. It also gives a plan id, and its `Next:` lines include the
+    command that makes the change, with `--if-version`, so nothing is changed if `playlists.txt` changed in between.
+  - **Files:** when a change would put files in another folder, say `--files move` to move them or `--files leave` to
+    leave them where they are; without either, nothing is done. To choose one by one, the dry run lists each folder rename
+    and file move with its id: `--rename <old>=<new>` or `--no-rename` choose the folder renames, `--move <file>` or
+    `--no-move <file>` the files (each with `--files move`), and `--plan <id>` makes only what that dry run showed.
+  - **Undo:** `history` lists each change, and the newest one, while `playlists.txt` is as it left it, with the command
+    that undoes it. A batch of file moves has its own undo: see [Tidying up files](#tidying-up-files).
 
 ## Your existing music
 
@@ -370,12 +383,11 @@ Mac or on a drive. Your `Library/` is always watched and is listed first.
 - **Stop** (on the import's card) stops the import. "Import stopped with {n} files to go. It carries on
   where it stopped." The import doesn't restart by itself during the session; **Continue import**, or opening the
   window again, carries on exactly where it stopped. After a crash or a power cut it picks up the same way.
-  In the Terminal: `discjockey import run`.
+  In the Terminal, `discjockey import run` does the same.
 - **Couldn't read:** files that can't be read are listed with the reason and tried again at the next import.
 - While it runs, actions that change your files (a sync, a tidy-up) say "Discjockey is importing your music…" and
   don't start. Stop the import in Settings → Watched folders, then go ahead; it carries on later.
-- The console never imports: it only says how many files wait and how many songs need your answer, and asks you to
-  open the window.
+- A sync in the Terminal never imports; `import run` does.
 
 **New groups on the To-do page** (for what your own music raises):
 
@@ -424,17 +436,17 @@ when you ask for it on the **Playlists** page. Nothing is deleted, and every mov
   tells you so.
 - **In the Terminal,** `discjockey doctor` (its `out_of_place` check) and `playlist list` (its `tidy.waiting` count)
   say how many files are not where the playlist order puts them. They count only files a tidy-up would tick by
-  default, so files you chose to leave don't nag you. The Terminal's sync never moves files.
+  default, so files you chose to leave don't nag you. A sync never tidies files up; `tidy run` does.
 
 Discjockey never renames a file when it moves it. rekordbox may show moved tracks as missing; its Relocate finds
 them again by file name (see [rekordbox](#rekordbox)).
 
 **In the Terminal:** `discjockey tidy run --dry-run` lists the files the playlist order would put elsewhere, as the
-**Tidy up files** button's preview does, and `batch undo moves:<n> --dry-run` shows what undoing a batch of moves would
-do (`batch list` names the batches). `tidy run --all` moves the files it ticks (`--with-yours` adds the files you put
-where they are, as **Put these in playlist order too** does) and `tidy run <file>…` the files you name; `tidy run
---all --dry-run` lists each with its id and makes a plan, which `tidy run --plan <id>` then runs.
-`batch undo moves:<n> --yes` undoes a batch of moves.
+**Tidy up files** button's preview does. `tidy run --all --dry-run` (add `--with-yours` for the files you put where they
+are, as **Put these in playlist order too** does) or `tidy run <file>… --dry-run` lists just the files that would move,
+each with an id (`file:12`; a file's path works too), and makes a plan: `tidy run --plan <id>` then moves exactly those.
+`tidy run --all` and `tidy run <file>…` move the files straight away, with no preview. `batch list` names the batches of
+moves; `batch undo moves:<n> --dry-run` shows what undoing one would do and `batch undo moves:<n> --yes` does it.
 
 ## Daily use
 
@@ -467,13 +479,14 @@ new downloads, bought files to add, and tracks no longer in any playlist. Untick
   continues where this one stopped.
 - **A sync started in the Terminal** (by you or an agent) shows on the Sync page as one started here does, track by
   track, marked "In the Terminal", and ends on its results. **Stop safely** stops it from the window too.
-- `discjockey sync plan [--search <words>]` prints the plan the Sync page shows, narrowed to the songs that match.
-- `discjockey sync read` reads your playlists again, as **Read playlists** does, and stores the read: the plan comes from it.
-  `sync run` runs the sync on that plan, as **Start sync** does: with no more words it runs what the plan's **how many**
-  chip would, `--how-many <5|10|25|50|fits|all|n>` picks how many downloads, and action ids with `--plan <plan id>` run those
-  actions of the plan `sync plan` printed. `sync run` has no plan until `sync read` has stored a read, and says so;
-  `sync run --dry-run` shows the plan and writes nothing but the plan itself. `sync run --auto-upgrade-only` runs only the
-  last phase, Auto-upgrade, with no playlist read. Both commands take `--detach` to leave the job running, and `job follow` / `job wait` to look at it again.
+- **In the Terminal:** `discjockey sync read` reads your playlists again, as **Read playlists** does, and keeps what it
+  read: the plan comes from it. `sync plan [--search <words>]` prints the plan the Sync page shows, narrowed to the songs
+  that match, and `sync run --dry-run` shows the same plan with an id (`plan:…`) and changes nothing but that. `sync run`
+  runs the sync, as **Start sync** does: it reads your playlists once more first, then does what the plan's **how many**
+  choice would. `--how-many <5|10|25|50|fits|all|n>` picks how many downloads, and `--plan <id>` with action ids (the plan
+  shows them) runs only those actions. Until `sync read` has kept a read, `sync run` says there is no plan.
+  `sync run --auto-upgrade-only` runs only the last part, Auto-upgrade, and reads no playlists. `sync read` and
+  `sync run` take `--detach` to leave the job running; `job follow` and `job wait` look at it again.
 
 **Qobuz limit.** Discjockey downloads at most 60 tracks a day from Qobuz. Up to a third of
 yesterday's unused amount is added on top. The **Download limits** page changes the daily limit and can allow some
@@ -715,7 +728,7 @@ waiting.
   where you can undo a track or, with **Undo all from this sync**, all of them. **Stop safely** stops between tracks; the
   rest is tried at the next sync.
 - **In a script:** `sync read`, then `sync run [--plan …] --json` runs a sync and prints one JSON answer that includes
-  these upgrades (CONTRIBUTING.md lists it with the other commands).
+  these upgrades ([AGENTS.md](../AGENTS.md) lists it with the other commands).
 
 **Several at once.** Select several tracks of **Upgrade ready** on the To-do page to replace or discard them
 together ("Replace 5 with lossless"): ⌘-click adds or removes a track, ⇧-click selects a range, ⌘A the whole group,
