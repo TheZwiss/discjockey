@@ -370,6 +370,7 @@ Mac or on a drive. Your `Library/` is always watched and is listed first.
 - **Stop** (on the import's card) stops the import. "Import stopped with {n} files to go. It carries on
   where it stopped." The import doesn't restart by itself during the session; **Continue import**, or opening the
   window again, carries on exactly where it stopped. After a crash or a power cut it picks up the same way.
+  In the Terminal: `discjockey import run`.
 - **Couldn't read:** files that can't be read are listed with the reason and tried again at the next import.
 - While it runs, actions that change your files (a sync, a tidy-up) say "Discjockey is importing your music…" and
   don't start. Stop the import in Settings → Watched folders, then go ahead; it carries on later.
@@ -430,8 +431,10 @@ them again by file name (see [rekordbox](#rekordbox)).
 
 **In the Terminal:** `discjockey tidy run --dry-run` lists the files the playlist order would put elsewhere, as the
 **Tidy up files** button's preview does, and `batch undo moves:<n> --dry-run` shows what undoing a batch of moves would
-do (`batch list` names the batches). Moving the files and undoing them from the Terminal is not there yet: for now they
-can only be tried.
+do (`batch list` names the batches). `tidy run --all` moves the files it ticks (`--with-yours` adds the files you put
+where they are, as **Put these in playlist order too** does) and `tidy run <file>…` the files you name; `tidy run
+--all --dry-run` lists each with its id and makes a plan, which `tidy run --plan <id>` then runs.
+`batch undo moves:<n> --yes` undoes a batch of moves.
 
 ## Daily use
 
@@ -586,7 +589,7 @@ The keys work while you type in a field, but not while a dialog is open.
 **In the Terminal:** `discjockey library list [--in all | unlisted | playlist:<name> | folder:<path>] [--search <words>]
 [--quality <quality>] [--sort <sort>]` lists the songs of a collection and `library collections` lists the collections;
 with `--json`, `--limit <n>` (default 200, `0` is all) and `--offset <n>` cut the list to a page, and the answer's `page`
-says where the next one starts. `track spectrum <track> [--which current|upgrade]` reads a file's spectrum.
+says where the next one starts. A dry run's list pages the same way. `track spectrum <track> [--which current|upgrade]` reads a file's spectrum.
 `library superseded` lists what sits in `Superseded/` with its size and which of those files rekordbox still points at (Discjockey
 never deletes them: you can, in the Finder), and `rekordbox match [--in <collection>]` lists the rekordbox tracks whose file is
 missing, in `Superseded/`, on a drive that is not connected or in your music folder but no song's file, and your files
