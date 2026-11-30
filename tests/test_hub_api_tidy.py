@@ -2,8 +2,12 @@
 import pytest
 from hub_helpers import ID1, ID2, LOSSY, PLAYLISTS, TRACKS, fake_spotify, make_api, make_root, refreshed, wait_job
 
-from discjockey import library, tidy
+from discjockey import library, playlist_words, tidy, words
+from discjockey.hub import plan_store, views
+from discjockey.hub.api import CliApi, HubApi, SaveAsk, change_of, save_choice, save_keys
+from discjockey.hub.ids import BadId
 from discjockey.library import Paths, load_state, run_lock
+from discjockey import playlists_file as pf
 
 HARD = ("Hard_Bounce", f"https://open.spotify.com/playlist/{ID1}", True)
 POWER = ("Powertrance", f"https://open.spotify.com/playlist/{ID2}", True)
@@ -371,3 +375,309 @@ def test_the_windows_own_save_may_leave_the_lists_out_too(root):
     ticked = [r for r in swapped_preview(api, rec) if r["ticked"]]
     f = wait_job(api, rec, api.save_playlists(SWAPPED, api.playlists()["version"], {"choice": "move"}))
     assert f.ok and f.result["batches"][0]["moved"] == len(ticked)
+
+
+# --- the save question's single choices (issue 39 V4.3): the offers, the one choosing rule, `--plan` ---
+
+def offers(**kw) -> dict:
+    """A change's offers as `views.save_items` makes them, by key: the rename A -> B carries files 1 and 2; file 3 moves
+    alone; file 4 is not ticked."""
+    def move(n, by=None, ticked=True):
+        return {"key": f"file:{n}", "kind": "move", "from": "A", "to": "B", "file_id": n, "from_path": f"Library/A/{n}.aiff",
+                "ticked": ticked, "by_rename": by, "files": None}
+    items = [{"key": "rename:A", "kind": "rename", "from": "A", "to": "B", "file_id": None, "from_path": None,
+              "ticked": True, "by_rename": None, "files": 2}, move(1, "A"), move(2, "A"), move(3), move(4, ticked=False)]
+    return {i["key"]: i for i in items}
+
+
+def pick(n):
+    return [n, f"Library/A/{n}.aiff"]
+
+
+SAVE_KEYS = [
+    ({}, ["rename:A", "file:3"]),                                       # the window's default: the rename carries 1 and 2, 4 is not ticked
+    ({"renames": [["A", "B"]]}, ["rename:A", "file:3"]),
+    ({"renames": [["a", "b"]]}, ["rename:A", "file:3"]),                # folder names compare as everywhere: any case
+    ({"no_rename": True}, ["file:1", "file:2", "file:3"]),              # the files a rename would have carried move one by one
+    ({"renames": []}, ["file:1", "file:2", "file:3"]),                  # exactly no rename
+    ({"moves": [pick(3)]}, ["rename:A", "file:3"]),
+    ({"moves": [pick(4), pick(3)]}, ["rename:A", "file:3", "file:4"]),  # an unticked one chosen by name; in the items' order
+    ({"moves": []}, ["rename:A"]),
+    ({"no_rename": True, "moves": [pick(2)]}, ["file:2"]),
+    ({"no_rename": True, "no_moves": [pick(1)]}, ["file:2", "file:3"]),
+    ({"no_moves": [pick(3)]}, ["rename:A"]),
+    ({"no_moves": [pick(4)]}, ["rename:A", "file:3"]),                  # leaving out what is not a default move: nothing changes
+    ({"no_rename": False}, ["rename:A", "file:3"]),
+]
+
+
+@pytest.mark.parametrize("picks, keys", SAVE_KEYS, ids=lambda v: str(v))
+def test_the_one_choosing_rule_picks_the_renames_then_the_moves_in_the_items_order(picks, keys):
+    assert save_keys(offers(), {"choice": "move", **picks}) == keys
+
+
+SAVE_REFUSALS = [
+    ({"renames": [["A", "C"]]}, "unknown_id", playlist_words.SAVE_RENAME_NOT_OFFERED.format(old="A", new="C")),
+    ({"renames": [["A", "B"]], "no_rename": True}, "conflicting_flags", playlist_words.SAVE_RENAME_TWO),
+    ({"moves": [pick(9)]}, "unknown_id", playlist_words.SAVE_MOVE_NOT_OFFERED.format(file="file:9")),
+    ({"no_rename": True, "no_moves": [pick(9)]}, "unknown_id", playlist_words.SAVE_MOVE_NOT_OFFERED.format(file="file:9")),
+    ({"moves": [pick(1)]}, "conflicting_flags", playlist_words.SAVE_MOVE_CARRIED.format(file="file:1", old="A")),
+    ({"no_moves": [pick(2)]}, "conflicting_flags", playlist_words.SAVE_MOVE_CARRIED.format(file="file:2", old="A")),
+    ({"no_rename": True, "moves": [pick(1)], "no_moves": [pick(2)]}, "conflicting_flags", playlist_words.SAVE_MOVE_TWO),
+]
+
+
+@pytest.mark.parametrize("picks, reason, message", SAVE_REFUSALS, ids=lambda v: v if isinstance(v, str) else "")
+def test_a_pick_that_names_no_offer_or_contradicts_another_is_refused_in_its_words(picks, reason, message):
+    with pytest.raises(BadId) as refused:
+        save_keys(offers(), {"choice": "move", **picks})
+    assert (refused.value.reason, refused.value.message) == (reason, message)
+
+
+def test_a_rename_whose_name_holds_an_equals_sign_still_matches():
+    items = {k: {**i, "by_rename": "A=B" if i["by_rename"] else None} for k, i in offers().items()}
+    items["rename:A"] = {**items["rename:A"], "key": "rename:A=B", "from": "A=B", "to": "C"}
+    items = {i["key"]: i for i in items.values()}
+    assert save_keys(items, {"choice": "move", "renames": [["A", "B=C"]]}) == ["rename:A=B", "file:3"]  # "A=B=C" is both ways of splitting it
+    with pytest.raises(BadId):
+        save_keys(items, {"choice": "move", "renames": [["A", "B=D"]]})
+
+
+def test_save_choice_wants_move_for_the_picks_and_refuses_leave_with_them():
+    for picks in ({"renames": [["A", "B"]]}, {"no_rename": True}, {"moves": [[1, "x"]]}, {"no_moves": [[1, "x"]]}):
+        with pytest.raises(BadId) as refused:
+            save_choice(picks)  # no `choice`
+        assert (refused.value.reason, refused.value.message) == ("usage", playlist_words.SAVE_PICKS_NEED_MOVE)
+        with pytest.raises(BadId) as refused:
+            save_choice({"choice": "leave", **picks})
+        assert (refused.value.reason, refused.value.message) == ("conflicting_flags", playlist_words.SAVE_PICKS_NOT_LEAVE)
+        assert save_choice({"choice": "move", **picks}).files == "move"
+    assert save_choice({"choice": "leave", "renames": [], "moves": []}).files == "leave"  # the window's leave
+    assert save_choice({"choice": "leave", "no_rename": False, "renames": None}).files == "leave"
+    with pytest.raises(ValueError):
+        save_choice({})  # nothing chosen at all keeps its words
+    for bad in ({"no_rename": "yes"}, {"no_moves": [[1]]}, {"no_moves": "x"}):
+        with pytest.raises(ValueError):
+            save_choice({"choice": "move", **bad})
+
+
+def test_save_items_lists_the_offered_renames_then_the_rows_that_can_move(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    renamed = [{"folder": "Hard_New", "link": f"https://open.spotify.com/playlist/{ID1}", "enabled": True},
+               {"folder": "Powertrance", "link": f"https://open.spotify.com/playlist/{ID2}", "enabled": True}]
+    change = api.preview_playlist_change(renamed, read_unread=True)
+    assert [i["key"] for i in change["items"]] == ["rename:Hard_Bounce", "file:1", "file:2"]
+    rename, first, second = change["items"]
+    assert rename == {"key": "rename:Hard_Bounce", "kind": "rename", "from": "Hard_Bounce", "to": "Hard_New", "file_id": None,
+                      "from_path": None, "ticked": True, "by_rename": None, "files": 2}
+    row = next(r for r in change["tidy"]["rows"] if r["file_id"] == 2)
+    assert second == {"key": "file:2", "kind": "move", "from": row["from"], "to": row["to"], "file_id": 2,
+                      "from_path": row["from_path"], "ticked": row["ticked"], "by_rename": "Hard_Bounce", "files": None}
+    swap = api.preview_playlist_change(SWAPPED, read_unread=True)  # no rename: the one row that moves
+    assert [(i["key"], i["kind"], i["by_rename"]) for i in swap["items"]] == [("file:2", "move", None)]
+
+
+def test_a_rename_that_is_not_offered_and_a_row_that_cannot_move_are_no_items():
+    answer = {"renames": [{"from": "A", "to": "B", "files": 1, "offered": False}, {"from": "C", "to": "D", "files": 3, "offered": True}],
+              "tidy": {"rows": [{"file_id": 1, "from": "A", "to": "B", "from_path": "Library/A/x.aiff", "ticked": True,
+                                 "by_rename": None, "skip": {"reason": "offline", "text": "Offline, skipped"}},
+                                {"file_id": 2, "from": "A", "to": "B", "from_path": "Library/A/y.aiff", "ticked": False,
+                                 "by_rename": None, "skip": None}]}}
+    assert [(i["key"], i["ticked"]) for i in views.save_items(answer)] == [("rename:C", True), ("file:2", False)]
+    assert views.save_items({"renames": [], "tidy": None}) == []
+
+
+def test_a_chosen_offer_that_changed_is_skipped_and_one_the_plan_never_saw_is_listed():
+    then = offers()
+    answer = {"renames": [{"from": "A", "to": "B", "files": 3, "offered": True}],  # the folder carries one file more now
+              "tidy": {"rows": [{"file_id": n, "from": "A", "to": "B", "from_path": f"Library/A/{n}.aiff" if n != 3 else "Library/A/moved.aiff",
+                                 "ticked": True, "by_rename": "A" if n < 3 else None, "skip": None} for n in (1, 2, 3, 5)]}}
+    ask = SaveAsk(save_choice({"choice": "move"}), None, {"op": "x"}, None, None, then, ["rename:A", "file:3", "file:4"])
+    picked, left = HubApi._bound_choice(ask, answer)
+    assert picked.renames == () and picked.moves == ()  # the rename, file 3 and the vanished file 4 did not stand
+    assert [(s["label"], s["reason"], s["text"]) for s in left["skipped"]] == [
+        ("A", "changed", "Changed since the list was shown"), ("3.aiff", "changed", "Changed since the list was shown"),
+        ("4.aiff", "changed", "Changed since the list was shown")]
+    assert left["new_since_plan"] == ["file:5"]
+    stands = {**answer, "renames": [{"from": "A", "to": "B", "files": 2, "offered": True}]}
+    picked, left = HubApi._bound_choice(SaveAsk(save_choice({"choice": "move"}), None, {"op": "x"}, None, None, then, ["rename:A"]), stands)
+    assert (picked.renames, picked.moves, [k for k in left if k != "new_since_plan"]) == ((("A", "B"),), (), [])
+
+
+def op_items(api, op):
+    return {i["key"]: i for i in api.preview_playlist_change(op=op)["items"]}
+
+
+def test_an_op_save_without_a_rename_moves_the_files_one_by_one(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move", "no_rename": True}))
+    assert f.ok and [(b["title"], b["moved"]) for b in f.result["batches"]] == [("Saved playlists", 2)]  # no "Renamed ..." batch
+    assert (root.library / "Hard_Bounce").is_dir()  # the folder keeps its name; the files sit in the new one
+    assert all(load_state(root)["tracks"][k]["path"].startswith("Library/Hard_New/") for k in ("t1", "t2"))
+
+
+def test_an_op_save_with_a_moves_subset_moves_only_those(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    items = op_items(api, RENAME)
+    paths = {k: load_state(root)["tracks"][k]["path"] for k in ("t1", "t2")}
+    second = items["file:2"]
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move", "no_rename": True,
+                                                                  "moves": [[second["file_id"], second["from_path"]]]}))
+    assert f.ok and [b["moved"] for b in f.result["batches"]] == [1]
+    now = {k: load_state(root)["tracks"][k]["path"] for k in ("t1", "t2")}
+    assert now["t1"] == paths["t1"] and now["t2"].startswith("Library/Hard_New/")
+
+
+def test_an_op_save_that_names_no_offer_is_refused_before_a_job_and_writes_nothing(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    before = root.playlists_file.read_text()
+    for files in ({"choice": "move", "renames": [["Hard_Bounce", "Nope"]]}, {"choice": "move", "moves": [[1, "x"]]},
+                  {"choice": "move", "renames": [["Hard_Bounce", "Hard_New"]], "no_rename": True}):
+        answer = api.save_playlists(op=RENAME, files=files)
+        assert (answer["ok"], answer["outcome"], answer["reason"]) == (False, "bad_args", answer["reason"]), files
+    assert root.playlists_file.read_text() == before and api._jobs.registry.list() == []
+
+
+def test_a_window_save_with_both_lists_is_taken_as_sent_and_with_one_missing_goes_through_the_rule(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    renamed = [{"folder": "Hard_New", "link": HARD[1], "enabled": True}, {"folder": "Powertrance", "link": POWER[1], "enabled": True}]
+    # a stale entry of the page's own lists is skipped by the engine (as always)...
+    f = wait_job(api, rec, api.save_playlists(renamed, api.playlists()["version"], {
+        "choice": "move", "renames": [], "moves": [[2, "Library/Elsewhere/not-there.aiff"]]}))
+    assert f.ok and [s["reason"] for s in f.result["batches"][0]["skipped"]] == ["changed"]
+    # ... while a pick of the rule that names no offer is refused before the job
+    api2, _ = make_api(root)
+    answer = api2.save_playlists(renamed, None, {"choice": "move", "no_moves": [[7, "x"]]})
+    assert (answer["ok"], answer["reason"]) == (False, "unknown_id")
+
+
+# --- `--plan`: a change's plan binds the write to what its dry run saw ---
+
+def plan_of(api, op, command=None):
+    """The plan a dry run of `op` makes (`CliApi.save_plan`, as `call._dry_run` calls it)."""
+    command = command or f"playlist {op['op']}"
+    return api.save_plan(command, api.preview_playlist_change(op=op), command)
+
+
+def cli_api(root):
+    api, rec = make_api(root, api_class=CliApi)
+    refreshed(api, rec)
+    return api, rec
+
+
+def test_the_plan_of_a_change_keeps_its_offers_its_version_and_its_change(root):
+    api, _ = cli_api(root)
+    plan = plan_store.load(root.support, plan_of(api, RENAME), str(root.root))
+    assert list(plan.items) == ["rename:Hard_Bounce", "file:1", "file:2"] and plan.command == "playlist rename"
+    assert plan.extra["version"] == api.playlists()["version"]
+    assert plan.extra["change"] == api.preview_playlist_change(op=RENAME)["plan_extra"]["change"]
+    assert plan.kind.endswith(f" {plan.extra['change']}")  # one plan per change, not per list of offers
+
+
+def test_a_plan_that_stands_runs_what_the_choice_names(root):
+    api, rec = cli_api(root)
+    plan = plan_of(api, RENAME)
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move", "no_rename": True}, plan_id=plan))
+    assert f.ok and "skipped" not in f.result and "new_since_plan" not in f.result
+    assert [(b["title"], b["moved"]) for b in f.result["batches"]] == [("Saved playlists", 2)]
+    assert api._result_words("save_playlists", f.result) == {}
+
+
+def test_a_planned_file_moved_by_hand_since_is_skipped_changed_and_the_outcome_is_partial(root):
+    api, rec = cli_api(root)
+    plan = plan_of(api, RENAME)
+    place_elsewhere(root, "t2")
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move", "no_rename": True}, plan_id=plan))
+    assert f.ok and [b["moved"] for b in f.result["batches"]] == [1]
+    [skipped] = f.result["skipped"]
+    assert (skipped["label"], skipped["from"], skipped["reason"], skipped["text"]) == (
+        "Armin Hermann - Get Naughty.aiff", "Hard_Bounce/not_lossless", "changed", "Changed since the list was shown")
+    assert api._result_words("save_playlists", f.result)["outcome"] == "partial"
+
+
+def test_a_rename_that_carries_other_files_now_is_skipped_and_the_folder_keeps_its_name(root):
+    api, rec = cli_api(root)
+    plan = plan_of(api, RENAME)
+    (root.library / "Hard_Bounce" / "stray.aiff").write_bytes(b"mine")
+    library.scan_library(root)
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move"}, plan_id=plan))
+    assert f.ok and [s["label"] for s in f.result["skipped"]] == ["Hard_Bounce"]
+    assert f.result["batches"] == [] or all(b["moved"] == 0 for b in f.result["batches"])
+    assert (root.library / "Hard_Bounce").is_dir() and not (root.library / "Hard_New").exists()
+    assert api._result_words("save_playlists", f.result)["outcome"] == "partial"
+
+
+def test_an_offer_the_plan_did_not_see_is_listed_and_not_done(root):
+    api, rec = cli_api(root)
+    plan = plan_store.load(root.support, plan_of(api, RENAME), str(root.root))
+    seen = {k: v for k, v in plan.items.items() if k != "file:1"}  # as if file 1 had no offer when the plan was made
+    older = plan_store.save(root.support, plan.kind, str(root.root), seen, plan.extra)
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move", "no_rename": True}, plan_id=older))
+    assert f.ok and f.result["new_since_plan"] == ["file:1"] and [b["moved"] for b in f.result["batches"]] == [1]
+    assert load_state(root)["tracks"]["t1"]["path"].startswith("Library/Hard_Bounce/")
+
+
+def test_a_plan_of_another_change_is_refused_with_its_dry_run_before_any_job(root):
+    api, _ = cli_api(root)
+    plan = plan_of(api, RENAME)
+    other = {"op": "rename", "playlist": "Hard_Bounce", "folder": "Hard_Typo"}
+    answer = api.save_playlists(op=other, files={"choice": "leave"}, plan_id=plan)
+    assert (answer["ok"], answer["outcome"], answer["reason"], answer["message"]) == (
+        False, "bad_args", "unknown_id", playlist_words.PLAN_OTHER_CHANGE)
+    assert answer["next"] == [{"run": "playlist rename Hard_Bounce Hard_Typo --dry-run", "why": playlist_words.PLAN_DRY_RUN_WHY}]
+    assert api._jobs.registry.list() == [] and root.playlists_file.read_text() == PLAYLISTS
+
+
+def test_a_plan_of_another_command_is_refused_naming_it(root):
+    api, _ = cli_api(root)
+    other = plan_store.save(root.support, "tidy run", str(root.root), {}, {"command": "tidy run"})
+    answer = api.save_playlists(op=RENAME, files={"choice": "leave"}, plan_id=other)
+    assert (answer["outcome"], answer["reason"]) == ("bad_args", "unknown_id")
+    assert answer["message"] == words.PLAN_OTHER_COMMAND.format(other="tidy run", command="playlist rename")
+    assert answer["next"] == [{"run": "playlist rename --dry-run", "why": words.PLAN_COMMAND_WHY}]
+    nameless = plan_store.save(root.support, "x", str(root.root), {}, {})
+    assert words.PLAN_UNNAMED_COMMAND in api.save_playlists(op=RENAME, plan_id=nameless)["message"]
+    assert api.save_playlists(op=RENAME, plan_id="plan:0123456789ab")["reason"] == "unknown_id"  # no such plan
+
+
+def test_a_plan_stands_for_its_version_and_an_if_version_that_differs_is_refused(root):
+    api, rec = cli_api(root)
+    plan = plan_of(api, RENAME)
+    version = api.playlists()["version"]
+    answer = api.save_playlists(op=RENAME, files={"choice": "leave"}, plan_id=plan, loaded_version="a" * 64)
+    assert (answer["outcome"], answer["reason"], answer["message"]) == ("bad_args", "conflicting_flags", playlist_words.PLAN_VERSION_TWO)
+    f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "leave"}, plan_id=plan, loaded_version=version))
+    assert f.ok  # the same version says it twice
+
+
+def test_a_plan_on_a_file_that_changed_is_refused_with_the_dry_run_to_make_a_new_one(root):
+    api, _ = cli_api(root)
+    plan = plan_of(api, RENAME)
+    root.playlists_file.write_text(PLAYLISTS + "# a note\n")
+    answer = api.save_playlists(op=RENAME, files={"choice": "move"}, plan_id=plan)
+    assert (answer["outcome"], answer["reason"]) == ("refused", "version_changed")
+    assert answer["next"] == [{"run": "playlist rename Hard_Bounce Hard_New --dry-run", "why": playlist_words.PLAN_STALE_WHY}]
+    assert api._jobs.registry.list() == []
+
+
+def test_a_plan_does_not_answer_the_question_and_belongs_to_a_change_not_to_rows(root):
+    api, _ = cli_api(root)
+    plan = plan_of(api, RENAME)
+    answer = api.prejob_save_playlists(op=RENAME, plan_id=plan)  # (the job's own answer is the same refusal)
+    assert (answer["outcome"], answer["reason"]) == ("refused", "needs_choice") and answer["data"]["items"]
+    answer = api.save_playlists(SWAPPED, plan_id=plan)
+    assert (answer["ok"], answer["kind"], answer["message"]) == (False, "refused", playlist_words.SAVE_PLAN_NEEDS_OP)
+
+
+def test_a_plan_of_a_change_with_no_files_to_move_binds_the_version_alone(root):
+    api, rec = cli_api(root)
+    disable = {"op": "disable", "playlist": "Powertrance"}
+    plan = plan_of(api, disable)
+    assert plan_store.load(root.support, plan, str(root.root)).items == {}
+    assert wait_job(api, rec, api.save_playlists(op=disable, plan_id=plan)).ok
+    assert api.save_playlists(op=disable, plan_id=plan)["reason"] == "version_changed"  # the file is another now

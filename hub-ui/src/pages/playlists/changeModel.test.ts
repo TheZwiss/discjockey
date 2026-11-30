@@ -178,7 +178,7 @@ const MOVES: PreviewAnswer = {
   folders: [{ folder: 'Powertrance', before: 1, after: 2 }, { folder: 'Hard_Bounce', before: 4, after: 3 }],
   tidy: null, renames: [], reroutes: [], new_downloads: 0, days: 0, stopped: 0, unknown: [],
   checklist: ['No downloads, no Qobuz quota used', 'Nothing is deleted'], problem: null,
-  lines: [], version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b',
+  lines: [], version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b', items: [],
 };
 const ready = (a: PreviewAnswer): PreviewState => ({ loading: false, answer: a });
 const as = (kind: 'add' | 'rename' | 'switch_off' | 'unknown' | 'none', extra = {}): PreviewAnswer =>

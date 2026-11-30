@@ -49,4 +49,19 @@ SAVE_NEEDS_CHOICE = ("This change puts {n} files in another folder: say whether 
                      "are. Nothing was done.")
 SAVE_NOT_MOVED_ONE = "playlists.txt was saved, but 1 file was not moved. The batches below say which and why."
 SAVE_NOT_MOVED = "playlists.txt was saved, but {n} files were not moved. The batches below say which and why."
+# the save question's single choices (`--rename`, `--no-rename`, `--move`, `--no-move`) and `--plan` (V4.3)
+SAVE_RENAME_NOT_OFFERED = "{old}={new} is not a folder rename this change offers: its --dry-run lists the ones it does."
+SAVE_RENAME_TWO = "Say --rename or --no-rename, not both."
+SAVE_MOVE_NOT_OFFERED = "{file} is not a file this change moves: its --dry-run lists the ones it does."
+SAVE_MOVE_CARRIED = "{file} moves with its folder when {old} is renamed on disk: leave it out, or say --no-rename."
+SAVE_MOVE_TWO = "Say --move or --no-move, not both."
+SAVE_PICKS_NEED_MOVE = ("--rename, --no-rename, --move and --no-move choose among the moves of --files move: add "
+                        "--files move.")
+SAVE_PICKS_NOT_LEAVE = "--files leave moves nothing, so it takes no --rename, --no-rename, --move or --no-move."
+SAVE_NO_RENAME_BOOL = "no_rename is true or false."
+SAVE_PLAN_NEEDS_OP = "A plan belongs to one change, not to the whole list of playlists."
+PLAN_OTHER_CHANGE = "That plan was made for another change. Make this change's plan with its --dry-run."
+PLAN_VERSION_TWO = "--plan and --if-version name two different versions of playlists.txt: say one."
+PLAN_DRY_RUN_WHY = "makes this change's plan"
+PLAN_STALE_WHY = "makes a new plan on playlists.txt as it is now"
 PLAYLIST_LOGGED_ADD_OFF = "Added the playlist {folder} at place {at}, switched off."

@@ -1216,8 +1216,10 @@ def test_call_reaches_the_same_entries_and_its_dry_run_is_the_plan(world, capsys
     assert (code, env["outcome"], env["command"]) == (OK, "ok", "aiff convert") and env["data"]["plan"]["total"] == 2
     code, env = run_json(["call", "aiff_plan", "--args", json.dumps({"scope": {"kind": "tracks", "tracks": found.tracks}, "only": "rename"})], capsys)
     assert (code, env["command"], [i["action"] for i in env["data"]["plan"]["items"]]) == (OK, "aiff rename", ["rename"])
-    code, env = run_json(["call", "convert", "--args", json.dumps({"track_ids": found.tracks, "origin": "todo",
-                                                                    "plan_id": env["data"]["plan_id"]})], capsys)
+    plan_id = env["data"]["plan_id"]
+    code, other = run_json(["call", "convert", "--args", json.dumps({"track_ids": found.tracks, "origin": "todo", "plan_id": plan_id})], capsys)
+    assert (code, other["outcome"], other["reason"]) == (2, "bad_args", "unknown_id")  # the Rename plan binds no Convert
+    code, env = run_json(["call", "rename", "--args", json.dumps({"track_ids": found.tracks, "plan_id": plan_id})], capsys)
     assert code == OK and env["data"]["done"] == 1  # the Rename plan: the mp3, not in it, is left out
 
 

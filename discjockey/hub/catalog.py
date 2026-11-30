@@ -173,6 +173,9 @@ AUTO_UPGRADE_PARTIAL = ("failed",)
 UNDO_PARTIAL = ("refused", "failed")
 # ... of Download again / Remove from library: a song that was skipped (its file came back, it gets the other action, ...)
 MISSING_PARTIAL = ("skipped",)
+# ... of a move batch's choices (`save_playlists`' folder renames and file moves): one that changed since the plan or the
+# command's start and was left out. The moves are no `results` rows, so `HubApi._result_words` says it
+MOVES_PARTIAL = ("skipped",)
 
 
 def primary(entries: "list[Entry]") -> "Entry":
@@ -251,7 +254,11 @@ TRACKS = _positional("track", many=True)
 TRACK = _positional("track")
 SCOPE = {"scope": _derived("aiff_scope", "dict")}
 GUARDS = {"loaded_version": Arg("--if-version", resolve="playlist_version"),
-          "files.choice": Arg("--files", resolve="files_choice")}
+          "files.choice": Arg("--files", resolve="files_choice"),
+          "files.renames": Arg("--rename", many=True, resolve="folder_rename"),
+          "files.no_rename": Arg("--no-rename", type="bool"),
+          "files.moves": Arg("--move", many=True, resolve="file_move"),
+          "files.no_moves": Arg("--no-move", many=True, resolve="file_move")}
 # the words of each change of playlists.txt (`playlist <op>`): the keys of `PlaylistOp` it takes, and its example
 PLAYLIST_OPS = {
     "add": ({"op.url": _positional(), "op.folder": Arg("--folder"), "op.at": Arg("--at", type="int"),
@@ -271,7 +278,8 @@ PLAYLIST_OPS = {
 
 def _playlist_edits() -> list[Entry]:
     return [_e("save_playlists", f"playlist {op}", "J", example, params={**words, **GUARDS},
-               fixed={"op.op": op, "lines": None}, dry_run="preview_playlist_change", built=True, locks={"library"})
+               fixed={"op.op": op, "lines": None}, dry_run="preview_playlist_change", built=True, locks={"library"},
+               partial=MOVES_PARTIAL)
             for op, (words, example) in PLAYLIST_OPS.items()]
 
 

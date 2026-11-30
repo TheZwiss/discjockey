@@ -66,7 +66,7 @@ from ..sources.spotify import REDIRECT_URI
 if TYPE_CHECKING:
     from .shapes.setup import PlaylistOp, SaveFiles
 from . import catalog, doctor as doctor_mod, history as history_mod, media as media_mod, plan_store, registry, select, shapes, since as since_mod, spectrum as spec, views
-from .ids import BATCH_KINDS, BadId, parse as parse_id
+from .ids import BATCH_KINDS, BadId, fmt as fmt_id, parse as parse_id
 from . import outcomes
 from .outcomes import REASONS as OUTCOME_REASONS, problem_fields
 from .jobs import (NOT_CONNECTED, UNEXPECTED, AppUpdate, Busy, DrivesChanged, FileDropped, Job, Jobs, PreviewStore, SignInPhase,
@@ -145,7 +145,24 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
-                 "local_path": "PATH", "playlist_version": "VERSION", "files_choice": "move|leave"}
+                 "local_path": "PATH", "playlist_version": "VERSION", "files_choice": "move|leave",
+                 "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK"}
+
+
+@dataclass(frozen=True)
+class SaveAsk:
+    """What `HubApi._save_checked` decided about a `save_playlists` before any job: the save question's `choice`, the
+    window's `rows` (None for a change), the `filled` change (None for rows), the `version` the file must still be at
+    (None: no check) and `redo` (the dry run to repeat when that version is a plan's, else None). `offers` (the save
+    question's offers by key, a plan's or the change's own) and `keys` (those `save_keys` chose) are None unless the
+    choice is `move` and `save_keys` answers it."""
+    choice: SaveChoice | None
+    rows: list | None
+    filled: dict | None
+    version: str | None
+    redo: list[dict] | None
+    offers: dict | None
+    keys: list[str] | None
 
 
 @dataclass
@@ -582,15 +599,27 @@ class HubApi:
     def _plan_root(self) -> str | None:
         return str(self._bound.root) if self._bound is not None else None
 
-    def _bind_plan(self, plan_id: str, now: Mapping[str, object]) -> tuple[plan_store.Plan, plan_store.Binding]:
-        """The plan `plan_id` loaded for this music folder and held against the items a run finds now (`now`: item key
-        -> the answer the engine gives today): which still stand, which changed (the run answers them `skipped`,
-        `changed`) and which are new since the plan (`data.new_since_plan`, left out). Raises `UnknownPlan` or
-        `PlanExpired`, which `_answering` turns into `bad_args` / `refused` for whoever called. What every write method
-        that takes a `plan_id` starts with: before the job starts (`upgrade`, `upgrade_all`: the job asks each item again under
-        its lock)."""
+    def _load_plan(self, plan_id: str, command: str) -> plan_store.Plan:
+        """The plan `plan_id` for this music folder, made by `command` (the command line of the dry run that saved it:
+        `plan.command`). A plan of another command binds nothing of this one's: `BadId` `unknown_id` that names the
+        command that made it and the dry run to repeat. Raises `UnknownPlan` or `PlanExpired` too, which `_answering`
+        turns into `bad_args` / `refused` for whoever called."""
         plan = plan_store.load(self._support.support, plan_id, self._plan_root())
-        return plan, plan_store.bind(plan, now)
+        if plan.command != command:
+            raise BadId("unknown_id",
+                        engine_words.PLAN_OTHER_COMMAND.format(other=plan.command or engine_words.PLAN_UNNAMED_COMMAND,
+                                                               command=command),
+                        next=[{"run": f"{command} --dry-run", "why": engine_words.PLAN_COMMAND_WHY}])
+        return plan
+
+    def _bind_plan(self, plan_id: str, now: Mapping[str, object], command: str
+                   ) -> tuple[plan_store.Plan, plan_store.Binding]:
+        """The plan `plan_id` of `command` (`_load_plan`) held against the items a run finds now (`now`: item key -> the
+        answer the engine gives today): which still stand, which changed (the run answers them `skipped`, `changed`) and
+        which are new since the plan (`data.new_since_plan`, left out). What every write method that takes a `plan_id`
+        starts with: before the job starts (`upgrade`, `upgrade_all`: the job asks each item again under its lock)."""
+        plan = self._load_plan(plan_id, command)
+        return plan, plan_store.bind_items(plan.items, now)
 
     @staticmethod
     def _planned_actions(plan: plan_store.Plan) -> dict[str, tuple[str, str, str]]:
@@ -2004,7 +2033,8 @@ class HubApi:
         `lines` None, for the file's rows now; with `op` (one change, `PlaylistOp`) the rows after that change. No file
         changes. Only with `read_unread` (the window) a switched-on line not read yet is read once and stored, and a
         running sync refuses the preview; without it nothing goes to the network, library.db is not written, and the
-        lines not read yet are named in `unknown` and `next`. The answer is `_change_answer`'s."""
+        lines not read yet are named in `unknown` and `next`. The answer is `_change_answer`'s; a change `op` on the file's
+        own rows adds `plan_extra` (`{version, change}`), what the plan of its dry run keeps beside the answer's `items`."""
         if read_unread:
             self._no_sync_running()
         loaded = pf.load(self._paths.playlists_file)
@@ -2014,8 +2044,10 @@ class HubApi:
         if read_unread:
             self._read_unread(rows)
         answer = self._change_answer(loaded.rows, rows, loaded.version)
-        if filled is not None and lines is None and answer["problem"] is None:  # the line that makes this change, guarded
-            answer["next"] = [*answer.get("next", []), *self._apply_next(filled, loaded.version, answer["tidy"])]
+        if filled is not None and lines is None:  # the file's own change: what its plan keeps beside its items
+            answer["plan_extra"] = {"version": loaded.version, "change": change_of(rows)}
+            if answer["problem"] is None:  # the line that makes this change, guarded
+                answer["next"] = [*answer.get("next", []), *self._apply_next(filled, loaded.version, answer["tidy"])]
         return answer
 
     @staticmethod
@@ -2066,7 +2098,8 @@ class HubApi:
         """The answer of a change preview (`ChangePreview`), also what a save that needs a choice hands back: what the
         change from `old` (the file's rows, whose `version` it is) to `rows` does to the library on the last playlists
         read, with `problem` (what would make the save refuse), `lines` (the rows after the change) and, when a line's
-        playlist is not read yet, `next`: the command that reads it."""
+        playlist is not read yet, `next`: the command that reads it. `items` are the choices the save question offers
+        (`views.save_items`), each with its id."""
         tracks = self._tracks_by_id()
         problem = None
         try:
@@ -2079,7 +2112,7 @@ class HubApi:
                                        self._cover(self._images(self._plan())), library_dirs=tidy.library_dirs(self._paths),
                                        rename_offer=tidy.rename_offer, placement=pf.placement(rows, tracks, state),
                                        retargeted=pf.retargeted(old, rows, tracks, state))
-        answer = {**change, "problem": problem, "version": version,
+        answer = {**change, "problem": problem, "version": version, "items": views.save_items(change),
                   "lines": [{"folder": r.folder, "link": r.link, "enabled": r.enabled} for r in rows]}
         if change["unknown"]:
             link_of: dict[str, str] = {}
@@ -2145,44 +2178,85 @@ class HubApi:
                 old.unlink(missing_ok=True)
 
     @staticmethod
-    def _version_guard(current: str, loaded_version: str | None, is_change: bool) -> None:
+    def _version_guard(current: str, loaded_version: str | None, is_change: bool, redo: list[dict] | None = None) -> None:
         """A `loaded_version` that is not the file's refuses the save, the one place that says so: a change (`op`) as
-        `version_changed` with `playlist list` next, the window's rows as `PlaylistsChanged`. None: no check."""
+        `version_changed` with `playlist list` next (`redo`: the change's own dry run, when the version is its plan's),
+        the window's rows as `PlaylistsChanged`. None: no check."""
         if loaded_version is None or current == loaded_version:
             return
         if not is_change:
             raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)
         raise OpProblem(playlist_words.PLAYLISTS_VERSION_CHANGED, "changed", reason="version_changed",
-                        next=[{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}])
+                        next=redo or [{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}])
 
     def _save_checked(self, lines: list | None, files: SaveFiles | None, op: PlaylistOp | None,
-                      loaded_version: str | None = None) -> tuple[SaveChoice | None, list[pf.Row] | None, dict | None]:
-        """What `save_playlists` decides before any job: `(choice, rows, filled)`, the save question's answer, the
-        window's rows (None for a change) and the change made ready (None for rows). `ValueError` / `BadId` with the
-        words when the call or the change can't be made. A change's `loaded_version` is checked first of all its
-        checks (a stale line answers `version_changed` whatever the name or link checks would say of the file as it is
-        now); the rows' save asks it in the job."""
+                      loaded_version: str | None = None, plan_id: str | None = None) -> SaveAsk:
+        """What `save_playlists` decides before any job (`SaveAsk`): the save question's answer, the window's rows (None
+        for a change), the change made ready (None for rows), the version the file must still be at and, for a
+        `choice: "move"` that `save_keys` answers, the offers it chose from and the keys it chose. `ValueError` /
+        `BadId` with the words when the call or the change can't be made. A change's version is checked first of all
+        its checks on the file (a stale line answers `version_changed` whatever the name or link checks would say of the
+        file as it is now); the rows' save asks it in the job. `plan_id` (a change's dry run) stands for that dry
+        run's version and, once the version holds, binds the write to its change and its offers."""
         if lines is not None and op is not None:
             raise ValueError(playlist_words.SAVE_LINES_OR_OP)
         if lines is None and op is None:
             raise ValueError(playlist_words.SAVE_NOTHING)
+        if lines is not None and plan_id is not None:
+            raise ValueError(playlist_words.SAVE_PLAN_NEEDS_OP)
         choice = save_choice(files)
         if op is None:
-            return choice, rows_from(lines), None
+            rows = rows_from(lines)
+            return SaveAsk(choice, rows, None, loaded_version, None, *self._picks(choice, files, None, True, lambda: self._change_now(rows)))
         loaded = pf.load(self._paths.playlists_file)
-        self._version_guard(loaded.version, loaded_version, True)
-        now = loaded.rows
-        filled = self._op(op, now)
-        pf.apply(now, filled)  # refused here, before a job starts, when it can't be made
-        return choice, None, filled
+        plan, redo = None, None
+        if plan_id is not None:
+            checked = pf.check_op(op)
+            plan = self._load_plan(plan_id, f"playlist {checked['op']}")
+            planned = plan.extra.get("version")
+            if not isinstance(planned, str):
+                raise plan_store.UnknownPlan(plan.id)
+            if loaded_version is not None and loaded_version != planned:
+                raise BadId("conflicting_flags", playlist_words.PLAN_VERSION_TWO)
+            loaded_version = planned
+            redo = [{"run": shlex.join([*pf.op_words(checked), "--dry-run"]), "why": playlist_words.PLAN_STALE_WHY}]
+        self._version_guard(loaded.version, loaded_version, True, redo)
+        filled = self._op(op, loaded.rows)
+        after = pf.apply(loaded.rows, filled)  # refused here, before a job starts, when it can't be made
+        if plan is not None and plan.extra.get("change") != change_of(after):
+            raise BadId("unknown_id", playlist_words.PLAN_OTHER_CHANGE,
+                        next=[{"run": shlex.join([*pf.op_words(checked), "--dry-run"]), "why": playlist_words.PLAN_DRY_RUN_WHY}])
+        return SaveAsk(choice, None, filled, loaded_version, redo,
+                       *self._picks(choice, files, plan, False, lambda: self._change_answer(loaded.rows, after, loaded.version)))
+
+    def _change_now(self, rows: list[pf.Row]) -> dict:
+        """The change preview of saving `rows` on the file as it is now."""
+        loaded = pf.load(self._paths.playlists_file)
+        return self._change_answer(loaded.rows, rows, loaded.version)
+
+    @staticmethod
+    def _picks(choice: SaveChoice | None, files: SaveFiles | None, plan: plan_store.Plan | None, window: bool,
+               change_now: Callable[[], dict]) -> tuple[dict | None, list[str] | None]:
+        """`(offers, keys)` of a `choice: "move"` that `save_keys` answers, else `(None, None)`: the offers are the
+        plan's, or without one those of the change (`change_now`, its preview, asked only then); a pick that names none
+        is `BadId` here, before any job. The exception is the window's own save (`window`: the page's rows) that sends
+        both lists and no `no_*` key: the person ticked what a page showed, so it goes on as sent (the engine skips a
+        stale entry as `changed`)."""
+        if choice is None or choice.files != "move":
+            return None, None
+        if window and files.get("renames") is not None and files.get("moves") is not None \
+                and files.get("no_rename") is None and files.get("no_moves") is None:
+            return None, None
+        offers = plan.items if plan is not None else {i["key"]: i for i in views.save_items(change_now())}
+        return offers, save_keys(offers, files)
 
     def _save_gate(self, before: pf.Loaded, loaded_version: str | None, rows: list[pf.Row] | None, filled: dict | None,
-                   files: SaveFiles | None) -> tuple[list[pf.Row], dict | None]:
+                   files: SaveFiles | None, redo: list[dict] | None = None) -> tuple[list[pf.Row], dict | None]:
         """The refusals of a save of `before` (the file as read): a version that is not the caller's, and a change that
         would put files elsewhere with no `files` answer (`needs_choice`, whose `next` has the two `--files` lines).
         Returns the rows after the save and, for a change asked without `files`, its preview. The job asks it under the
         lock; `prejob_save_playlists` asks it before the job."""
-        self._version_guard(before.version, loaded_version, filled is not None)
+        self._version_guard(before.version, loaded_version, filled is not None, redo)
         new_rows = rows if filled is None else pf.apply(before.rows, filled)  # no rows on the command line or in a job file
         answer = None
         if filled is not None and files is None:
@@ -2197,36 +2271,39 @@ class HubApi:
 
     @bridge
     def save_playlists(self, lines: list | None = None, loaded_version: str | None = None,
-                       files: SaveFiles | None = None, op: PlaylistOp | None = None) -> dict:
+                       files: SaveFiles | None = None, op: PlaylistOp | None = None, plan_id: str | None = None) -> dict:
         """Writes playlists.txt: the rows `lines` (the window's whole list), or one change `op` (`PlaylistOp`) made to
         the file's rows under the lock; exactly one of the two. `loaded_version` is the file's version the caller read:
         a different one refuses the save (None: no check). `files` is the answer to the save question when the change
-        retargets files: `{choice: "leave"|"move", renames: [[old, new]], moves: [[file_id, from_path]]}`; an absent
-        `renames` is every folder rename the question offers; an absent `moves` is every ticked file that no chosen rename
-        carries (`views.save_offers`). "move" renames the chosen folders on
-        disk and moves the chosen files (move batches, undoable); "leave" makes the files this save would have moved
-        the user's own placement (P1). A change `op` that would put files elsewhere with no `files` is refused
-        (`needs_choice`) with the change preview as its data. A save that changes the file is logged for `history` with
-        the file as it was. The result is `{version, batches: [BatchResultJSON]}`; a Stop after the save still delivers
-        the batches so far."""
-        choice, rows, filled = self._save_checked(lines, files, op, loaded_version)
+        retargets files: `{choice: "leave"|"move", renames: [[old, new]], moves: [[file_id, from_path]], no_rename,
+        no_moves}`. "move" renames the chosen folders on disk and moves the chosen files (move batches, undoable);
+        "leave" makes the files this save would have moved the user's own placement (P1). What "move" chooses is
+        `save_keys`' rule on the offers (`views.save_items`): without picks every offered folder rename and every
+        ticked file no chosen rename carries; `renames` and `moves` are exactly those, `no_rename` no folder rename,
+        `no_moves` all but these. The window's save that sends both `renames` and `moves` is taken as sent. A pick
+        that names no offer is `bad_args`. `plan_id` (a change `op` only): the plan of that change's dry run: its
+        version is the file's version to hold (`loaded_version` too, when it is the same), and the write runs only the
+        offers the plan saw: an offer whose answer changed since (the plan's, or without a plan, the command's start)
+        is left out and answered in `skipped` (`changed`), one the plan had not seen in `new_since_plan`. A change
+        `op` that would put files elsewhere with no `files` is refused (`needs_choice`) with the change preview as its
+        data. A save that changes the file is logged for `history` with the file as it was. The result is
+        `{version, batches: [BatchResultJSON], skipped?, new_since_plan?}`; a Stop after the save still delivers the
+        batches so far."""
+        ask = self._save_checked(lines, files, op, loaded_version, plan_id)
 
         def work(ctx) -> dict:
             path = self._paths.playlists_file
             before = pf.load(path)
-            new_rows, answer = self._save_gate(before, loaded_version, rows, filled, files)
-            picked = choice
-            if choice is not None and choice.files == "move" and (files.get("renames") is None or files.get("moves") is None):
-                offers = views.save_offers(answer or self._change_answer(before.rows, new_rows, before.version),
-                                           files.get("renames"))
-                picked = save_choice({"renames": offers[0], "moves": offers[1],
-                                      **{k: v for k, v in files.items() if v is not None}})  # a null is an absent key
+            new_rows, answer = self._save_gate(before, ask.version, ask.rows, ask.filled, files, ask.redo)
+            picked, left = ask.choice, {}
+            if ask.offers is not None:
+                picked, left = self._bound_choice(ask, answer or self._change_answer(before.rows, new_rows, before.version))
             retargeted, all_renames = {}, []
             if picked is not None:  # the targets before the save are what the save changes
                 retargeted = pf.retargeted(before.rows, new_rows, self._tracks_by_id(), self._state())
                 all_renames = pf.renames(before.rows, new_rows)
             data = path.read_bytes() if path.exists() else b""
-            copy = self._keep_copy(data) if filled is None or filled["op"] == "edit" else None
+            copy = self._keep_copy(data) if ask.filled is None or ask.filled["op"] == "edit" else None
             try:
                 version = pf.save(path, new_rows, before.version)
             except BaseException:
@@ -2234,7 +2311,7 @@ class HubApi:
                     Path(copy).unlink(missing_ok=True)
                 raise
             if version != before.version:
-                operation, message, undo = pf.change_log(before.rows, filled, copy)
+                operation, message, undo = pf.change_log(before.rows, ask.filled, copy)
                 ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version)
                 if copy is not None:
                     self._prune_copies(Path(copy))
@@ -2246,14 +2323,32 @@ class HubApi:
                 done = tidy.after_save(self._paths, retargeted, picked, emit=ctx.emit, token=ctx.token,
                                        now=self._svc.now, all_renames=all_renames)
             except tidy.Stopped as stopped:
-                ctx.failed_result = {"version": version, "batches": self._batch_results(stopped.results)}
+                ctx.failed_result = {"version": version, "batches": self._batch_results(stopped.results), **left}
                 raise
             except Exception:  # the file is saved: the page needs the new version, whatever else went wrong
-                ctx.failed_result = {"version": version, "batches": []}
+                ctx.failed_result = {"version": version, "batches": [], **left}
                 raise
-            return {"version": version, "batches": self._batch_results(done)}
+            return {"version": version, "batches": self._batch_results(done), **left}
 
         return {"job_id": self._jobs.start("save_playlists", work).id}
+
+    @staticmethod
+    def _bound_choice(ask: SaveAsk, answer: dict) -> tuple[SaveChoice, dict]:
+        """What the save moves, under the lock: the keys `save_keys` chose against the offers now (`answer`, the change
+        preview on the file as it is). The chosen offers whose answer is the one they were chosen from (the plan's, else
+        the command's start) stand and make the `SaveChoice`; the others are `skipped` as `changed`; the offers it had
+        not seen are `new_since_plan`. Returns the choice and what the result adds (`skipped`, `new_since_plan`: left out
+        when empty)."""
+        now = {i["key"]: i for i in views.save_items(answer)}
+        bound = plan_store.bind_items(ask.offers, now)
+        standing = [now[k] for k in ask.keys if k in bound.run]
+        left: dict = {}
+        if skipped := [ask.offers[k] for k in ask.keys if k in bound.changed]:
+            left["skipped"] = [views.skipped_item(i) for i in skipped]
+        if bound.new:
+            left["new_since_plan"] = list(bound.new)
+        return SaveChoice("move", tuple((i["from"], i["to"]) for i in standing if i["kind"] == "rename"),
+                          tuple((i["file_id"], i["from_path"]) for i in standing if i["kind"] == "move")), left
 
     # --- tidy-up and the move log (plan library stage 2, I5) ---
 
@@ -2453,7 +2548,7 @@ class HubApi:
                 raise OpProblem(engine_words.SYNC_NEEDS_READ, "refused", reason="not_set_up",
                                 next=[{"run": "sync read", "why": "reads your playlists, so there is a plan"}])
         # the plan it was given is checked before anything is planned: a refused start stores no plan
-        planned = self._planned_actions(plan_store.load(self._support.support, plan_id, self._plan_root()))
+        planned = self._planned_actions(self._load_plan(plan_id, "sync run"))
         if selected is None:
             preview = preview or self._sync_preview_view()
             chosen = self._ticked_by_how_many(preview, planned, how_many, n)
@@ -2843,7 +2938,7 @@ class HubApi:
         item now and had none in the plan). For named songs, a plan song the person did not name is no `changed` row
         (as `_plan_run`); a plan of a view or of the CDJ group answers every item that no longer stands."""
         now = {i.track: i.to_dict() for i in self._planned_reading(self._state(), scope, only).items}
-        plan, bound = self._bind_plan(plan_id, now)
+        plan, bound = self._bind_plan(plan_id, now, "aiff rename" if only == "rename" else "aiff convert")
         typed = set(scope["tracks"]) if scope["kind"] == "tracks" else None
         action = only or "convert"
         left = [batches.ItemResult(k, action, "skipped", "changed", PLAN_CHANGED_WORDS, None, None)
@@ -3066,7 +3161,7 @@ class HubApi:
         is `changed`). The words of the dry run are the one check of what changed: a song asked about again by the
         run itself, as always."""
         rows = batches.upgrade_preview(self._paths, state, ids, mode, self._rekordbox_status())["items"]
-        _, bound = self._bind_plan(plan_id, {r["key"]: r for r in rows})
+        _, bound = self._bind_plan(plan_id, {r["key"]: r for r in rows}, "upgrade apply")
         if not bound.run:
             raise OpProblem(PLAN_NOTHING, "changed")
         action = batches.PREVIEW_MODES[mode]
@@ -3718,8 +3813,8 @@ class HubApi:
         (`results[].person_steps`: a New track's file to relocate to, a Same track's tag to reload) and say them once
         for the whole run. An undo says how many tracks went back; "Done, checked" gives each track a row, `done` or
         `skipped` (nothing to check; `outcome: "ok"` when no track had one), and says that the undo ended. Read only: it looks at the records after the job. A
-        method with no words says nothing. A `save_playlists` whose move batches skipped a file is `partial` (the file is
-        saved) and says how many were not moved. Download again and Remove from library (and their preview) give their one line
+        method with no words says nothing. A `save_playlists` whose move batches skipped a file, or that left a chosen offer out
+        (`skipped`: it changed since the plan), is `partial` (the file is saved) and says how many were not moved. Download again and Remove from library (and their preview) give their one line
         (`words`); their rows already carry theirs."""
         if method in ("upgrade", "upgrade_all") and isinstance(result.get("results"), list):
             return self._upgrade_words(result)
@@ -3768,7 +3863,7 @@ class HubApi:
             return self._upgrade_words(result, aiff=True)
         if method == "save_playlists" and isinstance(result.get("batches"), list):
             # the file is saved: a batch that skipped a move leaves it `partial`, never `ok` with the failures hidden
-            not_moved = sum(len(b.get("skipped") or ()) for b in result["batches"])
+            not_moved = sum(len(b.get("skipped") or ()) for b in result["batches"]) + len(result.get("skipped") or ())
             if not_moved:
                 return {"outcome": "partial",
                         "message": engine_words.plural(not_moved, playlist_words.SAVE_NOT_MOVED_ONE, playlist_words.SAVE_NOT_MOVED)}
@@ -4077,12 +4172,28 @@ def file_moves(moves) -> list[tuple[int, str]]:
 PLAYLIST_VERSION = re.compile(r"[0-9a-f]{64}")  # `pf.version_of`: a SHA-256
 
 
+SAVE_PICKS = ("renames", "no_rename", "moves", "no_moves")  # `SaveFiles`' keys that choose among the moves of `move`
+
+
+def _picked(files: Mapping, key: str) -> bool:
+    """Whether `files` chooses by `key`: a list (also an empty one: "none") or a `no_rename` that is true. A null is an
+    absent key, as everywhere in `files`."""
+    value = files.get(key)
+    return value is not None and value is not False
+
+
 def save_choice(files) -> SaveChoice | None:
-    """The save question's answer from the page (`{choice, renames, moves}`; None: nothing was retargeted) as
-    tidy.after_save takes it; ValueError (refused) for anything else."""
+    """The save question's answer from the page (`{choice, renames, moves, no_rename, no_moves}`; None: nothing was
+    retargeted) as tidy.after_save takes it, in its `renames` and `moves`; ValueError (refused) for anything else.
+    The choosing keys (`SAVE_PICKS`) need `choice: "move"`: without a `choice` they are `BadId` `usage`, with `leave` and
+    something chosen `conflicting_flags` (the window's leave sends empty lists: still fine)."""
     if files is None:
         return None
-    if not isinstance(files, dict) or files.get("choice") not in ("leave", "move"):
+    if not isinstance(files, dict):
+        raise ValueError("Choose whether to move the files or leave them where they are.")
+    if files.get("choice") is None and any(_picked(files, key) for key in SAVE_PICKS):
+        raise BadId("usage", playlist_words.SAVE_PICKS_NEED_MOVE)
+    if files.get("choice") not in ("leave", "move"):
         raise ValueError("Choose whether to move the files or leave them where they are.")
     renames = files.get("renames") or []
     if not isinstance(renames, list) or any(not isinstance(r, (list, tuple)) or len(r) != 2 for r in renames):
@@ -4091,7 +4202,74 @@ def save_choice(files) -> SaveChoice | None:
     for old, new in pairs:
         tidy.check_folder_names(old, new)
     moves = tuple(file_moves(files.get("moves") or []))
+    if files.get("no_rename") is not None and not isinstance(files["no_rename"], bool):
+        raise ValueError(playlist_words.SAVE_NO_RENAME_BOOL)
+    if files.get("no_moves") is not None:
+        file_moves(files["no_moves"])
+    if files["choice"] == "leave" and (pairs or moves or files.get("no_rename") or files.get("no_moves") is not None):
+        raise BadId("conflicting_flags", playlist_words.SAVE_PICKS_NOT_LEAVE)
     return SaveChoice(files["choice"], pairs, moves)
+
+
+def save_keys(items: Mapping[str, dict], files: Mapping) -> list[str]:
+    """The one rule that says which of the offered choices a `choice: "move"` answer makes (`views.save_items`' items by
+    key, `files` as `save_choice` checked it): the keys to run, the chosen folder renames and then the chosen file
+    moves, each in the items' order. Raises `BadId` for a choice that names no offer or contradicts another.
+    Renames: `renames` (each must be an offered one), none with `no_rename`, else every offered one. Moves: `moves` is
+    exactly those, `no_moves` every default one but those, else the default: the ticked files that no chosen rename
+    carries (the window's own default: a file a folder rename carries is no move of its own). A move or no-move of a
+    file a chosen rename carries is a contradiction."""
+    renames = [i for i in items.values() if i["kind"] == "rename"]
+    moves = {i["key"]: i for i in items.values() if i["kind"] == "move"}
+    asked, no_rename = files.get("renames"), bool(files.get("no_rename"))
+    moves_asked, left_out = files.get("moves"), files.get("no_moves")
+    if asked is not None and no_rename:
+        raise BadId("conflicting_flags", playlist_words.SAVE_RENAME_TWO)
+    if moves_asked is not None and left_out is not None:
+        raise BadId("conflicting_flags", playlist_words.SAVE_MOVE_TWO)
+    chosen = [] if no_rename else renames if asked is None else [
+        _offered_rename(renames, old, new) for old, new in asked]
+    carried = {fold(i["from"]) for i in chosen}
+
+    def carries(item: dict) -> bool:
+        return item["by_rename"] is not None and fold(item["by_rename"]) in carried
+
+    def named(picks: Iterable) -> set[str]:
+        keys = set()
+        for file_id, _ in picks:
+            key = fmt_id("file", file_id)
+            if key not in moves:
+                raise BadId("unknown_id", playlist_words.SAVE_MOVE_NOT_OFFERED.format(file=key))
+            if carries(moves[key]):
+                raise BadId("conflicting_flags",
+                            playlist_words.SAVE_MOVE_CARRIED.format(file=key, old=moves[key]["by_rename"]))
+            keys.add(key)
+        return keys
+
+    picked = {k for k, i in moves.items() if i["ticked"] and not carries(i)}
+    if moves_asked is not None:
+        picked = named(moves_asked)
+    elif left_out is not None:
+        picked -= named(left_out)
+    chosen_keys = {i["key"] for i in chosen}
+    return [i["key"] for i in renames if i["key"] in chosen_keys] + [k for k in moves if k in picked]
+
+
+def _offered_rename(renames: list[dict], old: str, new: str) -> dict:
+    """The offered rename `old=new` (folded, like folder names everywhere), else `BadId`."""
+    wanted = fold(f"{old}={new}")
+    found = next((i for i in renames if fold(f"{i['from']}={i['to']}") == wanted), None)
+    if found is None:
+        raise BadId("unknown_id", playlist_words.SAVE_RENAME_NOT_OFFERED.format(old=old, new=new))
+    return found
+
+
+def change_of(rows: list[pf.Row]) -> str:
+    """The id of the list a change leaves (12 hex of a SHA-256 of its rows): what makes two dry runs of one command
+    two changes (`rename A B`, `rename A C`; `edit --file F` before and after F changed). A plan of a change keeps
+    it, and the write that names the plan must make the same change."""
+    text = json.dumps([[r.folder, r.link, r.enabled] for r in rows], ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
 def rows_from(lines: list) -> list[pf.Row]:
@@ -4141,7 +4319,8 @@ class CliApi(HubApi):
                  "report": "_resolve_report", "since": "_resolve_since", "moves": "_resolve_moves",
                  "place": "_resolve_place", "report_file": "_resolve_report_file",
                  "local_path": "_resolve_local_path", "playlist_version": "_resolve_playlist_version",
-                 "files_choice": "_resolve_files_choice"}  # kind -> the method that makes it (grows per group)
+                 "files_choice": "_resolve_files_choice", "folder_rename": "_resolve_folder_rename",
+                 "file_move": "_resolve_file_move"}  # kind -> the method that makes it (grows per group)
     _resume_first = True
     _skipped_check_is_ok = True
     _via = "terminal"
@@ -4166,6 +4345,8 @@ class CliApi(HubApi):
         extra = {**(answer.get("plan_extra") or {}), "command": command}
         if answer.get("mode"):  # `upgrade apply`'s two ways are two plans of the same songs
             kind = f"{kind} {answer['mode']}"
+        if extra.get("change"):  # a playlist change's plans are one per change: `rename A B` and `rename A C` are two
+            kind = f"{kind} {extra['change']}"
         return plan_store.save(self._support.support, kind, self._plan_root(), items, extra)
 
     @staticmethod
@@ -4190,12 +4371,14 @@ class CliApi(HubApi):
 
     @_answering
     def prejob_save_playlists(self, lines: list | None = None, loaded_version: str | None = None,
-                              files: SaveFiles | None = None, op: PlaylistOp | None = None) -> dict:
-        """`save_playlists`' refusals (a change that can't be made, a version that is not the file's, a change that
-        needs `files`) answered before the job: `{ok: true}` when the save would go ahead. The job asks again under
-        the lock, so a file that changes in between is still caught there."""
-        _, rows, filled = self._save_checked(lines, files, op, loaded_version)
-        self._save_gate(pf.load(self._paths.playlists_file), loaded_version, rows, filled, files)
+                              files: SaveFiles | None = None, op: PlaylistOp | None = None,
+                              plan_id: str | None = None) -> dict:
+        """`save_playlists`' refusals (a change that can't be made, a version that is not the file's or its plan's, a
+        plan of another change or command, a pick that names no offer, a change that needs `files`) answered before the
+        job: `{ok: true}` when the save would go ahead. The job asks again under the lock, so a file that changes in
+        between is still caught there."""
+        ask = self._save_checked(lines, files, op, loaded_version, plan_id)
+        self._save_gate(pf.load(self._paths.playlists_file), ask.version, ask.rows, ask.filled, files, ask.redo)
         return {}
 
     @_answering
@@ -4265,7 +4448,8 @@ class CliApi(HubApi):
         them (`_bind_plan` against the rows `preview`, today's `auto_upgrade_preview`, gives), those whose row is another
         now, and what the result adds (`new_since_plan`). A plan none of whose rows stands is `changed`, as for `upgrade`."""
         block = preview.get("auto_upgrade") or {}
-        plan, bound = self._bind_plan(plan_id, {r["track"]: r for r in block.get("results") or ()})
+        plan, bound = self._bind_plan(plan_id, {r["track"]: r for r in block.get("results") or ()},
+                                      "sync run --auto-upgrade-only")
         if plan.items and not bound.run:
             raise OpProblem(PLAN_NOTHING, "changed")
         return set(bound.run), bound.changed, {"new_since_plan": list(bound.new)} if bound.new else {}
@@ -4305,7 +4489,7 @@ class CliApi(HubApi):
         resolver = self.RESOLVERS.get(kind)
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
-        extra = {"state": self._state()} if kind == "track" else {}  # the records once for the whole call
+        extra = {"state": self._state()} if kind in ("track", "file_move") else {}  # the records once for the whole call
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
 
     @cli_first
@@ -4389,7 +4573,7 @@ class CliApi(HubApi):
         else:
             key = self._song_holding(text, state)
             if key is None:
-                raise BadId("unknown_id", f"Your library has no track with the file {text}.")
+                raise BadId("unknown_id", engine_words.NO_TRACK_FILE.format(path=text))
         if key not in state["tracks"]:
             raise BadId("unknown_id", engine_words.NO_SONG.format(key=key))
         return key
@@ -4540,6 +4724,33 @@ class CliApi(HubApi):
         if not PLAYLIST_VERSION.fullmatch(found):
             raise BadId("usage", engine_words.BAD_PLAYLIST_VERSION)
         return found
+
+    def _resolve_folder_rename(self, text: str) -> list[str]:
+        """`--rename`: `OLD=NEW` as `[old, new]`, split at the first `=` (a new name may hold one), each side NFC and
+        stripped. A side that is empty, or no `=`, is `bad_args`, `usage`. Whether this change offers the rename is
+        `save_keys`' to say."""
+        old, found, new = (unicodedata.normalize("NFC", part).strip() for part in text.partition("="))
+        if not found or not old or not new:
+            raise BadId("usage", engine_words.BAD_FOLDER_RENAME)
+        return [old, new]
+
+    def _resolve_file_move(self, text: str, state: dict | None = None) -> list:
+        """`--move`, `--no-move`: a file of the library as `[file_id, path]`, the pair `files.moves` takes: `file:<n>`
+        (the song that holds file n), the path of a file of the library (absolute, or relative to the music folder) or
+        a song's key. A file or path nothing holds, a key the records lack and a song without a file are `bad_args`,
+        `unknown_id`."""
+        state = state if state is not None else self._state()
+        found = parse_id(text, ("file", "track"))
+        if found.kind == "file":
+            entry = next((e for e in state["tracks"].values() if e.get("file_id") == found.value), None)
+            if entry is None:
+                raise BadId("unknown_id", engine_words.NO_FILE_ID.format(file=text.strip()))
+        else:
+            key = self._resolve_track(text, state)
+            entry = state["tracks"][key]
+            if entry.get("file_id") is None or not entry.get("path"):
+                raise BadId("unknown_id", engine_words.SONG_NO_FILE.format(key=key))
+        return [entry["file_id"], entry["path"]]
 
     def _resolve_local_path(self, text: str) -> str:
         """A path typed on the command line (`~` expanded) as an absolute one, against the folder this process runs in:
@@ -4917,7 +5128,7 @@ class CliApi(HubApi):
         if want.verb_all == select.RENAME_ALL:
             ids = self._rename_all_ids(state, want.view, want.key)
             if want.plan is not None:  # a run with a plan answers for the plan's songs too (design §7.1)
-                plan = self._bind_plan(want.plan, {})[0]
+                plan = self._bind_plan(want.plan, {}, "aiff rename")[0]
                 ids = [*ids, *(k for k in plan.items if k not in ids)]
             return self._nothing_left({"ids": ids}, plans.NOTHING_TO_CHANGE)
         if want.source == "todo":

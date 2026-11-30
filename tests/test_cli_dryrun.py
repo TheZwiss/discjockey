@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from hub_helpers import choose_music, make_root, services
 
-from discjockey import db, library, report as rep, run as run_mod
+from discjockey import db, library, report as rep, run as run_mod, words
 from discjockey.cli import bind, call, parser
 from discjockey.cli.parser import Flags
 from discjockey.hub import catalog, ids, plan_store
@@ -37,7 +37,7 @@ def demo_write(self, ids: list[str], plan_id: str | None = None) -> dict:
     if plan_id is None:
         WRITTEN.append(list(ids))
         return {"ran": list(ids)}
-    plan, bound = self._bind_plan(plan_id, rows(ids))
+    plan, bound = self._bind_plan(plan_id, rows(ids), "demo write")
     WRITTEN.append(list(bound.run))
     return {"ran": list(bound.run), "skipped": [{"key": k, "state": "skipped", "reason": "changed"} for k in bound.changed],
             "new_since_plan": list(bound.new)}
@@ -150,6 +150,51 @@ def test_a_plan_older_than_a_day_is_refused_expired(lib):
     env = go(entry(), {"ids": ["a"], "plan_id": old}, yes=True)
     assert (env["outcome"], env["reason"]) == ("refused", "plan_expired")
     assert env["next"][0]["run"] == "demo write --dry-run" and WRITTEN == []
+
+
+# --- a plan of another command binds nothing (every write that takes `--plan`) ---
+
+# (the command line of the write, how it is called with a plan id): `HubApi._load_plan` is the one check they all share.
+# (`upgrade_all` binds through the same `_plan_run` as `upgrade`; it answers "no upgrades" before it looks at a plan here)
+PLAN_TAKERS = {
+    "aiff convert (named songs)": ("aiff convert", lambda api, plan: api.convert(["t1"], plan_id=plan)),
+    "aiff convert --all": ("aiff convert", lambda api, plan: api.make_aiff({"kind": "cdj"}, plan_id=plan)),
+    "aiff rename (named songs)": ("aiff rename", lambda api, plan: api.rename(["t1"], plan_id=plan)),
+    "aiff rename --all": ("aiff rename", lambda api, plan: api.select_listing({"verb_all": "rename_all", "in": "all", "plan": plan})),
+    "upgrade apply": ("upgrade apply", lambda api, plan: api.upgrade(["t1"], "same_track", plan_id=plan)),
+    "sync run --auto-upgrade-only": ("sync run --auto-upgrade-only", lambda api, plan: api.auto_upgrade_run(plan_id=plan)),
+    "sync run": ("sync run", lambda api, plan: api.start_sync(plan_id=plan)),
+}
+
+
+@pytest.mark.parametrize("name", PLAN_TAKERS)
+def test_a_plan_of_another_command_is_unknown_id_with_that_commands_dry_run_to_repeat_and_nothing_is_done(name, lib):
+    command, call_it = PLAN_TAKERS[name]
+    api = bind.default()
+    other = "playlist rename" if command != "playlist rename" else "tidy run"
+    plan = plan_store.save(lib.support, other, str(lib.root), {}, {"command": other})
+    before = lib.db_file.read_bytes() if lib.db_file.exists() else b""
+    answer = call_it(api, plan)
+    assert (answer["ok"], answer["outcome"], answer["reason"]) == (False, "bad_args", "unknown_id"), answer
+    assert answer["message"] == words.PLAN_OTHER_COMMAND.format(other=other, command=command)
+    assert answer["next"] == [{"run": f"{command} --dry-run", "why": words.PLAN_COMMAND_WHY}]
+    assert api._jobs.registry.list() == []
+    assert (lib.db_file.read_bytes() if lib.db_file.exists() else b"") == before
+
+
+def test_the_phases_plan_is_no_syncs_and_a_syncs_plan_is_no_phases(lib):
+    api = bind.default()
+    phase = plan_store.save(lib.support, "auto", str(lib.root), {}, {"command": "sync run --auto-upgrade-only"})
+    sync = plan_store.save(lib.support, "sync", str(lib.root), {}, {"command": "sync run"})
+    assert api.start_sync(plan_id=phase)["message"] == words.PLAN_OTHER_COMMAND.format(
+        other="sync run --auto-upgrade-only", command="sync run")
+    assert api.auto_upgrade_run(plan_id=sync)["message"] == words.PLAN_OTHER_COMMAND.format(
+        other="sync run", command="sync run --auto-upgrade-only")
+
+
+def test_a_plan_with_no_command_says_another_command(lib):
+    nameless = plan_store.save(lib.support, "x", str(lib.root), {}, {})
+    assert words.PLAN_UNNAMED_COMMAND in bind.default().start_sync(plan_id=nameless)["message"]
 
 
 # --- --yes ---
@@ -492,7 +537,6 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "playlist disable": [({"op.playlist": "A"}, {})],
     "playlist edit": [({"op.file": "a-playlists-file"}, {})],
 }
-WITHOUT_ITEMS = {c for c in T9 if c.startswith("playlist ")}  # their answer lists no items until V4.3 gives the change preview `items`
 
 
 def t9_cases():
@@ -553,7 +597,7 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
     assert after == before  # every byte and every file outside plans/, cache/ and jobs/, library.db and rekordbox included
     if not is_read_job:  # no job at all: a dry run that is not a read job leaves no record of one
         assert not (support / "jobs").exists()
-    if command in api_module.NO_PLAN_COMMANDS or command in WITHOUT_ITEMS:  # Discard and Undo run on what is there when --yes comes: no plan, no file
+    if command in api_module.NO_PLAN_COMMANDS:  # Discard and Undo run on what is there when --yes comes: no plan, no file
         assert "plan_id" not in env["data"] and not (support / "plans").exists()
     else:
         assert [p.name for p in (support / "plans").iterdir()] == [f"{env['data']['plan_id'][5:]}.json"]

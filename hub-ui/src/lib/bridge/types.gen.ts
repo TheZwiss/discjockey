@@ -3548,6 +3548,17 @@ export type SavePlaylistsResult = {
   version: string;
   /** The move batches the save made, if any. */
   batches: BatchResult[];
+  /**
+   * The folder renames and file moves the save was told to make that changed since the plan (or, without a
+   * plan, since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the
+   * moves that failed when run. Absent when there are none; the outcome is then `partial`.
+   */
+  skipped?: SkippedMove[];
+  /**
+   * The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent
+   * when there are none.
+   */
+  new_since_plan?: string[];
 };
 /** `save_playlists`' third argument: the answer to the save question. */
 export type SaveFiles = {
@@ -3560,6 +3571,10 @@ export type SaveFiles = {
    * carries.
    */
   moves?: [number, string][];
+  /** True: no folder is renamed on disk; the files a rename would carry move one by one. */
+  no_rename?: boolean;
+  /** Every offered move but these, `[file_id, from_path]`. */
+  no_moves?: [number, string][];
 };
 /** The result of `keep_file`, also of a job that stopped after some moves (then `kept_track` is null). */
 export type KeepFileResult = {
@@ -3594,6 +3609,37 @@ export type ChangePreviewTidy = {
   rekordbox: string[];
   /** That the move can be undone afterwards. */
   undo_note: string;
+};
+/**
+ * One choice the save question offers: a folder rename or a file move, with the id `--rename`, `--move`,
+ * `--no-move` and `--plan` name it by.
+ */
+export type SaveItem = {
+  /** The id to name it by: `rename:<old folder>` or `file:<id>`. */
+  key: string;
+  /** A folder rename on disk, or one file moved. */
+  kind: 'rename' | 'move';
+  /** The folder it leaves, relative to Library/ (a rename: the old name). */
+  from: string;
+  /** The folder it goes to, relative to Library/ (a rename: the new name). */
+  to: string;
+  /** A move: the file's id; null for a rename. */
+  file_id: number | null;
+  /** A move: the file's path now; null for a rename. */
+  from_path: string | null;
+  /** `--files move` alone makes it (a move: unless a chosen rename carries it). */
+  ticked: boolean;
+  /** A move: the old folder whose rename on disk carries this file; else null. */
+  by_rename: string | null;
+  /** A folder rename: how many files it carries; null for a move. */
+  files: number | null;
+};
+/** What the plan of a change's dry run keeps beside its items. */
+export type ChangePlanExtra = {
+  /** The version of playlists.txt the dry run read: what `--plan` holds the file to. */
+  version: string;
+  /** Which change it was (the list it leaves, hashed): a plan binds no other change. */
+  change: string;
 };
 /**
  * One change to playlists.txt, as `preview_playlist_change` and `save_playlists` take it: `op` and the keys
@@ -3663,6 +3709,13 @@ export type ChangePreview = {
   lines: PlaylistLine[];
   /** The version of playlists.txt this preview was made on: what `save_playlists` checks. */
   version: string;
+  /**
+   * Every offered folder rename and file move, each with its id; `--rename`, `--move`, `--no-move` and
+   * `--plan` name them. No window page reads it yet.
+   */
+  items: SaveItem[];
+  /** With `op` only: what the dry run's plan keeps beside its items. */
+  plan_extra?: ChangePlanExtra;
   /**
    * What to run next on the command line: `playlist check <link>` for each line not read yet and, for a change
    * (`op`), the command that makes it. The window ignores it.
@@ -4489,6 +4542,15 @@ export type UpgradePreviewDryRun = UpgradePreviewAnswer & {
 /** `sync run --auto-upgrade-only --dry-run`: what the phase would do, and the id `--plan` runs it by. */
 export type AutoUpgradePreviewDryRun = AutoUpgradePreviewAnswer & {
   /** The id the plan is stored under; `--plan <id>` runs it. Missing when the phase has nothing to run. */
+  plan_id?: string;
+};
+/**
+ * `playlist add|remove|rename|move|enable|disable|edit --dry-run`: what the change does, and the id `--plan`
+ * makes only that change's offers by (every change has a plan, also one with no offers: it holds the file's
+ * version).
+ */
+export type ChangePreviewDryRun = ChangePreview & {
+  /** The id the plan is stored under; `--plan <id>` runs it. */
   plan_id?: string;
 };
 /** One song of a batch as the command line prints it: with the steps only a person can do for it. */

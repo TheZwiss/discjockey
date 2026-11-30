@@ -10,6 +10,7 @@ Unknown        none
 Checklist      No downloads, no Qobuz quota used, Nothing is deleted, Files move only if you choose to, Moves can be undone on this page
 Problem        none
 Version        9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
+Plan id        plan:<id>
 
 Folders
 Folder       Before  After
@@ -27,8 +28,17 @@ Track id  Artist         Title        Folder       Duration s  Status        Qua
 t2        Armin Hermann  Get Naughty  Hard_Bounce  268.0       not_lossless  weak     16.0 kHz       16000      youtube  YouTube      yes           no   no      no             Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  2026-10-13T22:15:00  https://i.scdn.co/image/t2  2        Hard_Bounce/not_lossless  Powertrance/not_lossless  Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  app        yes     no     none  none
 1 of 1 shown
 
+Items
+Key     Kind  From                      To                        File id  From path                                                          Ticked  By rename  Files
+file:2  move  Hard_Bounce/not_lossless  Powertrance/not_lossless  2        Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  yes     none       none
+1 of 1 shown
+
 Lines
 Folder       Link                                                      Enabled
 Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  yes
 Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  yes
 2 of 2 shown
+
+Plan extra
+Version  9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
+Change   4692c1f45ada
