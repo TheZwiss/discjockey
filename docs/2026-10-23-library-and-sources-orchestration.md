@@ -1750,11 +1750,14 @@ Results:
         signature; plan_checked refuses it): carry into the V4.4 fix round. Phase 4 ~6 841k.
       - 2026-11-30 night (mine, checklist rule 3): V4.4 (brief 224k) SPLIT before dispatch, since V4.3 ran 367k on 218k:
         part 1 = commit (1) engine (exp. 200k), part 2 = commits (2)-(4) on the same branch (exp. ~180k).
-      - **RESUME HERE (LATEST, 2026-11-30 night, row 21 V4.4 part 1 running; user asleep, go given):** V4.4 part 1
-        (Sonnet, WT cli4-4 on feat/cli-4-tidy from adbde34d; handoff-V4.4-1.md) running. Then part 2 (fresh Sonnet,
-        same WT, commits 2-4 + manual), merge into feat + CI, rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md`
-        (fix round also: `upgrade discard --plan`), measured first; docs agent, verify, CI, merge into main, release
-        v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - 2026-11-30 night: row 21 V4.4 part 1, engine (Sonnet, exp. 200k): **224k**, 61 calls, cache read 9.1M, fresh
+        210k, out 56k, advisor 0k. 579e5755 (tidy ways, plan path, prejob_tidy_up + prejob_undo_moves, `in_place` skip,
+        shapes); 7344 passed; 7 deviations in handoff-V4.4-1.md. Phase 4 ~7 065k.
+      - **RESUME HERE (LATEST, 2026-11-30 night, row 21 V4.4 part 2 running; user asleep, go given):** part 2 (Sonnet,
+        exp. 180k, same WT cli4-4, commits 2-4, manual text into docs/manual.md) running. Then merge feat/cli-4-tidy
+        into feat + CI, rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md` (fix round also: `upgrade discard
+        --plan`), measured first; docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-11-30, row 21 V4.4 part 1).
       - RESUME HERE (superseded, 2026-11-30, V4.3 rehearsal fix round).
       - RESUME HERE (superseded, 2026-11-30, row 20 V4.3 rehearsal).
       - RESUME HERE (superseded, 2026-11-30, row 19 V4.3 fix round).
