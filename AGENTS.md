@@ -151,7 +151,7 @@ Every command follows the same rules, so you can drive all of them the same way.
   since you read it), the `playlist` changes `--if-version VERSION` (below; a dry run refuses it).
 - **Locks and `busy`.** One writer at a time: a write command takes the library lock like the window does. Another
   Discjockey job, a window's job or a terminal run holding it answers `busy` (exit 3, reasons `library_lock`,
-  `console`, `sync_running`, `import_running`, `rekordbox_lock`, `support_lock`). Wait and try again, or add
+  `console`, `sync_running`, `rekordbox_lock`, `support_lock`). Wait and try again, or add
   `--wait-busy S` to wait up to S seconds for it. Never remove a lock file.
 - **Reading is safe.** Reads (`writes: false`) take no library lock and change nothing. Some read the stored records
   only; `track show` and `track spectrum` and `rekordbox preview` read one file (a few seconds).
@@ -392,7 +392,7 @@ rekordbox lock (safety rule 3).
 
 `import run` reads the new files of every watched folder, as the window's Continue import does (`folder add` starts
 the first import). `data` is `files`, `own_songs`, `sound_checked`, `unreadable`, `left`, `stopped` and `link_note`.
-While an import runs, every other write answers `busy` / `import_running`.
+While an import runs, every other write answers `busy` / `library_lock` (`data.holder` names the import).
 
 ### Folders, settings, setup
 

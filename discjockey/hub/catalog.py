@@ -171,9 +171,10 @@ NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upg
                               "open_external", "open_licenses", "open_privacy_settings", "doctor"))  # Settings works before a folder is chosen
 
 # What a run that reads the playlist services ends with besides its own refusals: the problem kinds of `run.SetupProblem`
-# and `sources.SourceError` (`jobs.problem_of` hands them on as they are; each is a row of `outcomes.KIND_OUTCOME`)
+# and `sources.SourceError` (`jobs.problem_of` hands them on as they are; each is a row of `outcomes.KIND_OUTCOME`).
+# Not `config_invalid`: every command that works in a music folder can answer it (`housekeeping.column_reasons`)
 SOURCE_ENDS = ("not_set_up", "login_expired", "offline", "playlist_unreadable", "login_failed", "qobuz_login_failed",
-               "setting_off", "config_invalid")
+               "setting_off")
 
 # The per-item states of an upgrade that make a finished run `partial` (design §4.3: a skipped or failed song)
 UPGRADE_PARTIAL = ("skipped", "failed")
@@ -303,7 +304,7 @@ PLAYLIST_OPS = {
 def _playlist_edits() -> list[Entry]:
     return [_e("save_playlists", f"playlist {op}", "J", example, params={**words, **GUARDS},
                fixed={"op.op": op, "lines": None}, dry_run="preview_playlist_change", built=True, locks={"library"},
-               partial=MOVES_PARTIAL, answers=("needs_choice", "version_changed", "refused"))
+               partial=MOVES_PARTIAL, answers=("needs_choice", "version_changed", "refused", "sync_running"))
             for op, (words, example) in PLAYLIST_OPS.items()]
 
 
@@ -328,7 +329,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("library", "library list", "R", "library list --in all --search vatoz --quality lossless", params={
         "view": Arg("--in", type="str", resolve="collection"), "key": _derived("collection"),
         "query": Arg("--search"), "filter": Arg("--quality"), "sort": Arg("--sort")}, pages="rows", built=True),
-    _e("track", "track show", "R", 'track show "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_id": TRACK}, built=True, locks={"rekordbox_r"}),
+    _e("track", "track show", "R", 'track show "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_id": TRACK}, built=True, locks={"rekordbox_r"}, answers=("changed",)),
     _e("todo", "todo list", "R", "todo list --group not_found,upgrade_ready --hidden", params={
         "filter": Arg("--group", many=True), "show_hidden": Arg("--hidden", type="bool")}, built=True, locks={"rekordbox_r"}),
     _e("todo", "upgrade list", "R", "upgrade list", params={"show_hidden": Arg("--hidden", type="bool")},
@@ -348,14 +349,14 @@ ENTRIES: tuple[Entry, ...] = (
     _e("rekordbox_status", "rekordbox status", "R", "rekordbox status", built=True, locks={"rekordbox_r"}),
     _e("job_status", "", "R", built=True),  # the window's own job; `job list` / `job show` read the registry
     _e("job_events", "", "R", built=True),  # the window's follow; `job follow --jsonl` reads the same files
-    _e("spectrum", "track spectrum", "R", 'track spectrum "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --which current', params={"track_id": TRACK}, built=True),
+    _e("spectrum", "track spectrum", "R", 'track spectrum "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --which current', params={"track_id": TRACK}, built=True, answers=("changed", "refused")),
     _e("media_url", "", "dropped"),
     _e("dashboard", "", "R", built=True),  # the window's Dashboard; `status` carries it whole (design §5.2)
     _e("runs", "report list", "R", "report list --since 2026-11-01", params={"since": Arg("--since", resolve="since")},
-       pages="runs", built=True),
-    _e("run", "report show", "R", "report show last", params={"run_id": _positional("report")}, built=True),
+       pages="runs", built=True, never=("config_invalid",)),
+    _e("run", "report show", "R", "report show last", params={"run_id": _positional("report")}, built=True, answers=("refused",)),
     _e("open_report", "open report", "R", "open report last --print", params={
-        "run_id": _positional("report_file"), "print_only": Arg("--print", type="bool")}, built=True),
+        "run_id": _positional("report_file"), "print_only": Arg("--print", type="bool")}, built=True, answers=("refused",), never=("config_invalid",)),
     _e("sync_preview", "sync plan", "R", "sync plan --search pegassi", params={"search": Arg("--search")}, built=True,
        locks={"rekordbox_r"}),  # the plan's Auto-upgrade count reads rekordbox's library, shared
     # --- sync and jobs
@@ -377,20 +378,20 @@ ENTRIES: tuple[Entry, ...] = (
     _e("quit", "", "W"),
     _e("open_external", "open url", "R", "open url https://example.com --print", params={"print_only": Arg("--print", type="bool")}, built=True),
     _e("reveal", "open folder", "R", "open folder all --print", params={
-        "rel_path": _positional("place"), "print_only": Arg("--print", type="bool")}, built=True),
-    _e("show_in_finder", "open file", "R", 'open file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --print', params={"track_id": TRACK, "print_only": Arg("--print", type="bool")}, built=True),
+        "rel_path": _positional("place"), "print_only": Arg("--print", type="bool")}, built=True, answers=("refused",)),
+    _e("show_in_finder", "open file", "R", 'open file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --print', params={"track_id": TRACK, "print_only": Arg("--print", type="bool")}, built=True, answers=("changed", "refused")),
     _e("select", "", "dropped"),
     # --- limits
-    _e("limits", "limits show", "R", "limits show qobuz", params={"service": _positional()}, built=True),
+    _e("limits", "limits show", "R", "limits show qobuz", params={"service": _positional()}, built=True, answers=("refused",)),
     _e("limits_what_if", "limits set", "R", "limits set qobuz 40 --dry-run", params={
-        "service": _positional(), "limit": _positional(type="int")}, built=True),
+        "service": _positional(), "limit": _positional(type="int")}, built=True, answers=("refused",)),
     _e("save_limits", "limits set", "J", params={"service": _positional(), "limit": _positional(type="int")},
        dry_run="limits_what_if", planned="phase 4: V4.8"),
     _e("mark_warnings_seen", "limits seen", "J", params={"service": _positional()}, planned="phase 4: V4.8"),
     # --- playlists
     _e("playlists", "playlist list", "R", "playlist list", built=True),
     _e("add_playlist", "playlist check", "RJ", "playlist check https://soundcloud.com/someone/sets/a-set",
-       params={"url": _positional()}, built=True),
+       params={"url": _positional()}, built=True, answers=("sync_running",)),
     _e("preview_playlist_change", "", "R", fixed={"read_unread": False}, pages="tidy.rows", built=True),  # a dry run reads no network (T9)
     *_playlist_edits(),
     _e("set_read_liked_music", "settings set read-liked-music", "J", params={"on": _positional(type="bool")}, planned="phase 4: V4.8"),
@@ -400,7 +401,7 @@ ENTRIES: tuple[Entry, ...] = (
        params={"moves": _positional("file_move", many=True), "every": Arg("--all", type="bool")},
        dry_run="tidy_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL, answers=("refused",)),
     # --- logins and setup
-    _e("downloads_view", "login list", "R", "login list", built=True),
+    _e("downloads_view", "login list", "R", "login list", built=True, answers=("config_invalid",)),
     _e("find_logins", "login find", "R", "login find soundcloud", params={"service": _positional()}, built=True),
     _e("setup_account", "login use", "J", params={"service": _positional(), "browser": Arg("--browser")}, planned="phase 4: V4.7"),
     _e("setup_account", "login check", "J", params={"service": _positional(), "browser": _derived("saved_browser")}, planned="phase 4: V4.7"),
@@ -418,16 +419,16 @@ ENTRIES: tuple[Entry, ...] = (
     _e("spotify_sign_out", "login sign-out", "J", needs_yes=True, match={"service": "spotify"}, planned="phase 4: V4.7"),
     _e("setup_skip_spotify", "login skip", "J", match={"service": "spotify"}, planned="phase 4: V4.7"),
     _e("set_auto_upgrade", "settings set auto-upgrade", "J", "settings set auto-upgrade off",
-       params={"on": _positional(type="bool")}, built=True, locks={"library", "support"}),
+       params={"on": _positional(type="bool")}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("sync_scope", "sync scope show", "R", "sync scope show", built=True),
     _e("set_sync_scope", "sync scope off", "J", "sync scope off kind:weekly", params={"off": _positional(many=True)},
-       fixed={"on": []}, built=True, locks={"library", "support"}),
+       fixed={"on": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("set_sync_scope", "sync scope on", "J", "sync scope on kind:weekly", params={"on": _positional(many=True)},
-       fixed={"off": []}, built=True, locks={"library", "support"}),
+       fixed={"off": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("setup_check_tools", "tools status", "R", "tools status", built=True),
     _e("update_tools", "tools update", "J", planned="phase 4: V4.8"),
     _e("rollback_tools", "tools rollback", "J", needs_yes=True, planned="phase 4: V4.8"),
-    _e("open_licenses", "open licences", "R", "open licences --print", params={"print_only": Arg("--print", type="bool")}, built=True),
+    _e("open_licenses", "open licences", "R", "open licences --print", params={"print_only": Arg("--print", type="bool")}, built=True, answers=("refused",)),
     *_favourite_entries(),
     *_crate_entries(),
     _e("pick_folder", "", "W"),
@@ -439,7 +440,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("retry_music_folder", "", "W"),
     _e("setup_skip_import", "setup skip-import", "B", planned="phase 4: V4.8"),
     _e("add_watched_folder", "folder add", "J", "folder add /Music/Crate", params={"path": _positional()},
-       dry_run="check_import_folder", built=True, locks={"library"}),
+       dry_run="check_import_folder", built=True, locks={"library"}, answers=("refused",)),
     _e("start_import", "import run", "J", "import run", built=True, locks={"library"}),
     _e("remove_watched_folder", "folder remove", "J", "folder remove folder:/Music/Crate --dry-run",
        params={"folder_id": _positional("folder", type="int")}, needs_yes=True, dry_run="removal_preview", built=True,
@@ -457,10 +458,10 @@ ENTRIES: tuple[Entry, ...] = (
     # files). `aiff rename` is `rename` and its own `aiff_plan` (`only` rename). `help` shows one row for each command.
     _e("convert", "aiff convert", "J", 'aiff convert "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run',
        params={"track_ids": TRACKS, "origin": _derived("aiff_origin")}, dry_run="aiff_plan", built=True,
-       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
+       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("refused",)),
     _e("rename", "aiff rename", "J", 'aiff rename "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run',
        params={"track_ids": TRACKS}, dry_run="aiff_plan", built=True,
-       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
+       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("refused",)),
     _e("make_aiff", "aiff convert", "J", "aiff convert --all --in folder:Library/Hard_Bounce --dry-run", params=SCOPE,
        dry_run="aiff_plan", built=True, locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
     _e("aiff_plan", "aiff convert", "RJ", "aiff convert --all --todo cdj --dry-run", params={**SCOPE, "only": _derived("aiff_only")},
@@ -468,35 +469,35 @@ ENTRIES: tuple[Entry, ...] = (
     _e("aiff_plan", "aiff rename", "RJ", "aiff rename --all --dry-run", params=SCOPE, fixed={"only": "rename"},
        dry_run="aiff_plan", built=True, locks={"rekordbox_r"}),
     _e("batch_resume", "batch resume", "J", "batch resume aiff:1", params={"batch_id": _positional("aiff", type="int")},
-       built=True, locks={"library", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
+       built=True, locks={"library", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("changed", "not_stopped")),
     _e("batch_undo", "batch undo", "J", "batch undo aiff:1 --dry-run", params={"batch_id": _positional("aiff", type="int")},
        needs_yes=True, dry_run="batch_undo_preview", built=True, locks={"library", "rekordbox_w"},
        partial=UNDO_PARTIAL, answers=("refused",)),
     _e("undo_moves", "batch undo", "J", "batch undo moves:1 --dry-run", params={"batch_id": _positional("moves", type="int")},
        needs_yes=True, dry_run="undo_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL, answers=("refused",)),
     _e("undo_upgrade", "track undo", "J", 'track undo "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_ids": TRACKS}, needs_yes=True,
-       dry_run="undo_upgrade_preview", built=True, locks={"library", "rekordbox_w"}, partial=UNDO_PARTIAL),
+       dry_run="undo_upgrade_preview", built=True, locks={"library", "rekordbox_w"}, partial=UNDO_PARTIAL, answers=("refused",)),
     _e("upgrade", "upgrade apply", "J",
        "upgrade apply \"Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff\" --way same-track --dry-run",
        params={"track_ids": TRACKS, "mode": Arg("--way", resolve="upgrade_way")}, dry_run="upgrade_preview", built=True,
-       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
+       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("not_stopped",)),
     _e("upgrade", "upgrade discard", "J", 'upgrade discard "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_ids": TRACKS},
        fixed={"mode": "discard"}, without=("plan_id",), needs_yes=True, dry_run="upgrade_preview", built=True, locks={"library"},
-       partial=UPGRADE_PARTIAL),
+       partial=UPGRADE_PARTIAL, answers=("not_stopped",)),
     _e("upgrade_all", "upgrade apply", "J", "upgrade apply --all --dry-run", built=True,
-       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
+       locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("refused",)),
     _e("rekordbox_checked", "check done", "J", "check done --batch aiff:1",
        params={"track_ids": TRACKS, "batch_id": Arg("--batch", resolve="aiff")}, built=True, locks={"library"},
-       partial=UPGRADE_PARTIAL),
+       partial=UPGRADE_PARTIAL, answers=("changed",)),
     # issue 43: Download again / Remove from library for songs whose file is missing; `missing_files_preview` is their dry run
     # and has no command of its own
     _e("missing_files_preview", "", "R", built=True),
     _e("missing_files", "missing download", "J", "missing download --all --dry-run", params={"track_ids": TRACKS},
        fixed={"action": "download_again"}, dry_run="missing_files_preview", built=True, locks={"library"},
-       partial=MISSING_PARTIAL),
+       partial=MISSING_PARTIAL, answers=("changed",)),
     _e("missing_files", "missing remove", "J", "missing remove --all --yes", params={"track_ids": TRACKS},
        fixed={"action": "remove"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
-       partial=MISSING_PARTIAL),
+       partial=MISSING_PARTIAL, answers=("changed",)),
     _e("add_bought_file", "version add-file", "J", params={"track_id": TRACK, "path": _positional(type="str")}, planned="phase 4: V4.6"),
     _e("search_candidates", "version search", "RJ", params={"track_id": TRACK}, planned="phase 4: V4.6"),
     _e("preview", "version preview", "RJ", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
@@ -519,7 +520,7 @@ ENTRIES: tuple[Entry, ...] = (
         "view": Arg("--in", type="str", resolve="collection"), "key": _derived("collection")},
        cli_first=True, pages="entries", built=True, locks={"rekordbox_r"}),
     _e("library_superseded", "library superseded", "R", "library superseded", cli_first=True, pages="files", built=True,
-       locks={"rekordbox_r"}),
+       locks={"rekordbox_r"}, never=("config_invalid",)),
     _e("doctor", "doctor", "R", "doctor", cli_first=True, built=True, locks={"rekordbox_r"}),
     _e("status_view", "status", "R", "status --ready", params={"ready": Arg("--ready", type="bool")}, cli_first=True,
        built=True, locks={"rekordbox_r"}),
@@ -538,10 +539,10 @@ ENTRIES: tuple[Entry, ...] = (
     _e("auto_upgrade_run", "sync run", "J", "sync run --auto-upgrade-only --dry-run", cli_first=True,
        dry_run="auto_upgrade_preview", built=True, locks={"library", "rekordbox_r", "rekordbox_w"},
        partial=AUTO_UPGRADE_PARTIAL, never=("rekordbox_open",)),
-    _e("settings_view", "settings show", "R", "settings show", cli_first=True, built=True),
-    _e("rekordbox_backups", "rekordbox backups", "R", "rekordbox backups", cli_first=True, built=True),
+    _e("settings_view", "settings show", "R", "settings show", cli_first=True, built=True, answers=("config_invalid",)),
+    _e("rekordbox_backups", "rekordbox backups", "R", "rekordbox backups", cli_first=True, built=True, never=("config_invalid",)),
     _e("rekordbox_restore", "rekordbox restore", "J", "rekordbox restore 20261110T090001Z --dry-run", cli_first=True,
-       needs_yes=True, dry_run="rekordbox_restore_preview", built=True, locks={"library", "rekordbox_w"}),
+       needs_yes=True, dry_run="rekordbox_restore_preview", built=True, locks={"library", "rekordbox_w"}, answers=("refused",)),
     _e("rekordbox_restore_preview", "", "R", cli_first=True, built=True, locks={"rekordbox_r"}),
 )
 

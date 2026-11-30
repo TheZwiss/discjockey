@@ -95,8 +95,11 @@ def choose(entries: list[Entry]) -> Entry:
     return catalog.primary(entries)
 
 
-LOCK_REASONS = {"library": ("library_lock",), "support": ("support_lock",), "rekordbox_w": ("rekordbox_lock", "rekordbox_open"),
-                "rekordbox_r": (), "scan": ()}  # the reasons a lock of the catalogue's `locks` column answers with
+# the reasons a lock of the catalogue's `locks` column answers with. The library lock is held by another job of the
+# registry (`library_lock`, `data.holder` names it) or by a process the registry knows nothing of (`console`: a terminal
+# run of an older Discjockey, `cli/worker._busy`; a brief save meets it as `Jobs.lock_briefly`'s `console`)
+LOCK_REASONS = {"library": ("library_lock", "console"), "support": ("support_lock",),
+                "rekordbox_w": ("rekordbox_lock", "rekordbox_open"), "rekordbox_r": (), "scan": ()}
 LINE_REASONS = ("usage", "crashed", "conflicting_flags")  # every line can get these
 JOB_REASONS = ("still_running", "stop", "stop_now", "worker_lost")  # a command that runs as a job
 PLAN_REASONS = ("changed", "plan_expired", "unknown_id")  # a command that takes `--plan`
@@ -113,7 +116,7 @@ OWN_REASONS = {
 
 def column_reasons(e: Entry) -> set[str]:
     """The reasons one entry's catalogue columns give it: the ids it resolves, the confirmation it asks for, the missing
-    music folder, the locks it takes, what a job answers and what a plan does."""
+    music folder and the records read in it, the locks it takes, what a job answers and what a plan does."""
     found: set[str] = set()
     signature = parser.signature_of(e.method)
     if any(a.resolve for a in catalog.effective_params(e, signature).values()):
@@ -121,7 +124,10 @@ def column_reasons(e: Entry) -> set[str]:
     if e.needs_yes:
         found.add("needs_yes")
     if e.method not in catalog.NEEDS_NO_LIBRARY:
-        found.add("no_library")
+        # a method that works in a music folder reads its records (library.db) on the way: a file that is damaged or of
+        # another version is a `StateError`, which the answer wrapper makes `config_invalid`. A command that reads
+        # nothing of them says so with `never`; the settings.json readers that need no folder say it with `answers`
+        found |= {"no_library", "config_invalid"}
     if e.kind in ("J", "RJ"):
         found |= set(JOB_REASONS)
     if "plan_id" in signature.parameters:
