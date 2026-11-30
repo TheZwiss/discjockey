@@ -22,9 +22,11 @@ from .render.generic import DEFAULT_LIMIT
 
 LEGACY_WORDS = frozenset(("setup", "update"))
 # What a line with flags and no command word says (it was the bare sync: `--dry-run`, `--yes`, `--limit N`, `--extra N`,
-# `--verbose`): the sync is a command now
+# `--verbose`): the sync is a command now. `--extra N` was today's extra downloads: `limits set` can only be tried
+# until V4.8a builds it, so these words send the person to the window's Download limits (V4.8a points them at `limits set`)
 SYNC_MOVED_WORDS = ("The sync is a command now: say `sync run` (`sync run --dry-run` to look first, `--how-many N` for "
-                    "at most N downloads). `--extra N` is `limits set qobuz <n> --extra-today N`.")
+                    "at most N downloads). The extra downloads for today (`--extra N`) are set in the window's "
+                    "Download limits.")
 # Old words that are gone: what the usage error tells a person (or an agent) who still types one (design §12)
 MOVED = {("upgrades",): "`upgrades` is not a command any more: say `upgrade …` (`upgrade list`, `upgrade apply`, "
                         "`upgrade discard`).",

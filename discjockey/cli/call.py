@@ -240,6 +240,8 @@ def _dry_run(entry: Entry, command: str, kwargs: Mapping, api, flags: Flags | No
         words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
         if words.get("ok") and words.get("message"):
             env["message"] = words["message"]
+        if words.get("ok") and words.get("data"):  # the names the command line gives (`batch undo moves:N --dry-run`: `moves:<n>`)
+            env["data"] = {**env["data"], **words["data"]}
         env["next"] += [n for n in api.scan_next() if n not in env["next"]]
     env = envelope.noted(env, method, dry=True)
     if flags is not None and flags.json and (shown := catalog.dry_pages(entry)) is not None:

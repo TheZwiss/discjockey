@@ -16,7 +16,8 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 from .common import FailNext, FailPersonStep
 from .kernel import F, alias, shape
 from .library import Browser, Dashboard, SyncResult
-from .setup import AiffPlanAnswer, ChangePreview, LastCheck, TidyPreview
+from .setup import (AiffPlanAnswer, BatchResult, ChangePreview, LastCheck, SavePlaylistsResult, TidyPreview,
+                    UndoPreview)
 from .todo import (AiffBatchResult, AutoUpgradeBlock, AutoUpgradePreviewAnswer, CheckedResult, ItemResult,
                    RekordboxPreviewAnswer, UndoUpgradePreviewAnswer, UpgradePreviewAnswer)
 
@@ -475,6 +476,28 @@ class UpgradeRunData(AiffBatchResult):
 
 
 @shape
+class MovesRunData(BatchResult):
+    """The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says it."""
+    batch_id: Annotated[str | None, F("The batch, `moves:<n>` (what `batch undo` takes); null when nothing moved (a batch "
+                                      "in which nothing moved is not kept).")]
+
+
+@shape
+class MovesUndoPreviewDryRun(UndoPreview):
+    """The `data` of `batch undo moves:N --dry-run`: what the undo would do, the batches named as the command line says
+    them."""
+    batch_id: Annotated[str, F("The batch the undo is of, `moves:<n>`.")]
+    undone_by: NotRequired[Annotated[str, F("The batch that put these moves back already, `moves:<n>`, when nothing of "
+                                            "them can go back now (the undo refuses it). Absent otherwise.")]]
+
+
+@shape
+class SavePlaylistsRunData(SavePlaylistsResult):
+    """The `data` of `playlist <change>` and `playlist edit`: the result, its move batches named as `moves:<n>`."""
+    batches: Annotated[list[MovesRunData], F("The move batches the save made, if any.")]
+
+
+@shape
 class SyncFailed(TypedDict):
     """One song `sync run` could not finish (the report's Errors section)."""
     track_id: Annotated[str | None, F("The song's key; null for an error that is no song's.", shown=False)]
@@ -563,4 +586,5 @@ CLI_DATA: dict[str, str] = {
     "convert": "UpgradeRunData", "rename": "UpgradeRunData", "make_aiff": "UpgradeRunData",
     "rekordbox_checked": "CheckDoneData", "auto_upgrade_run": "AutoUpgradeRunData", "start_sync": "SyncRunData",
     "rekordbox_preview": "RekordboxPreviewData", "status_view": "StatusData",
+    "undo_preview:dry_run": "MovesUndoPreviewDryRun", "tidy_up": "MovesRunData", "undo_moves": "MovesRunData", "save_playlists": "SavePlaylistsRunData",
 }

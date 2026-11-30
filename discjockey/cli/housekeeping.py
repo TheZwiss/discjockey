@@ -111,25 +111,34 @@ OWN_REASONS = {
 }
 
 
+def column_reasons(e: Entry) -> set[str]:
+    """The reasons one entry's catalogue columns give it: the ids it resolves, the confirmation it asks for, the missing
+    music folder, the locks it takes, what a job answers and what a plan does."""
+    found: set[str] = set()
+    signature = parser.signature_of(e.method)
+    if any(a.resolve for a in catalog.effective_params(e, signature).values()):
+        found |= {"unknown_id", "bad_id_kind"}
+    if e.needs_yes:
+        found.add("needs_yes")
+    if e.method not in catalog.NEEDS_NO_LIBRARY:
+        found.add("no_library")
+    if e.kind in ("J", "RJ"):
+        found |= set(JOB_REASONS)
+    if "plan_id" in signature.parameters:
+        found |= set(PLAN_REASONS)
+    for lock in e.locks:
+        found |= set(LOCK_REASONS[lock])
+    return found
+
+
 def reasons_of(entries: list[Entry]) -> list[str]:
-    """The reasons a command may answer with besides what an engine rule says of its own: what every line can get
-    wrong, the ids it resolves, the confirmation it asks for, the missing music folder, the locks its entries take,
-    what a job answers and what a plan does."""
+    """The reasons a command may answer with: what every line can get wrong, what each entry's columns give it
+    (`column_reasons`) without the ones it `never` answers, and what its method answers on its own rules (`answers`:
+    a stale playlists version, a choice only the person can make, a read that has not happened yet).
+    tests/test_cli_reasons.py holds the lists against the method's own refusals."""
     found = {*LINE_REASONS, "failed"}
     for e in entries:
-        signature = parser.signature_of(e.method)
-        if any(a.resolve for a in catalog.effective_params(e, signature).values()):
-            found |= {"unknown_id", "bad_id_kind"}
-        if e.needs_yes:
-            found.add("needs_yes")
-        if e.method not in catalog.NEEDS_NO_LIBRARY:
-            found.add("no_library")
-        if e.kind in ("J", "RJ"):
-            found |= set(JOB_REASONS)
-        if "plan_id" in signature.parameters:
-            found |= set(PLAN_REASONS)
-        for lock in e.locks:
-            found |= set(LOCK_REASONS[lock])
+        found |= (column_reasons(e) - e.never) | e.answers
     return sorted(found)
 
 

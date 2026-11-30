@@ -135,6 +135,13 @@ def test_t2_no_argument_is_the_short_help_and_the_catalogue_with_json(capsys):
     assert env["command"] == "help" and env["outcome"] == "ok" and env["data"]
 
 
+def test_the_bare_syncs_words_send_the_extra_to_a_place_that_can_set_it():
+    """`--extra N` was today's extra downloads: `limits set` can only be tried (`catalog.dry_run_only`), so the words
+    name the window's Download limits, not that command (V4.8a builds it and changes the words)."""
+    assert catalog.dry_run_only(("limits", "set")) and "limits set" not in parser.SYNC_MOVED_WORDS
+    assert "Download limits" in parser.SYNC_MOVED_WORDS
+
+
 @pytest.mark.parametrize("argv", [["--dry-run"], ["--yes", "--json"], ["--verbose"], ["--limit", "3"], ["--extra", "5"],
                                   ["--wait", "5"], ["--dry-run", "--yes"]])
 def test_t2_the_bare_syncs_flags_say_where_the_sync_went(argv, capsys):

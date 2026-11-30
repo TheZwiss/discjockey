@@ -3955,8 +3955,12 @@ class HubApi:
             return self._upgrade_words(result, aiff=True)
         if method in ("tidy_up", "undo_moves") and isinstance(result.get("skipped"), list) and "moved" in result:
             return self._moves_words(method, result)
-        if method == "undo_preview" and result.get("undone_by") is not None:  # the dry run of an undo already made
-            return {"message": engine_words.UNDONE_ALREADY.format(id=result["undone_by"])}
+        if method == "undo_preview" and isinstance(result.get("batch_id"), int):  # `batch undo moves:N --dry-run`
+            named = {"batch_id": fmt_id("moves", result["batch_id"])}
+            if result.get("undone_by") is None:
+                return {"data": named}
+            return {"message": engine_words.UNDONE_ALREADY.format(id=result["undone_by"]),  # already made: nothing is left to put back
+                    "data": {**named, "undone_by": fmt_id("moves", result["undone_by"])}}
         if method == "save_playlists" and isinstance(result.get("batches"), list):
             # the file is saved: a batch that skipped a move leaves it `partial`, never `ok` with the failures hidden
             in_batches = sum(len(b.get("skipped") or ()) for b in result["batches"])  # files a batch did not move
@@ -3967,17 +3971,29 @@ class HubApi:
             if left_out:
                 made = engine_words.plural(left_out, playlist_words.SAVE_NOT_MADE_ONE, playlist_words.SAVE_NOT_MADE)
                 parts.append(made if in_batches else f"playlists.txt was saved. {made}")
+            out: dict = {}
+            if any(isinstance(b.get("batch_id"), int) for b in result["batches"]):  # a batch that moved nothing keeps no id
+                out["data"] = {"batches": [self._named_moves_batch(b) for b in result["batches"]]}
             if parts:
-                return {"outcome": "partial", "message": " ".join(parts)}
+                out.update({"outcome": "partial", "message": " ".join(parts)})
+            return out
         return {}
 
     @staticmethod
+    def _named_moves_batch(batch: Mapping) -> dict:
+        """A move batch as the command line names it: `batch_id` is `moves:<n>`, the id `batch undo` takes (the same rule
+        as `aiff:<n>` for an upgrade's batch; `ids.py`). The window's own result keeps the number."""
+        return {**batch, "batch_id": fmt_id("moves", batch["batch_id"])} if isinstance(batch.get("batch_id"), int) else dict(batch)
+
+    @staticmethod
     def _moves_words(method: str, result: dict) -> dict:
-        """`tidy run` and `batch undo moves:` (a `BatchResult`): `partial` when a move was skipped (the files that were
-        moved are moved; `ok` otherwise). A tidy-up that made a batch says how to see what undoing it would put back, one
+        """`tidy run` and `batch undo moves:` (a `BatchResult`): `data.batch_id` as `moves:<n>`; `partial` when a move was
+        skipped (the files that were moved are moved; `ok` otherwise). A tidy-up that made a batch says how to see what undoing it would put back, one
         that left out files out of place since its plan says how to plan them, and one that made no batch and skipped
         nothing says that every file is in place (the undo's headline says it for itself)."""
         out: dict = {"outcome": "partial"} if result["skipped"] else {}
+        if isinstance(result.get("batch_id"), int):
+            out["data"] = {"batch_id": fmt_id("moves", result["batch_id"])}  # `moves:<n>`, as `next` and `batch undo` say it
         if method != "tidy_up":
             return out
         nxt = []

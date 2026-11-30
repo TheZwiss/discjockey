@@ -232,7 +232,8 @@ def test_batch_undo_moves_is_tried_with_dry_run_and_is_undo_preview(lib, capsys)
     code, env = data_of(["batch", "undo", "moves:1", "--dry-run"], capsys)
     answer = bind.default().undo_preview(1)
     assert code == 0 and env["command"] == "batch undo" and "plan_id" not in env["data"]
-    assert env["data"] == {k: v for k, v in answer.items() if k != "ok"} and env["data"]["batch_id"] == 1
+    named = {**{k: v for k, v in answer.items() if k != "ok"}, "batch_id": "moves:1"}  # the id `batch undo` takes
+    assert env["data"] == named
 
 
 def test_batch_undo_moves_without_yes_asks_with_the_dry_runs_data_and_with_yes_runs_the_undo(lib, capsys):
@@ -242,7 +243,7 @@ def test_batch_undo_moves_without_yes_asks_with_the_dry_runs_data_and_with_yes_r
     code, env = data_of(["batch", "undo", "moves:1"], capsys)
     answer = bind.default().undo_preview(1)
     assert (code, env["outcome"], env["reason"], env["message"]) == (7, "refused", "needs_yes", catalog.CONFIRM["batch undo"])
-    assert env["data"] == {k: v for k, v in answer.items() if k != "ok"} and "plan_id" not in env["data"]
+    assert env["data"] == {**{k: v for k, v in answer.items() if k != "ok"}, "batch_id": "moves:1"} and "plan_id" not in env["data"]
     code, env = data_of(["batch", "undo", "moves:1", "--yes"], capsys)  # runs: this batch's one move was skipped, so nothing goes back
     assert (code, env["outcome"], env["data"]["moved"]) == (0, "ok", 0), env
 
