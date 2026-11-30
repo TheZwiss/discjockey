@@ -1791,10 +1791,16 @@ Results:
         cache read 11.1M, fresh 204k, out 54k, advisor 0k. 8b0aa000: Entry.answers/never + test_cli_reasons (wave A),
         SYNC_MOVED_WORDS → window Download limits, moves:N in CLI data; 7435 passed. Merged into feat af9601b6 (CI run
         46349934153). Seen: other built commands' reasons lists wrong too, import_running unused. Phase 4 ~8 557k.
-      - **RESUME HERE (LATEST, 2026-11-30, reasons-for-all fix round running):** Sonnet fix-round, exp. 130k, WT cli4-fx
-        on fix/cli-help-reasons-all from af9601b6. Then merge into feat + CI, merge feat/cli-4-writes into main + CI,
-        release v1.5.0 in full (bump, uv lock, CI, tag, release.yml, publish); memory project_public_release +
-        project_issue39_cli. Wave B later on a new branch from main.
+      - 2026-11-30: CI on af9601b6 green. Reasons-for-all fix round (Sonnet fix-round, exp. 130k): **163k**, 61 calls,
+        cache read 6.7M, fresh 148k, out 46k, advisor 0k. e37f59a8: every built entry's reasons true (31 commands),
+        import_running removed (dead), console/config_invalid derived, jobs.problem_of maps StateError; 7554 passed.
+        Issue 49 (track spectrum crashed on undecodable audio) noted in docs/issues.md. Merged into feat 6a4d0420
+        (CI run 46350841034). Phase 4 wave A total ~8 720k.
+      - **RESUME HERE (LATEST, 2026-11-30, merge into main + v1.5.0):** CI on 6a4d0420 green → merge feat/cli-4-writes
+        into main (main-log WT) + push + CI → release v1.5.0 in full (bump, uv lock, version tests, commit, CI, tag,
+        release.yml, publish); memory project_public_release + project_issue39_cli; remove WT cli4-3/cli4-rv + branch.
+        Wave B later on a new branch from main.
+      - RESUME HERE (superseded, 2026-11-30, reasons-for-all fix round).
       - RESUME HERE (superseded, 2026-11-30, help-reasons fix round).
       - RESUME HERE (superseded, 2026-11-30, docs agent).
       - RESUME HERE (superseded, 2026-11-30, follow-up fix round).
