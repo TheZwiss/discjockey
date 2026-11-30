@@ -3,6 +3,14 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 49. `track spectrum` answers `crashed` for a file that cannot be decoded (found by the help-reasons round, 2026-11-30)
+
+`HubApi.spectrum` lets the `RuntimeError` of `quality.probe` ("ffprobe found no audio in ...") reach the answer wrapper, so a
+damaged or half-written audio file answers `failed` / `crashed` ("Something unexpected went wrong") and prints a traceback.
+It should be a `refused`-or-`failed` answer with the file's name and a reason a person or agent can act on, and
+`track spectrum` then lists it in `help --json` (tests/test_cli_reasons.py). `rekordbox preview` already says "Discjockey
+couldn't read <file>" for the same file: use its words.
+
 ## 48. Discjockey keeps rekordbox's playlists in step with the synced playlists (user, 2026-11-24; to discuss and plan)
 
 The user's flow today: after a sync, drag a playlist's `Library/<Folder>/` into the rekordbox playlist of the same name
@@ -24,6 +32,9 @@ were moved out by hand and those playlist songs wait as missing (don't Download 
 (a window-computed sentence: design §9.1). Fix: `ChangePreviewTidy` (`preview_playlist_change`) carries the two notes from
 `views.REKORDBOX_NOTES` / `views.UNDO_NOTE`, the panel shows them, `R1`/`R2`/`U1` go; shape, fake, contract and the
 vitest data of `ChangePreviewTidy` change in one commit. Until then `U1` holds the engine's current word.
+
+Engine half done (issue 39 V4.2a): `ChangePreviewTidy` carries `rekordbox` and `undo_note`, with shape, fake, contract and
+the vitest data. The panel showing them and `R1`/`R2`/`U1` going: phase 6.
 
 ## 42. The sync's own login-file saves take the support lock inside the library lock (V1.14 review, 2026-11-16)
 
@@ -81,8 +92,8 @@ repointed 38 rekordbox entries for the user with throwaway scripts of its own ra
 - **Pin it:** a test that fails when a bridge method has no command or no agent-docs entry.
 - The 33 work (rekordbox repoint) has its commands under the rule (phase 1): `rekordbox status | preview | backups |
   restore`, `upgrade list | apply | discard`, `track undo`, `batch list | show | resume | undo`, `check list | done`,
-  `aiff convert | rename`, `settings show | set auto-upgrade`, `sync run --auto-upgrade-only`. The sync's own `--json`
-  (`discjockey --yes --json`) stays the old command line's until V4.1.
+  `aiff convert | rename`, `settings show | set auto-upgrade`, `sync run --auto-upgrade-only`. The whole sync is `sync read`
+  then `sync run [--plan …] --json` (the bare `discjockey --yes --json` is gone, V4.1b).
 
 ## 33. Lossless AIFF for imported files, with rekordbox pointed at them (user, 2026-10-31) — stage E open (issue 40)
 

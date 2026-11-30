@@ -405,7 +405,7 @@ describe('fake backend', () => {
     expect(p.presets.length).toBeGreaterThan(0);
     expect(p.presets.some((x) => x.key === p.default_how_many)).toBe(true);
     expect((await f.sync_preview() as SyncPreview & { ok: true }).plan_id).toBe(p.plan_id);   // the same plan twice: the same id
-    expect(await f.start_sync(null, [])).toMatchObject({ ok: false, kind: 'refused' });
+    expect(await f.start_sync(null, [])).toMatchObject({ ok: false, kind: 'bad_args' });   // ids belong to a plan
     expect(await f.start_sync('plan:000000000000', [])).toMatchObject({ ok: false, kind: 'bad_args' });
     expect(await f.start_sync(p.plan_id, ['act:acquire:nope:1'])).toMatchObject({ ok: false, kind: 'refused' });
     expect(((await f.job_status()) as { last_sync: unknown }).last_sync).toBeNull();
@@ -616,6 +616,11 @@ describe('fake tidy-up', () => {
     const log2 = await f.move_batches();
     if (!log2.ok) throw new Error();
     expect(log2.batches.find((b) => b.id === mine)).toMatchObject({ undone_by: back.result.batch_id, undoable: 0 });
+    // the engine refuses a second undo of it, naming the undo that did it, and says so in its preview
+    expect(await f.undo_moves(mine)).toMatchObject({ ok: false, kind: 'refused',
+      message: `These moves were undone already, by moves:${back.result.batch_id}. Nothing is left to put back.` });
+    expect(await f.undo_preview(mine)).toMatchObject({ ok: true, undone_by: back.result.batch_id, nothing_left: true });
+    expect((await f.move_batches() as { total: number }).total).toBe(log2.total);  // no batch of the refused undo
   });
 
   it('a file that changed since the list was shown is skipped, and malformed moves are refused', async () => {
@@ -626,6 +631,12 @@ describe('fake tidy-up', () => {
     const done = await finished(evs, start.job_id);
     expect(done.result).toMatchObject({ moved: 0, headline: 'Moved 0 files. 1 not moved:' });
     expect(done.result.skipped[0].text).toBe('Changed since the list was shown');
+    expect(done.result.batch_id).toBeNull();  // nothing moved: no batch is kept, the skip is still listed
+    const total = (await f.move_batches() as { total: number }).total;
+    const again = await f.tidy_up([[row.file_id, 'Library/Somewhere/else.aiff']]);
+    if (!again.ok) throw new Error();
+    await finished(evs, again.job_id);
+    expect((await f.move_batches() as { total: number }).total).toBe(total);
     for (const bad of [null, [], [[1]], [['1', 'a']], [[1, '']]]) {
       expect(await f.tidy_up(bad as never)).toMatchObject({ ok: false, kind: 'refused' });
     }
@@ -683,6 +694,11 @@ describe('fake tidy-up', () => {
     const inFolder = (x: { from: string }) => x.from.replace(/\/not_lossless$/, '') === 'Hard_Bounce';
     expect(r.tidy!.rows.filter(inFolder).length).toBeGreaterThan(0);
     expect(r.tidy!.rows.every((x) => x.by_rename === (inFolder(x) ? 'Hard_Bounce' : null))).toBe(true);
+    // every offer has an id: the offered folder rename first, then each file that can move (the engine's `save_items`)
+    expect(r.items.map((i) => i.key)).toEqual(['rename:Hard_Bounce', ...r.tidy!.rows.map((x) => `file:${x.file_id}`)]);
+    expect(r.items[0]).toMatchObject({ kind: 'rename', from: 'Hard_Bounce', to: 'Hard_New', file_id: null, ticked: true, by_rename: null });
+    expect(r.items[1]).toMatchObject({ kind: 'move', from_path: r.tidy!.rows[0].from_path, by_rename: r.tidy!.rows[0].by_rename, files: null });
+    expect(c.items.every((i) => i.kind === 'move')).toBe(true);  // a change with no rename offers only files
     const v = pl.version;
     const save = await f.save_playlists(renamed, v, { choice: 'move', renames: [['Hard_Bounce', 'Hard_New']], moves: [] });
     if (!save.ok) throw new Error();
@@ -702,6 +718,43 @@ describe('fake tidy-up', () => {
     if (!undo.ok) throw new Error();
     expect(undo.rows).toMatchObject([{ kind: 'folder', files: carried }]);
     expect(undo.moving).toBe(carried);
+  });
+
+  it('the preview carries the lines after the change, the file version and the tidy notes; rows number their place from 1', async () => {
+    const { f } = make();
+    const pl = await f.playlists();
+    if (!pl.ok) throw new Error();
+    expect(pl.rows.map((r) => r.place)).toEqual(pl.rows.map((_, i) => i + 1));
+    const lines = pl.rows.map((r) => ({ folder: r.folder, link: r.link, enabled: r.enabled }));
+    const swapped = [lines[1], lines[0], ...lines.slice(2)];
+    const c = await f.preview_playlist_change(swapped, null, true);
+    if (!c.ok) throw new Error();
+    expect(c.lines).toEqual(swapped);
+    expect(c.version).toBe(pl.version);
+    expect(c.tidy!.rekordbox).toEqual(['rekordbox may show the moved tracks as missing.',
+      'Its Relocate finds them again by file name: Discjockey never renames them.']);
+    expect(c.tidy!.undo_note).toBe('You can undo this afterwards.');
+    // `lines` null is the file's own lines
+    const own = await f.preview_playlist_change(null);
+    if (!own.ok) throw new Error();
+    expect(own.lines).toEqual(lines);
+  });
+
+  it('a save that leaves out the renames and moves takes every one the question offers', async () => {
+    const { f, evs } = make();
+    const pl = await f.playlists();
+    if (!pl.ok) throw new Error();
+    const lines = pl.rows.map((r) => ({ folder: r.folder, link: r.link, enabled: r.enabled }));
+    const swapped = [lines[1], lines[0], ...lines.slice(2)];
+    const c = await f.preview_playlist_change(swapped);
+    if (!c.ok) throw new Error();
+    const offered = c.tidy!.rows.filter((r) => r.ticked && !r.skip).length;
+    expect(offered).toBeGreaterThan(0);
+    const save = await f.save_playlists(swapped, pl.version, { choice: 'move' });
+    if (!save.ok) throw new Error();
+    const done = await finished(evs, save.job_id);
+    expect(done.ok).toBe(true);
+    expect(done.result.batches[0]).toMatchObject({ moved: offered });
   });
 
   it('a Stop during the save wait saves the file, runs no batch and ends stopped with the new version', async () => {

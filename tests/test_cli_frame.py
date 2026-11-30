@@ -13,7 +13,7 @@ from hub_helpers import LOSSLESS, choose_music, cmd, make_root, write_state
 from rekordbox_helpers import make_master
 
 import discjockey.cli as cli
-from discjockey import library
+from discjockey import library, words
 from discjockey.cli import bind, call, envelope, parser
 from discjockey.hub import catalog
 from discjockey.hub.outcomes import EXIT
@@ -65,8 +65,49 @@ def test_t2_every_built_entry_parses_and_every_parser_command_is_built_or_housek
     assert set(parser.HOUSEKEEPING) == set(catalog.HOUSEKEEPING)
 
 
+@pytest.mark.parametrize("line,args", [
+    ("sync read", {}), ("sync run", {}), ("sync run --auto-upgrade-only", {}),
+    ("sync run --plan plan:000000000000 --how-many 5", {"plan_id": "plan:000000000000", "how_many": "5"}),
+    ("sync run act:abc --plan plan:000000000000", {"selected": ["act:abc"], "plan_id": "plan:000000000000"}),
+])
+def test_t2_the_sync_words_parse(line, args):
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.command == tuple(line.split()[:2]) and parsed.args == args
+    assert parsed.flags.auto_upgrade_only == ("--auto-upgrade-only" in line)
+
+
+@pytest.mark.parametrize("line,args", [
+    ("tidy run", {}), ("tidy run file:1 file:2", {"moves": ["file:1", "file:2"]}), ("tidy run -", {"moves": ["-"]}),
+    ("tidy run --all --with-yours", {"every": True, "with_yours": True}),
+    ("tidy run --plan plan:000000000000", {"plan_id": "plan:000000000000"}),
+    ("tidy run file:1 --plan plan:000000000000", {"moves": ["file:1"], "plan_id": "plan:000000000000"}),
+    ("batch undo moves:1 --yes", {"batch_id": "moves:1"}), ("import run", {}),
+])
+def test_t2_the_tidy_import_and_move_undo_words_parse(line, args):
+    """`tidy run`'s own `--all` is its `every` (the command takes no song selection, so `flags.all` stays off)."""
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.command == tuple(line.split()[:2]) and parsed.args == args and not parsed.flags.all
+    assert parsed.flags.yes == ("--yes" in line)
+
+
+@pytest.mark.parametrize("line", ["sync run --auto-upgrade-only --how-many 5", "sync run --auto-upgrade-only act:abc",
+                                  "sync run --dry-run --plan plan:000000000000", "sync run --dry-run --how-many 5"])
+def test_t2_a_switch_and_the_words_of_the_whole_run_that_clash_are_conflicting_flags(line, capsys):
+    code, env = run_json([*shlex.split(line), "--json"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (EXIT["bad_args"], "bad_args", "conflicting_flags")
+
+
+def test_t2_the_switch_picks_its_entry_and_the_whole_run_is_the_other():
+    entries = parser.commands()[("sync", "run")]
+    with_switch = call.choose(entries, parser.Flags(auto_upgrade_only=True), {})
+    without = call.choose(entries, parser.Flags(), {})
+    assert (with_switch.method, without.method) == ("auto_upgrade_run", "start_sync")
+    assert call.choose(entries, parser.Flags(auto_upgrade_only=True, dry_run=True), {"plan_id": "plan:000000000000"}).method == "auto_upgrade_run"
+
+
 @pytest.mark.parametrize("argv,where", [
-    ([], "legacy"), (["--dry-run"], "legacy"), (["--json"], "legacy"), (["--limit", "3"], "legacy"),
+    ([], "new"), (["--dry-run"], "new"), (["--json"], "new"), (["--limit", "3"], "new"), (["--yes", "update"], "new"),
+    (["update"], "legacy"), (["--verbose"], "new"),
     (["setup"], "legacy"), (["upgrade", "list", "--json"], "new"), (["--json", "upgrade", "list"], "new"),
     (["upgrade", "apply", "--all"], "new"), (["upgrade", "discard", "t1"], "new"),
     (["upgrade", "undo", "t1"], "new"), (["rekordbox", "checked", "t1"], "new"), (["upgrades"], "new"), (["track", "undo", "t1"], "new"),
@@ -84,13 +125,44 @@ def test_t2_the_route_of_a_line(argv, where):
     assert parser.route(argv) == where
 
 
+def test_t2_no_argument_is_the_short_help_and_the_catalogue_with_json(capsys):
+    from discjockey import cli
+    assert cli.main([]) == 0
+    out = capsys.readouterr().out
+    assert "help --json" in out and "job stop" in out
+    assert cli.main(["--json"]) == 0
+    env = json.loads(capsys.readouterr().out)
+    assert env["command"] == "help" and env["outcome"] == "ok" and env["data"]
+
+
+def test_the_bare_syncs_words_send_the_extra_to_a_place_that_can_set_it():
+    """`--extra N` was today's extra downloads: `limits set` can only be tried (`catalog.dry_run_only`), so the words
+    name the window's Download limits, not that command (V4.8a builds it and changes the words)."""
+    assert catalog.dry_run_only(("limits", "set")) and "limits set" not in parser.SYNC_MOVED_WORDS
+    assert "Download limits" in parser.SYNC_MOVED_WORDS
+
+
+@pytest.mark.parametrize("argv", [["--dry-run"], ["--yes", "--json"], ["--verbose"], ["--limit", "3"], ["--extra", "5"],
+                                  ["--wait", "5"], ["--dry-run", "--yes"]])
+def test_t2_the_bare_syncs_flags_say_where_the_sync_went(argv, capsys):
+    from discjockey import cli
+    code = cli.main(argv)
+    captured = capsys.readouterr()
+    if "--json" in argv:
+        env = json.loads(captured.out)
+        assert (env["outcome"], env["reason"], env["message"]) == ("bad_args", "usage", parser.SYNC_MOVED_WORDS)
+        assert code == EXIT["bad_args"]
+    else:
+        assert code == EXIT["bad_args"] and parser.SYNC_MOVED_WORDS in captured.err
+
+
 # --- T3: the command line computes nothing ---
 
 BANNED_IMPORTS = {"sqlite3", "views", "db", "planner", "library", "run"}
 
 
 def test_t3_a_cli_module_calls_only_what_its_entries_name():
-    allowed = {e.method for e in catalog.ENTRIES} | {"resolve", "save_plan", "scan_next", "_job_envelope"}  # the last three: a dry run's plan, `next`, and the envelope of a finished job (the worker, `HubApi._job_envelope`)
+    allowed = {e.method for e in catalog.ENTRIES} | {"resolve", "save_plan", "scan_next", "plan_checked", "_job_envelope"}  # the last four: a dry run's plan, `next`, a `--plan` checked before anything, and the envelope of a finished job (the worker, `HubApi._job_envelope`)
     assert (CLI_DIR / "housekeeping.py").is_file()  # the command line's own words are checked like every module
     checked = 0
     for path in sorted(CLI_DIR.rglob("*.py")):
@@ -282,6 +354,75 @@ def test_resolve_turns_a_path_into_the_song_key_and_a_key_stays(tmp_path, monkey
     assert (lacking["outcome"], lacking["reason"]) == ("bad_args", "unknown_id") and "local:7" in lacking["message"]
 
 
+def test_resolve_builds_the_path_index_once_for_all_the_paths_typed(tmp_path, monkeypatch):
+    """Two typed paths answer from one index of the songs by path, not a scan of every song per value."""
+    from discjockey.hub.api import CliApi
+    paths = make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    api = bind.default()
+    state = library.load_state(paths)
+    state["tracks"]["qobuz:12"] = {**state["tracks"]["t1"], "path": "Library/Hard_Bounce/Other - Song.aiff"}
+    write_state(paths, state)
+    built = []
+    real = CliApi._songs_by_path
+    monkeypatch.setattr(CliApi, "_songs_by_path", lambda self, st: (built.append(1), real(self, st))[1])
+    typed = [str(paths.root / LOSSLESS), "Library/Hard_Bounce/Other - Song.aiff"]
+    assert api.resolve("track", typed[:2])["resolved"] == ["t1", "qobuz:12"] and len(built) == 1
+    assert api.resolve("file_move", typed[:2])["resolved"][1][1] == "Library/Hard_Bounce/Other - Song.aiff" and len(built) == 2
+
+
+def test_resolve_file_move_turns_a_file_a_path_or_a_key_into_the_pair_a_move_takes(tmp_path, monkeypatch):
+    paths = make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    api = bind.default()
+    state = library.load_state(paths)
+    state["tracks"]["qobuz:12"] = {**state["tracks"]["t1"], "path": "Library/Hard_Bounce/Other - Song.aiff"}
+    write_state(paths, state)
+    state = library.load_state(paths)  # (the file rows are made by the write)
+    t1, other = state["tracks"]["t1"], state["tracks"]["qobuz:12"]
+    answer = api.resolve("file_move", [f"file:{t1['file_id']}", str(paths.root / LOSSLESS), LOSSLESS, "qobuz:12"])
+    assert answer["ok"] and answer["kind"] == "file_move"
+    assert answer["resolved"] == [[t1["file_id"], LOSSLESS]] * 3 + [[other["file_id"], other["path"]]]
+    assert other["file_id"] != t1["file_id"]
+    assert api.resolve("file_move", [])["resolved"] == []
+    # two files typed in one call: both answer from the one index the call built
+    both = api.resolve("file_move", [f"file:{other['file_id']}", f"file:{t1['file_id']}"])
+    assert both["resolved"] == [[other["file_id"], other["path"]], [t1["file_id"], LOSSLESS]]
+
+
+def test_resolve_file_move_refuses_what_names_no_file_in_the_words_of_each_case(tmp_path, monkeypatch):
+    paths = make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    api = bind.default()
+    state = library.load_state(paths)
+    state["tracks"]["local:5"] = {**state["tracks"]["t1"], "path": None, "file_id": None}
+    write_state(paths, state)
+    for text, message in (("file:999", words.NO_FILE_ID.format(file="file:999")),
+                          ("/no/such/file.aiff", words.NO_TRACK_FILE.format(path="/no/such/file.aiff")),
+                          ("qobuz:404", words.NO_SONG.format(key="qobuz:404")),
+                          ("local:5", words.SONG_NO_FILE.format(key="local:5"))):
+        answer = api.resolve("file_move", [text])
+        assert (answer["ok"], answer["outcome"], answer["reason"], answer["message"]) == (False, "bad_args", "unknown_id", message), text
+    assert api.resolve("file_move", ["aiff:3"])["reason"] == "bad_id_kind"
+    assert api.resolve("track", ["/no/such/file.aiff"])["message"] == words.NO_TRACK_FILE.format(path="/no/such/file.aiff")
+
+
+@pytest.mark.parametrize("text, pair", [("A=B", ["A", "B"]), ("A = B", ["A", "B"]), ("A=B=C", ["A", "B=C"]),
+                                         ("Cafe\u0301=Caf\u00e9", ["Caf\u00e9", "Caf\u00e9"])])
+def test_resolve_folder_rename_splits_at_the_first_equals_sign(text, pair, tmp_path, monkeypatch):
+    make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    assert bind.default().resolve("folder_rename", [text])["resolved"] == [pair]
+
+
+@pytest.mark.parametrize("text", ["A", "=B", "A=", " = ", ""])
+def test_resolve_folder_rename_refuses_a_missing_side_or_sign(text, tmp_path, monkeypatch):
+    make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    answer = bind.default().resolve("folder_rename", [text])
+    assert (answer["outcome"], answer["reason"], answer["message"]) == ("bad_args", "usage", words.BAD_FOLDER_RENAME)
+
+
 def test_resolve_refuses_what_it_cannot_make_an_id_of(tmp_path, monkeypatch):
     make_root(tmp_path)
     choose_music(tmp_path, monkeypatch)
@@ -334,7 +475,7 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "pick_folder"], "dialog"),
     (["call", "retry_music_folder"], "starts watching it"),
     (["call", "media_url"], "not offered"),
-    (["call", "tidy_up"], "not built yet"),
+    (["call", "set_music_folder"], "not built yet"),  # a write of a later group (V4.8a)
     (["call", "no_such_method"], "no method"),
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),
@@ -397,11 +538,9 @@ def test_a_dry_run_runs_the_entrys_dry_run_method(tmp_path, monkeypatch):
 
 # --- the old commands keep their words ---
 
-def test_the_bare_sync_goes_to_the_old_parser_unchanged(capsys):
-    code, out, err = run(["--dry-run", "--json"], capsys)
-    data = json.loads(out)
-    assert code == 2 and data["ok"] is False and data["kind"] == "refused" and data["reason"] == "no_library"
-    assert "ok" in data and "outcome" not in data  # the old shape until the replacement lands
+def test_update_goes_to_the_old_parser_unchanged(capsys):
+    code, out, err = run(["update"], capsys)
+    assert code == 2 and "doesn't know your music folder yet" in out and err == ""  # plain words, no envelope
 
 
 def test_the_support_folder_of_a_test_is_a_scratch_folder():
@@ -649,3 +788,124 @@ def test_a_usage_error_under_jsonl_still_ends_with_the_envelope_line(capsys):
     lines = out.splitlines()
     assert code == 2 and len(lines) == 1 and err == ""
     assert json.loads(lines[0])["outcome"] == "bad_args" and "--bogus" in json.loads(lines[0])["message"]
+
+
+# --- a TypedDict parameter's keys as words (`<param>.<key>`): the mechanism, on test-only entries ---
+
+TRIAL = catalog._e("save_playlists", "playlist trial", "J", "playlist trial A B --to 2", built=True, locks={"library"},
+                   dry_run="preview_playlist_change",
+                   params={"op.playlist": catalog._positional(), "op.folder": catalog._positional(),
+                           "op.to": catalog.Arg("--to", type="int", required=True),
+                           "op.off": catalog.Arg("--off", type="bool"), "files.choice": catalog.Arg("--files")},
+                   fixed={"op.op": "rename", "lines": None, "loaded_version": None, "plan_id": None})
+OTHER = catalog._e("save_playlists", "playlist other", "J", "playlist other A", built=True, locks={"library"},
+                   params={"op.playlist": catalog._positional()},
+                   fixed={"op.op": "remove", "lines": None, "loaded_version": None, "plan_id": None})
+
+
+@pytest.fixture
+def trial(monkeypatch):
+    """The catalogue with two test-only commands that map `save_playlists`' TypedDict parameters, in place of the method's
+    own (planned) entries."""
+    monkeypatch.setattr(catalog, "ENTRIES", (*(e for e in catalog.ENTRIES if e.method != "save_playlists"), TRIAL, OTHER))
+    return TRIAL
+
+
+def test_a_dotted_word_parses_into_its_dotted_name(trial):
+    parsed = parser.parse(shlex.split("playlist trial A B --to 2 --off --files move --dry-run"))
+    assert parsed.command == ("playlist", "trial") and parsed.flags.dry_run
+    assert parsed.args == {"op.playlist": "A", "op.folder": "B", "op.to": 2, "op.off": True, "files.choice": "move"}
+    assert parser.parse(shlex.split("playlist other A")).args == {"op.playlist": "A"}
+
+
+@pytest.mark.parametrize("line,message", [
+    ("playlist trial A B", "--to is missing."),  # a required flag
+    ("playlist trial A --to 2", "Say which folder: FOLDER."),  # a dotted positional is named by its key
+    ("playlist trial --to 2", "Say which playlist: PLAYLIST."),
+    ("playlist trial A B --to x", "--to takes a number, not x."),
+    ("playlist trial A B --to", "--to needs a value."),
+])
+def test_a_dotted_word_that_is_wrong_says_so_in_its_own_words(trial, line, message):
+    with pytest.raises(parser.UsageError) as e:
+        parser.parse(shlex.split(line))
+    assert e.value.message == message
+
+
+def test_help_says_which_flags_a_command_cannot_run_without(trial):
+    from discjockey.cli import housekeeping
+    row = housekeeping.index_entry(("playlist", "trial"), [trial])
+    assert {a["name"]: (a["word"], a["positional"], a["required"]) for a in row["args"]} == {
+        "files.choice": ("--files", False, False), "op.playlist": ("PLAYLIST", True, True),
+        "op.folder": ("FOLDER", True, True), "op.to": ("--to", False, True), "op.off": ("--off", False, False)}
+    assert row["required_flags"] == ["--to"]
+    assert row["flag_values"] == {"--files": "CHOICE", "--to": "TO", "--limit": "N", "--offset": "N"}  # its dry run pages
+    # the positionals first, then the flag it cannot run without (no brackets), then the others in their order
+    assert row["usage"] == "playlist trial PLAYLIST FOLDER --to TO [--files CHOICE] [--off] [--dry-run] [--limit N] [--offset N]"
+
+
+def test_a_flag_the_all_word_stands_in_for_is_not_required_in_help(capsys):
+    row = run_json(["help", "upgrade", "apply", "--json"], capsys)[1]["data"]["commands"][0]
+    way = next(a for a in row["args"] if a["word"] == "--way")
+    assert "--all" in row["flags"] and way["required"] is False and row["required_flags"] == []
+
+
+def test_the_arguments_of_a_command_pack_the_dotted_keys_into_their_dict(trial):
+    kwargs, failed = call._arguments(trial, {"op.playlist": "A", "op.folder": "B", "op.to": 2}, "playlist trial", None, False)
+    assert failed is None
+    assert kwargs == {"op": {"playlist": "A", "folder": "B", "to": 2, "op": "rename"}, "lines": None, "loaded_version": None,
+                      "plan_id": None}  # no `files`: no key given
+
+
+def test_a_dict_given_whole_is_copied_and_never_changed(trial):
+    whole = {"playlist": "A", "folder": "B", "to": 2}
+    kwargs, failed = call._arguments(trial, {"op": whole}, "playlist trial", None, True)
+    assert failed is None and kwargs["op"] == {**whole, "op": "rename"} and kwargs["op"] is not whole
+    assert whole == {"playlist": "A", "folder": "B", "to": 2}
+
+
+def test_packing_leaves_a_dict_out_when_none_of_its_keys_is_given():
+    assert call._packed({"lines": None, "loaded_version": "v"}) == {"lines": None, "loaded_version": "v"}
+    given = {"op": {"op": "add"}}
+    assert call._packed({**given, "op.url": "u", "files.choice": "move"}) == {
+        "op": {"op": "add", "url": "u"}, "files": {"choice": "move"}}
+    assert given == {"op": {"op": "add"}}
+
+
+def test_a_dotted_word_with_a_resolver_is_resolved_before_it_is_packed(monkeypatch):
+    entry = catalog._e("save_playlists", "playlist trial", "J", built=True, fixed={"op.op": "edit", "lines": None},
+                       params={"op.file": catalog.Arg("--file", resolve="local_path", required=True)})
+
+    class Api:
+        def resolve(self, kind, values):
+            return {"ok": True, "resolved": [f"{kind}:{v}" for v in values]}
+
+    kwargs, failed = call._arguments(entry, {"op.file": "my.txt"}, "playlist trial", Api(), False)
+    assert failed is None and kwargs["op"] == {"file": "local_path:my.txt", "op": "edit"}
+
+
+def test_a_method_call_picks_its_entry_by_a_fixed_key_inside_the_dict(trial):
+    entries = catalog.by_method("save_playlists")
+    pick = lambda args: (e := call._pick(entries, args)) and call.command_of(e)  # noqa: E731
+    assert pick({"op": {"op": "rename", "playlist": "A"}}) == "playlist trial"
+    assert pick({"op": {"op": "remove", "playlist": "A"}, "files": {"choice": "move"}}) == "playlist other"
+    assert pick({"op": {"op": "add", "url": "u"}}) is None  # no entry takes this value
+    assert pick({"lines": ["a = b"]}) is None  # the window's whole-list save is `playlist edit --file`
+    assert pick({"op": "rename"}) is None and pick({}) is None
+
+
+def test_a_method_call_that_names_no_entry_says_which_keys_it_needs(trial):
+    def said(method, args):
+        env = call.run_method(method, args, parser.Flags())
+        assert (env["outcome"], env["reason"]) == ("bad_args", "usage"), env
+        return env["message"]
+
+    assert said("save_playlists", {"lines": []}) == "save_playlists needs op.op with one of the values it takes."
+    assert said("save_playlists", {"op": {"op": "add"}}) == 'save_playlists takes op.op "remove" or "rename" here, not "add".'
+    assert said("refresh", {"auto": True}) == "refresh takes auto false here, not true."
+    assert said("never_download", {"track_id": ["a"]}) == "never_download needs never with one of the values it takes."
+
+
+def test_a_fixed_value_that_is_its_default_goes_unsaid_in_a_method_call():
+    refresh = catalog.by_method("refresh")
+    assert call.command_of(call._pick(refresh, {})) == "sync read"  # `auto: False` is the default
+    assert call._pick(refresh, {"auto": True}) is None

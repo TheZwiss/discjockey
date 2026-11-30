@@ -3,7 +3,7 @@ import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
   BatchResult, Candidate, ChangePreview, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
-  AccountCheck, Browser, MissingAction, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, QobuzUsage, Service, SignalKind, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
+  AccountCheck, Browser, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, QobuzUsage, Service, SignalKind, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState, nextStep,
@@ -31,8 +31,8 @@ import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
 import {
-  NO_BATCH, NOTHING_CHOSEN, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
-  tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, moveBatches, outOfPlace,
+  NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
+  tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
 import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, SKIP_WORDS as AIFF_SKIP_WORDS, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
@@ -1105,20 +1105,22 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (r.ok) found.set(r.link, r.info);
       return r;
     },
-    async tidy_preview() { return ok(tidyPreview(s)); },
+    async tidy_preview(_moves?: [number, string][] | null, _every?: boolean, _with_yours?: boolean) { return ok(tidyPreview(s)); },  // (the command line's selection: the fake lists every row)
     async move_batches() { return ok(moveBatches(s)); },
     async undo_preview(batch_id: number) {
       const p = undoPreview(s, batch_id);
       return p ? ok(p) : fail('refused', NO_BATCH);
     },
-    async preview_playlist_change(lines: PlaylistLine[]) {
+    // the window always sends its lines and `read_unread`; the command line's `op` is not part of the window's fake
+    async preview_playlist_change(lines: PlaylistLine[] | null, _op?: PlaylistOp | null, _read_unread?: boolean) {
       const block = networkBlock();
       if (block) return block;
-      return later(300, () => ok(changePreview(lines)));
+      const asked = lines ?? s.playlists.map((p) => ({ folder: p.folder, link: p.link, enabled: p.enabled }));
+      return later(300, () => ok(changePreview(asked)));
     },
 
-    async start_sync(plan_id, selected) {
-      if (plan_id === null) return fail('refused', 'Read your playlists first (↻), so you can check the plan before it starts.');
+    async start_sync(plan_id, selected, _how_many) {   // `how_many` is the command line's: the window sends its ticks
+      if (plan_id === null) return badArgs('Action ids belong to a plan: say --plan with the plan_id of the sync plan that showed them.');
       if (plan_id !== shownPlan?.id) return badArgs(`There is no plan ${plan_id}. A dry run makes one: its answer says its id.`);
       if (!Array.isArray(selected)) return fail('refused', 'Pick at least one thing to do.');
       const wrong = selected.find((id) => !shownPlan!.ids.has(id));
@@ -1145,18 +1147,23 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }
       return ok({ stopped: false });
     },
-    async save_playlists(lines: PlaylistLine[], loaded_version: string, files?: SaveFiles | null) {
+    // the window always sends its lines and no `op` or `plan_id`: those are the command line's, which the fake does not make
+    async save_playlists(lines: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, _op?: PlaylistOp | null,
+      _plan_id?: string | null) {
+      if (lines === null) return fail('refused', 'Send the playlist rows or one change to save.');
       const problem = linesProblem(lines);
       if (problem) return fail('refused', problem);
-      const choice = validSaveFiles(files);
-      if (choice === 'bad') return fail('refused', 'Choose whether to move the files or leave them where they are.');
+      const asked = validSaveFiles(files);
+      if (asked === 'bad') return fail('refused', 'Choose whether to move the files or leave them where they are.');
       const wait: MoveRun = { stopped: false };
       const started = startJob('save_playlists', null, (finish) => {
         setTimeout(() => {
           if (savePending === wait) savePending = null;
-          if (loaded_version !== versionHash()) {
+          if (loaded_version !== null && loaded_version !== versionHash()) {
             return finish(false, null, 'changed', 'playlists.txt was changed elsewhere. Load it again before saving.');
           }
+          // as the engine: a key of `files` left out is every one the question offers (asked on the list as it is now)
+          const choice = asked && filledFiles(asked, () => changePreview(lines));
           const { renames, moved } = retargets(s, lines);
           const before = new Map(s.tracks.map((t) => [t.track_id, pathOf(t) ?? '']));
           const old = new Map(s.playlists.map((p) => [p.link, p]));
@@ -1200,7 +1207,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (started.ok) savePending = wait;  // from now on a Stop reaches it, also before the job's first tick
       return started;
     },
-    async tidy_up(moves: [number, string][]) {
+    async tidy_up(moves: [number, string][], _every?: boolean, _with_yours?: boolean, _plan_id?: string | null) {  // (the command line's ways: the fake moves the sent files)
       const sent = validMoves(moves);
       if (!sent) return fail('refused', 'Each file to move needs its number and where it is now.');
       if (!sent.length) return fail('refused', NOTHING_CHOSEN);
@@ -1210,6 +1217,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async undo_moves(batch_id: number) {
       const b = Number.isInteger(batch_id) ? s.tidy.batches.find((x) => x.id === batch_id) : undefined;
       if (!b) return fail('refused', NO_BATCH);
+      const by = undoneBy(s, b);
+      if (by !== null) return fail('refused', undoneAlready(by));
       return startJob('undo_moves', null, (finish) => moveJob(finish, async (run) =>
         [await runBatch(s, emit, run, 250 / speed, 'undo', planUndo(s, b), { undoes: b.id })],
       (batches) => batches[0]));
@@ -1811,11 +1820,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   }
 
   function changePreview(lines: PlaylistLine[]): ChangePreview {
+    const answer = changeAnswer(lines);
+    return { ...answer, items: saveItems(answer) };
+  }
+
+  function changeAnswer(lines: PlaylistLine[]): Omit<ChangePreview, 'items'> {
     const checklist = (n: number, moves: boolean) => [n ? `${n} download${n === 1 ? '' : 's'}, counted toward your Qobuz limit`
       : 'No downloads, no Qobuz quota used', 'Nothing is deleted',
     ...(moves ? ['Files move only if you choose to', 'Moves can be undone on this page'] : ['Happens at the next sync, not right away'])];
     const base = { folders: [], tidy: null, renames: [], reroutes: [], new_downloads: 0, days: 0, stopped: 0, unknown: [],
-      problem: linesProblem(lines) };
+      problem: linesProblem(lines), lines, version: versionHash() };
     const old = s.playlists;
     const added = lines.filter((l) => !old.some((o) => o.link === l.link));
     const off = lines.filter((l) => !l.enabled && old.some((o) => o.link === l.link && o.enabled));
@@ -1831,7 +1845,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const offers = renameOffers(s, renames, lines);
     const saveHeadline = rows.length === 1 ? '1 file would sit in a different folder'
       : `${rows.length} files would sit in a different folder`;
-    const tidy = rows.length ? { headline: saveHeadline, rows } : null;
+    const tidy = rows.length ? { headline: saveHeadline, rows, rekordbox: [...REKORDBOX], undo_note: UNDO_NOTE } : null;
     if (changed.length) {
       const fs = [...new Set(changed.flatMap((t) => [moved.get(t.track_id)!.to, t.folder]))];
       const folders = s.playlists.map((p) => p.folder).filter((f) => !fs.includes(f)).map((f) => {

@@ -1,7 +1,8 @@
 """T10, the locks table (issue 39 design §6.1, §13): for every built catalogue entry, the locks a call takes equal its
 `locks` column. A fake lock layer replaces the four lock functions (`library.run_lock`, `library.support_lock`,
 `rekordbox.lock.writer_lock`, `rekordbox.lock.reader_lock`) in every module that holds a name for them with a recorder
-that notes the word and then takes the real lock. A command that lands later adds its driver below with its entry:
+that notes the word and then takes the real lock. The library lock a playlists read's scan takes (`Jobs.scan_lock`) is
+noted as `scan`: it is held for a moment and only when free, which no write is. A command that lands later adds its driver below with its entry:
 a built entry without a driver fails, so the column cannot be forgotten.
 
 The probes (`jobs.lock_free`, the console watch) are not takes: they never hold a lock for work."""
@@ -10,6 +11,7 @@ from __future__ import annotations
 import shutil
 import sys
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -17,7 +19,7 @@ import pytest
 import hub_helpers
 from hub_helpers import wait_job
 from discjockey import library
-from discjockey.hub import catalog, registry
+from discjockey.hub import catalog, jobs, registry
 from discjockey.hub.api import CliApi
 from discjockey.rekordbox import lock as rb_lock
 
@@ -32,6 +34,7 @@ class Recorder:
     def __init__(self):
         self.words: list[str] = []
         self.events: list[tuple[str, str, int]] = []
+        self.scanning: set[int] = set()  # the threads inside `Jobs.scan_lock`: the library lock they take is `scan`
 
 
 class Held:
@@ -66,10 +69,25 @@ def fake_locks(monkeypatch):
         real = originals[name]
 
         def take(*args, **kwargs):
-            rec.words.append(words[name])
-            return Held(real(*args, **kwargs), rec, words[name])
+            word = "scan" if name == "run_lock" and threading.get_ident() in rec.scanning else words[name]
+            rec.words.append(word)
+            return Held(real(*args, **kwargs), rec, word)
         take.__name__ = name
         return take
+
+    real_scan_lock = jobs.Jobs.scan_lock
+
+    @contextmanager
+    def scan_lock(self):
+        me = threading.get_ident()
+        rec.scanning.add(me)
+        try:
+            with real_scan_lock(self) as held:
+                rec.scanning.discard(me)  # what comes after the lock is taken is the read's own work
+                yield held
+        finally:
+            rec.scanning.discard(me)
+    monkeypatch.setattr(jobs.Jobs, "scan_lock", scan_lock)
 
     fakes = {name: recording(name) for name in originals}
     for module in [m for n, m in list(sys.modules.items()) if n.startswith("discjockey") and m is not None]:
@@ -138,6 +156,14 @@ def _plan(api, rec):
     assert api.sync_preview("pegassi")["groups"]
 
 
+def _read_playlists(api, rec):
+    """`sync read` on the hub fixture's two playlists, the services read by stubs (no network): the read stores its result
+    and scans the library only when the lock is free."""
+    with pytest.MonkeyPatch.context() as patch:
+        hub_helpers.fake_spotify(patch)
+        assert wait_job(api, rec, api.refresh()).ok
+
+
 def _spectrum(api, rec):
     """`track spectrum` on `t2`, whose file is made a real recording: it decodes the file and opens no library."""
     shutil.copyfile(CLICKS, api._paths.root / hub_helpers.LOSSY)
@@ -165,6 +191,14 @@ def _parked(api, rec, *, all_of_them: bool = False, phase: str | None = None):
         old.rename(mp3)
         state["tracks"]["t2"]["path"] = str(mp3.relative_to(api._paths.root))
         library.save_state(api._paths, state)
+    if phase == "sync":  # the whole sync with nothing chosen: it reads the playlists (stubbed), the phase upgrades the song
+        _read_playlists(api, rec)  # the stored read its plan comes from
+        plan_id = api.sync_preview()["plan_id"]
+        api.lock_recorder.words.clear()
+        with pytest.MonkeyPatch.context() as patch:
+            hub_helpers.fake_spotify(patch)
+            assert wait_job(api, rec, api.start_sync(plan_id, [])).ok
+        return
     if phase == "run":  # the sync's last phase alone: the plan reads rekordbox, the batch writes it
         answer = api.auto_upgrade_run()
     elif phase == "preview":  # its dry run: a read, no job
@@ -173,7 +207,7 @@ def _parked(api, rec, *, all_of_them: bool = False, phase: str | None = None):
     elif all_of_them:
         answer = api.upgrade_all()
     else:  # with the plan of its dry run, as `--plan` runs it: that also reads rekordbox's state (`rekordbox_r`)
-        plan_id = api.save_plan("upgrade apply", api.upgrade_preview(["t2"], "same_track"), "upgrade apply t2 --dry-run")
+        plan_id = api.save_plan("upgrade apply", api.upgrade_preview(["t2"], "same_track"), "upgrade apply")
         answer = api.upgrade(["t2"], "same_track", plan_id)
     assert wait_job(api, rec, answer).ok
 
@@ -281,7 +315,8 @@ def _aiff_run(method: str):
         lib, own, events = _own_song(api, ("mp3",) if method == "convert" else ("clean",))  # a Convert; a Rename's item
         scope = {"kind": "lossless", "view": "all", "key": None} if method == "make_aiff" else {
             "kind": "tracks", "tracks": lib.tracks}
-        plan_id = own.save_plan("aiff convert", own.aiff_plan(scope), "aiff convert")
+        command = "aiff rename" if method == "rename" else "aiff convert"  # the plan binds only the command that made it
+        plan_id = own.save_plan(command, own.aiff_plan(scope), command)
         args = {"convert": (lib.tracks, "library", plan_id), "rename": (lib.tracks, plan_id),
                 "make_aiff": (scope, plan_id)}[method]
         assert wait_job(own, events, getattr(own, method)(*args)).ok
@@ -321,6 +356,32 @@ def _watched_id(api, rec) -> int:
     return next(r["id"] for r in api.watched_folders()["folders"] if r["kind"] == "import")
 
 
+def _tidied(api, rec):
+    """A file placed in a folder the playlist order does not put it in (the recorder cleared: its locks are not the call's),
+    then `tidy run --all`, through to the end of its job. Returns the batch's id."""
+    from test_hub_api_tidy import place_elsewhere
+    place_elsewhere(api._paths, "t2")
+    api.lock_recorder.words.clear()
+    done = wait_job(api, rec, api.tidy_up(every=True))
+    assert done.ok and done.result["moved"] == 1, done
+    return done.result["batch_id"]
+
+
+def _tidy_undone(api, rec):
+    """`batch undo moves:<n>` of a tidy-up made before (and its locks cleared), through to the end of its job."""
+    batch = _tidied(api, rec)
+    api.lock_recorder.words.clear()
+    done = wait_job(api, rec, api.undo_moves(batch))
+    assert done.ok and done.result["moved"] == 1, done
+
+
+def _imported(api, rec):
+    """`import run` after a folder of three audio files was watched (that import's locks cleared)."""
+    _watch(api, rec)
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.start_import()).ok
+
+
 def _a_job(api) -> str:
     """The id of a job in the registry (a read of its events is the driver of `job_events`)."""
     roots = {"music": None, "support": None, "rekordbox": None, "rekordbox_share": None, "sandbox": None}
@@ -347,6 +408,56 @@ def _opened(answer: dict) -> dict:
     """An opener's answer, which must be `Opened` (a refusal would measure none of the success path's locks)."""
     assert answer["ok"] and answer["opened"] is False, answer
     return answer
+
+
+def _read_the_playlists(api):
+    """The playlists read the fixture's two lines hold, stored (without one no change has files to move); the take of
+    storing it is not the call's."""
+    from datetime import datetime
+
+    from hub_helpers import ID1, ID2, TRACKS, store_sync_read
+
+    from discjockey.models import FetchedPlaylist, PlaylistLine
+    store_sync_read(api._paths, [FetchedPlaylist(PlaylistLine("Hard_Bounce", ID1, 2), TRACKS[ID1], []),
+                                 FetchedPlaylist(PlaylistLine("Powertrance", ID2, 3), TRACKS[ID2], [])],
+                    when=datetime(2026, 10, 20, 21, 45))
+    api.lock_recorder.words.clear()
+
+
+def _saved(op: dict, *, files: dict | None = None, read: bool = False):
+    """A driver of `save_playlists` for the change `op`, through to the end of its job: `files` is the most the change
+    takes (a change that moves files), after the read it needs for them."""
+    def drive(api, rec):
+        if read:
+            _read_the_playlists(api)
+        answer = api.save_playlists(op=op, files=files)
+        assert answer["ok"], answer
+        assert wait_job(api, rec, answer).ok
+    return drive
+
+
+def _edit(api, rec):
+    """`playlist edit --file`: the box's two lines in the other order."""
+    from hub_helpers import PLAYLISTS
+    other = api._paths.root.parent / "my-playlists.txt"
+    first, second = PLAYLISTS.splitlines()[1:]
+    other.write_text(f"{second}\n{first}\n")
+    _saved({"op": "edit", "file": str(other)})(api, rec)
+
+
+def _liked_music(api, rec):
+    """`playlist add-liked` with the choice on and the YouTube login saved."""
+    from discjockey.settings import Account, Settings, save_settings
+    save_settings(api._paths.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}, read_liked_music=True))
+    answer = api.add_liked_music()
+    assert answer["ok"], answer
+    assert wait_job(api, rec, answer).ok
+
+
+def _previewed_move(api, rec):
+    """The dry run of `playlist move`: the preview by a change, which reads no network and takes no lock."""
+    answer = api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})
+    assert answer["ok"], answer
 
 
 DRIVERS = {
@@ -389,6 +500,8 @@ DRIVERS = {
     "upgrade:upgrade discard": _discard,  # a driver per command where two entries of one method take different locks
     "upgrade_all": lambda api, rec: _parked(api, rec, all_of_them=True),
     "auto_upgrade_run": lambda api, rec: _parked(api, rec, phase="run"),
+    "start_sync": lambda api, rec: _parked(api, rec, phase="sync"),  # `sync run` with no action chosen: the read and the phase
+    "refresh": _read_playlists,  # `sync read`: no lock of its own; its scan holds the library for a moment, only when free (`scan`)
     "auto_upgrade_preview": lambda api, rec: _parked(api, rec, phase="preview"),
     "undo_upgrade": _undo,
     "undo_upgrade_preview": lambda api, rec: api.undo_upgrade_preview(["t2"]),
@@ -411,6 +524,9 @@ DRIVERS = {
     "missing_files": lambda api, rec: wait_job(api, rec, api.missing_files(["t3"], "download_again")),  # a skipped song: the job still takes its lock
     "missing_files_preview": lambda api, rec: api.missing_files_preview(["t2"], "download_again"),
     "remove_watched_folder": lambda api, rec: wait_job(api, rec, api.remove_watched_folder(_watched_id(api, rec))),
+    "tidy_up": _tidied,  # `tidy run --all`: the library lock for the whole job, no rekordbox
+    "undo_moves": _tidy_undone,  # `batch undo moves:<n> --yes`
+    "start_import": _imported,  # `import run`
     "tidy_preview": lambda api, rec: api.tidy_preview(),  # `tidy run --dry-run`: the records, no lock
     "undo_preview": lambda api, rec: api.undo_preview(1),  # `batch undo moves:1 --dry-run`: the move log, no lock
     "limits_what_if": lambda api, rec: api.limits_what_if("qobuz", 40),
@@ -430,6 +546,18 @@ DRIVERS = {
     "open_licenses": lambda api, rec: _opened(api.open_licenses(print_only=True)),
     "open_privacy_settings": lambda api, rec: _opened(api.open_privacy_settings(print_only=True)),
     "aiff_plan": _aiff_plan,  # the dry run of both aiff commands (a read: the shared hold only while master.db is open)
+    "save_playlists:playlist add": _saved({"op": "add", "url": "https://soundcloud.com/example-label/sets/example-set",
+                                           "folder": "A_set"}),  # the playlists file under the library lock
+    "save_playlists:playlist remove": _saved({"op": "remove", "playlist": "Powertrance"}),
+    "save_playlists:playlist rename": _saved({"op": "rename", "playlist": "Hard_Bounce", "folder": "Hard_Bounce_2"},
+                                             files={"choice": "move"}, read=True),  # the folder is renamed on disk
+    "save_playlists:playlist move": _saved({"op": "move", "playlist": "Powertrance", "to": 1},
+                                           files={"choice": "move"}, read=True),  # the files move
+    "save_playlists:playlist enable": _saved({"op": "enable", "playlist": "Powertrance"}),
+    "save_playlists:playlist disable": _saved({"op": "disable", "playlist": "Powertrance"}),
+    "save_playlists:playlist edit": _edit,
+    "add_liked_music": _liked_music,
+    "preview_playlist_change": _previewed_move,  # a dry run reads no network and writes nothing: no lock
 }
 BUILT = [e for e in catalog.ENTRIES if e.planned is None]
 
@@ -476,7 +604,7 @@ def order_of(box, drive) -> list[str]:
     return list(rec.words)
 
 
-RANK = {"support": 0, "library": 1, "rekordbox_r": 2, "rekordbox_w": 2}  # the two rekordbox.lock takes are one rank
+RANK = {"support": 0, "library": 1, "scan": 1, "rekordbox_r": 2, "rekordbox_w": 2}  # the two rekordbox.lock takes are one rank; a read's scan is the library lock
 
 
 def disorder_of(events: list[tuple[str, str, int]]) -> str | None:

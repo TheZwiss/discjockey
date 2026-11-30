@@ -147,9 +147,9 @@ def _content_keys(paths: Paths) -> dict[int, str | None]:
 
 
 def _start(paths: Paths, started_by: str, moves: Sequence[PlannedMove], now: Now, *, about: dict | None = None,
-           undoes: int | None = None) -> int:
+           undoes: int | None = None, via: str = "window") -> int:
     with db.connect(paths.db_file) as conn:
-        return db.start_batch(conn, started_by=started_by, about=about, undoes=undoes, moves=moves, now=now())
+        return db.start_batch(conn, started_by=started_by, about=about, undoes=undoes, moves=moves, now=now(), via=via)
 
 
 def _rename_playlist(paths: Paths, frm: str, to: str) -> bool:
@@ -220,10 +220,15 @@ def files_in(m: MoveRow) -> int:
 
 
 def _close(paths: Paths, batch_id: int, started_by: str, now: Now, *, stopped: bool) -> BatchResult:
+    """Closes the batch and returns its result. A batch in which nothing moved is not kept (`db.drop_empty_batch`): the
+    result still lists every skipped move with its reason, but its `batch_id` is None (nothing to undo, and no row in
+    the log for moves that never happened)."""
     with db.connect(paths.db_file) as conn:
         db.close_batch(conn, batch_id, now())
         moves = db.batch_moves(conn, batch_id)
-    return BatchResult(batch_id=batch_id, started_by=started_by, moved=sum(files_in(m) for m in moves if m.state == "done"),
+        kept = not db.drop_empty_batch(conn, batch_id)
+    return BatchResult(batch_id=batch_id if kept else None, started_by=started_by,
+                       moved=sum(files_in(m) for m in moves if m.state == "done"),
                        skipped=tuple(m for m in moves if m.state == "skipped"), stopped=stopped)
 
 
@@ -260,17 +265,19 @@ def _run(paths: Paths, state: dict, batch_id: int, started_by: str, *, emit: Emi
 # --- tidy-up and folder rename ---
 
 def tidy_up(paths: Paths, moves: Sequence[tuple[int, str]], *, started_by: str = "tidy", emit: Emit = no_emit,
-            token: CancelToken | None = None, now: Now = datetime.now) -> BatchResult:
+            token: CancelToken | None = None, now: Now = datetime.now, via: str = "window") -> BatchResult:
     """Moves the files the page sent ((file_id, src as the page showed it)), each only if it still looks as shown:
-    a file whose path isn't the sent one is `changed`, one with no row any more `not_found`, one the preview can't
+    a file whose path isn't the sent one is `changed`, one with no row any more `in_place` (its folder is where the
+    playlist order puts it, or it has no place; one with no record `not_found`), one the preview can't
     move its skip (offline, not_found, name_taken). Every sent move goes into the batch, skipped ones too, so the log
-    shows them. Moved files become placed by the app. Stop between files: Stopped, carrying the closed batch."""
+    shows them, unless none of them moved: then no batch is kept (`_close`). Moved files become placed by the app. Stop
+    between files: Stopped, carrying the closed batch. `via`: where the batch started (`window` | `terminal`)."""
     state = _begin(paths, emit)
-    return _tidy(paths, state, moves, started_by, emit=emit, token=token or CancelToken(), now=now)
+    return _tidy(paths, state, moves, started_by, emit=emit, token=token or CancelToken(), now=now, via=via)
 
 
 def _tidy(paths: Paths, state: dict, moves: Sequence[tuple[int, str]], started_by: str, *, emit: Emit,
-          token: CancelToken, now: Now) -> BatchResult:
+          token: CancelToken, now: Now, via: str = "window") -> BatchResult:
     keys = _keys_by_file(state)
     sent: list[tuple[int, str]] = []
     for file_id, path in moves:  # each file once: the first time it is sent counts
@@ -289,17 +296,20 @@ def _tidy(paths: Paths, state: dict, moves: Sequence[tuple[int, str]], started_b
                                        None, None, skip=("not_found", None)))
             continue
         row = rows.get(file_id)
+        src = e["path"]
         if fold(e["path"]) != fold(path):
             skip, dst = "changed", row.dst if row else e["path"]
-        elif row is None:
-            skip, dst = "not_found", e["path"]
+            if PurePosixPath(path).name == PurePosixPath(dst).name:  # a move never renames: another name is no move of this file
+                src = path  # the move as the list showed it, not where the file stands now
+        elif row is None:  # no row: the playlist order puts it where it is (or nowhere), so there is nothing to move
+            skip, dst = "in_place", e["path"]
         else:
             skip, dst = row.skip, row.dst
-        planned.append(PlannedMove("file", file_id, _label(e), e["path"], dst, content.get(file_id),
+        planned.append(PlannedMove("file", file_id, _label(e), src, dst, content.get(file_id),
                                    e.get("placed_by"), "app", skip=None if skip is None else (skip, None)))
     if not planned:
         return BatchResult(None, started_by, 0, (), False)
-    batch = _start(paths, started_by, planned, now)
+    batch = _start(paths, started_by, planned, now, via=via)
     return _run(paths, state, batch, started_by, emit=emit, token=token, now=now)
 
 
@@ -314,24 +324,25 @@ def check_folder_names(*names: str) -> None:
 
 
 def rename_folder(paths: Paths, old: str, new: str, *, pairs: Collection[tuple[str, str]] = (),
-                  emit: Emit = no_emit, token: CancelToken | None = None, now: Now = datetime.now) -> BatchResult:
+                  emit: Emit = no_emit, token: CancelToken | None = None, now: Now = datetime.now,
+                  via: str = "window") -> BatchResult:
     """Renames `Library/<old>` to `Library/<new>` as one folder move (a batch `rename`): every linked song under it
     gets its new path in the same step, the other rows of files in it follow in finish_move; placed_by stays (the
     files keep their place inside the folder). Only when rename_offer, asked again now against playlists.txt and
-    the disk, is None; else the batch holds the one move, skipped. `pairs` as rename_offer."""
+    the disk, is None; else the move is skipped and no batch is kept. `pairs` as rename_offer; `via` as tidy_up."""
     state = _begin(paths, emit)
-    return _rename(paths, state, old, new, pairs, emit=emit, token=token or CancelToken(), now=now)
+    return _rename(paths, state, old, new, pairs, emit=emit, token=token or CancelToken(), now=now, via=via)
 
 
 def _rename(paths: Paths, state: dict, old: str, new: str, pairs: Collection[tuple[str, str]], *, emit: Emit,
-            token: CancelToken, now: Now) -> BatchResult:
+            token: CancelToken, now: Now, via: str = "window") -> BatchResult:
     check_folder_names(old, new)
     dirs = library_dirs(paths)
     why = rename_offer(old, new, pf.load(paths.playlists_file).rows, dirs, pairs=pairs)
     on_disk = next((d for d in dirs if fold(d) == fold(old)), old)  # the folder's own spelling
     move = PlannedMove("folder", None, on_disk, f"Library/{on_disk}", f"Library/{new}", None, None, None,
                        skip=None if why is None else (OFFER_SKIP[why], why))
-    batch = _start(paths, "rename", [move], now, about={"from": old, "to": new})
+    batch = _start(paths, "rename", [move], now, about={"from": old, "to": new}, via=via)
     return _run(paths, state, batch, "rename", emit=emit, token=token, now=now)
 
 
@@ -398,16 +409,17 @@ def undo_preview(paths: Paths, state: dict, batch_id: int) -> list[PlannedMove]:
 
 
 def undo(paths: Paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToken | None = None,
-         now: Now = datetime.now) -> BatchResult:
+         now: Now = datetime.now, via: str = "window") -> BatchResult:
     """Undoes a batch (spec §8.4) as a batch of its own (`undo`, `undoes` = it): undo_preview again on the fresh
     state, then each move back, only while its file is still where the batch put it and the old place is free;
     every other one is recorded skipped with its reason. An undone folder rename names the playlist back in
-    playlists.txt too (P2). A batch with no done moves gives no batch (batch_id None)."""
+    playlists.txt too (P2). A batch with no done moves, or an undo in which nothing went back, leaves no batch
+    (batch_id None; the skipped moves are still in the result). `via` as tidy_up."""
     state = _begin(paths, emit)
     planned = undo_preview(paths, state, batch_id)
     if not planned:
         return BatchResult(None, "undo", 0, (), False)
-    batch = _start(paths, "undo", planned, now, undoes=batch_id)
+    batch = _start(paths, "undo", planned, now, undoes=batch_id, via=via)
     return _run(paths, state, batch, "undo", emit=emit, token=token or CancelToken(), now=now)
 
 
@@ -415,12 +427,12 @@ def undo(paths: Paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToke
 
 def after_save(paths: Paths, retargeted: Mapping[str, str], choice: SaveChoice, *, emit: Emit = no_emit,
                token: CancelToken | None = None, now: Now = datetime.now,
-               all_renames: Collection[tuple[str, str]] | None = None) -> list[BatchResult]:
+               all_renames: Collection[tuple[str, str]] | None = None, via: str = "window") -> list[BatchResult]:
     """After a Playlists save (playlists.txt already written): the retargeted songs get their new folder (one save),
     so targets are current without waiting for a sync. `leave`: their files that the app placed become placed by
     the user (P1), no batch. `move`: each rename on disk (a batch each), then the moves (a batch `save`); the
     results in that order. `all_renames` are every folder rename of the change (rename_offer needs them all, not
-    only the chosen ones); by default the chosen ones."""
+    only the chosen ones); by default the chosen ones. `via` as tidy_up."""
     if choice.files not in ("leave", "move"):
         raise ValueError(f"{choice.files!r} is not a choice for the files")
     token = token or CancelToken()
@@ -441,10 +453,10 @@ def after_save(paths: Paths, retargeted: Mapping[str, str], choice: SaveChoice, 
     pairs = choice.renames if all_renames is None else all_renames
     try:
         for old, new in choice.renames:
-            results.append(_rename(paths, state, old, new, pairs, emit=emit, token=token, now=now))
+            results.append(_rename(paths, state, old, new, pairs, emit=emit, token=token, now=now, via=via))
             state = library.load_state(paths)  # paths and the files on disk changed
         moves = _through_renames(state, choice.moves, choice.renames)
-        results.append(_tidy(paths, state, moves, "save", emit=emit, token=token, now=now))
+        results.append(_tidy(paths, state, moves, "save", emit=emit, token=token, now=now, via=via))
     except Stopped as stopped:
         raise Stopped(stopped.result, results) from None
     return results
@@ -508,6 +520,7 @@ def recover(paths: Paths, state: dict) -> list[tuple[str, bool]]:
                     messages.append((warning, False))
             db.close_batch(conn, batch_id, datetime.now())
             messages.append((_recovered(_started_by(conn, batch_id), moves), True))
+            db.drop_empty_batch(conn, batch_id)  # nothing moved: the message is all that is left of it
     return messages
 
 

@@ -2,7 +2,8 @@
 // views.py's, verbatim. A file's target is its track's `folder`; where it sits is `at ?? folder`.
 import type { HubEvent } from '../events';
 import type {
-  BatchResult, MoveBatch, MoveBatches, RenameOffer, SaveFiles, SkippedMove, TidyPreview, TidyRow, UndoPreview,
+  BatchResult, ChangePreview, MoveBatch, MoveBatches, RenameOffer, SaveFiles, SaveItem, SkippedMove, TidyPreview, TidyRow,
+  UndoPreview,
 } from '../types';
 import { isoLocal, pathOf, trackRow, type FakeBatch, type FakeMove, type FakeState, type FakeTrack } from './data';
 
@@ -13,12 +14,14 @@ const SKIP_STOPPED = 'Not moved: the moves were stopped first';
 const SKIP_MOVED_ON = 'Moved or changed since';
 const FAILED_FULL = "Couldn't move it: the drive is full";
 export const NO_BATCH = 'Discjockey has no record of these moves.';
+export const undoneAlready = (id: number) =>
+  `These moves were undone already, by moves:${id}. Nothing is left to put back.`;
 export const NOTHING_CHOSEN = 'No files were chosen to move.';
 const FOLDER_TAKEN = (name: string) => `A folder called ${name} is already in your Library.`;
 const EMPTY = 'Every file is where the playlist order puts it.';
-const REKORDBOX = ['rekordbox may show the moved tracks as missing.',
+export const REKORDBOX = ['rekordbox may show the moved tracks as missing.',
   'Its Relocate finds them again by file name: Discjockey never renames them.'];
-const UNDO_NOTE = 'You can undo this afterwards.';
+export const UNDO_NOTE = 'You can undo this afterwards.';
 const SKIPPED_TEXT = { offline: SKIP_OFFLINE, not_found: SKIP_NOT_FOUND } as const;
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{n}', String(n)));
@@ -76,7 +79,8 @@ export function tidyRow(s: FakeState, t: FakeTrack, toFolder: string, byRename: 
   const from = dirOf(t, t.at ?? t.folder), to = dirOf(t, toFolder);
   const skip = skipOf(s, t, to);
   const placed = placedBy(s, t);
-  return { ...trackRow(t), file_id: fileId(s, t), from, to, from_path: pathOf(t) ?? '', placed_by: placed,
+  const file_id = fileId(s, t);
+  return { ...trackRow(t), key: `file:${file_id}`, file_id, from, to, from_path: pathOf(t) ?? '', placed_by: placed,
     ticked: !skip && placed === 'app', yours: placed !== 'app', skip, by_rename: byRename };
 }
 
@@ -136,6 +140,12 @@ export function moveBatches(s: FakeState): MoveBatches {
   return { batches, total: s.tidy.batches.length };
 }
 
+/** the undo that put a batch back already, when nothing of it can go back now (the engine's `BatchRow.undone_already`) */
+export function undoneBy(s: FakeState, b: FakeBatch): number | null {
+  const by = [...s.tidy.batches].reverse().find((u) => u.undoes === b.id);
+  return by && !undoable(s, b) ? by.id : null;
+}
+
 export function undoPreview(s: FakeState, id: unknown): UndoPreview | null {
   const b = s.tidy.batches.find((x) => x.id === id);
   if (!b) return null;
@@ -156,7 +166,9 @@ export function undoPreview(s: FakeState, id: unknown): UndoPreview | null {
     const old = folder.src.replace(/^Library\//, '');
     warning.push(`The folder goes back to its old name ${old}, with everything in it, and the playlist is called ${old} again.`);
   }
-  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: !going.length };
+  const by = undoneBy(s, b);
+  const undone = by === null ? {} : { undone_by: by };
+  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: !going.length, ...undone };
 }
 
 // ---------- running a batch ----------
@@ -178,12 +190,14 @@ function toSkipped(m: FakeMove): SkippedMove {
 }
 
 export function batchResult(s: FakeState, b: FakeBatch, stopped: boolean): BatchResult {
+  // a batch in which nothing moved is not kept in the log, so its result has no id (its skipped moves are still listed)
   const moved = movedFiles(b);
+  const kept = s.tidy.batches.includes(b);
   const skipped = b.moves.filter((m) => m.state === 'skipped').map(toSkipped);
   const back = b.startedBy === 'undo' ? ' back' : '';
   let headline = plural(moved, `Moved 1 file${back}.`, `Moved {n} files${back}.`);
   if (skipped.length) headline += ` ${skipped.length} not moved:`;
-  return { batch_id: b.id, title: titleOf(s, b), moved, headline, skipped, stopped };
+  return { batch_id: kept ? b.id : null, title: titleOf(s, b), moved, headline, skipped, stopped };
 }
 
 /** Runs the plan move by move (a `MovesProgress` after each, Stop and the `stopAfter` hook between two), records the
@@ -216,6 +230,10 @@ export async function runBatch(s: FakeState, emit: (e: HubEvent) => void, run: M
       batch.moves.push({ kind: p.kind, track_id: p.track ? p.track.track_id : null, label: p.label, src: p.src,
         dst: p.dst, state: 'skipped', reason: 'stopped', text: SKIP_STOPPED, placedBefore: 'app' });
     }
+  }
+  if (!batch.moves.some((m) => m.state === 'done')) {
+    s.tidy.batches.splice(s.tidy.batches.indexOf(batch), 1);
+    s.tidy.nextBatch--;
   }
   return { result: batchResult(s, batch, stopped), stopped };
 }
@@ -296,16 +314,53 @@ export function planRename(s: FakeState, old: string, now: string): Planned {
 
 // ---------- the save question ----------
 
-/** `[old, new]` pairs and the choice, or null when `files` is malformed (null is allowed: nothing to ask) */
+/** The choice and the `[old, new]` pairs and `[file_id, from_path]` moves it carries (a key left out stays out: it means
+ *  every one the question offers), or null when `files` is null, or 'bad' when it is malformed */
 export function validSaveFiles(files: unknown): SaveFiles | null | 'bad' {
   if (files === null || files === undefined) return null;
   const f = files as Partial<SaveFiles>;
   if (typeof f !== 'object' || (f.choice !== 'leave' && f.choice !== 'move')) return 'bad';
-  const renames = f.renames ?? [];
-  if (!Array.isArray(renames) || renames.some((r) => !Array.isArray(r) || r.length !== 2
-    || typeof r[0] !== 'string' || typeof r[1] !== 'string' || !/^[\w .-]+$/.test(r[0]) || !/^[\w .-]+$/.test(r[1]))) return 'bad';
-  const moves = validMoves(f.moves ?? []);
-  return moves ? { choice: f.choice, renames, moves } : 'bad';
+  const { renames } = f;
+  if (renames !== undefined && (!Array.isArray(renames) || renames.some((r) => !Array.isArray(r) || r.length !== 2
+    || typeof r[0] !== 'string' || typeof r[1] !== 'string' || !/^[\w .-]+$/.test(r[0]) || !/^[\w .-]+$/.test(r[1])))) return 'bad';
+  const moves = f.moves === undefined ? undefined : validMoves(f.moves);
+  if (moves === null) return 'bad';
+  return { choice: f.choice, ...(renames === undefined ? {} : { renames }), ...(moves === undefined ? {} : { moves }) };
+}
+
+/** Every choice the save question offers, each with its id (the engine's `views.save_items`): the folder renames that are
+ *  offered, in their order, then the files that can move, in row order. A rename that is not offered and a row that
+ *  cannot move have nothing to choose. */
+export function saveItems(preview: Omit<ChangePreview, 'items'>): SaveItem[] {
+  const renames = preview.renames.filter((r) => r.offered).map((r): SaveItem => ({
+    key: `rename:${r.from}`, kind: 'rename', from: r.from, to: r.to, file_id: null, from_path: null, ticked: true,
+    by_rename: null, files: r.files,
+  }));
+  const moves = (preview.tidy?.rows ?? []).filter((r) => !r.skip).map((r): SaveItem => ({
+    key: `file:${r.file_id}`, kind: 'move', from: r.from, to: r.to, file_id: r.file_id, from_path: r.from_path,
+    ticked: r.ticked, by_rename: r.by_rename, files: null,
+  }));
+  return [...renames, ...moves];
+}
+
+/** What the save question asks by default, from a change preview's items (the engine's `save_keys` rule): `renames` (the
+ *  chosen ones, else every offered folder rename) and every ticked file that can move and no chosen rename carries. */
+export function saveOffers(preview: ChangePreview, chosen?: [string, string][]): { renames: [string, string][]; moves: [number, string][] } {
+  const renames: [string, string][] = chosen ?? preview.items.filter((i) => i.kind === 'rename').map((i) => [i.from, i.to]);
+  const carried = new Set(renames.map(([from]) => from));
+  return {
+    renames,
+    moves: preview.items.filter((i) => i.kind === 'move' && i.ticked && !(i.by_rename && carried.has(i.by_rename)))
+      .map((i): [number, string] => [i.file_id!, i.from_path!]),
+  };
+}
+
+/** `files` with every key the caller left out filled in: for "move" the preview's offers, for "leave" nothing */
+export function filledFiles(files: SaveFiles, preview: () => ChangePreview): Required<Pick<SaveFiles, 'choice' | 'renames' | 'moves'>> {
+  if (files.renames && files.moves) return { choice: files.choice, renames: files.renames, moves: files.moves };
+  if (files.choice === 'leave') return { choice: 'leave', renames: files.renames ?? [], moves: files.moves ?? [] };
+  const offers = saveOffers(preview(), files.renames);
+  return { choice: 'move', renames: offers.renames, moves: files.moves ?? offers.moves };
 }
 
 /** The target folder of every song under the order of `lines`: its first switched-on playlist (the others keep it). */

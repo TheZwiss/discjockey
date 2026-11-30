@@ -14,7 +14,7 @@ function row(from: string, to: string, extra: Partial<TidyRow> = {}): TidyRow {
     track_id: `t${n}`, artist: 'A', title: `T${n}`, folder: to, duration_s: 200, status: 'lossless', quality: 'lossless',
     quality_label: 'Lossless', cutoff_hz: null, source: null, source_name: null, in_playlists: true, own: false, hidden: false,
     upgrade_ready: false, path: `Library/${from}/A - T${n}.aiff`, added: null, cover_url: null, rev: null,
-    file_id: n, from, to, from_path: `Library/${from}/A - T${n}.aiff`, placed_by: 'app', ticked: true, yours: false,
+    key: `file:${n}`, file_id: n, from, to, from_path: `Library/${from}/A - T${n}.aiff`, placed_by: 'app', ticked: true, yours: false,
     skip: null, by_rename: null, ...extra,
   };
 }
@@ -156,7 +156,7 @@ describe('the save question', () => {
       moves: [[away.file_id, away.from_path]] });
     const off = toggleRename(q, 'Powertrance');
     expect(saveFiles(off, 'move').renames).toEqual([]);
-    expect(saveFiles(off, 'move').moves.map((m) => m[0])).toEqual([p1.file_id, p2.file_id, away.file_id]);
+    expect(saveFiles(off, 'move').moves!.map((m) => m[0])).toEqual([p1.file_id, p2.file_id, away.file_id]);
   });
   it('the save\'s moves in the order they happen: folders first, then files', () => {
     const q = initialQuestion(rows, [offer('Powertrance', 'Powertrance_2026')]);

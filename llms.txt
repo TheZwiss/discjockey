@@ -1,6 +1,6 @@
 # Discjockey
 
-> Discjockey is a free, open-source Mac app (Apple Silicon, macOS 12 or later, GPL-3.0) for DJs. It turns Spotify, Qobuz, SoundCloud and YouTube Music playlists into a library of verified lossless AIFF files, ready for rekordbox, and keeps that library in step as the playlists change. It looks for each track on Qobuz first, falls back to the artist's own file, a premium stream or a free stream, checks every file's quality, can swap lossy files for lossless ones while rekordbox keeps the cue points, and never deletes a music file. It has a window and a command-line interface that an AI agent can run.
+> Discjockey is a free, open-source Mac app (Apple Silicon, macOS 12 or later, GPL-3.0) for DJs. It turns Spotify, Qobuz, SoundCloud and YouTube Music playlists into a library of verified lossless AIFF files, ready for rekordbox, and keeps that library in step as the playlists change. It looks for each track on Qobuz first, falls back to the artist's own file, a premium stream or a free stream, checks every file's quality, can swap lossy files for lossless ones while rekordbox keeps the cue points, and never deletes a music file. It has a window and a command-line interface that an AI agent can run: it reads the library, runs the sync, changes the playlists, tidies up files and upgrades tracks, each change previewed first and made only on the person's yes.
 
 ## Start here
 
@@ -18,6 +18,7 @@
 - [playlists.txt](https://github.com/TheZwiss/discjockey/blob/main/docs/manual.md#playliststxt): how playlists are listed and ordered, and what the order decides.
 - [Your existing music](https://github.com/TheZwiss/discjockey/blob/main/docs/manual.md#your-existing-music): watch folders you already have; no re-downloads, duplicates pointed out.
 - [Daily use](https://github.com/TheZwiss/discjockey/blob/main/docs/manual.md#daily-use): reviewing the plan and syncing.
+- [Tidying up files](https://github.com/TheZwiss/discjockey/blob/main/docs/manual.md#tidying-up-files): moving files to where the playlist order puts them, and undoing it.
 - [The Library page](https://github.com/TheZwiss/discjockey/blob/main/docs/manual.md#the-library-page): every track with its quality, source and spectrum.
 - [Upgrades](https://github.com/TheZwiss/discjockey/blob/main/docs/manual.md#upgrades): replacing lossy files with lossless ones and keeping rekordbox cue points.
 - [Making files AIFF](https://github.com/TheZwiss/discjockey/blob/main/docs/manual.md#making-files-aiff): converting your own music to the AIFF format CDJs play.

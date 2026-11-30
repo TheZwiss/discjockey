@@ -93,8 +93,9 @@ class Ticker(threading.Thread):
 
 
 class Caffeinate:
-    """`caffeinate -i -w <own pid>` for a write job: the Mac does not go to sleep under it, and the process ends by
-    itself when the worker does. Nothing if the program is not there."""
+    """`caffeinate -i -w <own pid>` for a write job (`J`) and a read job (`RJ`: an agent's minute-long read must not sleep
+    under it either): the Mac does not go to sleep under it, and the process ends by itself when the worker does.
+    Nothing if the program is not there. The launcher (`bin/discjockey`) wraps nothing: each worker keeps the Mac awake."""
 
     def __init__(self, wanted: bool):
         self.process = None
@@ -210,7 +211,10 @@ def _work(files: registry.JobFiles, record: dict, sink: Sink, api, signals: Stop
             return _stopped_reason(envelope.from_answer(command, answer, job=files.id), signals)
         if job is None or job.finished is None:  # the job ended without its JobFinished (a stop in the very first moment)
             return envelope.problem(command, "failed", "worker_lost", job=files.id)
-        return _stopped_reason(envelope.noted(api._job_envelope(command, method, job, files.id), method), signals)
+        env = api._job_envelope(command, method, job, files.id)
+        if env["outcome"] == "ok" and entries and "scan" in entries[0].locks:
+            env["as_of"] = {**env["as_of"], **(envelope.as_of(api) or {})}  # a read that scans: as a read says how fresh it is now
+        return _stopped_reason(envelope.noted(env, method), signals)
     except (ev.Cancelled, KeyboardInterrupt):
         return _stopped_reason(envelope.problem(command, "stopped", "stop", job=files.id), signals)
 
@@ -221,9 +225,7 @@ def _read_job(files: registry.JobFiles, command: str, method: str, args: dict, a
     a read has nothing to finish safely, and its plan is saved only after the method returns."""
     files.update(status="running")
     answer = _call(api, method, args)
-    fresh = api.freshness()
-    as_of = {key: fresh[key] for key in ("scanned_at", "read_at")} if fresh.get("ok") else None
-    env = envelope.from_answer(command, answer, job=files.id, as_of=as_of if answer.get("ok") else None)
+    env = envelope.from_answer(command, answer, job=files.id, as_of=envelope.as_of(api) if answer.get("ok") else None)
     entry = catalog.entry_of(method, command)
     if env["outcome"] == "ok" and entry is not None and entry.dry_run == method:
         # the read is a command's `--dry-run` (`aiff_plan`): its plan is saved like any dry run's (call._dry_run)
@@ -248,8 +250,9 @@ def _run(files: registry.JobFiles) -> int:
         sink = Sink(writer, registry.ProgressReducer(files))
         api = bind.headless(bind.from_roots(roots), events=sink, job=files)
         entries = catalog.by_method(record["method"])
-        caffeinate = Caffeinate(bool(entries) and entries[0].kind == "J")
-        read = bool(entries) and entries[0].kind == "RJ"
+        kind = entries[0].kind if entries else None
+        caffeinate = Caffeinate(kind in ("J", "RJ"))
+        read = kind == "RJ"
         ticker = Ticker(files, bind.job_token(api), interrupt=read)
         ticker.start()
         with StopSignals(bind.job_token(api), at_once=read) as signals:

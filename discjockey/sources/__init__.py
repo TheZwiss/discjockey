@@ -13,6 +13,8 @@ A source module has:
     def expand(link, paths, token) -> str                   # optional: the link a pasted link of this service stands
                                                             # for, or the link unchanged when it is not this
                                                             # service's (may use the network; raises SourceError)
+    def is_short(link) -> bool                              # optional: the link is a short link this service opens
+                                                            # (it names no playlist until `expand` has followed it)
     def left_out(paths, line, paused) -> bool               # optional: the line is not read this time, before any
                                                             # request, and is no problem (a switched-off choice, a
                                                             # paused account); see `left_out` below
@@ -33,8 +35,8 @@ from ..models import SERVICE_NAMES, FetchedPlaylist, PlaylistLine, split_token
 from . import qobuz, soundcloud, spotify, youtube_music
 from .base import LineSkipped, LoginState, Reader, SourceError
 
-__all__ = ["SOURCES", "LineSkipped", "LoginState", "Reader", "SourceError", "expand", "left_out", "read",
-           "read_infos", "recognise", "service_list"]
+__all__ = ["SOURCES", "LineSkipped", "LoginState", "Reader", "SourceError", "expand", "is_short_link", "left_out",
+           "read", "read_infos", "recognise", "service_list"]
 
 SOURCES: dict[str, ModuleType] = {
     "spotify": spotify,
@@ -73,6 +75,12 @@ def expand(link: str, paths: SupportPaths, token: CancelToken) -> str:
         if expanded != link:
             return expanded
     return link
+
+
+def is_short_link(link: str) -> bool:
+    """Whether some source says `link` is a short link it could open: it names no playlist until `expand` follows it,
+    so `recognise` refuses it. A source module may define `is_short(link)`; a link no source says so of is no short link."""
+    return any(getattr(source, "is_short", lambda _: False)(link) for source in SOURCES.values())
 
 
 def left_out(paths: SupportPaths, line: PlaylistLine, paused: frozenset[str] = frozenset()) -> bool:

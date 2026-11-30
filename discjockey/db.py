@@ -90,8 +90,8 @@ SCHEMA_V1 = (
     "CREATE TABLE pending (id INTEGER PRIMARY KEY, op TEXT NOT NULL)",
 )
 
-# step 1 -> 2 (plan library stage 2, I1): the move log of the tidy-up. Batches are never deleted (spec §8.4); a
-# files row may go, and its moves keep their label
+# step 1 -> 2 (plan library stage 2, I1): the move log of the tidy-up. Batches are never deleted (spec §8.4), except one in which
+# nothing moved (drop_empty_batch); a files row may go, and its moves keep their label
 SCHEMA_V2_STEP = (
     """CREATE TABLE move_batches (
       id INTEGER PRIMARY KEY,
@@ -1202,7 +1202,7 @@ def set_quality(conn: sqlite3.Connection, file_id: int, status: str, cutoff_hz: 
 
 # the skip reasons a move can carry (plan library stage 2, I6); views word them
 SKIP_REASONS = frozenset({"offline", "not_found", "name_taken", "changed", "failed", "stopped", "moved_on",
-                          "place_taken", "playlist_renamed"})
+                          "place_taken", "playlist_renamed", "in_place"})
 STARTED_BY = frozenset({"tidy", "save", "rename", "undo"})
 VIA = frozenset({"window", "terminal"})  # where a batch started (both batch tables, schema 10)
 _MOVE_COLUMNS = ("id", "batch", "seq", "kind", "file", "label", "src", "dst", "content_key", "placed_before",
@@ -1335,6 +1335,23 @@ def close_batch(conn: sqlite3.Connection, batch_id: int, now: datetime) -> None:
                      "WHERE batch = ? AND state = 'planned'", (batch_id,))
         conn.execute("UPDATE move_batches SET finished = ? WHERE id = ? AND finished IS NULL",
                      (now.isoformat(timespec="seconds"), batch_id))
+
+
+def drop_empty_batch(conn: sqlite3.Connection, batch_id: int) -> bool:
+    """Removes a closed batch in which nothing moved (no `done` move: all skipped, stopped or refused) with its moves,
+    in one transaction: a move that never happened is not part of the log, and an undo that put nothing back must not
+    become the `undone_by` of the batch it tried. Kept (False): a batch with a done move, one that is still open, one
+    an undo batch points at (`undoes`), or one that is not there. True when it was removed."""
+    with transaction(conn):
+        row = conn.execute("SELECT finished FROM move_batches WHERE id = ?", (batch_id,)).fetchone()
+        if row is None or row[0] is None:
+            return False
+        if conn.execute("SELECT 1 FROM moves WHERE batch = ? AND state != 'skipped' LIMIT 1", (batch_id,)).fetchone() \
+                or conn.execute("SELECT 1 FROM move_batches WHERE undoes = ?", (batch_id,)).fetchone():
+            return False
+        conn.execute("DELETE FROM moves WHERE batch = ?", (batch_id,))
+        conn.execute("DELETE FROM move_batches WHERE id = ?", (batch_id,))
+        return True
 
 
 def open_batches(conn: sqlite3.Connection) -> list[int]:
@@ -1499,10 +1516,10 @@ def library_counts(conn: sqlite3.Connection) -> ImportCounts:
 
 
 def import_left(conn: sqlite3.Connection) -> int:
-    """The files the next import works through (the console's W10 line, plan library stage 4): in any watched folder
+    """The files the next import works through (plan library stage 4): in any watched folder
     (Library/ too: a file moved there before the import finished it, import_waiting), online, not held, not read yet
     (`new`) or read but not judged (`identified`). Unreadable ones are left out: the import tries them again, but
-    they wait for no one (the console would ask for them every run)."""
+    they wait for no one."""
     return conn.execute(
         "SELECT COUNT(*) FROM files f "
         "WHERE f.online = 1 AND f.held = 0 AND f.import_state IN ('new', 'identified')").fetchone()[0]

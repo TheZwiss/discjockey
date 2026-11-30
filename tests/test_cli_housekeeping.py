@@ -83,7 +83,7 @@ def test_the_index_describes_a_write_by_its_catalogue_entry():
     found = housekeeping.index_entry(("playlist", "add"), entries)
     assert (found["kind"], found["writes"], found["job"], found["needs_yes"], found["dry_run"]) == ("J", True, True, True,
                                                                                                    True)
-    assert found["locks"] == ["library"] and found["flags"] == ["--dry-run", "--yes"]
+    assert found["locks"] == ["library"] and found["flags"] == ["--dry-run", "--yes", "--limit", "--offset"]  # its dry run pages
     assert {"unknown_id", "needs_yes", "library_lock", "no_library"} <= set(found["reasons"])
 
 
@@ -262,6 +262,14 @@ def test_a_songs_command_lists_the_ways_to_say_which_songs(capsys):
     assert _row(capsys, "rekordbox", "status")["songs"] == []
 
 
+def test_discard_offers_no_plan_flag_or_argument(capsys):
+    """Discard takes no plan (the method refuses one): `help` does not list `--plan` or a `plan_id` argument for it."""
+    discard = _row(capsys, "upgrade", "discard")
+    assert "--plan" not in discard["flags"] and "--plan" not in discard["usage"]
+    assert "plan_id" not in [a["name"] for a in discard["args"]]
+    assert "--plan" in _row(capsys, "upgrade", "apply")["usage"]
+
+
 def test_the_usage_of_a_flag_says_what_it_takes(capsys):
     apply = _row(capsys, "upgrade", "apply")
     assert "[--in COLLECTION]" in apply["usage"] and "[--way same-track|new-track]" in apply["usage"]
@@ -271,10 +279,18 @@ def test_the_usage_of_a_flag_says_what_it_takes(capsys):
     assert code == 0 and "--in COLLECTION" in capsys.readouterr().out
 
 
+def test_the_usage_puts_the_positionals_before_the_flags_as_sync_run_shows(capsys):
+    """The one rule for every command (`usage_of`): the words after the command are the positionals, then the flags."""
+    assert _row(capsys, "sync", "run")["usage"] == (
+        "sync run [act:ID...] [--plan plan:ID] [--how-many 5|10|25|50|fits|all|N] [--auto-upgrade-only] [--dry-run]")
+
+
 def test_a_flag_a_command_cannot_run_without_has_no_brackets(capsys):
-    phase = _row(capsys, "sync", "run")
-    assert phase["required_flags"] == ["--auto-upgrade-only"]
-    assert " --auto-upgrade-only" in phase["usage"] and "[--auto-upgrade-only" not in phase["usage"]
+    limits = _row(capsys, "limits", "set")  # its write is not built: it can only be tried
+    assert limits["required_flags"] == ["--dry-run"]
+    assert " --dry-run" in limits["usage"] and "[--dry-run" not in limits["usage"]
+    phase = _row(capsys, "sync", "run")  # the switch is a choice, not a requirement
+    assert phase["required_flags"] == [] and "[--auto-upgrade-only]" in phase["usage"]
 
 
 # --- the reasons of a command (C-3) ---

@@ -480,6 +480,12 @@ class BatchRow:
     undone_by: int | None  # the latest undo batch of this one
     via: str = "window"  # where it started: "window" | "terminal"
 
+    @property
+    def undone_already(self) -> int | None:
+        """The undo batch that did this batch, when nothing of it can go back now (a second undo would only skip every
+        move); None otherwise. A batch an undo put back in part, whose rest could still go back, is not undone yet."""
+        return self.undone_by if self.undone_by is not None and not self.undoable else None
+
 
 @dataclass(frozen=True)
 class AiffItemRow:

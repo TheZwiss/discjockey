@@ -20,7 +20,7 @@ A bare path where a track or a file is meant is `Ident("path", text)` for `resol
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from ..models import SERVICE_NAMES
@@ -29,7 +29,8 @@ KINDS = ("track", "file", "aiff", "moves", "job", "report", "plan", "folder", "p
 BATCH_KINDS = ("aiff", "moves")
 FORMS = {"track": "TRACK", "file": "file:N", "aiff": "aiff:N", "moves": "moves:N", "batch": "aiff:N|moves:N",
          "job": "job:ID|current", "report": "report:STAMP|last", "plan": "plan:ID", "folder": "FOLDER",
-         "playlist": "PLAYLIST", "collection": "COLLECTION"}  # kind -> what the person types (`help`, usage errors)
+         "playlist": "PLAYLIST", "collection": "COLLECTION",
+         "action": "act:ID", "how_many": "5|10|25|50|fits|all|N"}  # kind -> what the person types (`help`, usage errors); the last two are `sync run`'s words, not id kinds
 SERVICE_PREFIXES = tuple(f"{service}:" for service in SERVICE_NAMES if service != "spotify")  # a Spotify id is bare
 
 NUMBER = re.compile(r"\d+")
@@ -43,12 +44,13 @@ COLLECTION_WORDS = ("all", "unlisted")
 
 class BadId(Exception):
     """An id that can't be used: `reason` is `unknown_id` (nothing it could name) or `bad_id_kind` (an id of another
-    kind than the command takes); both are `bad_args`."""
+    kind than the command takes) or `usage`; all are `bad_args`. `next`: the commands that move on (`{run, why}`)."""
 
-    def __init__(self, reason: str, message: str):
+    def __init__(self, reason: str, message: str, next: Iterable[Mapping] = ()):
         super().__init__(message)
         self.reason = reason
         self.message = message
+        self.next = tuple(next)
 
 
 @dataclass(frozen=True)

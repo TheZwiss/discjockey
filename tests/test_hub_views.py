@@ -1442,6 +1442,26 @@ def test_tidy_preview_with_only_rows_that_cannot_move_has_no_empty_text():
     assert p["ticked"] == 0 and p["empty"] is None and p["rows"][0]["skip"]["reason"] == "offline"
 
 
+def test_tidy_preview_with_a_selection_lists_only_the_chosen_rows_and_their_plan_items():
+    st = tidy_state()
+    st["files"] = [x["path"] for x in st["tracks"].values()]
+    rows = tidy_rows(st)
+    p = views.tidy_preview(rows, st, None, {2, 1})
+    assert [r["track_id"] for r in p["rows"]] == ["a", "b"] and p["ticked"] == 1  # preview order, ticked of the chosen
+    assert p["items"] == [{"key": "file:1", "file_id": 1, "from_path": "Library/Old/a.aiff", "to": "New"},
+                          {"key": "file:2", "file_id": 2, "from_path": "Library/Old/b.aiff", "to": "New"}]
+    assert p["items"][0] == views.tidy_item(rows[0])
+    whole = views.tidy_preview(rows, st)
+    assert (p["empty"], p["yours"]) == (whole["empty"], whole["yours"]) and p["yours"]["count"] == 2  # of every row
+    assert "items" not in whole and [r["key"] for r in whole["rows"]] == ["file:1", "file:2", "file:3", "file:4"]
+    nothing = views.tidy_preview(rows, st, None, set())
+    assert (nothing["rows"], nothing["items"], nothing["ticked"]) == ([], [], 0)
+
+
+def test_skip_text_of_a_file_already_in_place():
+    assert views.skip_text("in_place", None, to="B") == "Nothing to move: the playlist order doesn't put it anywhere else now"
+
+
 def batch(id=1, by="tidy", moved=3, skipped=0, about=None, undoes=None, **kw):
     return BatchRow(id, "2026-10-24T10:00:00", "2026-10-24T10:00:05", by, about, undoes, moved, skipped,
                     kw.get("undoable", moved), kw.get("undone_by"))
@@ -1490,6 +1510,18 @@ def test_batch_result_headlines_and_skips():
          "text": "Couldn't move it: the drive is full"},
         {"label": "Artist - Song", "from": "A", "to": "", "reason": "name_taken",
          "text": "A file with this name is already in Library"}]
+
+
+def test_batch_result_counts_the_moves_a_plan_left_out_after_the_batchs_own():
+    own = move_row(1, reason="failed", detail="the drive is full")
+    left = [views.tidy_left({"key": "file:7", "file_id": 7, "from_path": "Library/Old/a.aiff", "to": "New"}, "A - a")]
+    r = views.batch_result(BatchResult(3, "tidy", 1, (own,), False), "Tidy-up", left)
+    assert r["headline"] == "Moved 1 file. 2 not moved:"
+    assert [(s["label"], s["reason"]) for s in r["skipped"]] == [("Artist - Song", "failed"), ("A - a", "changed")]
+    assert r["skipped"][1] == {"label": "A - a", "from": "Old", "to": "New", "reason": "changed",
+                               "text": "Changed since the list was shown"}
+    alone = views.batch_result(BatchResult(None, "tidy", 0, (), False), "Tidy-up", left)
+    assert alone["headline"] == "Moved 0 files. 1 not moved:" and len(alone["skipped"]) == 1
 
 
 def pm(kind="file", skip=None, src="Library/B/x.aiff", dst="Library/A/x.aiff", label="Artist - Song"):
@@ -1583,6 +1615,22 @@ def test_a_rename_offer_counts_the_files_of_a_folder_spelled_another_way_on_disk
     items = views._rename_items([("hard_bounce", "Hard Bounce")], [], files, {"Hard_Bounce", "Other"},
                                 lambda *a, **k: None)
     assert [(i["files"], i["detail"]) for i in items] == [(2, "One folder move instead of 2 file moves.")]
+
+
+def test_a_rename_offer_says_when_the_folder_carries_more_files_than_the_songs_the_change_moves():
+    """The folder move of a rename carries every file in the folder (its batch counts them all), the headline of the
+    preview counts the songs: when they differ the detail says both."""
+    files = [f"Library/Old/{n}.aiff" for n in "abc"]
+    song = TidyRow("k1", 1, "Library/Old/a.aiff", "Library/New/a.aiff", "app", None)
+    songs = [song, TidyRow("k2", 2, "Library/Old/b.aiff", "Library/New/b.aiff", "app", None)]
+    pairs, offer = [("Old", "New")], (lambda *a, **k: None)
+    [item] = views._rename_items(pairs, [], files, {"Old"}, offer, songs)
+    assert (item["files"], item["detail"]) == (
+        3, "One folder move carries every file in the folder: 3 files, 2 of them are songs this change moves.")
+    [item] = views._rename_items(pairs, [], files, {"Old"}, offer, [song])
+    assert "3 files, 1 of them is a song this change moves." in item["detail"]
+    assert views._rename_items(pairs, [], files[:2], {"Old"}, offer, songs)[0]["detail"] == \
+        "One folder move instead of 2 file moves."  # as many songs as files: the old words
 
 
 def test_track_detail_link_is_the_first_fetched_tracks_else_the_keys():
@@ -2998,6 +3046,20 @@ def test_a_preset_ticks_every_non_download_in_scope_and_the_first_downloads_in_r
     assert by_key([S_B])["all"] == ["m", "a", "c", "u"]  # B's download is out of scope: not counted, not ticked
     assert by_key([], ["weekly"])["all"] == ["m", "a", "b", "c"]  # the weekly check is out
     assert labels_of(rows, None, [S_B], ["weekly"]) == ["All 2"]
+
+
+def test_ticks_is_what_each_preset_ticks_and_any_other_number_and_none_is_every_download():
+    rows = [srow("adopt_bought", "m", 0, [S_A]), srow("acquire", "a", 1, [S_A], "new"), srow("acquire", "b", 2, [S_B], "new"),
+            srow("acquire", "c", 3, [S_A], "new"), srow("upgrade", "u", 4, [S_A])]
+    for presets_rows, off in ((n_downloads(60), []), (rows, [S_B])):
+        for p in views.how_many(presets_rows, 10, off, [])[0]:
+            assert views.ticks(list(reversed(presets_rows)), p["downloads"], off, []) == p["selected"]
+    names = lambda ids: [i.split(":")[2] for i in ids]  # noqa: E731
+    assert names(views.ticks(rows, 2, [], [])) == ["m", "a", "b"]  # the run order; the upgrade check is a download too
+    assert names(views.ticks(rows, 0, [], [])) == ["m"]  # what is no download is ticked whatever n
+    assert names(views.ticks(rows, None, [], [])) == ["m", "a", "b", "c", "u"]
+    assert names(views.ticks(rows, None, [S_B], ["weekly"])) == ["m", "a", "c"]  # what is left out stays left out
+    assert views.ticks([], 5, [], []) == []
 
 
 def test_sync_preview_gives_every_action_an_id_and_the_presets_of_the_scope():

@@ -2354,7 +2354,7 @@
               "type": "null"
             }
           ],
-          "description": "The batch's id; null when nothing was asked to move.",
+          "description": "The batch's id; null when nothing was asked to move or nothing moved (a batch in which nothing moved is not kept).",
           "x-shown": false
         },
         "headline": {
@@ -2365,6 +2365,14 @@
         "moved": {
           "description": "How many files moved (a folder rename counts the files it carried).",
           "type": "integer",
+          "x-shown": true
+        },
+        "new_since_plan": {
+          "description": "With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
           "x-shown": true
         },
         "skipped": {
@@ -3025,9 +3033,30 @@
         "none"
       ]
     },
+    "ChangePlanExtra": {
+      "additionalProperties": false,
+      "description": "What the plan of a change's dry run keeps beside its items.",
+      "properties": {
+        "change": {
+          "description": "Which change it was (the list it leaves, hashed): a plan binds no other change.",
+          "type": "string",
+          "x-shown": true
+        },
+        "version": {
+          "description": "The version of playlists.txt the dry run read: what `--plan` holds the file to.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "version",
+        "change"
+      ],
+      "type": "object"
+    },
     "ChangePreview": {
       "additionalProperties": false,
-      "description": "`preview_playlist_change(lines)`: what saving the playlist lines would do. A switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error.",
+      "description": "`preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error. Without it nothing is read: such a line is in `unknown`.",
       "properties": {
         "checklist": {
           "description": "Three or four lines for the confirmation.",
@@ -3055,14 +3084,195 @@
           "type": "string",
           "x-shown": true
         },
+        "items": {
+          "description": "Every offered folder rename and file move, each with its id; `--rename`, `--move`, `--no-move` and `--plan` name them. No window page reads it yet.",
+          "items": {
+            "$ref": "#/$defs/SaveItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "kind": {
           "$ref": "#/$defs/ChangeKind",
           "description": "What the edit does.",
           "x-shown": true
         },
+        "lines": {
+          "description": "The lines after the change: the lines asked about, or the file's lines with the change `op` made.",
+          "items": {
+            "$ref": "#/$defs/PlaylistLine"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "new_downloads": {
           "description": "How many tracks are new to download.",
           "type": "integer",
+          "x-shown": true
+        },
+        "next": {
+          "description": "What to run next on the command line: `playlist check <link>` for each line not read yet and, for a change (`op`), the command that makes it. The window ignores it.",
+          "items": {
+            "$ref": "#/$defs/FailNext"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "plan_extra": {
+          "$ref": "#/$defs/ChangePlanExtra",
+          "description": "With `op` only: what the dry run's plan keeps beside its items. The command line keeps it in the plan and does not print it.",
+          "x-shown": false
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What is wrong with the lines (Save would be refused), else null.",
+          "x-shown": true
+        },
+        "renames": {
+          "description": "The folder renames on disk the save could do.",
+          "items": {
+            "$ref": "#/$defs/RenameOffer"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "reroutes": {
+          "description": "Tracks without a file yet that will land in another folder.",
+          "items": {
+            "$ref": "#/$defs/ChangeReroute"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "stopped": {
+          "description": "How many songs a switched-off playlist stops syncing.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "tidy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangePreviewTidy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The files this change would put in another folder, null when none.",
+          "x-shown": true
+        },
+        "unknown": {
+          "description": "The lines whose playlist is not known.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "version": {
+          "description": "The version of playlists.txt this preview was made on: what `save_playlists` checks.",
+          "type": "string",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "kind",
+        "headline",
+        "folders",
+        "tidy",
+        "renames",
+        "reroutes",
+        "new_downloads",
+        "days",
+        "stopped",
+        "unknown",
+        "checklist",
+        "problem",
+        "lines",
+        "version",
+        "items"
+      ],
+      "type": "object"
+    },
+    "ChangePreviewDryRun": {
+      "additionalProperties": false,
+      "description": "`playlist add|remove|rename|move|enable|disable|edit --dry-run`: what the change does, and the id `--plan` makes only that change's offers by (every change has a plan, also one with no offers: it holds the file's version).",
+      "properties": {
+        "checklist": {
+          "description": "Three or four lines for the confirmation.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "days": {
+          "description": "How many days of downloads that is.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "folders": {
+          "description": "The folders whose file count changes (a switched-off playlist's folder has `after` 0 and is not shown as a change).",
+          "items": {
+            "$ref": "#/$defs/ChangePreviewFolder"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "headline": {
+          "description": "Ready to show.",
+          "type": "string",
+          "x-shown": true
+        },
+        "items": {
+          "description": "Every offered folder rename and file move, each with its id; `--rename`, `--move`, `--no-move` and `--plan` name them. No window page reads it yet.",
+          "items": {
+            "$ref": "#/$defs/SaveItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "kind": {
+          "$ref": "#/$defs/ChangeKind",
+          "description": "What the edit does.",
+          "x-shown": true
+        },
+        "lines": {
+          "description": "The lines after the change: the lines asked about, or the file's lines with the change `op` made.",
+          "items": {
+            "$ref": "#/$defs/PlaylistLine"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "new_downloads": {
+          "description": "How many tracks are new to download.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "next": {
+          "description": "What to run next on the command line: `playlist check <link>` for each line not read yet and, for a change (`op`), the command that makes it. The window ignores it.",
+          "items": {
+            "$ref": "#/$defs/FailNext"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "plan_extra": {
+          "$ref": "#/$defs/ChangePlanExtra",
+          "description": "With `op` only: what the dry run's plan keeps beside its items. The command line keeps it in the plan and does not print it.",
+          "x-shown": false
+        },
+        "plan_id": {
+          "description": "The id the plan is stored under; `--plan <id>` runs it.",
+          "type": "string",
           "x-shown": true
         },
         "problem": {
@@ -3117,6 +3327,11 @@
           },
           "type": "array",
           "x-shown": true
+        },
+        "version": {
+          "description": "The version of playlists.txt this preview was made on: what `save_playlists` checks.",
+          "type": "string",
+          "x-shown": false
         }
       },
       "required": [
@@ -3131,7 +3346,10 @@
         "stopped",
         "unknown",
         "checklist",
-        "problem"
+        "problem",
+        "lines",
+        "version",
+        "items"
       ],
       "type": "object"
     },
@@ -3171,6 +3389,14 @@
           "type": "string",
           "x-shown": true
         },
+        "rekordbox": {
+          "description": "What to tell the person about rekordbox when the files move (the same notes as the tidy-up preview's).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "rows": {
           "description": "The files, each with `by_rename` set when a rename on disk would move it.",
           "items": {
@@ -3178,11 +3404,18 @@
           },
           "type": "array",
           "x-shown": true
+        },
+        "undo_note": {
+          "description": "That the move can be undone afterwards.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "headline",
-        "rows"
+        "rows",
+        "rekordbox",
+        "undo_note"
       ],
       "type": "object"
     },
@@ -8386,6 +8619,125 @@
       ],
       "type": "object"
     },
+    "MovesRunData": {
+      "additionalProperties": false,
+      "description": "The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says it.",
+      "properties": {
+        "batch_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The batch, `moves:<n>` (what `batch undo` takes); null when nothing moved (a batch in which nothing moved is not kept).",
+          "x-shown": true
+        },
+        "headline": {
+          "description": "The sentence to show: \"Moved {n} files.\" / \"Moved 1 file.\" (an undo: \"... back.\"), plus \" {k} not moved:\" when some were skipped.",
+          "type": "string",
+          "x-shown": true
+        },
+        "moved": {
+          "description": "How many files moved (a folder rename counts the files it carried).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "new_since_plan": {
+          "description": "With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The moves not made.",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "stopped": {
+          "description": "The user stopped it.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The batch's title.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "batch_id",
+        "title",
+        "moved",
+        "headline",
+        "skipped",
+        "stopped"
+      ],
+      "type": "object"
+    },
+    "MovesUndoPreviewDryRun": {
+      "additionalProperties": false,
+      "description": "The `data` of `batch undo moves:N --dry-run`: what the undo would do, the batches named as the command line says them.",
+      "properties": {
+        "batch_id": {
+          "description": "The batch the undo is of, `moves:<n>`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "moving": {
+          "description": "How many files go back.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "nothing_left": {
+          "description": "No row can go back: the page offers no Undo.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "rows": {
+          "description": "One row per move.",
+          "items": {
+            "$ref": "#/$defs/UndoRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The batch's title.",
+          "type": "string",
+          "x-shown": true
+        },
+        "undone_by": {
+          "description": "The batch that put these moves back already, `moves:<n>`, when nothing of them can go back now (the undo refuses it). Absent otherwise.",
+          "type": "string",
+          "x-shown": true
+        },
+        "warning": {
+          "description": "Lines for the confirmation (rekordbox; for a folder rename also that the folder and the playlist get their old name back).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "batch_id",
+        "title",
+        "rows",
+        "moving",
+        "warning",
+        "nothing_left"
+      ],
+      "type": "object"
+    },
     "MusicFolderAnswer": {
       "additionalProperties": false,
       "description": "The answer of `retry_music_folder`: the status after the try.",
@@ -8756,6 +9108,64 @@
       ],
       "type": "object"
     },
+    "PlaylistOp": {
+      "additionalProperties": false,
+      "description": "One change to playlists.txt, as `preview_playlist_change` and `save_playlists` take it: `op` and the keys that kind of change uses. `add` needs `url`; `remove`, `enable` and `disable` need `playlist`; `rename` needs `playlist` and `folder`; `move` needs `playlist` and `to`; `edit` needs `file`. Any other key is refused.",
+      "properties": {
+        "at": {
+          "description": "`add`: the place in the list, from 1 at the top; absent: the end.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "file": {
+          "description": "`edit`: the full path of a playlists file whose lines replace the list; read when the change is made.",
+          "type": "string",
+          "x-shown": true
+        },
+        "folder": {
+          "description": "`add`: the new playlist's folder name. `rename`: its new folder name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "off": {
+          "description": "`add`: put it in switched off.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "op": {
+          "description": "What the change does: add a playlist, remove one, rename its folder, move it to another place, switch it on or off, or replace the whole list with a file's.",
+          "enum": [
+            "add",
+            "remove",
+            "rename",
+            "move",
+            "enable",
+            "disable",
+            "edit"
+          ],
+          "x-shown": true
+        },
+        "playlist": {
+          "description": "The playlist the change is about: its folder name (any case), its link, or `playlist:<folder>` for a folder that looks like a link or a flag.",
+          "type": "string",
+          "x-shown": true
+        },
+        "to": {
+          "description": "`move`: the place to move to, from 1 at the top.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "url": {
+          "description": "`add`: the playlist's link, as it was copied (the clean link is what is written).",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "type": "object"
+    },
     "PlaylistOverlap": {
       "additionalProperties": false,
       "description": "A track that is in several switched-on playlists.",
@@ -8855,11 +9265,6 @@
           "type": "string",
           "x-shown": true
         },
-        "index": {
-          "description": "The line's place.",
-          "type": "integer",
-          "x-shown": false
-        },
         "info": {
           "anyOf": [
             {
@@ -8888,6 +9293,11 @@
           ],
           "description": "A listed Liked music line while Settings' choice is off (or no YouTube login): the choice it needs, else null.",
           "x-shown": true
+        },
+        "place": {
+          "description": "The line's place in your playlists, from 1 at the top: the number `--at`, `--to` and the undo words take.",
+          "type": "integer",
+          "x-shown": false
         },
         "playlist_id": {
           "anyOf": [
@@ -8930,7 +9340,7 @@
         }
       },
       "required": [
-        "index",
+        "place",
         "folder",
         "link",
         "playlist_id",
@@ -11823,7 +12233,7 @@
           "x-shown": true
         },
         "moves": {
-          "description": "The files to move, `[file_id, from_path]`.",
+          "description": "The files to move, `[file_id, from_path]`; absent: every file the question ticks that no offered rename carries.",
           "items": {
             "items": false,
             "maxItems": 2,
@@ -11841,8 +12251,32 @@
           "type": "array",
           "x-shown": false
         },
+        "no_moves": {
+          "description": "Every offered move but these, `[file_id, from_path]`.",
+          "items": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "no_rename": {
+          "description": "True: no folder is renamed on disk; the files a rename would carry move one by one.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "renames": {
-          "description": "The folder renames to do on disk, `[old, new]`.",
+          "description": "The folder renames to do on disk, `[old, new]`; absent: every rename the question offers.",
           "items": {
             "items": false,
             "maxItems": 2,
@@ -11862,9 +12296,101 @@
         }
       },
       "required": [
-        "choice",
-        "renames",
-        "moves"
+        "choice"
+      ],
+      "type": "object"
+    },
+    "SaveItem": {
+      "additionalProperties": false,
+      "description": "One choice the save question offers: a folder rename or a file move, with the id `--rename`, `--move`, `--no-move` and `--plan` name it by.",
+      "properties": {
+        "by_rename": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A move: the old folder whose rename on disk carries this file; else null.",
+          "x-shown": true
+        },
+        "file_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A move: the file's id; null for a rename.",
+          "x-shown": false
+        },
+        "files": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A folder rename: how many files it carries; null for a move.",
+          "x-shown": true
+        },
+        "from": {
+          "description": "The folder it leaves, relative to Library/ (a rename: the old name).",
+          "type": "string",
+          "x-shown": true
+        },
+        "from_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A move: the file's path now; null for a rename.",
+          "x-shown": true
+        },
+        "key": {
+          "description": "The id to name it by: `rename:<old folder>` or `file:<id>`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "kind": {
+          "description": "A folder rename on disk, or one file moved.",
+          "enum": [
+            "rename",
+            "move"
+          ],
+          "x-shown": true
+        },
+        "ticked": {
+          "description": "`--files move` alone makes it (a move: unless a chosen rename carries it).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "to": {
+          "description": "The folder it goes to, relative to Library/ (a rename: the new name).",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "from",
+        "to",
+        "file_id",
+        "from_path",
+        "ticked",
+        "by_rename",
+        "files"
       ],
       "type": "object"
     },
@@ -11903,6 +12429,62 @@
           "description": "The move batches the save made, if any.",
           "items": {
             "$ref": "#/$defs/BatchResult"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "new_since_plan": {
+          "description": "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The folder renames and file moves the save was told to make that changed since the plan (or, without a plan, since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the moves that failed when run. Absent when there are none; the outcome is then `partial`.",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "version": {
+          "description": "The playlists' new version.",
+          "type": "string",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "version",
+        "batches"
+      ],
+      "type": "object"
+    },
+    "SavePlaylistsRunData": {
+      "additionalProperties": false,
+      "description": "The `data` of `playlist <change>` and `playlist edit`: the result, its move batches named as `moves:<n>`.",
+      "properties": {
+        "batches": {
+          "description": "The move batches the save made, if any.",
+          "items": {
+            "$ref": "#/$defs/MovesRunData"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "new_since_plan": {
+          "description": "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The folder renames and file moves the save was told to make that changed since the plan (or, without a plan, since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the moves that failed when run. Absent when there are none; the outcome is then `partial`.",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
           },
           "type": "array",
           "x-shown": true
@@ -12955,7 +13537,7 @@
           "x-shown": true
         },
         "text": {
-          "description": "The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `changed` \"Changed since the list was shown\", `failed` \"Couldn't move it: {why}\" and `stopped` \"Not moved: the moves were stopped first\".",
+          "description": "The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` \"Nothing to move: the playlist order doesn't put it anywhere else now\", `changed` \"Changed since the list was shown\", `failed` \"Couldn't move it: {why}\" and `stopped` \"Not moved: the moves were stopped first\".",
           "type": "string",
           "x-shown": true
         },
@@ -13651,6 +14233,46 @@
       ],
       "type": "object"
     },
+    "SyncFailed": {
+      "additionalProperties": false,
+      "description": "One song `sync run` could not finish (the report's Errors section).",
+      "properties": {
+        "artist": {
+          "description": "The artist, empty for an error that is no song's.",
+          "type": "string",
+          "x-shown": true
+        },
+        "text": {
+          "description": "What went wrong, in the report's words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The title, empty for an error that is no song's.",
+          "type": "string",
+          "x-shown": true
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's key; null for an error that is no song's.",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "track_id",
+        "artist",
+        "title",
+        "text"
+      ],
+      "type": "object"
+    },
     "SyncPreset": {
       "additionalProperties": false,
       "description": "One of the \"how many\" choices of a plan.",
@@ -14061,6 +14683,63 @@
       ],
       "type": "object"
     },
+    "SyncRunData": {
+      "additionalProperties": false,
+      "description": "The `data` of `sync run`: the result with what the report counted and which songs failed.",
+      "properties": {
+        "actions": {
+          "description": "How many actions it ran; 0 when it crashed before the plan.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "batch_id": {
+          "description": "The batch the run's Auto-upgrade phase made, `aiff:<n>`; missing when it made none (the steps for you in rekordbox are the envelope's `person_steps`).",
+          "type": "string",
+          "x-shown": true
+        },
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Each report section with at least one result (its key, as `report show` says them): how many. Left out when the run's report cannot be read (a run that crashed before it wrote one).",
+          "type": "object",
+          "x-shown": true
+        },
+        "exit_code": {
+          "description": "How the run ended: 0 well, 130 stopped.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "failed": {
+          "description": "The songs that failed, empty when none did. Left out with `counts`.",
+          "items": {
+            "$ref": "#/$defs/SyncFailed"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "new_since_plan": {
+          "description": "The actions the run's fresh plan has that the plan you started from did not, by their ids in the fresh plan; left for the next sync.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "report": {
+          "description": "The report's absolute .md path.",
+          "type": "string",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "exit_code",
+        "report",
+        "actions",
+        "new_since_plan"
+      ],
+      "type": "object"
+    },
     "SyncScope": {
       "additionalProperties": false,
       "description": "The Sync scope (`sync_scope`; the result of `set_sync_scope`, the scope as saved): what the sync leaves out. Nothing listed means everything is on.",
@@ -14088,6 +14767,58 @@
       ],
       "type": "object"
     },
+    "TidyItem": {
+      "additionalProperties": false,
+      "description": "One file of a tidy-up's plan (`tidy_preview` with a selection): what `tidy run --plan` holds a file against.",
+      "properties": {
+        "file_id": {
+          "description": "The file's id.",
+          "type": "integer",
+          "x-shown": false
+        },
+        "from_path": {
+          "description": "The file's path now.",
+          "type": "string",
+          "x-shown": true
+        },
+        "key": {
+          "description": "`file:<id>`: the id `tidy run` and `--plan` name it by.",
+          "type": "string",
+          "x-shown": true
+        },
+        "to": {
+          "description": "The folder it goes to, relative to `Library/`.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "file_id",
+        "from_path",
+        "to"
+      ],
+      "type": "object"
+    },
+    "TidyPlanExtra": {
+      "additionalProperties": false,
+      "description": "What a tidy-up's plan keeps beside its items.",
+      "properties": {
+        "way": {
+          "description": "Which files the dry run chose, so a run with the plan chooses them again.",
+          "enum": [
+            "files",
+            "all",
+            "all_with_yours"
+          ],
+          "x-shown": false
+        }
+      },
+      "required": [
+        "way"
+      ],
+      "type": "object"
+    },
     "TidyPreview": {
       "additionalProperties": false,
       "description": "`tidy_preview()`: every file the playlist order puts somewhere else (\"Tidy up files\").",
@@ -14104,6 +14835,27 @@
           "description": "Null, or the text shown instead of the list (nothing out of place, or only `yours` rows left: the button then stays usable).",
           "x-shown": true
         },
+        "items": {
+          "description": "With a selection: one per chosen row, the dry run's plan.",
+          "items": {
+            "$ref": "#/$defs/TidyItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "next": {
+          "description": "Without a selection: the dry runs that make a plan, for the files a tidy-up moves for sure and (when there are some) the ones you put where they are.",
+          "items": {
+            "$ref": "#/$defs/FailNext"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "plan_extra": {
+          "$ref": "#/$defs/TidyPlanExtra",
+          "description": "With a selection: what the plan keeps beside its items.",
+          "x-shown": false
+        },
         "rekordbox": {
           "description": "Two lines for the confirmation.",
           "items": {
@@ -14113,7 +14865,98 @@
           "x-shown": true
         },
         "rows": {
-          "description": "The files a tidy-up could move.",
+          "description": "The files a tidy-up could move; with a selection only the chosen rows.",
+          "items": {
+            "$ref": "#/$defs/TidyRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "ticked": {
+          "description": "How many rows are ticked by default.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "undo_note": {
+          "description": "\"You can undo this afterwards.\"",
+          "type": "string",
+          "x-shown": true
+        },
+        "yours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TidyYours"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The \"You put these here\" group; null when no row is `yours`.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "rows",
+        "ticked",
+        "rekordbox",
+        "undo_note",
+        "empty",
+        "yours"
+      ],
+      "type": "object"
+    },
+    "TidyPreviewDryRun": {
+      "additionalProperties": false,
+      "description": "`tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their plan, and the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan).",
+      "properties": {
+        "empty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null, or the text shown instead of the list (nothing out of place, or only `yours` rows left: the button then stays usable).",
+          "x-shown": true
+        },
+        "items": {
+          "description": "With a selection: one per chosen row, the dry run's plan.",
+          "items": {
+            "$ref": "#/$defs/TidyItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "next": {
+          "description": "Without a selection: the dry runs that make a plan, for the files a tidy-up moves for sure and (when there are some) the ones you put where they are.",
+          "items": {
+            "$ref": "#/$defs/FailNext"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "plan_extra": {
+          "$ref": "#/$defs/TidyPlanExtra",
+          "description": "With a selection: what the plan keeps beside its items.",
+          "x-shown": false
+        },
+        "plan_id": {
+          "description": "The id the plan is stored under; `--plan <id>` runs it. Missing when no files were chosen.",
+          "type": "string",
+          "x-shown": true
+        },
+        "rekordbox": {
+          "description": "Two lines for the confirmation.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "rows": {
+          "description": "The files a tidy-up could move; with a selection only the chosen rows.",
           "items": {
             "$ref": "#/$defs/TidyRow"
           },
@@ -14243,6 +15086,11 @@
         "in_playlists": {
           "description": "Whether a playlist still holds the song.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "key": {
+          "description": "The id to name it by: `file:<id>`.",
+          "type": "string",
           "x-shown": true
         },
         "own": {
@@ -14385,6 +15233,7 @@
         "added",
         "cover_url",
         "rev",
+        "key",
         "file_id",
         "from",
         "to",
@@ -16337,6 +17186,11 @@
           "type": "string",
           "x-shown": true
         },
+        "undone_by": {
+          "description": "The id of the undo batch that put these moves back already, when nothing of them can go back now (the undo refuses it). Absent otherwise.",
+          "type": "integer",
+          "x-shown": false
+        },
         "warning": {
           "description": "Lines for the confirmation (rekordbox; for a folder rename also that the folder and the playlist get their old name back).",
           "items": {
@@ -17919,10 +18773,17 @@
     "batch_resume": "UpgradeRunData",
     "convert": "UpgradeRunData",
     "make_aiff": "UpgradeRunData",
+    "preview_playlist_change:dry_run": "ChangePreviewDryRun",
     "rekordbox_checked": "CheckDoneData",
     "rekordbox_preview": "RekordboxPreviewData",
     "rename": "UpgradeRunData",
+    "save_playlists": "SavePlaylistsRunData",
+    "start_sync": "SyncRunData",
     "status_view": "StatusData",
+    "tidy_preview:dry_run": "TidyPreviewDryRun",
+    "tidy_up": "MovesRunData",
+    "undo_moves": "MovesRunData",
+    "undo_preview:dry_run": "MovesUndoPreviewDryRun",
     "upgrade": "UpgradeRunData",
     "upgrade_all": "UpgradeRunData",
     "upgrade_preview:dry_run": "UpgradePreviewDryRun"

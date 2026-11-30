@@ -21,10 +21,15 @@ from ..hub.catalog import Entry
 from ..rekordbox import lock as rb_lock
 from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
-from .parser import (BATCH_SELECTION_WORDS, DRY_RUN_ONLY_WORDS, SELECTION_WORDS, Flags, UsageError, parameters_of, selects,
-                     signature_of)
+from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, PAGING_ON_RUN,
+                     PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_ALONE_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
+                     parameters_of, selects, signature_of)
 
 NOT_BUILT = "{command} is not built yet."
+FIXED_NEEDS_WORDS = "{method} needs {keys} with one of the values it takes."
+FIXED_GIVEN_WORDS = "{method} takes {key} {takes} here, not {given}."
+FIXED_HINTS = {("preview_playlist_change", "read_unread"):  # a fixed value that leaves something out says what to do instead
+               "This call can't read playlists that are not read yet; `playlist check LINK` reads one."}
 JOB_FLAGS_WORDS = "{command} answers at once: {given} is for a command that runs as a job."
 START_WAIT_S = 15.0  # how long the client waits for a worker to leave `queued` (with --wait-busy: that much more)
 FOLLOW_POLL_S = 0.05
@@ -99,7 +104,19 @@ def _arguments(entry: Entry, args: Mapping, command: str, api, exact: bool,
                     value = value[name]
                 kwargs[name] = value
     kwargs.update(entry.fixed)
-    return kwargs, None
+    return _packed(kwargs), None
+
+
+def _packed(kwargs: Mapping) -> dict:
+    """`kwargs` with every dotted key (`op.playlist`, a key of a TypedDict parameter: the entry's words and its `fixed`
+    values) moved into its dict (`op`). A dict the caller gave whole (`call --args`) is copied, never changed in place;
+    a parameter none of whose keys was given stays out. This is transport: nothing is computed or checked here."""
+    out = {name: value for name, value in kwargs.items() if "." not in name}
+    for name, value in kwargs.items():
+        if "." in name:
+            head, key = name.split(".", 1)
+            out[head] = {**out.get(head, {}), key: value}  # `_pick` leaves no entry for a non-dict `head` that has fixed keys
+    return out
 
 
 NOTHING_LEFT = {"total": 0, "done": 0, "skipped": 0, "failed": 0, "results": []}  # the data of a run of no songs
@@ -203,36 +220,45 @@ def _plan_entry(command: str, kwargs: Mapping) -> tuple[Entry, dict]:
     return entry, {"scope": scope, **entry.fixed}
 
 
-def _dry_run(entry: Entry, command: str, kwargs: Mapping, api) -> dict:
+def _dry_run(entry: Entry, command: str, kwargs: Mapping, api, flags: Flags | None = None) -> dict:
     """The entry's `--dry-run` (design §7.1): its `dry_run` method on the last scan, answering `as_of.scanned_at` and,
     when a watched folder changed after that scan, `next: library scan`. An answer that lists its items (each with a
     `key`) is stored as a plan (`plan_store`: the plan file a dry run writes) and its id is `data.plan_id`, which
-    `--plan` runs. A read that stands in for a write nobody has built (`catalog.stands_in`) is its own dry run: it answers
-    as a read does (`as_of`, no plan; the scan hint only where the read plans on the last scan's files,
-    `catalog.STAND_INS_ON_SCAN`: a limit's what-if or a folder check does not)."""
+    `--plan` runs (a switch's entry saves it under the line with its flag: `sync run --auto-upgrade-only`, which an
+    expired plan says to repeat; the whole sync's plan is `sync_preview`'s own). A read that stands in for a write nobody
+    has built (`catalog.stands_in`: a limit's what-if, a folder check) is its own dry run: it answers as a read does
+    (`as_of`, no plan, no scan hint). With `--json` (`flags`) the list the dry run's entry pages (`catalog.dry_pages`) is
+    cut to the page after the plan was saved from the whole answer, so the plan holds every item."""
     method = entry.dry_run or entry.method
     answer = getattr(api, method)(**{k: v for k, v in kwargs.items() if k in parameters_of(method)})
-    env = envelope.from_answer(command, answer, as_of=_as_of(api))
-    if env["outcome"] == "ok":
-        if not catalog.stands_in(entry):
-            if (plan_id := api.save_plan(command, answer, command)) is not None:
-                env["data"]["plan_id"] = plan_id
-            words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
-            if words.get("ok") and words.get("message"):
-                env["message"] = words["message"]
-        if not catalog.stands_in(entry) or method in catalog.STAND_INS_ON_SCAN:
-            env["next"] += [n for n in api.scan_next() if n not in env["next"]]
-    return envelope.noted(env, method, dry=True)
+    env = envelope.from_answer(command, answer, as_of=envelope.as_of(api))
+    if env["outcome"] == "ok" and not catalog.stands_in(entry):
+        line = f"{command} {flag}" if (flag := catalog.switch_of(entry)) else command
+        if (plan_id := api.save_plan(command, answer, line)) is not None:
+            env["data"]["plan_id"] = plan_id
+            env["data"].pop("plan_extra", None)  # the plan holds it (`save_plan` read the answer); the page and JSON do not repeat it
+        words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
+        if words.get("ok") and words.get("message"):
+            env["message"] = words["message"]
+        if words.get("ok") and words.get("data"):  # the names the command line gives (`batch undo moves:N --dry-run`: `moves:<n>`)
+            env["data"] = {**env["data"], **words["data"]}
+        env["next"] += [n for n in api.scan_next() if n not in env["next"]]
+    env = envelope.noted(env, method, dry=True)
+    if flags is not None and flags.json and (shown := catalog.dry_pages(entry)) is not None:
+        env = paged(shown, env, flags)
+    return env
 
 
-def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=None) -> dict:
+def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=None, flags: Flags | None = None) -> dict:
     """`refused`, `needs_yes`: the window asks first and this command never asks. `message` is the window's question
-    (`catalog.CONFIRM`), `data` what the dry run shows (as `--dry-run` answers it, its plan id too) for a command that
-    has one, so the person sees what `--yes` would do. Without `api` (a command with no dry run) nothing is looked at."""
-    dry = _dry_run(entry, command, kwargs, api) if entry.dry_run and api is not None else None
+    (`catalog.CONFIRM`), `data` what the dry run shows (as `--dry-run` answers it, its plan id too, a page of it with
+    `--json`) for a command that has one, so the person sees what `--yes` would do. Without `api` (a command with no dry
+    run) nothing is looked at."""
+    dry = _dry_run(entry, command, kwargs, api, flags) if entry.dry_run and api is not None else None
     shown = dry is not None and dry["outcome"] == "ok"
     return envelope.problem(command, "refused", "needs_yes", catalog.confirm_words(entry),
-                            data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None)
+                            data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None,
+                            page=dry["page"] if shown else None)
 
 
 def job_flags(flags: Flags, allowed: tuple[str, ...] = ()) -> list[str]:
@@ -251,9 +277,12 @@ def refuse_job_flags(flags: Flags, command: str, allowed: tuple[str, ...] = ()) 
     return envelope.usage(command, JOB_FLAGS_WORDS.format(command=command, given=" and ".join(given)))
 
 
-def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = False) -> dict:
+def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = False,
+        missing: UsageError | None = None) -> dict:
     """Runs one entry. `args` are the method's parameters by name as the person gave them (what the command line
-    typed; `resolve` turns them into arguments), or, with `exact` (`call`), already the bridge's own arguments."""
+    typed; `resolve` turns them into arguments), or, with `exact` (`call`), already the bridge's own arguments.
+    `missing`: what the line leaves out (`Parsed.missing`, only held back for a line with `--plan`): said once the plan
+    is known to be this command's."""
     command = command_of(entry)
     if entry.kind in ("W", "dropped"):
         return envelope.usage(command, f"{entry.method} is not a command of the command line.")
@@ -263,11 +292,21 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
         return envelope.usage(command, f"{entry.method} is the window's Stop safely: use `job stop <job>`.")
     if flags.dry_run and not entry.dry_run and not catalog.stands_in(entry):
         return envelope.usage(command, f"{command} has no --dry-run: it does not change anything or it cannot be tried first.")
+    if flags.dry_run and args.get("plan_id") is not None:  # `--plan` runs a plan and a dry run makes one: before any song is looked up
+        return envelope.usage(command, PLAN_ON_DRY_RUN, "conflicting_flags")
+    if flags.paged and not flags.dry_run and entry.kind in ("J", "B") and not (entry.needs_yes and not flags.yes):
+        return envelope.usage(command, PAGING_ON_RUN)  # a count word on a write reads as "do this many": the paging is the dry run's list (or the refusal that shows it)
     if not flags.dry_run and entry.kind not in ("R", "B", "J", "RJ"):
         return envelope.usage(command, NOT_BUILT.format(command=command))
     if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run:
-        return _needs_yes(entry, command)  # nothing to show: refused before anything is looked up
+        # nothing to show: refused before anything is looked up. A prejob check needs the resolved arguments, so a
+        # command with one must have a dry run (test_cli_sync: every prejob entry that needs `--yes` has one)
+        return _needs_yes(entry, command)
     api = api or bind.default()
+    if (refused := _plan_checked(entry, command, args, api)) is not None:  # first: whatever the selection is
+        return refused
+    if missing is not None:
+        return envelope.usage(command, missing.message, missing.reason)
     chosen: tuple[str, ...] = ()
     if not exact and selects(entry):
         args, failed = _selection(entry, args, flags, command, api)
@@ -288,35 +327,91 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
             entry = catalog.entry_of(catalog.ALL_METHOD[command], command)
             kwargs = {k: v for k, v in kwargs.items() if k in parameters_of(entry.method)}
     if flags.dry_run:
+        # a version guard on a dry run would be dropped (the preview has no such parameter): say so, as the parser does
+        if any(arg.flag in GUARD_FLAGS and kwargs.get(name) is not None
+               for name, arg in catalog.effective_params(entry, signature_of(entry.method)).items()):
+            return envelope.usage(command, IF_VERSION_ON_DRY_RUN, "conflicting_flags")
         if entry.dry_run == "aiff_plan" and entry.method != "aiff_plan":  # Convert, Rename, Make all: the one `AiffPlan`
             entry, kwargs = _plan_entry(command, kwargs)
         if entry.dry_run == entry.method and entry.kind in ("J", "RJ"):  # the read is the job (`aiff_plan`): a worker runs it
             return start_job(entry, kwargs, command, flags)
-        return refuse_job_flags(flags, command) or _dry_run(entry, command, kwargs, api)  # answers at once
+        return refuse_job_flags(flags, command) or _dry_run(entry, command, kwargs, api, None if exact else flags)  # answers at once
+    if entry.kind in ("J", "RJ") and (refused := _prejob(entry, command, kwargs, api)) is not None:
+        return refused  # before the confirmation: a write the engine refuses is never offered for `--yes`
     if entry.needs_yes and not flags.yes:
-        return _needs_yes(entry, command, kwargs, api)
+        return _needs_yes(entry, command, kwargs, api, None if exact else flags)
     if entry.kind in ("J", "RJ"):
         return start_job(entry, kwargs, command, flags)
     if (refused := refuse_job_flags(flags, command)) is not None:  # an R or B method answers at once
         return refused
     answer = getattr(api, entry.method)(**kwargs)
-    env = envelope.noted(envelope.from_answer(command, answer, as_of=_as_of(api) if entry.kind in ("R", "RJ") else None),
+    env = envelope.noted(envelope.from_answer(command, answer, as_of=envelope.as_of(api) if entry.kind in ("R", "RJ") else None),
                          entry.method)
     return paged(entry, env, flags) if flags.json and not exact else env
 
 
 def paged(entry: Entry, env: dict, flags: Flags) -> dict:
-    """`env` with the list `entry.pages` names cut to `--offset` / `--limit` (0 = all) and the envelope's `page` saying
-    which slice it is (design §4.2): `total` is the whole list's length, `next_offset` the offset of the next page or
-    None on the last. An entry without `pages`, or a problem, is returned as it is (`page` stays null)."""
+    """`env` with the list `entry.pages` names (a dotted path for a nested list) cut to `--offset` / `--limit` (0 = all)
+    and the envelope's `page` saying which slice it is (design §4.2): `total` is the whole list's length, `next_offset`
+    the offset of the next page or None on the last. The other lists of the answer that hold the same files
+    (`catalog.PAGED_WITH`) keep the entries of the page's rows, matched by `key`, and on the first page the entries no
+    row of the whole list has (a change's renames). An entry without `pages`, a problem, or a list that is missing or
+    null is returned as it is (`page` stays null). Never changes `env`'s data."""
     if not entry.pages or env["outcome"] != "ok" or not isinstance(env["data"], dict):
         return env
-    whole = env["data"][entry.pages]
+    whole = _list_at(env["data"], entry.pages)
+    if whole is None:
+        return env
     end = len(whole) if flags.limit == 0 else flags.offset + flags.limit
     rows = whole[flags.offset:end]
+    data = _with_list(env["data"], entry.pages, rows)
+    for path in catalog.PAGED_WITH.get(entry.method, ()):
+        if (also := _list_at(data, path)) is not None:
+            on_page, of_list = {r["key"] for r in rows}, {r["key"] for r in whole}
+            data = _with_list(data, path, [x for x in also if x["key"] in on_page
+                                           or (flags.offset == 0 and x["key"] not in of_list)])
     page = {"list": entry.pages, "offset": flags.offset, "limit": flags.limit, "total": len(whole),
             "next_offset": flags.offset + len(rows) if flags.offset + len(rows) < len(whole) else None}
-    return {**env, "data": {**env["data"], entry.pages: rows}, "page": page}
+    return {**env, "data": data, "page": page}
+
+
+def _list_at(data: Mapping, path: str) -> list | None:
+    """The list at the dotted `path` of `data`, None when a part is missing or null."""
+    for part in path.split("."):
+        data = data.get(part) if isinstance(data, Mapping) else None
+    return data if isinstance(data, list) else None
+
+
+def _with_list(data: Mapping, path: str, rows: list) -> dict:
+    """A copy of `data` with the list at the dotted `path` replaced by `rows` (every dict along the path copied)."""
+    head, _, rest = path.partition(".")
+    return {**data, head: _with_list(data[head], rest, rows) if rest else rows}
+
+
+def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None:
+    """The refusal of a `--plan` that is no plan of this command (design §7.1), None when the line has no `--plan` or
+    the plan is this command's. It comes before the selection is judged and before any job, so an empty selection
+    (`upgrade apply --all`, `aiff rename` with no song) never hides a plan of another command and a refused plan leaves
+    no job. The command a dry run saves its plan under is the command line, a switch's flag included
+    (`_dry_run`'s `line`)."""
+    plan_id = args.get("plan_id")
+    if plan_id is None:
+        return None
+    flag = catalog.switch_of(entry)
+    answer = api.plan_checked(plan_id, f"{command} {flag}" if flag else command)
+    return None if answer.get("ok") else envelope.from_answer(command, answer)
+
+
+def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> dict | None:
+    """The refusal of a write job that the engine decides before the job (design §6.3): a method `prejob_<method>` on the
+    api (`CliApi.prejob_start_sync`) answers what the method would refuse, changing nothing, and a refusal is the
+    command's answer at once: no job record, no worker, no plan (the window's refusal starts no job either). None when
+    the entry has no check, or its check passes: the job then starts, and the worker asks the method itself."""
+    check = getattr(api, f"prejob_{entry.method}", None)
+    if check is None:
+        return None
+    answer = check(**{k: v for k, v in kwargs.items() if k in parameters_of(entry.method)})
+    return None if answer.get("ok") else envelope.from_answer(command, answer)
 
 
 def worker_argv(job_id: str) -> list[str]:
@@ -389,27 +484,36 @@ def start_job(entry: Entry, kwargs: Mapping, command: str, flags: Flags, *,
     return answer
 
 
-def _as_of(api) -> dict | None:
-    """How fresh the index and the playlist read are (`HubApi.freshness`, from the stored records), for the envelope of
-    a read. A freshness that cannot be had (a damaged library.db) leaves both null: it never fails the answer."""
-    fresh = api.freshness()
-    return {key: fresh[key] for key in ("scanned_at", "read_at")} if fresh.get("ok") else None
-
-
 def choose(entries: list[Entry], flags: Flags, args: Mapping | None = None) -> Entry:
     """The entry of a noun-verb command that runs: the write when there is one (its `--dry-run` runs the entry's
     `dry_run` method), else the read. A command that dispatches by id kind (`catalog.BY_ID_KIND`: `batch undo`) runs the
-    entry of the typed id's kind. Raises `UsageError`."""
+    entry of the typed id's kind. A command with a switch (`catalog.SWITCHES`) runs the switch's entry with its flag, else
+    the command's other write. Raises `UsageError`."""
     command = " ".join(entries[0].command)
+    if command in catalog.SWITCHES:
+        return _by_switch(entries, command, flags, args or {})
     if command in catalog.BY_ID_KIND and args:
-        return _by_id_kind(entries, command, args, flags)
+        return _by_id_kind(entries, command, args)
     return catalog.primary(entries)
 
 
-def _by_id_kind(entries: list[Entry], command: str, args: Mapping, flags: Flags) -> Entry:
-    """The entry of `command` whose positional resolves the kind of the id typed (the catalogue's rows, built and planned).
-    A kind whose write is not built (`batch undo moves:<n>`) runs its stand-in read with `--dry-run` and is a usage
-    error without it; a write that is built is returned itself."""
+def _by_switch(entries: list[Entry], command: str, flags: Flags, args: Mapping) -> Entry:
+    """The entry of a command with a switch (`sync run`): with the switch its own entry, which takes neither action ids nor
+    `--how-many` (a flag is never ignored, design §2.2); without it the whole run, whose `--dry-run` is `sync plan`'s answer
+    and so takes none of the words that choose what to run."""
+    switch_method = catalog.SWITCHES[command][1]
+    if flags.auto_upgrade_only:
+        if args.get("selected") or args.get("how_many") is not None:
+            raise UsageError(SWITCH_ALONE_WORDS, "conflicting_flags")
+        return next(e for e in entries if e.method == switch_method)
+    if flags.dry_run and (args.get("selected") or args.get("plan_id") is not None or args.get("how_many") is not None):
+        raise UsageError(SYNC_DRY_RUN_WORDS, "conflicting_flags")
+    return catalog.primary([e for e in entries if e.method != switch_method])
+
+
+def _by_id_kind(entries: list[Entry], command: str, args: Mapping) -> Entry:
+    """The write of `command` whose positional resolves the kind of the id typed (the catalogue's rows): `batch undo
+    aiff:<n>` is `batch_undo`, `batch undo moves:<n>` is `undo_moves`."""
     name = catalog.BY_ID_KIND[command][0]
     try:
         kind = ids.parse(str(args[name]), ids.BATCH_KINDS).kind
@@ -417,22 +521,64 @@ def _by_id_kind(entries: list[Entry], command: str, args: Mapping, flags: Flags)
         raise UsageError(e.message, e.reason) from None
     rows = [e for e in catalog.ENTRIES if e.command == entries[0].command and name in e.params
             and e.params[name].resolve == kind]
-    write = catalog.primary(rows) if rows else catalog.primary(entries)
-    if not write.planned:
-        return write
-    if not flags.dry_run:
-        raise UsageError(DRY_RUN_ONLY_WORDS.format(command=f"{command} {ids.FORMS[kind].replace(':N', ':<n>')}"))
-    return next(e for e in rows if catalog.stands_in(e))
+    return catalog.primary(rows) if rows else catalog.primary(entries)
+
+
+_MISSING = object()
+
+
+def _fixed_value(args: Mapping, key: str) -> tuple[bool, object]:
+    """Whether `args` gives the fixed key `key` and what it is. A dotted key (`op.op`) is read inside the dict argument
+    it names, if that is a dict."""
+    head, _, inner = key.partition(".")
+    value = args.get(head, _MISSING)
+    if inner and value is not _MISSING:
+        value = value.get(inner, _MISSING) if isinstance(value, Mapping) else _MISSING
+    return value is not _MISSING, None if value is _MISSING else value
+
+
+def _fixed_holds(entry: Entry, args: Mapping, key: str, parameters: Mapping) -> bool:
+    """Whether the entry's fixed value of `key` is the one `args` says, or, when `args` leaves the key out, the
+    parameter's default (`refresh`'s `auto: False` works without naming it)."""
+    given, value = _fixed_value(args, key)
+    if given:
+        return value == entry.fixed[key]
+    parameter = parameters.get(key)
+    return parameter is not None and parameter.default is not parameter.empty and parameter.default == entry.fixed[key]
 
 
 def _pick(entries: list[Entry], args: Mapping) -> Entry | None:
-    """The entry of a method that the arguments name: every fixed value present and equal; the one with the most fixed
-    values, else the first without any (`upgrade` with `mode: discard` is `upgrade discard`, else `upgrade apply`).
-    None when every entry fixes a value the arguments leave out or differ in (`never_download` without `never`)."""
-    matching = [e for e in entries if e.fixed and all(k in args and args[k] == v for k, v in e.fixed.items())]
+    """The entry of a method that the arguments name: every fixed value present and equal (or left out where it is the
+    parameter's default); the one with the most fixed values, else the first without any (`upgrade` with `mode:
+    discard` is `upgrade discard`, else `upgrade apply`). None when every entry fixes a value the arguments leave out
+    or differ in (`never_download` without `never`). No method has both an entry without `fixed` and one whose fixed
+    values all equal their defaults: that one would shadow the plain entry (a test pins it)."""
+    parameters = parameters_of(entries[0].method)
+    matching = [e for e in entries if e.fixed and all(_fixed_holds(e, args, k, parameters) for k in e.fixed)]
     if matching:
         return max(matching, key=lambda e: len(e.fixed))
     return next((e for e in entries if not e.fixed), None)
+
+
+def _pick_failed(method: str, entries: list[Entry], args: Mapping) -> str:
+    """Why no entry of `method` is picked, in words: the fixed keys that are missing and that no entry has as its
+    default ("needs ... with one of the values it takes"); else each given key whose value no entry takes, saying the
+    value it was given and the ones it takes (and what to do instead, `FIXED_HINTS`); else every fixed
+    key (they only fit together)."""
+    parameters = parameters_of(method)
+    keys = sorted({k for e in entries for k in e.fixed})
+    holds = lambda k: any(k in e.fixed and _fixed_holds(e, args, k, parameters) for e in entries)  # noqa: E731
+    missing = [k for k in keys if not _fixed_value(args, k)[0] and not holds(k)]
+    given = [k for k in keys if _fixed_value(args, k)[0] and not holds(k)]
+    if missing or not given:
+        return FIXED_NEEDS_WORDS.format(method=method, keys=", ".join(missing or keys))
+    said = []
+    for k in given:
+        takes = sorted({json.dumps(e.fixed[k]) for e in entries if k in e.fixed})
+        said.append(" ".join(filter(None, (FIXED_GIVEN_WORDS.format(
+            method=method, key=k, given=json.dumps(_fixed_value(args, k)[1]), takes=" or ".join(takes)),
+            FIXED_HINTS.get((method, k))))))
+    return " ".join(said)
 
 
 def run_method(method: str, args: object, flags: Flags, *, password: str | None = None, api=None) -> dict:
@@ -456,8 +602,7 @@ def run_method(method: str, args: object, flags: Flags, *, password: str | None 
     secrets = {name: password for name in secret_names} if password is not None else {}
     entry = _pick(entries, args)
     if entry is None:
-        fixed = sorted({k for e in entries for k in e.fixed})
-        return envelope.usage("call", f"{method} needs {', '.join(fixed)} with one of the values it takes.")
+        return envelope.usage("call", _pick_failed(method, entries, args))
     command = command_of(entry)
     if entry.planned:
         return envelope.usage(command, NOT_BUILT.format(command=command))

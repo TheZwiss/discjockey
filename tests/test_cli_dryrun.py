@@ -6,16 +6,18 @@ through hand-made entries (kind `B`: no worker) whose methods are put on `CliApi
 catalogue (T1 and the ceiling test would trip). The selection and `upgrade apply --dry-run` tests are part b's."""
 import re
 import hashlib
+import json
 import os
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from hub_helpers import choose_music, make_root
+from hub_helpers import choose_music, make_root, services
 
-from discjockey import db, library, report as rep, run as run_mod
-from discjockey.cli import bind, call
+from discjockey import db, library, report as rep, run as run_mod, words
+from discjockey import cli
+from discjockey.cli import bind, call, parser
 from discjockey.cli.parser import Flags
 from discjockey.hub import catalog, ids, plan_store
 from discjockey.hub.api import CliApi, cli_first
@@ -37,7 +39,7 @@ def demo_write(self, ids: list[str], plan_id: str | None = None) -> dict:
     if plan_id is None:
         WRITTEN.append(list(ids))
         return {"ran": list(ids)}
-    plan, bound = self._bind_plan(plan_id, rows(ids))
+    plan, bound = self._bind_plan(plan_id, rows(ids), "demo write")
     WRITTEN.append(list(bound.run))
     return {"ran": list(bound.run), "skipped": [{"key": k, "state": "skipped", "reason": "changed"} for k in bound.changed],
             "new_since_plan": list(bound.new)}
@@ -152,6 +154,91 @@ def test_a_plan_older_than_a_day_is_refused_expired(lib):
     assert env["next"][0]["run"] == "demo write --dry-run" and WRITTEN == []
 
 
+# --- a plan of another command binds nothing (every write that takes `--plan`) ---
+
+# (the command line of the write, how it is called with a plan id): `HubApi._load_plan` is the one check they all share.
+# (`upgrade_all` binds through the same `_plan_run` as `upgrade`; it answers "no upgrades" before it looks at a plan here)
+PLAN_TAKERS = {
+    "aiff convert (named songs)": ("aiff convert", lambda api, plan: api.convert(["t1"], plan_id=plan)),
+    "aiff convert --all": ("aiff convert", lambda api, plan: api.make_aiff({"kind": "cdj"}, plan_id=plan)),
+    "aiff rename (named songs)": ("aiff rename", lambda api, plan: api.rename(["t1"], plan_id=plan)),
+    "aiff rename --all": ("aiff rename", lambda api, plan: api.select_listing({"verb_all": "rename_all", "in": "all", "plan": plan})),
+    "upgrade apply": ("upgrade apply", lambda api, plan: api.upgrade(["t1"], "same_track", plan_id=plan)),
+    "sync run --auto-upgrade-only": ("sync run --auto-upgrade-only", lambda api, plan: api.auto_upgrade_run(plan_id=plan)),
+    "sync run": ("sync run", lambda api, plan: api.start_sync(plan_id=plan)),
+    "tidy run": ("tidy run", lambda api, plan: api.tidy_up(plan_id=plan)),
+}
+
+
+@pytest.mark.parametrize("name", PLAN_TAKERS)
+def test_a_plan_of_another_command_is_unknown_id_with_that_commands_dry_run_to_repeat_and_nothing_is_done(name, lib):
+    command, call_it = PLAN_TAKERS[name]
+    api = bind.default()
+    other = "playlist rename" if command != "playlist rename" else "tidy run"
+    plan = plan_store.save(lib.support, other, str(lib.root), {}, {"command": other})
+    before = lib.db_file.read_bytes() if lib.db_file.exists() else b""
+    answer = call_it(api, plan)
+    assert (answer["ok"], answer["outcome"], answer["reason"]) == (False, "bad_args", "unknown_id"), answer
+    assert answer["message"] == words.PLAN_OTHER_COMMAND.format(other=other, command=command)
+    assert answer["next"] == [{"run": f"{command} --dry-run", "why": words.PLAN_COMMAND_WHY}]
+    assert api._jobs.registry.list() == []
+    assert (lib.db_file.read_bytes() if lib.db_file.exists() else b"") == before
+
+
+# a plan of another command is refused FIRST, whatever the selection is and before any job (`call._plan_checked`): an
+# empty selection (`--all` with nothing to do, no song named) never hides it, and a refusal leaves no job record.
+FOREIGN_PLAN_LINES = {
+    "upgrade apply --all": ["upgrade", "apply", "--all"],
+    "upgrade apply (no songs)": ["upgrade", "apply"],
+    "upgrade apply (a song)": ["upgrade", "apply", "t1", "--way", "same-track"],
+    "upgrade apply (no way)": ["upgrade", "apply", "t1"],
+    "aiff rename (no songs)": ["aiff", "rename"],
+    "aiff rename --all": ["aiff", "rename", "--all"],
+    "aiff convert --all": ["aiff", "convert", "--all"],
+    "aiff convert (no songs)": ["aiff", "convert"],
+    "sync run --auto-upgrade-only": ["sync", "run", "--auto-upgrade-only"],
+    "sync run": ["sync", "run"],
+    "playlist rename": ["playlist", "rename", "Hard_Bounce", "Hard_New"],
+}
+
+
+@pytest.mark.parametrize("name", FOREIGN_PLAN_LINES)
+def test_a_plan_of_another_command_is_refused_before_the_selection_and_before_any_job(name, lib, capsys, monkeypatch):
+    started = []
+    monkeypatch.setattr(call, "spawn_worker", lambda *a, **k: started.append(a))
+    plan = plan_store.save(lib.support, "tidy run", str(lib.root), {}, {"command": "tidy run"})
+    code = cli.main([*FOREIGN_PLAN_LINES[name], "--plan", plan, "--json"])
+    env = json.loads(capsys.readouterr().out)
+    assert code != 0 and (env["outcome"], env["reason"]) == ("bad_args", "unknown_id"), (env["message"], env["reason"])
+    assert env["message"].startswith("That plan was made by tidy run, not by "), env["message"]
+    jobs = lib.support / "jobs"
+    assert env["job"] is None and started == [] and not (jobs.exists() and list(jobs.iterdir()))  # no job record
+    assert env["next"][0]["run"].endswith("--dry-run")
+
+
+def test_a_plan_of_this_command_with_no_song_named_still_says_which_songs(lib, capsys):
+    """The plan is judged first, not instead: once it is this command's, what the line leaves out is said."""
+    plan = plan_store.save(lib.support, "aiff rename", str(lib.root), {}, {"command": "aiff rename"})
+    code = cli.main(["aiff", "rename", "--plan", plan, "--json"])
+    env = json.loads(capsys.readouterr().out)
+    assert code != 0 and (env["outcome"], env["reason"]) == ("bad_args", "usage") and "Say which songs" in env["message"]
+
+
+def test_the_phases_plan_is_no_syncs_and_a_syncs_plan_is_no_phases(lib):
+    api = bind.default()
+    phase = plan_store.save(lib.support, "auto", str(lib.root), {}, {"command": "sync run --auto-upgrade-only"})
+    sync = plan_store.save(lib.support, "sync", str(lib.root), {}, {"command": "sync run"})
+    assert api.start_sync(plan_id=phase)["message"] == words.PLAN_OTHER_COMMAND.format(
+        other="sync run --auto-upgrade-only", command="sync run")
+    assert api.auto_upgrade_run(plan_id=sync)["message"] == words.PLAN_OTHER_COMMAND.format(
+        other="sync run", command="sync run --auto-upgrade-only")
+
+
+def test_a_plan_with_no_command_says_another_command(lib):
+    nameless = plan_store.save(lib.support, "x", str(lib.root), {}, {})
+    assert words.PLAN_UNNAMED_COMMAND in bind.default().start_sync(plan_id=nameless)["message"]
+
+
 # --- --yes ---
 
 def test_a_command_the_window_asks_about_is_refused_without_yes_and_shows_its_dry_run(lib, monkeypatch):
@@ -249,7 +336,6 @@ def test_reads_leave_no_wal_shm_or_new_database_beside_library_db(lib):
     api.freshness()
     api.rekordbox_status()
     library.load_state(lib)
-    library.import_left(lib)
     assert data_files(lib) == files
     assert lib.db_file.read_bytes() == bytes_before
 
@@ -259,7 +345,6 @@ def test_a_library_without_library_db_gets_none_from_a_read(tmp_path):
     paths.data.mkdir(parents=True)
     library.open_state(paths, read_only=True)
     library.load_state(paths)
-    library.import_left(paths)
     assert not paths.db_file.exists() and data_files(paths) == []
 
 
@@ -359,28 +444,14 @@ def library_rows(paths) -> tuple:
                 conn.execute("SELECT MAX(last_scan) FROM watched_folders").fetchone()[0])
 
 
-def test_prepare_in_a_dry_run_stores_no_scan_unless_asked(lib):
+def test_a_read_scans_the_library_and_stores_what_it_found(lib):
+    """`prepare(read_only=True)` (the window's refresh, `sync read`) scans Library/ and stores it (issue 39 design §7.1).
+    The previews that only look never call it: T9 pins that they change nothing."""
     (lib.root / "Library" / "Hard_Bounce" / "New Artist - New Song.aiff").write_bytes(b"new audio")
     before = library_rows(lib)
-    log = rep.RunLog(datetime.now())
-    state = run_mod._open(lib, log, lambda e: None, dry_run=True, scan=False)
-    assert not any("New Artist - New Song" in path for path in state["files"])  # the plan is on the last scan
-    assert library_rows(lib) == before
-    run_mod._open(lib, log, lambda e: None, dry_run=True, scan=True)  # the window's refresh asks for the scan
+    run_mod._open(lib, rep.RunLog(datetime.now()), lambda e: None, read_only=True)
     after = library_rows(lib)
     assert any("New Artist - New Song" in row[1] for row in after[0]) and after != before
-
-
-def test_prepare_decides_the_scan_from_dry_run_unless_told(lib, monkeypatch):
-    seen = []
-    monkeypatch.setattr(run_mod, "_open", lambda paths, log, emit, *, dry_run, scan: seen.append((dry_run, scan))
-                        or library.load_state(paths))
-    for kwargs in ({}, {"dry_run": True}, {"dry_run": True, "scan": True}):
-        try:
-            run_mod.prepare(lib, **kwargs)
-        except run_mod.SetupProblem:
-            pass  # the playlists cannot be read in a test: the scan decision came first
-    assert seen == [(False, True), (True, False), (True, True)]
 
 
 # --- the dry run of `upgrade apply` (part b): the engine's preview, through the real catalogue rows ---
@@ -393,6 +464,7 @@ from convert_helpers import EXACT  # noqa: E402
 from discjockey import align  # noqa: E402
 from discjockey.rekordbox import process  # noqa: E402
 from test_cli_upgrade import inline_workers  # noqa: E402,F401 - the aiff dry runs are read jobs: a worker answers them
+from test_hub_api_playlists import SC_SET  # noqa: E402
 
 KINDS = ["mp3", "stale", "aiff", "mp3_plain"]
 
@@ -491,14 +563,22 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "track undo": [({"track_ids": "all-tracks"}, {})],
     "missing download": [({"track_ids": "all-tracks"}, {})],  # (these songs' files are there: every one is skipped, nothing is stored)
     "missing remove": [({"track_ids": "all-tracks"}, {})],
-    "batch undo": [({"batch_id": "a-batch"}, {})],
+    "batch undo": [({"batch_id": "a-batch"}, {}), ({"batch_id": "a-move-batch"}, {})],
+    "tidy run": [({"every": True}, {}), ({"every": True, "with_yours": True}, {}), ({"moves": "a-file-out-of-place"}, {})],
     "rekordbox restore": [({"backup": "a-backup"}, {})],
     "library facts": [({}, {})],
     "aiff convert": [({"track_ids": "all-tracks"}, {}), ({}, {"all": True}), ({}, {"all": True, "todo": "cdj"})],
     "aiff rename": [({"track_ids": "all-tracks"}, {}), ({}, {"all": True})],
-    "sync run": [({}, {"auto_upgrade_only": True})],
+    "sync run": [({}, {}), ({}, {"auto_upgrade_only": True})],
     "folder add": [({"path": "a-folder"}, {})],
     "folder remove": [({"folder_id": "a-watched-folder"}, {})],
+    "playlist add": [({"op.url": SC_SET, "op.folder": "New_set"}, {})],  # (SC_SET is not listed: the file holds A and B)
+    "playlist remove": [({"op.playlist": "B"}, {})],
+    "playlist rename": [({"op.playlist": "A", "op.folder": "A_new"}, {}), ({"op.playlist": "A", "op.folder": "A_new", "files.choice": "move"}, {})],
+    "playlist move": [({"op.playlist": "B", "op.to": 1}, {})],
+    "playlist enable": [({"op.playlist": "B"}, {})],
+    "playlist disable": [({"op.playlist": "A"}, {})],
+    "playlist edit": [({"op.file": "a-playlists-file"}, {})],
 }
 
 
@@ -510,7 +590,7 @@ def t9_cases():
 @pytest.mark.parametrize("command,args,flags", t9_cases(), ids=lambda v: str(v) if isinstance(v, str) else "")
 def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inline_workers, tmp_path_factory, command, args, flags):
     lib = upgrades
-    entry = catalog.primary([e for e in catalog.ENTRIES if " ".join(e.command) == command and e.dry_run and e.planned is None])
+    given = Flags(dry_run=True, **flags)
     args = {k: (lib.tracks if v == "all-tracks" else v) for k, v in args.items()}
     if args.get("batch_id") == "a-batch":  # a batch of the first song, done (what an undo would look at)
         with db.connect(lib.paths.db_file) as conn:
@@ -518,6 +598,14 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
                                         datetime(2026, 11, 16, 9, 0, 0))
             db.set_aiff_item(conn, batch, 0, "done", None, {})
         args["batch_id"] = f"aiff:{batch}"
+    if args.get("batch_id") == "a-move-batch":  # a closed move batch of three moves, typed as the id of its kind
+        from test_cli_tidy import big_move_batch
+        args["batch_id"] = f"moves:{big_move_batch(lib.paths, 3)}"
+    if "every" in args or "moves" in args:  # the first song's file in a folder the playlist order does not put it in, with its record
+        from test_hub_api_tidy import place_elsewhere
+        place_elsewhere(lib.paths, lib.tracks[0])
+        if "moves" in args:
+            args["moves"] = [library.load_state(lib.paths)["tracks"][lib.tracks[0]]["path"]]
     if args.get("backup") == "a-backup":  # a copy of the fixture rekordbox library (what a restore would put back)
         from discjockey.rekordbox import backup as rb_backup
         with rb_backup.master.open_read(lib.place, False) as m:
@@ -532,6 +620,20 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
         with db.connect(lib.paths.db_file) as conn:
             db.add_watched_folder(conn, watched, datetime(2026, 11, 16, 9, 0, 0))
         args["folder_id"] = str(watched)
+    if any(k.startswith("op.") for k in args):  # a playlists.txt of two lines: A on, B off (`#off# `; `playlist add` refuses a listed link)
+        from hub_helpers import ID1, QOBUZ_LINK
+        lib.paths.playlists_file.write_text(f"A = https://open.spotify.com/playlist/{ID1}\n#off# B = {QOBUZ_LINK}\n")
+    if args.get("op.file") == "a-playlists-file":  # a file holding the A line only (what `playlist edit` would put there)
+        from hub_helpers import ID1
+        file = tmp_path_factory.mktemp("edit") / "a-playlists.txt"
+        file.write_text(f"A = https://open.spotify.com/playlist/{ID1}\n")
+        args["op.file"] = str(file)
+    entry = call.choose(parser.commands()[tuple(command.split())], given, args)  # the entry the line runs (`sync run` has two)
+    if command == "sync run":  # the whole sync's dry run is `sync plan`'s answer: it plans on the stored read, never reads
+        from hub_helpers import ID1, ID2, TRACKS, store_sync_read
+        from discjockey.models import FetchedPlaylist, PlaylistLine
+        store_sync_read(lib.paths, [FetchedPlaylist(PlaylistLine("Hard_Bounce", ID1, 2), TRACKS[ID1], []),
+                                    FetchedPlaylist(PlaylistLine("Powertrance", ID2, 3), TRACKS[ID2], [])])
     support, music, rekordbox = lib.paths.support, lib.paths.root, lib.folder
     # (`jobs/` is the registry's record of a job, bookkeeping like plans/ and cache/: the dry run of a read job (kind RJ,
     # the aiff ones) is answered by a worker, so its job exists whatever it reads; the read itself writes nothing but the plan)
@@ -540,7 +642,7 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
     skip = (support / "plans", support / "cache", support / "jobs")
     before = [snapshot(f, skip) for f in (support, music, rekordbox)]
     assert not (support / "plans").exists()
-    env = call.run(entry, args, Flags(dry_run=True, **flags), api=bind.default())
+    env = call.run(entry, args, given, api=bind.default())
     assert env["outcome"] == "ok", env
     after = [snapshot(f, skip) for f in (support, music, rekordbox)]
     assert after == before  # every byte and every file outside plans/, cache/ and jobs/, library.db and rekordbox included
@@ -550,6 +652,23 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
         assert "plan_id" not in env["data"] and not (support / "plans").exists()
     else:
         assert [p.name for p in (support / "plans").iterdir()] == [f"{env['data']['plan_id'][5:]}.json"]
+
+
+def test_a_sync_preview_answer_saves_no_plan_of_its_own_and_the_phases_outcome_still_does(tmp_path):
+    """`sync run --dry-run` answers `sync_preview`, whose `auto_upgrade` is the summary `{on, ready, places, place_notes}`
+    (no rows) and whose `plan_id` is the stored sync plan the run takes: `save_plan` must neither crash on it nor make a
+    second plan. The phase alone's answer (`Outcome`: its `results` list) is its plan."""
+    root = make_root(tmp_path)
+    api = CliApi(root.support, None, services())
+    api._attach(root)
+    preview = {"groups": [], "plan_id": "plan:0123456789ab",
+               "auto_upgrade": {"on": True, "ready": [], "places": [], "place_notes": []}}
+    assert api.save_plan("sync run", preview, "sync run --dry-run") is None
+    assert api.save_plan("sync run", {**preview, "auto_upgrade": None}, "sync run --dry-run") is None
+    phase = {"auto_upgrade": {"results": [{"track": "t1", "state": "done"}, {"track": "t2", "state": "waiting"}]}}
+    plan_id = api.save_plan("sync run", phase, "sync run --auto-upgrade-only")
+    plan = plan_store.load(root.support, plan_id, str(root.root))
+    assert list(plan.items) == ["t1", "t2"] and plan.extra["command"] == "sync run --auto-upgrade-only"
 
 
 def test_t9_covers_every_built_entry_with_a_dry_run():
@@ -580,3 +699,28 @@ def test_upgrade_all_with_nothing_parked_is_a_dry_run_of_nothing_on_both_paths(l
         assert answer["ok"] and (answer["total"], answer["planned"], answer["items"], answer["space"]) == (0, 0, [], [])
     env = call.run(upgrade_row(), {}, Flags(dry_run=True, all=True), api=api)
     assert env["outcome"] == "ok" and env["data"]["total"] == 0 and "plan_id" in env["data"]
+
+
+# --- --plan on a --dry-run is refused (design §2.2: a flag is never ignored) ---
+
+# the command lines of the writes that take `--plan` (PLAN_TAKERS' commands, selections both ways) and one playlist change
+PLAN_WITH_DRY_RUN = {
+    "aiff convert (named songs)": ["aiff", "convert", "t1"],
+    "aiff convert --all": ["aiff", "convert", "--all"],
+    "aiff rename (named songs)": ["aiff", "rename", "t1"],
+    "aiff rename --all": ["aiff", "rename", "--all"],
+    "upgrade apply": ["upgrade", "apply", "t1", "--way", "same-track"],
+    "playlist rename": ["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2"],
+    "tidy run --all": ["tidy", "run", "--all"],
+    "tidy run (a file)": ["tidy", "run", "file:1"],
+}
+
+
+@pytest.mark.parametrize("name", PLAN_WITH_DRY_RUN)
+def test_plan_with_a_dry_run_is_refused_and_no_plan_is_made(name, lib, capsys):
+    before = (tree(lib.root), tree(lib.support))
+    code = cli.main([*PLAN_WITH_DRY_RUN[name], "--dry-run", "--plan", "plan:000000000000", "--json"])
+    env = json.loads(capsys.readouterr().out)
+    assert (code, env["outcome"], env["reason"]) == (2, "bad_args", "conflicting_flags"), env
+    assert env["message"] == parser.PLAN_ON_DRY_RUN
+    assert (tree(lib.root), tree(lib.support)) == before  # no plan file, nothing else

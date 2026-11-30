@@ -227,7 +227,7 @@ prints argparse text even with `--json`, L §5). Shape:
 | 0 | `ok` | Done for everything asked, or nothing to do (`data.total: 0` and a `message`); a read; a dry run; a job started with `--detach`; no hit of a search | — |
 | 1 | `failed` | Something broke: nothing or only part was done, the rest stays as it was (journal) | `crashed`, `offline`, `ffmpeg`, `service_error`, `qobuz_login_failed`, `login_failed`, `playlist_unreadable`, `config_invalid`, `worker_lost`, `failed` |
 | 2 | `bad_args` | The command line is wrong; nothing was looked at | `usage`, `unknown_id`, `bad_id_kind`, `conflicting_flags` |
-| 3 | `busy` | Another writer holds what this needs; nothing done. `data.holder` names it (`job`, `via` window/terminal, `kind`) | `library_lock`, `rekordbox_lock`, `support_lock`, `import_running`, `sync_running`, `console` |
+| 3 | `busy` | Another writer holds what this needs; nothing done. `data.holder` names it (`job`, `via` window/terminal, `kind`) | `library_lock`, `rekordbox_lock`, `support_lock`, `sync_running`, `console` |
 | 4 | `needs_person` | Only a person can unblock it; `person_steps` says what to tell the user | `rekordbox_open`, `login_needed`, `login_expired`, `keychain`, `folder_access`, `full_disk_access`, `drive_missing`, `browser_sign_in` |
 | 5 | `stopped` | Stopped by Ctrl-C or `job stop`; finished steps stay; `next` says how to carry on | `stop`, `stop_now` |
 | 6 | `partial` | Ran to its end; some items ended in a state the command's catalogue entry counts as `partial` (below), each with its reason | — (per item) |

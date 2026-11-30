@@ -15,8 +15,9 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 
 from .common import FailNext, FailPersonStep
 from .kernel import F, alias, shape
-from .library import Browser, Dashboard
-from .setup import AiffPlanAnswer, LastCheck
+from .library import Browser, Dashboard, SyncResult
+from .setup import (AiffPlanAnswer, BatchResult, ChangePreview, LastCheck, SavePlaylistsResult, TidyPreview,
+                    UndoPreview)
 from .todo import (AiffBatchResult, AutoUpgradeBlock, AutoUpgradePreviewAnswer, CheckedResult, ItemResult,
                    RekordboxPreviewAnswer, UndoUpgradePreviewAnswer, UpgradePreviewAnswer)
 
@@ -444,6 +445,21 @@ class AutoUpgradePreviewDryRun(AutoUpgradePreviewAnswer):
 
 
 @shape
+class ChangePreviewDryRun(ChangePreview):
+    """`playlist add|remove|rename|move|enable|disable|edit --dry-run`: what the change does, and the id `--plan` makes
+    only that change's offers by (every change has a plan, also one with no offers: it holds the file's version)."""
+    plan_id: NotRequired[Annotated[str, F("The id the plan is stored under; `--plan <id>` runs it.")]]
+
+
+@shape
+class TidyPreviewDryRun(TidyPreview):
+    """`tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their plan, and
+    the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan)."""
+    plan_id: NotRequired[Annotated[str, F("The id the plan is stored under; `--plan <id>` runs it. Missing when no "
+                                          "files were chosen.")]]
+
+
+@shape
 class UpgradeRunRow(ItemResult):
     """One song of a batch as the command line prints it: with the steps only a person can do for it."""
     person_steps: Annotated[list[FailPersonStep], F("The steps only a person can do in rekordbox for this song; empty "
@@ -457,6 +473,50 @@ class UpgradeRunData(AiffBatchResult):
     results: Annotated[list[UpgradeRunRow], F("One row per track.")]
     batch_id: NotRequired[Annotated[str, F("The batch, `aiff:<n>`; missing when no batch was made (a New track or "
                                            "Discard list).")]]
+
+
+@shape
+class MovesRunData(BatchResult):
+    """The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says it."""
+    batch_id: Annotated[str | None, F("The batch, `moves:<n>` (what `batch undo` takes); null when nothing moved (a batch "
+                                      "in which nothing moved is not kept).")]
+
+
+@shape
+class MovesUndoPreviewDryRun(UndoPreview):
+    """The `data` of `batch undo moves:N --dry-run`: what the undo would do, the batches named as the command line says
+    them."""
+    batch_id: Annotated[str, F("The batch the undo is of, `moves:<n>`.")]
+    undone_by: NotRequired[Annotated[str, F("The batch that put these moves back already, `moves:<n>`, when nothing of "
+                                            "them can go back now (the undo refuses it). Absent otherwise.")]]
+
+
+@shape
+class SavePlaylistsRunData(SavePlaylistsResult):
+    """The `data` of `playlist <change>` and `playlist edit`: the result, its move batches named as `moves:<n>`."""
+    batches: Annotated[list[MovesRunData], F("The move batches the save made, if any.")]
+
+
+@shape
+class SyncFailed(TypedDict):
+    """One song `sync run` could not finish (the report's Errors section)."""
+    track_id: Annotated[str | None, F("The song's key; null for an error that is no song's.", shown=False)]
+    artist: Annotated[str, F("The artist, empty for an error that is no song's.")]
+    title: Annotated[str, F("The title, empty for an error that is no song's.")]
+    text: Annotated[str, F("What went wrong, in the report's words.")]
+
+
+@shape
+class SyncRunData(SyncResult):
+    """The `data` of `sync run`: the result with what the report counted and which songs failed."""
+    counts: NotRequired[Annotated[dict[str, int], F("Each report section with at least one result (its key, as `report "
+                                                    "show` says them): how many. Left out when the run's report "
+                                                    "cannot be read (a run that crashed before it wrote one).")]]
+    failed: NotRequired[Annotated[list[SyncFailed], F("The songs that failed, empty when none did. Left out with "
+                                                      "`counts`.")]]
+    batch_id: NotRequired[Annotated[str, F("The batch the run's Auto-upgrade phase made, `aiff:<n>`; missing when it "
+                                           "made none (the steps for you in rekordbox are the envelope's "
+                                           "`person_steps`).")]]
 
 
 @shape
@@ -520,9 +580,11 @@ RESULTS: dict[str, str] = {
 }
 CLI_DATA: dict[str, str] = {
     "aiff_plan:dry_run": "AiffPlanDryRun", "upgrade_preview:dry_run": "UpgradePreviewDryRun",
-    "auto_upgrade_preview:dry_run": "AutoUpgradePreviewDryRun",
+    "auto_upgrade_preview:dry_run": "AutoUpgradePreviewDryRun", "preview_playlist_change:dry_run": "ChangePreviewDryRun",
+    "tidy_preview:dry_run": "TidyPreviewDryRun",
     "upgrade": "UpgradeRunData", "upgrade_all": "UpgradeRunData", "batch_resume": "UpgradeRunData",
     "convert": "UpgradeRunData", "rename": "UpgradeRunData", "make_aiff": "UpgradeRunData",
-    "rekordbox_checked": "CheckDoneData", "auto_upgrade_run": "AutoUpgradeRunData",
+    "rekordbox_checked": "CheckDoneData", "auto_upgrade_run": "AutoUpgradeRunData", "start_sync": "SyncRunData",
     "rekordbox_preview": "RekordboxPreviewData", "status_view": "StatusData",
+    "undo_preview:dry_run": "MovesUndoPreviewDryRun", "tidy_up": "MovesRunData", "undo_moves": "MovesRunData", "save_playlists": "SavePlaylistsRunData",
 }

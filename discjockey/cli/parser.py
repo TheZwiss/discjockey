@@ -1,12 +1,12 @@
 """The parser, generated from the catalogue (issue 39, design §2.2): one command per built entry of
 `discjockey.hub.catalog.ENTRIES`, its flags made from the `HubApi` method's signature (`catalog.effective_params`),
 plus `call`. Global flags stand anywhere on the line and are read once (`split_globals`); a flag a command does not
-take is a usage error, never ignored. `route` decides whether a line belongs to the new commands or to the old ones in
-`legacy.py`, which keep their words until their replacements are built. The command line's own words (`help`, `where`,
-`app open`, `call`) are parsed here too but run no entry.
+take is a usage error, never ignored. `route` decides whether a line belongs to the new commands or to the two old
+words in `legacy.py` (`setup`, `update`), which keep theirs until their replacements are built. The command line's own
+words (`help`, `where`, `app open`, `call`) are parsed here too but run no entry.
 
-Not offered in phase 1: `--sandbox`, `--if-version`; `--jsonl`, `--wait`, `--detach` and `--wait-busy` are
-read here; only job commands take them, a command that answers at once refuses them (`call.refuse_job_flags`)."""
+`--sandbox` is not offered; `--if-version` is the playlist writes' version check (`GUARD_FLAGS`). `--jsonl`, `--wait`,
+`--detach` and `--wait-busy` are read here; only job commands take them, a command that answers at once refuses them (`call.refuse_job_flags`)."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +21,12 @@ from ..hub.catalog import HOUSEKEEPING, Entry
 from .render.generic import DEFAULT_LIMIT
 
 LEGACY_WORDS = frozenset(("setup", "update"))
+# What a line with flags and no command word says (it was the bare sync: `--dry-run`, `--yes`, `--limit N`, `--extra N`,
+# `--verbose`): the sync is a command now. `--extra N` was today's extra downloads: `limits set` can only be tried
+# until V4.8a builds it, so these words send the person to the window's Download limits (V4.8a points them at `limits set`)
+SYNC_MOVED_WORDS = ("The sync is a command now: say `sync run` (`sync run --dry-run` to look first, `--how-many N` for "
+                    "at most N downloads). The extra downloads for today (`--extra N`) are set in the window's "
+                    "Download limits.")
 # Old words that are gone: what the usage error tells a person (or an agent) who still types one (design §12)
 MOVED = {("upgrades",): "`upgrades` is not a command any more: say `upgrade …` (`upgrade list`, `upgrade apply`, "
                         "`upgrade discard`).",
@@ -80,24 +86,28 @@ class Flags:
     yes: bool = False
     limit: int = DEFAULT_LIMIT
     offset: int = 0
+    paged: bool = False  # --limit or --offset was given: a real run of a write refuses them (they page a dry run's list)
     all: bool = False  # the selection forms of a bulk write (design §7.3): --all, --rows with --in / --todo / --search / --quality
     rows: bool = False
     where: str | None = None
     todo: str | None = None
     search: str | None = None
     quality: str | None = None
-    auto_upgrade_only: bool = False  # `sync run --auto-upgrade-only`: the phase alone (`catalog.PHASE_ONLY`)
+    auto_upgrade_only: bool = False  # `sync run --auto-upgrade-only`: the phase alone (`catalog.SWITCHES`)
 
 
 @dataclass
 class Parsed:
     """One line understood. `entries` are the built entries of the command (empty for `call`); `args` the values the
-    person gave, by the method's parameter names (for `call`: `method`, `args_text`, `password_stdin`)."""
+    person gave, by the method's parameter names (for `call`: `method`, `args_text`, `password_stdin`). `missing`: the
+    usage error of a song, id or flag the line leaves out, held back instead of raised when the line has `--plan`, so the
+    plan is judged first (`call.run`: a plan of another command is the answer whatever else is missing)."""
     command: tuple[str, ...]
     entries: list[Entry]
     args: dict
     flags: Flags
     words: list[str] = field(default_factory=list)
+    missing: UsageError | None = None
 
 
 def split_globals(argv: list[str]) -> tuple[Flags, list[str]]:
@@ -146,8 +156,8 @@ def commands() -> dict[tuple[str, ...], list[Entry]]:
     return out
 
 
-def words_of(argv: list[str]) -> tuple[list[str], bool]:
-    """The command words at the front of `argv` (global flags skipped) and whether a flag came before any word."""
+def words_of(argv: list[str]) -> list[str]:
+    """The command words at the front of `argv` (global flags skipped): they stop at the first other flag."""
     words, i = [], 0
     while i < len(argv):
         token = argv[i]
@@ -157,20 +167,18 @@ def words_of(argv: list[str]) -> tuple[list[str], bool]:
         elif name in GLOBAL_VALUE:
             i += 1 if "=" in token else 2
         elif token.startswith("-"):
-            return words, not words
+            return words
         else:
             words.append(token)
             i += 1
-    return words, False
+    return words
 
 
 def route(argv: list[str]) -> str:
-    """`legacy` for a line the old parser still owns (a bare sync, a leading sync flag, a word whose replacement is not
-    built), else `new`. The line goes to the old parser unchanged."""
-    words, flag_first = words_of(argv)
-    if not words or flag_first:
-        return "legacy"
-    if tuple(words[:1]) == CALL or any(cmd[:2] == tuple(words[:2]) for cmd in commands() if len(words) > 1):
+    """`legacy` for a line whose command word is one the old parser still owns (`LEGACY_WORDS`), else `new`: a line with
+    no command word is `new` too (`parse` says where the bare sync went). The line goes to the old parser unchanged."""
+    words = words_of(argv)
+    if not words or tuple(words[:1]) == CALL or any(cmd[:2] == tuple(words[:2]) for cmd in commands() if len(words) > 1):
         return "new"
     return "legacy" if words[0] in LEGACY_WORDS else "new"
 
@@ -193,10 +201,16 @@ def _option_type(arg: catalog.Arg):
     return {"int": int, "float": float}.get(arg.type, str)
 
 
-PHASE_ONLY_WORDS = ("{command} runs only the sync's last phase for now: say {flag}. The whole sync is still "
-                    "`discjockey --yes` (or `discjockey --dry-run` to look first).")
+SWITCH_ALONE_WORDS = ("--auto-upgrade-only runs only the sync's last phase: it takes no action ids and no --how-many.")
+SYNC_DRY_RUN_WORDS = ("sync run --dry-run shows the whole plan, as sync plan does; its presets say what each --how-many "
+                      "would run. Say it without action ids, --plan or --how-many.")
 
 
+GUARD_FLAGS = ("--if-version",)  # the flags that guard a change against what it was read from: a dry run changes nothing
+IF_VERSION_ON_DRY_RUN = ("--if-version guards a change, and a dry run changes nothing: leave it out. The dry run's Next: "
+                         "lines give the command that makes the change, with its version.")
+PLAN_ON_DRY_RUN = ("--plan runs the plan a dry run made, and a dry run changes nothing: leave --plan out.")
+PAGING_ON_RUN = "--limit and --offset page the list of a --dry-run: say --dry-run, or leave them out."
 DRY_RUN_ONLY_WORDS = "{command} can only be tried for now: say --dry-run."  # a command whose write is not built (`catalog.dry_run_only`)
 
 SELECTION_FLAGS = {"--rows": ("rows", True, None), "--in": ("where", False, "COLLECTION"),
@@ -205,11 +219,16 @@ SELECTION_FLAGS = {"--rows": ("rows", True, None), "--in": ("where", False, "COL
 VALUE_FLAGS = {"--limit": "N", "--offset": "N"}  # the flags of a read that take a number (value word)
 
 
+SYNC_RUN_FORMS = {"selected": "action", "how_many": "how_many"}  # parameter -> key of `ids.FORMS`
+
+
 def form_of(name: str, arg: catalog.Arg, command: tuple[str, ...] = ()) -> str:
     """What a person types for this argument (or for a flag's value), as `help` and the usage errors write it: the
     `--way` words, the id kind's form (`ids.FORMS`), `plan:ID` for a plan, `on|off` for a switch word, else the
     parameter's name. The positional of a command that dispatches by id kind (`catalog.BY_ID_KIND`) takes every form
-    the command has (`aiff:N|moves:N`), not the one of the entry that happens to be its primary."""
+    the command has (`aiff:N|moves:N`), not the one of the entry that happens to be its primary. A key of a dict
+    parameter (`op.playlist`) is read as its key (`PLAYLIST`)."""
+    name = catalog.key_of(name)
     if (by_kind := catalog.BY_ID_KIND.get(" ".join(command))) and by_kind[0] == name:
         return ids.FORMS[by_kind[1]]
     kind = arg.resolve.split(":")[0] if arg.resolve else None
@@ -219,6 +238,8 @@ def form_of(name: str, arg: catalog.Arg, command: tuple[str, ...] = ()) -> str:
         return ids.FORMS[kind]
     if name == "plan_id":
         return ids.FORMS["plan"]
+    if name in SYNC_RUN_FORMS:  # `sync run`'s action ids and its `--how-many` amount
+        return ids.FORMS[SYNC_RUN_FORMS[name]]
     return "on|off" if arg.type == "bool" else name.upper()
 
 
@@ -242,16 +263,17 @@ def _selection_flags(entries: list[Entry], taken: Collection[str]) -> list[str]:
 
 def extra_flags(entries: list[Entry], taken: Collection[str] = ()) -> list[str]:
     """The flags a command has beside its method's own: the selection words of a bulk write, `--dry-run` when an entry
-    answers it, `--yes` when an entry needs it, `--limit` and `--offset` on a command with a read entry (unless the method's own flags took
-    the word). The parser and `help --json` both read this."""
+    answers it, `--yes` when an entry needs it, `--limit` and `--offset` on a command with a read entry or an entry whose
+    dry run pages (`catalog.dry_pages`: `tidy run`, `batch undo`, each `playlist <op>`), unless the method's own flags took
+    the word. The parser and `help --json` both read this."""
     flags = _selection_flags(entries, taken)
-    if (switch := catalog.PHASE_ONLY.get(" ".join(entries[0].command))) is not None:
-        flags.append(switch)
+    if (switch := catalog.SWITCHES.get(" ".join(entries[0].command))) is not None:
+        flags.append(switch[0])
     if any(e.dry_run for e in entries) or catalog.dry_run_only(entries[0].command):
         flags.append("--dry-run")
     if any(e.needs_yes for e in entries):
         flags.append("--yes")
-    if any(e.kind in ("R", "RJ") for e in entries):  # a command with a read entry pages what it prints (`batch undo --dry-run`'s rows)
+    if any(e.kind in ("R", "RJ") or catalog.dry_pages(e) for e in entries):  # a command pages what it prints: a read's rows, a dry run's list
         flags += [f"--{word}" for word in ("limit", "offset") if f"--{word}" not in taken]
     return flags
 
@@ -270,7 +292,7 @@ def _add_arguments(leaf: argparse.ArgumentParser, entries: list[Entry]) -> None:
     taken = set()
     for name, arg in catalog.effective_params(primary, signature).items():
         if arg.positional:  # never an argparse-required positional: `parse` says what is missing, in the command line's words
-            leaf.add_argument(name, nargs="*" if arg.many else "?", metavar=name.upper(),
+            leaf.add_argument(name, nargs="*" if arg.many else "?", metavar=catalog.key_of(name).upper(),
                               default=argparse.SUPPRESS, **({"type": _switch} if arg.type == "bool" else {}))
         elif arg.flag:
             taken.add(arg.flag)
@@ -286,7 +308,7 @@ def _add_arguments(leaf: argparse.ArgumentParser, entries: list[Entry]) -> None:
             field_name, switch, _ = SELECTION_FLAGS[flag]
             leaf.add_argument(flag, dest=f"_sel_{field_name}", action="store_true" if switch else "store",
                               default=argparse.SUPPRESS)
-        elif flag in catalog.PHASE_ONLY.values():
+        elif flag in (switch for switch, _ in catalog.SWITCHES.values()):
             leaf.add_argument(flag, dest=f"_{flag[2:].replace('-', '_')}", action="store_true", default=argparse.SUPPRESS)
         elif flag in ("--dry-run", "--yes"):
             leaf.add_argument(flag, dest=f"_{flag[2:].replace('-', '_')}", action="store_true", default=argparse.SUPPRESS)
@@ -336,8 +358,6 @@ def _check_words(words: list[str]) -> None:
             raise UsageError(text)
     known = [*commands(), *HOUSEKEEPING]
     nouns = sorted({c[0] for c in known})
-    if not words:
-        raise UsageError("Say what to do: " + ", ".join(nouns) + ".")
     if words[0] not in nouns:
         raise UsageError(f"{words[0]} is not a command. The commands so far: {', '.join(nouns)}.")
     verbs = sorted({" ".join(c[1:2]) for c in known if c[0] == words[0]} - {""})
@@ -346,7 +366,9 @@ def _check_words(words: list[str]) -> None:
 
 
 def _what(name: str) -> str:
-    """`batch_id` as the word a person says: `batch`; `track_ids` as `track`; `client_id` as `client`."""
+    """`batch_id` as the word a person says: `batch`; `track_ids` as `track`; `client_id` as `client`; `op.playlist`
+    (a key of a dict parameter) as `playlist`."""
+    name = catalog.key_of(name)
     for tail in ("_ids", "_id"):
         if name.endswith(tail):
             name = name[:-len(tail)]
@@ -370,7 +392,9 @@ def _usage_words(words: list[str], e: UsageError) -> UsageError:
 def parse(argv: list[str]) -> Parsed:
     """Reads one line of the new commands. Raises `UsageError`."""
     flags, rest = split_globals(argv)
-    words, _ = words_of(rest)
+    words = words_of(rest)
+    if not words:  # `cli.main` answers a line of nothing or only `--json` with `help`: any other was the bare sync
+        raise UsageError(SYNC_MOVED_WORDS)
     _check_words(words)
     try:
         ns = vars(build().parse_args(rest))
@@ -393,6 +417,7 @@ def parse(argv: list[str]) -> Parsed:
             if value < 0:
                 raise UsageError(f"--{key} cannot be negative.")
             setattr(flags, key, value)
+            flags.paged = True
     if command in HOUSEKEEPING:
         if command in JOB_ARGS and "job" in JOB_ARGS[command] and "job" not in ns:
             raise UsageError(f"Say which job: {ids.FORMS['job']}.")
@@ -402,19 +427,22 @@ def parse(argv: list[str]) -> Parsed:
     entries = commands()[command]
     primary = catalog.primary(entries)
     signature = signature_of(primary.method)
-    if (switch := catalog.PHASE_ONLY.get(" ".join(command))) is not None and not flags.auto_upgrade_only:
-        raise UsageError(PHASE_ONLY_WORDS.format(command=" ".join(command), flag=switch))
     if catalog.dry_run_only(command) and not flags.dry_run:
         raise UsageError(DRY_RUN_ONLY_WORDS.format(command=" ".join(command)))
+    missing: UsageError | None = None
     for name, arg in catalog.effective_params(primary, signature).items():
+        if flags.dry_run and arg.flag in GUARD_FLAGS and name in ns:
+            raise UsageError(IF_VERSION_ON_DRY_RUN, "conflicting_flags")
         if arg.positional and arg.many:
             if name in ns and not ns[name]:
                 del ns[name]
-        if (arg.positional and name not in ns and signature.parameters[name].default is inspect.Parameter.empty
+        needed = catalog.required(name, arg, signature)
+        if (arg.positional and name not in ns and needed
                 and not (selected and name == "track_ids")):  # --all / --rows say which songs instead
-            raise UsageError(_selection_words("batch_id" in signature.parameters) if name == "track_ids"
-                             else "Say on or off." if arg.type == "bool" else f"Say which {_what(name)}: {form_of(name, arg, command)}.")
-        if (arg.flag and name not in ns and signature.parameters[name].default is inspect.Parameter.empty
-                and not flags.all):  # a flag the method cannot do without; the verb's own --all has its meaning without it
-            raise UsageError(f"{arg.flag} is missing.")
-    return Parsed(command, entries, ns, flags, words)
+            missing = missing or UsageError(_selection_words("batch_id" in signature.parameters) if name == "track_ids"
+                                            else "Say on or off." if arg.type == "bool" else f"Say which {_what(name)}: {form_of(name, arg, command)}.")
+        if arg.flag and name not in ns and needed and not flags.all:  # a flag the method cannot do without; the verb's own --all has its meaning without it
+            missing = missing or UsageError(f"{arg.flag} is missing.")
+    if missing is not None and ns.get("plan_id") is None:
+        raise missing
+    return Parsed(command, entries, ns, flags, words, missing)

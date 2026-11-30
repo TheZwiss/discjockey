@@ -17,6 +17,7 @@ from hub_helpers import cmd
 
 from batch_helpers import needs_ffmpeg
 from discjockey import batches, db, library, words
+from discjockey.cli import parser
 from discjockey.hub import api as api_words, catalog, views
 from discjockey.hub.api import CliApi, HubApi
 from discjockey.rekordbox import backup as rbbackup, lock as rb_lock, process
@@ -183,6 +184,15 @@ def test_undo_puts_back_every_track_newest_first_and_says_how_many(lib, capsys):
     assert (code, env["outcome"], env["data"]["total"]) == (OK, "ok", 0)
 
 
+def test_undo_with_yes_and_a_paging_word_is_refused_and_undoes_nothing(lib, capsys):
+    found = lib(["mp3", "mp3"])
+    done_batch(found, capsys)
+    before = untouched(found)
+    code, env = run_json(["batch", "undo", "aiff:1", "--yes", "--limit", "5"], capsys)
+    assert (code, env["outcome"], env["message"]) == (BAD_ARGS, "bad_args", parser.PAGING_ON_RUN)  # they page a --dry-run's list
+    assert untouched(found) == before and [i.state for i in found.batch(1).items] == ["done", "done"]
+
+
 def test_undo_with_rekordbox_open_undoes_nothing_and_needs_the_person(lib, capsys, monkeypatch):
     found = lib(["mp3", "mp3"])
     done_batch(found, capsys)
@@ -305,12 +315,12 @@ def test_stop_during_a_batch_undo_is_exit_5_with_the_rest_waiting_and_a_second_u
     assert [i.state for i in found.batch(1).items] == ["undone"] * 3
 
 
-def test_undo_takes_a_typed_batch_id_and_a_move_batch_is_only_tried_for_now(lib, capsys):
+def test_undo_takes_a_typed_batch_id_of_either_kind(lib, capsys):
     lib(["mp3"])
     for text, reason in (("1", "bad_id_kind"), ("aiff:99", "unknown_id"), ("moves:99", "unknown_id")):
         code, env = run_json(["batch", "undo", text, "--dry-run"], capsys)
         assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", reason), text
-    for text, reason in (("1", "bad_id_kind"), ("aiff:99", "unknown_id"), ("moves:1", "usage")):  # `moves:` has no write yet
+    for text, reason in (("1", "bad_id_kind"), ("aiff:99", "unknown_id"), ("moves:1", "unknown_id")):  # `moves:` runs `undo_moves` (V4.4): no such batch
         code, env = run_json(["batch", "undo", text, "--yes"], capsys)
         assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", reason), text
 

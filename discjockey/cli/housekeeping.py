@@ -95,8 +95,11 @@ def choose(entries: list[Entry]) -> Entry:
     return catalog.primary(entries)
 
 
-LOCK_REASONS = {"library": ("library_lock",), "support": ("support_lock",), "rekordbox_w": ("rekordbox_lock", "rekordbox_open"),
-                "rekordbox_r": ()}  # the reasons a lock of the catalogue's `locks` column answers with
+# the reasons a lock of the catalogue's `locks` column answers with. The library lock is held by another job of the
+# registry (`library_lock`, `data.holder` names it) or by a process the registry knows nothing of (`console`: a terminal
+# run of an older Discjockey, `cli/worker._busy`; a brief save meets it as `Jobs.lock_briefly`'s `console`)
+LOCK_REASONS = {"library": ("library_lock", "console"), "support": ("support_lock",),
+                "rekordbox_w": ("rekordbox_lock", "rekordbox_open"), "rekordbox_r": (), "scan": ()}
 LINE_REASONS = ("usage", "crashed", "conflicting_flags")  # every line can get these
 JOB_REASONS = ("still_running", "stop", "stop_now", "worker_lost")  # a command that runs as a job
 PLAN_REASONS = ("changed", "plan_expired", "unknown_id")  # a command that takes `--plan`
@@ -111,40 +114,55 @@ OWN_REASONS = {
 }
 
 
+def column_reasons(e: Entry) -> set[str]:
+    """The reasons one entry's catalogue columns give it: the ids it resolves, the confirmation it asks for, the missing
+    music folder and the records read in it, the locks it takes, what a job answers and what a plan does."""
+    found: set[str] = set()
+    signature = parser.signature_of(e.method)
+    if any(a.resolve for a in catalog.effective_params(e, signature).values()):
+        found |= {"unknown_id", "bad_id_kind"}
+    if e.needs_yes:
+        found.add("needs_yes")
+    if e.method not in catalog.NEEDS_NO_LIBRARY:
+        # a method that works in a music folder reads its records (library.db) on the way: a file that is damaged or of
+        # another version is a `StateError`, which the answer wrapper makes `config_invalid`. A command that reads
+        # nothing of them says so with `never`; the settings.json readers that need no folder say it with `answers`
+        found |= {"no_library", "config_invalid"}
+    if e.kind in ("J", "RJ"):
+        found |= set(JOB_REASONS)
+    if "plan_id" in signature.parameters:
+        found |= set(PLAN_REASONS)
+    for lock in e.locks:
+        found |= set(LOCK_REASONS[lock])
+    return found
+
+
 def reasons_of(entries: list[Entry]) -> list[str]:
-    """The reasons a command may answer with besides what an engine rule says of its own: what every line can get
-    wrong, the ids it resolves, the confirmation it asks for, the missing music folder, the locks its entries take,
-    what a job answers and what a plan does."""
+    """The reasons a command may answer with: what every line can get wrong, what each entry's columns give it
+    (`column_reasons`) without the ones it `never` answers, and what its method answers on its own rules (`answers`:
+    a stale playlists version, a choice only the person can make, a read that has not happened yet).
+    tests/test_cli_reasons.py holds the lists against the method's own refusals."""
     found = {*LINE_REASONS, "failed"}
     for e in entries:
-        signature = parser.signature_of(e.method)
-        if any(a.resolve for a in catalog.effective_params(e, signature).values()):
-            found |= {"unknown_id", "bad_id_kind"}
-        if e.needs_yes:
-            found.add("needs_yes")
-        if e.method not in catalog.NEEDS_NO_LIBRARY:
-            found.add("no_library")
-        if e.kind in ("J", "RJ"):
-            found |= set(JOB_REASONS)
-        if "plan_id" in signature.parameters:
-            found |= set(PLAN_REASONS)
-        for lock in e.locks:
-            found |= set(LOCK_REASONS[lock])
+        found |= (column_reasons(e) - e.never) | e.answers
     return sorted(found)
 
 
 def _args_of(entries: list[Entry]) -> list[dict]:
     """The arguments of a command as a person types them: `word` is the form of a positional (`aiff:N`, `on|off`) or the
     flag, `id` the id kind a typed value is read as (a key of `ids.FORMS`, else None), `type` what is typed (`str` for
-    anything that is resolved)."""
+    anything that is resolved). `required` is `catalog.required`, except a flag of a command that offers `--all`: `--all`
+    stands in for it (`parse`), as `-`, `--all` and `--rows` stand in for the songs."""
     primary = choose(entries)
     signature = parser.signature_of(primary.method)
     selecting = parser.selects(primary)
+    params = catalog.effective_params(primary, signature)
+    all_stands_in = "--all" in parser.extra_flags(entries, {a.flag for a in params.values() if a.flag})
     out = []
-    for name, arg in catalog.effective_params(primary, signature).items():
+    for name, arg in params.items():
         if not (arg.positional or arg.flag):
             continue  # built by `resolve` from another argument: the person never types it
-        required = arg.positional and signature.parameters[name].default is signature.parameters[name].empty
+        required = catalog.required(name, arg, signature) and not (all_stands_in and not arg.positional)
         kind = arg.resolve.split(":")[0] if arg.resolve else None
         by_kind = catalog.BY_ID_KIND.get(" ".join(primary.command))  # `batch undo`: every id kind the command takes
         if by_kind and by_kind[0] == name:
@@ -180,7 +198,7 @@ def _songs(entries: list[Entry], args: list[dict], flags: list[str]) -> list[str
 
 def usage_of(command: tuple[str, ...], args: list[dict], flags: list[str], flag_values: dict[str, str] | None = None,
              songs: list[str] | None = None, required_flags: list[str] | None = None) -> str:
-    """The command as it is typed. A command that selects songs writes `(TRACK... | - | --all | --rows)` for them; a
+    """The command as it is typed: the positionals, the flags it cannot run without, the other flags. A command that selects songs writes `(TRACK... | - | --all | --rows)` for them; a
     flag with a value prints it (`[--in COLLECTION]`); a flag the command cannot run without prints no brackets."""
     values, songs, required = flag_values or {}, songs or [], required_flags or []
 
@@ -188,15 +206,22 @@ def usage_of(command: tuple[str, ...], args: list[dict], flags: list[str], flag_
         return f"{word} {values.get(word) or name.upper()}" if word in values or name else word
 
     words = [" ".join(command)]
-    for a in args:
-        if a["positional"]:
-            if songs and a["name"] == "track_ids":
-                words.append("(" + " | ".join(flag(f) if f == "--batch" else f for f in songs) + ")")
-                continue
-            word = a["word"] + ("..." if a["many"] else "")
-            words.append(word if a["required"] else f"[{word}]")
-        elif a["word"] not in songs:
-            words.append(f"[{a['word']}]" if a["type"] == "bool" else f"[{flag(a['word'], a['name'])}]")
+    for a in args:  # the positionals first
+        if not a["positional"]:
+            continue
+        if songs and a["name"] == "track_ids":
+            words.append("(" + " | ".join(flag(f) if f == "--batch" else f for f in songs) + ")")
+            continue
+        word = a["word"] + ("..." if a["many"] else "")
+        words.append(word if a["required"] else f"[{word}]")
+    # then the flags the command cannot run without, then the others, each in their order (the signature puts a dict
+    # parameter's keys last, after the guards)
+    for a in sorted((a for a in args if not a["positional"] and a["word"] not in songs), key=lambda a: not a["required"]):
+        if a["type"] == "bool":
+            words.append(a["word"] if a["required"] else f"[{a['word']}]")
+        else:
+            text = flag(a["word"], catalog.key_of(a["name"]))
+            words.append(text if a["required"] else f"[{text}]")
     for f in flags:
         if f in songs:
             continue
@@ -224,8 +249,8 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
     J write job, J-control stops a job, B brief save, `words` the command line's own word); `writes` is whether it
     changes anything, `job` whether it runs as a job; `dry_run` whether `--dry-run` shows what it would do. `methods`
     are the bridge methods it runs (`call` takes their names), `dry_run_method` the one `--dry-run` runs; `songs` the
-    ways to say which songs; `pages` the key of the list `--json` pages (null: the command's answer is never cut); `flag_values` the word of each flag's value; `required_flags` the flags it cannot run
-    without; `schema` the name of the shape of its data (null while none is mapped; `help <command> --json` adds it)."""
+    ways to say which songs; `pages` the path of the list `--json` pages (a read's own, a write: its `--dry-run`'s; null: the command's answer is never cut); `flag_values` the word of each flag's value; `required_flags` the flags it cannot run
+    without (`--dry-run` of a command that can only be tried, and each flag argument that is `required`); `schema` the name of the shape of its data (null while none is mapped; `help <command> --json` adds it)."""
     primary = choose(entries)
     args = _args_of(entries)
     taken = {a["word"] for a in args if not a["positional"]}
@@ -233,9 +258,9 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
     values = _flag_values(entries, args, flags)
     songs = _songs(entries, args, flags)
     dry_only = catalog.dry_run_only(command)
-    required = [f for f in flags if f in catalog.PHASE_ONLY.values() or (dry_only and f == "--dry-run")]
+    required = [f for f in flags if dry_only and f == "--dry-run"] + [a["word"] for a in args if a["required"] and not a["positional"]]
     return {"command": " ".join(command), "kind": primary.kind, "writes": primary.kind in WRITES,
-            "job": primary.kind in JOBS, "pages": primary.pages, "args": args, "flags": flags,
+            "job": primary.kind in JOBS, "pages": next((shown.pages for e in entries if (shown := catalog.dry_pages(e))), None), "args": args, "flags": flags,
             "needs_yes": any(e.needs_yes for e in entries),
             "dry_run": dry_only or any(e.dry_run for e in entries), "locks": sorted({lock for e in entries for lock in e.locks}),
             "methods": list(dict.fromkeys(e.method for e in entries)),

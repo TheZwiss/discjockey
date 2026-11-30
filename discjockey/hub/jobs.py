@@ -225,7 +225,7 @@ class Busy(Problem):
 
 @contextmanager
 def keep_awake(reason: str):
-    """Keeps App Nap and idle sleep from slowing or pausing a long job (the console has caffeinate)."""
+    """Keeps App Nap and idle sleep from slowing or pausing a long job (a terminal job's worker has its own `caffeinate`, cli/worker.py)."""
     info = activity = None
     try:
         from Foundation import NSProcessInfo
@@ -244,9 +244,10 @@ def keep_awake(reason: str):
 
 
 def lock_free(path) -> bool:
-    """True if nobody holds the engine lock right now (a non-blocking try, released at once)."""
+    """True if nobody holds the engine lock right now (a non-blocking try, released at once). A lock file that does not
+    exist is held by no one, and a look never makes it (a dry run writes nothing: T9)."""
     try:
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        fd = os.open(path, os.O_RDWR)
     except OSError:
         return True
     with library.LOCK_PROBE:  # never at the same moment as this process's own run_lock (library.try_flock)
@@ -305,7 +306,7 @@ def problem_of(e: BaseException) -> tuple[str, str]:
         return ("changed" if e.forgotten else "refused"), str(e)
     if isinstance(e, playlists_file.PlaylistsChanged):
         return "changed", str(e)
-    if isinstance(e, settings.SettingsError):
+    if isinstance(e, (settings.SettingsError, library.StateError)):  # settings.json, or library.db / the records, cannot be read
         return "config_invalid", str(e)
     if isinstance(e, qobuz.QobuzError):
         return "failed", qobuz.login_problem(e)
@@ -391,7 +392,7 @@ class Jobs:
         self.sign_in: Job | None = None  # a sign-in waiting for the browser (its own slot: it changes no library)
         self._watch: threading.Thread | None = None
         self._closed = threading.Event()
-        self._holder = threading.local()  # .on: this thread is a write job's and holds the engine lock
+        self._holder = threading.local()  # .on: this thread is a write job's and holds the engine lock; .files: this thread is a read job's (`scan_lock` marks its record)
         self.on_locked: Callable[[], None] | None = None  # called in a write job's thread once it holds the lock
         self.record_of: Callable[[], Mapping] | None = None  # `{method, command, args, roots}` of the call that starts a job (HubApi)
         self.on_finished: Callable[[Job], Mapping] | None = None  # the envelope of a registered job at its end (HubApi)
@@ -541,7 +542,8 @@ class Jobs:
         """For a read-only job that writes library.db when it can (the preview's scan, which reads files and can
         take minutes): yields True while it holds the engine lock, False when a write job, another scan or a
         terminal run has it. The mutex is held only to check and mark; meanwhile every write job and brief save
-        answers busy at once, and the other starts don't wait."""
+        answers busy at once, and the other starts don't wait. In a worker (`adopt`) and in the window's registered
+        refresh, the job's registry record says `library_lock: true` while the scan holds."""
         if getattr(self._holder, "on", False):  # a write job's own thread holds the lock already
             yield True
             return
@@ -558,7 +560,22 @@ class Jobs:
                     except LockHeld:  # a terminal run: unmarked again at once (the mutex is held here)
                         stack.pop_all()
                         held = self._scanning = self._brief = False
+            files = getattr(self._holder, "files", None) or self.inline  # the registered job that scans: a worker's or the window's refresh
+            if held and self.lock is not None and files is not None:  # the registry names the holder while it holds
+                self._mark_library_lock(files, True)
+                stack.callback(self._mark_library_lock, files, False)  # runs before the lock is let go: never claims one not held
             yield held
+
+    @staticmethod
+    def _mark_library_lock(files: registry.JobFiles, held: bool) -> None:
+        """The scanning job's registry record says whether it holds the library lock now (`library_lock`; a read holds it
+        only for its scan), so other processes name the holder (`words.holder_text`) and their `sync_running` is not
+        fooled by an unnamed one. Never fails the scan."""
+        try:
+            files.update(library_lock=held)
+            files.flush()
+        except Exception:  # noqa: BLE001  the registry only informs
+            log.warning("the registry could not say whether the scan holds the library", exc_info=True)
 
     def _end_scan(self) -> None:
         with self._mutex:
@@ -625,15 +642,21 @@ class Jobs:
         return job
 
     def start_refresh(self, work: Callable[[JobContext], dict | None]) -> Job:
-        """Read-only work (the Spotify read for the preview): no lock, its own Stop. Not while the hub's sync runs."""
+        """Read-only work (the Spotify read for the preview): no lock, its own Stop; it scans Library/ only when its work
+        takes `scan_lock`. Not while a sync runs (any process: `sync_running`). Adopted by a worker process (`adopt`): the
+        same refusals, then the work runs here, on the calling thread, and the job is finished when this returns. It is
+        `refresh`, never `current`: `scan_lock` holds only while no job is running."""
         with self._mutex:
             if self.refresh is not None and not self.refresh.done.is_set():
                 raise Busy("Your playlists are being read already.", "busy")
-            if (job := self.running()) is not None and job.kind == "sync":
-                raise Busy("A sync is running; it reads your playlists itself.", "busy")
+            if self.sync_running():
+                raise Busy(words.SYNC_READING, "busy", reason="sync_running")
             job = self.refresh = self._new("refresh", None)
-            threading.Thread(target=self._run, args=(job, work, False), name=f"hub-refresh-{job.id}",
-                             daemon=True).start()
+            if self.inline is None:
+                threading.Thread(target=self._run, args=(job, work, False), name=f"hub-refresh-{job.id}",
+                                 daemon=True).start()
+        if self.inline is not None:
+            self._run(job, work, False)  # outside the mutex: the work takes it again (scan_lock)
         return job
 
     def start_sign_in(self, kind: str, work: Callable[[JobContext], dict | None]) -> Job:
@@ -739,9 +762,14 @@ class Jobs:
                     finally:
                         self._holder.on, self._holder.job = False, None
             else:
-                if job.files is not None:
-                    job.files.update(status="running")
-                result = work(ctx)
+                files = self.inline or job.files
+                if files is not None:  # an adopted job's record says it runs, as a write's
+                    files.update(status="running", kind=job.kind)
+                self._holder.files = files  # this thread's `scan_lock` says in that record that it holds the library
+                try:
+                    result = work(ctx)
+                finally:
+                    self._holder.files = None
             message = ctx.message
         except BaseException as e:  # noqa: BLE001 - every outcome becomes a JobFinished for the window
             ok = False
@@ -871,7 +899,7 @@ class PreviewStore:
 
 def refresh_work(paths: Paths, now: Callable[[], datetime] = datetime.now,
                  infos: dict | None = None, lock: Callable[[], AbstractContextManager[bool]] = run.lock_held):
-    """A dry run: run.prepare(dry_run=True). Changes no music file, report or download; it scans Library/ into
+    """A playlists read: run.prepare(read_only=True). Changes no music file, report or download; it scans Library/ into
     library.db first when `lock()` gets the library lock (Jobs.scan_lock), else it plans on the last scan. The read
     stores itself (`run.prepare`); one that fails with a SetupProblem stores its problem too, beside the last good
     tracks (a stopped one stores nothing). With `infos` (a dict the read fills), also reads each playlist's name,
@@ -881,8 +909,8 @@ def refresh_work(paths: Paths, now: Callable[[], datetime] = datetime.now,
     def work(ctx: JobContext) -> dict:
         started = datetime.now()  # the clock `prepare` stamps its reads with: the stored reads' order is by start
         try:
-            prep = run.prepare(paths, dry_run=True, emit=ctx.emit, token=ctx.token, lock=lock,
-                               want_info=infos is not None, scan=True)
+            prep = run.prepare(paths, read_only=True, emit=ctx.emit, token=ctx.token, lock=lock,
+                               want_info=infos is not None)
         except run.SetupProblem as e:
             message = hub_message(e.kind, str(e), e.service)
             if not ctx.token.cancelled:

@@ -265,7 +265,7 @@ def stdin(monkeypatch, text: str) -> None:
 
 
 def test_a_dash_reads_ids_one_per_line_or_as_a_json_array(lib, monkeypatch):
-    track = lambda self, text, state=None: text  # noqa: E731
+    track = lambda self, text, state=None, by_path=None: text  # noqa: E731
     monkeypatch.setattr(CliApi, "_resolve_track", track)
     api = cli_api(lib)
     stdin(monkeypatch, "t1\n\n  t2  \n")
@@ -279,7 +279,7 @@ def test_a_dash_reads_ids_one_per_line_or_as_a_json_array(lib, monkeypatch):
 
 @pytest.mark.parametrize("text", ["", "  \n", "[1, 2]", "[\"a\", \"\"]", "[\"a\""])
 def test_a_dash_with_no_ids_on_stdin_is_a_usage_error(lib, monkeypatch, text):
-    monkeypatch.setattr(CliApi, "_resolve_track", lambda self, t, state=None: t)
+    monkeypatch.setattr(CliApi, "_resolve_track", lambda self, t, state=None, by_path=None: t)
     stdin(monkeypatch, text)
     env = go(bulk_entry(), {"track_ids": ["-"]}, cli_api(lib))
     assert (env["outcome"], env["reason"]) == ("bad_args", "usage") and SEEN == []

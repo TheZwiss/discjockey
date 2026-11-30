@@ -47,14 +47,15 @@ NOUN_WORDS = {
     "report": "The reports of past syncs: list them, show one.",
     "settings": "What Settings holds, and changing it.",
     "status": "What the Dashboard shows, the running jobs, and whether you're ready for a gig.",
-    "sync": "The sync: what it would do, its last phase.",
+    "sync": "The sync: read your playlists, see the plan, run it.",
     "todo": "Your to-do list.",
     "track": "One song: find it, show it, its spectrum, undo its last step.",
     "upgrade": "Better versions waiting: list, put in, throw away.",
     "job": "Long runs: list, show, follow, wait for, stop.",
-    "tidy": "Files out of playlist order: see what a tidy-up would move.",
+    "tidy": "Move files into the folders the playlist order puts them in.",
+    "import": "Read in the new files of the folders Discjockey watches.",
     "limits": "The daily download limits: what is used, what another limit would do.",
-    "playlist": "Your playlists: list them, check a link before you add it.",
+    "playlist": "Your playlists: list them, check a link, and add, remove, rename, move or switch one on or off.",
     "login": "The download logins: their state, the browsers that hold one.",
     "tools": "The programs Discjockey needs: are they there.",
     "setup": "Setup: what it still needs, whether a folder can be your music folder.",
@@ -79,6 +80,40 @@ UPDATE_NO_ANSWER_DEV = "No answer: this is a developer's version."  # `app info 
 UPDATE_NO_ANSWER_OFFLINE = "No answer: GitHub could not be reached."  # `app info --check` that asked and got nothing
 BAD_SINCE = ("--since takes today, yesterday, a number of days or hours (3d, 12h) or a date or time (2026-11-20, "
              "2026-11-20T18:00), not {text}.")
+
+# the playlist writes (`playlist add` ... `playlist edit`, issue 39 V4.2b): the words of their flags that are resolved
+LOCAL_PATH_MISSING = "Say which file, as a path."
+BAD_PLAYLIST_VERSION = ("--if-version takes the version that `playlist list` or a dry run shows: 64 letters and "
+                        "digits.")
+BAD_FILES_CHOICE = "--files is move or leave, not {text}."
+BAD_FOLDER_RENAME = "--rename takes OLD=NEW: the folder's name now, =, and its new name."
+NO_FILE_ID = "No song in your library has the file {file}."
+NO_TRACK_FILE = "Your library has no track with the file {path}."
+SONG_NO_FILE = "{key} has no file in your library, so there is nothing to move."
+# a plan made by another command (`HubApi._load_plan`)
+PLAN_OTHER_COMMAND = "That plan was made by {other}, not by {command}. Make this command's plan with its --dry-run."
+PLAN_UNNAMED_COMMAND = "another command"
+PLAN_COMMAND_WHY = "makes this command's plan"
+# `tidy run`: its ways (`HubApi.tidy_way`), the dry run's and the result's lines
+TIDY_SAY_WHICH = ("Say which files to move: their ids or paths, --all for the ones a tidy-up moves for sure, or --plan "
+                  "with the plan of a dry run.")
+TIDY_ONE_WAY = "Say the files or --all, not both."
+TIDY_PLAN_CHOSE = ("A plan already says which files: leave out --all and --with-yours, or name some of its files to "
+                   "move only those.")
+TIDY_YOURS_NEEDS_ALL = ("--with-yours goes with --all, where it adds the files you put where they are. Files you name "
+                        "move whoever put them there.")
+TIDY_NOT_LISTED = ("{file} is not out of place, so a tidy-up has nothing to move: tidy run --dry-run lists the files it "
+                   "would move.")
+UNDONE_ALREADY = "These moves were undone already, by moves:{id}. Nothing is left to put back."
+TIDY_NOTHING = "Nothing was moved: every file a tidy-up would move is in place already."
+TIDY_ALL_WHY = "the files a tidy-up moves for sure, as a plan you can run"
+TIDY_YOURS_WHY = "the files you put where they are too"
+TIDY_UNDO_WHY = "what undoing this tidy-up would put back"
+TIDY_NEW_WHY = "the files out of place now, the new ones too"
+# the dry run's line that makes the change (`HubApi._apply_next`)
+APPLY_WHY = "makes this change, if playlists.txt is still as this preview read it"
+APPLY_MOVE_WHY = "makes this change and moves the files to where it puts them"
+APPLY_LEAVE_WHY = "makes this change and leaves the files where they are"
 
 # file facts (`library facts`, and the dry runs that read a few in memory: design §5.3, §7.1)
 FACTS_MISSING = ("{n} files have not been read yet, which is more than can be read at once ({most} at most). "
@@ -113,6 +148,13 @@ WOULD_MISSING = ("{n} of your rekordbox tracks would point at files that Discjoc
 # when it meets rekordbox open at the end of a sync, `AUTO_UPGRADE_OFF` what the phase alone says with the switch off.
 AUTO_UPGRADE_OFF = "Auto-upgrade is off, so nothing was moved."
 AUTO_UPGRADE_NOTHING = "No upgrade was waiting, so nothing was moved."
+
+# `sync run` (`HubApi.start_sync`): what it refuses before a job starts.
+SYNC_IDS_NEED_PLAN = "Action ids belong to a plan: say --plan with the plan_id of the sync plan that showed them."
+SYNC_IDS_OR_HOW_MANY = "Say the actions or how many, not both."
+SYNC_NEEDS_READ = "Your playlists have not been read yet, so there is no plan to run."
+BAD_HOW_MANY = "--how-many takes 5, 10, 25, 50, fits, all or a number."
+SYNC_READING = "A sync is running; it reads your playlists itself."
 
 
 # What the openers say (`Opened.text`: `show_in_finder`, `reveal`, `open_report`, `open_licenses`, `open_external`,
@@ -157,6 +199,15 @@ OPERATION_WORDS = {
     "use_candidate": "another version downloaded",
     "use_link": "downloaded from a link",
     "reject_current": "its version turned down",
+    "playlist_add": "playlist added",
+    "playlist_remove": "playlist removed",
+    "playlist_rename": "playlist renamed",
+    "playlist_move": "playlist moved",
+    "playlist_enable": "playlist switched on",
+    "playlist_disable": "playlist switched off",
+    "playlist_edit": "playlists replaced from a file",
+    "playlist_saved": "playlists saved in the window",
+    "liked_music_add": "Liked music added",
 }
 UNDO_NOT_YET = "Undoing this comes in a later version ({command})."
 RUN_CANT = "A sync's downloads stay: Discjockey never deletes music."
@@ -177,6 +228,11 @@ DOWNLOAD_CANT = "A download is not undone: Discjockey never deletes music."
 REMOVED_CANT = "A removed song comes back when its file is added again."
 NEW_VERSION_CANT = "A new version stays: Discjockey never deletes music."
 UNKNOWN_CANT = "Discjockey can't undo this step."
+# a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest change, or than a change
+# made to its file since, is not offered
+LATER_CHANGE = {"playlists": "A later change to your playlists comes first: undo that one."}
+CHANGED_SINCE = {"playlists": "playlists.txt was changed again since, by hand or by undoing a folder rename, so this "
+                              "undo is no longer offered."}
 
 
 def plural(n: int, one: str, many: str) -> str:
@@ -186,7 +242,7 @@ def plural(n: int, one: str, many: str) -> str:
 
 
 def before_start_line(n: int) -> str:
-    """Plan stage C §3's Sync before-start Hint: said before a sync starts (the Sync page, the console's plan). The
+    """Plan stage C §3's Sync before-start Hint: said before a sync starts (the Sync page). The
     check happens when the phase begins, at the end of the sync, so rekordbox may still be quit until then. The phase
     itself, which meets rekordbox open at that moment, says `waiting_line` instead."""
     return (f"rekordbox is open: quit it before the sync ends, so the sync can put {n} "

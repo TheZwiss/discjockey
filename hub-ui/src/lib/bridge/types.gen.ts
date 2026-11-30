@@ -2495,8 +2495,10 @@ export type PlaylistInfo = {
 };
 /** One line of playlists.txt on the playlists page (top = highest priority). */
 export type PlaylistRow = {
-  /** The line's place. */
-  index: number;
+  /**
+   * The line's place in your playlists, from 1 at the top: the number `--at`, `--to` and the undo words take.
+   */
+  place: number;
   /** The playlist's folder name. */
   folder: string;
   /** The playlist's link. */
@@ -3379,6 +3381,8 @@ export type TidySkip = {
 };
 /** One file a tidy-up could move: a track row plus where it goes. */
 export type TidyRow = TrackRow & {
+  /** The id to name it by: `file:<id>`. */
+  key: string;
   /** The file's id. */
   file_id: number;
   /** The folder it is in, relative to `Library/` (`""` is `Library` itself, shown "Library"). */
@@ -3414,9 +3418,27 @@ export type TidyYours = {
   /** The control's label ("Put these in playlist order too"): it ticks every movable row of the group. */
   control: string;
 };
+/**
+ * One file of a tidy-up's plan (`tidy_preview` with a selection): what `tidy run --plan` holds a file against.
+ */
+export type TidyItem = {
+  /** `file:<id>`: the id `tidy run` and `--plan` name it by. */
+  key: string;
+  /** The file's id. */
+  file_id: number;
+  /** The file's path now. */
+  from_path: string;
+  /** The folder it goes to, relative to `Library/`. */
+  to: string;
+};
+/** What a tidy-up's plan keeps beside its items. */
+export type TidyPlanExtra = {
+  /** Which files the dry run chose, so a run with the plan chooses them again. */
+  way: 'files' | 'all' | 'all_with_yours';
+};
 /** `tidy_preview()`: every file the playlist order puts somewhere else ("Tidy up files"). */
 export type TidyPreview = {
-  /** The files a tidy-up could move. */
+  /** The files a tidy-up could move; with a selection only the chosen rows. */
   rows: TidyRow[];
   /** How many rows are ticked by default. */
   ticked: number;
@@ -3431,6 +3453,15 @@ export type TidyPreview = {
   empty: string | null;
   /** The "You put these here" group; null when no row is `yours`. */
   yours: TidyYours | null;
+  /** With a selection: one per chosen row, the dry run's plan. */
+  items?: TidyItem[];
+  /**
+   * Without a selection: the dry runs that make a plan, for the files a tidy-up moves for sure and (when there
+   * are some) the ones you put where they are.
+   */
+  next?: FailNext[];
+  /** With a selection: what the plan keeps beside its items. */
+  plan_extra?: TidyPlanExtra;
 };
 /** One batch of moves in the log. */
 export type MoveBatch = {
@@ -3500,6 +3531,11 @@ export type UndoPreview = {
   warning: string[];
   /** No row can go back: the page offers no Undo. */
   nothing_left: boolean;
+  /**
+   * The id of the undo batch that put these moves back already, when nothing of them can go back now (the undo
+   * refuses it). Absent otherwise.
+   */
+  undone_by?: number;
 };
 /** A move that was not made. */
 export type SkippedMove = {
@@ -3512,9 +3548,9 @@ export type SkippedMove = {
   /** The code. */
   reason: string;
   /**
-   * The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `changed` "Changed since the
-   * list was shown", `failed` "Couldn't move it: {why}" and `stopped` "Not moved: the moves were stopped
-   * first".
+   * The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` "Nothing to move:
+   * the playlist order doesn't put it anywhere else now", `changed` "Changed since the list was shown",
+   * `failed` "Couldn't move it: {why}" and `stopped` "Not moved: the moves were stopped first".
    */
   text: string;
 };
@@ -3524,7 +3560,10 @@ export type SkippedMove = {
  * move batch: only their folder changes.
  */
 export type BatchResult = {
-  /** The batch's id; null when nothing was asked to move. */
+  /**
+   * The batch's id; null when nothing was asked to move or nothing moved (a batch in which nothing moved is
+   * not kept).
+   */
   batch_id: number | null;
   /** The batch's title. */
   title: string;
@@ -3539,6 +3578,8 @@ export type BatchResult = {
   skipped: SkippedMove[];
   /** The user stopped it. */
   stopped: boolean;
+  /** With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none. */
+  new_since_plan?: string[];
 };
 /** The result of `save_playlists`. */
 export type SavePlaylistsResult = {
@@ -3546,15 +3587,33 @@ export type SavePlaylistsResult = {
   version: string;
   /** The move batches the save made, if any. */
   batches: BatchResult[];
+  /**
+   * The folder renames and file moves the save was told to make that changed since the plan (or, without a
+   * plan, since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the
+   * moves that failed when run. Absent when there are none; the outcome is then `partial`.
+   */
+  skipped?: SkippedMove[];
+  /**
+   * The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent
+   * when there are none.
+   */
+  new_since_plan?: string[];
 };
 /** `save_playlists`' third argument: the answer to the save question. */
 export type SaveFiles = {
   /** The answer to the save question. */
   choice: 'leave' | 'move';
-  /** The folder renames to do on disk, `[old, new]`. */
-  renames: [string, string][];
-  /** The files to move, `[file_id, from_path]`. */
-  moves: [number, string][];
+  /** The folder renames to do on disk, `[old, new]`; absent: every rename the question offers. */
+  renames?: [string, string][];
+  /**
+   * The files to move, `[file_id, from_path]`; absent: every file the question ticks that no offered rename
+   * carries.
+   */
+  moves?: [number, string][];
+  /** True: no folder is renamed on disk; the files a rename would carry move one by one. */
+  no_rename?: boolean;
+  /** Every offered move but these, `[file_id, from_path]`. */
+  no_moves?: [number, string][];
 };
 /** The result of `keep_file`, also of a job that stopped after some moves (then `kept_track` is null). */
 export type KeepFileResult = {
@@ -3585,11 +3644,77 @@ export type ChangePreviewTidy = {
   headline: string;
   /** The files, each with `by_rename` set when a rename on disk would move it. */
   rows: TidyRow[];
+  /** What to tell the person about rekordbox when the files move (the same notes as the tidy-up preview's). */
+  rekordbox: string[];
+  /** That the move can be undone afterwards. */
+  undo_note: string;
 };
 /**
- * `preview_playlist_change(lines)`: what saving the playlist lines would do. A switched-on line not read yet
- * is read once through its service's reader; a service that is not connected, or a playlist its service won't
- * show, is skipped without an error.
+ * One choice the save question offers: a folder rename or a file move, with the id `--rename`, `--move`,
+ * `--no-move` and `--plan` name it by.
+ */
+export type SaveItem = {
+  /** The id to name it by: `rename:<old folder>` or `file:<id>`. */
+  key: string;
+  /** A folder rename on disk, or one file moved. */
+  kind: 'rename' | 'move';
+  /** The folder it leaves, relative to Library/ (a rename: the old name). */
+  from: string;
+  /** The folder it goes to, relative to Library/ (a rename: the new name). */
+  to: string;
+  /** A move: the file's id; null for a rename. */
+  file_id: number | null;
+  /** A move: the file's path now; null for a rename. */
+  from_path: string | null;
+  /** `--files move` alone makes it (a move: unless a chosen rename carries it). */
+  ticked: boolean;
+  /** A move: the old folder whose rename on disk carries this file; else null. */
+  by_rename: string | null;
+  /** A folder rename: how many files it carries; null for a move. */
+  files: number | null;
+};
+/** What the plan of a change's dry run keeps beside its items. */
+export type ChangePlanExtra = {
+  /** The version of playlists.txt the dry run read: what `--plan` holds the file to. */
+  version: string;
+  /** Which change it was (the list it leaves, hashed): a plan binds no other change. */
+  change: string;
+};
+/**
+ * One change to playlists.txt, as `preview_playlist_change` and `save_playlists` take it: `op` and the keys
+ * that kind of change uses. `add` needs `url`; `remove`, `enable` and `disable` need `playlist`; `rename`
+ * needs `playlist` and `folder`; `move` needs `playlist` and `to`; `edit` needs `file`. Any other key is
+ * refused.
+ */
+export type PlaylistOp = {
+  /**
+   * What the change does: add a playlist, remove one, rename its folder, move it to another place, switch it
+   * on or off, or replace the whole list with a file's.
+   */
+  op: 'add' | 'remove' | 'rename' | 'move' | 'enable' | 'disable' | 'edit';
+  /** `add`: the playlist's link, as it was copied (the clean link is what is written). */
+  url?: string;
+  /**
+   * The playlist the change is about: its folder name (any case), its link, or `playlist:<folder>` for a
+   * folder that looks like a link or a flag.
+   */
+  playlist?: string;
+  /** `add`: the new playlist's folder name. `rename`: its new folder name. */
+  folder?: string;
+  /** `add`: the place in the list, from 1 at the top; absent: the end. */
+  at?: number;
+  /** `move`: the place to move to, from 1 at the top. */
+  to?: number;
+  /** `add`: put it in switched off. */
+  off?: boolean;
+  /** `edit`: the full path of a playlists file whose lines replace the list; read when the change is made. */
+  file?: string;
+};
+/**
+ * `preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op`
+ * to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once
+ * through its service's reader; a service that is not connected, or a playlist its service won't show, is
+ * skipped without an error. Without it nothing is read: such a line is in `unknown`.
  */
 export type ChangePreview = {
   /** What the edit does. */
@@ -3619,6 +3744,25 @@ export type ChangePreview = {
   checklist: string[];
   /** What is wrong with the lines (Save would be refused), else null. */
   problem: string | null;
+  /** The lines after the change: the lines asked about, or the file's lines with the change `op` made. */
+  lines: PlaylistLine[];
+  /** The version of playlists.txt this preview was made on: what `save_playlists` checks. */
+  version: string;
+  /**
+   * Every offered folder rename and file move, each with its id; `--rename`, `--move`, `--no-move` and
+   * `--plan` name them. No window page reads it yet.
+   */
+  items: SaveItem[];
+  /**
+   * With `op` only: what the dry run's plan keeps beside its items. The command line keeps it in the plan and
+   * does not print it.
+   */
+  plan_extra?: ChangePlanExtra;
+  /**
+   * What to run next on the command line: `playlist check <link>` for each line not read yet and, for a change
+   * (`op`), the command that makes it. The window ignores it.
+   */
+  next?: FailNext[];
 };
 /** A phase of the import (`ImportProgress` events). */
 export type ImportPhase = 'scan' | 'facts' | 'tags' | 'sound' | 'link';
@@ -4442,6 +4586,23 @@ export type AutoUpgradePreviewDryRun = AutoUpgradePreviewAnswer & {
   /** The id the plan is stored under; `--plan <id>` runs it. Missing when the phase has nothing to run. */
   plan_id?: string;
 };
+/**
+ * `playlist add|remove|rename|move|enable|disable|edit --dry-run`: what the change does, and the id `--plan`
+ * makes only that change's offers by (every change has a plan, also one with no offers: it holds the file's
+ * version).
+ */
+export type ChangePreviewDryRun = ChangePreview & {
+  /** The id the plan is stored under; `--plan <id>` runs it. */
+  plan_id?: string;
+};
+/**
+ * `tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their
+ * plan, and the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan).
+ */
+export type TidyPreviewDryRun = TidyPreview & {
+  /** The id the plan is stored under; `--plan <id>` runs it. Missing when no files were chosen. */
+  plan_id?: string;
+};
 /** One song of a batch as the command line prints it: with the steps only a person can do for it. */
 export type UpgradeRunRow = ItemResult & {
   /** The steps only a person can do in rekordbox for this song; empty when there are none. */
@@ -4455,6 +4616,61 @@ export type UpgradeRunData = Omit<AiffBatchResult, 'results'> & {
   /** One row per track. */
   results: UpgradeRunRow[];
   /** The batch, `aiff:<n>`; missing when no batch was made (a New track or Discard list). */
+  batch_id?: string;
+};
+/**
+ * The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says
+ * it.
+ */
+export type MovesRunData = Omit<BatchResult, 'batch_id'> & {
+  /**
+   * The batch, `moves:<n>` (what `batch undo` takes); null when nothing moved (a batch in which nothing moved
+   * is not kept).
+   */
+  batch_id: string | null;
+};
+/**
+ * The `data` of `batch undo moves:N --dry-run`: what the undo would do, the batches named as the command line
+ * says them.
+ */
+export type MovesUndoPreviewDryRun = Omit<UndoPreview, 'batch_id' | 'undone_by'> & {
+  /** The batch the undo is of, `moves:<n>`. */
+  batch_id: string;
+  /**
+   * The batch that put these moves back already, `moves:<n>`, when nothing of them can go back now (the undo
+   * refuses it). Absent otherwise.
+   */
+  undone_by?: string;
+};
+/** The `data` of `playlist <change>` and `playlist edit`: the result, its move batches named as `moves:<n>`. */
+export type SavePlaylistsRunData = Omit<SavePlaylistsResult, 'batches'> & {
+  /** The move batches the save made, if any. */
+  batches: MovesRunData[];
+};
+/** One song `sync run` could not finish (the report's Errors section). */
+export type SyncFailed = {
+  /** The song's key; null for an error that is no song's. */
+  track_id: string | null;
+  /** The artist, empty for an error that is no song's. */
+  artist: string;
+  /** The title, empty for an error that is no song's. */
+  title: string;
+  /** What went wrong, in the report's words. */
+  text: string;
+};
+/** The `data` of `sync run`: the result with what the report counted and which songs failed. */
+export type SyncRunData = SyncResult & {
+  /**
+   * Each report section with at least one result (its key, as `report show` says them): how many. Left out
+   * when the run's report cannot be read (a run that crashed before it wrote one).
+   */
+  counts?: Record<string, number>;
+  /** The songs that failed, empty when none did. Left out with `counts`. */
+  failed?: SyncFailed[];
+  /**
+   * The batch the run's Auto-upgrade phase made, `aiff:<n>`; missing when it made none (the steps for you in
+   * rekordbox are the envelope's `person_steps`).
+   */
   batch_id?: string;
 };
 /** One track of `check done`. */

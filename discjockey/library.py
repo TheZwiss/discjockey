@@ -123,6 +123,11 @@ class Paths(SupportPaths):
         return self.data / "state.json"
 
     @property
+    def playlist_copies(self) -> Path:
+        """playlists.txt as it was before each change that `history` can undo by putting the file back (newest 20)."""
+        return self.data / "playlists"
+
+    @property
     def tmp(self) -> Path:
         return self.data / ".tmp"
 
@@ -342,20 +347,6 @@ def watched_root(paths: Paths, path: str) -> str | None:
     try:
         with db.connect(paths.db_file, read_only=True) as conn:
             return db.watched_root(conn, path)
-    except sqlite3.Error as e:
-        raise db.unreadable(e) from None
-
-
-def import_left(paths: Paths) -> int:
-    """How many files the next import works through (db.import_left), for reading like load_state: 0 before
-    library.db exists (nothing is watched yet)."""
-    from . import db
-    if not paths.db_file.exists():
-        return 0
-    try:
-        with db.connect(paths.db_file, read_only=True) as conn:
-            db.check(conn)
-            return db.import_left(conn)
     except sqlite3.Error as e:
         raise db.unreadable(e) from None
 

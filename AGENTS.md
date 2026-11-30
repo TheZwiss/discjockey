@@ -2,7 +2,7 @@
 
 You are an AI agent (Claude Code, Codex, a ChatGPT agent or similar) and a person has pointed you at Discjockey on
 their Mac. This file is everything you need to use it well without reading its source code. It is written for version
-1.4.0; the program tells you its own version (`where --json`, `data.version`).
+1.5.0; the program tells you its own version (`where --json`, `data.version`).
 
 Start here:
 
@@ -45,7 +45,8 @@ The things you will meet:
   rekordbox closed. New track puts the better file in as a new entry (the old file moves to `Superseded/`).
   `upgrade apply --all` is Same track only; name songs to add them as new tracks.
 - **Batches.** Changes to files come in logged batches that can be undone: `aiff:<n>` (Same track, Convert, clean
-  names; one rekordbox backup each) and `moves:<n>` (a tidy-up or a folder rename).
+  names; one rekordbox backup each) and `moves:<n>` (files moved: a tidy-up,
+  a folder rename, or the move a playlist change asks for).
 - **Checks in rekordbox.** After a file changed, the person has to look at it in rekordbox (reload tags, relocate,
   rebuild a USB stick). `check list` lists them; `check done` clears them once the person did it.
 
@@ -98,8 +99,12 @@ Every command follows the same rules, so you can drive all of them the same way.
     `data_schema` (and `dry_run_schema`), which fits the `data` printed;
   - `page`: `null`, or for a long list `{list, offset, limit, total, next_offset}`. `--limit N` (default 200, `0` =
     all) and `--offset N` cut the one list `help --json` names as the command's `pages` (`batch list`, `history`,
-    `library list`, `library superseded`, `rekordbox match`, `report list`); other commands are never paged. Read until
-    `next_offset` is null;
+    `library list`, `library superseded`, `rekordbox match`, `report list`; for a command that changes things, the
+    list of its `--dry-run`: `tidy run` and `batch undo` page `rows`, the `playlist` changes `tidy.rows`); other
+    commands are never paged. A page of a dry run leaves its plan whole (`plan_id` holds every item), and its `items`
+    list keeps the entries of the page's rows. A command that changes things refuses `--limit` and `--offset` on a
+    real run (`bad_args`, `usage`), so a count never reads as "do this many"; `batch undo` without `--yes` takes them,
+    as its answer is the dry run. Read until `next_offset` is null;
   - `next`: commands to run next (`{run, why}`);
   - `person_steps`: what only the person can do, `{id, say, then}`. `then` is the command to run afterwards, or `null`
     for the same command again. Every `next[].run` and every `then` starts with this program's path;
@@ -120,19 +125,33 @@ Every command follows the same rules, so you can drive all of them the same way.
   <job|current> [--now]` work on any job from any process (`current` is the one running write job of this music
   folder). Ctrl-C in the command that started a job stops it safely, a second press a second later stops it at once. A
   `--jsonl` answer is one event per line, then the envelope.
-- **Dry runs.** A rebuilt command's `--dry-run` changes no byte of the music folder, the rekordbox folder,
-  `settings.json` or `library.db`; it stores its plan (`<support>/plans/`), caches (`cache/`) and, when it is a read
-  job (`aiff … --dry-run`), the job's own record (`jobs/`). Its answer has a `plan_id`. Then run the same line with
-  `--plan <id>` instead of `--dry-run` (the songs are named again): the run does the plan, and refuses with `changed`
-  when things moved since, or `plan_expired` when the plan is more than a day old. On the aiff commands: `--rows` and
-  `rename --all` with no song, and a plan of a clean library, are `ok` with `total` 0; `aiff convert --all` on a clean
-  library is `refused`; a dry run with more than 50 own files whose facts are unread is `refused` (`facts_missing`,
-  next `library facts`; up to 50 are read in memory and never stored, in the window too; past 50 the window plans on
-  the stored facts and never refuses). `upgrade apply` and `upgrade discard` also take `--if-rev EXPECT` (refuse with
-  `rev_changed` when the song changed since you read it).
+- **Dry runs.** A `--dry-run` changes no byte of the music folder, the rekordbox folder, `settings.json` or
+  `library.db`; it stores its plan (`<support>/plans/`), caches (`cache/`) and, when it is a read job (`aiff …
+  --dry-run`), the job's own record (`jobs/`). Its answer has a `plan_id` (`sync plan` has one too; `tidy run
+  --dry-run` with no files named lists the files and makes none). Then run the same line with `--plan <id>` instead of
+  `--dry-run`: the run does the plan. The words that say what to run stay on the line: the songs again for `aiff …`
+  and `upgrade apply`; a `playlist` change with its own `--files` answer; `sync run --plan <id>` with `--how-many N`
+  or action ids (`sync run --dry-run` itself takes none of them); `tidy run --plan <id>` with no `--all` (file ids
+  beside it name a subset). What the engine refuses in `sync run`, the `playlist` changes, `tidy run`, `batch undo
+  moves:N` and `playlist add-liked` (no read yet, an id or plan that is no good, a version that is not the file's, a
+  missing choice, a setting that is off) is answered before any job starts: no job record, no worker, no plan stored
+  (`job` is null), and before `--yes` is asked for. A plan is refused when `--plan` comes with `--dry-run`
+  (`bad_args`, `conflicting_flags`), when it is unknown or made by another command (or, for a `playlist` change, by
+  another change: `bad_args`, `unknown_id`, the right dry run in `next`), and when it is more than a day old
+  (`plan_expired`). When things moved since the plan, the run does only what still stands: what changed is not done
+  and is listed (`data.skipped` with reason `changed`; for the upgrade phase the song's row is `waiting` / `changed`),
+  what the plan had not seen is named in `data.new_since_plan` and left for the next run. A tidy-up or a `playlist`
+  change that leaves something out answers `partial`. When nothing of the plan stands the answer is `refused` /
+  `changed` (a tidy-up, the upgrade phase), or `refused` / `version_changed` when `playlists.txt` itself changed (its
+  `next` is the dry run to repeat). On the aiff commands: `--rows` and `rename --all` with no song, and a plan of a
+  clean library, are `ok` with `total` 0; `aiff convert --all` on a clean library is `refused`; a dry run with more
+  than 50 own files whose facts are unread is `refused` (`facts_missing`, next `library facts`; up to 50 are read in
+  memory and never stored, in the window too; past 50 the window plans on the stored facts and never refuses).
+  `upgrade apply` and `upgrade discard` also take `--if-rev EXPECT` (refuse with `rev_changed` when the song changed
+  since you read it), the `playlist` changes `--if-version VERSION` (below; a dry run refuses it).
 - **Locks and `busy`.** One writer at a time: a write command takes the library lock like the window does. Another
   Discjockey job, a window's job or a terminal run holding it answers `busy` (exit 3, reasons `library_lock`,
-  `console`, `sync_running`, `import_running`, `rekordbox_lock`, `support_lock`). Wait and try again, or add
+  `console`, `sync_running`, `rekordbox_lock`, `support_lock`). Wait and try again, or add
   `--wait-busy S` to wait up to S seconds for it. Never remove a lock file.
 - **Reading is safe.** Reads (`writes: false`) take no library lock and change nothing. Some read the stored records
   only; `track show` and `track spectrum` and `rekordbox preview` read one file (a few seconds).
@@ -154,7 +173,7 @@ with; an engine rule may still answer `refused` or `failed` with a reason of its
 eligibility reason, always one word of the closed list), `example` and `usage` (`(TRACK... | - | --all | --rows)` is
 the songs, `[--in COLLECTION]` a flag with its value, a flag without brackets one the command cannot run without).
 `locks` tells you what a command takes: `library`, `support`, `rekordbox_w` (it writes rekordbox's library: rekordbox
-must be closed), `rekordbox_r`. A command that is not built yet is not listed.
+must be closed), `rekordbox_r`, `scan` (`sync read`: the library lock for a moment, only when it is free). A command that is not built yet is not listed.
 
 ## Safety rules
 
@@ -166,33 +185,42 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    first, tell the person in plain words what it would do (counts, the songs, what goes to `Superseded/`, whether
    rekordbox must be closed), and run it only when they said yes to that. Then run the same line with `--plan <id>`.
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
-   `sync scope on|off`, `batch resume`) is for a request that names it.
+   `sync scope on|off`, `sync read`, `import run`, `playlist add-liked`, `batch resume`) is for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
    after 3 failed requests in a row), and Qobuz's terms do not allow downloading with streamrip, so the person carries
-   the account risk. Only the person decides to spend that. `sync plan`, `sync scope show`, `limits show` and
-   `missing download --dry-run` are free to run; a real sync, `--extra` (more Qobuz downloads today) and any loop
-   that retries a failing login or download are not yours to start. `missing download` itself only queues the song for
-   the person's next sync.
-3. **rekordbox must be closed** for a step that writes its library (`locks` has `rekordbox_w`: `aiff convert`,
-   `aiff rename`, `upgrade apply`, `track undo`, `batch undo`, `batch resume`, `rekordbox restore`, `sync run`).
-   When it is open the answer is `needs_person` with the reason `rekordbox_open` and a person step "Quit rekordbox,
-   then tell me to carry on". Relay it, wait for the person, run the same command again. **Never quit or kill
-   rekordbox yourself**: it may hold unsaved work or a track on a deck. If rekordbox is opened while a step runs,
-   Discjockey rolls the track in work back and stops the batch.
-4. **Never touch music files by hand.** No deleting, moving, renaming or re-tagging in the music folder
-   (`Library/`, `Superseded/`, `Upgrades ready/`) or in a watched folder, whatever the file looks like: Discjockey's
-   records know where every file is, and rekordbox finds files by name. Every file change goes through a command
-   (convert, rename, upgrade, tidy-up) so it is logged and undoable. Files in `Superseded/` are the person's to
-   delete, once rekordbox no longer points at them (`library superseded` and `rekordbox match` say which); you only
-   report them. The one command that deletes a file is `upgrade discard` (the parked better version in `Upgrades
-   ready/`, which the person chose to throw away) and it needs `--yes` from them.
+   the account risk. Only the person decides to spend that. `sync plan`, `sync run --dry-run`, `sync scope show`,
+   `limits show` and `missing download --dry-run` are free to run, and `sync read` when the person wants a fresh plan
+   (it reads their playlists from the services, with their logins where a service needs one, downloads nothing and
+   uses no Qobuz quota). A real `sync run`, any loop that retries a failing login or download, and a higher limit for
+   today (the window's Download limits page: `limits set qobuz N --extra-today N --dry-run` only shows what it would
+   do) are not yours to start. Run `sync run` only when the person said yes to that run after you showed them the dry
+   run (how many downloads, `data.estimate`, `data.presets`). `missing download` itself only queues the song for the
+   person's next sync.
+3. **rekordbox must be closed** for a step that writes its library (`locks` has `rekordbox_w`: `aiff convert`, `aiff
+   rename`, `upgrade apply`, `track undo`, `batch undo aiff:N`, `batch resume`, `rekordbox restore`). When it is open
+   the answer is `needs_person` with the reason `rekordbox_open` and a person step "Quit rekordbox, then tell me to
+   carry on". Relay it, wait for the person, run the same command again. **Never quit or kill rekordbox yourself**: it
+   may hold unsaved work or a track on a deck. If rekordbox is opened while a step runs, Discjockey rolls the track in
+   work back and stops the batch. `sync run` never stops for it: with rekordbox open the sync downloads as usual and
+   its upgrade phase leaves the upgrades waiting (it says "N upgrades wait for rekordbox to be closed", which is no
+   error; `sync run --auto-upgrade-only` answers `ok` and lists each as `waiting` / `rekordbox_open`); they go in at
+   the next sync with rekordbox closed, or when you run `upgrade apply`. `tidy run`, `batch undo moves:N` and the
+   `playlist` changes do not write rekordbox's library, but rekordbox may show a file they moved as missing until the
+   person uses its Relocate (it finds files by name): say so.
+4. **Never touch music files by hand.** No deleting, moving, renaming or re-tagging in the music folder (`Library/`,
+   `Superseded/`, `Upgrades ready/`) or in a watched folder, whatever the file looks like: Discjockey's records know
+   where every file is, and rekordbox finds files by name. Every file change goes through a command (convert, rename,
+   upgrade, tidy-up, playlist change) so it is logged and undoable. Files in `Superseded/` are the person's to delete,
+   once rekordbox no longer points at them (`library superseded` and `rekordbox match` say which); you only report
+   them. The one command that deletes a file is `upgrade discard` (the parked better version in `Upgrades ready/`,
+   which the person chose to throw away) and it needs `--yes` from them.
 5. **Never edit Discjockey's or rekordbox's records by hand:** not `.discjockey/library.db` (its layout changes between
    versions and a job may hold it), not `settings.json`, `config.json` or the logins in the support folder, not
    rekordbox's `master.db` or its analysis files (`USBANLZ`). Use the commands. rekordbox deletes the analysis files
    of tracks removed from its collection: never advise "remove from collection" to fix a missing track; Discjockey's
    `rekordbox backups` (copies of master.db and the analysis files of tracks a batch changed) exist for that.
-   The one hand-editable file is `playlists.txt` (see below).
+   The one file the person edits by hand is `playlists.txt`, and you change it with the `playlist` commands (see below).
 6. **`person_steps` are for the person.** Say them in your words, wait until the person says they did them, then run
    `then` (or the same command again when it is `null`). Run `check done` only after the person has looked in
    rekordbox; it clears their to-do, it is not a way to make the list shorter.
@@ -209,13 +237,13 @@ closed, takes a backup first, can be undone, and takes the library lock like the
 10. **Report outcomes as they are.** `partial`, `refused`, `running` and `needs_person` are not success. Say what was
     done, what was skipped and why (`data.results[].state` and `reason`), and what is left.
 
-**`playlists.txt`** is the one file the README tells the person to edit by hand, and in this version no command edits
-it (see the last section). If the person asks you to change it: not while a job runs (`job list`), keep a copy of the
-file first, change only the lines asked for, keep the format `Name = link` (a `#` in front switches a line off), and
-show the person the difference. Know what a change does: the name on the left is the folder in `Library/` (files
-already there stay, new downloads go to the new name), the order is the priority (only new downloads follow a new
-order; moving existing files is a tidy-up the window does), and a link must be one `playlist check <link>` can read.
-Run `playlist check <link>` before you add a link.
+**`playlists.txt`** is the one file the README tells the person to edit by hand. You change it with the `playlist`
+commands, never by writing the file: they check names and links, keep the file as it was for the undo `history`
+offers, ask what to do with files, and refuse when the file changed since you read it (`--if-version`). `playlist edit
+--file PATH` replaces the whole list by a file you made in a scratch folder. Know what a change does: the name on the
+left is the folder in `Library/` (files already there stay, new downloads go to the new name), the order is the
+priority (only new downloads follow a new order; moving existing files is a tidy-up, `tidy run`), and a link must be
+one `playlist check <link>` can read. Run `playlist check <link>` before you add a link.
 
 ## Task map
 
@@ -265,7 +293,7 @@ rekordbox (Discjockey says so after a batch and never writes to sticks).
 | What sits in `Superseded/`, with its size and whether rekordbox still points at it | `library superseded` |
 | Read the library's files again (after files moved outside Discjockey) | **W** `library scan` |
 | Read the facts of the person's own files (needed before big AIFF plans) | **W** `library facts [--dry-run]` |
-| What changed, newest first, and the command that undoes each | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |
+| What changed, newest first (changes to `playlists.txt` too), and the command that undoes each (of the playlist changes only the newest offers one, and only while the file is as that change left it) | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |
 | Past syncs: list, show one | `report list [--since …]`, `report show report:STAMP\|last` |
 | Batches: list, show, carry on a stopped one, undo one | `batch list [--kind K]`, `batch show aiff:N\|moves:N`, **W** `batch resume aiff:N`, **W** `batch undo aiff:N\|moves:N --dry-run`, then `--yes` |
 | **W** Undo what the last step did to a song | `track undo TRACK… --dry-run`, then `--yes` |
@@ -276,28 +304,95 @@ tell them instead.
 
 ### Sync
 
-The sync reads the playlists, plans downloads and runs them; the person decides it, in the window. What an agent can do
-today:
+The sync reads the playlists, plans downloads, runs them and ends with the Auto-upgrade phase. The person decides it
+(safety rule 2). The commands:
 
 | To do | Run |
 |---|---|
-| The plan the Sync page shows (new, try again, download again, bought files, better versions to look for), narrowed with `--search WORDS`. It is read from the playlists as last read (`as_of.read_at`) | `sync plan` |
+| The plan the Sync page shows (new, try again, download again, bought files, better versions to look for), narrowed with `--search WORDS`. It is made from the playlists as last read (`as_of.read_at`); `data.plan_id` names it | `sync plan` |
+| **W** Read the playlists again from the services and store the read the plan comes from. Downloads nothing, uses no Qobuz quota; no dry run | `sync read` |
 | What the sync leaves out (`playlist:<ref>`, `folder:<path>`, `kind:retry`, `kind:weekly`) | `sync scope show` |
 | **W** Leave something out, or take it back | `sync scope off ITEM…` / `sync scope on ITEM…` |
+| The whole plan with its plan id and what each `--how-many` would run (`data.presets`, `data.estimate`). It is `sync plan`'s answer and writes only the plan | `sync run --dry-run` |
+| **W** Run the sync: the downloads the plan ticks, the checks, the conversions and, at the end, the upgrades | `sync run --plan plan:ID [--how-many 5\|10\|25\|50\|fits\|all\|N]`, or `sync run act:ID… --plan plan:ID` |
 | **W** Only the sync's upgrade phase: Same track for the upgrades that need no decision. Reads no playlists, downloads nothing, but moves files and writes rekordbox | `sync run --auto-upgrade-only --dry-run`, then `--plan plan:ID` |
 | What is used today and the daily limits; what another limit would do | `limits show [SERVICE]`, `limits set SERVICE N [--extra-today N] --dry-run` |
 
-The full sync (read playlists, download, check, convert) is still the old command line: the program with no word
-(`discjockey --dry-run`, `--yes`, `--limit N`, `--extra N`, `--verbose`, `--json`). Do **not** run it without the
-person's explicit go for that run. `--dry-run` moves and downloads nothing and writes no report, but it reads the
-playlists from the services and stores what it read in `library.db`. A sync started that way shows in the window
-"In the Terminal", and Stop safely there stops it. `--json` needs `--yes` or `--dry-run` and prints one object
-`{"ok", "exit_code", "dry_run", "report", "counts", "auto_upgrade"}` (or `{"ok": false, "kind", "message"}` for a
-problem, every human line on stderr). Exit codes of that old command line: 0 done, 1 errors in the run, a crash or `--json`
-without `--yes`/`--dry-run`, 2 setup problem or no music folder, 3 another run holds the library or the support lock,
-130 stopped (Ctrl-C once stops after the current step, twice at once; for `update`, exit 3 also means a tools update
-already runs). `update` gets the newest yt-dlp; `discjockey setup --help` and `discjockey update --help` print their
-flags. Each of these words leaves the old command line when its replacement is built.
+`sync run` needs a read: with none it is `refused` / `not_set_up` with `sync read` as its `next`, and no job starts
+(`sync plan` and `sync run --dry-run` then answer with `plan_id` null). A real run reads the playlists again itself
+and runs the actions of the plan that the line chose. With no `--how-many` and no ids it takes the plan's default
+choice (`data.default_how_many`: `fits`, what today's Qobuz allowance leaves, when the plan has more downloads than
+that, else `all`). `--how-many` is a number of downloads (the actions that are no download come with any number),
+`fits` or `all` (every download of the plan); `act:ID…` (the ids in `data.groups[].actions[].id`, which need `--plan`)
+run exactly those and do not go with `--how-many`. What the fresh plan has that your plan did not is in
+`data.new_since_plan` and waits for the next sync. A plan with nothing to download still runs the upgrade phase.
+
+A sync takes minutes to hours (Discjockey waits between Qobuz downloads): start it with `--detach`, then `job wait
+current --wait S` or `job follow current`. The window shows it as "In the Terminal"; Stop safely there, or `job stop`,
+ends it after the current step. `data` is `exit_code` (0, or 130 stopped), `report` (the report's path: `report show
+last` reads it), `actions` (how many ran), `counts` (each report section with results), `failed[]` (each song that
+failed, with its `text`), `batch_id` (`aiff:N`, the batch of the upgrades) and `new_since_plan`. The outcome is `ok`,
+`partial` (exit 6: some songs failed, others did not), `failed` (exit 1: only errors) or `stopped` (exit 5); the steps
+for rekordbox that follow the upgrades come in `person_steps`, as after `upgrade apply`.
+
+The old sync is gone: `discjockey` with flags and no command word (`--dry-run`, `--yes`, `--limit N`, `--extra N`)
+answers `bad_args` / `usage` and names `sync run`. `discjockey` alone prints the short help.
+
+### Playlists, and the files in their places
+
+| To do | Run |
+|---|---|
+| The person's playlists: place, folder, link, on or off, and the file's `data.version` | `playlist list` |
+| Whether a playlist link can be read, and what is in it, without adding it | `playlist check LINK` |
+| **W** Add a playlist (at the end, or at a place counted from 1 at the top; `--off` adds it switched off) | `playlist add LINK [--folder F] [--at N] [--off] --dry-run`, then `--plan plan:ID` |
+| **W** Take a playlist out of the list (its files stay) | `playlist remove P --dry-run`, then `--plan plan:ID` |
+| **W** Give a playlist another folder name | `playlist rename P FOLDER --dry-run`, then `--plan plan:ID --files move\|leave` |
+| **W** Put a playlist at another place (the order is the priority) | `playlist move P --to N --dry-run`, then `--plan plan:ID --files move\|leave` |
+| **W** Switch a playlist on or off | `playlist enable P` / `playlist disable P`, each with `--dry-run` first |
+| **W** Replace the whole list by the lines of a file | `playlist edit --file PATH --dry-run`, then `--plan plan:ID --files move\|leave` |
+| **W** Add YouTube Music's Liked music (no dry run; `refused` `setting_off` while Settings' switch is off, `exists` when listed) | `playlist add-liked` |
+| What a tidy-up would move (files out of the playlist order) | `tidy run --dry-run` |
+| **W** Move files to where the playlist order puts them | `tidy run (--all [--with-yours] \| FILE…) --dry-run`, then `tidy run --plan plan:ID` |
+| **W** Put a batch of moves back (needs `--yes`) | `batch undo moves:N --dry-run`, then `--yes` |
+| **W** Import the files waiting in the watched folders, from where a Stop left off | `import run` |
+
+`P` is the playlist's folder name (any case), `playlist:<folder>` or its link. `add` needs `--folder` unless `playlist
+check LINK` has read the playlist, then its own name is taken; a short SoundCloud link only works after that check.
+`edit --file` takes a path (a relative one counts from the folder you run in).
+
+A change answers its dry run with what the window's preview shows (`data.headline`, `folders`, `tidy` with the files
+it would put in another folder, `renames`, `new_downloads`, `problem`, `lines`: the list after the change) plus
+`version`, `plan_id`, `items` (every folder rename and file move it offers, each with an id: `rename:<old folder>` or
+`file:<n>`) and `next`: the line that makes the change, guarded by `--if-version <version>` (it is refused, `refused`
+/ `version_changed` with `playlist list` as `next`, when `playlists.txt` changed in between). Run that line, or the
+same line with `--plan <id>`, when the person said yes. A change is logged for `history`, which offers its undo.
+
+When a change would put files in another folder (`rename`, `move`, `edit`), it is `refused` / `needs_choice` and
+nothing is done until the line says what to do with them, and that is the person's choice: `--files move` renames the
+chosen folders on disk and moves the chosen files (one `moves:N` batch each), `--files leave` only saves the list, and
+the files that would have moved count as the person's own placement (`tidy run --with-yours` lists them later). The
+refusal's `next` has both lines. To choose one by one, with `--files move`: `--rename OLD=NEW` or `--no-rename` for
+the folder renames, `--move ID` or `--no-move ID` for the files (an id of `data.items`, a file's path, or `-` for ids
+on standard input), and `--plan <id>` makes only what that dry run offered; a plan alone does not answer the question.
+`data.batches[]` names each move batch (its `batch_id` is `moves:N`, the id `batch undo moves:N --dry-run` takes),
+a move that failed is in the batch's `skipped`, and either makes the answer `partial` (the list is saved). A pick that
+names no offer is `bad_args` / `unknown_id`.
+
+`tidy run --dry-run` alone lists every file the playlist order would put elsewhere (`data.rows`: `key` `file:N`,
+`from_path`, the folder it goes `to`, `ticked`, `yours`, `skip`) and makes no plan; its `next` has the dry runs that
+do: `--all` (the files a tidy-up ticks) and, when there are some, `--all --with-yours` (also the files the person put
+where they are). Name files instead with `file:N`, a file's path or `-`. `tidy run --plan plan:ID` moves the plan's
+files that still stand, `--plan plan:ID file:N…` only those named; a file that is in place already, on an offline
+drive, not where it was or whose name is taken is `skipped` with its reason (`partial`), and a run in which nothing
+moves keeps no batch. `data` is `moved`, `skipped[]`, `batch_id` (`moves:N`, as `next`'s `batch undo
+moves:N --dry-run` says it) and `new_since_plan` (files out of place now that the plan had not seen: left). `batch undo
+moves:N` without `--yes` is `refused` / `needs_yes` and shows what it would put back (`data.moving`, `rows`); it is
+`partial` when some file cannot go back, and a batch an undo put back already is refused. Moving files needs no
+rekordbox lock (safety rule 3).
+
+`import run` reads the new files of every watched folder, as the window's Continue import does (`folder add` starts
+the first import). `data` is `files`, `own_songs`, `sound_checked`, `unreadable`, `left`, `stopped` and `link_note`.
+While an import runs, every other write answers `busy` / `library_lock` (`data.holder` names the import).
 
 ### Folders, settings, setup
 
@@ -306,14 +401,11 @@ flags. Each of these words leaves the old command line when its replacement is b
 | The folders Discjockey watches for the person's own music | `folder list` |
 | What watching a folder would find, before adding it | `folder check PATH` |
 | **W** Watch a folder (nothing is copied, moved, renamed or re-tagged) / stop watching one (needs `--yes`) | `folder add PATH --dry-run` / `folder remove folder:PATH --dry-run`, then `--yes` |
-| The person's playlists | `playlist list` |
-| Whether a playlist link can be read, and what is in it, without adding it | `playlist check LINK` |
 | What Settings holds; the Auto-upgrade switch | `settings show`; **W** `settings set auto-upgrade on\|off` |
 | Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
 | The programs Discjockey needs (ffmpeg, ffprobe, deno, yt-dlp) | `tools status` |
 | What Setup still needs; whether a folder can be the music folder | `setup status`, `setup music PATH --dry-run` |
 | This app's version, and whether a newer one is out (`--check` asks the internet) | `app info [--check]` |
-| What a tidy-up would move (files out of playlist order) | `tidy run --dry-run` |
 
 `settings set auto-upgrade` changes whether every sync also moves files and writes rekordbox at its end: it is the
 person's choice, never yours to flip for convenience.
@@ -371,32 +463,62 @@ Report the sentence and the problems in your words. For each problem run its rea
 dry-run flow above. Steps that are the person's (connect a drive, allow a folder in macOS, open rekordbox and have a
 look) you hand over.
 
-## What still needs the window (version 1.4.0)
+**4. "Bring my library up to date with my playlists."** The person has said they want the sync, not only a look.
+
+```
+discjockey sync read --json                               # reads the playlists (a job: exit 8 `running` after 90 s, then `job wait current`); data.read_id
+discjockey sync run --dry-run --json                      # data.plan_id, data.presets, data.estimate, data.groups[].actions[]
+```
+
+Tell the person the plan in words: how many downloads, how many fit today's Qobuz allowance, the bought files, what
+the upgrade phase will do, and that it takes a while. When they say yes to that run:
+
+```
+discjockey sync run --plan plan:0123456789ab --how-many fits --detach --json
+discjockey job wait current --wait 120 --json             # exit 8 `running` while it goes on: wait again
+```
+
+The end answer has `data.counts`, `data.failed[]` (each song that failed, and why: `partial` is not success) and
+`data.batch_id` (`aiff:7`, the upgrades; `batch show aiff:7`). The steps in rekordbox come in `person_steps`.
+
+**5. "Rename the Hard_Bounce playlist's folder and move its files."**
+
+```
+discjockey playlist list --json                           # data.version, data.rows[].folder
+discjockey playlist rename Hard_Bounce Hard_Bounce_2 --dry-run --json   # data.items, data.tidy, data.plan_id, next
+```
+
+Whether the files move is the person's choice: say how many would, and that rekordbox may show them as missing until
+Relocate. When they chose to move them:
+
+```
+discjockey playlist rename Hard_Bounce Hard_Bounce_2 --files move --plan plan:0123456789ab --json
+discjockey batch undo moves:5 --dry-run --json            # how it goes back; the batch number is in `batch list` and the next of the answer
+```
+
+## What still needs the window (version 1.5.0)
 
 These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
 touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
 
-- **Reading the playlists again and running the full sync** (Start sync, choosing what and how many). Only the old
-  command line above runs it, and that is the person's call.
-- **Changing the playlists:** add, remove, rename, move, switch on or off, edit, add Liked music (see the
-  `playlists.txt` note above).
-- **Moving files:** the tidy-up that moves files to where the playlist order puts them, undoing a tidy-up, and the
-  question "Save and move the files" after a playlist change. `tidy run --dry-run` and `batch undo moves:N --dry-run`
-  only show what they would do. "Continue import" (the import of watched folders again after a Stop) is the window's
-  too; `folder add` starts the first import.
 - **Questions and duplicates** about the person's own songs (is this the same song, which copy to keep).
 - **Per-song decisions:** Never download, Hide, Show again, adding a bought file, searching for another version,
   previewing or using a candidate or a link, rejecting the current version.
 - **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube, choosing or changing the music
   folder, skipping the import. `login list` and `setup status` only read.
 - **Limits and tools:** saving a daily limit (`limits set` only shows what it would do), marking a limit warning as
-  seen, the Liked-music switch, updating or rolling back the download tools (`update` in the old command line does
-  update yt-dlp).
+  seen, the Liked-music switch (`playlist add-liked` is refused while it is off), updating or rolling back the download
+  tools (`update` in the old command line does update yt-dlp).
 - **Library organisation:** favourites and the crates shown in the browser.
 - **Playing a track** in the window's player.
 - **Setup in the Terminal** is the old command line `discjockey setup`: it asks Setup's questions in the Terminal, the
   music folder first (it needs a real Terminal window), and ends with the line that lets you type just `discjockey`.
   It is not for agents.
+
+`setup` and `update` are the two words left of the old command line. They take no `--json`. Exit codes: 0 done, 2 setup
+problem or no music folder, 3 another run holds the library or the support lock (for `update` also a tools update that
+already runs), 130 stopped. `discjockey setup --help` and `discjockey update --help` print their flags; each leaves the
+old command line when its replacement is built.
 
 The old words are gone and answer `bad_args` with what to say instead: `upgrades` (say `upgrade …`), `upgrade undo`
 (say `track undo`), `rekordbox checked` (say `check done`), `convert` and `rename` (say `aiff convert …` and
