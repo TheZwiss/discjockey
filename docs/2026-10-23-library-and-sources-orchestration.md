@@ -1739,11 +1739,16 @@ Results:
         fresh 89k, out 19k, advisor 0k. All 5 fixed (201a981f..5d8a6eb8), 7292 passed; merged ffd6ddbb. Seen, no owner:
         `_resolve_track` → `_song_holding` scans every song per typed path (n×m, like finding 5): carry into the V4.4
         fix round. Phase 4 ~6 545k.
-      - **RESUME HERE (LATEST, 2026-11-30 night, row 20 V4.3 rehearsal running; user asleep, go given):** rehearsal
-        (Sonnet, exp. 120k, WT cli4-rv detached at ffd6ddbb, clone in the scratchpad) running → rehearsal-V4.3.md. A
-        FAIL → a fix round first. Then rows 21-24 (V4.4: build in a new WT on feat/cli-4-<topic> from feat, adds
-        prejob_tidy_up) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge
-        into main, release v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - 2026-11-30 night: row 20 V4.3 rehearsal (Sonnet, exp. 120k): **132k**, 58 calls, cache read 5.0M, fresh 119k,
+        out 52k, advisor 0k. 10 PASS, 1 FAIL (step 10: auto-upgrade-only refuses a foreign plan inside a job; upgrade
+        apply --all --plan <sync plan> not refused: Deviation 8 incomplete), G1/B1/B2 PASS, clone deleted. Note for the
+        V4.4 rehearsal: its RESTORE expects `batch undo moves:` to work (V4.4's own). Phase 4 ~6 677k.
+      - **RESUME HERE (LATEST, 2026-11-30 night, V4.3 rehearsal fix round running; user asleep, go given):** fix round
+        (Sonnet fix-round, exp. 140k, WT cli4-fx on fix/cli-4-v43r from ffd6ddbb: findings 1, 2+3, 6, + `_resolve_track`
+        n×m) running. Then merge into feat + CI; rows 21-24 (V4.4; build in a new WT, adds prejob_tidy_up) by
+        `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge into main, release
+        v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - RESUME HERE (superseded, 2026-11-30, row 20 V4.3 rehearsal).
       - RESUME HERE (superseded, 2026-11-30, row 19 V4.3 fix round).
       - RESUME HERE (superseded, 2026-11-30, row 18 V4.3 review).
       - RESUME HERE (superseded, 2026-11-30, row 17 V4.3 build).
