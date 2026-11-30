@@ -38,7 +38,3 @@ Folder       Link                                                      Enabled
 Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  yes
 Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  yes
 2 of 2 shown
-
-Plan extra
-Version  9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
-Change   4692c1f45ada

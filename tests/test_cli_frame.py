@@ -347,6 +347,9 @@ def test_resolve_file_move_turns_a_file_a_path_or_a_key_into_the_pair_a_move_tak
     assert answer["resolved"] == [[t1["file_id"], LOSSLESS]] * 3 + [[other["file_id"], other["path"]]]
     assert other["file_id"] != t1["file_id"]
     assert api.resolve("file_move", [])["resolved"] == []
+    # two files typed in one call: both answer from the one index the call built
+    both = api.resolve("file_move", [f"file:{other['file_id']}", f"file:{t1['file_id']}"])
+    assert both["resolved"] == [[other["file_id"], other["path"]], [t1["file_id"], LOSSLESS]]
 
 
 def test_resolve_file_move_refuses_what_names_no_file_in_the_words_of_each_case(tmp_path, monkeypatch):

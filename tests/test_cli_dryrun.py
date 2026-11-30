@@ -6,6 +6,7 @@ through hand-made entries (kind `B`: no worker) whose methods are put on `CliApi
 catalogue (T1 and the ceiling test would trip). The selection and `upgrade apply --dry-run` tests are part b's."""
 import re
 import hashlib
+import json
 import os
 import sqlite3
 from datetime import datetime, timedelta
@@ -15,6 +16,7 @@ import pytest
 from hub_helpers import choose_music, make_root, services
 
 from discjockey import db, library, report as rep, run as run_mod, words
+from discjockey import cli
 from discjockey.cli import bind, call, parser
 from discjockey.cli.parser import Flags
 from discjockey.hub import catalog, ids, plan_store
@@ -648,3 +650,26 @@ def test_upgrade_all_with_nothing_parked_is_a_dry_run_of_nothing_on_both_paths(l
         assert answer["ok"] and (answer["total"], answer["planned"], answer["items"], answer["space"]) == (0, 0, [], [])
     env = call.run(upgrade_row(), {}, Flags(dry_run=True, all=True), api=api)
     assert env["outcome"] == "ok" and env["data"]["total"] == 0 and "plan_id" in env["data"]
+
+
+# --- --plan on a --dry-run is refused (design §2.2: a flag is never ignored) ---
+
+# the command lines of the writes that take `--plan` (PLAN_TAKERS' commands, selections both ways) and one playlist change
+PLAN_WITH_DRY_RUN = {
+    "aiff convert (named songs)": ["aiff", "convert", "t1"],
+    "aiff convert --all": ["aiff", "convert", "--all"],
+    "aiff rename (named songs)": ["aiff", "rename", "t1"],
+    "aiff rename --all": ["aiff", "rename", "--all"],
+    "upgrade apply": ["upgrade", "apply", "t1", "--way", "same-track"],
+    "playlist rename": ["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2"],
+}
+
+
+@pytest.mark.parametrize("name", PLAN_WITH_DRY_RUN)
+def test_plan_with_a_dry_run_is_refused_and_no_plan_is_made(name, lib, capsys):
+    before = (tree(lib.root), tree(lib.support))
+    code = cli.main([*PLAN_WITH_DRY_RUN[name], "--dry-run", "--plan", "plan:000000000000", "--json"])
+    env = json.loads(capsys.readouterr().out)
+    assert (code, env["outcome"], env["reason"]) == (2, "bad_args", "conflicting_flags"), env
+    assert env["message"] == parser.PLAN_ON_DRY_RUN
+    assert (tree(lib.root), tree(lib.support)) == before  # no plan file, nothing else

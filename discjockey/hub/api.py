@@ -3863,10 +3863,16 @@ class HubApi:
             return self._upgrade_words(result, aiff=True)
         if method == "save_playlists" and isinstance(result.get("batches"), list):
             # the file is saved: a batch that skipped a move leaves it `partial`, never `ok` with the failures hidden
-            not_moved = sum(len(b.get("skipped") or ()) for b in result["batches"]) + len(result.get("skipped") or ())
-            if not_moved:
-                return {"outcome": "partial",
-                        "message": engine_words.plural(not_moved, playlist_words.SAVE_NOT_MOVED_ONE, playlist_words.SAVE_NOT_MOVED)}
+            in_batches = sum(len(b.get("skipped") or ()) for b in result["batches"])  # files a batch did not move
+            left_out = len(result.get("skipped") or ())  # choices (a rename, a move) that changed since the plan: no batch holds them
+            parts = []
+            if in_batches:
+                parts.append(engine_words.plural(in_batches, playlist_words.SAVE_NOT_MOVED_ONE, playlist_words.SAVE_NOT_MOVED))
+            if left_out:
+                made = engine_words.plural(left_out, playlist_words.SAVE_NOT_MADE_ONE, playlist_words.SAVE_NOT_MADE)
+                parts.append(made if in_batches else f"playlists.txt was saved. {made}")
+            if parts:
+                return {"outcome": "partial", "message": " ".join(parts)}
         return {}
 
     def _sync_words(self, result: dict) -> dict:
@@ -4490,6 +4496,8 @@ class CliApi(HubApi):
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
         extra = {"state": self._state()} if kind in ("track", "file_move") else {}  # the records once for the whole call
+        if kind == "file_move":
+            extra["by_file"] = self._songs_by_file(extra["state"])  # and the file index once, not a scan per value
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
 
     @cli_first
@@ -4734,15 +4742,24 @@ class CliApi(HubApi):
             raise BadId("usage", engine_words.BAD_FOLDER_RENAME)
         return [old, new]
 
-    def _resolve_file_move(self, text: str, state: dict | None = None) -> list:
+    @staticmethod
+    def _songs_by_file(state: dict) -> dict[int, dict]:
+        """The records by the file each holds (`file_id`); a file two records hold is the first one's, as a scan finds it."""
+        by_file: dict[int, dict] = {}
+        for entry in state["tracks"].values():
+            if entry.get("file_id") is not None:
+                by_file.setdefault(entry["file_id"], entry)
+        return by_file
+
+    def _resolve_file_move(self, text: str, state: dict | None = None, by_file: dict[int, dict] | None = None) -> list:
         """`--move`, `--no-move`: a file of the library as `[file_id, path]`, the pair `files.moves` takes: `file:<n>`
         (the song that holds file n), the path of a file of the library (absolute, or relative to the music folder) or
         a song's key. A file or path nothing holds, a key the records lack and a song without a file are `bad_args`,
-        `unknown_id`."""
+        `unknown_id`. `by_file` is `resolve`'s index of the records by file id, built once for all the values typed."""
         state = state if state is not None else self._state()
         found = parse_id(text, ("file", "track"))
         if found.kind == "file":
-            entry = next((e for e in state["tracks"].values() if e.get("file_id") == found.value), None)
+            entry = (by_file if by_file is not None else self._songs_by_file(state)).get(found.value)
             if entry is None:
                 raise BadId("unknown_id", engine_words.NO_FILE_ID.format(file=text.strip()))
         else:

@@ -49,6 +49,8 @@ SAVE_NEEDS_CHOICE = ("This change puts {n} files in another folder: say whether 
                      "are. Nothing was done.")
 SAVE_NOT_MOVED_ONE = "playlists.txt was saved, but 1 file was not moved. The batches below say which and why."
 SAVE_NOT_MOVED = "playlists.txt was saved, but {n} files were not moved. The batches below say which and why."
+SAVE_NOT_MADE_ONE = "1 choice changed since it was shown and was not made. The skipped list below says which."
+SAVE_NOT_MADE = "{n} choices changed since they were shown and were not made. The skipped list below says which."
 # the save question's single choices (`--rename`, `--no-rename`, `--move`, `--no-move`) and `--plan` (V4.3)
 SAVE_RENAME_NOT_OFFERED = "{old}={new} is not a folder rename this change offers: its --dry-run lists the ones it does."
 SAVE_RENAME_TWO = "Say --rename or --no-rename, not both."

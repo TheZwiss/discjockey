@@ -17,7 +17,8 @@ from test_hub_api_playlists import SC_SET
 
 from discjockey import playlist_words, playlists_file as pf, words
 from discjockey.cli import parser
-from discjockey.hub import catalog
+from discjockey.hub import catalog, plan_store
+from discjockey.library import load_state
 from discjockey.settings import Account, Settings, save_settings
 
 OK, BAD_ARGS, PARTIAL, REFUSED = 0, 2, 6, 7
@@ -460,7 +461,9 @@ def test_a_dry_run_lists_every_offer_with_its_id_and_stores_its_plan(lib, capsys
         "rename", "Hard_Bounce", "Hard_Bounce_2", 2, None)
     assert [(m["kind"], m["by_rename"], m["ticked"], m["files"]) for m in moves] == [("move", "Hard_Bounce", True, None)] * 2
     assert all(m["from_path"].startswith("Library/Hard_Bounce/") and m["to"].startswith("Hard_Bounce_2") for m in moves)
-    assert data["plan_extra"] == {"version": pf.load(lib.playlists_file).version, "change": data["plan_extra"]["change"]}
+    assert "plan_extra" not in data  # the plan keeps it: the page and the JSON do not print it twice
+    extra = plan_store.load(lib.support, plan_id, str(lib.root)).extra
+    assert extra["version"] == pf.load(lib.playlists_file).version and extra["change"]
     assert len(list((lib.support / "plans").iterdir())) == 1 and plan_id.startswith("plan:")
 
 
@@ -590,7 +593,13 @@ def test_a_plan_and_an_if_version_that_differ_are_refused(lib, capsys):
     assert (code, env["outcome"], env["reason"], env["message"]) == (
         BAD_ARGS, "bad_args", "conflicting_flags", playlist_words.PLAN_VERSION_TWO)
     version = pf.load(lib.playlists_file).version
-    assert run_json([*RENAME, "--files", "leave", "--plan", plan, "--if-version", version], capsys)[0] == OK  # the same one
+    code, env = run_json([*RENAME, "--files", "leave", "--plan", plan, "--if-version", version], capsys)
+    assert code == OK  # the same one
+    # leave with a plan moves nothing: no batch, the folder and the songs stay, the file holds the renamed line
+    assert env["data"]["batches"] == [] and folder_on_disk(lib, "Hard_Bounce") and not folder_on_disk(lib, "Hard_Bounce_2")
+    paths = [t["path"] for t in load_state(lib)["tracks"].values() if t.get("path")]
+    assert paths and all(x.startswith("Library/Hard_Bounce/") for x in paths)
+    assert "Hard_Bounce_2 = " in lib.playlists_file.read_text() and "Hard_Bounce = " not in lib.playlists_file.read_text()
 
 
 def test_a_plan_made_on_a_file_that_changed_since_is_refused_with_the_dry_run_to_make_a_new_one(lib, capsys):
@@ -619,7 +628,7 @@ def test_a_file_added_to_a_renamed_folder_since_the_plan_leaves_the_rename_out(l
     assert (skipped["label"], skipped["reason"], skipped["text"]) == ("Hard_Bounce", "changed", "Changed since the list was shown")
     assert folder_on_disk(lib, "Hard_Bounce") and not folder_on_disk(lib, "Hard_Bounce_2")
     assert env["data"]["batches"] == [] or all(b["moved"] == 0 for b in env["data"]["batches"])
-    assert playlist_words.SAVE_NOT_MOVED_ONE == env["message"]
+    assert env["message"] == f"playlists.txt was saved. {playlist_words.SAVE_NOT_MADE_ONE}"  # a folder: no batch holds it
 
 
 def test_a_file_moved_by_hand_since_the_plan_is_skipped_and_the_others_move(lib, capsys):

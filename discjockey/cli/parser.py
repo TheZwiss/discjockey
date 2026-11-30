@@ -203,6 +203,7 @@ SYNC_DRY_RUN_WORDS = ("sync run --dry-run shows the whole plan, as sync plan doe
 GUARD_FLAGS = ("--if-version",)  # the flags that guard a change against what it was read from: a dry run changes nothing
 IF_VERSION_ON_DRY_RUN = ("--if-version guards a change, and a dry run changes nothing: leave it out. The dry run's Next: "
                          "lines give the command that makes the change, with its version.")
+PLAN_ON_DRY_RUN = ("--plan runs the plan a dry run made, and a dry run changes nothing: leave --plan out.")
 DRY_RUN_ONLY_WORDS = "{command} can only be tried for now: say --dry-run."  # a command whose write is not built (`catalog.dry_run_only`)
 
 SELECTION_FLAGS = {"--rows": ("rows", True, None), "--in": ("where", False, "COLLECTION"),

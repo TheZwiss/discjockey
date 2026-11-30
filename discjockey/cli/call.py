@@ -21,8 +21,9 @@ from ..hub.catalog import Entry
 from ..rekordbox import lock as rb_lock
 from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
-from .parser import (BATCH_SELECTION_WORDS, DRY_RUN_ONLY_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, SELECTION_WORDS,
-                     SWITCH_ALONE_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError, parameters_of, selects, signature_of)
+from .parser import (BATCH_SELECTION_WORDS, DRY_RUN_ONLY_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, PLAN_ON_DRY_RUN,
+                     SELECTION_WORDS, SWITCH_ALONE_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError, parameters_of, selects,
+                     signature_of)
 
 NOT_BUILT = "{command} is not built yet."
 FIXED_NEEDS_WORDS = "{method} needs {keys} with one of the values it takes."
@@ -235,6 +236,7 @@ def _dry_run(entry: Entry, command: str, kwargs: Mapping, api) -> dict:
             line = f"{command} {flag}" if (flag := catalog.switch_of(entry)) else command
             if (plan_id := api.save_plan(command, answer, line)) is not None:
                 env["data"]["plan_id"] = plan_id
+                env["data"].pop("plan_extra", None)  # the plan holds it (`save_plan` read the answer); the page and JSON do not repeat it
             words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
             if words.get("ok") and words.get("message"):
                 env["message"] = words["message"]
@@ -281,6 +283,8 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
         return envelope.usage(command, f"{entry.method} is the window's Stop safely: use `job stop <job>`.")
     if flags.dry_run and not entry.dry_run and not catalog.stands_in(entry):
         return envelope.usage(command, f"{command} has no --dry-run: it does not change anything or it cannot be tried first.")
+    if flags.dry_run and args.get("plan_id") is not None:  # `--plan` runs a plan and a dry run makes one: before any song is looked up
+        return envelope.usage(command, PLAN_ON_DRY_RUN, "conflicting_flags")
     if not flags.dry_run and entry.kind not in ("R", "B", "J", "RJ"):
         return envelope.usage(command, NOT_BUILT.format(command=command))
     if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run:

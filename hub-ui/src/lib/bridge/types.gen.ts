@@ -3714,7 +3714,10 @@ export type ChangePreview = {
    * `--plan` name them. No window page reads it yet.
    */
   items: SaveItem[];
-  /** With `op` only: what the dry run's plan keeps beside its items. */
+  /**
+   * With `op` only: what the dry run's plan keeps beside its items. The command line keeps it in the plan and
+   * does not print it.
+   */
   plan_extra?: ChangePlanExtra;
   /**
    * What to run next on the command line: `playlist check <link>` for each line not read yet and, for a change
