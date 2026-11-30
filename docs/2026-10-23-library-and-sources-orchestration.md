@@ -1778,10 +1778,14 @@ Results:
         `via` passed, UndoPreview.undone_by (contract + fake); 7401 passed before a late test_run.py edit (not re-run).
         Seen: needs_yes answered before the pre-job refusal. Gate refused my first follow-up prompt (Scope check line
         lacked "RESULT:"), re-sent. Phase 4 ~7 973k.
-      - **RESUME HERE (LATEST, 2026-11-30, small fix round running: pre-job refusal before needs_yes):** Sonnet
-        fix-round, exp. 90k, same WT cli4-fx / fix/cli-4-v44r, runs the full suite. Then merge + CI; the docs agent
-        (AGENTS.md, README agent section, docs/manual.md, llms.txt for V4.1-V4.4), verify, CI, merge into main,
-        release v1.5.0 in full. Rules 12 + 14.
+      - 2026-11-30: follow-up fix round (Sonnet fix-round, exp. 90k): **62k**, 15 calls, cache read 0.8M, fresh 47k, out
+        6k, advisor 0k. 44d08c3e: `_prejob` before `_needs_yes` for J/RJ; suite 7403 passed. fix/cli-4-v44r merged
+        into feat 69ee8bf7 (CI run 46347102881). Phase 4 wave A rows 13-24 done. Phase 4 ~8 035k.
+      - **RESUME HERE (LATEST, 2026-11-30, docs agent running):** Sonnet, exp. 180k, WT cli4-docs on docs/cli-4-agents
+        from feat 69ee8bf7: AGENTS.md, README agent section, docs/manual.md, llms.txt for V4.1-V4.4. Then merge into
+        feat + CI, `npm run verify` (background, in cli4-3), merge feat/cli-4-writes into main + CI, release v1.5.0 in
+        full; memory project_public_release + project_issue39_cli. Wave B later on a new branch from main.
+      - RESUME HERE (superseded, 2026-11-30, follow-up fix round).
       - RESUME HERE (superseded, 2026-11-30, V4.4 rehearsal fix round).
       - RESUME HERE (superseded, 2026-11-30, row 24 rehearsal).
       - RESUME HERE (superseded, 2026-11-30, row 23 fix round).
