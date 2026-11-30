@@ -31,7 +31,7 @@ import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
 import {
-  NO_BATCH, NOTHING_CHOSEN, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
+  NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
   tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
@@ -1217,6 +1217,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async undo_moves(batch_id: number) {
       const b = Number.isInteger(batch_id) ? s.tidy.batches.find((x) => x.id === batch_id) : undefined;
       if (!b) return fail('refused', NO_BATCH);
+      const by = undoneBy(s, b);
+      if (by !== null) return fail('refused', undoneAlready(by));
       return startJob('undo_moves', null, (finish) => moveJob(finish, async (run) =>
         [await runBatch(s, emit, run, 250 / speed, 'undo', planUndo(s, b), { undoes: b.id })],
       (batches) => batches[0]));

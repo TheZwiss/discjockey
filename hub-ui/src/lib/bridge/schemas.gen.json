@@ -2354,7 +2354,7 @@
               "type": "null"
             }
           ],
-          "description": "The batch's id; null when nothing was asked to move.",
+          "description": "The batch's id; null when nothing was asked to move or nothing moved (a batch in which nothing moved is not kept).",
           "x-shown": false
         },
         "headline": {
@@ -17026,6 +17026,11 @@
           "description": "The batch's title.",
           "type": "string",
           "x-shown": true
+        },
+        "undone_by": {
+          "description": "The id of the undo batch that put these moves back already, when nothing of them can go back now (the undo refuses it). Absent otherwise.",
+          "type": "integer",
+          "x-shown": false
         },
         "warning": {
           "description": "Lines for the confirmation (rekordbox; for a folder rename also that the folder and the playlist get their old name back).",

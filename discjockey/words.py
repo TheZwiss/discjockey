@@ -104,6 +104,7 @@ TIDY_YOURS_NEEDS_ALL = ("--with-yours goes with --all, where it adds the files y
                         "move whoever put them there.")
 TIDY_NOT_LISTED = ("{file} is not out of place, so a tidy-up has nothing to move: tidy run --dry-run lists the files it "
                    "would move.")
+UNDONE_ALREADY = "These moves were undone already, by moves:{id}. Nothing is left to put back."
 TIDY_NOTHING = "Nothing was moved: every file a tidy-up would move is in place already."
 TIDY_ALL_WHY = "the files a tidy-up moves for sure, as a plan you can run"
 TIDY_YOURS_WHY = "the files you put where they are too"

@@ -2330,7 +2330,7 @@ class HubApi:
                 return {"version": version, "batches": []}
             try:
                 done = tidy.after_save(self._paths, retargeted, picked, emit=ctx.emit, token=ctx.token,
-                                       now=self._svc.now, all_renames=all_renames)
+                                       now=self._svc.now, all_renames=all_renames, via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = {"version": version, "batches": self._batch_results(stopped.results), **left}
                 raise
@@ -2382,8 +2382,10 @@ class HubApi:
         return views.batch_title(b, self._batch_title(conn, target) if target else None)
 
     def _batch_results(self, results) -> list[dict]:
-        """BatchResultJSON of each result that ran a batch (a call that had nothing to move leaves no batch)."""
-        done = [r for r in results if r.batch_id is not None]
+        """BatchResultJSON of each result that has something to tell: a batch, or moves that were skipped (a batch in
+        which nothing moved is not kept, so its result has no id but still lists what was not moved). A call that had
+        nothing to move leaves neither."""
+        done = [r for r in results if r.batch_id is not None or r.skipped]
         with self._move_log() as conn:
             return [views.batch_result(r, self._result_title(conn, r)) for r in done]
 
@@ -2448,7 +2450,7 @@ class HubApi:
 
         def work(ctx) -> dict:
             try:
-                done = tidy.tidy_up(self._paths, sent, emit=ctx.emit, token=ctx.token, now=self._svc.now)
+                done = tidy.tidy_up(self._paths, sent, emit=ctx.emit, token=ctx.token, now=self._svc.now, via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = {**self._batch_result(stopped.result, left), **extra}
                 raise
@@ -2519,7 +2521,8 @@ class HubApi:
 
         def work(ctx) -> dict:
             try:
-                done = tidy.undo(self._paths, batch_id, emit=ctx.emit, token=ctx.token, now=self._svc.now)
+                done = tidy.undo(self._paths, batch_id, emit=ctx.emit, token=ctx.token, now=self._svc.now,
+                                 via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = self._batch_result(stopped.result)
                 raise
@@ -2528,13 +2531,17 @@ class HubApi:
         return {"job_id": self._jobs.start("undo_moves", work).id}
 
     def _undo_checked(self, batch_id: int) -> None:
-        """`undo_moves`' refusals, before its job: a batch id that is no number, or no move batch this library has
-        recorded (ValueError, `refused`)."""
+        """`undo_moves`' refusals, before its job (ValueError, `refused`): a batch id that is no number, or no move batch
+        this library has recorded, or a batch an undo has put back already, so that nothing of it can go back (the
+        words name that undo; a second one would only record skips)."""
         if isinstance(batch_id, bool) or not isinstance(batch_id, int):
             raise ValueError(NO_BATCH)
         with self._move_log() as conn:
-            if conn is None or db.batch(conn, batch_id) is None:
-                raise ValueError(NO_BATCH)
+            row = None if conn is None else db.batch(conn, batch_id)
+        if row is None:
+            raise ValueError(NO_BATCH)
+        if row.undone_already is not None:
+            raise ValueError(engine_words.UNDONE_ALREADY.format(id=row.undone_already))
 
     def _batch_result(self, r: BatchResult, left: Sequence[Mapping] = ()) -> dict:
         """BatchResultJSON of one result, also when nothing was asked to move (no batch). `left`: the moves a run with a
@@ -3948,6 +3955,8 @@ class HubApi:
             return self._upgrade_words(result, aiff=True)
         if method in ("tidy_up", "undo_moves") and isinstance(result.get("skipped"), list) and "moved" in result:
             return self._moves_words(method, result)
+        if method == "undo_preview" and result.get("undone_by") is not None:  # the dry run of an undo already made
+            return {"message": engine_words.UNDONE_ALREADY.format(id=result["undone_by"])}
         if method == "save_playlists" and isinstance(result.get("batches"), list):
             # the file is saved: a batch that skipped a move leaves it `partial`, never `ok` with the failures hidden
             in_batches = sum(len(b.get("skipped") or ()) for b in result["batches"])  # files a batch did not move

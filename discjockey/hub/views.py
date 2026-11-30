@@ -2738,7 +2738,8 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
     """What an undo would do (`moves` as `tidy.undo_preview` plans them, some already skipped with a reason).
     `files` are the snapshot paths on disk: a folder move carries every file under the folder it moves back.
     A row is `kind` "file" or "folder"; a folder row has `files`, how many files are in it now (else the count
-    the move carried), a file row has `files` null."""
+    the move carried), a file row has `files` null. A batch undone already (`BatchRow.undone_already`) says which undo
+    did it, `undone_by`."""
     on_disk = list(files)
     rows = []
     for m in moves:
@@ -2756,8 +2757,11 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
     folder = next((m for m in running if m.kind == "folder"), None)
     if folder is not None:
         warning.append(UNDO_RENAME.format(old=_rel(folder.dst)))
-    return {"batch_id": batch.id, "title": title if title is not None else batch_title(batch), "rows": rows,
-            "moving": moving, "warning": warning, "nothing_left": not running}
+    answer = {"batch_id": batch.id, "title": title if title is not None else batch_title(batch), "rows": rows,
+              "moving": moving, "warning": warning, "nothing_left": not running}
+    if (by := batch.undone_already) is not None:
+        answer["undone_by"] = by
+    return answer
 
 
 LIKED_MUSIC_SETTING = "read_liked_music"  # settings.json's key of the Liked music choice (a row's `needs_setting`)

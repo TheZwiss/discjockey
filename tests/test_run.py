@@ -118,7 +118,7 @@ def test_prepare_closes_a_tidy_up_a_crash_left_open_and_says_so(paths):
         assert not (paths.root / f"Library/New/A - {key}.aiff").exists()
     with db.connect(paths.db_file) as conn:
         assert db.open_batches(conn) == []
-        assert [(m.state, m.reason) for m in db.batch_moves(conn, batch)] == [("skipped", "stopped")] * 2
+        assert db.batch(conn, batch) is None and db.batch_moves(conn, batch) == []  # nothing moved: no batch is kept
 
 
 def test_setup_problems_are_reported_not_raised_raw(paths):

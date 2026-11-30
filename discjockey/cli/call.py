@@ -297,7 +297,9 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
     if not flags.dry_run and entry.kind not in ("R", "B", "J", "RJ"):
         return envelope.usage(command, NOT_BUILT.format(command=command))
     if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run:
-        return _needs_yes(entry, command)  # nothing to show: refused before anything is looked up
+        # nothing to show: refused before anything is looked up. A prejob check needs the resolved arguments, so a
+        # command with one must have a dry run (test_cli_sync: every prejob entry that needs `--yes` has one)
+        return _needs_yes(entry, command)
     api = api or bind.default()
     if (refused := _plan_checked(entry, command, args, api)) is not None:  # first: whatever the selection is
         return refused
@@ -332,10 +334,12 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
         if entry.dry_run == entry.method and entry.kind in ("J", "RJ"):  # the read is the job (`aiff_plan`): a worker runs it
             return start_job(entry, kwargs, command, flags)
         return refuse_job_flags(flags, command) or _dry_run(entry, command, kwargs, api, None if exact else flags)  # answers at once
+    if entry.kind in ("J", "RJ") and (refused := _prejob(entry, command, kwargs, api)) is not None:
+        return refused  # before the confirmation: a write the engine refuses is never offered for `--yes`
     if entry.needs_yes and not flags.yes:
         return _needs_yes(entry, command, kwargs, api, None if exact else flags)
     if entry.kind in ("J", "RJ"):
-        return _prejob(entry, command, kwargs, api) or start_job(entry, kwargs, command, flags)
+        return start_job(entry, kwargs, command, flags)
     if (refused := refuse_job_flags(flags, command)) is not None:  # an R or B method answers at once
         return refused
     answer = getattr(api, entry.method)(**kwargs)

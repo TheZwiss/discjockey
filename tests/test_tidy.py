@@ -336,12 +336,77 @@ def test_undo_of_an_undo_moves_the_files_again(paths):
     assert placed(paths, "s1") == "app"
 
 
-def test_a_batch_with_nothing_left_gives_a_batch_of_skips(paths):
+def test_an_undo_in_which_nothing_goes_back_keeps_no_batch_and_the_batch_it_tried_keeps_its_undone_by(paths):
+    _, done = tidied(paths, ("s1", "A", "B"))
+    first = tidy.undo(paths, done.batch_id)
+    assert first.moved == 1 and batch_ids(paths) == [done.batch_id, first.batch_id]
+    again = tidy.undo(paths, done.batch_id)  # everything is back already: every move is skipped `moved_on`
+    assert again.batch_id is None and again.moved == 0 and [m.reason for m in again.skipped] == ["moved_on"]
+    assert batch_ids(paths) == [done.batch_id, first.batch_id]  # no row of it, no moves of it
+    with db.connect(paths.db_file, read_only=True) as conn:
+        assert db.batch(conn, done.batch_id).undone_by == first.batch_id
+        assert conn.execute("SELECT COUNT(*) FROM moves WHERE batch NOT IN (SELECT id FROM move_batches)").fetchone()[0] == 0
+
+
+def test_an_undo_of_a_file_moved_on_by_hand_keeps_no_batch(paths):
     _, done = tidied(paths, ("s1", "A", "B"))
     (paths.library / "C").mkdir()
     os.rename(paths.library / "A" / "A - s1.aiff", paths.library / "C" / "A - s1.aiff")
     result = tidy.undo(paths, done.batch_id)
-    assert result.batch_id is not None and result.moved == 0 and [m.reason for m in result.skipped] == ["moved_on"]
+    assert result.batch_id is None and result.moved == 0 and [m.reason for m in result.skipped] == ["moved_on"]
+    assert batch_ids(paths) == [done.batch_id]
+
+
+def batch_ids(paths):
+    with db.connect(paths.db_file, read_only=True) as conn:
+        return sorted(b.id for b in db.batches(conn, 100)[0])
+
+
+def test_a_tidy_run_in_which_nothing_moved_keeps_no_batch_but_lists_the_skips(paths, monkeypatch):
+    state = library_with(paths, ("s1", "A", "A"), ("s2", "A", "B"))
+    placed_in_place = tidy.tidy_up(paths, sent(state, "s1"))  # skipped before the run: `in_place`
+    assert placed_in_place.batch_id is None and [m.reason for m in placed_in_place.skipped] == ["in_place"]
+    real = library.safe_rename
+
+    def taken(root, src, dst):  # another program put a file there after the scan: refused during the run
+        touch(paths, dst, b"in the way")
+        real(root, src, dst)
+    monkeypatch.setattr(library, "safe_rename", taken)
+    refused = tidy.tidy_up(paths, sent(state, "s2"))
+    assert refused.batch_id is None and refused.moved == 0 and [m.reason for m in refused.skipped] == ["name_taken"]
+    assert not paths.db_file.exists() or batch_ids(paths) == []
+    assert open_batches(paths) == []
+
+
+def test_a_run_that_moved_one_keeps_its_batch_with_the_skipped_ones_too(paths):
+    state = library_with(paths, ("s1", "A", "A"), ("s2", "A", "B"))
+    result = tidy.tidy_up(paths, sent(state, "s1", "s2"))
+    assert result.moved == 1 and [m.reason for m in result.skipped] == ["in_place"]
+    assert batch_ids(paths) == [result.batch_id] and len(moves_of(paths, result.batch_id)) == 2
+
+
+def test_a_run_stopped_before_its_first_move_keeps_no_batch(paths):
+    state = library_with(paths, ("s1", "A", "B"))
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(tidy.Stopped) as stopped:
+        tidy.tidy_up(paths, sent(state, "s1"), token=token)
+    result = stopped.value.result
+    assert result.stopped and result.batch_id is None and result.moved == 0 and [m.reason for m in result.skipped] == ["stopped"]
+    assert batch_ids(paths) == [] and (paths.library / "B" / "A - s1.aiff").exists()
+
+
+def test_a_batch_says_where_it_started_the_window_unless_a_command_asks_otherwise(paths):
+    state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"), ("s3", "New", "Old"))
+    playlists(paths, "# my playlists", f"New = {LINK1}", f"X = {LINK2}")
+    window = tidy.tidy_up(paths, sent(state, "s1"))
+    terminal = tidy.tidy_up(paths, sent(state, "s2"), via="terminal")
+    undone = tidy.undo(paths, window.batch_id, via="terminal")
+    renamed_by_command = tidy.rename_folder(paths, "Old", "New", via="terminal")
+    with db.connect(paths.db_file, read_only=True) as conn:
+        via = {b.id: b.via for b in db.batches(conn, 100)[0]}
+    assert via == {window.batch_id: "window", terminal.batch_id: "terminal", undone.batch_id: "terminal",
+                   renamed_by_command.batch_id: "terminal"}
 
 
 def renamed(paths):
@@ -509,7 +574,7 @@ def test_a_crash_before_the_move_leaves_the_file_where_it_was(paths, monkeypatch
         tidy.tidy_up(paths, sent(state, "s1"))
     monkeypatch.undo()
     assert library.recover_pending(paths, load_state(paths)) == [(tidy.RECOVERED_NONE, True)]
-    assert [(m.state, m.reason) for m in moves_of(paths, 1)] == [("skipped", "stopped")]
+    assert moves_of(paths, 1) == [] and batch_ids(paths) == [] and open_batches(paths) == []  # nothing moved: no batch is kept
     assert (paths.library / "B" / "A - s1.aiff").exists() and placed(paths, "s1") == "app"
 
 

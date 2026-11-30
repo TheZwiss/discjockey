@@ -3531,6 +3531,11 @@ export type UndoPreview = {
   warning: string[];
   /** No row can go back: the page offers no Undo. */
   nothing_left: boolean;
+  /**
+   * The id of the undo batch that put these moves back already, when nothing of them can go back now (the undo
+   * refuses it). Absent otherwise.
+   */
+  undone_by?: number;
 };
 /** A move that was not made. */
 export type SkippedMove = {
@@ -3555,7 +3560,10 @@ export type SkippedMove = {
  * move batch: only their folder changes.
  */
 export type BatchResult = {
-  /** The batch's id; null when nothing was asked to move. */
+  /**
+   * The batch's id; null when nothing was asked to move or nothing moved (a batch in which nothing moved is
+   * not kept).
+   */
   batch_id: number | null;
   /** The batch's title. */
   title: string;
