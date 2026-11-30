@@ -4618,6 +4618,35 @@ export type UpgradeRunData = Omit<AiffBatchResult, 'results'> & {
   /** The batch, `aiff:<n>`; missing when no batch was made (a New track or Discard list). */
   batch_id?: string;
 };
+/**
+ * The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says
+ * it.
+ */
+export type MovesRunData = Omit<BatchResult, 'batch_id'> & {
+  /**
+   * The batch, `moves:<n>` (what `batch undo` takes); null when nothing moved (a batch in which nothing moved
+   * is not kept).
+   */
+  batch_id: string | null;
+};
+/**
+ * The `data` of `batch undo moves:N --dry-run`: what the undo would do, the batches named as the command line
+ * says them.
+ */
+export type MovesUndoPreviewDryRun = Omit<UndoPreview, 'batch_id' | 'undone_by'> & {
+  /** The batch the undo is of, `moves:<n>`. */
+  batch_id: string;
+  /**
+   * The batch that put these moves back already, `moves:<n>`, when nothing of them can go back now (the undo
+   * refuses it). Absent otherwise.
+   */
+  undone_by?: string;
+};
+/** The `data` of `playlist <change>` and `playlist edit`: the result, its move batches named as `moves:<n>`. */
+export type SavePlaylistsRunData = Omit<SavePlaylistsResult, 'batches'> & {
+  /** The move batches the save made, if any. */
+  batches: MovesRunData[];
+};
 /** One song `sync run` could not finish (the report's Errors section). */
 export type SyncFailed = {
   /** The song's key; null for an error that is no song's. */

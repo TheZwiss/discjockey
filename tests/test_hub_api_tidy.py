@@ -587,7 +587,8 @@ def test_a_plan_that_stands_runs_what_the_choice_names(root):
     f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "move", "no_rename": True}, plan_id=plan))
     assert f.ok and "skipped" not in f.result and "new_since_plan" not in f.result
     assert [(b["title"], b["moved"]) for b in f.result["batches"]] == [("Saved playlists", 2)]
-    assert api._result_words("save_playlists", f.result) == {}
+    said = api._result_words("save_playlists", f.result)  # nothing partial: only the batch's name as the command line says it
+    assert said == {"data": {"batches": [{**f.result["batches"][0], "batch_id": "moves:1"}]}}
 
 
 def test_a_planned_file_moved_by_hand_since_is_skipped_changed_and_the_outcome_is_partial(root):
@@ -599,8 +600,10 @@ def test_a_planned_file_moved_by_hand_since_is_skipped_changed_and_the_outcome_i
     [skipped] = f.result["skipped"]
     assert (skipped["label"], skipped["from"], skipped["reason"], skipped["text"]) == (
         "Armin Hermann - Get Naughty.aiff", "Hard_Bounce/not_lossless", "changed", "Changed since the list was shown")
-    assert api._result_words("save_playlists", f.result) == {
+    said = api._result_words("save_playlists", f.result)
+    assert {k: v for k, v in said.items() if k != "data"} == {
         "outcome": "partial", "message": f"playlists.txt was saved. {playlist_words.SAVE_NOT_MADE_ONE}"}
+    assert [b["batch_id"] for b in said["data"]["batches"]] == ["moves:1"]  # the batch that did move is named as `batch undo` takes it
 
 
 def test_a_rename_that_carries_other_files_now_is_skipped_and_the_folder_keeps_its_name(root):
@@ -840,7 +843,7 @@ def test_every_moves_the_ticked_files_only_and_with_yours_the_users_own_too(root
     assert f.ok and f.result["moved"] == 1 and f.result["skipped"] == []
     paths = {k: t["path"] for k, t in load_state(root)["tracks"].items()}
     assert paths["t1"].startswith("Library/Hard_Bounce/") and paths["t2"].startswith("Library/Elsewhere/")
-    assert api._result_words("tidy_up", f.result) == {"next": [
+    assert api._result_words("tidy_up", f.result) == {"data": {"batch_id": f"moves:{f.result['batch_id']}"}, "next": [
         {"run": f"batch undo moves:{f.result['batch_id']} --dry-run", "why": words.TIDY_UNDO_WHY}]}
     g = wait_job(api, rec, api.tidy_up(every=True, with_yours=True))
     assert g.ok and g.result["moved"] == 1 and load_state(root)["tracks"]["t2"]["path"] == LOSSY
@@ -988,14 +991,14 @@ def test_a_stopped_tidy_up_with_a_plan_still_carries_what_it_left_out(root, monk
     assert f.result["headline"] == "Moved 1 file. 2 not moved:"
 
 
-def test_an_undo_with_a_skipped_move_is_partial_and_says_nothing_else(root):
+def test_an_undo_with_a_skipped_move_is_partial_and_only_names_its_batch(root):
     api, _ = cli_api(root)
     skipped = [{"label": "a", "from": "A", "to": "B", "reason": "place_taken", "text": "x"}]
     undone = {"batch_id": 2, "title": "Undo of: Tidy-up", "moved": 1, "headline": "h", "skipped": skipped, "stopped": False}
-    assert api._result_words("undo_moves", undone) == {"outcome": "partial"}
-    assert api._result_words("undo_moves", {**undone, "skipped": []}) == {}
+    assert api._result_words("undo_moves", undone) == {"outcome": "partial", "data": {"batch_id": "moves:2"}}
+    assert api._result_words("undo_moves", {**undone, "skipped": []}) == {"data": {"batch_id": "moves:2"}}
     assert api._result_words("undo_moves", {**undone, "batch_id": None, "moved": 0, "skipped": []}) == {}  # its headline says it
-    assert api._result_words("tidy_up", {**undone, "moved": 0}) == {"outcome": "partial"}  # a batch that moved nothing: nothing to undo
+    assert api._result_words("tidy_up", {**undone, "moved": 0}) == {"outcome": "partial", "data": {"batch_id": "moves:2"}}  # a batch that moved nothing: nothing to undo
 
 
 # --- a batch undone already is refused; a run in which nothing moved leaves no batch; where a batch started ---

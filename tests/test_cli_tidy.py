@@ -104,14 +104,16 @@ def test_the_guided_flow_from_a_bare_dry_run_to_a_plan_a_run_and_its_undo(lib, c
     assert (code, env["outcome"], env["data"]["moved"]) == (OK, "ok", 2) and not env["data"]["skipped"]
     assert where(lib) == {"t1": False, "t2": False}
     batch = env["data"]["batch_id"]
-    assert [typed(n) for n in env["next"]][0] == ["batch", "undo", f"moves:{batch}", "--dry-run"]
-    assert run_json(["history"], capsys)[1]["data"]["entries"][0]["undo"].startswith(f"batch undo moves:{batch}")
-    code, env = run_json(["batch", "undo", f"moves:{batch}"], capsys)  # without --yes: the window's question and the dry run's data
+    assert batch.startswith("moves:") and batch[len("moves:"):].isdigit()  # the id `batch undo` takes, as `aiff:N` is for an upgrade's batch
+    assert [typed(n) for n in env["next"]][0] == ["batch", "undo", batch, "--dry-run"]
+    assert run_json(["history"], capsys)[1]["data"]["entries"][0]["undo"].startswith(f"batch undo {batch}")
+    code, env = run_json(["batch", "undo", batch], capsys)  # without --yes: the window's question and the dry run's data
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
     assert env["message"] == catalog.CONFIRM["batch undo"] and env["data"]["moving"] == 2 and len(env["data"]["rows"]) == 2
     assert where(lib) == {"t1": False, "t2": False}
-    code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes"], capsys)
+    code, env = run_json(["batch", "undo", batch, "--yes"], capsys)
     assert (code, env["outcome"], env["data"]["moved"]) == (OK, "ok", 2)
+    assert env["data"]["batch_id"].startswith("moves:") and env["data"]["batch_id"] != batch  # the undo is a batch of its own
     assert where(lib) == {"t1": True, "t2": True}  # the bytes are back
 
 
@@ -130,7 +132,7 @@ def test_files_are_named_by_id_by_path_and_on_stdin(lib, monkeypatch, capsys):
     assert (code, env["data"]["moved"]) == (OK, 1) and where(lib) == {"t1": False, "t2": True}
     code, env = run_json(["tidy", "run", GET_NAUGHTY], capsys)  # a path in the music folder
     assert (code, env["data"]["moved"]) == (OK, 1) and where(lib) == {"t1": False, "t2": False}
-    run_json(["batch", "undo", f"moves:{env['data']['batch_id']}", "--yes"], capsys)
+    run_json(["batch", "undo", env["data"]["batch_id"], "--yes"], capsys)
     assert where(lib)["t2"]
     monkeypatch.setattr("sys.stdin", io.StringIO("file:2\n"))
     code, env = run_json(["tidy", "run", "-"], capsys)
@@ -169,24 +171,24 @@ def test_a_second_undo_of_a_batch_is_refused_with_no_job_no_batch_and_the_undone
     code, env = run_json(["tidy", "run", "--all"], capsys)
     batch = env["data"]["batch_id"]
     assert (code, env["data"]["moved"]) == (OK, 2)
-    code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes"], capsys)
-    undo = env["data"]["batch_id"]
+    code, env = run_json(["batch", "undo", batch, "--yes"], capsys)
+    undo = env["data"]["batch_id"].removeprefix("moves:")  # the number: `UNDONE_ALREADY` says `moves:{id}`
     assert (code, env["data"]["moved"]) == (OK, 2) and where(lib) == {"t1": True, "t2": True}
     jobs = jobs_of(lib)
     said = words.UNDONE_ALREADY.format(id=undo)
-    code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes"], capsys)
+    code, env = run_json(["batch", "undo", batch, "--yes"], capsys)
     assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", said) and f"by moves:{undo}." in env["message"]
     assert jobs_of(lib) == jobs  # no job record, no worker
-    code, env = run_json(["batch", "undo", f"moves:{batch}"], capsys)  # without --yes: refused first, never asked to confirm
+    code, env = run_json(["batch", "undo", batch], capsys)  # without --yes: refused first, never asked to confirm
     assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", said), env
     assert env["data"] is None and jobs_of(lib) == jobs
     code, env = run_json(["batch", "undo", "moves:999"], capsys)  # a batch that is not there is no question either
     assert (code, env["outcome"]) == (2, "bad_args") and jobs_of(lib) == jobs
-    code, env = run_json(["batch", "undo", f"moves:{batch}", "--dry-run"], capsys)
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", said) and env["data"]["undone_by"] == undo
-    assert env["data"]["moving"] == 0 and env["data"]["nothing_left"] is True
+    code, env = run_json(["batch", "undo", batch, "--dry-run"], capsys)
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", said) and env["data"]["undone_by"] == f"moves:{undo}"
+    assert env["data"]["batch_id"] == batch and env["data"]["moving"] == 0 and env["data"]["nothing_left"] is True
     listed = {b["id"]: b for b in run_json(["batch", "list"], capsys)[1]["data"]["batches"]}
-    assert sorted(listed) == [f"moves:{batch}", f"moves:{undo}"] and listed[f"moves:{batch}"]["undone_by"] == f"moves:{undo}"
+    assert sorted(listed) == [batch, f"moves:{undo}"] and listed[batch]["undone_by"] == f"moves:{undo}"
     assert {b["via"] for b in listed.values()} == {"terminal"}  # both were started by a command
 
 
@@ -313,7 +315,7 @@ def test_an_undo_of_moves_with_yes_and_a_paging_word_is_refused_and_undoes_nothi
     batch = run_json(["tidy", "run", "--all"], capsys)[1]["data"]["batch_id"]
     assert where(lib) == {"t1": False, "t2": False}
     ran = jobs_of(lib)
-    code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes", "--limit", "5"], capsys)
+    code, env = run_json(["batch", "undo", batch, "--yes", "--limit", "5"], capsys)
     assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", parser.PAGING_ON_RUN)
     assert jobs_of(lib) == ran and where(lib) == {"t1": False, "t2": False}  # still tidied: no undo job ran
 

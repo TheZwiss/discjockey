@@ -1,4 +1,4 @@
-Batch id      1
+Batch id      moves:1
 Title         Tidy-up
 Rows          none
 Moving        0

@@ -374,7 +374,7 @@ the files that would have moved count as the person's own placement (`tidy run -
 refusal's `next` has both lines. To choose one by one, with `--files move`: `--rename OLD=NEW` or `--no-rename` for
 the folder renames, `--move ID` or `--no-move ID` for the files (an id of `data.items`, a file's path, or `-` for ids
 on standard input), and `--plan <id>` makes only what that dry run offered; a plan alone does not answer the question.
-`data.batches[]` names each move batch (its `batch_id` is a bare number: `batch undo moves:N --dry-run` puts it back),
+`data.batches[]` names each move batch (its `batch_id` is `moves:N`, the id `batch undo moves:N --dry-run` takes),
 a move that failed is in the batch's `skipped`, and either makes the answer `partial` (the list is saved). A pick that
 names no offer is `bad_args` / `unknown_id`.
 
@@ -384,8 +384,8 @@ do: `--all` (the files a tidy-up ticks) and, when there are some, `--all --with-
 where they are). Name files instead with `file:N`, a file's path or `-`. `tidy run --plan plan:ID` moves the plan's
 files that still stand, `--plan plan:ID file:N…` only those named; a file that is in place already, on an offline
 drive, not where it was or whose name is taken is `skipped` with its reason (`partial`), and a run in which nothing
-moves keeps no batch. `data` is `moved`, `skipped[]`, `batch_id` (a bare number; `next` has the full `batch undo
-moves:N --dry-run`) and `new_since_plan` (files out of place now that the plan had not seen: left). `batch undo
+moves keeps no batch. `data` is `moved`, `skipped[]`, `batch_id` (`moves:N`, as `next`'s `batch undo
+moves:N --dry-run` says it) and `new_since_plan` (files out of place now that the plan had not seen: left). `batch undo
 moves:N` without `--yes` is `refused` / `needs_yes` and shows what it would put back (`data.moving`, `rows`); it is
 `partial` when some file cannot go back, and a batch an undo put back already is refused. Moving files needs no
 rekordbox lock (safety rule 3).

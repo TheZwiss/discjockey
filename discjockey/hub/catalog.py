@@ -68,6 +68,8 @@ class Entry:
     needs_yes: bool = False
     dry_run: str | None = None          # the method that answers the command's --dry-run
     partial: frozenset[str] = frozenset()  # per-item states that make a run `partial` (filled by group 1.11)
+    answers: frozenset[str] = frozenset()  # reasons the method answers with on its own rules, which no column above says (`cli/housekeeping.reasons_of` adds them)
+    never: frozenset[str] = frozenset()    # reasons a column above would give that this command never answers (`sync run` waits for an open rekordbox: `rekordbox_open` is an item's state, not its answer)
     params: Mapping[str, Arg] = field(default_factory=dict)  # overrides of the generated flags only
     fixed: Mapping[str, object] = field(default_factory=dict)
     without: tuple[str, ...] = ()       # parameters of the method this command does not take: no word, no flag; `call` still passes them to the method
@@ -168,6 +170,11 @@ NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upg
                               "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
                               "open_external", "open_licenses", "open_privacy_settings", "doctor"))  # Settings works before a folder is chosen
 
+# What a run that reads the playlist services ends with besides its own refusals: the problem kinds of `run.SetupProblem`
+# and `sources.SourceError` (`jobs.problem_of` hands them on as they are; each is a row of `outcomes.KIND_OUTCOME`)
+SOURCE_ENDS = ("not_set_up", "login_expired", "offline", "playlist_unreadable", "login_failed", "qobuz_login_failed",
+               "setting_off", "config_invalid")
+
 # The per-item states of an upgrade that make a finished run `partial` (design §4.3: a skipped or failed song)
 UPGRADE_PARTIAL = ("skipped", "failed")
 # ... of the Auto-upgrade phase alone: only a track that failed (a track that waits for rekordbox or was refused is not a failure, R24)
@@ -241,15 +248,19 @@ def confirm_words(entry: "Entry") -> str | None:
 def _e(method: str, command: str, kind: Kind, example: str = "", *, params: Mapping[str, Arg] | None = None,
        fixed: Mapping[str, object] | None = None, without: Iterable[str] = (), needs_yes: bool = False,
        dry_run: str | None = None, cli_first: bool = False, built: bool = False, locks: Iterable[str] = (),
-       partial: Iterable[str] = (), match: Mapping[str, str] | None = None, planned: str | None = None, pages: str | None = None) -> Entry:
+       partial: Iterable[str] = (), match: Mapping[str, str] | None = None, planned: str | None = None, pages: str | None = None,
+       answers: Iterable[str] = (), never: Iterable[str] = ()) -> Entry:
     """`built=True` is a command the command line has now (`planned` None); a group sets it when it lands its command.
     An entry that is neither built nor `W`/`dropped` must say `planned`, the group that builds it ("phase 4: V4.1").
-    `partial`: the per-item states that end a finished run `partial` (design §4.3, R24)."""
+    `partial`: the per-item states that end a finished run `partial` (design §4.3, R24). `answers` / `never`: what
+    `help --json` lists as the command's reasons beyond what its columns say (`Entry.answers`, `Entry.never`; the
+    method's own refusals are checked against them by tests/test_cli_reasons.py)."""
     if not built and kind not in ("W", "dropped") and not planned:
         raise ValueError(f"{method} {command!r}: a row that is not built needs the group that builds it (planned=)")
     return Entry(method=method, command=tuple(command.split()), kind=kind, needs_yes=needs_yes, dry_run=dry_run,
                  params=params or {}, fixed=fixed or {}, without=tuple(without), cli_first=cli_first,
-                 locks=frozenset(locks), partial=frozenset(partial), match=match or {},
+                 locks=frozenset(locks), partial=frozenset(partial), answers=frozenset(answers), never=frozenset(never),
+                 match=match or {},
                  planned=None if built or kind in ("W", "dropped") else planned, pages=pages, example=example,
                  schema=shapes.ANSWERS.get(method))
 
@@ -292,7 +303,7 @@ PLAYLIST_OPS = {
 def _playlist_edits() -> list[Entry]:
     return [_e("save_playlists", f"playlist {op}", "J", example, params={**words, **GUARDS},
                fixed={"op.op": op, "lines": None}, dry_run="preview_playlist_change", built=True, locks={"library"},
-               partial=MOVES_PARTIAL)
+               partial=MOVES_PARTIAL, answers=("needs_choice", "version_changed", "refused"))
             for op, (words, example) in PLAYLIST_OPS.items()]
 
 
@@ -348,10 +359,12 @@ ENTRIES: tuple[Entry, ...] = (
     _e("sync_preview", "sync plan", "R", "sync plan --search pegassi", params={"search": Arg("--search")}, built=True,
        locks={"rekordbox_r"}),  # the plan's Auto-upgrade count reads rekordbox's library, shared
     # --- sync and jobs
-    _e("refresh", "sync read", "J", "sync read --detach", fixed={"auto": False}, built=True, locks={"scan"}),
+    _e("refresh", "sync read", "J", "sync read --detach", fixed={"auto": False}, built=True, locks={"scan"},
+       answers=("library_lock", "sync_running", *SOURCE_ENDS)),  # a read that runs already, a sync that runs
     _e("stop_refresh", "", "J-control", built=True),  # `job stop` writes the job's stop file (cli/follow.py)
     _e("start_sync", "sync run", "J", "sync run --dry-run", params={"selected": _positional(None, many=True)},
-       dry_run="sync_preview", built=True, locks={"library", "rekordbox_r", "rekordbox_w"}, partial=("failed",)),
+       dry_run="sync_preview", built=True, locks={"library", "rekordbox_r", "rekordbox_w"}, partial=("failed",),
+       answers=SOURCE_ENDS, never=("rekordbox_open",)),  # `not_set_up`: no read yet; the upgrades wait for rekordbox, the answer is `ok`
     _e("stop", "", "J-control", built=True),
     _e("stop_sign_in", "", "J-control", built=True),
     _e("never_download", "track never", "J", params={"track_id": TRACKS}, fixed={"never": True}, planned="phase 4: V4.6"),
@@ -381,10 +394,11 @@ ENTRIES: tuple[Entry, ...] = (
     _e("preview_playlist_change", "", "R", fixed={"read_unread": False}, pages="tidy.rows", built=True),  # a dry run reads no network (T9)
     *_playlist_edits(),
     _e("set_read_liked_music", "settings set read-liked-music", "J", params={"on": _positional(type="bool")}, planned="phase 4: V4.8"),
-    _e("add_liked_music", "playlist add-liked", "J", "playlist add-liked", built=True, locks={"library"}),
+    _e("add_liked_music", "playlist add-liked", "J", "playlist add-liked", built=True, locks={"library"},
+       answers=("not_set_up", "setting_off", "exists")),
     _e("tidy_up", "tidy run", "J", "tidy run --all --dry-run",
        params={"moves": _positional("file_move", many=True), "every": Arg("--all", type="bool")},
-       dry_run="tidy_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL),
+       dry_run="tidy_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL, answers=("refused",)),
     # --- logins and setup
     _e("downloads_view", "login list", "R", "login list", built=True),
     _e("find_logins", "login find", "R", "login find soundcloud", params={"service": _positional()}, built=True),
@@ -457,9 +471,9 @@ ENTRIES: tuple[Entry, ...] = (
        built=True, locks={"library", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
     _e("batch_undo", "batch undo", "J", "batch undo aiff:1 --dry-run", params={"batch_id": _positional("aiff", type="int")},
        needs_yes=True, dry_run="batch_undo_preview", built=True, locks={"library", "rekordbox_w"},
-       partial=UNDO_PARTIAL),
+       partial=UNDO_PARTIAL, answers=("refused",)),
     _e("undo_moves", "batch undo", "J", "batch undo moves:1 --dry-run", params={"batch_id": _positional("moves", type="int")},
-       needs_yes=True, dry_run="undo_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL),
+       needs_yes=True, dry_run="undo_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL, answers=("refused",)),
     _e("undo_upgrade", "track undo", "J", 'track undo "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_ids": TRACKS}, needs_yes=True,
        dry_run="undo_upgrade_preview", built=True, locks={"library", "rekordbox_w"}, partial=UNDO_PARTIAL),
     _e("upgrade", "upgrade apply", "J",
@@ -523,7 +537,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("auto_upgrade_preview", "", "R", cli_first=True, built=True, locks={"rekordbox_r"}),
     _e("auto_upgrade_run", "sync run", "J", "sync run --auto-upgrade-only --dry-run", cli_first=True,
        dry_run="auto_upgrade_preview", built=True, locks={"library", "rekordbox_r", "rekordbox_w"},
-       partial=AUTO_UPGRADE_PARTIAL),
+       partial=AUTO_UPGRADE_PARTIAL, never=("rekordbox_open",)),
     _e("settings_view", "settings show", "R", "settings show", cli_first=True, built=True),
     _e("rekordbox_backups", "rekordbox backups", "R", "rekordbox backups", cli_first=True, built=True),
     _e("rekordbox_restore", "rekordbox restore", "J", "rekordbox restore 20261110T090001Z --dry-run", cli_first=True,

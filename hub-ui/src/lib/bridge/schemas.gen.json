@@ -8619,6 +8619,125 @@
       ],
       "type": "object"
     },
+    "MovesRunData": {
+      "additionalProperties": false,
+      "description": "The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says it.",
+      "properties": {
+        "batch_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The batch, `moves:<n>` (what `batch undo` takes); null when nothing moved (a batch in which nothing moved is not kept).",
+          "x-shown": true
+        },
+        "headline": {
+          "description": "The sentence to show: \"Moved {n} files.\" / \"Moved 1 file.\" (an undo: \"... back.\"), plus \" {k} not moved:\" when some were skipped.",
+          "type": "string",
+          "x-shown": true
+        },
+        "moved": {
+          "description": "How many files moved (a folder rename counts the files it carried).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "new_since_plan": {
+          "description": "With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The moves not made.",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "stopped": {
+          "description": "The user stopped it.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The batch's title.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "batch_id",
+        "title",
+        "moved",
+        "headline",
+        "skipped",
+        "stopped"
+      ],
+      "type": "object"
+    },
+    "MovesUndoPreviewDryRun": {
+      "additionalProperties": false,
+      "description": "The `data` of `batch undo moves:N --dry-run`: what the undo would do, the batches named as the command line says them.",
+      "properties": {
+        "batch_id": {
+          "description": "The batch the undo is of, `moves:<n>`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "moving": {
+          "description": "How many files go back.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "nothing_left": {
+          "description": "No row can go back: the page offers no Undo.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "rows": {
+          "description": "One row per move.",
+          "items": {
+            "$ref": "#/$defs/UndoRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The batch's title.",
+          "type": "string",
+          "x-shown": true
+        },
+        "undone_by": {
+          "description": "The batch that put these moves back already, `moves:<n>`, when nothing of them can go back now (the undo refuses it). Absent otherwise.",
+          "type": "string",
+          "x-shown": true
+        },
+        "warning": {
+          "description": "Lines for the confirmation (rekordbox; for a folder rename also that the folder and the playlist get their old name back).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "batch_id",
+        "title",
+        "rows",
+        "moving",
+        "warning",
+        "nothing_left"
+      ],
+      "type": "object"
+    },
     "MusicFolderAnswer": {
       "additionalProperties": false,
       "description": "The answer of `retry_music_folder`: the status after the try.",
@@ -12310,6 +12429,46 @@
           "description": "The move batches the save made, if any.",
           "items": {
             "$ref": "#/$defs/BatchResult"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "new_since_plan": {
+          "description": "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The folder renames and file moves the save was told to make that changed since the plan (or, without a plan, since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the moves that failed when run. Absent when there are none; the outcome is then `partial`.",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "version": {
+          "description": "The playlists' new version.",
+          "type": "string",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "version",
+        "batches"
+      ],
+      "type": "object"
+    },
+    "SavePlaylistsRunData": {
+      "additionalProperties": false,
+      "description": "The `data` of `playlist <change>` and `playlist edit`: the result, its move batches named as `moves:<n>`.",
+      "properties": {
+        "batches": {
+          "description": "The move batches the save made, if any.",
+          "items": {
+            "$ref": "#/$defs/MovesRunData"
           },
           "type": "array",
           "x-shown": true
@@ -18618,9 +18777,13 @@
     "rekordbox_checked": "CheckDoneData",
     "rekordbox_preview": "RekordboxPreviewData",
     "rename": "UpgradeRunData",
+    "save_playlists": "SavePlaylistsRunData",
     "start_sync": "SyncRunData",
     "status_view": "StatusData",
     "tidy_preview:dry_run": "TidyPreviewDryRun",
+    "tidy_up": "MovesRunData",
+    "undo_moves": "MovesRunData",
+    "undo_preview:dry_run": "MovesUndoPreviewDryRun",
     "upgrade": "UpgradeRunData",
     "upgrade_all": "UpgradeRunData",
     "upgrade_preview:dry_run": "UpgradePreviewDryRun"
