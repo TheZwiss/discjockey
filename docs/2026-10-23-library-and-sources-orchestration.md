@@ -1796,10 +1796,14 @@ Results:
         import_running removed (dead), console/config_invalid derived, jobs.problem_of maps StateError; 7554 passed.
         Issue 49 (track spectrum crashed on undecodable audio) noted in docs/issues.md. Merged into feat 6a4d0420
         (CI run 46350841034). Phase 4 wave A total ~8 720k.
-      - **RESUME HERE (LATEST, 2026-11-30, merge into main + v1.5.0):** CI on 6a4d0420 green → merge feat/cli-4-writes
-        into main (main-log WT) + push + CI → release v1.5.0 in full (bump, uv lock, version tests, commit, CI, tag,
-        release.yml, publish); memory project_public_release + project_issue39_cli; remove WT cli4-3/cli4-rv + branch.
-        Wave B later on a new branch from main.
+      - 2026-11-30: CI on 6a4d0420 green. feat/cli-4-writes merged into main 488fd8a2; release commit bb37e222 (1.5.0,
+        uv lock, version tests 191 passed), CI green; tag v1.5.0, release.yml green (Discjockey-1.5.0.dmg), PUBLISHED:
+        https://github.com/TheZwiss/discjockey/releases/tag/v1.5.0. Worktrees cli4-3/cli4-rv and branch removed; memory +
+        open-scope updated.
+      - **RESUME HERE (LATEST, 2026-11-30, v1.5.0 PUBLISHED; phase 4 wave A done):** dispatch nothing until the user's
+        go. Next on the go: wave B (V4.5-V4.8) detailing (Opus, one brief per run, measured, < ~250k) on a new branch
+        from main, then builds/reviews/rehearsals as wave A; its own later release. Open: issue 49. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-11-30, merge + v1.5.0).
       - RESUME HERE (superseded, 2026-11-30, reasons-for-all fix round).
       - RESUME HERE (superseded, 2026-11-30, help-reasons fix round).
       - RESUME HERE (superseded, 2026-11-30, docs agent).
