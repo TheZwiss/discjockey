@@ -616,6 +616,11 @@ describe('fake tidy-up', () => {
     const log2 = await f.move_batches();
     if (!log2.ok) throw new Error();
     expect(log2.batches.find((b) => b.id === mine)).toMatchObject({ undone_by: back.result.batch_id, undoable: 0 });
+    // the engine refuses a second undo of it, naming the undo that did it, and says so in its preview
+    expect(await f.undo_moves(mine)).toMatchObject({ ok: false, kind: 'refused',
+      message: `These moves were undone already, by moves:${back.result.batch_id}. Nothing is left to put back.` });
+    expect(await f.undo_preview(mine)).toMatchObject({ ok: true, undone_by: back.result.batch_id, nothing_left: true });
+    expect((await f.move_batches() as { total: number }).total).toBe(log2.total);  // no batch of the refused undo
   });
 
   it('a file that changed since the list was shown is skipped, and malformed moves are refused', async () => {
@@ -626,6 +631,12 @@ describe('fake tidy-up', () => {
     const done = await finished(evs, start.job_id);
     expect(done.result).toMatchObject({ moved: 0, headline: 'Moved 0 files. 1 not moved:' });
     expect(done.result.skipped[0].text).toBe('Changed since the list was shown');
+    expect(done.result.batch_id).toBeNull();  // nothing moved: no batch is kept, the skip is still listed
+    const total = (await f.move_batches() as { total: number }).total;
+    const again = await f.tidy_up([[row.file_id, 'Library/Somewhere/else.aiff']]);
+    if (!again.ok) throw new Error();
+    await finished(evs, again.job_id);
+    expect((await f.move_batches() as { total: number }).total).toBe(total);
     for (const bad of [null, [], [[1]], [['1', 'a']], [[1, '']]]) {
       expect(await f.tidy_up(bad as never)).toMatchObject({ ok: false, kind: 'refused' });
     }

@@ -579,6 +579,9 @@ class UndoPreview(TypedDict):
     warning: Annotated[list[str], F("Lines for the confirmation (rekordbox; for a folder rename also that the folder "
                                     "and the playlist get their old name back).")]
     nothing_left: Annotated[bool, F("No row can go back: the page offers no Undo.")]
+    undone_by: NotRequired[Annotated[int, F(
+        "The id of the undo batch that put these moves back already, when nothing of them can go back now (the "
+        "undo refuses it). Absent otherwise.", shown=False)]]
 
 
 SkippedMove = _record("SkippedMove", "A move that was not made.", {
@@ -598,7 +601,8 @@ class BatchResult(TypedDict):
     """What a move batch tells the page: `tidy_up`, `undo_moves` and each item of `save_playlists`' `batches` finish
     with it (also with problem `stopped`, then `stopped` is true). Files never change their names in a move batch: only
     their folder changes."""
-    batch_id: Annotated[int | None, F("The batch's id; null when nothing was asked to move.", shown=False)]
+    batch_id: Annotated[int | None, F("The batch's id; null when nothing was asked to move or nothing moved (a batch in "
+                                      "which nothing moved is not kept).", shown=False)]
     title: Annotated[str, F("The batch's title.")]
     moved: Annotated[int, F("How many files moved (a folder rename counts the files it carried).")]
     headline: Annotated[str, F("The sentence to show: \"Moved {n} files.\" / \"Moved 1 file.\" (an undo: \"... back.\"), "

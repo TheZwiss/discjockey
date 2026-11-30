@@ -3,6 +3,7 @@ import pytest
 from hub_helpers import ID1, ID2, LOSSY, PLAYLISTS, TRACKS, fake_spotify, make_api, make_root, refreshed, wait_job
 
 from discjockey import db, library, playlist_words, tidy, words
+from discjockey.events import no_emit
 from discjockey.hub import plan_store, views
 from discjockey.hub.api import CliApi, HubApi, SaveAsk, change_of, save_choice, save_keys, tidy_chosen, tidy_way
 from discjockey.planner import TidyRow
@@ -995,3 +996,94 @@ def test_an_undo_with_a_skipped_move_is_partial_and_says_nothing_else(root):
     assert api._result_words("undo_moves", {**undone, "skipped": []}) == {}
     assert api._result_words("undo_moves", {**undone, "batch_id": None, "moved": 0, "skipped": []}) == {}  # its headline says it
     assert api._result_words("tidy_up", {**undone, "moved": 0}) == {"outcome": "partial"}  # a batch that moved nothing: nothing to undo
+
+
+# --- a batch undone already is refused; a run in which nothing moved leaves no batch; where a batch started ---
+
+def moved_and_undone(root, api_class=HubApi):
+    """t2 tidied and then undone: the api, its recorder, the tidy-up's batch and the undo's."""
+    old = place_t2_elsewhere(root)
+    api, rec = make_api(root, api_class=api_class)
+    refreshed(api, rec)
+    row = api.tidy_preview()["rows"][0]
+    tidied = wait_job(api, rec, api.tidy_up(moves(row)))
+    undone = wait_job(api, rec, api.undo_moves(tidied.result["batch_id"]))
+    assert tidied.ok and undone.ok and (root.root / old).exists()
+    return api, rec, tidied.result["batch_id"], undone.result["batch_id"]
+
+
+def test_a_second_undo_of_a_batch_is_refused_before_any_job_and_the_real_undo_stays_its_undone_by(root):
+    api, rec, first, undo = moved_and_undone(root, CliApi)
+    jobs = len(api._jobs.registry.list())
+    expected = words.UNDONE_ALREADY.format(id=undo)
+    assert expected.startswith("These moves were undone already, by moves:") and f"by moves:{undo}." in expected
+    for answer in (api.undo_moves(first), api.prejob_undo_moves(first)):
+        assert (answer["kind"], answer["message"]) == ("refused", expected)
+    assert len(api._jobs.registry.list()) == jobs  # no job record, no worker
+    log = api.move_batches()
+    assert [(b["id"], b["undone_by"]) for b in log["batches"]] == [(undo, None), (first, undo)] and log["total"] == 2
+    assert api.prejob_undo_moves(undo) == {"ok": True}  # the undo itself is no batch undone: only a batch an undo did
+
+
+def test_the_dry_run_of_an_undo_already_made_says_so_in_its_own_words(root):
+    api, rec, first, undo = moved_and_undone(root, CliApi)
+    preview = api.undo_preview(first)
+    assert preview["ok"] and preview["undone_by"] == undo and preview["nothing_left"] is True and preview["moving"] == 0
+    assert api.result_words("undo_preview", preview)["message"] == words.UNDONE_ALREADY.format(id=undo)
+    assert "undone_by" not in api.undo_preview(undo) and "message" not in api.result_words("undo_preview", api.undo_preview(undo))
+
+
+def test_an_undo_that_put_back_only_part_may_be_asked_again_while_the_rest_could_still_go_back(root):
+    """A file stands in the old place of one of the two: that move is skipped (`place_taken`), the other goes back; the
+    batch is undone in part, not "already", so the second undo moves the rest once the place is free."""
+    place_elsewhere(root, "t1", "t2")
+    api, rec = cli_api(root)
+    rows = api.tidy_preview()["rows"]
+    tidied = wait_job(api, rec, api.tidy_up([[r["file_id"], r["from_path"]] for r in rows]))
+    assert tidied.result["moved"] == 2
+    old = {r["track_id"]: r["from_path"] for r in rows}
+    stray = root.root / old["t1"]
+    stray.write_bytes(b"someone else's file")  # not a recorded file: the old place is taken for now
+    first = wait_job(api, rec, api.undo_moves(tidied.result["batch_id"]))
+    assert first.result["moved"] == 1 and [s["reason"] for s in first.result["skipped"]] == ["place_taken"]
+    stray.unlink()
+    tidy._begin(root, no_emit)  # the scan that notices it is gone
+    assert api.prejob_undo_moves(tidied.result["batch_id"]) == {"ok": True}
+    assert api.undo_preview(tidied.result["batch_id"]).get("undone_by") is None
+    second = wait_job(api, rec, api.undo_moves(tidied.result["batch_id"]))
+    assert second.ok and second.result["moved"] == 1 and (root.root / old["t1"]).exists()
+    assert api.prejob_undo_moves(tidied.result["batch_id"])["kind"] == "refused"  # nothing left now
+
+
+def test_a_tidy_up_in_which_nothing_moved_leaves_no_batch_and_the_job_still_lists_the_skips(root):
+    place_t2_elsewhere(root)
+    api, rec = make_api(root)
+    row = api.tidy_preview()["rows"][0]
+    f = wait_job(api, rec, api.tidy_up([[row["file_id"], "Library/Somewhere/else.aiff"]]))
+    assert f.ok and f.result["batch_id"] is None and f.result["moved"] == 0
+    assert [s["reason"] for s in f.result["skipped"]] == ["changed"] and f.result["headline"] == "Moved 0 files. 1 not moved:"
+    assert api.move_batches() == {"ok": True, "batches": [], "total": 0}
+    assert api._result_words("tidy_up", f.result)["outcome"] == "partial" and "next" not in api._result_words("tidy_up", f.result)
+
+
+def test_a_save_whose_moves_were_all_skipped_still_lists_them_without_a_batch(root):
+    place_t2_elsewhere(root)
+    api, _ = make_api(root)
+    row = api.tidy_preview()["rows"][0]
+    skipped = tidy.tidy_up(root, [(row["file_id"], "Library/Somewhere/else.aiff")], started_by="save")
+    nothing = tidy.tidy_up(root, [], started_by="save")
+    shown = api._batch_results([skipped, nothing])
+    assert [(b["batch_id"], b["moved"], [s["reason"] for s in b["skipped"]]) for b in shown] == [(None, 0, ["changed"])]
+
+
+def test_a_batch_a_command_starts_says_terminal_and_the_windows_says_window(root):
+    place_t2_elsewhere(root)
+    for api_class, via in ((CliApi, "terminal"), (HubApi, "window")):
+        api, rec = make_api(root, api_class=api_class)
+        refreshed(api, rec)
+        row = api.tidy_preview()["rows"][0]
+        tidied = wait_job(api, rec, api.tidy_up(moves(row)))
+        undone = wait_job(api, rec, api.undo_moves(tidied.result["batch_id"]))
+        with db.connect(root.db_file, read_only=True) as conn:
+            assert [db.batch(conn, b.result["batch_id"]).via for b in (tidied, undone)] == [via, via], api_class
+        # the undo put t2 back in `Elsewhere`: the next round has something to tidy again

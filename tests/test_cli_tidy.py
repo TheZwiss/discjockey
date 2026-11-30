@@ -155,6 +155,36 @@ def test_all_with_nothing_out_of_place_says_so_and_makes_no_batch(lib, capsys):
     assert (code, env["outcome"], env["message"]) == (OK, "ok", words.TIDY_NOTHING) and env["data"]["batch_id"] is None
 
 
+def test_a_file_in_place_is_skipped_and_no_batch_is_kept(lib, capsys):
+    code, env = run_json(["tidy", "run", "file:1"], capsys)  # not out of place: a run of it only skips it
+    assert (code, env["outcome"], env["data"]["moved"], env["data"]["batch_id"]) == (PARTIAL, "partial", 0, None)
+    assert [(s["reason"], s["label"]) for s in env["data"]["skipped"]] == [("in_place", "Vatoz Locoz - Gimme Gimme")]
+    assert not any(n["run"].startswith("batch undo") for n in env["next"])
+    assert run_json(["batch", "list"], capsys)[1]["data"]["batches"] == []
+    assert run_json(["history"], capsys)[1]["data"]["entries"] == []
+
+
+def test_a_second_undo_of_a_batch_is_refused_with_no_job_no_batch_and_the_undone_by_of_the_real_undo(lib, capsys):
+    place_elsewhere(lib, "t1", "t2")
+    code, env = run_json(["tidy", "run", "--all"], capsys)
+    batch = env["data"]["batch_id"]
+    assert (code, env["data"]["moved"]) == (OK, 2)
+    code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes"], capsys)
+    undo = env["data"]["batch_id"]
+    assert (code, env["data"]["moved"]) == (OK, 2) and where(lib) == {"t1": True, "t2": True}
+    jobs = jobs_of(lib)
+    said = words.UNDONE_ALREADY.format(id=undo)
+    code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes"], capsys)
+    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", said) and f"by moves:{undo}." in env["message"]
+    assert jobs_of(lib) == jobs  # no job record, no worker
+    code, env = run_json(["batch", "undo", f"moves:{batch}", "--dry-run"], capsys)
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", said) and env["data"]["undone_by"] == undo
+    assert env["data"]["moving"] == 0 and env["data"]["nothing_left"] is True
+    listed = {b["id"]: b for b in run_json(["batch", "list"], capsys)[1]["data"]["batches"]}
+    assert sorted(listed) == [f"moves:{batch}", f"moves:{undo}"] and listed[f"moves:{batch}"]["undone_by"] == f"moves:{undo}"
+    assert {b["via"] for b in listed.values()} == {"terminal"}  # both were started by a command
+
+
 # --- the refusals, each before any job ---
 
 @pytest.mark.parametrize("line, code, reason, message", [

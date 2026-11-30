@@ -14,6 +14,8 @@ const SKIP_STOPPED = 'Not moved: the moves were stopped first';
 const SKIP_MOVED_ON = 'Moved or changed since';
 const FAILED_FULL = "Couldn't move it: the drive is full";
 export const NO_BATCH = 'Discjockey has no record of these moves.';
+export const undoneAlready = (id: number) =>
+  `These moves were undone already, by moves:${id}. Nothing is left to put back.`;
 export const NOTHING_CHOSEN = 'No files were chosen to move.';
 const FOLDER_TAKEN = (name: string) => `A folder called ${name} is already in your Library.`;
 const EMPTY = 'Every file is where the playlist order puts it.';
@@ -138,6 +140,12 @@ export function moveBatches(s: FakeState): MoveBatches {
   return { batches, total: s.tidy.batches.length };
 }
 
+/** the undo that put a batch back already, when nothing of it can go back now (the engine's `BatchRow.undone_already`) */
+export function undoneBy(s: FakeState, b: FakeBatch): number | null {
+  const by = [...s.tidy.batches].reverse().find((u) => u.undoes === b.id);
+  return by && !undoable(s, b) ? by.id : null;
+}
+
 export function undoPreview(s: FakeState, id: unknown): UndoPreview | null {
   const b = s.tidy.batches.find((x) => x.id === id);
   if (!b) return null;
@@ -158,7 +166,9 @@ export function undoPreview(s: FakeState, id: unknown): UndoPreview | null {
     const old = folder.src.replace(/^Library\//, '');
     warning.push(`The folder goes back to its old name ${old}, with everything in it, and the playlist is called ${old} again.`);
   }
-  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: !going.length };
+  const by = undoneBy(s, b);
+  const undone = by === null ? {} : { undone_by: by };
+  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: !going.length, ...undone };
 }
 
 // ---------- running a batch ----------
@@ -180,12 +190,14 @@ function toSkipped(m: FakeMove): SkippedMove {
 }
 
 export function batchResult(s: FakeState, b: FakeBatch, stopped: boolean): BatchResult {
+  // a batch in which nothing moved is not kept in the log, so its result has no id (its skipped moves are still listed)
   const moved = movedFiles(b);
+  const kept = s.tidy.batches.includes(b);
   const skipped = b.moves.filter((m) => m.state === 'skipped').map(toSkipped);
   const back = b.startedBy === 'undo' ? ' back' : '';
   let headline = plural(moved, `Moved 1 file${back}.`, `Moved {n} files${back}.`);
   if (skipped.length) headline += ` ${skipped.length} not moved:`;
-  return { batch_id: b.id, title: titleOf(s, b), moved, headline, skipped, stopped };
+  return { batch_id: kept ? b.id : null, title: titleOf(s, b), moved, headline, skipped, stopped };
 }
 
 /** Runs the plan move by move (a `MovesProgress` after each, Stop and the `stopAfter` hook between two), records the
@@ -218,6 +230,10 @@ export async function runBatch(s: FakeState, emit: (e: HubEvent) => void, run: M
       batch.moves.push({ kind: p.kind, track_id: p.track ? p.track.track_id : null, label: p.label, src: p.src,
         dst: p.dst, state: 'skipped', reason: 'stopped', text: SKIP_STOPPED, placedBefore: 'app' });
     }
+  }
+  if (!batch.moves.some((m) => m.state === 'done')) {
+    s.tidy.batches.splice(s.tidy.batches.indexOf(batch), 1);
+    s.tidy.nextBatch--;
   }
   return { result: batchResult(s, batch, stopped), stopped };
 }

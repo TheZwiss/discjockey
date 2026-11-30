@@ -216,6 +216,31 @@ def test_a_done_move_isnt_skipped_and_a_skipped_one_isnt_finished(log):
     assert log.place(log.ids["sp2"]) == ("Old/B - Two.aiff", "app")
 
 
+def test_drop_empty_batch_removes_a_closed_batch_in_which_nothing_moved_and_keeps_every_other(log):
+    skipped = log.batch([log.file_move("sp1", ONE, "Library/New/A - One.aiff", skip=("name_taken", None))])
+    assert db.drop_empty_batch(log.conn, skipped) is False  # still open: the run decides
+    db.close_batch(log.conn, skipped, LATER)
+    assert db.drop_empty_batch(log.conn, skipped) is True and db.batch(log.conn, skipped) is None
+    assert log.rows("SELECT COUNT(*) FROM moves") == [(0,)] and db.drop_empty_batch(log.conn, skipped) is False
+    moved = log.batch([log.file_move("sp1", ONE, "Library/New/A - One.aiff")])
+    db.finish_move(log.conn, log.move_ids(moved)[0])
+    db.close_batch(log.conn, moved, LATER)
+    assert db.drop_empty_batch(log.conn, moved) is False  # a done move keeps it
+    undo = log.batch([log.file_move("sp1", "Library/New/A - One.aiff", ONE, skip=("moved_on", None))],
+                     started_by="undo", undoes=moved)
+    db.close_batch(log.conn, undo, LATER)
+    assert db.drop_empty_batch(log.conn, undo) is True
+    assert db.batch(log.conn, moved).undone_by is None  # an undo that put nothing back is no `undone_by`
+    stopped = log.batch([log.file_move("sp2", TWO, "Library/New/B - Two.aiff")])
+    db.close_batch(log.conn, stopped, LATER)  # its one planned move became `stopped`: nothing moved
+    assert db.drop_empty_batch(log.conn, stopped) is True
+    target = log.batch([log.file_move("sp2", TWO, "Library/New/B - Two.aiff", skip=("name_taken", None))])
+    db.close_batch(log.conn, target, LATER)
+    log.batch([log.file_move("sp2", "Library/New/B - Two.aiff", TWO, skip=("moved_on", None))], started_by="undo",
+              undoes=target)
+    assert db.drop_empty_batch(log.conn, target) is False  # a batch an undo batch points at stays
+
+
 def test_close_batch_turns_planned_moves_into_stopped(log):
     batch = log.batch([log.file_move("sp1", ONE, "Library/New/A - One.aiff"),
                        log.file_move("sp2", TWO, "Library/New/B - Two.aiff", skip=("name_taken", None)),
