@@ -262,7 +262,8 @@ def _run(paths: Paths, state: dict, batch_id: int, started_by: str, *, emit: Emi
 def tidy_up(paths: Paths, moves: Sequence[tuple[int, str]], *, started_by: str = "tidy", emit: Emit = no_emit,
             token: CancelToken | None = None, now: Now = datetime.now) -> BatchResult:
     """Moves the files the page sent ((file_id, src as the page showed it)), each only if it still looks as shown:
-    a file whose path isn't the sent one is `changed`, one with no row any more `not_found`, one the preview can't
+    a file whose path isn't the sent one is `changed`, one with no row any more `in_place` (its folder is where the
+    playlist order puts it, or it has no place; one with no record `not_found`), one the preview can't
     move its skip (offline, not_found, name_taken). Every sent move goes into the batch, skipped ones too, so the log
     shows them. Moved files become placed by the app. Stop between files: Stopped, carrying the closed batch."""
     state = _begin(paths, emit)
@@ -294,8 +295,8 @@ def _tidy(paths: Paths, state: dict, moves: Sequence[tuple[int, str]], started_b
             skip, dst = "changed", row.dst if row else e["path"]
             if PurePosixPath(path).name == PurePosixPath(dst).name:  # a move never renames: another name is no move of this file
                 src = path  # the move as the list showed it, not where the file stands now
-        elif row is None:
-            skip, dst = "not_found", e["path"]
+        elif row is None:  # no row: the playlist order puts it where it is (or nowhere), so there is nothing to move
+            skip, dst = "in_place", e["path"]
         else:
             skip, dst = row.skip, row.dst
         planned.append(PlannedMove("file", file_id, _label(e), src, dst, content.get(file_id),

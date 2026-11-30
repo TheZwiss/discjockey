@@ -1105,7 +1105,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (r.ok) found.set(r.link, r.info);
       return r;
     },
-    async tidy_preview() { return ok(tidyPreview(s)); },
+    async tidy_preview(_moves?: [number, string][] | null, _every?: boolean, _with_yours?: boolean) { return ok(tidyPreview(s)); },  // (the command line's selection: the fake lists every row)
     async move_batches() { return ok(moveBatches(s)); },
     async undo_preview(batch_id: number) {
       const p = undoPreview(s, batch_id);
@@ -1207,7 +1207,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (started.ok) savePending = wait;  // from now on a Stop reaches it, also before the job's first tick
       return started;
     },
-    async tidy_up(moves: [number, string][]) {
+    async tidy_up(moves: [number, string][], _every?: boolean, _with_yours?: boolean, _plan_id?: string | null) {  // (the command line's ways: the fake moves the sent files)
       const sent = validMoves(moves);
       if (!sent) return fail('refused', 'Each file to move needs its number and where it is now.');
       if (!sent.length) return fail('refused', NOTHING_CHOSEN);

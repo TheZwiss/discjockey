@@ -612,6 +612,15 @@ class HubApi:
                         next=[{"run": f"{command} --dry-run", "why": engine_words.PLAN_COMMAND_WHY}])
         return plan
 
+    @staticmethod
+    def _songs_by_file(state: dict) -> dict[int, dict]:
+        """The records by the file each holds (`file_id`); a file two records hold is the first one's, as a scan finds it."""
+        by_file: dict[int, dict] = {}
+        for entry in state["tracks"].values():
+            if entry.get("file_id") is not None:
+                by_file.setdefault(entry["file_id"], entry)
+        return by_file
+
     def _bind_plan(self, plan_id: str, now: Mapping[str, object], command: str
                    ) -> tuple[plan_store.Plan, plan_store.Binding]:
         """The plan `plan_id` of `command` (`_load_plan`) held against the items a run finds now (`now`: item key -> the
@@ -2383,10 +2392,22 @@ class HubApi:
         return self._batch_title(conn, row) if row else views.BATCH_TITLES.get(r.started_by, "Undo")
 
     @bridge
-    def tidy_preview(self) -> dict:
-        """The "Tidy up files" preview: every file the playlist order would put elsewhere (plan I5)."""
+    def tidy_preview(self, moves: list | None = None, every: bool = False, with_yours: bool = False) -> dict:
+        """The "Tidy up files" preview: every file the playlist order would put elsewhere (plan I5). With a selection
+        (`moves`: the named files as `[[file_id, path]]`, or `every`: the rows a tidy-up ticks, with `with_yours` the
+        ones the user put where they are too; `tidy_way`'s rules) it is `tidy run`'s dry run: `rows` are the chosen rows
+        only, `items` one per row (the plan) and `plan_extra` the way. Without one it also says, as `next`, the dry runs
+        of `--all` and `--with-yours` that make a plan."""
+        way = tidy_way(moves, every, with_yours, None)
         state = self._state()
-        return views.tidy_preview(planner.tidy_rows(state), state, self._cover(self._images(self._plan())))
+        rows = planner.tidy_rows(state)
+        cover = self._cover(self._images(self._plan()))
+        if way is None:
+            answer = views.tidy_preview(rows, state, cover)
+            return {**answer, "next": nxt} if (nxt := tidy_next(answer)) else answer
+        picked = tidy_chosen(rows, way, file_moves(moves) if way == "files" else ())
+        answer = views.tidy_preview(rows, state, cover, {r.file_id for r in picked})
+        return {**answer, "plan_extra": {"way": way}}
 
     @bridge
     def move_batches(self) -> dict:
@@ -2415,32 +2436,86 @@ class HubApi:
         return views.undo_preview(row, moves, state["files"], title)
 
     @bridge
-    def tidy_up(self, moves: list) -> dict:
-        """Moves the files the page chose (`[[file_id, from_path]]`, the path as the preview showed it) to where the
-        playlist order puts them: a write job (kind "tidy"); the result is a BatchResultJSON."""
-        sent = file_moves(moves)
-        if not sent:
-            raise ValueError(NOTHING_CHOSEN)
+    def tidy_up(self, moves: list | None = None, every: bool = False, with_yours: bool = False,
+                plan_id: str | None = None) -> dict:
+        """Moves files to where the playlist order puts them: a write job (kind "tidy"); the result is a BatchResultJSON.
+        `moves` are the files the page chose (`[[file_id, from_path]]`, the path as the preview showed it, the window's
+        only way); the command line also says `every` (the rows a tidy-up ticks; `with_yours` adds the ones the user put
+        where they are) or a `plan_id` (the plan of a `tidy_preview` with a selection: only its files that still stand
+        run, those whose answer is another now are skipped `changed`, the ones out of place since are
+        `new_since_plan`; with `moves` too, only those files). `tidy_way` says which ways go together."""
+        sent, left, extra = self._tidy_start(moves, every, with_yours, plan_id)
 
         def work(ctx) -> dict:
             try:
                 done = tidy.tidy_up(self._paths, sent, emit=ctx.emit, token=ctx.token, now=self._svc.now)
             except tidy.Stopped as stopped:
-                ctx.failed_result = self._batch_result(stopped.result)
+                ctx.failed_result = {**self._batch_result(stopped.result, left), **extra}
                 raise
-            return self._batch_result(done)
+            return {**self._batch_result(done, left), **extra}
 
         return {"job_id": self._jobs.start("tidy", work).id}
+
+    def _tidy_start(self, moves, every: bool, with_yours: bool, plan_id: str | None
+                    ) -> tuple[list[tuple[int, str]], list[dict], dict]:
+        """What `tidy_up` asks before its job: the moves to send, the plan files left out (`views.tidy_left`) and what
+        else the result says (`new_since_plan`). Without a plan the named files go as typed (the job asks each one
+        again) and `every` chooses over the rows as they are now, at the command's start; a way that chooses nothing
+        sends no move (the job then makes no batch). Every refusal is raised here, so `prejob_tidy_up` can answer it
+        before any job is made."""
+        way = tidy_way(moves, every, with_yours, plan_id)
+        if way is None:
+            raise BadId("usage", engine_words.TIDY_SAY_WHICH)
+        named = file_moves(moves) if moves is not None else None
+        if way == "plan":
+            return self._tidy_plan_run(plan_id, named)
+        if way == "files":
+            return named, [], {}
+        return [(r.file_id, r.src) for r in tidy_chosen(planner.tidy_rows(self._state()), way, ())], [], {}
+
+    def _tidy_plan_run(self, plan_id: str, named: list[tuple[int, str]] | None
+                       ) -> tuple[list[tuple[int, str]], list[dict], dict]:
+        """A tidy-up with the plan of a dry run (design §7.1; the `_aiff_plan_run` pattern): the plan's files that still
+        stand as the dry run saw them (`views.tidy_item`: where the file is and the folder it goes to), those whose answer
+        is another now (`left`, skipped `changed`) and the files out of place now that the plan had not seen
+        (`new_since_plan`, not moved). The plan's `way` says which files "now" chooses again: the ticked rows, those and
+        the user's own, or the plan's own files. Named files bind a subset: only they are held against the plan, one the
+        plan lacks is new, one that is neither in the plan nor out of place is refused (`TIDY_NOT_LISTED`, as the dry run
+        refuses it). A plan with files none of which stands is `changed`, no job."""
+        plan = self._load_plan(plan_id, "tidy run")
+        state = self._state()
+        rows = planner.tidy_rows(state)
+        way = plan.extra.get("way")
+        if named is not None:
+            wanted = {i for i, _ in named}
+            for i in sorted(wanted - {r.file_id for r in rows}):
+                if fmt_id("file", i) not in plan.items:
+                    raise BadId("unknown_id", engine_words.TIDY_NOT_LISTED.format(file=fmt_id("file", i)))
+            picked = [r for r in rows if r.file_id in wanted]
+        elif way in ("all", "all_with_yours"):
+            picked = tidy_chosen(rows, way, ())
+        else:
+            planned = {item.get("file_id") for item in plan.items.values() if isinstance(item, Mapping)}
+            picked = [r for r in rows if r.file_id in planned]
+        bound = plan_store.bind_items(plan.items, {item["key"]: item for item in map(views.tidy_item, picked)})
+        if plan.items and not bound.run:
+            raise OpProblem(PLAN_NOTHING, "changed")
+        typed = None if named is None else {fmt_id("file", i) for i, _ in named}  # a plan file nobody named is no `changed` row
+        by_file = self._songs_by_file(state)
+        left = []
+        for key in bound.changed:
+            if typed is None or key in typed:
+                item = plan.items[key]
+                entry = by_file.get(item["file_id"])
+                left.append(views.tidy_left(item, tidy._label(entry) if entry else PurePosixPath(item["from_path"]).name))
+        sent = [(plan.items[k]["file_id"], plan.items[k]["from_path"]) for k in bound.run]
+        return sent, left, {"new_since_plan": list(bound.new)} if bound.new else {}
 
     @bridge
     def undo_moves(self, batch_id: int) -> dict:
         """Undoes a batch (a batch of its own, in reverse order): a write job (kind "undo_moves"); the result is a
         BatchResultJSON."""
-        if isinstance(batch_id, bool) or not isinstance(batch_id, int):
-            raise ValueError(NO_BATCH)
-        with self._move_log() as conn:
-            if conn is None or db.batch(conn, batch_id) is None:
-                raise ValueError(NO_BATCH)
+        self._undo_checked(batch_id)
 
         def work(ctx) -> dict:
             try:
@@ -2452,10 +2527,20 @@ class HubApi:
 
         return {"job_id": self._jobs.start("undo_moves", work).id}
 
-    def _batch_result(self, r: BatchResult) -> dict:
-        """BatchResultJSON of one result, also when nothing was asked to move (no batch)."""
+    def _undo_checked(self, batch_id: int) -> None:
+        """`undo_moves`' refusals, before its job: a batch id that is no number, or no move batch this library has
+        recorded (ValueError, `refused`)."""
+        if isinstance(batch_id, bool) or not isinstance(batch_id, int):
+            raise ValueError(NO_BATCH)
         with self._move_log() as conn:
-            return views.batch_result(r, self._result_title(conn, r))
+            if conn is None or db.batch(conn, batch_id) is None:
+                raise ValueError(NO_BATCH)
+
+    def _batch_result(self, r: BatchResult, left: Sequence[Mapping] = ()) -> dict:
+        """BatchResultJSON of one result, also when nothing was asked to move (no batch). `left`: the moves a run with a
+        plan never made (`views.tidy_left`)."""
+        with self._move_log() as conn:
+            return views.batch_result(r, self._result_title(conn, r), left)
 
     # --- read with network, not while a sync runs ---
 
@@ -3861,6 +3946,8 @@ class HubApi:
             return {"message": plans.NOTHING_TO_CHANGE}  # a plan whose files are all clean AIFFs already
         if method in ("convert", "rename", "make_aiff") and isinstance(result.get("results"), list) and result.get("total"):
             return self._upgrade_words(result, aiff=True)
+        if method in ("tidy_up", "undo_moves") and isinstance(result.get("skipped"), list) and "moved" in result:
+            return self._moves_words(method, result)
         if method == "save_playlists" and isinstance(result.get("batches"), list):
             # the file is saved: a batch that skipped a move leaves it `partial`, never `ok` with the failures hidden
             in_batches = sum(len(b.get("skipped") or ()) for b in result["batches"])  # files a batch did not move
@@ -3874,6 +3961,26 @@ class HubApi:
             if parts:
                 return {"outcome": "partial", "message": " ".join(parts)}
         return {}
+
+    @staticmethod
+    def _moves_words(method: str, result: dict) -> dict:
+        """`tidy run` and `batch undo moves:` (a `BatchResult`): `partial` when a move was skipped (the files that were
+        moved are moved; `ok` otherwise). A tidy-up that made a batch says how to see what undoing it would put back, one
+        that left out files out of place since its plan says how to plan them, and one that made no batch and skipped
+        nothing says that every file is in place (the undo's headline says it for itself)."""
+        out: dict = {"outcome": "partial"} if result["skipped"] else {}
+        if method != "tidy_up":
+            return out
+        nxt = []
+        if result.get("batch_id") is not None and result["moved"]:
+            nxt.append({"run": f"batch undo moves:{result['batch_id']} --dry-run", "why": engine_words.TIDY_UNDO_WHY})
+        if result.get("new_since_plan"):
+            nxt.append({"run": "tidy run --dry-run", "why": engine_words.TIDY_NEW_WHY})
+        if nxt:
+            out["next"] = nxt
+        if result.get("batch_id") is None and not result["skipped"] and not result.get("new_since_plan"):
+            out["message"] = engine_words.TIDY_NOTHING
+        return out
 
     def _sync_words(self, result: dict) -> dict:
         """`sync run`'s words, from the run's report (`report.write_run`'s `.json` beside the `.md` the result names):
@@ -4175,6 +4282,55 @@ def file_moves(moves) -> list[tuple[int, str]]:
     return out
 
 
+def tidy_way(moves, every: bool, with_yours: bool, plan_id: str | None) -> str | None:
+    """Which way a tidy-up is asked for, from `tidy_up`'s and `tidy_preview`'s arguments: `files` (named files), `all`
+    (`every`: the rows a tidy-up ticks), `all_with_yours` (and the ones the user put where they are), `plan` (`plan_id`,
+    with or without named files, which then bind a subset of the plan) or None (nothing said). Ways that don't go
+    together are `BadId` `conflicting_flags`; an empty list of files is `NOTHING_CHOSEN` (the window's refusal)."""
+    if moves and every:
+        raise BadId("conflicting_flags", engine_words.TIDY_ONE_WAY)
+    if plan_id is not None and (every or with_yours):
+        raise BadId("conflicting_flags", engine_words.TIDY_PLAN_CHOSE)
+    if with_yours and not every:
+        raise BadId("conflicting_flags", engine_words.TIDY_YOURS_NEEDS_ALL)
+    if isinstance(moves, list) and not moves:
+        raise ValueError(NOTHING_CHOSEN)
+    if plan_id is not None:
+        return "plan"
+    if moves is not None:
+        return "files"
+    return ("all_with_yours" if with_yours else "all") if every else None
+
+
+def tidy_chosen(rows: list[planner.TidyRow], way: str, moves: Sequence[tuple[int, str]]) -> list[planner.TidyRow]:
+    """The rows of the preview a way chooses, in the preview's order (pure). `files`: the row of each file named in
+    `moves` (as `file_moves` made them); a file with no row is not out of place, `BadId` `unknown_id`. `all`: the
+    ticked rows. `all_with_yours`: those and the rows the user (or an import) put where they are that can move: the
+    window's "Put these in playlist order too"."""
+    if way == "files":
+        named = {i for i, _ in moves}
+        for i in dict.fromkeys(i for i, _ in moves):
+            if all(r.file_id != i for r in rows):
+                raise BadId("unknown_id", engine_words.TIDY_NOT_LISTED.format(file=fmt_id("file", i)))
+        return [r for r in rows if r.file_id in named]
+    if way == "all":
+        return [r for r in rows if r.ticked]
+    if way == "all_with_yours":
+        return [r for r in rows if r.ticked or (r.placed_by in ("user", "import") and r.skip is None)]
+    raise ValueError(f"no such tidy way {way!r}")
+
+
+def tidy_next(answer: Mapping) -> list[dict]:
+    """The dry runs a bare `tidy_preview` points at: the files a tidy-up moves for sure as a plan, and the ones the user
+    put where they are too, each only when there is something for it."""
+    out = []
+    if answer["ticked"]:
+        out.append({"run": "tidy run --all --dry-run", "why": engine_words.TIDY_ALL_WHY})
+    if answer["yours"] and answer["yours"]["movable"]:
+        out.append({"run": "tidy run --all --with-yours --dry-run", "why": engine_words.TIDY_YOURS_WHY})
+    return out
+
+
 PLAYLIST_VERSION = re.compile(r"[0-9a-f]{64}")  # `pf.version_of`: a SHA-256
 
 
@@ -4397,6 +4553,21 @@ class CliApi(HubApi):
         between is still caught there."""
         ask = self._save_checked(lines, files, op, loaded_version, plan_id)
         self._save_gate(pf.load(self._paths.playlists_file), ask.version, ask.rows, ask.filled, files, ask.redo)
+        return {}
+
+    @_answering
+    def prejob_tidy_up(self, moves: list | None = None, every: bool = False, with_yours: bool = False,
+                       plan_id: str | None = None) -> dict:
+        """`tidy_up`'s refusals (no way said, ways that don't go together, a file that is not out of place with a plan, a
+        plan of another command or one none of whose files stands) answered before the job: `{ok: true}` when the job
+        would start."""
+        self._tidy_start(moves, every, with_yours, plan_id)
+        return {}
+
+    @_answering
+    def prejob_undo_moves(self, batch_id: int) -> dict:
+        """`undo_moves`' refusals (no such batch) answered before the job."""
+        self._undo_checked(batch_id)
         return {}
 
     @_answering
@@ -4756,15 +4927,6 @@ class CliApi(HubApi):
         if not found or not old or not new:
             raise BadId("usage", engine_words.BAD_FOLDER_RENAME)
         return [old, new]
-
-    @staticmethod
-    def _songs_by_file(state: dict) -> dict[int, dict]:
-        """The records by the file each holds (`file_id`); a file two records hold is the first one's, as a scan finds it."""
-        by_file: dict[int, dict] = {}
-        for entry in state["tracks"].values():
-            if entry.get("file_id") is not None:
-                by_file.setdefault(entry["file_id"], entry)
-        return by_file
 
     def _resolve_file_move(self, text: str, state: dict | None = None, by_file: dict[int, dict] | None = None,
                            by_path: dict[str, str] | None = None) -> list:

@@ -33,16 +33,12 @@ from discjockey.hub import catalog
 
 GOLDEN = Path(__file__).parent / "cli_golden"
 READS = [e for e in parser.built() if e.kind == "R"]
-WRITES = ["library_facts", "aiff_convert", "aiff_rename", "upgrade_apply", "upgrade_discard", "track_undo", "check_done", "batch_resume", "batch_undo", "rekordbox_restore", "sync_run", "sync_run_auto_upgrade_only", "folder_add", "folder_remove", "settings_set", "missing_download", "missing_remove", "sync_scope_off", "playlist_move", "playlist_rename", "playlist_rename_plan", "playlist_add_liked"]  # the writes with a golden page (their own tests run them: tests/test_cli_upgrade.py)
-
-
-GOLDEN_NAMES = {"undo_preview": "batch_undo_moves"}  # a read whose command has a write with a page of its own: `batch undo`'s AIFF write has batch_undo.txt
+WRITES = ["library_facts", "aiff_convert", "aiff_rename", "upgrade_apply", "upgrade_discard", "track_undo", "check_done", "batch_resume", "batch_undo", "rekordbox_restore", "sync_run", "sync_run_auto_upgrade_only", "folder_add", "folder_remove", "settings_set", "missing_download", "missing_remove", "sync_scope_off", "playlist_move", "playlist_rename", "playlist_rename_plan", "playlist_add_liked", "tidy_run", "batch_undo_moves", "import_run"]  # the writes with a golden page (their own tests run them: tests/test_cli_upgrade.py)
 
 
 def golden_name(entry) -> str:
-    """The file of a read's page under `tests/cli_golden`, without `.txt`: its command's words, unless the command is
-    shared with a write that has a page (`GOLDEN_NAMES`)."""
-    return GOLDEN_NAMES.get(entry.method, "_".join(entry.command))
+    """The file of a read's page under `tests/cli_golden`, without `.txt`: its command's words."""
+    return "_".join(entry.command)
 
 
 TIMED = {("limits", "show"), ("limits", "set"), ("status",)}  # pages that word today's date: on the fixed clock of `services()`

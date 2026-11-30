@@ -76,6 +76,20 @@ def test_t2_the_sync_words_parse(line, args):
     assert parsed.flags.auto_upgrade_only == ("--auto-upgrade-only" in line)
 
 
+@pytest.mark.parametrize("line,args", [
+    ("tidy run", {}), ("tidy run file:1 file:2", {"moves": ["file:1", "file:2"]}), ("tidy run -", {"moves": ["-"]}),
+    ("tidy run --all --with-yours", {"every": True, "with_yours": True}),
+    ("tidy run --plan plan:000000000000", {"plan_id": "plan:000000000000"}),
+    ("tidy run file:1 --plan plan:000000000000", {"moves": ["file:1"], "plan_id": "plan:000000000000"}),
+    ("batch undo moves:1 --yes", {"batch_id": "moves:1"}), ("import run", {}),
+])
+def test_t2_the_tidy_import_and_move_undo_words_parse(line, args):
+    """`tidy run`'s own `--all` is its `every` (the command takes no song selection, so `flags.all` stays off)."""
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.command == tuple(line.split()[:2]) and parsed.args == args and not parsed.flags.all
+    assert parsed.flags.yes == ("--yes" in line)
+
+
 @pytest.mark.parametrize("line", ["sync run --auto-upgrade-only --how-many 5", "sync run --auto-upgrade-only act:abc",
                                   "sync run --dry-run --plan plan:000000000000", "sync run --dry-run --how-many 5"])
 def test_t2_a_switch_and_the_words_of_the_whole_run_that_clash_are_conflicting_flags(line, capsys):
@@ -454,7 +468,7 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "pick_folder"], "dialog"),
     (["call", "retry_music_folder"], "starts watching it"),
     (["call", "media_url"], "not offered"),
-    (["call", "tidy_up"], "not built yet"),
+    (["call", "set_music_folder"], "not built yet"),  # a write of a later group (V4.8a)
     (["call", "no_such_method"], "no method"),
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),
@@ -817,9 +831,9 @@ def test_help_says_which_flags_a_command_cannot_run_without(trial):
         "files.choice": ("--files", False, False), "op.playlist": ("PLAYLIST", True, True),
         "op.folder": ("FOLDER", True, True), "op.to": ("--to", False, True), "op.off": ("--off", False, False)}
     assert row["required_flags"] == ["--to"]
-    assert row["flag_values"] == {"--files": "CHOICE", "--to": "TO"}
+    assert row["flag_values"] == {"--files": "CHOICE", "--to": "TO", "--limit": "N", "--offset": "N"}  # its dry run pages
     # the positionals first, then the flag it cannot run without (no brackets), then the others in their order
-    assert row["usage"] == "playlist trial PLAYLIST FOLDER --to TO [--files CHOICE] [--off] [--dry-run]"
+    assert row["usage"] == "playlist trial PLAYLIST FOLDER --to TO [--files CHOICE] [--off] [--dry-run] [--limit N] [--offset N]"
 
 
 def test_a_flag_the_all_word_stands_in_for_is_not_required_in_help(capsys):

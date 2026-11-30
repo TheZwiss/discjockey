@@ -24,7 +24,9 @@ export interface Bridge {
   track(track_id: string): Promise<Res<TrackAnswer>>;
   todo(filter: TodoFilter | TodoFilter[], show_hidden: boolean): Promise<Res<Todo>>;
   playlists(): Promise<Res<Playlists>>;
-  tidy_preview(): Promise<Res<TidyPreview>>;
+  /** the window sends nothing; the command line's `moves`, `every` (`--all`) and `with_yours` choose files, and the answer
+   *  then lists only those rows with the dry run's `items` (the fake takes and ignores them) */
+  tidy_preview(moves?: [number, string][] | null, every?: boolean, with_yours?: boolean): Promise<Res<TidyPreview>>;
   move_batches(): Promise<Res<MoveBatches>>;
   undo_preview(batch_id: number): Promise<Res<UndoPreview>>;
   // watched folders and the import (library stage 4)
@@ -70,7 +72,9 @@ export interface Bridge {
    *  `plan_id` is the plan of that change's dry run (the window sends none) */
   save_playlists(lines: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, op?: PlaylistOp | null,
     plan_id?: string | null): Promise<JobStart>;
-  tidy_up(moves: [number, string][]): Promise<JobStart>;   undo_moves(batch_id: number): Promise<JobStart>;
+  /** the window sends the ticked rows' `moves`; the command line may send `every` (`--all`), `with_yours` or the `plan_id`
+   *  of a dry run instead (the fake takes and ignores them) */
+  tidy_up(moves: [number, string][], every?: boolean, with_yours?: boolean, plan_id?: string | null): Promise<JobStart>;   undo_moves(batch_id: number): Promise<JobStart>;
   add_watched_folder(path: string): Promise<JobStart>;   remove_watched_folder(folder_id: number): Promise<JobStart>;
   start_import(): Promise<JobStart>;
   answer_same_song(song_key: string, own_key: string, same: boolean): Promise<JobStart>;

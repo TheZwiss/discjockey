@@ -885,6 +885,27 @@ def test_a_tidy_preview_answer_fits_its_shape_with_a_file_out_of_place(tmp_path,
     assert fits("move_batches", api.move_batches()) == {"batches": [], "total": 0}
 
 
+def test_a_tidy_preview_with_a_selection_and_a_result_with_a_plans_new_files_fit_their_shapes(tmp_path, monkeypatch):
+    from hub_helpers import TRACKS, fake_spotify, make_api, make_root, wait_job
+    from test_hub_api_tidy import place_elsewhere, tidy_plan
+    from discjockey.hub.api import CliApi
+
+    fake_spotify(monkeypatch, TRACKS)
+    root = make_root(tmp_path)
+    place_elsewhere(root, "t1")
+    api, rec = make_api(root, api_class=CliApi)
+    bare = fits("tidy_preview", api.tidy_preview())
+    assert bare["next"] and all("key" in r for r in bare["rows"])
+    chosen = fits("tidy_preview", api.tidy_preview(every=True))
+    assert chosen["plan_extra"] == {"way": "all"} and [i["key"] for i in chosen["items"]] == [r["key"] for r in chosen["rows"]]
+    plan = tidy_plan(api, every=True)
+    place_elsewhere(root, "t2")
+    done = wait_job(api, rec, api.tidy_up(plan_id=plan))
+    assert done.ok and len(done.result["new_since_plan"]) == 1
+    from discjockey.hub import shapes
+    assert shapes.validate(done.result, shapes.RESULTS["tidy"]) == []
+
+
 def test_an_aiff_plan_answer_fits_its_shape_in_every_kind_of_scope(tmp_path, monkeypatch):
     from batch_helpers import make_own_lib
     from hub_helpers import make_api

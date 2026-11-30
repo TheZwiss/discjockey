@@ -224,7 +224,7 @@ def test_report_show_prints_the_id_once_and_verbose_prints_both_forms(lib, capsy
     assert "Run id" in verbose and f"report:{stamp}" in verbose
 
 
-# --- `batch undo` by the kind of its id (V3.1b): `aiff:<n>` is the AIFF write, `moves:<n>` is only tried for now ---
+# --- `batch undo` by the kind of its id (V3.1b): `aiff:<n>` is the AIFF write, `moves:<n>` undoes a tidy-up (V4.4) ---
 
 def test_batch_undo_moves_is_tried_with_dry_run_and_is_undo_preview(lib, capsys):
     from discjockey.cli import bind
@@ -235,13 +235,16 @@ def test_batch_undo_moves_is_tried_with_dry_run_and_is_undo_preview(lib, capsys)
     assert env["data"] == {k: v for k, v in answer.items() if k != "ok"} and env["data"]["batch_id"] == 1
 
 
-def test_batch_undo_moves_without_dry_run_says_it_can_only_be_tried_naming_the_batch_form(lib, capsys):
-    from discjockey.cli.parser import DRY_RUN_ONLY_WORDS
+def test_batch_undo_moves_without_yes_asks_with_the_dry_runs_data_and_with_yes_runs_the_undo(lib, capsys):
+    from discjockey.cli import bind
+    from discjockey.hub import catalog
     with_batches(lib)
-    for extra in ([], ["--yes"]):
-        code, env = data_of(["batch", "undo", "moves:1", *extra], capsys)
-        assert code == 2 and (env["outcome"], env["reason"]) == ("bad_args", "usage")
-        assert env["message"] == DRY_RUN_ONLY_WORDS.format(command="batch undo moves:<n>")
+    code, env = data_of(["batch", "undo", "moves:1"], capsys)
+    answer = bind.default().undo_preview(1)
+    assert (code, env["outcome"], env["reason"], env["message"]) == (7, "refused", "needs_yes", catalog.CONFIRM["batch undo"])
+    assert env["data"] == {k: v for k, v in answer.items() if k != "ok"} and "plan_id" not in env["data"]
+    code, env = data_of(["batch", "undo", "moves:1", "--yes"], capsys)  # runs: this batch's one move was skipped, so nothing goes back
+    assert (code, env["outcome"], env["data"]["moved"]) == (0, "ok", 0), env
 
 
 def test_batch_undo_by_kind_refuses_a_bare_number_a_batch_nobody_made_and_another_kind(lib, capsys):
@@ -252,8 +255,8 @@ def test_batch_undo_by_kind_refuses_a_bare_number_a_batch_nobody_made_and_anothe
     for typed in ("1", "job:ab12cd34"):
         code, env = data_of(["batch", "undo", typed, "--dry-run"], capsys)
         assert code == 2 and (env["outcome"], env["reason"]) == ("bad_args", "bad_id_kind"), typed
-    code, env = data_of(["batch", "undo", "moves:1"], capsys)  # the kind is read before anything else is said
-    assert env["reason"] == "usage"
+    code, env = data_of(["batch", "undo", "moves:1"], capsys)  # the kind is read before anything else is said: this one is a move batch
+    assert env["reason"] == "needs_yes"
     code, env = data_of(["batch", "undo"], capsys)
     assert code == 2 and "aiff:N|moves:N" in env["message"]
 
@@ -265,4 +268,4 @@ def test_batch_undo_aiff_still_runs_the_aiff_write_and_help_names_both_kinds(lib
     code, env = data_of(["help", "batch", "undo"], capsys)
     (row,) = env["data"]["commands"]
     assert row["usage"].startswith("batch undo aiff:N|moves:N") and row["args"][0]["id"] == "batch"
-    assert set(row["methods"]) == {"batch_undo", "undo_preview"}
+    assert set(row["methods"]) == {"batch_undo", "undo_moves"}

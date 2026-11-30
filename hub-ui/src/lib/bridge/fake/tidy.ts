@@ -77,7 +77,8 @@ export function tidyRow(s: FakeState, t: FakeTrack, toFolder: string, byRename: 
   const from = dirOf(t, t.at ?? t.folder), to = dirOf(t, toFolder);
   const skip = skipOf(s, t, to);
   const placed = placedBy(s, t);
-  return { ...trackRow(t), file_id: fileId(s, t), from, to, from_path: pathOf(t) ?? '', placed_by: placed,
+  const file_id = fileId(s, t);
+  return { ...trackRow(t), key: `file:${file_id}`, file_id, from, to, from_path: pathOf(t) ?? '', placed_by: placed,
     ticked: !skip && placed === 'app', yours: placed !== 'app', skip, by_rename: byRename };
 }
 

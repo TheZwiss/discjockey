@@ -150,6 +150,17 @@ def test_a_skipped_move_says_the_move_the_list_planned_not_where_the_file_stands
     assert views.batch_result(result, "Saved playlists")["skipped"][0]["to"] == "A"
 
 
+def test_a_sent_file_already_where_the_playlist_order_puts_it_is_skipped_in_place_not_not_found(paths):
+    """No tidy row: its folder is its target now. "Not where Discjockey last saw it" was false for it."""
+    state = library_with(paths, ("s1", "A", "A"))
+    entry = state["tracks"]["s1"]
+    result = tidy.tidy_up(paths, [(entry["file_id"], entry["path"])])
+    assert [(m.reason, m.src, m.dst) for m in result.skipped] == [("in_place", entry["path"], entry["path"])]
+    assert result.moved == 0 and (paths.library / "A" / "A - s1.aiff").exists()
+    assert views.batch_result(result, "Tidy-up")["skipped"][0]["text"] == (
+        "Nothing to move: the playlist order doesn't put it anywhere else now")
+
+
 def test_a_file_id_without_a_row_is_logged_as_not_found(paths):
     library_with(paths, ("s1", "A", "B"))
     result = tidy.tidy_up(paths, [(999, "Library/B/A - gone.aiff")])

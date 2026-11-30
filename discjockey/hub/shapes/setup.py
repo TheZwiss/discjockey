@@ -467,6 +467,7 @@ class TidySkip(TypedDict):
 
 
 TidyRow = _extend(TrackRow, "TidyRow", "One file a tidy-up could move: a track row plus where it goes.", {
+    "key": Annotated[str, F("The id to name it by: `file:<id>`.")],
     "file_id": Annotated[int, F("The file's id.", shown=False)],
     "from": Annotated[str, F("The folder it is in, relative to `Library/` (`\"\"` is `Library` itself, shown "
                              "\"Library\").")],
@@ -495,15 +496,37 @@ class TidyYours(TypedDict):
 
 
 @shape
+class TidyItem(TypedDict):
+    """One file of a tidy-up's plan (`tidy_preview` with a selection): what `tidy run --plan` holds a file against."""
+    key: Annotated[str, F("`file:<id>`: the id `tidy run` and `--plan` name it by.")]
+    file_id: Annotated[int, F("The file's id.", shown=False)]
+    from_path: Annotated[str, F("The file's path now.")]
+    to: Annotated[str, F("The folder it goes to, relative to `Library/`.")]
+
+
+@shape
+class TidyPlanExtra(TypedDict):
+    """What a tidy-up's plan keeps beside its items."""
+    way: Annotated[Literal["files", "all", "all_with_yours"], F("Which files the dry run chose, so a run with the plan "
+                                                               "chooses them again.", shown=False)]
+
+
+@shape
 class TidyPreview(TypedDict):
     """`tidy_preview()`: every file the playlist order puts somewhere else (\"Tidy up files\")."""
-    rows: Annotated[list[TidyRow], F("The files a tidy-up could move.")]
+    rows: Annotated[list[TidyRow], F("The files a tidy-up could move; with a selection only the chosen rows.")]
     ticked: Annotated[int, F("How many rows are ticked by default.")]
     rekordbox: Annotated[list[str], F("Two lines for the confirmation.")]
     undo_note: Annotated[str, F("\"You can undo this afterwards.\"")]
     empty: Annotated[str | None, F("Null, or the text shown instead of the list (nothing out of place, or only `yours` "
                                    "rows left: the button then stays usable).")]
     yours: Annotated[TidyYours | None, F("The \"You put these here\" group; null when no row is `yours`.")]
+    items: NotRequired[Annotated[list[TidyItem], F("With a selection: one per chosen row, the dry run's plan.")]]
+    next: NotRequired[Annotated[list[FailNext], F("Without a selection: the dry runs that make a plan, for the files a "
+                                                  "tidy-up moves for sure and (when there are some) the ones you put "
+                                                  "where they are.")]]
+    plan_extra: NotRequired[Annotated[TidyPlanExtra, F("With a selection: what the plan keeps beside its items.",
+                                                       shown=False)]]
 
 
 @shape
@@ -563,7 +586,8 @@ SkippedMove = _record("SkippedMove", "A move that was not made.", {
     "from": Annotated[str, F("Where it is.")],
     "to": Annotated[str, F("Where it would have gone.")],
     "reason": Annotated[str, F("The code.")],
-    "text": Annotated[str, F("The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `changed` "
+    "text": Annotated[str, F("The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` "
+                             "\"Nothing to move: the playlist order doesn't put it anywhere else now\", `changed` "
                              "\"Changed since the list was shown\", `failed` \"Couldn't move it: {why}\" and `stopped` "
                              "\"Not moved: the moves were stopped first\".")],
 })
@@ -581,6 +605,8 @@ class BatchResult(TypedDict):
                                "plus \" {k} not moved:\" when some were skipped.")]
     skipped: Annotated[list[SkippedMove], F("The moves not made.")]
     stopped: Annotated[bool, F("The user stopped it.")]
+    new_since_plan: NotRequired[Annotated[list[str], F(
+        "With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none.")]]
 
 
 @shape

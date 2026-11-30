@@ -2,9 +2,10 @@
 import pytest
 from hub_helpers import ID1, ID2, LOSSY, PLAYLISTS, TRACKS, fake_spotify, make_api, make_root, refreshed, wait_job
 
-from discjockey import library, playlist_words, tidy, words
+from discjockey import db, library, playlist_words, tidy, words
 from discjockey.hub import plan_store, views
-from discjockey.hub.api import CliApi, HubApi, SaveAsk, change_of, save_choice, save_keys
+from discjockey.hub.api import CliApi, HubApi, SaveAsk, change_of, save_choice, save_keys, tidy_chosen, tidy_way
+from discjockey.planner import TidyRow
 from discjockey.hub.ids import BadId
 from discjockey.library import Paths, load_state, run_lock
 from discjockey import playlists_file as pf
@@ -114,7 +115,7 @@ def test_the_write_jobs_answer_busy_and_console_and_refuse_malformed_input(root)
     row = api.tidy_preview()["rows"][0]
     with run_lock(root.lock):
         assert api.tidy_up(moves(row))["kind"] == "console"
-    for bad in (None, "x", [], [[1]], [[True, "a"]], [["1", "a"]], [[1, ""]], [[1, "a", "b"]], [{"file_id": 1}]):
+    for bad in ("x", [], [[1]], [[True, "a"]], [["1", "a"]], [[1, ""]], [[1, "a", "b"]], [{"file_id": 1}]):
         assert api.tidy_up(bad)["kind"] == "refused", bad
     assert api.undo_moves("1")["kind"] == "refused" and api.undo_moves(True)["kind"] == "refused"
     assert api._jobs.current is None  # none of them started a job
@@ -123,7 +124,7 @@ def test_the_write_jobs_answer_busy_and_console_and_refuse_malformed_input(root)
 
 def test_a_move_list_that_is_not_a_list_is_malformed_and_an_empty_one_is_nothing_chosen(root):
     api, _ = make_api(root)
-    for bad in (None, "x", {"a": 1}, 7):
+    for bad in ("x", {"a": 1}, 7):
         answer = api.tidy_up(bad)
         assert answer["kind"] == "refused" and answer["message"].startswith("Each file to move needs"), bad
     assert api.tidy_up([])["message"] == "No files were chosen to move."
@@ -701,3 +702,296 @@ def test_a_plan_of_a_change_with_no_files_to_move_binds_the_version_alone(root):
     assert plan_store.load(root.support, plan, str(root.root)).items == {}
     assert wait_job(api, rec, api.save_playlists(op=disable, plan_id=plan)).ok
     assert api.save_playlists(op=disable, plan_id=plan)["reason"] == "version_changed"  # the file is another now
+
+
+# --- `tidy run`: the ways, the dry run's selection and the plan ---
+
+def row_of(file_id, placed_by="app", skip=None):
+    return TidyRow(f"t{file_id}", file_id, f"Library/Old/{file_id}.aiff", f"Library/New/{file_id}.aiff", placed_by, skip)
+
+
+@pytest.mark.parametrize("args, way", [
+    ({}, None),
+    ({"moves": [[1, "a"]]}, "files"),
+    ({"every": True}, "all"),
+    ({"every": True, "with_yours": True}, "all_with_yours"),
+    ({"plan_id": "plan:0123456789ab"}, "plan"),
+    ({"plan_id": "plan:0123456789ab", "moves": [[1, "a"]]}, "plan"),
+])
+def test_tidy_way_names_the_way_a_tidy_up_is_asked_for(args, way):
+    assert tidy_way(args.get("moves"), args.get("every", False), args.get("with_yours", False), args.get("plan_id")) == way
+
+
+@pytest.mark.parametrize("args, reason, message", [
+    ({"moves": [[1, "a"]], "every": True}, "conflicting_flags", words.TIDY_ONE_WAY),
+    ({"plan_id": "plan:0123456789ab", "every": True}, "conflicting_flags", words.TIDY_PLAN_CHOSE),
+    ({"plan_id": "plan:0123456789ab", "every": True, "with_yours": True}, "conflicting_flags", words.TIDY_PLAN_CHOSE),
+    ({"plan_id": "plan:0123456789ab", "with_yours": True}, "conflicting_flags", words.TIDY_PLAN_CHOSE),
+    ({"with_yours": True}, "conflicting_flags", words.TIDY_YOURS_NEEDS_ALL),
+    ({"moves": [[1, "a"]], "with_yours": True}, "conflicting_flags", words.TIDY_YOURS_NEEDS_ALL),
+])
+def test_tidy_way_refuses_ways_that_do_not_go_together_in_its_words(args, reason, message):
+    with pytest.raises(BadId) as refused:
+        tidy_way(args.get("moves"), args.get("every", False), args.get("with_yours", False), args.get("plan_id"))
+    assert (refused.value.reason, refused.value.message) == (reason, message)
+
+
+def test_tidy_way_takes_an_empty_list_of_files_for_nothing_chosen():
+    with pytest.raises(ValueError, match="No files were chosen to move."):
+        tidy_way([], False, False, None)
+
+
+def test_tidy_chosen_picks_the_rows_each_way_names_in_the_previews_order():
+    rows = [row_of(1), row_of(2, "user"), row_of(3, "import", "name_taken"), row_of(4, "user", "offline"), row_of(5)]
+    ids = lambda picked: [r.file_id for r in picked]  # noqa: E731
+    assert ids(tidy_chosen(rows, "all", ())) == [1, 5]
+    assert ids(tidy_chosen(rows, "all_with_yours", ())) == [1, 2, 5]  # a yours row that can't move stays out
+    assert ids(tidy_chosen(rows, "files", [(5, "x"), (2, "y"), (5, "z")])) == [2, 5]  # each once, the preview's order
+    with pytest.raises(BadId) as refused:
+        tidy_chosen(rows, "files", [(1, "x"), (9, "y")])
+    assert (refused.value.reason, refused.value.message) == ("unknown_id", words.TIDY_NOT_LISTED.format(file="file:9"))
+    with pytest.raises(ValueError):
+        tidy_chosen(rows, "plan", ())
+
+
+def out_of_place(root, *keys):
+    """The api, with these songs' files in a folder the playlist order doesn't put them in, and their preview rows by key."""
+    place_elsewhere(root, *keys)
+    api, rec = cli_api(root)
+    return api, rec, {r["track_id"]: r for r in api.tidy_preview()["rows"]}
+
+
+def make_yours(root, key):
+    """The file of `key` is the user's own placement (`placed_by` is the files table's own, not the save_state's)."""
+    with db.connect(root.db_file) as conn:
+        conn.execute("UPDATE files SET placed_by = 'user' WHERE id = ?", (load_state(root)["tracks"][key]["file_id"],))
+        conn.commit()
+
+
+def move_again(root, key, folder="Elsewhere2"):
+    """The file of `key` moved by hand to another folder (and its record with it), as after a dry run."""
+    state = load_state(root)
+    e = state["tracks"][key]
+    (root.root / "Library" / folder).mkdir(exist_ok=True)
+    new = f"Library/{folder}/{e['path'].rsplit('/', 1)[1]}"
+    (root.root / e["path"]).rename(root.root / new)
+    state["tracks"][key] = {**e, "path": new}
+    library.save_state(root, state)
+
+
+def tidy_plan(api, **selection):
+    """The plan a `tidy run` dry run makes (`call._dry_run`: the preview's answer saved under the command line)."""
+    answer = api.tidy_preview(**selection)
+    assert answer["ok"], answer
+    return api.save_plan("tidy run", answer, "tidy run")
+
+
+def test_a_bare_preview_gives_every_row_a_key_and_points_at_the_dry_runs_that_make_a_plan(root):
+    api, rec, rows = out_of_place(root, "t1", "t2")
+    page = api.tidy_preview()
+    assert [r["key"] for r in page["rows"]] == [f"file:{r['file_id']}" for r in page["rows"]]
+    assert "items" not in page and "plan_extra" not in page
+    assert page["next"] == [{"run": "tidy run --all --dry-run", "why": words.TIDY_ALL_WHY}]  # nobody's own placement
+    make_yours(root, "t1")
+    assert [n["run"] for n in api.tidy_preview()["next"]] == ["tidy run --all --dry-run", "tidy run --all --with-yours --dry-run"]
+    make_yours(root, "t2")
+    assert api.tidy_preview()["next"] == [{"run": "tidy run --all --with-yours --dry-run", "why": words.TIDY_YOURS_WHY}]
+
+
+def test_a_preview_that_has_nothing_to_point_at_says_no_next(root):
+    api, _ = cli_api(root)
+    page = api.tidy_preview()
+    assert page["rows"] == [] and "next" not in page
+
+
+def test_a_preview_with_a_selection_lists_the_chosen_rows_the_plan_items_and_the_way(root):
+    api, rec, rows = out_of_place(root, "t1", "t2")
+    make_yours(root, "t2")
+    every = api.tidy_preview(every=True)
+    assert [r["track_id"] for r in every["rows"]] == ["t1"] and every["ticked"] == 1
+    assert every["plan_extra"] == {"way": "all"} and "next" not in every
+    assert every["yours"]["movable"] == 1 and every["empty"] is None  # the whole library's, not the selection's
+    assert every["items"] == [{"key": rows["t1"]["key"], "file_id": rows["t1"]["file_id"],
+                               "from_path": rows["t1"]["from_path"], "to": rows["t1"]["to"]}]
+    both = api.tidy_preview(every=True, with_yours=True)
+    assert [r["track_id"] for r in both["rows"]] == [r["track_id"] for r in api.tidy_preview()["rows"]]
+    assert both["plan_extra"] == {"way": "all_with_yours"} and [i["key"] for i in both["items"]] == [r["key"] for r in both["rows"]]
+    named = api.tidy_preview(moves=moves(rows["t2"]))
+    assert [r["track_id"] for r in named["rows"]] == ["t2"] and named["plan_extra"] == {"way": "files"}
+    assert [i["key"] for i in named["items"]] == [rows["t2"]["key"]]
+
+
+def test_a_preview_names_the_file_that_is_not_out_of_place_and_the_ways_that_clash(root):
+    api, rec, rows = out_of_place(root, "t2")
+    in_place = load_state(root)["tracks"]["t1"]
+    answer = api.tidy_preview(moves=[[in_place["file_id"], in_place["path"]]])
+    assert (answer["ok"], answer["outcome"], answer["reason"], answer["message"]) == (
+        False, "bad_args", "unknown_id", words.TIDY_NOT_LISTED.format(file=f"file:{in_place['file_id']}"))
+    answer = api.tidy_preview(moves=moves(rows["t2"]), every=True)
+    assert (answer["reason"], answer["message"]) == ("conflicting_flags", words.TIDY_ONE_WAY)
+    assert api.tidy_preview(with_yours=True)["reason"] == "conflicting_flags"
+
+
+def test_every_moves_the_ticked_files_only_and_with_yours_the_users_own_too(root):
+    api, rec, rows = out_of_place(root, "t1", "t2")
+    make_yours(root, "t2")
+    f = wait_job(api, rec, api.tidy_up(every=True))
+    assert f.ok and f.result["moved"] == 1 and f.result["skipped"] == []
+    paths = {k: t["path"] for k, t in load_state(root)["tracks"].items()}
+    assert paths["t1"].startswith("Library/Hard_Bounce/") and paths["t2"].startswith("Library/Elsewhere/")
+    assert api._result_words("tidy_up", f.result) == {"next": [
+        {"run": f"batch undo moves:{f.result['batch_id']} --dry-run", "why": words.TIDY_UNDO_WHY}]}
+    g = wait_job(api, rec, api.tidy_up(every=True, with_yours=True))
+    assert g.ok and g.result["moved"] == 1 and load_state(root)["tracks"]["t2"]["path"] == LOSSY
+
+
+def test_a_way_that_chooses_nothing_makes_no_batch_and_says_so(root):
+    api, rec = cli_api(root)
+    f = wait_job(api, rec, api.tidy_up(every=True))
+    assert f.ok and f.result["batch_id"] is None and f.result["moved"] == 0 and f.result["skipped"] == []
+    assert api._result_words("tidy_up", f.result) == {"message": words.TIDY_NOTHING}
+    assert api.move_batches()["total"] == 0
+
+
+def test_a_tidy_up_that_says_no_way_or_two_is_refused_before_any_job(root):
+    api, rec, rows = out_of_place(root, "t1")
+    answer = api.tidy_up()
+    assert (answer["outcome"], answer["reason"], answer["message"]) == ("bad_args", "usage", words.TIDY_SAY_WHICH)
+    assert api.prejob_tidy_up() == answer
+    for kwargs, reason in (({"moves": moves(rows["t1"]), "every": True}, "conflicting_flags"),
+                           ({"every": True, "plan_id": "plan:0123456789ab"}, "conflicting_flags"),
+                           ({"plan_id": "plan:0123456789ab"}, "unknown_id")):
+        assert api.tidy_up(**kwargs)["reason"] == reason and api.prejob_tidy_up(**kwargs)["reason"] == reason
+    assert api.prejob_tidy_up(every=True) == {"ok": True}
+    assert api._jobs.registry.list() == [] and load_state(root)["tracks"]["t1"]["path"].startswith("Library/Elsewhere/")
+
+
+def test_undo_moves_answers_its_refusal_before_a_job_too(root):
+    api, _ = cli_api(root)
+    answer = api.prejob_undo_moves(99)
+    assert (answer["kind"], answer["message"]) == ("refused", "Discjockey has no record of these moves.")
+    assert api.undo_moves(99) == answer and api.prejob_undo_moves("1")["kind"] == "refused"
+    assert api._jobs.registry.list() == []
+
+
+def test_a_plan_that_stands_moves_its_files_and_says_nothing_else(root):
+    api, rec, rows = out_of_place(root, "t1", "t2")
+    plan = tidy_plan(api, every=True)
+    assert plan_store.load(root.support, plan, str(root.root)).extra == {"way": "all", "command": "tidy run"}
+    f = wait_job(api, rec, api.tidy_up(plan_id=plan))
+    assert f.ok and f.result["moved"] == 2 and f.result["skipped"] == [] and "new_since_plan" not in f.result
+    assert api._result_words("tidy_up", f.result)["next"][0]["run"] == f"batch undo moves:{f.result['batch_id']} --dry-run"
+    assert "outcome" not in api._result_words("tidy_up", f.result)
+
+
+def test_a_planned_file_moved_by_hand_since_is_skipped_changed_and_the_outcome_is_partial_for_a_tidy_run(root):
+    api, rec, rows = out_of_place(root, "t1", "t2")
+    plan = tidy_plan(api, every=True)
+    move_again(root, "t2")
+    f = wait_job(api, rec, api.tidy_up(plan_id=plan))
+    assert f.ok and f.result["moved"] == 1
+    [skipped] = f.result["skipped"]
+    assert (skipped["label"], skipped["from"], skipped["to"], skipped["reason"], skipped["text"]) == (
+        "Armin Hermann - Get Naughty", "Elsewhere", "Hard_Bounce/not_lossless", "changed", "Changed since the list was shown")
+    assert f.result["headline"] == "Moved 1 file. 1 not moved:"
+    assert api._result_words("tidy_up", f.result)["outcome"] == "partial"
+    assert load_state(root)["tracks"]["t2"]["path"].startswith("Library/Elsewhere2/")
+
+
+def test_a_file_whose_target_changed_since_the_plan_is_changed_too(root):
+    api, rec, rows = out_of_place(root, "t2")
+    plan = tidy_plan(api, every=True)
+    state = load_state(root)
+    state["tracks"]["t2"] = {**state["tracks"]["t2"], "folder": "Powertrance"}  # another playlist order now
+    library.save_state(root, state)
+    answer = api.tidy_up(plan_id=plan)
+    assert (answer["outcome"], answer["reason"]) == ("refused", "changed")  # its only file no longer stands
+
+
+def test_a_file_out_of_place_since_the_plan_is_new_and_not_moved(root):
+    api, rec, rows = out_of_place(root, "t1")
+    plan = tidy_plan(api, every=True)
+    place_elsewhere(root, "t2")
+    f = wait_job(api, rec, api.tidy_up(plan_id=plan))
+    new = [r for r in api.tidy_preview()["rows"] if r["track_id"] == "t2"][0]["key"]
+    assert f.ok and f.result["moved"] == 1 and f.result["new_since_plan"] == [new] and f.result["skipped"] == []
+    assert load_state(root)["tracks"]["t2"]["path"].startswith("Library/Elsewhere/")
+    words_of = api._result_words("tidy_up", f.result)
+    assert words_of["next"][-1] == {"run": "tidy run --dry-run", "why": words.TIDY_NEW_WHY} and "outcome" not in words_of
+
+
+def test_a_plan_none_of_whose_files_stands_is_refused_as_changed_before_any_job(root):
+    api, rec, rows = out_of_place(root, "t2")
+    plan = tidy_plan(api, every=True)
+    move_again(root, "t2")
+    answer = api.tidy_up(plan_id=plan)
+    assert (answer["outcome"], answer["reason"]) == ("refused", "changed")
+    assert api.prejob_tidy_up(plan_id=plan) == answer and api._jobs.registry.list() == []
+
+
+def test_named_files_with_a_plan_move_only_those_and_a_named_new_file_is_new(root):
+    api, rec, rows = out_of_place(root, "t1", "t2")
+    plan = tidy_plan(api, every=True)
+    place_t1 = rows["t1"]
+    f = wait_job(api, rec, api.tidy_up(moves=moves(place_t1), plan_id=plan))
+    assert f.ok and f.result["moved"] == 1 and f.result["skipped"] == [] and "new_since_plan" not in f.result  # t2 is no skipped row
+    assert load_state(root)["tracks"]["t2"]["path"].startswith("Library/Elsewhere/")
+    one = tidy_plan(api, moves=moves(rows["t2"]))  # a plan of t2 only
+    g = wait_job(api, rec, api.tidy_up(moves=moves(rows["t2"]), plan_id=one))
+    assert g.ok and g.result["moved"] == 1
+
+
+def test_a_named_file_the_plan_lacks_is_new_and_one_that_is_nowhere_is_refused(root):
+    api, rec, rows = out_of_place(root, "t1")
+    plan = tidy_plan(api, every=True)
+    place_elsewhere(root, "t2")
+    t2 = [r for r in api.tidy_preview()["rows"] if r["track_id"] == "t2"][0]
+    f = wait_job(api, rec, api.tidy_up(moves=[*moves(rows["t1"]), *moves(t2)], plan_id=plan))
+    assert f.ok and f.result["moved"] == 1 and f.result["new_since_plan"] == [t2["key"]]
+
+
+def test_a_named_file_that_is_neither_in_the_plan_nor_out_of_place_is_refused_as_the_dry_run_does(root):
+    api, rec, rows = out_of_place(root, "t1")
+    plan = tidy_plan(api, every=True)
+    t2 = load_state(root)["tracks"]["t2"]  # in place: no row, no item
+    answer = api.tidy_up(moves=[*moves(rows["t1"]), [t2["file_id"], t2["path"]]], plan_id=plan)
+    assert (answer["outcome"], answer["reason"], answer["message"]) == (
+        "bad_args", "unknown_id", words.TIDY_NOT_LISTED.format(file=f"file:{t2['file_id']}"))
+    assert api._jobs.registry.list() == []
+
+
+def test_a_plan_with_all_or_with_yours_is_refused_and_a_plan_of_another_command_names_it(root):
+    api, rec, rows = out_of_place(root, "t1")
+    plan = tidy_plan(api, every=True)
+    answer = api.tidy_up(every=True, plan_id=plan)
+    assert (answer["reason"], answer["message"]) == ("conflicting_flags", words.TIDY_PLAN_CHOSE)
+    other = plan_store.save(root.support, "sync run", str(root.root), {}, {"command": "sync run"})
+    answer = api.tidy_up(plan_id=other)
+    assert (answer["outcome"], answer["reason"]) == ("bad_args", "unknown_id")
+    assert answer["message"] == words.PLAN_OTHER_COMMAND.format(other="sync run", command="tidy run")
+    assert api.plan_checked(other, "tidy run")["reason"] == "unknown_id" and api.plan_checked(plan, "tidy run") == {"ok": True}
+    assert api._jobs.registry.list() == []
+
+
+def test_a_stopped_tidy_up_with_a_plan_still_carries_what_it_left_out(root, monkeypatch):
+    api, rec, rows = out_of_place(root, "t1", "t2")
+    plan = plan_store.load(root.support, tidy_plan(api, every=True), str(root.root))
+    gone = {"key": "file:999", "file_id": 999, "from_path": "Library/Elsewhere/Gone.aiff", "to": "Hard_Bounce"}
+    bigger = plan_store.save(root.support, plan.kind, str(root.root), {**plan.items, "file:999": gone}, plan.extra)
+    stop_after_the_first_move(api, monkeypatch)  # file 999 has no record any more: left out by name; Stop after the first move
+    f = wait_job(api, rec, api.tidy_up(plan_id=bigger))
+    assert (f.ok, f.problem) == (False, "stopped")
+    assert f.result["stopped"] is True and f.result["moved"] == 1
+    assert [(s["reason"], s["label"]) for s in f.result["skipped"]] == [("stopped", "Vatoz Locoz - Gimme Gimme"),
+                                                                      ("changed", "Gone.aiff")]
+    assert f.result["headline"] == "Moved 1 file. 2 not moved:"
+
+
+def test_an_undo_with_a_skipped_move_is_partial_and_says_nothing_else(root):
+    api, _ = cli_api(root)
+    skipped = [{"label": "a", "from": "A", "to": "B", "reason": "place_taken", "text": "x"}]
+    undone = {"batch_id": 2, "title": "Undo of: Tidy-up", "moved": 1, "headline": "h", "skipped": skipped, "stopped": False}
+    assert api._result_words("undo_moves", undone) == {"outcome": "partial"}
+    assert api._result_words("undo_moves", {**undone, "skipped": []}) == {}
+    assert api._result_words("undo_moves", {**undone, "batch_id": None, "moved": 0, "skipped": []}) == {}  # its headline says it
+    assert api._result_words("tidy_up", {**undone, "moved": 0}) == {"outcome": "partial"}  # a batch that moved nothing: nothing to undo

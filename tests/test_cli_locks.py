@@ -356,6 +356,32 @@ def _watched_id(api, rec) -> int:
     return next(r["id"] for r in api.watched_folders()["folders"] if r["kind"] == "import")
 
 
+def _tidied(api, rec):
+    """A file placed in a folder the playlist order does not put it in (the recorder cleared: its locks are not the call's),
+    then `tidy run --all`, through to the end of its job. Returns the batch's id."""
+    from test_hub_api_tidy import place_elsewhere
+    place_elsewhere(api._paths, "t2")
+    api.lock_recorder.words.clear()
+    done = wait_job(api, rec, api.tidy_up(every=True))
+    assert done.ok and done.result["moved"] == 1, done
+    return done.result["batch_id"]
+
+
+def _tidy_undone(api, rec):
+    """`batch undo moves:<n>` of a tidy-up made before (and its locks cleared), through to the end of its job."""
+    batch = _tidied(api, rec)
+    api.lock_recorder.words.clear()
+    done = wait_job(api, rec, api.undo_moves(batch))
+    assert done.ok and done.result["moved"] == 1, done
+
+
+def _imported(api, rec):
+    """`import run` after a folder of three audio files was watched (that import's locks cleared)."""
+    _watch(api, rec)
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.start_import()).ok
+
+
 def _a_job(api) -> str:
     """The id of a job in the registry (a read of its events is the driver of `job_events`)."""
     roots = {"music": None, "support": None, "rekordbox": None, "rekordbox_share": None, "sandbox": None}
@@ -498,6 +524,9 @@ DRIVERS = {
     "missing_files": lambda api, rec: wait_job(api, rec, api.missing_files(["t3"], "download_again")),  # a skipped song: the job still takes its lock
     "missing_files_preview": lambda api, rec: api.missing_files_preview(["t2"], "download_again"),
     "remove_watched_folder": lambda api, rec: wait_job(api, rec, api.remove_watched_folder(_watched_id(api, rec))),
+    "tidy_up": _tidied,  # `tidy run --all`: the library lock for the whole job, no rekordbox
+    "undo_moves": _tidy_undone,  # `batch undo moves:<n> --yes`
+    "start_import": _imported,  # `import run`
     "tidy_preview": lambda api, rec: api.tidy_preview(),  # `tidy run --dry-run`: the records, no lock
     "undo_preview": lambda api, rec: api.undo_preview(1),  # `batch undo moves:1 --dry-run`: the move log, no lock
     "limits_what_if": lambda api, rec: api.limits_what_if("qobuz", 40),

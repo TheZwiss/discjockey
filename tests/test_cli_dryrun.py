@@ -166,6 +166,7 @@ PLAN_TAKERS = {
     "upgrade apply": ("upgrade apply", lambda api, plan: api.upgrade(["t1"], "same_track", plan_id=plan)),
     "sync run --auto-upgrade-only": ("sync run --auto-upgrade-only", lambda api, plan: api.auto_upgrade_run(plan_id=plan)),
     "sync run": ("sync run", lambda api, plan: api.start_sync(plan_id=plan)),
+    "tidy run": ("tidy run", lambda api, plan: api.tidy_up(plan_id=plan)),
 }
 
 
@@ -562,7 +563,8 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "track undo": [({"track_ids": "all-tracks"}, {})],
     "missing download": [({"track_ids": "all-tracks"}, {})],  # (these songs' files are there: every one is skipped, nothing is stored)
     "missing remove": [({"track_ids": "all-tracks"}, {})],
-    "batch undo": [({"batch_id": "a-batch"}, {})],
+    "batch undo": [({"batch_id": "a-batch"}, {}), ({"batch_id": "a-move-batch"}, {})],
+    "tidy run": [({"every": True}, {}), ({"every": True, "with_yours": True}, {}), ({"moves": "a-file-out-of-place"}, {})],
     "rekordbox restore": [({"backup": "a-backup"}, {})],
     "library facts": [({}, {})],
     "aiff convert": [({"track_ids": "all-tracks"}, {}), ({}, {"all": True}), ({}, {"all": True, "todo": "cdj"})],
@@ -596,6 +598,14 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
                                         datetime(2026, 11, 16, 9, 0, 0))
             db.set_aiff_item(conn, batch, 0, "done", None, {})
         args["batch_id"] = f"aiff:{batch}"
+    if args.get("batch_id") == "a-move-batch":  # a closed move batch of three moves, typed as the id of its kind
+        from test_cli_tidy import big_move_batch
+        args["batch_id"] = f"moves:{big_move_batch(lib.paths, 3)}"
+    if "every" in args or "moves" in args:  # the first song's file in a folder the playlist order does not put it in, with its record
+        from test_hub_api_tidy import place_elsewhere
+        place_elsewhere(lib.paths, lib.tracks[0])
+        if "moves" in args:
+            args["moves"] = [library.load_state(lib.paths)["tracks"][lib.tracks[0]]["path"]]
     if args.get("backup") == "a-backup":  # a copy of the fixture rekordbox library (what a restore would put back)
         from discjockey.rekordbox import backup as rb_backup
         with rb_backup.master.open_read(lib.place, False) as m:
@@ -701,6 +711,8 @@ PLAN_WITH_DRY_RUN = {
     "aiff rename --all": ["aiff", "rename", "--all"],
     "upgrade apply": ["upgrade", "apply", "t1", "--way", "same-track"],
     "playlist rename": ["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2"],
+    "tidy run --all": ["tidy", "run", "--all"],
+    "tidy run (a file)": ["tidy", "run", "file:1"],
 }
 
 
