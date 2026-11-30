@@ -181,13 +181,12 @@ def test_a_plan_is_not_chosen_again_by_all_or_with_yours(lib, capsys):
     assert jobs_of(lib) == [] and where(lib) == {"t1": True, "t2": True}
 
 
-def test_a_plan_of_another_command_is_refused_first_and_a_plan_of_nothing_changed_runs_no_batch(lib, capsys):
+def test_a_plan_of_another_command_is_refused_first_and_a_standing_plan_runs(lib, capsys):
     place_elsewhere(lib, "t1", "t2")
     other = plan_store.save(lib.support, "sync run", str(lib.root), {"x": 1}, {"command": "sync run"})
     code, env = run_json(["tidy", "run", "--plan", other], capsys)
     assert (code, env["reason"]) == (BAD_ARGS, "unknown_id") and jobs_of(lib) == [] and where(lib) == {"t1": True, "t2": True}
     plan_id = run_json(["tidy", "run", "--all", "--dry-run"], capsys)[1]["data"]["plan_id"]
-    place_elsewhere(lib, "t1", "t2")  # (the files stay where they are: nothing changed)
     assert run_json(["tidy", "run", "--plan", plan_id], capsys)[1]["data"]["moved"] == 2
 
 
@@ -222,7 +221,7 @@ def test_the_dry_run_of_an_undo_pages_and_so_does_its_needs_yes_refusal(lib, cap
     batch = big_move_batch(lib, 250)
     code, env = run_json(["batch", "undo", f"moves:{batch}", "--dry-run", "--limit", "10"], capsys)
     assert code == OK and env["page"] == {"list": "rows", "offset": 0, "limit": 10, "total": 250, "next_offset": 10}
-    assert len(env["data"]["rows"]) == 10 and env["data"]["moving"] + sum(1 for r in env["data"]["rows"] if r["skip"]) >= 0
+    assert len(env["data"]["rows"]) == 10 and env["data"]["moving"] == 0 and all(r["skip"] for r in env["data"]["rows"])  # their files are not there
     code, env = run_json(["batch", "undo", f"moves:{batch}", "--limit", "10", "--offset", "245"], capsys)
     assert (code, env["reason"]) == (REFUSED, "needs_yes")
     assert env["page"]["total"] == 250 and len(env["data"]["rows"]) == 5 and env["page"]["next_offset"] is None
@@ -256,14 +255,41 @@ def test_call_never_pages_a_dry_run(lib, capsys):
 
 def test_help_says_which_list_each_command_pages(capsys):
     for line, pages in ((["tidy", "run"], "rows"), (["batch", "undo"], "rows"), (["playlist", "rename"], "tidy.rows"),
-                        (["library", "list"], "rows"), (["tidy", "run", "--plan"], None)):
-        if pages is None:
-            continue
+                        (["library", "list"], "rows")):
         code, env = run_json(["help", *line], capsys)
         (row,) = env["data"]["commands"]
         assert row["pages"] == pages and "--limit" in row["flags"] and "--offset" in row["flags"], line
     (row,) = run_json(["help", "batch", "undo"], capsys)[1]["data"]["commands"]
     assert row["methods"] == ["batch_undo", "undo_moves"] and row["needs_yes"]
+
+
+# --- --limit and --offset page a dry run's list: a real run refuses them ---
+
+@pytest.mark.parametrize("line", (["tidy", "run", "--all", "--limit", "1"], ["tidy", "run", "file:1", "--offset", "1"]))
+def test_a_tidy_run_with_a_paging_word_is_refused_and_moves_nothing(lib, capsys, line):
+    place_elsewhere(lib, "t1", "t2")
+    code, env = run_json(line, capsys)
+    assert (code, env["outcome"], env["reason"], env["message"]) == (BAD_ARGS, "bad_args", "usage", parser.PAGING_ON_RUN)
+    assert jobs_of(lib) == [] and where(lib) == {"t1": True, "t2": True}
+
+
+def test_an_undo_of_moves_with_yes_and_a_paging_word_is_refused_and_undoes_nothing(lib, capsys):
+    place_elsewhere(lib, "t1", "t2")
+    batch = run_json(["tidy", "run", "--all"], capsys)[1]["data"]["batch_id"]
+    assert where(lib) == {"t1": False, "t2": False}
+    ran = jobs_of(lib)
+    code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes", "--limit", "5"], capsys)
+    assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", parser.PAGING_ON_RUN)
+    assert jobs_of(lib) == ran and where(lib) == {"t1": False, "t2": False}  # still tidied: no undo job ran
+
+
+def test_a_paging_word_stays_allowed_where_it_pages_a_list(lib, capsys):
+    place_elsewhere(lib, "t1", "t2")
+    code, env = run_json(["tidy", "run", "--all", "--dry-run", "--limit", "1"], capsys)
+    assert code == OK and env["page"]["limit"] == 1 and jobs_of(lib) == []
+    batch = big_move_batch(lib, 3)
+    code, env = run_json(["batch", "undo", f"moves:{batch}", "--limit", "1"], capsys)  # the refusal shows the dry run it pages
+    assert (code, env["reason"]) == (REFUSED, "needs_yes") and env["page"]["limit"] == 1 and len(env["data"]["rows"]) == 1
 
 
 # --- import run ---
