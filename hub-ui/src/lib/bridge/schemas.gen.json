@@ -14746,6 +14746,97 @@
       ],
       "type": "object"
     },
+    "TidyPreviewDryRun": {
+      "additionalProperties": false,
+      "description": "`tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their plan, and the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan).",
+      "properties": {
+        "empty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null, or the text shown instead of the list (nothing out of place, or only `yours` rows left: the button then stays usable).",
+          "x-shown": true
+        },
+        "items": {
+          "description": "With a selection: one per chosen row, the dry run's plan.",
+          "items": {
+            "$ref": "#/$defs/TidyItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "next": {
+          "description": "Without a selection: the dry runs that make a plan, for the files a tidy-up moves for sure and (when there are some) the ones you put where they are.",
+          "items": {
+            "$ref": "#/$defs/FailNext"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "plan_extra": {
+          "$ref": "#/$defs/TidyPlanExtra",
+          "description": "With a selection: what the plan keeps beside its items.",
+          "x-shown": false
+        },
+        "plan_id": {
+          "description": "The id the plan is stored under; `--plan <id>` runs it. Missing when no files were chosen.",
+          "type": "string",
+          "x-shown": true
+        },
+        "rekordbox": {
+          "description": "Two lines for the confirmation.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "rows": {
+          "description": "The files a tidy-up could move; with a selection only the chosen rows.",
+          "items": {
+            "$ref": "#/$defs/TidyRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "ticked": {
+          "description": "How many rows are ticked by default.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "undo_note": {
+          "description": "\"You can undo this afterwards.\"",
+          "type": "string",
+          "x-shown": true
+        },
+        "yours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TidyYours"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The \"You put these here\" group; null when no row is `yours`.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "rows",
+        "ticked",
+        "rekordbox",
+        "undo_note",
+        "empty",
+        "yours"
+      ],
+      "type": "object"
+    },
     "TidyRow": {
       "additionalProperties": false,
       "description": "One file a tidy-up could move: a track row plus where it goes.",
@@ -18524,6 +18615,7 @@
     "rename": "UpgradeRunData",
     "start_sync": "SyncRunData",
     "status_view": "StatusData",
+    "tidy_preview:dry_run": "TidyPreviewDryRun",
     "upgrade": "UpgradeRunData",
     "upgrade_all": "UpgradeRunData",
     "upgrade_preview:dry_run": "UpgradePreviewDryRun"

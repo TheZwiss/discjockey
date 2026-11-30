@@ -234,7 +234,7 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
     J write job, J-control stops a job, B brief save, `words` the command line's own word); `writes` is whether it
     changes anything, `job` whether it runs as a job; `dry_run` whether `--dry-run` shows what it would do. `methods`
     are the bridge methods it runs (`call` takes their names), `dry_run_method` the one `--dry-run` runs; `songs` the
-    ways to say which songs; `pages` the key of the list `--json` pages (null: the command's answer is never cut); `flag_values` the word of each flag's value; `required_flags` the flags it cannot run
+    ways to say which songs; `pages` the path of the list `--json` pages (a read's own, a write: its `--dry-run`'s; null: the command's answer is never cut); `flag_values` the word of each flag's value; `required_flags` the flags it cannot run
     without (`--dry-run` of a command that can only be tried, and each flag argument that is `required`); `schema` the name of the shape of its data (null while none is mapped; `help <command> --json` adds it)."""
     primary = choose(entries)
     args = _args_of(entries)
@@ -245,7 +245,7 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
     dry_only = catalog.dry_run_only(command)
     required = [f for f in flags if dry_only and f == "--dry-run"] + [a["word"] for a in args if a["required"] and not a["positional"]]
     return {"command": " ".join(command), "kind": primary.kind, "writes": primary.kind in WRITES,
-            "job": primary.kind in JOBS, "pages": primary.pages, "args": args, "flags": flags,
+            "job": primary.kind in JOBS, "pages": next((shown.pages for e in entries if (shown := catalog.dry_pages(e))), None), "args": args, "flags": flags,
             "needs_yes": any(e.needs_yes for e in entries),
             "dry_run": dry_only or any(e.dry_run for e in entries), "locks": sorted({lock for e in entries for lock in e.locks}),
             "methods": list(dict.fromkeys(e.method for e in entries)),

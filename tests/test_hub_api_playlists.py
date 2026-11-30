@@ -872,9 +872,9 @@ def test_a_saved_change_is_logged_with_its_undo_and_history_offers_it(tmp_path, 
     assert copies(root) == []  # no copy: the undo is a change, not the file back
 
 
-@pytest.mark.parametrize("undo, built", [(["batch", "undo", "1"], True), (["tidy", "run"], False)])
+@pytest.mark.parametrize("undo, built", [(["batch", "undo", "1"], True), (["limits", "set"], False)])
 def test_history_offers_an_undo_only_when_its_command_is_built_not_only_a_stand_in(tmp_path, monkeypatch, undo, built):
-    """`batch undo` is built; `tidy run` has only the read that stands in for its `--dry-run` (the write is planned)."""
+    """`batch undo` is built; `limits set` has only the read that stands in for its `--dry-run` (the write is planned)."""
     fake_spotify(monkeypatch, TRACKS)
     root = make_root(tmp_path)
     api, _ = make_api(root, api_class=CliApi)

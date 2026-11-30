@@ -259,8 +259,9 @@ def _selection_flags(entries: list[Entry], taken: Collection[str]) -> list[str]:
 
 def extra_flags(entries: list[Entry], taken: Collection[str] = ()) -> list[str]:
     """The flags a command has beside its method's own: the selection words of a bulk write, `--dry-run` when an entry
-    answers it, `--yes` when an entry needs it, `--limit` and `--offset` on a command with a read entry (unless the method's own flags took
-    the word). The parser and `help --json` both read this."""
+    answers it, `--yes` when an entry needs it, `--limit` and `--offset` on a command with a read entry or an entry whose
+    dry run pages (`catalog.dry_pages`: `tidy run`, `batch undo`, each `playlist <op>`), unless the method's own flags took
+    the word. The parser and `help --json` both read this."""
     flags = _selection_flags(entries, taken)
     if (switch := catalog.SWITCHES.get(" ".join(entries[0].command))) is not None:
         flags.append(switch[0])
@@ -268,7 +269,7 @@ def extra_flags(entries: list[Entry], taken: Collection[str] = ()) -> list[str]:
         flags.append("--dry-run")
     if any(e.needs_yes for e in entries):
         flags.append("--yes")
-    if any(e.kind in ("R", "RJ") for e in entries):  # a command with a read entry pages what it prints (`batch undo --dry-run`'s rows)
+    if any(e.kind in ("R", "RJ") or catalog.dry_pages(e) for e in entries):  # a command pages what it prints: a read's rows, a dry run's list
         flags += [f"--{word}" for word in ("limit", "offset") if f"--{word}" not in taken]
     return flags
 

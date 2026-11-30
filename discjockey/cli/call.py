@@ -21,7 +21,7 @@ from ..hub.catalog import Entry
 from ..rekordbox import lock as rb_lock
 from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
-from .parser import (BATCH_SELECTION_WORDS, DRY_RUN_ONLY_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, PLAN_ON_DRY_RUN,
+from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, PLAN_ON_DRY_RUN,
                      SELECTION_WORDS, SWITCH_ALONE_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError, parameters_of, selects,
                      signature_of)
 
@@ -220,39 +220,43 @@ def _plan_entry(command: str, kwargs: Mapping) -> tuple[Entry, dict]:
     return entry, {"scope": scope, **entry.fixed}
 
 
-def _dry_run(entry: Entry, command: str, kwargs: Mapping, api) -> dict:
+def _dry_run(entry: Entry, command: str, kwargs: Mapping, api, flags: Flags | None = None) -> dict:
     """The entry's `--dry-run` (design §7.1): its `dry_run` method on the last scan, answering `as_of.scanned_at` and,
     when a watched folder changed after that scan, `next: library scan`. An answer that lists its items (each with a
     `key`) is stored as a plan (`plan_store`: the plan file a dry run writes) and its id is `data.plan_id`, which
     `--plan` runs (a switch's entry saves it under the line with its flag: `sync run --auto-upgrade-only`, which an
-    expired plan says to repeat; the whole sync's plan is `sync_preview`'s own). A read that stands in for a write nobody has built (`catalog.stands_in`) is its own dry run: it answers
-    as a read does (`as_of`, no plan; the scan hint only where the read plans on the last scan's files,
-    `catalog.STAND_INS_ON_SCAN`: a limit's what-if or a folder check does not)."""
+    expired plan says to repeat; the whole sync's plan is `sync_preview`'s own). A read that stands in for a write nobody
+    has built (`catalog.stands_in`: a limit's what-if, a folder check) is its own dry run: it answers as a read does
+    (`as_of`, no plan, no scan hint). With `--json` (`flags`) the list the dry run's entry pages (`catalog.dry_pages`) is
+    cut to the page after the plan was saved from the whole answer, so the plan holds every item."""
     method = entry.dry_run or entry.method
     answer = getattr(api, method)(**{k: v for k, v in kwargs.items() if k in parameters_of(method)})
     env = envelope.from_answer(command, answer, as_of=envelope.as_of(api))
-    if env["outcome"] == "ok":
-        if not catalog.stands_in(entry):
-            line = f"{command} {flag}" if (flag := catalog.switch_of(entry)) else command
-            if (plan_id := api.save_plan(command, answer, line)) is not None:
-                env["data"]["plan_id"] = plan_id
-                env["data"].pop("plan_extra", None)  # the plan holds it (`save_plan` read the answer); the page and JSON do not repeat it
-            words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
-            if words.get("ok") and words.get("message"):
-                env["message"] = words["message"]
-        if not catalog.stands_in(entry) or method in catalog.STAND_INS_ON_SCAN:
-            env["next"] += [n for n in api.scan_next() if n not in env["next"]]
-    return envelope.noted(env, method, dry=True)
+    if env["outcome"] == "ok" and not catalog.stands_in(entry):
+        line = f"{command} {flag}" if (flag := catalog.switch_of(entry)) else command
+        if (plan_id := api.save_plan(command, answer, line)) is not None:
+            env["data"]["plan_id"] = plan_id
+            env["data"].pop("plan_extra", None)  # the plan holds it (`save_plan` read the answer); the page and JSON do not repeat it
+        words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
+        if words.get("ok") and words.get("message"):
+            env["message"] = words["message"]
+        env["next"] += [n for n in api.scan_next() if n not in env["next"]]
+    env = envelope.noted(env, method, dry=True)
+    if flags is not None and flags.json and (shown := catalog.dry_pages(entry)) is not None:
+        env = paged(shown, env, flags)
+    return env
 
 
-def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=None) -> dict:
+def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=None, flags: Flags | None = None) -> dict:
     """`refused`, `needs_yes`: the window asks first and this command never asks. `message` is the window's question
-    (`catalog.CONFIRM`), `data` what the dry run shows (as `--dry-run` answers it, its plan id too) for a command that
-    has one, so the person sees what `--yes` would do. Without `api` (a command with no dry run) nothing is looked at."""
-    dry = _dry_run(entry, command, kwargs, api) if entry.dry_run and api is not None else None
+    (`catalog.CONFIRM`), `data` what the dry run shows (as `--dry-run` answers it, its plan id too, a page of it with
+    `--json`) for a command that has one, so the person sees what `--yes` would do. Without `api` (a command with no dry
+    run) nothing is looked at."""
+    dry = _dry_run(entry, command, kwargs, api, flags) if entry.dry_run and api is not None else None
     shown = dry is not None and dry["outcome"] == "ok"
     return envelope.problem(command, "refused", "needs_yes", catalog.confirm_words(entry),
-                            data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None)
+                            data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None,
+                            page=dry["page"] if shown else None)
 
 
 def job_flags(flags: Flags, allowed: tuple[str, ...] = ()) -> list[str]:
@@ -325,9 +329,9 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
             entry, kwargs = _plan_entry(command, kwargs)
         if entry.dry_run == entry.method and entry.kind in ("J", "RJ"):  # the read is the job (`aiff_plan`): a worker runs it
             return start_job(entry, kwargs, command, flags)
-        return refuse_job_flags(flags, command) or _dry_run(entry, command, kwargs, api)  # answers at once
+        return refuse_job_flags(flags, command) or _dry_run(entry, command, kwargs, api, None if exact else flags)  # answers at once
     if entry.needs_yes and not flags.yes:
-        return _needs_yes(entry, command, kwargs, api)
+        return _needs_yes(entry, command, kwargs, api, None if exact else flags)
     if entry.kind in ("J", "RJ"):
         return _prejob(entry, command, kwargs, api) or start_job(entry, kwargs, command, flags)
     if (refused := refuse_job_flags(flags, command)) is not None:  # an R or B method answers at once
@@ -339,17 +343,41 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
 
 
 def paged(entry: Entry, env: dict, flags: Flags) -> dict:
-    """`env` with the list `entry.pages` names cut to `--offset` / `--limit` (0 = all) and the envelope's `page` saying
-    which slice it is (design §4.2): `total` is the whole list's length, `next_offset` the offset of the next page or
-    None on the last. An entry without `pages`, or a problem, is returned as it is (`page` stays null)."""
+    """`env` with the list `entry.pages` names (a dotted path for a nested list) cut to `--offset` / `--limit` (0 = all)
+    and the envelope's `page` saying which slice it is (design §4.2): `total` is the whole list's length, `next_offset`
+    the offset of the next page or None on the last. The other lists of the answer that hold the same files
+    (`catalog.PAGED_WITH`) keep the entries of the page's rows, matched by `key`, and on the first page the entries no
+    row of the whole list has (a change's renames). An entry without `pages`, a problem, or a list that is missing or
+    null is returned as it is (`page` stays null). Never changes `env`'s data."""
     if not entry.pages or env["outcome"] != "ok" or not isinstance(env["data"], dict):
         return env
-    whole = env["data"][entry.pages]
+    whole = _list_at(env["data"], entry.pages)
+    if whole is None:
+        return env
     end = len(whole) if flags.limit == 0 else flags.offset + flags.limit
     rows = whole[flags.offset:end]
+    data = _with_list(env["data"], entry.pages, rows)
+    for path in catalog.PAGED_WITH.get(entry.method, ()):
+        if (also := _list_at(data, path)) is not None:
+            on_page, of_list = {r["key"] for r in rows}, {r["key"] for r in whole}
+            data = _with_list(data, path, [x for x in also if x["key"] in on_page
+                                           or (flags.offset == 0 and x["key"] not in of_list)])
     page = {"list": entry.pages, "offset": flags.offset, "limit": flags.limit, "total": len(whole),
             "next_offset": flags.offset + len(rows) if flags.offset + len(rows) < len(whole) else None}
-    return {**env, "data": {**env["data"], entry.pages: rows}, "page": page}
+    return {**env, "data": data, "page": page}
+
+
+def _list_at(data: Mapping, path: str) -> list | None:
+    """The list at the dotted `path` of `data`, None when a part is missing or null."""
+    for part in path.split("."):
+        data = data.get(part) if isinstance(data, Mapping) else None
+    return data if isinstance(data, list) else None
+
+
+def _with_list(data: Mapping, path: str, rows: list) -> dict:
+    """A copy of `data` with the list at the dotted `path` replaced by `rows` (every dict along the path copied)."""
+    head, _, rest = path.partition(".")
+    return {**data, head: _with_list(data[head], rest, rows) if rest else rows}
 
 
 def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None:
@@ -457,7 +485,7 @@ def choose(entries: list[Entry], flags: Flags, args: Mapping | None = None) -> E
     if command in catalog.SWITCHES:
         return _by_switch(entries, command, flags, args or {})
     if command in catalog.BY_ID_KIND and args:
-        return _by_id_kind(entries, command, args, flags)
+        return _by_id_kind(entries, command, args)
     return catalog.primary(entries)
 
 
@@ -475,10 +503,9 @@ def _by_switch(entries: list[Entry], command: str, flags: Flags, args: Mapping) 
     return catalog.primary([e for e in entries if e.method != switch_method])
 
 
-def _by_id_kind(entries: list[Entry], command: str, args: Mapping, flags: Flags) -> Entry:
-    """The entry of `command` whose positional resolves the kind of the id typed (the catalogue's rows, built and planned).
-    A kind whose write is not built (`batch undo moves:<n>`) runs its stand-in read with `--dry-run` and is a usage
-    error without it; a write that is built is returned itself."""
+def _by_id_kind(entries: list[Entry], command: str, args: Mapping) -> Entry:
+    """The write of `command` whose positional resolves the kind of the id typed (the catalogue's rows): `batch undo
+    aiff:<n>` is `batch_undo`, `batch undo moves:<n>` is `undo_moves`."""
     name = catalog.BY_ID_KIND[command][0]
     try:
         kind = ids.parse(str(args[name]), ids.BATCH_KINDS).kind
@@ -486,12 +513,7 @@ def _by_id_kind(entries: list[Entry], command: str, args: Mapping, flags: Flags)
         raise UsageError(e.message, e.reason) from None
     rows = [e for e in catalog.ENTRIES if e.command == entries[0].command and name in e.params
             and e.params[name].resolve == kind]
-    write = catalog.primary(rows) if rows else catalog.primary(entries)
-    if not write.planned:
-        return write
-    if not flags.dry_run:
-        raise UsageError(DRY_RUN_ONLY_WORDS.format(command=f"{command} {ids.FORMS[kind].replace(':N', ':<n>')}"))
-    return next(e for e in rows if catalog.stands_in(e))
+    return catalog.primary(rows) if rows else catalog.primary(entries)
 
 
 _MISSING = object()

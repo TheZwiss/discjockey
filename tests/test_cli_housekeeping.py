@@ -83,7 +83,7 @@ def test_the_index_describes_a_write_by_its_catalogue_entry():
     found = housekeeping.index_entry(("playlist", "add"), entries)
     assert (found["kind"], found["writes"], found["job"], found["needs_yes"], found["dry_run"]) == ("J", True, True, True,
                                                                                                    True)
-    assert found["locks"] == ["library"] and found["flags"] == ["--dry-run", "--yes"]
+    assert found["locks"] == ["library"] and found["flags"] == ["--dry-run", "--yes", "--limit", "--offset"]  # its dry run pages
     assert {"unknown_id", "needs_yes", "library_lock", "no_library"} <= set(found["reasons"])
 
 
@@ -278,9 +278,9 @@ def test_the_usage_puts_the_positionals_before_the_flags_as_sync_run_shows(capsy
 
 
 def test_a_flag_a_command_cannot_run_without_has_no_brackets(capsys):
-    tidy = _row(capsys, "tidy", "run")  # its write is not built: it can only be tried
-    assert tidy["required_flags"] == ["--dry-run"]
-    assert " --dry-run" in tidy["usage"] and "[--dry-run" not in tidy["usage"]
+    limits = _row(capsys, "limits", "set")  # its write is not built: it can only be tried
+    assert limits["required_flags"] == ["--dry-run"]
+    assert " --dry-run" in limits["usage"] and "[--dry-run" not in limits["usage"]
     phase = _row(capsys, "sync", "run")  # the switch is a choice, not a requirement
     assert phase["required_flags"] == [] and "[--auto-upgrade-only]" in phase["usage"]
 

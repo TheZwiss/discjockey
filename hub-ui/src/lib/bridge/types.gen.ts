@@ -4587,6 +4587,14 @@ export type ChangePreviewDryRun = ChangePreview & {
   /** The id the plan is stored under; `--plan <id>` runs it. */
   plan_id?: string;
 };
+/**
+ * `tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their
+ * plan, and the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan).
+ */
+export type TidyPreviewDryRun = TidyPreview & {
+  /** The id the plan is stored under; `--plan <id>` runs it. Missing when no files were chosen. */
+  plan_id?: string;
+};
 /** One song of a batch as the command line prints it: with the steps only a person can do for it. */
 export type UpgradeRunRow = ItemResult & {
   /** The steps only a person can do in rekordbox for this song; empty when there are none. */

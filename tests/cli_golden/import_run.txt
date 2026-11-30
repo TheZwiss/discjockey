@@ -1,0 +1,9 @@
+Imported 1 file.
+
+Files          1
+Own songs      1
+Sound checked  1
+Unreadable     0
+Left           0
+Stopped        no
+Link note      Your playlists couldn't be read, so the imported files are linked to them at the next sync.

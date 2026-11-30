@@ -18,9 +18,11 @@ the entry when a command has several (`DISPATCH`).
 `planned` is "phase N: VN.x" (the phase and the agent group that builds it, a letter allowed after the number: "phase 4: V4.1") while
 the command is not built: T1 counts it as covered, the parser and `help --json` leave it out, and a row planned for a
 finished phase fails a test. `_e` writes no row that is neither built nor window-only/dropped without its label: a row
-nobody builds cannot be written. The group that builds a row drops its label (`built=True`). `pages` is the key of the
-one top-level list of an R entry's answer that `--json` cuts to a page (`--limit`, `--offset`; the envelope's `page`
-says where); a read without it is never paged. `locks` (design §6.1) names the locks a command takes,
+nobody builds cannot be written. The group that builds a row drops its label (`built=True`). `pages` is the path of the
+one list of an R entry's answer that `--json` cuts to a page (`--limit`, `--offset`; the envelope's `page` says where):
+a key of the answer (`rows`), or dotted for a list inside it (`tidy.rows`; a missing or null part: nothing to page); a
+read without it is never paged. An entry that answers another command's `--dry-run` pages that dry run the same way
+(`dry_pages`). `locks` (design §6.1) names the locks a command takes,
 per built entry (a later group fills it with its command; T10, tests/test_cli_locks.py, pins it); `schema` names the shape that
 answers the method (`shapes.ANSWERS`, read when the entry is made), None while none is mapped."""
 from __future__ import annotations
@@ -71,7 +73,7 @@ class Entry:
     match: Mapping[str, str] = field(default_factory=dict)  # words that pick this entry among a command's (a login row's service); not passed to the method
     cli_first: bool = False             # a method the command line needs and the window does not have yet
     planned: str | None = None
-    pages: str | None = None            # the key of the one top-level list of the answer that `--json` pages (`--limit`, `--offset`)
+    pages: str | None = None            # the path (dotted for a nested list: `tidy.rows`) of the one list of the answer that `--json` pages (`--limit`, `--offset`); a write pages its `--dry-run`'s (`dry_pages`)
     example: str = ""
     schema: str | None = None           # the shape of the method's answer (hub/shapes), from `_e`
 
@@ -186,15 +188,12 @@ def primary(entries: "list[Entry]") -> "Entry":
 
 
 def stands_in(entry: "Entry") -> bool:
-    """Whether `entry` is a built read that answers the `--dry-run` of a write nobody has built yet (`tidy_preview` for
-    the planned `tidy_up`): until the write is built the command can only be tried, and this read is the whole of it.
+    """Whether `entry` is a built read that answers the `--dry-run` of a write nobody has built yet (`limits_what_if` for
+    the planned `limits set`): until the write is built the command can only be tried, and this read is the whole of it.
     Derived: the moment the write loses its `planned` label, the read stops standing in."""
     return entry.kind == "R" and not entry.planned and any(
         e.dry_run == entry.method for e in ENTRIES
         if e.command == entry.command and e.kind in ("J", "B") and e.planned)
-
-
-STAND_INS_ON_SCAN = frozenset(("tidy_preview", "undo_preview"))  # stand-ins that plan on the last scan's files: their dry run says `library scan` when a folder changed since (a limit's what-if or a folder check does not)
 
 
 def _is_built(entry: "Entry") -> bool:
@@ -210,7 +209,7 @@ def command_built(command: str) -> bool:
 
 def dry_run_only(command: tuple[str, ...]) -> bool:
     """Whether every built entry of `command` stands in for a write that is not built: the command line offers it with
-    `--dry-run` alone (`tidy run`, `limits set`, `setup music`); `batch undo` is not one (its AIFF write is built)."""
+    `--dry-run` alone (`limits set`, `setup music`)."""
     built = [e for e in ENTRIES if e.command == command and _is_built(e)]
     return bool(built) and all(stands_in(e) for e in built)
 
@@ -218,6 +217,19 @@ def dry_run_only(command: tuple[str, ...]) -> bool:
 def entry_of(method: str, command: str) -> "Entry | None":
     """The entry of `method` whose command is `command` (a method that serves several commands has several entries)."""
     return next((e for e in by_method(method) if " ".join(e.command) == command), None)
+
+
+# The other lists of a dry run's answer that hold the same files as the paged one, `method -> their paths`: a page of the
+# dry run carries the entries of its own rows, matched by `key`, never a whole list beside a cut one (`call.paged`)
+PAGED_WITH: dict[str, tuple[str, ...]] = {"tidy_preview": ("items",), "preview_playlist_change": ("items",)}
+
+
+def dry_pages(entry: "Entry") -> "Entry | None":
+    """The entry whose answer is paged for `entry`'s `--dry-run` in `--json`: the entry of `entry.dry_run` (a write's
+    dry-run method) or of `entry.method` itself (a read), when it names `pages`; else None. An entry that answers another
+    command's `--dry-run` pages that dry run the same way."""
+    method = entry.dry_run or entry.method
+    return next((e for e in by_method(method) if e.pages), None)
 
 
 def confirm_words(entry: "Entry") -> str | None:
@@ -317,10 +329,10 @@ ENTRIES: tuple[Entry, ...] = (
     _e("watched_folders", "folder list", "R", "folder list", built=True),
     _e("removal_preview", "", "R", params={"folder_id": _positional("folder", type="int")}, built=True),  # `folder remove --dry-run`
     _e("check_import_folder", "folder check", "R", "folder check /Music/Crate", built=True),
-    _e("tidy_preview", "tidy run", "R", "tidy run --dry-run", built=True),
+    _e("tidy_preview", "", "R", pages="rows", built=True),  # `tidy run --dry-run`
     _e("move_batches", "", "R", built=True),  # the window's own list; `batch list` is `batches`
-    _e("undo_preview", "batch undo", "R", "batch undo moves:1 --dry-run",
-       params={"batch_id": _positional("moves", type="int")}, built=True),
+    _e("undo_preview", "", "R", params={"batch_id": _positional("moves", type="int")}, pages="rows",
+       built=True),  # `batch undo moves:<n> --dry-run`
     _e("rekordbox_status", "rekordbox status", "R", "rekordbox status", built=True, locks={"rekordbox_r"}),
     _e("job_status", "", "R", built=True),  # the window's own job; `job list` / `job show` read the registry
     _e("job_events", "", "R", built=True),  # the window's follow; `job follow --jsonl` reads the same files
@@ -365,14 +377,13 @@ ENTRIES: tuple[Entry, ...] = (
     _e("playlists", "playlist list", "R", "playlist list", built=True),
     _e("add_playlist", "playlist check", "RJ", "playlist check https://soundcloud.com/someone/sets/a-set",
        params={"url": _positional()}, built=True),
-    _e("preview_playlist_change", "", "R", fixed={"read_unread": False}, built=True),  # a dry run reads no network (T9)
+    _e("preview_playlist_change", "", "R", fixed={"read_unread": False}, pages="tidy.rows", built=True),  # a dry run reads no network (T9)
     *_playlist_edits(),
     _e("set_read_liked_music", "settings set read-liked-music", "J", params={"on": _positional(type="bool")}, planned="phase 4: V4.8"),
     _e("add_liked_music", "playlist add-liked", "J", "playlist add-liked", built=True, locks={"library"}),
-    _e("tidy_up", "tidy run", "J", params={"moves": _positional("tidy_moves", many=True, type="list")},
-       dry_run="tidy_preview", planned="phase 4: V4.4"),
-    _e("undo_moves", "batch undo", "J", params={"batch_id": _positional("moves", type="int")}, needs_yes=True,
-       dry_run="undo_preview", planned="phase 4: V4.4"),
+    _e("tidy_up", "tidy run", "J", "tidy run --all --dry-run",
+       params={"moves": _positional("file_move", many=True), "every": Arg("--all", type="bool")},
+       dry_run="tidy_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL),
     # --- logins and setup
     _e("downloads_view", "login list", "R", "login list", built=True),
     _e("find_logins", "login find", "R", "login find soundcloud", params={"service": _positional()}, built=True),
@@ -414,7 +425,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("setup_skip_import", "setup skip-import", "B", planned="phase 4: V4.8"),
     _e("add_watched_folder", "folder add", "J", "folder add /Music/Crate", params={"path": _positional()},
        dry_run="check_import_folder", built=True, locks={"library"}),
-    _e("start_import", "import run", "J", planned="phase 4: V4.4"),
+    _e("start_import", "import run", "J", "import run", built=True, locks={"library"}),
     _e("remove_watched_folder", "folder remove", "J", "folder remove folder:/Music/Crate --dry-run",
        params={"folder_id": _positional("folder", type="int")}, needs_yes=True, dry_run="removal_preview", built=True,
        locks={"library"}),
@@ -446,6 +457,8 @@ ENTRIES: tuple[Entry, ...] = (
     _e("batch_undo", "batch undo", "J", "batch undo aiff:1 --dry-run", params={"batch_id": _positional("aiff", type="int")},
        needs_yes=True, dry_run="batch_undo_preview", built=True, locks={"library", "rekordbox_w"},
        partial=UNDO_PARTIAL),
+    _e("undo_moves", "batch undo", "J", "batch undo moves:1 --dry-run", params={"batch_id": _positional("moves", type="int")},
+       needs_yes=True, dry_run="undo_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL),
     _e("undo_upgrade", "track undo", "J", 'track undo "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_ids": TRACKS}, needs_yes=True,
        dry_run="undo_upgrade_preview", built=True, locks={"library", "rekordbox_w"}, partial=UNDO_PARTIAL),
     _e("upgrade", "upgrade apply", "J",

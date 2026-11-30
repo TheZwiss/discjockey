@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 43
+PLANNED_CEILING = 40
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -261,15 +261,58 @@ def test_no_entry_is_planned_for_a_finished_phase():
     assert not late, late
 
 
-def test_pages_names_a_top_level_list_of_the_answer_of_a_read():
+def _list_field(shape: str, path: str) -> dict | None:
+    """The definition of the property at the dotted `path` of the shape `shape` (a nested one: through its `$ref`s)."""
+    definition = shapes.DEFAULT.definition(shape)
+    field: dict | None = None
+    for part in path.split("."):
+        field = definition["properties"].get(part)
+        if field is None:
+            return None
+        ref = field.get("$ref") or (field.get("anyOf") or [{}])[0].get("$ref")
+        if ref:
+            definition = shapes.DEFAULT.definition(ref.rsplit("/", 1)[-1])
+    return field
+
+
+def _item_shape(field: dict) -> str:
+    return field["items"]["$ref"].rsplit("/", 1)[-1]
+
+
+def test_pages_names_a_list_of_the_answer_of_a_read():
     paged = [e for e in catalog.ENTRIES if e.pages]
     assert {(e.method, e.pages) for e in paged} == {("library", "rows"), ("runs", "runs"), ("batches", "batches"), ("history", "entries"),
-                                                      ("rekordbox_match", "entries"), ("library_superseded", "files")}
+                                                      ("rekordbox_match", "entries"), ("library_superseded", "files"),
+                                                      ("tidy_preview", "rows"), ("undo_preview", "rows"),
+                                                      ("preview_playlist_change", "tidy.rows")}
     for e in paged:
         assert e.kind == "R" and e.planned is None, e  # a page is cut where the answer is whole: a read that answers at once
         assert e.schema, f"{e.method} has no shape: its list cannot be checked"
-        field = shapes.DEFAULT.definition(e.schema)["properties"].get(e.pages)
+        field = _list_field(e.schema, e.pages)
         assert field is not None and field.get("type") == "array", (e.method, e.pages)
+
+
+def test_a_dry_run_pages_the_lists_that_hold_the_same_files_by_key():
+    """A dry run with `PAGED_WITH` lists (`tidy_preview`, `preview_playlist_change`) names, for the paged list and each
+    list that rides on it, a list of a shape that has `key`: the match is by key (`undo_preview` has none to match)."""
+    for method, paths in catalog.PAGED_WITH.items():
+        (entry,) = catalog.by_method(method)
+        assert entry.pages, method  # a list rides on a paged one
+        assert "key" in shapes.DEFAULT.definition(_item_shape(_list_field(entry.schema, entry.pages)))["properties"], method
+        for path in paths:
+            field = _list_field(entry.schema, path)
+            assert field is not None and field.get("type") == "array", (method, path)
+            assert "key" in shapes.DEFAULT.definition(_item_shape(field))["properties"], (method, path)
+
+
+def test_a_write_pages_its_dry_runs_list():
+    assert catalog.dry_pages(catalog.entry_of("tidy_up", "tidy run")).pages == "rows"
+    assert catalog.dry_pages(catalog.entry_of("undo_moves", "batch undo")).method == "undo_preview"
+    assert catalog.dry_pages(catalog.entry_of("batch_undo", "batch undo")) is None  # the AIFF undo's dry run is not cut
+    for op in catalog.PLAYLIST_OPS:
+        assert catalog.dry_pages(catalog.entry_of("save_playlists", f"playlist {op}")).pages == "tidy.rows", op
+    assert catalog.dry_pages(catalog.entry_of("library", "library list")).method == "library"  # a read pages itself
+    assert catalog.dry_pages(catalog.entry_of("make_aiff", "aiff convert")) is None
 
 
 def test_a_row_that_is_not_built_needs_its_label():
@@ -336,6 +379,17 @@ def test_add_bought_file_takes_the_files_path_after_the_track():
     assert list(entry.params) == ["track_id", "path"] and entry.params["path"].positional and entry.params["path"].type == "str"
 
 
+def test_the_tidy_up_has_a_word_for_each_of_its_four_parameters():
+    entry = catalog.entry_of("tidy_up", "tidy run")
+    words = {k: (a.flag, a.positional, a.many, a.resolve) for k, a in effective(entry).items()}
+    assert words == {"moves": (None, True, True, "file_move"), "every": ("--all", False, False, None),
+                     "with_yours": ("--with-yours", False, False, None), "plan_id": ("--plan", False, False, None)}
+    assert (entry.dry_run, entry.partial, entry.locks) == ("tidy_preview", frozenset(catalog.MOVES_PARTIAL), frozenset({"library"}))
+    undo = catalog.entry_of("undo_moves", "batch undo")
+    assert (undo.needs_yes, undo.dry_run, undo.locks) == (True, "undo_preview", frozenset({"library"}))
+    assert catalog.primary([e for e in catalog.ENTRIES if " ".join(e.command) == "batch undo"]).method == "batch_undo"  # its help row keeps the AIFF undo's schema
+
+
 def test_duplicate_keep_with_a_file_id_runs_keep_file_and_all_runs_keep_duplicates():
     by_method = {m: catalog.by_method(m)[0] for m in ("keep_duplicates", "keep_file")}
     assert {e.command for e in by_method.values()} == {("duplicate", "keep")} and not catalog.by_method("supersede_duplicate")
@@ -347,13 +401,12 @@ def test_duplicate_keep_with_a_file_id_runs_keep_file_and_all_runs_keep_duplicat
 
 def test_a_read_stands_in_for_a_write_that_is_planned_and_only_until_the_write_is_built(monkeypatch):
     stand = {e.method for e in catalog.ENTRIES if catalog.stands_in(e)}
-    assert stand == {"tidy_preview", "limits_what_if", "check_music_folder", "undo_preview"}
+    assert stand == {"limits_what_if", "check_music_folder"}
     assert [c for c in (("tidy", "run"), ("limits", "set"), ("setup", "music"), ("batch", "undo"), ("sync", "run"),
-                        ("limits", "show"), ("nothing", "here")) if catalog.dry_run_only(c)] == [
-        ("tidy", "run"), ("limits", "set"), ("setup", "music")]  # `batch undo` has a built write (`batch_undo`)
-    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned=None) if e.method == "tidy_up" else e
+                        ("limits", "show"), ("nothing", "here")) if catalog.dry_run_only(c)] == [("limits", "set"), ("setup", "music")]
+    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned=None) if e.method == "set_music_folder" else e
                                                   for e in catalog.ENTRIES))
-    assert not catalog.dry_run_only(("tidy", "run")) and not catalog.stands_in(catalog.by_method("tidy_preview")[0])
+    assert not catalog.dry_run_only(("setup", "music")) and not catalog.stands_in(catalog.by_method("check_music_folder")[0])
     assert catalog.dry_run_only(("limits", "set"))  # the others keep standing in
 
 

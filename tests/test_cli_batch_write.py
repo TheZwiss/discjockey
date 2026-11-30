@@ -305,12 +305,12 @@ def test_stop_during_a_batch_undo_is_exit_5_with_the_rest_waiting_and_a_second_u
     assert [i.state for i in found.batch(1).items] == ["undone"] * 3
 
 
-def test_undo_takes_a_typed_batch_id_and_a_move_batch_is_only_tried_for_now(lib, capsys):
+def test_undo_takes_a_typed_batch_id_of_either_kind(lib, capsys):
     lib(["mp3"])
     for text, reason in (("1", "bad_id_kind"), ("aiff:99", "unknown_id"), ("moves:99", "unknown_id")):
         code, env = run_json(["batch", "undo", text, "--dry-run"], capsys)
         assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", reason), text
-    for text, reason in (("1", "bad_id_kind"), ("aiff:99", "unknown_id"), ("moves:1", "usage")):  # `moves:` has no write yet
+    for text, reason in (("1", "bad_id_kind"), ("aiff:99", "unknown_id"), ("moves:1", "unknown_id")):  # `moves:` runs `undo_moves` (V4.4): no such batch
         code, env = run_json(["batch", "undo", text, "--yes"], capsys)
         assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", reason), text
 

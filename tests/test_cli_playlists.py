@@ -359,13 +359,14 @@ def test_help_names_the_flags_the_playlist_commands_cannot_run_without(lib, caps
     assert [a["name"] for a in row["args"]] == ["loaded_version", "files.choice", "files.renames", "files.no_rename",
                                                 "files.moves", "files.no_moves", "op.playlist", "op.to", "plan_id"]
     assert row["required_flags"] == ["--to"] and {a["word"]: a["required"] for a in row["args"]}["--to"] is True
-    assert row["usage"] == f"playlist move PLAYLIST --to TO [--if-version VERSION] [--files move|leave] {CHOOSING} [--dry-run]"
+    assert row["usage"] == f"playlist move PLAYLIST --to TO [--if-version VERSION] [--files move|leave] {CHOOSING} [--dry-run] [--limit N] [--offset N]"
     assert row["flag_values"] == {"--to": "TO", "--if-version": "VERSION", "--files": "move|leave", "--rename": "OLD=NEW",
-                                  "--move": "file:N|PATH|TRACK", "--no-move": "file:N|PATH|TRACK", "--plan": "plan:ID"}
+                                  "--move": "file:N|PATH|TRACK", "--no-move": "file:N|PATH|TRACK", "--plan": "plan:ID",
+                                  "--limit": "N", "--offset": "N"}  # (its dry run pages its tidy rows)
     row = run_json(["help", "playlist", "rename"], capsys)[1]["data"]["commands"][0]
-    assert row["usage"] == f"playlist rename PLAYLIST FOLDER [--if-version VERSION] [--files move|leave] {CHOOSING} [--dry-run]"
+    assert row["usage"] == f"playlist rename PLAYLIST FOLDER [--if-version VERSION] [--files move|leave] {CHOOSING} [--dry-run] [--limit N] [--offset N]"
     row = run_json(["help", "playlist", "edit"], capsys)[1]["data"]["commands"][0]
-    assert row["usage"] == f"playlist edit --file PATH [--if-version VERSION] [--files move|leave] {CHOOSING} [--dry-run]"
+    assert row["usage"] == f"playlist edit --file PATH [--if-version VERSION] [--files move|leave] {CHOOSING} [--dry-run] [--limit N] [--offset N]"
     by_flag = {a["word"]: a for a in row["args"]}
     assert (by_flag["--rename"]["many"], by_flag["--move"]["many"], by_flag["--no-move"]["many"]) == (True, True, True)
     assert by_flag["--no-rename"]["type"] == "bool"

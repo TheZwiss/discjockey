@@ -16,7 +16,7 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 from .common import FailNext, FailPersonStep
 from .kernel import F, alias, shape
 from .library import Browser, Dashboard, SyncResult
-from .setup import AiffPlanAnswer, ChangePreview, LastCheck
+from .setup import AiffPlanAnswer, ChangePreview, LastCheck, TidyPreview
 from .todo import (AiffBatchResult, AutoUpgradeBlock, AutoUpgradePreviewAnswer, CheckedResult, ItemResult,
                    RekordboxPreviewAnswer, UndoUpgradePreviewAnswer, UpgradePreviewAnswer)
 
@@ -451,6 +451,14 @@ class ChangePreviewDryRun(ChangePreview):
 
 
 @shape
+class TidyPreviewDryRun(TidyPreview):
+    """`tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their plan, and
+    the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan)."""
+    plan_id: NotRequired[Annotated[str, F("The id the plan is stored under; `--plan <id>` runs it. Missing when no "
+                                          "files were chosen.")]]
+
+
+@shape
 class UpgradeRunRow(ItemResult):
     """One song of a batch as the command line prints it: with the steps only a person can do for it."""
     person_steps: Annotated[list[FailPersonStep], F("The steps only a person can do in rekordbox for this song; empty "
@@ -550,6 +558,7 @@ RESULTS: dict[str, str] = {
 CLI_DATA: dict[str, str] = {
     "aiff_plan:dry_run": "AiffPlanDryRun", "upgrade_preview:dry_run": "UpgradePreviewDryRun",
     "auto_upgrade_preview:dry_run": "AutoUpgradePreviewDryRun", "preview_playlist_change:dry_run": "ChangePreviewDryRun",
+    "tidy_preview:dry_run": "TidyPreviewDryRun",
     "upgrade": "UpgradeRunData", "upgrade_all": "UpgradeRunData", "batch_resume": "UpgradeRunData",
     "convert": "UpgradeRunData", "rename": "UpgradeRunData", "make_aiff": "UpgradeRunData",
     "rekordbox_checked": "CheckDoneData", "auto_upgrade_run": "AutoUpgradeRunData", "start_sync": "SyncRunData",
