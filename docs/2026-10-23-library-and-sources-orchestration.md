@@ -1727,13 +1727,14 @@ Results:
         first for all 7 ops, stale save refused before the job; n1 fixed-value words; n2 both counts right, rename detail
         says both; 7196 passed). Seen: `tidyModel.ts` renameDetail/saveFileCount build words in the window = PLANNED
         V6.11/V6.12 (scope-check: tidyModel OWNED). Phase 4 so far ~5 883k.
-      - **RESUME HERE (LATEST, 2026-11-30 night, v1.4.2 release; user asleep, go given):** fix round done (143k, logged above); pause ended (user
-        "continue"; "release 1.4.2 tonight"). Fresh Sonnet fix round (exp. 170k: F1 in WT fix-undo, finishing the
-        stopped WIP, commit first; then F2 + nits in WT cli4-fx) running. On its notice: ps, agent-cost (advisor 0k),
-        log; merge fix/undoable-unwatched into main, CI → RELEASE v1.4.2 in full (bump, uv lock, CI, tag, draft,
-        publish, memory); main into feat/cli-4-writes, fix/cli-4-v42b into feat + CI; then rows 17-24 (V4.3, V4.4) by
-        `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge into main, release
-        v1.5.0 in full. Rules 12 + 14 in every prompt. Stop only for product decisions.
+      - 2026-11-30 night: v1.4.2 PUBLISHED (tag 57f40617, CI + release.yml green). main merged into feat/cli-4-writes
+        + fix/cli-4-v42b merged (d787962c, suite 7197 passed, CI green); fix branches + worktrees removed.
+      - **RESUME HERE (LATEST, 2026-11-30 night, row 17 V4.3 build running; user asleep, go given):** V4.3 build
+        (Sonnet, exp. 218k, WT cli4-4 on feat/cli-4-save-question from d787962c; prompt adds prejob_save_playlists and
+        the new `_version_guard`) running. On its notice: ps, agent-cost (advisor 0k), log, merge into feat + CI; then
+        rows 18-24 by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge into
+        main, release v1.5.0 in full. Rules 12 + 14 in every prompt. Stop only for product decisions. Phase 4 ~5 883k.
+      - RESUME HERE (superseded, 2026-11-30, fix round + v1.4.2).
       - RESUME HERE (superseded, 2026-11-29, PAUSED by the user).
       - RESUME HERE (superseded, 2026-11-29, fix round running).
       - RESUME HERE (superseded, 2026-11-29, row 16 rehearsal running).
