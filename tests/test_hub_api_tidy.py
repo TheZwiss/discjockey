@@ -597,7 +597,8 @@ def test_a_planned_file_moved_by_hand_since_is_skipped_changed_and_the_outcome_i
     [skipped] = f.result["skipped"]
     assert (skipped["label"], skipped["from"], skipped["reason"], skipped["text"]) == (
         "Armin Hermann - Get Naughty.aiff", "Hard_Bounce/not_lossless", "changed", "Changed since the list was shown")
-    assert api._result_words("save_playlists", f.result)["outcome"] == "partial"
+    assert api._result_words("save_playlists", f.result) == {
+        "outcome": "partial", "message": f"playlists.txt was saved. {playlist_words.SAVE_NOT_MADE_ONE}"}
 
 
 def test_a_rename_that_carries_other_files_now_is_skipped_and_the_folder_keeps_its_name(root):
@@ -609,7 +610,21 @@ def test_a_rename_that_carries_other_files_now_is_skipped_and_the_folder_keeps_i
     assert f.ok and [s["label"] for s in f.result["skipped"]] == ["Hard_Bounce"]
     assert f.result["batches"] == [] or all(b["moved"] == 0 for b in f.result["batches"])
     assert (root.library / "Hard_Bounce").is_dir() and not (root.library / "Hard_New").exists()
-    assert api._result_words("save_playlists", f.result)["outcome"] == "partial"
+    assert api._result_words("save_playlists", f.result) == {
+        "outcome": "partial", "message": f"playlists.txt was saved. {playlist_words.SAVE_NOT_MADE_ONE}"}  # a folder, not a file
+
+
+def test_the_words_of_a_save_name_the_files_a_batch_did_not_move_and_the_choices_left_out_each_in_its_own_place(root):
+    api, _ = cli_api(root)
+    left = [{"label": "Hard_Bounce", "reason": "changed"}] * 2
+    batch = {"title": "Saved playlists", "moved": 1, "skipped": [{"label": "a.aiff"}]}
+    assert api._result_words("save_playlists", {"batches": [batch], "skipped": left}) == {
+        "outcome": "partial", "message": f"{playlist_words.SAVE_NOT_MOVED_ONE} "
+                                         f"{playlist_words.SAVE_NOT_MADE.format(n=2)}"}
+    assert api._result_words("save_playlists", {"batches": [batch]}) == {
+        "outcome": "partial", "message": playlist_words.SAVE_NOT_MOVED_ONE}
+    assert api._result_words("save_playlists", {"batches": [], "skipped": left}) == {
+        "outcome": "partial", "message": f"playlists.txt was saved. {playlist_words.SAVE_NOT_MADE.format(n=2)}"}
 
 
 def test_an_offer_the_plan_did_not_see_is_listed_and_not_done(root):

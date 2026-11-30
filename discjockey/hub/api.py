@@ -3863,10 +3863,16 @@ class HubApi:
             return self._upgrade_words(result, aiff=True)
         if method == "save_playlists" and isinstance(result.get("batches"), list):
             # the file is saved: a batch that skipped a move leaves it `partial`, never `ok` with the failures hidden
-            not_moved = sum(len(b.get("skipped") or ()) for b in result["batches"]) + len(result.get("skipped") or ())
-            if not_moved:
-                return {"outcome": "partial",
-                        "message": engine_words.plural(not_moved, playlist_words.SAVE_NOT_MOVED_ONE, playlist_words.SAVE_NOT_MOVED)}
+            in_batches = sum(len(b.get("skipped") or ()) for b in result["batches"])  # files a batch did not move
+            left_out = len(result.get("skipped") or ())  # choices (a rename, a move) that changed since the plan: no batch holds them
+            parts = []
+            if in_batches:
+                parts.append(engine_words.plural(in_batches, playlist_words.SAVE_NOT_MOVED_ONE, playlist_words.SAVE_NOT_MOVED))
+            if left_out:
+                made = engine_words.plural(left_out, playlist_words.SAVE_NOT_MADE_ONE, playlist_words.SAVE_NOT_MADE)
+                parts.append(made if in_batches else f"playlists.txt was saved. {made}")
+            if parts:
+                return {"outcome": "partial", "message": " ".join(parts)}
         return {}
 
     def _sync_words(self, result: dict) -> dict:

@@ -619,7 +619,7 @@ def test_a_file_added_to_a_renamed_folder_since_the_plan_leaves_the_rename_out(l
     assert (skipped["label"], skipped["reason"], skipped["text"]) == ("Hard_Bounce", "changed", "Changed since the list was shown")
     assert folder_on_disk(lib, "Hard_Bounce") and not folder_on_disk(lib, "Hard_Bounce_2")
     assert env["data"]["batches"] == [] or all(b["moved"] == 0 for b in env["data"]["batches"])
-    assert playlist_words.SAVE_NOT_MOVED_ONE == env["message"]
+    assert env["message"] == f"playlists.txt was saved. {playlist_words.SAVE_NOT_MADE_ONE}"  # a folder: no batch holds it
 
 
 def test_a_file_moved_by_hand_since_the_plan_is_skipped_and_the_others_move(lib, capsys):
