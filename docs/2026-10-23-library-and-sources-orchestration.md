@@ -1767,9 +1767,16 @@ Results:
       - 2026-11-30: row 23 V4.4 fix round (Sonnet fix-round, exp. 140k): **84k**, 22 calls, cache read 1.4M, fresh 70k,
         out 12k, advisor 0k. All 3 fixed (867a2107 PAGING_ON_RUN refusal + test cleanups, d6c0574f Entry.without for
         upgrade discard), 7388 passed; merged into feat c1e66f8b (CI run 46344606324). Phase 4 ~7 644k.
-      - **RESUME HERE (LATEST, 2026-11-30, row 24 V4.4 rehearsal running):** Sonnet, exp. 140k, WT cli4-rv at c1e66f8b,
-        clone in the session scratchpad. A FAIL → fix round. Then the docs agent (AGENTS.md, README agent section,
+      - 2026-11-30: CI on c1e66f8b green. Row 24 V4.4 rehearsal (Sonnet, exp. 140k): **131k**, 55 calls, cache read
+        4.4M, fresh 117k, out 51k, advisor 0k. 13 PASS, 2 FAIL, 1 SKIPPED (import run: two watched folders outside
+        the clone); G1/B1/B2 PASS, clone deleted. FAIL 7: a second undo of an undone batch runs, records an empty
+        batch and flips `undone_by`; FAIL 10: an all-skipped tidy run records an empty batch. Seen: CLI move batches
+        say `via: window`; `new_since_plan` absent when empty. Decided (open-scope): refuse before the job, no
+        batch row when nothing moved, `via: terminal`. Phase 4 ~7 775k.
+      - **RESUME HERE (LATEST, 2026-11-30, V4.4 rehearsal fix round running):** Sonnet fix-round, exp. 165k, WT
+        cli4-fx on fix/cli-4-v44r from c1e66f8b. Then merge + CI; the docs agent (AGENTS.md, README agent section,
         docs/manual.md, llms.txt for V4.1-V4.4), verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-11-30, row 24 rehearsal).
       - RESUME HERE (superseded, 2026-11-30, row 23 fix round).
       - RESUME HERE (superseded, 2026-11-30, row 22 review).
       - RESUME HERE (superseded, 2026-11-30, usage limit; review to re-dispatch). Then rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md` (fix round also:
