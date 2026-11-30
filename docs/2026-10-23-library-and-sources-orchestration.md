@@ -1743,11 +1743,19 @@ Results:
         out 52k, advisor 0k. 10 PASS, 1 FAIL (step 10: auto-upgrade-only refuses a foreign plan inside a job; upgrade
         apply --all --plan <sync plan> not refused: Deviation 8 incomplete), G1/B1/B2 PASS, clone deleted. Note for the
         V4.4 rehearsal: its RESTORE expects `batch undo moves:` to work (V4.4's own). Phase 4 ~6 677k.
-      - **RESUME HERE (LATEST, 2026-11-30 night, V4.3 rehearsal fix round running; user asleep, go given):** fix round
-        (Sonnet fix-round, exp. 140k, WT cli4-fx on fix/cli-4-v43r from ffd6ddbb: findings 1, 2+3, 6, + `_resolve_track`
-        n×m) running. Then merge into feat + CI; rows 21-24 (V4.4; build in a new WT, adds prejob_tidy_up) by
-        `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge into main, release
+      - 2026-11-30 night: V4.3 rehearsal fix round (Sonnet fix-round, exp. 140k): **164k**, 71 calls, cache read 8.2M,
+        fresh 151k, out 41k, advisor 0k. 51215fc8: `CliApi.plan_checked` in `call.run` before the selection (parser
+        holds a missing-selection error back while `--plan` is on the line), skipped-row src fix, `_songs_by_path`; 7306
+        passed; merged adbde34d. Seen, no owner: `upgrade discard` accepts `--plan` (catalogue shares upgrade's
+        signature; plan_checked refuses it): carry into the V4.4 fix round. Phase 4 ~6 841k.
+      - 2026-11-30 night (mine, checklist rule 3): V4.4 (brief 224k) SPLIT before dispatch, since V4.3 ran 367k on 218k:
+        part 1 = commit (1) engine (exp. 200k), part 2 = commits (2)-(4) on the same branch (exp. ~180k).
+      - **RESUME HERE (LATEST, 2026-11-30 night, row 21 V4.4 part 1 running; user asleep, go given):** V4.4 part 1
+        (Sonnet, WT cli4-4 on feat/cli-4-tidy from adbde34d; handoff-V4.4-1.md) running. Then part 2 (fresh Sonnet,
+        same WT, commits 2-4 + manual), merge into feat + CI, rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md`
+        (fix round also: `upgrade discard --plan`), measured first; docs agent, verify, CI, merge into main, release
         v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - RESUME HERE (superseded, 2026-11-30, V4.3 rehearsal fix round).
       - RESUME HERE (superseded, 2026-11-30, row 20 V4.3 rehearsal).
       - RESUME HERE (superseded, 2026-11-30, row 19 V4.3 fix round).
       - RESUME HERE (superseded, 2026-11-30, row 18 V4.3 review).
