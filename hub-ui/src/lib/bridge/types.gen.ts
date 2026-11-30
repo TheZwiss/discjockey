@@ -3381,6 +3381,8 @@ export type TidySkip = {
 };
 /** One file a tidy-up could move: a track row plus where it goes. */
 export type TidyRow = TrackRow & {
+  /** The id to name it by: `file:<id>`. */
+  key: string;
   /** The file's id. */
   file_id: number;
   /** The folder it is in, relative to `Library/` (`""` is `Library` itself, shown "Library"). */
@@ -3416,9 +3418,27 @@ export type TidyYours = {
   /** The control's label ("Put these in playlist order too"): it ticks every movable row of the group. */
   control: string;
 };
+/**
+ * One file of a tidy-up's plan (`tidy_preview` with a selection): what `tidy run --plan` holds a file against.
+ */
+export type TidyItem = {
+  /** `file:<id>`: the id `tidy run` and `--plan` name it by. */
+  key: string;
+  /** The file's id. */
+  file_id: number;
+  /** The file's path now. */
+  from_path: string;
+  /** The folder it goes to, relative to `Library/`. */
+  to: string;
+};
+/** What a tidy-up's plan keeps beside its items. */
+export type TidyPlanExtra = {
+  /** Which files the dry run chose, so a run with the plan chooses them again. */
+  way: 'files' | 'all' | 'all_with_yours';
+};
 /** `tidy_preview()`: every file the playlist order puts somewhere else ("Tidy up files"). */
 export type TidyPreview = {
-  /** The files a tidy-up could move. */
+  /** The files a tidy-up could move; with a selection only the chosen rows. */
   rows: TidyRow[];
   /** How many rows are ticked by default. */
   ticked: number;
@@ -3433,6 +3453,15 @@ export type TidyPreview = {
   empty: string | null;
   /** The "You put these here" group; null when no row is `yours`. */
   yours: TidyYours | null;
+  /** With a selection: one per chosen row, the dry run's plan. */
+  items?: TidyItem[];
+  /**
+   * Without a selection: the dry runs that make a plan, for the files a tidy-up moves for sure and (when there
+   * are some) the ones you put where they are.
+   */
+  next?: FailNext[];
+  /** With a selection: what the plan keeps beside its items. */
+  plan_extra?: TidyPlanExtra;
 };
 /** One batch of moves in the log. */
 export type MoveBatch = {
@@ -3514,9 +3543,9 @@ export type SkippedMove = {
   /** The code. */
   reason: string;
   /**
-   * The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `changed` "Changed since the
-   * list was shown", `failed` "Couldn't move it: {why}" and `stopped` "Not moved: the moves were stopped
-   * first".
+   * The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` "Nothing to move:
+   * the playlist order doesn't put it anywhere else now", `changed` "Changed since the list was shown",
+   * `failed` "Couldn't move it: {why}" and `stopped` "Not moved: the moves were stopped first".
    */
   text: string;
 };
@@ -3541,6 +3570,8 @@ export type BatchResult = {
   skipped: SkippedMove[];
   /** The user stopped it. */
   stopped: boolean;
+  /** With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none. */
+  new_since_plan?: string[];
 };
 /** The result of `save_playlists`. */
 export type SavePlaylistsResult = {

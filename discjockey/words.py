@@ -93,6 +93,21 @@ SONG_NO_FILE = "{key} has no file in your library, so there is nothing to move."
 PLAN_OTHER_COMMAND = "That plan was made by {other}, not by {command}. Make this command's plan with its --dry-run."
 PLAN_UNNAMED_COMMAND = "another command"
 PLAN_COMMAND_WHY = "makes this command's plan"
+# `tidy run`: its ways (`HubApi.tidy_way`), the dry run's and the result's lines
+TIDY_SAY_WHICH = ("Say which files to move: their ids or paths, --all for the ones a tidy-up moves for sure, or --plan "
+                  "with the plan of a dry run.")
+TIDY_ONE_WAY = "Say the files or --all, not both."
+TIDY_PLAN_CHOSE = ("A plan already says which files: leave out --all and --with-yours, or name some of its files to "
+                   "move only those.")
+TIDY_YOURS_NEEDS_ALL = ("--with-yours goes with --all, where it adds the files you put where they are. Files you name "
+                        "move whoever put them there.")
+TIDY_NOT_LISTED = ("{file} is not out of place, so a tidy-up has nothing to move: tidy run --dry-run lists the files it "
+                   "would move.")
+TIDY_NOTHING = "Nothing was moved: every file a tidy-up would move is in place already."
+TIDY_ALL_WHY = "the files a tidy-up moves for sure, as a plan you can run"
+TIDY_YOURS_WHY = "the files you put where they are too"
+TIDY_UNDO_WHY = "what undoing this tidy-up would put back"
+TIDY_NEW_WHY = "the files out of place now, the new ones too"
 # the dry run's line that makes the change (`HubApi._apply_next`)
 APPLY_WHY = "makes this change, if playlists.txt is still as this preview read it"
 APPLY_MOVE_WHY = "makes this change and moves the files to where it puts them"

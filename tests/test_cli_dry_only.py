@@ -84,9 +84,7 @@ def test_a_command_stops_being_dry_run_only_when_its_write_is_built(monkeypatch)
     assert not catalog.dry_run_only(("tidy", "run")) and catalog.primary(entries).method == "tidy_up"
     assert housekeeping.index_entry(("tidy", "run"), entries)["required_flags"] == []
     assert "--dry-run" in parser.extra_flags(entries)  # the write answers its own dry run now
-    with pytest.raises(parser.UsageError) as refused:  # the write's own words now (it needs the moves), not "say --dry-run"
-        parser.parse(["tidy", "run"])
-    assert refused.value.message != parser.DRY_RUN_ONLY_WORDS.format(command="tidy run")
+    parser.parse(["tidy", "run"])  # no word of its own is needed any more (the engine says "say which files": TIDY_SAY_WHICH), and never "say --dry-run"
 
 
 def test_call_takes_a_stand_in_as_a_read_and_refuses_a_dry_run_of_a_read_with_no_write(lib, capsys):

@@ -1202,7 +1202,7 @@ def set_quality(conn: sqlite3.Connection, file_id: int, status: str, cutoff_hz: 
 
 # the skip reasons a move can carry (plan library stage 2, I6); views word them
 SKIP_REASONS = frozenset({"offline", "not_found", "name_taken", "changed", "failed", "stopped", "moved_on",
-                          "place_taken", "playlist_renamed"})
+                          "place_taken", "playlist_renamed", "in_place"})
 STARTED_BY = frozenset({"tidy", "save", "rename", "undo"})
 VIA = frozenset({"window", "terminal"})  # where a batch started (both batch tables, schema 10)
 _MOVE_COLUMNS = ("id", "batch", "seq", "kind", "file", "label", "src", "dst", "content_key", "placed_before",

@@ -2568,6 +2568,8 @@ def skip_text(reason: str | None, detail: str | None, *, to: str, old: str | Non
         return "Not where Discjockey last saw it"
     if reason == "name_taken":
         return f"A file with this name is already in {_where(to)}"
+    if reason == "in_place":
+        return "Nothing to move: the playlist order doesn't put it anywhere else now"
     if reason == "changed":
         return "Changed since the list was shown"
     if reason == "failed":
@@ -2602,29 +2604,44 @@ def _skip_words(kind: str, src: str, dst: str, reason: str | None, detail: str |
 def tidy_row(row: TidyRow, e: dict, cover: Url | None = None, by_rename: str | None = None) -> dict:
     """One row of the tidy preview (I5 `TidyRowJSON`). `yours`: placed by the user or by an import."""
     frm, to = folder_of(row.src), folder_of(row.dst)
-    return {**track_row(row.track_id, e, cover), "file_id": row.file_id, "from": frm, "to": to,
-            "from_path": row.src, "placed_by": row.placed_by, "ticked": row.ticked,
+    return {**track_row(row.track_id, e, cover), "key": fmt_id("file", row.file_id), "file_id": row.file_id,
+            "from": frm, "to": to, "from_path": row.src, "placed_by": row.placed_by, "ticked": row.ticked,
             "yours": row.placed_by in ("user", "import"),
             "skip": {"reason": row.skip, "text": skip_text(row.skip, None, to=to)} if row.skip else None,
             "by_rename": by_rename}
 
 
-def tidy_preview(rows: list[TidyRow], state: dict, cover: Url | None = None) -> dict:
+def tidy_item(row: TidyRow) -> dict:
+    """One file of a tidy-up as a plan holds it (`TidyItem`): the id the command line names it by, where it is and the
+    folder it goes to. The one maker of both sides of a plan's binding: the dry run's items and the items a run
+    finds now, so a file whose target folder changed since the plan is no longer the same item."""
+    return {"key": fmt_id("file", row.file_id), "file_id": row.file_id, "from_path": row.src, "to": folder_of(row.dst)}
+
+
+def tidy_preview(rows: list[TidyRow], state: dict, cover: Url | None = None,
+                 chosen: Collection[int] | None = None) -> dict:
     """The "Tidy up files" preview. Rows ticked by default are those a tidy-up moves for sure; `yours` rows
-    (the user's own placement) are listed apart, with one control that ticks them all (plan P1)."""
-    out = [tidy_row(r, state["tracks"][r.track_id], cover) for r in rows]
-    ticked = sum(1 for r in out if r["ticked"])
-    movable_yours = sum(1 for r in out if r["yours"] and not r["skip"])
-    if not out:
+    (the user's own placement) are listed apart, with one control that ticks them all (plan P1). With `chosen` (file
+    ids: a selection of the command line's `tidy run`) `rows` lists only those rows, `ticked` counts them and `items`
+    holds one per row, the dry run's plan; `empty` and `yours` are still those of every row."""
+    every = [tidy_row(r, state["tracks"][r.track_id], cover) for r in rows]
+    ticked_all = sum(1 for r in every if r["ticked"])
+    movable_yours = sum(1 for r in every if r["yours"] and not r["skip"])
+    if not every:
         empty = TIDY_EMPTY
-    elif not ticked and movable_yours:
+    elif not ticked_all and movable_yours:
         empty = plural(movable_yours, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
     else:
         empty = None
-    yours = sum(1 for r in out if r["yours"])
-    return {"rows": out, "ticked": ticked, "rekordbox": list(REKORDBOX_NOTES), "undo_note": UNDO_NOTE, "empty": empty,
-            "yours": {"count": yours, "movable": movable_yours, "mark": TIDY_YOURS_MARK,
-                      "header": TIDY_YOURS_HEADER, "control": TIDY_YOURS_CONTROL} if yours else None}
+    yours = sum(1 for r in every if r["yours"])
+    shown = every if chosen is None else [r for r in every if r["file_id"] in chosen]
+    out = {"rows": shown, "ticked": sum(1 for r in shown if r["ticked"]), "rekordbox": list(REKORDBOX_NOTES),
+           "undo_note": UNDO_NOTE, "empty": empty,
+           "yours": {"count": yours, "movable": movable_yours, "mark": TIDY_YOURS_MARK,
+                     "header": TIDY_YOURS_HEADER, "control": TIDY_YOURS_CONTROL} if yours else None}
+    if chosen is not None:
+        out["items"] = [tidy_item(r) for r in rows if r.file_id in chosen]
+    return out
 
 
 def batch_title(b: BatchRow, undone_title: str | None = None) -> str:
@@ -2695,14 +2712,25 @@ def _skipped_item(m: MoveRow) -> dict:
             "text": _skip_words(m.kind, m.src, m.dst, m.reason, m.detail)}
 
 
-def batch_result(r: BatchResult, title: str) -> dict:
-    """What a finished batch tells the page: "Moved 3 files." (undo: "... back."), then "2 not moved:" and the list."""
+def tidy_left(item: Mapping, label: str) -> dict:
+    """The `SkippedMove` of a planned file (`tidy_item`) that a run with a plan did not move because its answer is
+    another now: `changed`, with the folders the plan saw."""
+    to = item["to"]
+    return {"label": label, "from": folder_of(item["from_path"]), "to": to, "reason": "changed",
+            "text": skip_text("changed", None, to=to)}
+
+
+def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> dict:
+    """What a finished batch tells the page: "Moved 3 files." (undo: "... back."), then "2 not moved:" and the list.
+    `left` are the moves a run with a plan never made (`tidy_left`): they follow the batch's own skipped moves and are
+    counted with them."""
     back = " back" if r.started_by == "undo" else ""
     headline = plural(r.moved, f"Moved 1 file{back}.", "Moved {n} files" + back + ".")
-    if r.skipped:
-        headline += f" {len(r.skipped)} not moved:"
+    skipped = [_skipped_item(m) for m in r.skipped] + [dict(m) for m in left]
+    if skipped:
+        headline += f" {len(skipped)} not moved:"
     return {"batch_id": r.batch_id, "title": title, "moved": r.moved, "headline": headline,
-            "skipped": [_skipped_item(m) for m in r.skipped], "stopped": r.stopped}
+            "skipped": skipped, "stopped": r.stopped}
 
 
 def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str] = (),

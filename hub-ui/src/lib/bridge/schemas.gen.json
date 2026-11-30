@@ -2367,6 +2367,14 @@
           "type": "integer",
           "x-shown": true
         },
+        "new_since_plan": {
+          "description": "With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "skipped": {
           "description": "The moves not made.",
           "items": {
@@ -13370,7 +13378,7 @@
           "x-shown": true
         },
         "text": {
-          "description": "The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `changed` \"Changed since the list was shown\", `failed` \"Couldn't move it: {why}\" and `stopped` \"Not moved: the moves were stopped first\".",
+          "description": "The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` \"Nothing to move: the playlist order doesn't put it anywhere else now\", `changed` \"Changed since the list was shown\", `failed` \"Couldn't move it: {why}\" and `stopped` \"Not moved: the moves were stopped first\".",
           "type": "string",
           "x-shown": true
         },
@@ -14600,6 +14608,58 @@
       ],
       "type": "object"
     },
+    "TidyItem": {
+      "additionalProperties": false,
+      "description": "One file of a tidy-up's plan (`tidy_preview` with a selection): what `tidy run --plan` holds a file against.",
+      "properties": {
+        "file_id": {
+          "description": "The file's id.",
+          "type": "integer",
+          "x-shown": false
+        },
+        "from_path": {
+          "description": "The file's path now.",
+          "type": "string",
+          "x-shown": true
+        },
+        "key": {
+          "description": "`file:<id>`: the id `tidy run` and `--plan` name it by.",
+          "type": "string",
+          "x-shown": true
+        },
+        "to": {
+          "description": "The folder it goes to, relative to `Library/`.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "file_id",
+        "from_path",
+        "to"
+      ],
+      "type": "object"
+    },
+    "TidyPlanExtra": {
+      "additionalProperties": false,
+      "description": "What a tidy-up's plan keeps beside its items.",
+      "properties": {
+        "way": {
+          "description": "Which files the dry run chose, so a run with the plan chooses them again.",
+          "enum": [
+            "files",
+            "all",
+            "all_with_yours"
+          ],
+          "x-shown": false
+        }
+      },
+      "required": [
+        "way"
+      ],
+      "type": "object"
+    },
     "TidyPreview": {
       "additionalProperties": false,
       "description": "`tidy_preview()`: every file the playlist order puts somewhere else (\"Tidy up files\").",
@@ -14616,6 +14676,27 @@
           "description": "Null, or the text shown instead of the list (nothing out of place, or only `yours` rows left: the button then stays usable).",
           "x-shown": true
         },
+        "items": {
+          "description": "With a selection: one per chosen row, the dry run's plan.",
+          "items": {
+            "$ref": "#/$defs/TidyItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "next": {
+          "description": "Without a selection: the dry runs that make a plan, for the files a tidy-up moves for sure and (when there are some) the ones you put where they are.",
+          "items": {
+            "$ref": "#/$defs/FailNext"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "plan_extra": {
+          "$ref": "#/$defs/TidyPlanExtra",
+          "description": "With a selection: what the plan keeps beside its items.",
+          "x-shown": false
+        },
         "rekordbox": {
           "description": "Two lines for the confirmation.",
           "items": {
@@ -14625,7 +14706,7 @@
           "x-shown": true
         },
         "rows": {
-          "description": "The files a tidy-up could move.",
+          "description": "The files a tidy-up could move; with a selection only the chosen rows.",
           "items": {
             "$ref": "#/$defs/TidyRow"
           },
@@ -14755,6 +14836,11 @@
         "in_playlists": {
           "description": "Whether a playlist still holds the song.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "key": {
+          "description": "The id to name it by: `file:<id>`.",
+          "type": "string",
           "x-shown": true
         },
         "own": {
@@ -14897,6 +14983,7 @@
         "added",
         "cover_url",
         "rev",
+        "key",
         "file_id",
         "from",
         "to",

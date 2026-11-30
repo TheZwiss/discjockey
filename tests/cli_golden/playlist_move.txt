@@ -24,8 +24,8 @@ Rekordbox  rekordbox may show the moved tracks as missing. Its Relocate finds th
 Undo note  You can undo this afterwards.
 
 Tidy › Rows
-Track id  Artist         Title        Folder       Duration s  Status        Quality  Quality label  Cutoff hz  Source   Source name  In playlists  Own  Hidden  Upgrade ready  Path                                                               Added                Cover url                   File id  From                      To                        From path                                                          Placed by  Ticked  Yours  Skip  By rename
-t2        Armin Hermann  Get Naughty  Hard_Bounce  268.0       not_lossless  weak     16.0 kHz       16000      youtube  YouTube      yes           no   no      no             Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  2026-10-13T22:15:00  https://i.scdn.co/image/t2  2        Hard_Bounce/not_lossless  Powertrance/not_lossless  Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  app        yes     no     none  none
+Track id  Artist         Title        Folder       Duration s  Status        Quality  Quality label  Cutoff hz  Source   Source name  In playlists  Own  Hidden  Upgrade ready  Path                                                               Added                Cover url                   Key     File id  From                      To                        From path                                                          Placed by  Ticked  Yours  Skip  By rename
+t2        Armin Hermann  Get Naughty  Hard_Bounce  268.0       not_lossless  weak     16.0 kHz       16000      youtube  YouTube      yes           no   no      no             Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  2026-10-13T22:15:00  https://i.scdn.co/image/t2  file:2  2        Hard_Bounce/not_lossless  Powertrance/not_lossless  Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  app        yes     no     none  none
 1 of 1 shown
 
 Items
