@@ -1732,11 +1732,14 @@ Results:
       - 2026-11-30 night: row 17 V4.3 build (Sonnet, exp. 218k): **367k** (1.7x), 136 calls, cache read 32.3M, fresh
         353k, out 115k, advisor 0k. cc34b6a8 engine+shapes, 5b664a0f contract, aa59b566 manual; 7285 passed; merged
         into feat/cli-4-writes 2a0daae6. Diff 145k chars ≈ 36k (one review part). Phase 4 ~6 250k.
-      - **RESUME HERE (LATEST, 2026-11-30 night, row 18 V4.3 review running; user asleep, go given):** review (Sonnet,
-        exp. 160k, WT cli4-rv detached at 2a0daae6, base d787962c) running → findings-V4.3.md. Then row 19 fix round
-        (fresh Sonnet fix-round, WT cli4-fx on fix/cli-4-v43 from feat), row 20 rehearsal, rows 21-24 (V4.4) by
-        `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge into main, release
-        v1.5.0 in full. Rules 12 + 14 in every prompt. Stop only for product decisions.
+      - 2026-11-30 night: row 18 V4.3 review (Sonnet, exp. 160k): **192k**, 54 calls, cache read 6.9M, fresh 178k,
+        out 52k, advisor 0k. 0 Critical, 0 Important, 5 Minor (findings-V4.3.md), no DECIDE. CI on 2a0daae6 green.
+        Phase 4 ~6 442k.
+      - **RESUME HERE (LATEST, 2026-11-30 night, row 19 V4.3 fix round running; user asleep, go given):** fix round
+        (Sonnet fix-round, exp. 130k, WT cli4-fx on fix/cli-4-v43 from 2a0daae6) running. Then merge into feat + CI,
+        row 20 rehearsal (WT cli4-rv), rows 21-24 (V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`, measured
+        first; docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - RESUME HERE (superseded, 2026-11-30, row 18 V4.3 review).
       - RESUME HERE (superseded, 2026-11-30, row 17 V4.3 build).
       - RESUME HERE (superseded, 2026-11-30, fix round + v1.4.2).
       - RESUME HERE (superseded, 2026-11-29, PAUSED by the user).
