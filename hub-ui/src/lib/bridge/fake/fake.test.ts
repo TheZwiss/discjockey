@@ -683,6 +683,11 @@ describe('fake tidy-up', () => {
     const inFolder = (x: { from: string }) => x.from.replace(/\/not_lossless$/, '') === 'Hard_Bounce';
     expect(r.tidy!.rows.filter(inFolder).length).toBeGreaterThan(0);
     expect(r.tidy!.rows.every((x) => x.by_rename === (inFolder(x) ? 'Hard_Bounce' : null))).toBe(true);
+    // every offer has an id: the offered folder rename first, then each file that can move (the engine's `save_items`)
+    expect(r.items.map((i) => i.key)).toEqual(['rename:Hard_Bounce', ...r.tidy!.rows.map((x) => `file:${x.file_id}`)]);
+    expect(r.items[0]).toMatchObject({ kind: 'rename', from: 'Hard_Bounce', to: 'Hard_New', file_id: null, ticked: true, by_rename: null });
+    expect(r.items[1]).toMatchObject({ kind: 'move', from_path: r.tidy!.rows[0].from_path, by_rename: r.tidy!.rows[0].by_rename, files: null });
+    expect(c.items.every((i) => i.kind === 'move')).toBe(true);  // a change with no rename offers only files
     const v = pl.version;
     const save = await f.save_playlists(renamed, v, { choice: 'move', renames: [['Hard_Bounce', 'Hard_New']], moves: [] });
     if (!save.ok) throw new Error();

@@ -66,8 +66,10 @@ export interface Bridge {
   /** with a `job_id`: Stop safely for a job another process runs (a Terminal sync); without: the window's own write job */
   stop(job_id?: string): Promise<Res<Stopped>>;
   /** the window sends its lines, the version it loaded and the save question's answer; the command line sends one change
-   *  (`op`) in place of the lines, may leave the version out (no check) and may leave out the `files` keys (every offer) */
-  save_playlists(lines: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, op?: PlaylistOp | null): Promise<JobStart>;
+   *  (`op`) in place of the lines, may leave the version out (no check) and may leave out the `files` keys (every offer);
+   *  `plan_id` is the plan of that change's dry run (the window sends none) */
+  save_playlists(lines: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, op?: PlaylistOp | null,
+    plan_id?: string | null): Promise<JobStart>;
   tidy_up(moves: [number, string][]): Promise<JobStart>;   undo_moves(batch_id: number): Promise<JobStart>;
   add_watched_folder(path: string): Promise<JobStart>;   remove_watched_folder(folder_id: number): Promise<JobStart>;
   start_import(): Promise<JobStart>;

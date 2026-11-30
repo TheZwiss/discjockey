@@ -2,7 +2,7 @@
 // views.py's, verbatim. A file's target is its track's `folder`; where it sits is `at ?? folder`.
 import type { HubEvent } from '../events';
 import type {
-  BatchResult, ChangePreview, MoveBatch, MoveBatches, RenameOffer, SaveFiles, SkippedMove, TidyPreview, TidyRow,
+  BatchResult, ChangePreview, MoveBatch, MoveBatches, RenameOffer, SaveFiles, SaveItem, SkippedMove, TidyPreview, TidyRow,
   UndoPreview,
 } from '../types';
 import { isoLocal, pathOf, trackRow, type FakeBatch, type FakeMove, type FakeState, type FakeTrack } from './data';
@@ -311,20 +311,35 @@ export function validSaveFiles(files: unknown): SaveFiles | null | 'bad' {
   return { choice: f.choice, ...(renames === undefined ? {} : { renames }), ...(moves === undefined ? {} : { moves }) };
 }
 
-/** What the save question asks by default, from a change preview (the engine's `views.save_offers`): `renames` (the
+/** Every choice the save question offers, each with its id (the engine's `views.save_items`): the folder renames that are
+ *  offered, in their order, then the files that can move, in row order. A rename that is not offered and a row that
+ *  cannot move have nothing to choose. */
+export function saveItems(preview: Omit<ChangePreview, 'items'>): SaveItem[] {
+  const renames = preview.renames.filter((r) => r.offered).map((r): SaveItem => ({
+    key: `rename:${r.from}`, kind: 'rename', from: r.from, to: r.to, file_id: null, from_path: null, ticked: true,
+    by_rename: null, files: r.files,
+  }));
+  const moves = (preview.tidy?.rows ?? []).filter((r) => !r.skip).map((r): SaveItem => ({
+    key: `file:${r.file_id}`, kind: 'move', from: r.from, to: r.to, file_id: r.file_id, from_path: r.from_path,
+    ticked: r.ticked, by_rename: r.by_rename, files: null,
+  }));
+  return [...renames, ...moves];
+}
+
+/** What the save question asks by default, from a change preview's items (the engine's `save_keys` rule): `renames` (the
  *  chosen ones, else every offered folder rename) and every ticked file that can move and no chosen rename carries. */
 export function saveOffers(preview: ChangePreview, chosen?: [string, string][]): { renames: [string, string][]; moves: [number, string][] } {
-  const renames: [string, string][] = chosen ?? preview.renames.filter((r) => r.offered).map((r) => [r.from, r.to]);
+  const renames: [string, string][] = chosen ?? preview.items.filter((i) => i.kind === 'rename').map((i) => [i.from, i.to]);
   const carried = new Set(renames.map(([from]) => from));
-  const rows = preview.tidy?.rows ?? [];
   return {
     renames,
-    moves: rows.filter((r) => r.ticked && !r.skip && !(r.by_rename && carried.has(r.by_rename))).map((r) => [r.file_id, r.from_path]),
+    moves: preview.items.filter((i) => i.kind === 'move' && i.ticked && !(i.by_rename && carried.has(i.by_rename)))
+      .map((i): [number, string] => [i.file_id!, i.from_path!]),
   };
 }
 
 /** `files` with every key the caller left out filled in: for "move" the preview's offers, for "leave" nothing */
-export function filledFiles(files: SaveFiles, preview: () => ChangePreview): Required<SaveFiles> {
+export function filledFiles(files: SaveFiles, preview: () => ChangePreview): Required<Pick<SaveFiles, 'choice' | 'renames' | 'moves'>> {
   if (files.renames && files.moves) return { choice: files.choice, renames: files.renames, moves: files.moves };
   if (files.choice === 'leave') return { choice: 'leave', renames: files.renames ?? [], moves: files.moves ?? [] };
   const offers = saveOffers(preview(), files.renames);

@@ -32,7 +32,7 @@ import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDet
   runMissing } from './missingFiles';
 import {
   NO_BATCH, NOTHING_CHOSEN, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
-  tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
+  tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
 import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, SKIP_WORDS as AIFF_SKIP_WORDS, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
@@ -1147,8 +1147,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }
       return ok({ stopped: false });
     },
-    // the window always sends its lines and no `op`: a change by `op` is the command line's, which the fake does not make
-    async save_playlists(lines: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, _op?: PlaylistOp | null) {
+    // the window always sends its lines and no `op` or `plan_id`: those are the command line's, which the fake does not make
+    async save_playlists(lines: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, _op?: PlaylistOp | null,
+      _plan_id?: string | null) {
       if (lines === null) return fail('refused', 'Send the playlist rows or one change to save.');
       const problem = linesProblem(lines);
       if (problem) return fail('refused', problem);
@@ -1817,6 +1818,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   }
 
   function changePreview(lines: PlaylistLine[]): ChangePreview {
+    const answer = changeAnswer(lines);
+    return { ...answer, items: saveItems(answer) };
+  }
+
+  function changeAnswer(lines: PlaylistLine[]): Omit<ChangePreview, 'items'> {
     const checklist = (n: number, moves: boolean) => [n ? `${n} download${n === 1 ? '' : 's'}, counted toward your Qobuz limit`
       : 'No downloads, no Qobuz quota used', 'Nothing is deleted',
     ...(moves ? ['Files move only if you choose to', 'Moves can be undone on this page'] : ['Happens at the next sync, not right away'])];
