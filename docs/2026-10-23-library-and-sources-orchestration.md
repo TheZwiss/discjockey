@@ -1753,10 +1753,14 @@ Results:
       - 2026-11-30 night: row 21 V4.4 part 1, engine (Sonnet, exp. 200k): **224k**, 61 calls, cache read 9.1M, fresh
         210k, out 56k, advisor 0k. 579e5755 (tidy ways, plan path, prejob_tidy_up + prejob_undo_moves, `in_place` skip,
         shapes); 7344 passed; 7 deviations in handoff-V4.4-1.md. Phase 4 ~7 065k.
-      - **RESUME HERE (LATEST, 2026-11-30 night, row 21 V4.4 part 2 running; user asleep, go given):** part 2 (Sonnet,
-        exp. 180k, same WT cli4-4, commits 2-4, manual text into docs/manual.md) running. Then merge feat/cli-4-tidy
-        into feat + CI, rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md` (fix round also: `upgrade discard
-        --plan`), measured first; docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14.
+      - Row 21 V4.4 part 2 (Sonnet, exp. 180k): 282.8k logged (113 calls, cache 20.2M, fresh 269k, out 75k, advisor 0k).
+        Commits e69356d6 (CLI), ba075d06 (contract), 8ed578dd (manual) on feat/cli-4-tidy; 7382 passed, npm check clean.
+        9 deviations in its report (TidyPreviewDryRun shape, PLANNED_CEILING 43→40, help pages flags). Phase 4 ~7 348k.
+      - **RESUME HERE (LATEST, 2026-11-30 night, row 22 V4.4 review next; user asleep, go given):** feat/cli-4-tidy
+        merged into feat + CI. Then rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md` (fix round also:
+        `upgrade discard --plan`; part 2 notes: tidy dry-run text page duplicates rows/items, no `next` line for
+        `--plan`), measured first; docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-11-30, row 21 V4.4 part 2).
       - RESUME HERE (superseded, 2026-11-30, row 21 V4.4 part 1).
       - RESUME HERE (superseded, 2026-11-30, V4.3 rehearsal fix round).
       - RESUME HERE (superseded, 2026-11-30, row 20 V4.3 rehearsal).
