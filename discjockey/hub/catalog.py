@@ -70,6 +70,7 @@ class Entry:
     partial: frozenset[str] = frozenset()  # per-item states that make a run `partial` (filled by group 1.11)
     params: Mapping[str, Arg] = field(default_factory=dict)  # overrides of the generated flags only
     fixed: Mapping[str, object] = field(default_factory=dict)
+    without: tuple[str, ...] = ()       # parameters of the method this command does not take: no word, no flag; `call` still passes them to the method
     match: Mapping[str, str] = field(default_factory=dict)  # words that pick this entry among a command's (a login row's service); not passed to the method
     cli_first: bool = False             # a method the command line needs and the window does not have yet
     planned: str | None = None
@@ -238,17 +239,17 @@ def confirm_words(entry: "Entry") -> str | None:
 
 
 def _e(method: str, command: str, kind: Kind, example: str = "", *, params: Mapping[str, Arg] | None = None,
-       fixed: Mapping[str, object] | None = None, needs_yes: bool = False, dry_run: str | None = None,
-       cli_first: bool = False, built: bool = False, locks: Iterable[str] = (), partial: Iterable[str] = (),
-       match: Mapping[str, str] | None = None, planned: str | None = None, pages: str | None = None) -> Entry:
+       fixed: Mapping[str, object] | None = None, without: Iterable[str] = (), needs_yes: bool = False,
+       dry_run: str | None = None, cli_first: bool = False, built: bool = False, locks: Iterable[str] = (),
+       partial: Iterable[str] = (), match: Mapping[str, str] | None = None, planned: str | None = None, pages: str | None = None) -> Entry:
     """`built=True` is a command the command line has now (`planned` None); a group sets it when it lands its command.
     An entry that is neither built nor `W`/`dropped` must say `planned`, the group that builds it ("phase 4: V4.1").
     `partial`: the per-item states that end a finished run `partial` (design §4.3, R24)."""
     if not built and kind not in ("W", "dropped") and not planned:
         raise ValueError(f"{method} {command!r}: a row that is not built needs the group that builds it (planned=)")
     return Entry(method=method, command=tuple(command.split()), kind=kind, needs_yes=needs_yes, dry_run=dry_run,
-                 params=params or {}, fixed=fixed or {}, cli_first=cli_first, locks=frozenset(locks),
-                 partial=frozenset(partial), match=match or {},
+                 params=params or {}, fixed=fixed or {}, without=tuple(without), cli_first=cli_first,
+                 locks=frozenset(locks), partial=frozenset(partial), match=match or {},
                  planned=None if built or kind in ("W", "dropped") else planned, pages=pages, example=example,
                  schema=shapes.ANSWERS.get(method))
 
@@ -466,7 +467,7 @@ ENTRIES: tuple[Entry, ...] = (
        params={"track_ids": TRACKS, "mode": Arg("--way", resolve="upgrade_way")}, dry_run="upgrade_preview", built=True,
        locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
     _e("upgrade", "upgrade discard", "J", 'upgrade discard "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_ids": TRACKS},
-       fixed={"mode": "discard"}, needs_yes=True, dry_run="upgrade_preview", built=True, locks={"library"},
+       fixed={"mode": "discard"}, without=("plan_id",), needs_yes=True, dry_run="upgrade_preview", built=True, locks={"library"},
        partial=UPGRADE_PARTIAL),
     _e("upgrade_all", "upgrade apply", "J", "upgrade apply --all --dry-run", built=True,
        locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL),
@@ -616,16 +617,16 @@ def key_of(name: str) -> str:
 
 
 def effective_params(entry: Entry, signature: inspect.Signature) -> dict[str, Arg]:
-    """Every parameter of the method (`signature` without `self`) except those the entry fixes, with its word: the
+    """Every parameter of the method (`signature` without `self`) except those the entry fixes or leaves out, with its word: the
     entry's own where it names one, else the generated one. A TypedDict parameter that the entry names through dotted
     keys (in `params` or `fixed`) is never itself here: at its place in the signature come the entry's dotted `params`
     keys, in the entry's order, under their dotted names (`op.playlist`). One without dotted keys keeps its
     `generated_arg` (`Arg(type="dict")`: an entry with no command may have it, `call --args` sends the dict whole).
-    Dotted `fixed` keys are not words."""
+    Dotted `fixed` keys are not words. A parameter in `entry.without` has no word either."""
     keyed = {head_of(name) for name in (*entry.params, *entry.fixed) if "." in name}
     out = {}
     for name, parameter in signature.parameters.items():
-        if name == "self" or name in entry.fixed:
+        if name == "self" or name in entry.fixed or name in entry.without:
             continue
         if name in keyed and typed_dict_of(parameter.annotation):
             out.update({key: arg for key, arg in entry.params.items() if head_of(key) == name and "." in key})

@@ -262,6 +262,14 @@ def test_a_songs_command_lists_the_ways_to_say_which_songs(capsys):
     assert _row(capsys, "rekordbox", "status")["songs"] == []
 
 
+def test_discard_offers_no_plan_flag_or_argument(capsys):
+    """Discard takes no plan (the method refuses one): `help` does not list `--plan` or a `plan_id` argument for it."""
+    discard = _row(capsys, "upgrade", "discard")
+    assert "--plan" not in discard["flags"] and "--plan" not in discard["usage"]
+    assert "plan_id" not in [a["name"] for a in discard["args"]]
+    assert "--plan" in _row(capsys, "upgrade", "apply")["usage"]
+
+
 def test_the_usage_of_a_flag_says_what_it_takes(capsys):
     apply = _row(capsys, "upgrade", "apply")
     assert "[--in COLLECTION]" in apply["usage"] and "[--way same-track|new-track]" in apply["usage"]

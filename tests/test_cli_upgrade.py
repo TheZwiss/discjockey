@@ -451,6 +451,10 @@ def test_discard_with_yes_throws_the_new_versions_away_and_keeps_the_current_fil
 def test_discard_has_no_plan_and_one_song_with_nothing_to_discard_is_refused(lib, stale_keys, capsys):
     found = lib(["mp3"])
     code, env = run_json(["upgrade", "discard", found.tracks[0], "--plan", "plan:000000000000", "--yes"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "usage")  # the command has no --plan
+    assert found.entry(0)["upgrade"]
+    args = json.dumps({"track_ids": [found.tracks[0]], "mode": "discard", "plan_id": "plan:000000000000"})
+    code, env = run_json(["call", "upgrade", "--args", args, "--yes"], capsys)  # `call` still passes it: the method's refusal
     assert (code, env["outcome"]) == (REFUSED, "refused") and "Discard has none" in env["message"]
     assert found.entry(0)["upgrade"]
     code, env = run_json(["upgrade", "discard", "nope", "--yes"], capsys)  # one song with no better version waiting
