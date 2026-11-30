@@ -1760,9 +1760,14 @@ Results:
         163 773 chars ≈ 41k: one review part (record V4.3 36k → 192k).
       - 2026-11-30 night: CI on 35e74e72 GREEN. USAGE LIMIT reached: the row 22 review agent was STOPPED by me
         (unfinished, no findings file to trust; delete a partial findings-V4.4.md before re-dispatch).
-      - **RESUME HERE (LATEST, 2026-11-30, limit reset; row 22 V4.4 review RE-DISPATCHED, running):** Sonnet, exp.
-        215k, WT cli4-rv at 35e74e72, base adbde34d. Then rows 23-24, docs agent, verify, CI, merge into main,
-        release v1.5.0 in full. Rules 12 + 14.
+      - 2026-11-30: row 22 V4.4 review (Sonnet, exp. 215k): **212k**, 53 calls, cache read 7.2M, fresh 211k, out 55k,
+        advisor 0k. 0 Critical, 1 Important (`--limit/--offset` accepted and ignored on a real run: `tidy run --all
+        --limit 1` moves all; also `playlist <op>`, `batch undo aiff:` since V3), 2 Minor (`upgrade discard` plan_id via a
+        `without` entry field; test_cli_tidy cleanups). findings-V4.4.md. Phase 4 ~7 560k.
+      - **RESUME HERE (LATEST, 2026-11-30, row 23 V4.4 fix round running):** Sonnet fix-round, exp. 140k, WT cli4-fx on
+        fix/cli-4-v44 from feat/cli-4-writes 35e74e72. Then merge + CI, row 24 rehearsal, docs agent, verify, CI, merge
+        into main, release v1.5.0 in full. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-11-30, row 22 review).
       - RESUME HERE (superseded, 2026-11-30, usage limit; review to re-dispatch). Then rows 22-24 by `.claude/issue39/phase4/phase4-dispatch.md` (fix round also:
         `upgrade discard --plan`; part 2 notes: tidy dry-run text page duplicates rows/items, no `next` line for
         `--plan`), measured first; docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14.
