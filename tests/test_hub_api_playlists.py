@@ -14,7 +14,7 @@ from discjockey.config import ConfigError
 from discjockey import db, playlist_words, sources, words
 from discjockey import playlists_file as pf
 from discjockey.hub import views
-from discjockey.hub.api import CliApi, HubApi, PLAYLIST_COPIES
+from discjockey.hub.api import CliApi, HubApi, PLAYLIST_COPIES, change_of
 from discjockey.hub.history import GUARD
 from discjockey.ops import OpProblem
 from discjockey.events import CancelToken
@@ -658,6 +658,38 @@ def test_a_preview_with_a_change_answers_the_lines_after_it_and_the_files_versio
     swapped = api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})
     assert swapped["kind"] == "moves" and swapped["tidy"]["rows"]
     assert api.preview_playlist_change()["lines"] == lines_of(api)  # no lines, no op: the file as it is
+
+
+def test_a_preview_lists_its_offers_and_a_change_adds_what_its_plan_keeps(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    version = api.playlists()["version"]
+    change = api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})
+    assert [i["key"] for i in change["items"]] == ["file:2"]
+    assert change["plan_extra"] == {"version": version, "change": change_of(rows_from(change["lines"]))}
+    for plain in (api.preview_playlist_change(lines(POWER, HARD)), api.preview_playlist_change(),
+                  api.preview_playlist_change(lines(POWER, HARD), op={"op": "disable", "playlist": "Powertrance"})):
+        assert "plan_extra" not in plain and isinstance(plain["items"], list)  # the window's preview, and a change on edited lines
+    assert [i["key"] for i in api.preview_playlist_change(lines(POWER, HARD))["items"]] == ["file:2"]
+    assert api.preview_playlist_change(op={"op": "disable", "playlist": "Powertrance"})["items"] == []
+
+
+def test_a_change_is_told_from_another_by_the_list_it_leaves(root, tmp_path):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+
+    def change(op):
+        return api.preview_playlist_change(op=op)["plan_extra"]["change"]
+
+    first = change({"op": "rename", "playlist": "Hard_Bounce", "folder": "Hard_A"})
+    assert first == change({"op": "rename", "playlist": "Hard_Bounce", "folder": "Hard_A"})  # the same change again
+    assert first != change({"op": "rename", "playlist": "Hard_Bounce", "folder": "Hard_B"})
+    other = tmp_path / "other.txt"
+    other.write_text(f"Powertrance = {POWER[1]}\n")
+    before = change({"op": "edit", "file": str(other)})
+    other.write_text(f"Powertrance = {POWER[1]}\nHard_Bounce = {HARD[1]}\n")  # the file is another after its dry run
+    assert before != change({"op": "edit", "file": str(other)})
+    assert len(first) == 12 and set(first) <= set("0123456789abcdef")
 
 
 def lines_of(api):

@@ -915,7 +915,8 @@ def test_start_sync_how_many_only_ticks_the_actions_of_the_plan_it_is_given(root
     refreshed(api, rec)
     plan_id, ids = sync_plan(api)
     smaller = plan_store.save(root.support, "sync", str(root.root),
-                              {ids[1]: {"kind": "acquire", "track_id": "t5", "to_dir": "Library/A"}})
+                              {ids[1]: {"kind": "acquire", "track_id": "t5", "to_dir": "Library/A"}},
+                                  {"command": "sync run"})
     assert wait_job(api, rec, api.start_sync(smaller, None, "all")).ok
     assert started[-1][1] == [ids[1]] and set(started[-1][0]) == {ids[1]}
     assert wait_job(api, rec, api.start_sync(smaller)).ok and started[-1][1] == [ids[1]]

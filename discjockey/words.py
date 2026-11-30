@@ -85,6 +85,14 @@ LOCAL_PATH_MISSING = "Say which file, as a path."
 BAD_PLAYLIST_VERSION = ("--if-version takes the version that `playlist list` or a dry run shows: 64 letters and "
                         "digits.")
 BAD_FILES_CHOICE = "--files is move or leave, not {text}."
+BAD_FOLDER_RENAME = "--rename takes OLD=NEW: the folder's name now, =, and its new name."
+NO_FILE_ID = "No song in your library has the file {file}."
+NO_TRACK_FILE = "Your library has no track with the file {path}."
+SONG_NO_FILE = "{key} has no file in your library, so there is nothing to move."
+# a plan made by another command (`HubApi._load_plan`)
+PLAN_OTHER_COMMAND = "That plan was made by {other}, not by {command}. Make this command's plan with its --dry-run."
+PLAN_UNNAMED_COMMAND = "another command"
+PLAN_COMMAND_WHY = "makes this command's plan"
 # the dry run's line that makes the change (`HubApi._apply_next`)
 APPLY_WHY = "makes this change, if playlists.txt is still as this preview read it"
 APPLY_MOVE_WHY = "makes this change and moves the files to where it puts them"

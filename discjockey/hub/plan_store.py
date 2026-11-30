@@ -3,7 +3,7 @@
 A dry run answers its items (each with a key) and its command line saves them here, `<support>/plans/<12 hex>.json`:
 the plan file a dry run writes (beside `cache/` and, for a read job, its record under `jobs/`).
 `<write> --plan plan:<12 hex>` then runs only those items, each asked again as it
-runs (the engine's own per-item checks stay): `bind` is the rule that tells an item that still stands from one whose
+runs (the engine's own per-item checks stay): `bind_items` is the rule that tells an item that still stands from one whose
 answer changed (skipped, `changed`) and one that is new since the plan (left out, listed under `new_since_plan`).
 It is the window's sync rule (`run.select_actions` with `new_since_plan`) made general, so the write jobs of the
 command line and the window's Start use one decision.
@@ -69,7 +69,7 @@ class Plan:
 
 @dataclass(frozen=True)
 class Binding:
-    """What a run with a plan does with the items it finds now (`Plan.bind`). `run` are the plan's keys that still
+    """What a run with a plan does with the items it finds now (`bind_items`). `run` are the plan's keys that still
     stand, in the plan's order; `changed` are the plan's keys whose answer is another now or that are gone; `new` are
     the keys the plan has not seen. The run does `run`, answers `changed` as `skipped` with `reason: "changed"` and
     lists `new` under `new_since_plan`."""
@@ -163,11 +163,11 @@ def load(support: Path, identifier: str, root: str | None, *, now: datetime | No
     return plan
 
 
-def bind(plan: Plan, now: Mapping[str, object]) -> Binding:
-    """The plan against the items a run finds now (`now`: item key -> the answer the engine gives today). An item
-    stands when it is in both with the same answer; one whose answer is another, or that is gone, is `changed`; one
-    only `now` has is `new`."""
+def bind_items(then: Mapping[str, object], now: Mapping[str, object]) -> Binding:
+    """Items asked before (`then`: a plan's items, or what a command saw at its start) against the items found now
+    (`now`: item key -> the answer the engine gives today), the one rule of binding. An item stands when it is in both
+    with the same answer; one whose answer is another, or that is gone, is `changed`; one only `now` has is `new`."""
     run, changed = [], []
-    for key, then in plan.items.items():
-        (run if key in now and now[key] == then else changed).append(key)
-    return Binding(tuple(run), tuple(changed), tuple(k for k in now if k not in plan.items))
+    for key, before in then.items():
+        (run if key in now and now[key] == before else changed).append(key)
+    return Binding(tuple(run), tuple(changed), tuple(k for k in now if k not in then))

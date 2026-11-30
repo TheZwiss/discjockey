@@ -32,6 +32,7 @@ from ..settings import Settings
 from ..words import AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, TODO_EMPTY, person_steps, plural, short_day
 from ..sources import SOURCES
 from ..rekordbox import eligible
+from .ids import fmt as fmt_id
 from ..rekordbox.master import Status as RekordboxStatus
 from ..library import undo_chain
 from ..upgrades import can_undo, swap_possible, upgrade_name
@@ -2798,17 +2799,30 @@ def _rename_items(pairs: list[tuple[str, str]], rows: list, files: list[str], li
     return items
 
 
-def save_offers(answer: Mapping, renames: Iterable[Sequence[str]] | None = None) -> tuple[list[list[str]], list[list]]:
-    """What the save question asks by default, from a change preview `answer`: `(renames, moves)` as `save_playlists`'
-    `files` takes them (the window's own `initialQuestion`). `renames`: the folder renames chosen as `[old, new]`, or None
-    for every one that is offered. The renames are those (`[old, new]`); the moves are every ticked file that can move and
-    is not carried by one of the renames, `[file_id, from_path]`."""
-    offered = [r for r in answer["renames"] if r["offered"]]
-    chosen = [[r["from"], r["to"]] for r in offered] if renames is None else [list(pair) for pair in renames]
-    carried = {old for old, _ in chosen}
+def save_items(answer: Mapping) -> list[dict]:
+    """Every choice the save question offers, from a change preview `answer` (`playlist_change`'s, with its `tidy` and
+    `renames`), each with the id the command line names it by (`ChangePreview.items`): first the folder renames that are
+    offered (`rename:<old folder>`, in their order), then the files that can move (`file:<id>`, in row order). A rename
+    that is not offered and a row that cannot move have nothing to choose, so they are no items. A move carries the
+    row's own fields (`ticked`: whether the window ticks it, `by_rename`: the old folder whose rename on disk would carry
+    it); a rename carries `files`, how many it carries, so a rename that carries more files now than its dry run showed
+    is no longer the same item."""
+    items = [{"key": f"rename:{r['from']}", "kind": "rename", "from": r["from"], "to": r["to"], "file_id": None,
+              "from_path": None, "ticked": True, "by_rename": None, "files": r["files"]}
+             for r in answer["renames"] if r["offered"]]
     rows = answer["tidy"]["rows"] if answer["tidy"] else []
-    return chosen, [[r["file_id"], r["from_path"]] for r in rows
-                    if r["ticked"] and not r["skip"] and r["by_rename"] not in carried]
+    return items + [{"key": fmt_id("file", r["file_id"]), "kind": "move", "from": r["from"], "to": r["to"],
+                     "file_id": r["file_id"], "from_path": r["from_path"], "ticked": r["ticked"],
+                     "by_rename": r["by_rename"], "files": None}
+                    for r in rows if r["skip"] is None]
+
+
+def skipped_item(item: Mapping) -> dict:
+    """The `SkippedMove` of a chosen offer (`save_items`' item) whose answer is another by the time it would run:
+    `changed`. The folder's name for a rename, the file's for a move; where the offer said it was and would go."""
+    label = item["from"] if item["kind"] == "rename" else PurePosixPath(item["from_path"]).name
+    return {"label": label, "from": item["from"], "to": item["to"], "reason": "changed",
+            "text": skip_text("changed", None, to=item["to"])}
 
 
 def _by_rename(row: TidyRow, pairs: list[tuple[str, str]]) -> str | None:

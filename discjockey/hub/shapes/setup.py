@@ -588,6 +588,13 @@ class SavePlaylistsResult(TypedDict):
     """The result of `save_playlists`."""
     version: Annotated[str, F("The playlists' new version.", shown=False)]
     batches: Annotated[list[BatchResult], F("The move batches the save made, if any.")]
+    skipped: NotRequired[Annotated[list[SkippedMove], F(
+        "The folder renames and file moves the save was told to make that changed since the plan (or, without a plan, "
+        "since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the moves "
+        "that failed when run. Absent when there are none; the outcome is then `partial`.")]]
+    new_since_plan: NotRequired[Annotated[list[str], F(
+        "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when "
+        "there are none.")]]
 
 
 SaveFiles = _record("SaveFiles", "`save_playlists`' third argument: the answer to the save question.", {
@@ -597,6 +604,10 @@ SaveFiles = _record("SaveFiles", "`save_playlists`' third argument: the answer t
     "moves": NotRequired[Annotated[list[tuple[int, str]], F(
         "The files to move, `[file_id, from_path]`; absent: every file the question ticks that no offered rename "
         "carries.", shown=False)]],
+    "no_rename": NotRequired[Annotated[bool, F(
+        "True: no folder is renamed on disk; the files a rename would carry move one by one.", shown=False)]],
+    "no_moves": NotRequired[Annotated[list[tuple[int, str]], F(
+        "Every offered move but these, `[file_id, from_path]`.", shown=False)]],
 })
 
 
@@ -629,6 +640,27 @@ class ChangePreviewTidy(TypedDict):
     rekordbox: Annotated[list[str], F("What to tell the person about rekordbox when the files move (the same notes as "
                                       "the tidy-up preview's).")]
     undo_note: Annotated[str, F("That the move can be undone afterwards.")]
+
+
+SaveItem = _record("SaveItem", "One choice the save question offers: a folder rename or a file move, with the id "
+                   "`--rename`, `--move`, `--no-move` and `--plan` name it by.", {
+    "key": Annotated[str, F("The id to name it by: `rename:<old folder>` or `file:<id>`.")],
+    "kind": Annotated[Literal["rename", "move"], F("A folder rename on disk, or one file moved.")],
+    "from": Annotated[str, F("The folder it leaves, relative to Library/ (a rename: the old name).")],
+    "to": Annotated[str, F("The folder it goes to, relative to Library/ (a rename: the new name).")],
+    "file_id": Annotated[int | None, F("A move: the file's id; null for a rename.", shown=False)],
+    "from_path": Annotated[str | None, F("A move: the file's path now; null for a rename.")],
+    "ticked": Annotated[bool, F("`--files move` alone makes it (a move: unless a chosen rename carries it).")],
+    "by_rename": Annotated[str | None, F("A move: the old folder whose rename on disk carries this file; else null.")],
+    "files": Annotated[int | None, F("A folder rename: how many files it carries; null for a move.")],
+})
+
+
+@shape
+class ChangePlanExtra(TypedDict):
+    """What the plan of a change's dry run keeps beside its items."""
+    version: Annotated[str, F("The version of playlists.txt the dry run read: what `--plan` holds the file to.")]
+    change: Annotated[str, F("Which change it was (the list it leaves, hashed): a plan binds no other change.")]
 
 
 @shape
@@ -675,6 +707,10 @@ class ChangePreview(TypedDict):
                                            "with the change `op` made.")]
     version: Annotated[str, F("The version of playlists.txt this preview was made on: what `save_playlists` checks.",
                               shown=False)]
+    items: Annotated[list[SaveItem], F("Every offered folder rename and file move, each with its id; `--rename`, "
+                                       "`--move`, `--no-move` and `--plan` name them. No window page reads it yet.")]
+    plan_extra: NotRequired[Annotated[ChangePlanExtra, F(
+        "With `op` only: what the dry run's plan keeps beside its items.", shown=False)]]
     next: NotRequired[Annotated[list[FailNext], F(
         "What to run next on the command line: `playlist check <link>` for each line not read yet and, for a change "
         "(`op`), the command that makes it. The window ignores it.")]]

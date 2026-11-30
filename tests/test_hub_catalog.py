@@ -122,10 +122,6 @@ def test_every_parameter_has_a_flag_or_positional_or_fixed_value(entry):
     assert catalog.LOCKS and entry.locks <= set(catalog.LOCKS)
 
 
-# What the window can say through a TypedDict parameter and no command offers yet: V4.3 offers it and deletes the row.
-NOT_OFFERED_YET = {("save_playlists", "files"): {"renames", "moves"}}
-
-
 def test_a_dict_parameters_typeddict_keys_are_mapped():
     class Scope(typing.TypedDict):
         kind: str
@@ -136,7 +132,7 @@ def test_a_dict_parameters_typeddict_keys_are_mapped():
     op_keys = {"op", "url", "playlist", "folder", "at", "to", "off", "file"}
     assert catalog.typed_dict_keys("PlaylistOp | None") == op_keys
     assert catalog.typed_dict_keys("shapes.PlaylistOp | None") == op_keys
-    assert catalog.typed_dict_keys("SaveFiles | None") == {"choice", "renames", "moves"}  # a functional TypedDict
+    assert catalog.typed_dict_keys("SaveFiles | None") == {"choice", "renames", "moves", "no_rename", "no_moves"}  # a functional TypedDict
     assert catalog.typed_dict_keys("dict | None") == frozenset() == catalog.typed_dict_keys("NoShape")
     assert catalog.typed_dict_of("list | None") is None and catalog.typed_dict_of("Scope | None") is None
     assert catalog._type_of("PlaylistOp | None") == "dict" and catalog._type_of(Scope) == "dict"
@@ -148,7 +144,7 @@ def test_a_dict_parameters_typeddict_keys_are_mapped():
         if not commands:
             continue  # no command of the method is built yet: nothing offered to compare
         offered = {catalog.key_of(n) for e in commands for n in (*e.params, *e.fixed) if catalog.head_of(n) == pname and "." in n}
-        assert offered == keys - NOT_OFFERED_YET.get((method, pname), set()), (method, pname)
+        assert offered == keys, (method, pname)
 
 
 def test_the_words_of_an_entry_with_a_typeddict_parameter_come_at_its_place_in_the_signature():
@@ -158,9 +154,9 @@ def test_the_words_of_an_entry_with_a_typeddict_parameter_come_at_its_place_in_t
         "op.playlist": catalog._positional(), "op.folder": catalog._positional(),
         "files.choice": Arg("--files"), "loaded_version": Arg("--if-version")})
     words = effective(entry)
-    assert list(words) == ["loaded_version", "files.choice", "op.playlist", "op.folder"]
+    assert list(words) == ["loaded_version", "files.choice", "op.playlist", "op.folder", "plan_id"]
     plain = catalog._e("save_playlists", "playlist test", "J", built=True, fixed={"lines": None})
-    assert list(effective(plain)) == ["loaded_version", "files", "op"]
+    assert list(effective(plain)) == ["loaded_version", "files", "op", "plan_id"]
     assert effective(plain)["op"] == Arg(type="dict")
     keyless = catalog._e("preview_playlist_change", "", "R", built=True, fixed={"op.op": "add"})
     assert list(effective(keyless)) == ["lines", "read_unread"]  # `op` is named through fixed keys alone: no word

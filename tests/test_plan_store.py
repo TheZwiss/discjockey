@@ -104,7 +104,7 @@ def test_bind_runs_what_still_stands_skips_what_changed_and_leaves_out_what_is_n
     now = {"a": {"key": "a", "action": "convert"},      # the same
            "b": {"key": "b", "action": "convert"},      # its answer is another now
            "d": {"key": "d", "action": "convert"}}      # new since the plan; c is gone
-    bound = plan_store.bind(plan, now)
+    bound = plan_store.bind_items(plan.items, now)
     assert bound.run == ("a",) and bound.changed == ("b", "c") and bound.new == ("d",)
 
 

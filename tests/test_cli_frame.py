@@ -13,7 +13,7 @@ from hub_helpers import LOSSLESS, choose_music, cmd, make_root, write_state
 from rekordbox_helpers import make_master
 
 import discjockey.cli as cli
-from discjockey import library
+from discjockey import library, words
 from discjockey.cli import bind, call, envelope, parser
 from discjockey.hub import catalog
 from discjockey.hub.outcomes import EXIT
@@ -331,6 +331,55 @@ def test_resolve_turns_a_path_into_the_song_key_and_a_key_stays(tmp_path, monkey
     assert answer["resolved"] == ["t1", "t1", "qobuz:12"]  # a key stays; one the library lacks is unknown_id
     lacking = api.resolve("track", ["local:7"])
     assert (lacking["outcome"], lacking["reason"]) == ("bad_args", "unknown_id") and "local:7" in lacking["message"]
+
+
+def test_resolve_file_move_turns_a_file_a_path_or_a_key_into_the_pair_a_move_takes(tmp_path, monkeypatch):
+    paths = make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    api = bind.default()
+    state = library.load_state(paths)
+    state["tracks"]["qobuz:12"] = {**state["tracks"]["t1"], "path": "Library/Hard_Bounce/Other - Song.aiff"}
+    write_state(paths, state)
+    state = library.load_state(paths)  # (the file rows are made by the write)
+    t1, other = state["tracks"]["t1"], state["tracks"]["qobuz:12"]
+    answer = api.resolve("file_move", [f"file:{t1['file_id']}", str(paths.root / LOSSLESS), LOSSLESS, "qobuz:12"])
+    assert answer["ok"] and answer["kind"] == "file_move"
+    assert answer["resolved"] == [[t1["file_id"], LOSSLESS]] * 3 + [[other["file_id"], other["path"]]]
+    assert other["file_id"] != t1["file_id"]
+    assert api.resolve("file_move", [])["resolved"] == []
+
+
+def test_resolve_file_move_refuses_what_names_no_file_in_the_words_of_each_case(tmp_path, monkeypatch):
+    paths = make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    api = bind.default()
+    state = library.load_state(paths)
+    state["tracks"]["local:5"] = {**state["tracks"]["t1"], "path": None, "file_id": None}
+    write_state(paths, state)
+    for text, message in (("file:999", words.NO_FILE_ID.format(file="file:999")),
+                          ("/no/such/file.aiff", words.NO_TRACK_FILE.format(path="/no/such/file.aiff")),
+                          ("qobuz:404", words.NO_SONG.format(key="qobuz:404")),
+                          ("local:5", words.SONG_NO_FILE.format(key="local:5"))):
+        answer = api.resolve("file_move", [text])
+        assert (answer["ok"], answer["outcome"], answer["reason"], answer["message"]) == (False, "bad_args", "unknown_id", message), text
+    assert api.resolve("file_move", ["aiff:3"])["reason"] == "bad_id_kind"
+    assert api.resolve("track", ["/no/such/file.aiff"])["message"] == words.NO_TRACK_FILE.format(path="/no/such/file.aiff")
+
+
+@pytest.mark.parametrize("text, pair", [("A=B", ["A", "B"]), ("A = B", ["A", "B"]), ("A=B=C", ["A", "B=C"]),
+                                         ("Cafe\u0301=Caf\u00e9", ["Caf\u00e9", "Caf\u00e9"])])
+def test_resolve_folder_rename_splits_at_the_first_equals_sign(text, pair, tmp_path, monkeypatch):
+    make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    assert bind.default().resolve("folder_rename", [text])["resolved"] == [pair]
+
+
+@pytest.mark.parametrize("text", ["A", "=B", "A=", " = ", ""])
+def test_resolve_folder_rename_refuses_a_missing_side_or_sign(text, tmp_path, monkeypatch):
+    make_root(tmp_path)
+    choose_music(tmp_path, monkeypatch)
+    answer = bind.default().resolve("folder_rename", [text])
+    assert (answer["outcome"], answer["reason"], answer["message"]) == ("bad_args", "usage", words.BAD_FOLDER_RENAME)
 
 
 def test_resolve_refuses_what_it_cannot_make_an_id_of(tmp_path, monkeypatch):
@@ -707,10 +756,10 @@ TRIAL = catalog._e("save_playlists", "playlist trial", "J", "playlist trial A B 
                    params={"op.playlist": catalog._positional(), "op.folder": catalog._positional(),
                            "op.to": catalog.Arg("--to", type="int", required=True),
                            "op.off": catalog.Arg("--off", type="bool"), "files.choice": catalog.Arg("--files")},
-                   fixed={"op.op": "rename", "lines": None, "loaded_version": None})
+                   fixed={"op.op": "rename", "lines": None, "loaded_version": None, "plan_id": None})
 OTHER = catalog._e("save_playlists", "playlist other", "J", "playlist other A", built=True, locks={"library"},
                    params={"op.playlist": catalog._positional()},
-                   fixed={"op.op": "remove", "lines": None, "loaded_version": None})
+                   fixed={"op.op": "remove", "lines": None, "loaded_version": None, "plan_id": None})
 
 
 @pytest.fixture
@@ -762,7 +811,8 @@ def test_a_flag_the_all_word_stands_in_for_is_not_required_in_help(capsys):
 def test_the_arguments_of_a_command_pack_the_dotted_keys_into_their_dict(trial):
     kwargs, failed = call._arguments(trial, {"op.playlist": "A", "op.folder": "B", "op.to": 2}, "playlist trial", None, False)
     assert failed is None
-    assert kwargs == {"op": {"playlist": "A", "folder": "B", "to": 2, "op": "rename"}, "lines": None, "loaded_version": None}  # no `files`: no key given
+    assert kwargs == {"op": {"playlist": "A", "folder": "B", "to": 2, "op": "rename"}, "lines": None, "loaded_version": None,
+                      "plan_id": None}  # no `files`: no key given
 
 
 def test_a_dict_given_whole_is_copied_and_never_changed(trial):

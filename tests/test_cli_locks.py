@@ -207,7 +207,7 @@ def _parked(api, rec, *, all_of_them: bool = False, phase: str | None = None):
     elif all_of_them:
         answer = api.upgrade_all()
     else:  # with the plan of its dry run, as `--plan` runs it: that also reads rekordbox's state (`rekordbox_r`)
-        plan_id = api.save_plan("upgrade apply", api.upgrade_preview(["t2"], "same_track"), "upgrade apply t2 --dry-run")
+        plan_id = api.save_plan("upgrade apply", api.upgrade_preview(["t2"], "same_track"), "upgrade apply")
         answer = api.upgrade(["t2"], "same_track", plan_id)
     assert wait_job(api, rec, answer).ok
 
@@ -315,7 +315,8 @@ def _aiff_run(method: str):
         lib, own, events = _own_song(api, ("mp3",) if method == "convert" else ("clean",))  # a Convert; a Rename's item
         scope = {"kind": "lossless", "view": "all", "key": None} if method == "make_aiff" else {
             "kind": "tracks", "tracks": lib.tracks}
-        plan_id = own.save_plan("aiff convert", own.aiff_plan(scope), "aiff convert")
+        command = "aiff rename" if method == "rename" else "aiff convert"  # the plan binds only the command that made it
+        plan_id = own.save_plan(command, own.aiff_plan(scope), command)
         args = {"convert": (lib.tracks, "library", plan_id), "rename": (lib.tracks, plan_id),
                 "make_aiff": (scope, plan_id)}[method]
         assert wait_job(own, events, getattr(own, method)(*args)).ok
