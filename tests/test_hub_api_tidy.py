@@ -668,6 +668,11 @@ def test_a_plan_stands_for_its_version_and_an_if_version_that_differs_is_refused
     assert (answer["outcome"], answer["reason"], answer["message"]) == ("bad_args", "conflicting_flags", playlist_words.PLAN_VERSION_TWO)
     f = wait_job(api, rec, api.save_playlists(op=RENAME, files={"choice": "leave"}, plan_id=plan, loaded_version=version))
     assert f.ok  # the same version says it twice
+    # leave with a plan moves nothing: no batch, the folder and the songs stay, the file holds the renamed line
+    assert f.result["batches"] == [] and (root.library / "Hard_Bounce").is_dir() and not (root.library / "Hard_New").exists()
+    paths = [t["path"] for t in load_state(root)["tracks"].values() if t.get("path")]
+    assert paths and all(x.startswith("Library/Hard_Bounce/") for x in paths)
+    assert "Hard_New = " in root.playlists_file.read_text() and "Hard_Bounce = " not in root.playlists_file.read_text()
 
 
 def test_a_plan_on_a_file_that_changed_is_refused_with_the_dry_run_to_make_a_new_one(root):
