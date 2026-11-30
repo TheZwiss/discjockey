@@ -1787,10 +1787,15 @@ Results:
         reasons lists wrong (sync run lists rekordbox_open, lacks not_set_up; playlist lacks needs_choice,
         version_changed), SYNC_MOVED_WORDS points at `limits set` (dry-run only), tidy batch_id bare number.
         `npm run verify` on 69ee8bf7: 1270 shots, 0 problems. Phase 4 ~8 339k.
-      - **RESUME HERE (LATEST, 2026-11-30, help-reasons fix round running):** Sonnet fix-round, exp. 110k, WT cli4-fx on
-        fix/cli-4-help-reasons from 6642b43e. Then merge into feat + CI, merge feat/cli-4-writes into main + CI,
+      - 2026-11-30: CI on 6642b43e green. Help-reasons fix round (Sonnet fix-round, exp. 110k): **218k** (2x), 82 calls,
+        cache read 11.1M, fresh 204k, out 54k, advisor 0k. 8b0aa000: Entry.answers/never + test_cli_reasons (wave A),
+        SYNC_MOVED_WORDS → window Download limits, moves:N in CLI data; 7435 passed. Merged into feat af9601b6 (CI run
+        46349934153). Seen: other built commands' reasons lists wrong too, import_running unused. Phase 4 ~8 557k.
+      - **RESUME HERE (LATEST, 2026-11-30, reasons-for-all fix round running):** Sonnet fix-round, exp. 130k, WT cli4-fx
+        on fix/cli-help-reasons-all from af9601b6. Then merge into feat + CI, merge feat/cli-4-writes into main + CI,
         release v1.5.0 in full (bump, uv lock, CI, tag, release.yml, publish); memory project_public_release +
         project_issue39_cli. Wave B later on a new branch from main.
+      - RESUME HERE (superseded, 2026-11-30, help-reasons fix round).
       - RESUME HERE (superseded, 2026-11-30, docs agent).
       - RESUME HERE (superseded, 2026-11-30, follow-up fix round).
       - RESUME HERE (superseded, 2026-11-30, V4.4 rehearsal fix round).
