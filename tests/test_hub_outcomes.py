@@ -64,7 +64,7 @@ def test_the_closed_list_of_the_design():
     assert by_outcome["failed"] == {"crashed", "offline", "ffmpeg", "service_error", "qobuz_login_failed", "login_failed",
                                     "playlist_unreadable", "config_invalid", "worker_lost", "failed"}
     assert by_outcome["bad_args"] == {"usage", "unknown_id", "bad_id_kind", "conflicting_flags"}
-    assert by_outcome["busy"] == {"library_lock", "rekordbox_lock", "support_lock", "import_running", "sync_running",
+    assert by_outcome["busy"] == {"library_lock", "rekordbox_lock", "support_lock", "sync_running",
                                   "console"}
     assert by_outcome["needs_person"] == {"rekordbox_open", "login_needed", "login_expired", "keychain", "folder_access",
                                           "full_disk_access", "drive_missing", "browser_sign_in"}
@@ -221,7 +221,7 @@ def test_a_run_that_did_nothing_and_failed_is_failed_and_a_run_that_did_some_is_
 @pytest.mark.parametrize("outcome, reason, problem", [
     ("ok", None, None), ("partial", None, None),  # a job that went through has no problem
     ("failed", "offline", "offline"), ("refused", "setting_off", "setting_off"), ("needs_person", "rekordbox_open", "rekordbox_open"),
-    ("busy", "library_lock", "busy"), ("busy", "console", "console"), ("busy", "import_running", "busy"),
+    ("busy", "library_lock", "busy"), ("busy", "console", "console"),
     ("stopped", "stop", "stopped"), ("stopped", "stop_now", "stopped"), ("stopped", None, "stopped"),
     ("failed", "worker_lost", "failed"), ("failed", None, "failed"), ("refused", "unknown_thing", "refused"),
     ("needs_person", "away", "refused"), ("bad_args", "usage", "refused"), ("busy", None, "busy"),

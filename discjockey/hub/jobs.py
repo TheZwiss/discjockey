@@ -306,7 +306,7 @@ def problem_of(e: BaseException) -> tuple[str, str]:
         return ("changed" if e.forgotten else "refused"), str(e)
     if isinstance(e, playlists_file.PlaylistsChanged):
         return "changed", str(e)
-    if isinstance(e, settings.SettingsError):
+    if isinstance(e, (settings.SettingsError, library.StateError)):  # settings.json, or library.db / the records, cannot be read
         return "config_invalid", str(e)
     if isinstance(e, qobuz.QobuzError):
         return "failed", qobuz.login_problem(e)

@@ -57,7 +57,6 @@ REASONS: dict[str, Reason] = {
         "library_lock": "Another Discjockey job is working on your music folder. Wait until it has finished.",
         "rekordbox_lock": "Another Discjockey window or terminal is changing your rekordbox library.",
         "support_lock": "Another Discjockey process is saving its own settings. Try again in a moment.",
-        "import_running": "An import is running. Wait until it has finished.",
         "sync_running": "A sync is running. Wait until it has finished.",
         "console": "A run in the terminal holds your music folder. Wait until it has finished.",
     }),
