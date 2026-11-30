@@ -1773,9 +1773,16 @@ Results:
         batch and flips `undone_by`; FAIL 10: an all-skipped tidy run records an empty batch. Seen: CLI move batches
         say `via: window`; `new_since_plan` absent when empty. Decided (open-scope): refuse before the job, no
         batch row when nothing moved, `via: terminal`. Phase 4 ~7 775k.
-      - **RESUME HERE (LATEST, 2026-11-30, V4.4 rehearsal fix round running):** Sonnet fix-round, exp. 165k, WT
-        cli4-fx on fix/cli-4-v44r from c1e66f8b. Then merge + CI; the docs agent (AGENTS.md, README agent section,
-        docs/manual.md, llms.txt for V4.1-V4.4), verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14.
+      - 2026-11-30: V4.4 rehearsal fix round (Sonnet fix-round, exp. 165k): **198k**, 72 calls, cache read 9.4M,
+        fresh 185k, out 52k, advisor 0k. e9e1eed1: UNDONE_ALREADY before the job, db.drop_empty_batch in tidy._close,
+        `via` passed, UndoPreview.undone_by (contract + fake); 7401 passed before a late test_run.py edit (not re-run).
+        Seen: needs_yes answered before the pre-job refusal. Gate refused my first follow-up prompt (Scope check line
+        lacked "RESULT:"), re-sent. Phase 4 ~7 973k.
+      - **RESUME HERE (LATEST, 2026-11-30, small fix round running: pre-job refusal before needs_yes):** Sonnet
+        fix-round, exp. 90k, same WT cli4-fx / fix/cli-4-v44r, runs the full suite. Then merge + CI; the docs agent
+        (AGENTS.md, README agent section, docs/manual.md, llms.txt for V4.1-V4.4), verify, CI, merge into main,
+        release v1.5.0 in full. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-11-30, V4.4 rehearsal fix round).
       - RESUME HERE (superseded, 2026-11-30, row 24 rehearsal).
       - RESUME HERE (superseded, 2026-11-30, row 23 fix round).
       - RESUME HERE (superseded, 2026-11-30, row 22 review).
