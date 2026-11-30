@@ -1735,10 +1735,16 @@ Results:
       - 2026-11-30 night: row 18 V4.3 review (Sonnet, exp. 160k): **192k**, 54 calls, cache read 6.9M, fresh 178k,
         out 52k, advisor 0k. 0 Critical, 0 Important, 5 Minor (findings-V4.3.md), no DECIDE. CI on 2a0daae6 green.
         Phase 4 ~6 442k.
-      - **RESUME HERE (LATEST, 2026-11-30 night, row 19 V4.3 fix round running; user asleep, go given):** fix round
-        (Sonnet fix-round, exp. 130k, WT cli4-fx on fix/cli-4-v43 from 2a0daae6) running. Then merge into feat + CI,
-        row 20 rehearsal (WT cli4-rv), rows 21-24 (V4.4) by `.claude/issue39/phase4/phase4-dispatch.md`, measured
-        first; docs agent, verify, CI, merge into main, release v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - 2026-11-30 night: row 19 V4.3 fix round (Sonnet fix-round, exp. 130k): **103k**, 49 calls, cache read 3.6M,
+        fresh 89k, out 19k, advisor 0k. All 5 fixed (201a981f..5d8a6eb8), 7292 passed; merged ffd6ddbb. Seen, no owner:
+        `_resolve_track` → `_song_holding` scans every song per typed path (n×m, like finding 5): carry into the V4.4
+        fix round. Phase 4 ~6 545k.
+      - **RESUME HERE (LATEST, 2026-11-30 night, row 20 V4.3 rehearsal running; user asleep, go given):** rehearsal
+        (Sonnet, exp. 120k, WT cli4-rv detached at ffd6ddbb, clone in the scratchpad) running → rehearsal-V4.3.md. A
+        FAIL → a fix round first. Then rows 21-24 (V4.4: build in a new WT on feat/cli-4-<topic> from feat, adds
+        prejob_tidy_up) by `.claude/issue39/phase4/phase4-dispatch.md`, measured first; docs agent, verify, CI, merge
+        into main, release v1.5.0 in full. Rules 12 + 14 in every prompt.
+      - RESUME HERE (superseded, 2026-11-30, row 19 V4.3 fix round).
       - RESUME HERE (superseded, 2026-11-30, row 18 V4.3 review).
       - RESUME HERE (superseded, 2026-11-30, row 17 V4.3 build).
       - RESUME HERE (superseded, 2026-11-30, fix round + v1.4.2).
