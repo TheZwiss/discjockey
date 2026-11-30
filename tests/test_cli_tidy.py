@@ -177,6 +177,11 @@ def test_a_second_undo_of_a_batch_is_refused_with_no_job_no_batch_and_the_undone
     code, env = run_json(["batch", "undo", f"moves:{batch}", "--yes"], capsys)
     assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", said) and f"by moves:{undo}." in env["message"]
     assert jobs_of(lib) == jobs  # no job record, no worker
+    code, env = run_json(["batch", "undo", f"moves:{batch}"], capsys)  # without --yes: refused first, never asked to confirm
+    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", said), env
+    assert env["data"] is None and jobs_of(lib) == jobs
+    code, env = run_json(["batch", "undo", "moves:999"], capsys)  # a batch that is not there is no question either
+    assert (code, env["outcome"]) == (2, "bad_args") and jobs_of(lib) == jobs
     code, env = run_json(["batch", "undo", f"moves:{batch}", "--dry-run"], capsys)
     assert (code, env["outcome"], env["message"]) == (OK, "ok", said) and env["data"]["undone_by"] == undo
     assert env["data"]["moving"] == 0 and env["data"]["nothing_left"] is True

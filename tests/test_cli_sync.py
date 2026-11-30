@@ -315,6 +315,16 @@ def test_a_check_before_a_job_belongs_to_a_write_job_method_of_the_catalogue():
         assert any(e.kind in ("J", "RJ") for e in catalog.by_method(method)), method
 
 
+def test_a_write_that_needs_yes_and_has_a_check_before_its_job_has_a_dry_run():
+    """The check answers before the confirmation (`call.run`), and needs the resolved arguments: `run`'s early `needs_yes`
+    for a command with no dry run answers before anything is resolved, so a command with a check must have one."""
+    from discjockey.hub import catalog
+    for name in dir(api_mod.CliApi):
+        if name.startswith("prejob_"):
+            for entry in catalog.by_method(name[len("prejob_"):]):
+                assert entry.dry_run or not entry.needs_yes, entry.method
+
+
 def test_a_sync_run_that_passes_the_check_starts_its_job_once(two_to_download, stubbed_sync, spawned, capsys):
     found = two_to_download()
     assert run_json(["sync", "read"], capsys)[0] == OK
