@@ -93,7 +93,7 @@ class Flags:
     todo: str | None = None
     search: str | None = None
     quality: str | None = None
-    auto_upgrade_only: bool = False  # `sync run --auto-upgrade-only`: the phase alone (`catalog.SWITCHES`)
+    switch: bool = False  # the command's switch (`catalog.SWITCHES`) was given: `sync run --auto-upgrade-only`, `duplicate keep --all`
 
 
 @dataclass
@@ -202,6 +202,15 @@ def _option_type(arg: catalog.Arg):
 
 
 SWITCH_ALONE_WORDS = ("--auto-upgrade-only runs only the sync's last phase: it takes no action ids and no --how-many.")
+KEEP_ALL_WORDS = "--all keeps every file of the group: say it without a file."
+SWITCH_WORDS = {"sync run": SWITCH_ALONE_WORDS, "duplicate keep": KEEP_ALL_WORDS}  # what a line that gives a switch a word its entry doesn't take hears
+# What a missing positional is asked for where the generic "Say which <name>" is not enough: (command, parameter) -> words
+MISSING_WORDS = {
+    ("question answer", "song_key"): "Say which question: same:ID (question list shows them).",
+    ("question answer", "same"): "Say yes (it is the same song) or no (keep them apart).",
+    ("duplicate keep", "group_id"): "Say which group: dup:IDS (duplicate list shows them).",
+    ("duplicate keep", "file_id"): "Say which file stays (file:N), or --all to keep every file.",
+}
 SYNC_DRY_RUN_WORDS = ("sync run --dry-run shows the whole plan, as sync plan does; its presets say what each --how-many "
                       "would run. Say it without action ids, --plan or --how-many.")
 
@@ -301,15 +310,16 @@ def _add_arguments(leaf: argparse.ArgumentParser, entries: list[Entry]) -> None:
             else:
                 leaf.add_argument(arg.flag, dest=name, type=_option_type(arg), default=argparse.SUPPRESS,
                                   action="append" if arg.many else "store")
+    own_switch = catalog.SWITCHES.get(" ".join(primary.command))  # this command's own: `upgrade apply --all` stays the selection
     for flag in extra_flags(entries, taken):
-        if flag == "--all":
+        if own_switch is not None and flag == own_switch[0]:
+            leaf.add_argument(flag, dest="_switch", action="store_true", default=argparse.SUPPRESS)
+        elif flag == "--all":
             leaf.add_argument(flag, dest="_sel_all", action="store_true", default=argparse.SUPPRESS)
         elif flag in SELECTION_FLAGS:
             field_name, switch, _ = SELECTION_FLAGS[flag]
             leaf.add_argument(flag, dest=f"_sel_{field_name}", action="store_true" if switch else "store",
                               default=argparse.SUPPRESS)
-        elif flag in (switch for switch, _ in catalog.SWITCHES.values()):
-            leaf.add_argument(flag, dest=f"_{flag[2:].replace('-', '_')}", action="store_true", default=argparse.SUPPRESS)
         elif flag in ("--dry-run", "--yes"):
             leaf.add_argument(flag, dest=f"_{flag[2:].replace('-', '_')}", action="store_true", default=argparse.SUPPRESS)
         else:
@@ -403,7 +413,7 @@ def parse(argv: list[str]) -> Parsed:
     command = tuple(ns.pop("_command"))
     for key in [k for k in ns if k.startswith(("_noun", "_word"))]:
         del ns[key]
-    for key, attr in (("_dry_run", "dry_run"), ("_yes", "yes"), ("_auto_upgrade_only", "auto_upgrade_only")):
+    for key, attr in (("_dry_run", "dry_run"), ("_yes", "yes"), ("_switch", "switch")):
         if ns.pop(key, False):
             setattr(flags, attr, True)
     selected = ns.get("batch_id") is not None  # `--batch` says which songs: the batch's
@@ -426,6 +436,8 @@ def parse(argv: list[str]) -> Parsed:
         return Parsed(command, [], ns, flags, words)
     entries = commands()[command]
     primary = catalog.primary(entries)
+    if flags.switch:  # the entry the switch runs takes the words: `duplicate keep dup:3-5 --all` needs no file
+        primary = next(e for e in entries if e.method == catalog.SWITCHES[" ".join(command)][1])
     signature = signature_of(primary.method)
     if catalog.dry_run_only(command) and not flags.dry_run:
         raise UsageError(DRY_RUN_ONLY_WORDS.format(command=" ".join(command)))
@@ -440,6 +452,7 @@ def parse(argv: list[str]) -> Parsed:
         if (arg.positional and name not in ns and needed
                 and not (selected and name == "track_ids")):  # --all / --rows say which songs instead
             missing = missing or UsageError(_selection_words("batch_id" in signature.parameters) if name == "track_ids"
+                                            else MISSING_WORDS[(" ".join(command), name)] if (" ".join(command), name) in MISSING_WORDS
                                             else "Say on or off." if arg.type == "bool" else f"Say which {_what(name)}: {form_of(name, arg, command)}.")
         if arg.flag and name not in ns and needed and not flags.all:  # a flag the method cannot do without; the verb's own --all has its meaning without it
             missing = missing or UsageError(f"{arg.flag} is missing.")

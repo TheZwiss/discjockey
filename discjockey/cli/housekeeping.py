@@ -158,11 +158,16 @@ def _args_of(entries: list[Entry]) -> list[dict]:
     selecting = parser.selects(primary)
     params = catalog.effective_params(primary, signature)
     all_stands_in = "--all" in parser.extra_flags(entries, {a.flag for a in params.values() if a.flag})
+    switch = catalog.SWITCHES.get(" ".join(primary.command))  # the entry the command's switch runs: a word it doesn't take is not required
+    switch_params = ({n for n in catalog.effective_params(e, parser.signature_of(e.method))}
+                     if switch and (e := next((e for e in entries if e.method == switch[1]), None)) else None)
     out = []
     for name, arg in params.items():
         if not (arg.positional or arg.flag):
             continue  # built by `resolve` from another argument: the person never types it
         required = catalog.required(name, arg, signature) and not (all_stands_in and not arg.positional)
+        if switch_params is not None and name not in switch_params:
+            required = False  # the switch stands in for it (`duplicate keep --all` for the file)
         kind = arg.resolve.split(":")[0] if arg.resolve else None
         by_kind = catalog.BY_ID_KIND.get(" ".join(primary.command))  # `batch undo`: every id kind the command takes
         if by_kind and by_kind[0] == name:

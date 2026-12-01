@@ -1,0 +1,24 @@
+Check tracks  0
+Sub           2 tracks are not lossless yet, 2 questions about your files
+Hidden count  0
+Show hidden   no
+Empty         none
+
+Chips
+All              4
+Rekordbox check  0
+Missing file     0
+Same song        1
+Duplicate        1
+Upgrade ready    0
+Cdj              0
+Not found        1
+Weak             1
+Good lossy       0
+Fake             0
+Other            0
+
+Groups
+Key        Label       Hint                          Items
+duplicate  Duplicates  the same song more than once  track_id: dup:3-4, artist: Example Artist, title: Copy 1, folder: , duration_s: 200.0, status: lossless, quality: lossless, quality_label: LOSSLESS, cutoff_hz: none, source: none, source_name: none, in_playlists: no, hidden: no, upgrade_ready: no, path: <tmp>/outside/Own/Example Artist - Copy 1.aiff, added: none, cover_url: none, rev: none, group: duplicate, file_state: here, detail: The same audio in 2 files, free: no, pair: group_id: dup:3-4, why: same_audio, files: file_id: 3, id: file:3, song_key: local:1, path: <tmp>/outside/Own/Example Artist - Copy 1.aiff, artist: Example Artist, title: Copy 1, duration_s: 200.0, quality: lossless, quality_label: LOSSLESS, online: yes, audio_url: none, in_playlist: no, file_id: 4, id: file:4, song_key: local:2, path: <tmp>/outside/Own/Example Artist - Copy 2.aiff, artist: Example Artist, title: Copy 2, duration_s: 200.0, quality: lossless, quality_label: LOSSLESS, online: yes, audio_url: none, in_playlist: no, recommended: none, recommended_why: none
+1 of 1 shown

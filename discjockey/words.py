@@ -63,6 +63,8 @@ NOUN_WORDS = {
     "open": "Show a song, a folder or a report in the Finder, or open a web page.",
     "history": "What changed, newest first, and how to undo it.",
     "doctor": "Everything that is wrong, and what to do about it.",
+    "question": "The import's questions: is a file of yours a song of your playlists? List them, answer one.",
+    "duplicate": "Files of yours that are the same song: list the groups, keep one file or all of them.",
 }
 
 NO_PLAYLIST = "No playlist called “{name}”."

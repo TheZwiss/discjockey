@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 40
+PLANNED_CEILING = 37
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -397,8 +397,10 @@ def test_duplicate_keep_with_a_file_id_runs_keep_file_and_all_runs_keep_duplicat
     assert {e.command for e in by_method.values()} == {("duplicate", "keep")} and not catalog.by_method("supersede_duplicate")
     assert "supersede_duplicate" not in BRIDGE
     assert list(by_method["keep_file"].params) == ["group_id", "file_id", "paths"]
-    assert by_method["keep_file"].params["file_id"].positional and by_method["keep_file"].params["paths"].resolve == "duplicate_paths"
-    assert catalog.DISPATCH["duplicate keep"] == ("a file id as the second word runs keep_file, `--all` runs keep_duplicates")
+    assert by_method["keep_file"].params["file_id"].positional and by_method["keep_file"].params["paths"].resolve == "duplicate"
+    assert catalog.SWITCHES["duplicate keep"] == ("--all", "keep_duplicates")  # keep_file comes first: the parser takes its words from it
+    assert catalog.primary([e for e in catalog.ENTRIES if e.command == ("duplicate", "keep")]).method == "keep_file"
+    assert catalog.DISPATCH["duplicate keep"].startswith("`--all` runs keep_duplicates (SWITCHES), else keep_file")
 
 
 def test_a_read_stands_in_for_a_write_that_is_planned_and_only_until_the_write_is_built(monkeypatch):

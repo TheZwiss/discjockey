@@ -402,6 +402,10 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | What watching a folder would find, before adding it | `folder check PATH` |
 | **W** Watch a folder (nothing is copied, moved, renamed or re-tagged) / stop watching one (needs `--yes`) | `folder add PATH --dry-run` / `folder remove folder:PATH --dry-run`, then `--yes` |
 | What Settings holds; the Auto-upgrade switch | `settings show`; **W** `settings set auto-upgrade on\|off` |
+| The import's questions: is a file of the person's a song of their playlists? | `question list` |
+| **W** Answer one (yes links the file to the playlist song, no lets the next sync download it) | `question answer same:ID yes\|no` |
+| Files of the person's that are the same song, in groups | `duplicate list` |
+| **W** Keep one file of a group (the other files go to `Superseded/`, with no undo) / keep every file | `duplicate keep dup:IDS file:N --dry-run`, then without `--dry-run` / `duplicate keep dup:IDS --all` |
 | Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
 | The programs Discjockey needs (ffmpeg, ffprobe, deno, yt-dlp) | `tools status` |
 | What Setup still needs; whether a folder can be the music folder | `setup status`, `setup music PATH --dry-run` |
@@ -409,6 +413,11 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 
 `settings set auto-upgrade` changes whether every sync also moves files and writes rekordbox at its end: it is the
 person's choice, never yours to flip for convenience.
+
+`question answer` and `duplicate keep` are the person's decisions too: ask, never pick for them (`recommended` and
+`recommended_why` in a group of `duplicate list` are the window's hint, to show them). The ids are the ones the lists
+print (`same:ID`, `dup:IDS`, `file:N`); an id that has gone stale (the question was answered, a file of the group moved
+or went, the group was answered) is `refused` / `changed` with the list in `next`, and nothing was done.
 
 ### Jobs
 
@@ -501,7 +510,6 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
 touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
 
-- **Questions and duplicates** about the person's own songs (is this the same song, which copy to keep).
 - **Per-song decisions:** Never download, Hide, Show again, adding a bought file, searching for another version,
   previewing or using a candidate or a link, rejecting the current version.
 - **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube, choosing or changing the music

@@ -22,7 +22,7 @@ from ..rekordbox import lock as rb_lock
 from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
 from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, PAGING_ON_RUN,
-                     PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_ALONE_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
+                     PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
                      parameters_of, selects, signature_of)
 
 NOT_BUILT = "{command} is not built yet."
@@ -498,15 +498,19 @@ def choose(entries: list[Entry], flags: Flags, args: Mapping | None = None) -> E
 
 
 def _by_switch(entries: list[Entry], command: str, flags: Flags, args: Mapping) -> Entry:
-    """The entry of a command with a switch (`sync run`): with the switch its own entry, which takes neither action ids nor
-    `--how-many` (a flag is never ignored, design §2.2); without it the whole run, whose `--dry-run` is `sync plan`'s answer
-    and so takes none of the words that choose what to run."""
+    """The entry of a command with a switch (`sync run`, `duplicate keep`): with the switch its own entry, which takes none
+    of the words the other entry has (a flag is never ignored, design §2.2: `sync run --auto-upgrade-only` takes no action
+    ids and no `--how-many`, `duplicate keep --all` no file); without it the other entry, whose `--dry-run` is `sync
+    plan`'s answer and so takes none of the words that choose what to run."""
     switch_method = catalog.SWITCHES[command][1]
-    if flags.auto_upgrade_only:
-        if args.get("selected") or args.get("how_many") is not None:
-            raise UsageError(SWITCH_ALONE_WORDS, "conflicting_flags")
-        return next(e for e in entries if e.method == switch_method)
-    if flags.dry_run and (args.get("selected") or args.get("plan_id") is not None or args.get("how_many") is not None):
+    if flags.switch:
+        entry = next(e for e in entries if e.method == switch_method)
+        takes = catalog.effective_params(entry, signature_of(entry.method))
+        if any(value not in (None, [], "") and name not in takes for name, value in args.items()):
+            raise UsageError(SWITCH_WORDS[command], "conflicting_flags")
+        return entry
+    if command == "sync run" and flags.dry_run and (
+            args.get("selected") or args.get("plan_id") is not None or args.get("how_many") is not None):
         raise UsageError(SYNC_DRY_RUN_WORDS, "conflicting_flags")
     return catalog.primary([e for e in entries if e.method != switch_method])
 

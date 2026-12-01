@@ -1,0 +1,9 @@
+Moved to Superseded/Own/Example Artist - Copy 2.aiff.
+
+Recovered   none
+Kept track  local:1
+
+Results
+Section   Folder  Artist          Title   Track id  Note                                                   Status    Source  Cutoff hz  Path                                         Error kind  Found status
+replaced          Example Artist  Copy 2  local:2   Moved to Superseded/Own/Example Artist - Copy 2.aiff.  lossless  manual  none       Superseded/Own/Example Artist - Copy 2.aiff  none        none
+1 of 1 shown

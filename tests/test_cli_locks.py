@@ -372,6 +372,19 @@ def _kept_preview(api, rec):
     assert answer["ok"] and answer["moves"], answer
 
 
+def _kept_file(api, rec):
+    """`duplicate keep <group> <file>`: a real keep of the group's first file, through to the end of its job."""
+    group = _kept_group(api, rec)
+    paths = [f["path"] for f in group["files"]]
+    assert wait_job(api, rec, api.keep_file(group["group_id"], group["files"][0]["file_id"], paths)).ok
+
+
+def _kept_all(api, rec):
+    """`duplicate keep <group> --all`: a real Keep all, through to the end of its job."""
+    group = _kept_group(api, rec)
+    assert wait_job(api, rec, api.keep_duplicates(group["group_id"], [f["path"] for f in group["files"]])).ok
+
+
 def _tidied(api, rec):
     """A file placed in a folder the playlist order does not put it in (the recorder cleared: its locks are not the call's),
     then `tidy run --all`, through to the end of its job. Returns the batch's id."""
@@ -507,6 +520,9 @@ DRIVERS = {
     "fill_facts": lambda api, rec: wait_job(api, rec, api.fill_facts()),
     "facts_preview": lambda api, rec: api.facts_preview(),
     "keep_preview": _kept_preview,
+    "keep_file": _kept_file,
+    "keep_duplicates": _kept_all,
+    "answer_same_song": lambda api, rec: wait_job(api, rec, api.answer_same_song("t4", "local:3", True)),  # no question is open here (no stored read): the job ends `changed` and still holds its lock
     "track": lambda api, rec: api.track("t2"),
     "todo": lambda api, rec: api.todo(),
     "find_tracks": lambda api, rec: api.find_tracks("naughty"),

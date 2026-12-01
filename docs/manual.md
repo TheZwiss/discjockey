@@ -400,6 +400,8 @@ Mac or on a drive. Your `Library/` is always watched and is listed first.
   **Keep both** (**Keep all**), the list's last row, leaves them all.
 - **Missing files:** a song whose file isn't in any watched folder any more (see "Missing files" above). Both your own music and your playlists' songs can be in it.
 
+In the Terminal: `discjockey question list`, `question answer same:ID yes|no`, `duplicate list`, `duplicate keep dup:IDS file:N|--all`.
+
 Your own music appears on the To-do page only here, under **Upgrade ready**, under **Won't play well on CDJs** (see
 [Making files AIFF](#making-files-aiff)) and under **Missing files**, never as "weak" or "fake" lossless: the Library
 shows each file's quality.

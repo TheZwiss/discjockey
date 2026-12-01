@@ -125,10 +125,12 @@ ALL_METHOD: dict[str, str] = {"upgrade apply": "upgrade_all", "aiff convert": "m
 AIFF = ("aiff convert", "aiff rename")
 ALL_NARROWS: dict[str, tuple[str, ...]] = {"aiff convert": ("where", "todo"), "aiff rename": ("where",)}
 
-# A command with a switch that runs only part of it: `<command> -> (the flag, the method the switch runs)`. The parser offers
-# the flag, `call.choose` picks the switch's entry with it (the command's other entry without it) and `parser.SWITCH_ALONE_WORDS`
-# is what a line that mixes it with the whole run's words hears. `sync run --auto-upgrade-only` is the sync's last phase alone.
-SWITCHES: dict[str, tuple[str, str]] = {"sync run": ("--auto-upgrade-only", "auto_upgrade_run")}
+# A command with a switch that runs another entry of the command: `<command> -> (the flag, the method the switch runs)`. The
+# parser offers the flag, `call.choose` picks the switch's entry with it (the command's other entry without it) and
+# `parser.SWITCH_WORDS` is what a line that gives the switch a word its entry does not take hears. `sync run
+# --auto-upgrade-only` is the sync's last phase alone; `duplicate keep --all` is Keep all (no file stays apart).
+SWITCHES: dict[str, tuple[str, str]] = {"sync run": ("--auto-upgrade-only", "auto_upgrade_run"),
+                                        "duplicate keep": ("--all", "keep_duplicates")}
 
 
 def switch_of(entry: "Entry") -> str | None:
@@ -148,7 +150,7 @@ DISPATCH: dict[str, str] = {
     "sync run": "`--auto-upgrade-only` runs auto_upgrade_run (SWITCHES), else start_sync",
     "batch undo": "the id kind of the first word: `aiff:N` runs batch_undo, `moves:N` runs undo_moves",
     "version use": "`--link URL` runs use_link, else a candidate runs use_candidate",
-    "duplicate keep": "a file id as the second word runs keep_file, `--all` runs keep_duplicates",
+    "duplicate keep": "`--all` runs keep_duplicates (SWITCHES), else keep_file with the file id; --dry-run runs keep_preview",
     "folder crates show": "several folders run set_crates_shown, one runs set_crate_shown",
     "folder crates hide": "several folders run set_crates_shown, one runs set_crate_shown",
     "folder crates default": "several folders run set_crates_shown, one runs set_crate_shown",
@@ -336,6 +338,10 @@ ENTRIES: tuple[Entry, ...] = (
        fixed={"filter": "upgrade_ready"}, built=True, locks={"rekordbox_r"}),
     _e("todo", "missing list", "R", "missing list", params={"show_hidden": Arg("--hidden", type="bool")},
        fixed={"filter": "missing_file"}, built=True, locks={"rekordbox_r"}),
+    _e("todo", "question list", "R", "question list", fixed={"filter": "same_song"}, without=("show_hidden",),
+       built=True, locks={"rekordbox_r"}),
+    _e("todo", "duplicate list", "R", "duplicate list", fixed={"filter": "duplicate"}, without=("show_hidden",),
+       built=True, locks={"rekordbox_r"}),
     _e("todo", "check list", "R", "check list", params={"show_hidden": Arg("--hidden", type="bool")},
        fixed={"filter": "rekordbox_check"}, built=True, locks={"rekordbox_r"}),
     _e("sidebar", "library collections", "R", "library collections", built=True),
@@ -447,13 +453,18 @@ ENTRIES: tuple[Entry, ...] = (
        params={"folder_id": _positional("folder", type="int")}, needs_yes=True, dry_run="removal_preview", built=True,
        locks={"library"}),
     # --- questions, duplicates, AIFF, upgrades, rekordbox check
-    _e("answer_same_song", "question answer", "J", params={
-        "song_key": _derived("question"), "own_key": _derived("question"), "same": _positional(type="bool")}, planned="phase 4: V4.5"),
-    _e("keep_duplicates", "duplicate keep", "J", params={
-        "group_id": _positional("duplicate"), "paths": Arg("--all", type="bool", resolve="duplicate_paths")}, planned="phase 4: V4.5"),
-    _e("keep_file", "duplicate keep", "J", params={
+    _e("answer_same_song", "question answer", "J", "question answer same:t4~local:3 yes", params={
+        "song_key": _positional("question"), "own_key": _derived("question"), "same": _positional("same_answer")},
+       built=True, locks={"library"}, answers=("changed", "refused")),
+    # `duplicate keep` is two entries: a file of the group stays (`keep_file`, first: the parser takes its words from it)
+    # or, with `--all` (`SWITCHES`), every file stays (`keep_duplicates`); `keep_preview` is the `--dry-run` of both
+    _e("keep_file", "duplicate keep", "J", "duplicate keep dup:3-4 file:3 --dry-run", params={
         "group_id": _positional("duplicate"), "file_id": _positional("file", type="int"),
-        "paths": _derived("duplicate_paths", "list")}, planned="phase 4: V4.5"),
+        "paths": _derived("duplicate", "list")}, dry_run="keep_preview", built=True, locks={"library"},
+       answers=("changed", "refused")),
+    _e("keep_duplicates", "duplicate keep", "J", "duplicate keep dup:3-4 --all", params={
+        "group_id": _positional("duplicate"), "paths": _derived("duplicate", "list")}, dry_run="keep_preview",
+       built=True, locks={"library"}, answers=("changed", "refused")),
     # `aiff convert` is three entries of one command: `convert` (named or --rows songs), `make_aiff` (--all [--in C | --todo
     # cdj]: `ALL_METHOD` swaps it in) and the read that is its `--dry-run` (`aiff_plan`, which a worker runs: it may read
     # files). `aiff rename` is `rename` and its own `aiff_plan` (`only` rename). `help` shows one row for each command.
