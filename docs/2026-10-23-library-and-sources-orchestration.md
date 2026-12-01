@@ -1805,9 +1805,14 @@ Results:
         86 calls, cache read 16.1M, fresh 306k, out 88k, advisor 0k. V4.5.md 29.7k; deviations: `keep_preview` dry run,
         generic `switch` (`--all`), answers not in history, no `question answer --dry-run`, open-question check pre-job +
         in-job. Build est. 238k: split after commit (2) (engine+contract | commands+tests+docs). Wave B ~307k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 brief check):** fresh Opus check of V4.5.md (phase4/brief-check.md,
-        files in phase4b/), then the V4.5 build split in two Sonnet agents (after commit (2)), review, fix, then V4.6a
-        brief. Issue 49 a small Sonnet fix round in wave B. Rules 12 + 14. Wave B so far ~307k.
+      - 2026-12-01: V4.5 brief check (Opus, exp. 275k on 42k): **337k** (1.2x), 126 calls, cache read 26.6M, fresh 323k,
+        out 103k, advisor 0k. check-V4.5.md: 16 findings (1 Critical: T9 `NO_PLAN_COMMANDS`; 6 Important), all applied;
+        deviations kept. Build in two Sonnet halves (~194k engine+contract | ~175k commands+tests+docs). Branch
+        feat/cli-4b-writes from main 57688b86 (wave B), feat/cli-4b-questions + WT cli4b-5. Wave B ~644k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 build half 1):** Sonnet half 1 (V4.5.md §7 (1)+(2)) in WT cli4b-5
+        (feat/cli-4b-questions); then write phase4b/handoff-V4.5-1.md from its report, half 2, merge into
+        feat/cli-4b-writes + CI, Sonnet review, fix, then V4.6a brief. Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 brief check).
       - RESUME HERE (superseded, 2026-11-30, v1.5.0 PUBLISHED; phase 4 wave A done).
       - RESUME HERE (superseded, 2026-11-30, merge + v1.5.0).
       - RESUME HERE (superseded, 2026-11-30, reasons-for-all fix round).
