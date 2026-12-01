@@ -1823,9 +1823,15 @@ Results:
         advisor 0k. 9b408a04 F1-F5, e7cdd670 F6 (tool_memo `spy` fixture left the worker's `_held` bytes: a full worker
         evicted the test's own entry; reset + regression test); 7642 passed. Merged into feat 44fd5632, CI green
         (46557240809). Rehearsal brief phase4b/rehearse-V4.5.md (mine). Wave B ~1 293k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 rehearsal):** Sonnet rehearsal (phase4b/rehearse-V4.5.md) on an
-        APFS clone in the scratchpad at feat 44fd5632 (WT cli4b-w); a FAIL → fix round; then V4.6a brief (Opus). Issue 49
-        a small fix round in wave B. Rules 12 + 14.
+      - 2026-12-01: V4.5 rehearsal (Sonnet, exp. 130k): **67k**, 19 calls, cache read 0.9M, advisor 0k: 0 FAIL, but the clone
+        has no group/question, steps 3-8 SKIPPED. Seeded rehearsal V4.5b (mine: own copies in `$W/Seed`, outside watched
+        folders taken out of the clone first; exp. 120k): **109k**, 42 calls, cache read 2.9M, advisor 0k: 11 PASS, 1 SKIPPED
+        (step 8: a question needs a network read), 0 FAIL; B1/B2 PASS. O2: the in-job group refusal says the generic
+        "This track changed…" not GROUP_CHANGED → small fix round; O5: a moved music folder's Library row keeps the old
+        path until the first write → docs/issues.md. Wave B ~1 469k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 small fix round O2/O5):** Sonnet fix-round in WT cli4b-5, merge +
+        CI; then V4.6a brief (Opus). Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 rehearsal).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 fix round).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 review).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 build half 2).
