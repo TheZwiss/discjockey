@@ -569,7 +569,9 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "library facts": [({}, {})],
     "aiff convert": [({"track_ids": "all-tracks"}, {}), ({}, {"all": True}), ({}, {"all": True, "todo": "cdj"})],
     "aiff rename": [({"track_ids": "all-tracks"}, {}), ({}, {"all": True})],
-    "sync run": [({}, {}), ({}, {"auto_upgrade_only": True})],
+    "sync run": [({}, {}), ({}, {"switch": True})],
+    "duplicate keep": [({"group_id": "a-duplicate-group", "file_id": "its-first-file"}, {}),
+                       ({"group_id": "a-duplicate-group"}, {"switch": True})],
     "folder add": [({"path": "a-folder"}, {})],
     "folder remove": [({"folder_id": "a-watched-folder"}, {})],
     "playlist add": [({"op.url": SC_SET, "op.folder": "New_set"}, {})],  # (SC_SET is not listed: the file holds A and B)
@@ -588,7 +590,7 @@ def t9_cases():
 
 @needs_ffmpeg
 @pytest.mark.parametrize("command,args,flags", t9_cases(), ids=lambda v: str(v) if isinstance(v, str) else "")
-def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inline_workers, tmp_path_factory, command, args, flags):
+def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inline_workers, tmp_path_factory, monkeypatch, command, args, flags):
     lib = upgrades
     given = Flags(dry_run=True, **flags)
     args = {k: (lib.tracks if v == "all-tracks" else v) for k, v in args.items()}
@@ -613,6 +615,15 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
         made = rb_backup.Backup.ensure(lib.paths, lib.place, dbid=dbid, batch_id=None, tracks=[])
         made.close(lib.place)
         args["backup"] = made.id
+    if args.get("group_id") == "a-duplicate-group":  # the import's duplicate group of two own files (the import's own job record is the setup's)
+        import shutil
+
+        from hub_helpers import fake_import, own_questions
+        group = own_questions(lib.paths, fake_import(monkeypatch))["group"]
+        shutil.rmtree(lib.paths.support / "jobs")
+        args["group_id"] = group["group_id"]
+        if args.get("file_id") == "its-first-file":
+            args["file_id"] = group["files"][0]["id"]
     if args.get("path") == "a-folder":  # a folder outside the music folder, empty (what `folder add` would watch)
         args["path"] = str(tmp_path_factory.mktemp("to-watch"))
     if args.get("folder_id") == "a-watched-folder":  # a watched import folder, typed as its path

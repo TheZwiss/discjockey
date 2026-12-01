@@ -267,7 +267,7 @@ def test_help_lists_the_sync_run_with_its_switch_and_its_locks(capsys):
     assert set(entry["locks"]) == {"library", "rekordbox_r", "rekordbox_w"} and entry["example"] == "sync run --dry-run"
     assert set(entry["methods"]) == {"start_sync", "auto_upgrade_run"} and entry["dry_run_method"] == "sync_preview"
     assert catalog.entry_of("auto_upgrade_run", "sync run").example == "sync run --auto-upgrade-only --dry-run"
-    assert parser.parse(PHASE).flags.auto_upgrade_only
+    assert parser.parse(PHASE).flags.switch
 
 
 def test_the_phase_plan_is_saved_under_its_own_line_so_an_expired_one_names_that_dry_run(lib, capsys):

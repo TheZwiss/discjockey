@@ -324,6 +324,7 @@ class TodoItemBase(TrackRow):
 class FileSide(TypedDict):
     """One file of a question or of a duplicate group. `path` is absolute for an import folder's file."""
     file_id: Annotated[int, F("The file's id.", shown=False)]
+    id: Annotated[str, F("The file's id as the command line takes it, `file:<n>` (the window ignores it).")]
     song_key: Annotated[str | None, F("The song the file is linked to, or null.", shown=False)]
     path: Annotated[str, F("The file's path.")]
     artist: Annotated[str, F("The artist.")]
@@ -357,6 +358,8 @@ DuplicateWhy = alias("DuplicateWhy", Literal["same_audio", "same_song"], doc="Wh
 @shape
 class QuestionPair(TypedDict):
     """\"Is this the same song?\": a playlist song a file of the user's own might be."""
+    id: Annotated[str, F("The question's id as the command line takes it, `same:<song key>~<own key>` (the window "
+                         "ignores it).")]
     song_key: Annotated[str, F("The playlist song's key.", shown=False)]
     own_key: Annotated[str, F("The user's own song's key.", shown=False)]
     why: Annotated[QuestionWhy, F("Why it is asked.")]

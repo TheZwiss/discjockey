@@ -745,6 +745,8 @@ export type TodoItemBase = Omit<TrackRow, 'own'> & {
 export type FileSide = {
   /** The file's id. */
   file_id: number;
+  /** The file's id as the command line takes it, `file:<n>` (the window ignores it). */
+  id: string;
   /** The song the file is linked to, or null. */
   song_key: string | null;
   /** The file's path. */
@@ -788,6 +790,8 @@ export type QuestionWhy = 'artist' | 'no_artist' | 'length' | 'no_length';
 export type DuplicateWhy = 'same_audio' | 'same_song';
 /** "Is this the same song?": a playlist song a file of the user's own might be. */
 export type QuestionPair = {
+  /** The question's id as the command line takes it, `same:<song key>~<own key>` (the window ignores it). */
+  id: string;
   /** The playlist song's key. */
   song_key: string;
   /** The user's own song's key. */
@@ -4539,6 +4543,31 @@ export type BatchUndoPreview = UndoUpgradePreviewAnswer & {
 export type FactsPreview = {
   /** How many own files lack stored facts. */
   total: number;
+};
+/** One file `duplicate keep` would move to Superseded/. */
+export type KeepMove = {
+  /** The file's id. */
+  file_id: number;
+  /** The file's id as the command line takes it, `file:<n>`. */
+  id: string;
+  /** Where the file is now, as the records hold it. */
+  from_path: string;
+  /** Where it would go, relative to the music folder: its place in Superseded/ as things stand. */
+  to: string;
+};
+/** The dry run of `duplicate keep`: nothing moves, nothing is recorded. */
+export type KeepPreview = {
+  /** The group, `dup:<ids>`. */
+  group_id: string;
+  /** The file that stays (its `file_id`); null for `--all`, which keeps every file. */
+  keep: number | null;
+  /** Each other file of the group, in the order they would move; none for `--all`. */
+  moves: KeepMove[];
+  /**
+   * What would happen, in words: how many files go to Superseded/ and that it can't be undone, or that every
+   * file stays and the group isn't asked about again.
+   */
+  words: string;
 };
 /**
  * The result of `fill_facts` (`library facts`): the audio facts read for the files that had none (codec, rate,

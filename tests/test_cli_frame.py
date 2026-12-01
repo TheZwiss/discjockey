@@ -73,7 +73,35 @@ def test_t2_every_built_entry_parses_and_every_parser_command_is_built_or_housek
 def test_t2_the_sync_words_parse(line, args):
     parsed = parser.parse(shlex.split(line))
     assert parsed.command == tuple(line.split()[:2]) and parsed.args == args
-    assert parsed.flags.auto_upgrade_only == ("--auto-upgrade-only" in line)
+    assert parsed.flags.switch == ("--auto-upgrade-only" in line)
+
+
+@pytest.mark.parametrize("line,args,switch", [
+    ("question list", {}, False), ("duplicate list", {}, False),
+    ("question answer same:t4~local:3 yes", {"song_key": "same:t4~local:3", "same": "yes"}, False),
+    ("duplicate keep dup:3-5 file:3", {"group_id": "dup:3-5", "file_id": "file:3"}, False),
+    ("duplicate keep dup:3-5 --all", {"group_id": "dup:3-5"}, True),
+])
+def test_t2_the_question_and_duplicate_words_parse_and_the_keep_switch_stands_in_for_the_file(line, args, switch):
+    """`--all` is `duplicate keep`'s own switch (`catalog.SWITCHES`), not the selection of songs: `flags.all` stays off, and
+    with it the file is not asked for."""
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.command == tuple(line.split()[:2]) and parsed.args == args and parsed.missing is None
+    assert parsed.flags.switch is switch and not parsed.flags.all
+
+
+def test_t2_a_keep_with_a_file_and_the_switch_is_conflicting_flags_and_one_with_neither_says_which():
+    line = shlex.split("duplicate keep dup:3-5 file:3 --all")
+    entries = parser.commands()[("duplicate", "keep")]
+    parsed = parser.parse(line)
+    assert parsed.flags.switch and parsed.args["file_id"] == "file:3"  # the parser reads it; `choose` refuses it
+    with pytest.raises(parser.UsageError) as e:
+        call.choose(entries, parsed.flags, parsed.args)
+    assert (e.value.message, e.value.reason) == (parser.KEEP_ALL_WORDS, "conflicting_flags")
+    assert call.choose(entries, parser.Flags(switch=True), {"group_id": "dup:3-5"}).method == "keep_duplicates"
+    assert call.choose(entries, parser.Flags(), {"group_id": "dup:3-5", "file_id": "file:3"}).method == "keep_file"
+    with pytest.raises(parser.UsageError, match="or --all to keep every file"):
+        parser.parse(shlex.split("duplicate keep dup:3-5"))
 
 
 @pytest.mark.parametrize("line,args", [
@@ -99,10 +127,10 @@ def test_t2_a_switch_and_the_words_of_the_whole_run_that_clash_are_conflicting_f
 
 def test_t2_the_switch_picks_its_entry_and_the_whole_run_is_the_other():
     entries = parser.commands()[("sync", "run")]
-    with_switch = call.choose(entries, parser.Flags(auto_upgrade_only=True), {})
+    with_switch = call.choose(entries, parser.Flags(switch=True), {})
     without = call.choose(entries, parser.Flags(), {})
     assert (with_switch.method, without.method) == ("auto_upgrade_run", "start_sync")
-    assert call.choose(entries, parser.Flags(auto_upgrade_only=True, dry_run=True), {"plan_id": "plan:000000000000"}).method == "auto_upgrade_run"
+    assert call.choose(entries, parser.Flags(switch=True, dry_run=True), {"plan_id": "plan:000000000000"}).method == "auto_upgrade_run"
 
 
 @pytest.mark.parametrize("argv,where", [

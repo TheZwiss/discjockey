@@ -5797,6 +5797,11 @@
           "type": "integer",
           "x-shown": false
         },
+        "id": {
+          "description": "The file's id as the command line takes it, `file:<n>` (the window ignores it).",
+          "type": "string",
+          "x-shown": true
+        },
         "in_playlist": {
           "description": "Whether the file is the library's file of a playlist song.",
           "type": "boolean",
@@ -5842,6 +5847,7 @@
       },
       "required": [
         "file_id",
+        "id",
         "song_key",
         "path",
         "artist",
@@ -6825,6 +6831,82 @@
         "results",
         "recovered",
         "kept_track"
+      ],
+      "type": "object"
+    },
+    "KeepMove": {
+      "additionalProperties": false,
+      "description": "One file `duplicate keep` would move to Superseded/.",
+      "properties": {
+        "file_id": {
+          "description": "The file's id.",
+          "type": "integer",
+          "x-shown": false
+        },
+        "from_path": {
+          "description": "Where the file is now, as the records hold it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "id": {
+          "description": "The file's id as the command line takes it, `file:<n>`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "to": {
+          "description": "Where it would go, relative to the music folder: its place in Superseded/ as things stand.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "file_id",
+        "id",
+        "from_path",
+        "to"
+      ],
+      "type": "object"
+    },
+    "KeepPreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `duplicate keep`: nothing moves, nothing is recorded.",
+      "properties": {
+        "group_id": {
+          "description": "The group, `dup:<ids>`.",
+          "type": "string",
+          "x-shown": false
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file that stays (its `file_id`); null for `--all`, which keeps every file.",
+          "x-shown": false
+        },
+        "moves": {
+          "description": "Each other file of the group, in the order they would move; none for `--all`.",
+          "items": {
+            "$ref": "#/$defs/KeepMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "words": {
+          "description": "What would happen, in words: how many files go to Superseded/ and that it can't be undone, or that every file stays and the group isn't asked about again.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "group_id",
+        "keep",
+        "moves",
+        "words"
       ],
       "type": "object"
     },
@@ -10101,6 +10183,11 @@
           "description": "The user's own file.",
           "x-shown": true
         },
+        "id": {
+          "description": "The question's id as the command line takes it, `same:<song key>~<own key>` (the window ignores it).",
+          "type": "string",
+          "x-shown": true
+        },
         "own_key": {
           "description": "The user's own song's key.",
           "type": "string",
@@ -10123,6 +10210,7 @@
         }
       },
       "required": [
+        "id",
         "song_key",
         "own_key",
         "why",
@@ -18680,6 +18768,7 @@
     "job_status": "JobStatus",
     "keep_duplicates": "Empty",
     "keep_file": "KeepFileResult",
+    "keep_preview": "KeepPreview",
     "library": "Library",
     "library_superseded": "Superseded",
     "limits": "Limits",

@@ -1697,19 +1697,27 @@ def file_side(file_id: int, song_key: str | None, path: str, e: dict | None, qua
     song's entry can describe another file)."""
     name = e if e is not None else {"artist": "", "title": PurePosixPath(path).stem, "duration_ms": None}
     q = {"status": quality_of.get("status"), "cutoff_hz": quality_of.get("cutoff_hz")}
-    return {"file_id": file_id, "song_key": song_key, "path": path, "artist": name["artist"] or "",
+    return {"file_id": file_id, "id": fmt_id("file", file_id), "song_key": song_key, "path": path,
+            "artist": name["artist"] or "",
             "title": name["title"] or "", "duration_s": round((name.get("duration_ms") or 0) / 1000, 1),
             "quality": quality_class(q), "quality_label": quality_label(q), "online": online,
             "audio_url": audio(song_key or "", {"path": path, "file_id": file_id}) if audio and online else None,
             "in_playlist": in_playlist}
 
 
+def question_open(q: Question, state: dict) -> bool:
+    """Whether a question still stands: its own song is in the records with a path (it is gone once answered or
+    removed). The one rule of `_question_item`, `decided_songs` and the command line's answer."""
+    own = state["tracks"].get(q.own_key)
+    return own is not None and bool(own.get("path"))
+
+
 def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | None,
                    away: Mapping[str, str] | None = None) -> dict | None:
-    """The To-do item of a question; None when its own song is gone from the records (answered or removed since)."""
-    own = state["tracks"].get(q.own_key)
-    if own is None or not own.get("path"):
+    """The To-do item of a question; None when it is no longer open (`question_open`)."""
+    if not question_open(q, state):
         return None
+    own = state["tracks"][q.own_key]
     stored = state["tracks"].get(q.song_key)
     track = q.track
     e = stored if stored is not None else {
@@ -1717,7 +1725,8 @@ def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | Non
         "status": "missing", "cutoff_hz": None, "source": None, "in_playlists": True, "hidden": False, "upgrade": None,
         "path": None, "added": None}
     side = file_side(q.file_id, q.own_key, own["path"], own, own, file_online(own, away), False, audio)
-    pair = {"song_key": q.song_key, "own_key": q.own_key, "why": q.why, "delta_s": q.delta_s,
+    pair = {"id": fmt_id("question", f"{q.song_key}~{q.own_key}"), "song_key": q.song_key, "own_key": q.own_key,
+            "why": q.why, "delta_s": q.delta_s,
             "track": {"artist": track.first_artist, "title": track.title,
                       "duration_s": round((track.duration_ms or 0) / 1000, 1), "folder": q.folder, "link": track.link},
             "file": side}
@@ -1743,10 +1752,7 @@ def decided_songs(state: dict, questions: Sequence[Question], duplicates: Sequen
     lists or is `counted`. `owners`: file id -> song key (`db.file_songs`), for a counted group's files, whose
     `dup_files` aren't read."""
     held: set[str] = set()
-    for q in questions:
-        own = state["tracks"].get(q.own_key)
-        if own is not None and own.get("path"):
-            held.add(q.own_key)
+    held.update(q.own_key for q in questions if question_open(q, state))
     for g in duplicates:
         if g.id in counted:
             held.update(owners[i] for i in g.file_ids if i in owners)

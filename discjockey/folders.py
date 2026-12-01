@@ -138,13 +138,20 @@ def answer_same_song(paths: Paths, song_key: str, own_key: str, same: bool, now:
     key; OpProblem(changed) when `song_key` isn't a playlist song's: an own song's, or a song the records know that
     no playlist has any more. A token the records don't know yet is a playlist song still to be downloaded (the
     question comes from the plan, which knows the playlists)."""
+    same_song_checked(paths, song_key, own_key)
+    with db.connect(paths.db_file) as conn:
+        db.set_decision(conn, "same_song", song_key, own_key, "same" if same else "not_same", now or datetime.now())
+
+
+def same_song_checked(paths: Paths, song_key: str, own_key: str) -> None:
+    """The checks `answer_same_song` makes before it records anything, changing nothing: ValueError when `own_key`
+    isn't an own song's key, OpProblem(changed) when `song_key` isn't a playlist song's (see answer_same_song). Also
+    the command line's check before its job."""
     if not is_own(own_key):
         raise ValueError(f"{own_key!r} is not a song of the user's own")
     entry = library.load_state(paths)["tracks"].get(song_key)
     if is_own(song_key) or (entry is not None and not entry.get("in_playlists", True)):
         raise OpProblem(NOT_A_PLAYLIST_SONG, "changed")
-    with db.connect(paths.db_file) as conn:
-        db.set_decision(conn, "same_song", song_key, own_key, "same" if same else "not_same", now or datetime.now())
 
 
 def keep_both(paths: Paths, group_id: str, shown: list[str], now: datetime | None = None) -> None:
@@ -216,14 +223,43 @@ def _heir(moved: DupFile, others: list[DupFile]) -> int | None:
     return min(own, key=lambda o: (STATUS_RANK.get(o.status or "", 3), o.file_id)).file_id
 
 
-def _target(paths: Paths, state: dict, moved: DupFile, watched: str | None) -> str:
+def _target(paths: Paths, state: dict, moved: DupFile, watched: str | None,
+            reserver: NameReserver | None = None) -> str:
     """The moved file's place in Superseded/, mirroring its folder (spec §7; an import folder's as
     `<its name>/<subfolders>`), its name kept; a name taken there gets the song's ID (a playlist song's) or a
-    counter."""
+    counter. `reserver`: the one that has chosen the names of the moves before this one (`keep_targets`), so a name it
+    gave is taken; None: a new one, for a single move."""
     name = PurePosixPath(moved.path).name
     playlist_key = moved.song_key if moved.song_key and not is_own(moved.song_key) else ""
     stem, ext = split_name(strip_id_suffix(name, playlist_key) if playlist_key else name)
-    return NameReserver(paths.root, state).choose(superseded_dir(moved.path, watched), stem, ext, playlist_key)
+    reserver = reserver if reserver is not None else NameReserver(paths.root, state)
+    return reserver.choose(superseded_dir(moved.path, watched), stem, ext, playlist_key)
+
+
+def current_files(paths: Paths, group_id: str, file_id: int | None, shown: list[str]) -> list[DupFile]:
+    """The group's files as they are now, or OpProblem(CHANGED), changing nothing and logging nothing: `_current`
+    on a read-only look at the records (no library.db: `changed`), and with a `file_id` (a keep, which moves the
+    others) a group of fewer than two files is `changed` too, as `keep_file` finds it. The command line's check
+    before the job; the job asks again under the lock."""
+    if not paths.db_file.exists():
+        raise OpProblem(ops.CHANGED, "changed")
+    state = library.load_state(paths)
+    with db.connect(paths.db_file, read_only=True) as conn:
+        files = _current(conn, state, group_id, file_id, shown)
+    if file_id is not None and len(files) < 2:
+        raise OpProblem(ops.CHANGED, "changed")
+    return files
+
+
+def keep_targets(paths: Paths, files: list[DupFile], file_id: int) -> list[tuple[int, str, str]]:
+    """Where `keep_file` would put each file but `file_id`, as things stand, in the order it moves them: (file id,
+    its path now, its place in Superseded/), changing nothing. One NameReserver names them all, as the job's moves
+    do one after the other (a later move finds the earlier one's name taken)."""
+    state = library.load_state(paths)
+    reserver = NameReserver(paths.root, state)
+    with db.connect(paths.db_file, read_only=True) as conn:
+        return [(f.file_id, f.path, _target(paths, state, f, db.watched_root(conn, f.path), reserver))
+                for f in files if f.file_id != file_id]
 
 
 def _current_logged(paths: Paths, conn, state: dict, group_id: str, file_id: int, shown: list[str],

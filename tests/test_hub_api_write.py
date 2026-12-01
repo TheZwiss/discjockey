@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from hub_helpers import (LOSSY, PARKED, fake_import, fake_spotify, import_folder, make_api, make_root, music_root,
-                         refreshed, sync_plan, wait_job, write, window)
+                         own_questions, refreshed, sync_plan, wait_job, write, window)
 
 from discjockey import db, importer, library, models, run
 from discjockey import words as engine_words
@@ -1578,6 +1578,219 @@ def test_supersede_duplicate_is_no_bridge_method_any_more(lib):
     paths, folder, fakes = lib
     api, rec = make_api(paths)
     assert not hasattr(api, "supersede_duplicate") and callable(api.keep_file)
+
+
+# --- the command line's questions and duplicates (issue 39 V4.5): ids, resolvers and the checks before the job ---
+
+@pytest.fixture
+def own(lib):
+    """A CliApi over the library with a stored read (t4 "AEIOU" is asked about) and the import's two groups
+    (`own_questions`): the api, its recorder, the paths and the question's and the group's pairs."""
+    paths, folder, fakes = lib
+    api, rec = make_api(paths, api_class=CliApi)
+    refreshed(api, rec)
+    pairs = own_questions(paths, fakes)
+    return api, rec, paths, pairs
+
+
+def log_lines(paths) -> list[str]:
+    return paths.operations_log.read_text().splitlines() if paths.operations_log.exists() else []
+
+
+def records_of(paths):
+    with db.connect(paths.db_file, read_only=True) as conn:
+        return db.decisions(conn), [tuple(r) for r in conn.execute("SELECT id, path FROM files ORDER BY id")]
+
+
+def test_the_two_groups_carry_the_ids_the_command_line_takes(own):
+    api, rec, paths, pairs = own
+    question, group = pairs["question"], pairs["group"]
+    assert (question["song_key"], question["own_key"]) == ("t4", "local:3")  # Copy 1, Copy 2, then Song 1
+    assert question["id"] == "same:t4~local:3"
+    assert question["file"]["id"] == f"file:{question['file']['file_id']}"
+    assert group["group_id"].startswith("dup:")
+    assert [f["id"] for f in group["files"]] == [f"file:{f['file_id']}" for f in group["files"]]
+    assert group["group_id"] == "dup:" + "-".join(str(f["file_id"]) for f in group["files"])
+    todo = api.todo()
+    items = {g["key"]: g["items"] for g in todo["groups"]}
+    assert items["same_song"][0]["pair"]["id"] == question["id"]
+    assert items["duplicate"][0]["pair"]["files"][0]["id"] == group["files"][0]["id"]
+
+
+def test_the_resolvers_of_questions_and_groups(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    shown = [f["path"] for f in group["files"]]
+    assert api.resolve("question", ["same:t4~local:3"])["resolved"] == [{"song_key": "t4", "own_key": "local:3"}]
+    assert api.resolve("question", ["same:qobuz:9~x~local:2"])["resolved"] == [
+        {"song_key": "qobuz:9~x", "own_key": "local:2"}]
+    assert api.resolve("duplicate", [group["group_id"]])["resolved"] == [
+        {"group_id": group["group_id"], "paths": shown}]
+    ids = [f["file_id"] for f in group["files"]]
+    reversed_id = "dup:" + "-".join(str(i) for i in reversed(ids))
+    assert api.resolve("duplicate", [reversed_id])["resolved"][0]["group_id"] == group["group_id"]  # normalised
+    assert api.resolve("duplicate", ["dup:90-91"])["resolved"] == [{"group_id": "dup:90-91", "paths": []}]  # none there
+    assert api.resolve("file", ["file:4"])["resolved"] == [4]
+    for kind, text, reason in (("file", "4", "unknown_id"), ("file", "/a/b.aiff", "unknown_id"),
+                               ("file", "dup:3-5", "bad_id_kind"), ("duplicate", "dup:3", "unknown_id"),
+                               ("duplicate", "file:3", "bad_id_kind"), ("question", "same:t4", "unknown_id")):
+        bad = api.resolve(kind, [text])
+        assert (bad["ok"], bad["kind"], bad["reason"]) == (False, "bad_args", reason), (kind, text)
+    assert api.resolve("same_answer", ["Yes", "no", " NO "])["resolved"] == [True, False, False]
+    bad = api.resolve("same_answer", ["maybe"])
+    assert (bad["kind"], bad["reason"], bad["message"]) == ("bad_args", "usage",
+                                                           engine_words.BAD_SAME_ANSWER.format(text="maybe"))
+
+
+def test_a_group_with_no_records_resolves_to_no_paths(tmp_path, monkeypatch):
+    paths = music_root(tmp_path)
+    api, rec = make_api(paths, api_class=CliApi)
+    paths.db_file.unlink(missing_ok=True)  # attaching made an empty one
+    assert api.resolve("duplicate", ["dup:3-5"])["resolved"] == [{"group_id": "dup:3-5", "paths": []}]
+
+
+def test_question_open_is_the_rule_of_the_item_and_of_the_songs_held_for_it(own):
+    from discjockey.hub import views
+    api, rec, paths, pairs = own
+    q = api._plan().plan.questions[0]
+    state = api._state()
+    assert views.question_open(q, state) is True
+    assert views._question_item(q, state, None, None) is not None
+    assert views.decided_songs(state, [q], [], {}, set(), None, {}) == {q.own_key}
+    gone = {**state, "tracks": {k: e for k, e in state["tracks"].items() if k != q.own_key}}
+    assert views.question_open(q, gone) is False
+    assert views._question_item(q, gone, None, None) is None
+    assert views.decided_songs(gone, [q], [], {}, set(), None, {}) == set()
+    pathless = {**state, "tracks": {**state["tracks"], q.own_key: {**state["tracks"][q.own_key], "path": None}}}
+    assert views.question_open(q, pathless) is False
+
+
+def test_the_check_before_the_answer_changes_nothing_and_the_job_answers_once(own):
+    api, rec, paths, pairs = own
+    before = (records_of(paths), log_lines(paths), len(rec.events))
+    assert api.prejob_answer_same_song("t4", "local:3", True) == {"ok": True}
+    assert (records_of(paths), log_lines(paths), len(rec.events)) == before  # nothing written, no job
+    first = wait_job(api, rec, api.answer_same_song("t4", "local:3", True))
+    assert first.ok and first.message == engine_words.SAME_ANSWERED[True]
+    answered = records_of(paths)
+    assert answered[0]["same_song"] == [["t4", "local:3", "same"]]
+    gone = api.prejob_answer_same_song("t4", "local:3", False)
+    assert (gone["ok"], gone["kind"], gone["outcome"], gone["message"]) == (
+        False, "changed", "refused", engine_words.QUESTION_GONE)
+    assert [n["run"] for n in gone["next"]] == ["question list"]
+    second = wait_job(api, rec, api.answer_same_song("t4", "local:3", False))  # the window's call, a click too late
+    assert (second.ok, second.problem, second.message) == (False, "changed", engine_words.QUESTION_GONE)
+    assert records_of(paths) == answered  # the first answer stays
+
+
+def test_the_no_answer_has_its_own_words(own):
+    api, rec, paths, pairs = own
+    done = wait_job(api, rec, api.answer_same_song("t4", "local:3", False))
+    assert done.ok and done.message == engine_words.SAME_ANSWERED[False]
+
+
+def test_a_pair_that_is_not_a_question_is_refused_before_a_job(own):
+    api, rec, paths, pairs = own
+    before = (records_of(paths), len(rec.events))
+    own_song = api.prejob_answer_same_song("local:1", "local:2", True)  # an own song as the playlist song
+    assert (own_song["kind"], own_song["message"]) == ("changed", "That song isn't in your playlists any more, so there is nothing to answer.")
+    unasked = api.prejob_answer_same_song("t5", "local:3", True)  # a playlist song nobody asked about
+    assert (unasked["kind"], unasked["message"]) == ("changed", engine_words.QUESTION_GONE)
+    assert api.prejob_answer_same_song("t4", "local:9", True)["kind"] == "changed"  # no such file of yours
+    for args in ((1, "local:3", True), ("t4", None, True), ("t4", "local:3", "yes"), ("t4", "t5", True)):
+        assert api.prejob_answer_same_song(*args)["kind"] == "refused", args
+    assert (records_of(paths), len(rec.events)) == before
+
+
+def test_the_checks_before_keep_file_and_keep_all(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    gid, shown = group["group_id"], [f["path"] for f in group["files"]]
+    first, second = (f["file_id"] for f in group["files"])
+    lines, records = log_lines(paths), records_of(paths)
+    assert api.prejob_keep_file(gid, first, shown) == {"ok": True}
+    assert api.prejob_keep_duplicates(gid, shown) == {"ok": True}
+    stranger = api.prejob_keep_file(gid, 99, shown)  # a file that is not of the group
+    assert (stranger["ok"], stranger["kind"], stranger["reason"], stranger["message"]) == (
+        False, "bad_args", "unknown_id", engine_words.NOT_IN_GROUP.format(file="file:99", group=gid))
+    assert [n["run"] for n in stranger["next"]] == ["duplicate list"]
+    for bad in (api.prejob_keep_file(gid, True, shown), api.prejob_keep_file(gid, None, shown),
+                api.prejob_keep_file("nope", 1, shown), api.prejob_keep_duplicates(gid, "x"),
+                api.prejob_keep_duplicates(5, shown)):
+        assert bad["kind"] == "refused"
+    other = api.prejob_keep_file(gid, first, [shown[0], "/x/else.aiff"])  # not the files the card showed
+    assert (other["kind"], other["outcome"], other["message"]) == ("changed", "refused", engine_words.GROUP_CHANGED)
+    assert [n["run"] for n in other["next"]] == ["duplicate list"]
+    Path(group["files"][1]["path"]).unlink()  # a file of the group is gone: the records know after the next scan
+    wait_job(api, rec, api.rescan_library())
+    lines, records = log_lines(paths), records_of(paths)
+    gone = api.prejob_keep_duplicates(gid, shown)
+    assert (gone["kind"], gone["message"]) == ("changed", engine_words.GROUP_CHANGED)
+    assert (log_lines(paths), records_of(paths)) == (lines, records)  # nothing logged, nothing recorded
+    assert not [e for e in rec.events if isinstance(e, jobs.JobStarted) and e.kind in ("supersede", "answer")]  # no job
+
+
+def test_a_group_answered_keep_all_is_changed_for_both_checks(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    gid, shown = group["group_id"], [f["path"] for f in group["files"]]
+    done = wait_job(api, rec, api.keep_duplicates(gid, shown))
+    assert done.ok and done.message == engine_words.KEPT_ALL
+    for gone in (api.prejob_keep_duplicates(gid, shown), api.prejob_keep_file(gid, group["files"][0]["file_id"], shown),
+                 api.keep_preview(gid, shown, group["files"][0]["file_id"])):
+        assert (gone["kind"], gone["message"]) == ("changed", engine_words.GROUP_CHANGED)
+
+
+def test_the_preview_names_where_keep_file_then_puts_each_file(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    gid, shown = group["group_id"], [f["path"] for f in group["files"]]
+    kept = group["files"][1]["file_id"]
+    lines, records = log_lines(paths), records_of(paths)
+    preview = api.keep_preview(gid, shown, kept)
+    assert preview["ok"] and (preview["group_id"], preview["keep"]) == (gid, kept)
+    assert [m["id"] for m in preview["moves"]] == [f["id"] for f in group["files"] if f["file_id"] != kept]
+    assert [m["from_path"] for m in preview["moves"]] == [group["files"][0]["path"]]
+    assert preview["words"] == engine_words.KEEP_DRY_ONE + " " + engine_words.KEEP_NO_UNDO
+    assert (log_lines(paths), records_of(paths)) == (lines, records) and Path(shown[0]).is_file()  # nothing moved
+    done = wait_job(api, rec, api.keep_file(gid, kept, shown))
+    assert done.ok and [m["to"] for m in preview["moves"]] == [r["path"] for r in done.result["results"]]
+
+
+def test_the_preview_of_three_files_names_what_the_moves_then_give(lib, tmp_path):
+    paths, folder, fakes = lib
+    api, rec = make_api(paths, api_class=CliApi)
+    pair = None
+    wait_job(api, rec, api.add_watched_folder(str(copies(paths, tmp_path, fakes, 3))))
+    pair = next(i for g in api.todo()["groups"] if g["key"] == "duplicate" for i in g["items"])["pair"]
+    shown = [f["path"] for f in pair["files"]]
+    kept = pair["files"][2]["file_id"]
+    preview = api.keep_preview(pair["group_id"], shown, kept)
+    assert preview["words"] == engine_words.KEEP_DRY.format(n=2) + " " + engine_words.KEEP_NO_UNDO
+    assert len({m["to"] for m in preview["moves"]}) == 2  # two names of one folder: the second finds the first taken
+    done = wait_job(api, rec, api.keep_file(pair["group_id"], kept, shown))
+    assert done.ok and [m["to"] for m in preview["moves"]] == [r["path"] for r in done.result["results"]]
+
+
+def test_the_preview_of_keep_all_moves_nothing(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    preview = api.keep_preview(group["group_id"], [f["path"] for f in group["files"]])
+    assert (preview["keep"], preview["moves"], preview["words"]) == (None, [], engine_words.KEEP_ALL_DRY)
+    assert api.result_words("keep_preview", preview) == {"ok": True, "message": preview["words"]}
+    stranger = api.keep_preview(group["group_id"], [f["path"] for f in group["files"]], 99)
+    assert (stranger["kind"], stranger["reason"]) == ("bad_args", "unknown_id")
+
+
+def test_the_methods_of_the_two_groups_need_a_music_folder(tmp_path):
+    import hub_helpers
+    api = CliApi(tmp_path / "support", hub_helpers.Recorder(), hub_helpers.services())  # no music folder chosen
+    hub_helpers._MADE.append(api)
+    for call in (lambda: api.prejob_answer_same_song("t4", "local:1", True),
+                 lambda: api.prejob_keep_file("dup:1-2", 1, []), lambda: api.prejob_keep_duplicates("dup:1-2", []),
+                 lambda: api.keep_preview("dup:1-2", [])):
+        assert call()["kind"] == "no_library"
+
 
 
 def test_removing_a_folder_forgets_its_files_and_reports_what_downloads_again(lib):

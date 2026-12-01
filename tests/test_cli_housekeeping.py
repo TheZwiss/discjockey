@@ -115,8 +115,13 @@ def test_help_of_a_word_that_is_not_there_is_bad_args(capsys):
 
 
 def test_a_command_not_built_is_in_no_help(capsys):
-    code, env = run_json(["help", "question"], capsys)
-    assert code == 2 and env["outcome"] == "bad_args"
+    """Every noun that has only planned commands (the groups of phase 4 build them one by one): `help <noun>` knows none."""
+    unbuilt = sorted({e.command[0] for e in catalog.ENTRIES if e.planned} - {e.command[0] for e in parser.built()})
+    if not unbuilt:
+        pytest.skip("every command is built")
+    for noun in unbuilt:
+        code, env = run_json(["help", noun], capsys)
+        assert code == 2 and env["outcome"] == "bad_args", noun
 
 
 @pytest.mark.parametrize("argv", [["--help"], ["-h"]])

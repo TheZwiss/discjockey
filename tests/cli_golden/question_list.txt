@@ -1,0 +1,24 @@
+Check tracks  0
+Sub           2 tracks are not lossless yet, 2 questions about your files
+Hidden count  0
+Show hidden   no
+Empty         none
+
+Chips
+All              4
+Rekordbox check  0
+Missing file     0
+Same song        1
+Duplicate        1
+Upgrade ready    0
+Cdj              0
+Not found        1
+Weak             1
+Good lossy       0
+Fake             0
+Other            0
+
+Groups
+Key        Label                   Hint                                      Items
+same_song  Is this the same song?  a file of yours might be a playlist song  track_id: t4, artist: Pegassi, title: AEIOU, folder: Hard_Bounce, duration_s: 180.0, status: missing, quality: missing, quality_label: NOT FOUND, cutoff_hz: none, source: none, source_name: none, in_playlists: yes, own: no, hidden: no, upgrade_ready: no, path: none, added: none, cover_url: https://i.scdn.co/image/t4, rev: e50c3d63c8, group: same_song, detail: Same title, different artist, free: no, file_state: here, pair: id: same:t4~local:3, song_key: t4, own_key: local:3, why: artist, delta_s: 0, track: artist: Pegassi, title: AEIOU, duration_s: 180.0, folder: Hard_Bounce, link: https://open.spotify.com/track/t4, file: file_id: 5, id: file:5, song_key: local:3, path: <tmp>/outside/Own/Example Artist - Song 1.aiff, artist: Other Artist, title: AEIOU, duration_s: 180.0, quality: lossless, quality_label: LOSSLESS, online: yes, audio_url: none, in_playlist: no
+1 of 1 shown
