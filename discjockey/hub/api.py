@@ -2829,8 +2829,8 @@ class HubApi:
                         next=[{"run": "duplicate list", "why": "shows each group's files"}])
         try:
             return folders_mod.current_files(self._paths, group_id, file_id, paths)
-        except OpProblem:  # `changed`: the group is not what the card showed
-            raise OpProblem(engine_words.GROUP_CHANGED, "changed",
+        except OpProblem as p:  # `changed` (folders' words, GROUP_CHANGED): the group is not what the card showed
+            raise OpProblem(str(p), "changed",
                             next=[{"run": "duplicate list", "why": "shows the groups as they are now"}]) from None
 
     @bridge
