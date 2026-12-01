@@ -3,6 +3,15 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 50. After the music folder is moved, read commands show the Library folder at its old path until the first write (found by the V4.5b rehearsal, 2026-12-01)
+
+When the config names a new music folder (the folder was moved, or the drive renamed), the Library row of the watched
+folders keeps the old path in `library.db`. `folder list` (and any other read that lists the watched folders, the
+window's Folders page included) then shows `Library/` at the old path, offline, until the first write job opens the
+library and `db.sync_library_path` (discjockey/db.py; called from `db.save`, `db.end_step` and `db.migrate`) changes the row. Reads open the records read-only and never call it (it writes only when the path differs). Fix direction: let the row follow the configured folder at read time (the watched-folders read gives
+`paths.library` for the `library` row, whatever the stored path says), or have the open of the library sync it once under
+the lock the open already takes. Not touched by V4.5.
+
 ## 49. `track spectrum` answers `crashed` for a file that cannot be decoded (found by the help-reasons round, 2026-11-30)
 
 `HubApi.spectrum` lets the `RuntimeError` of `quality.probe` ("ffprobe found no audio in ...") reach the answer wrapper, so a

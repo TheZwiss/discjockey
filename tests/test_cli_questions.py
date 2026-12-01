@@ -224,7 +224,7 @@ def test_a_kept_file_gone_from_disk_is_refused_changed_and_nothing_moves(lib, ca
     shown[0].unlink()  # `file:3`, deleted in the Finder: the records don't know yet
     log = operations(lib)
     code, env = run_json(["duplicate", "keep", GROUP, KEEP], capsys)
-    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "changed"), env
+    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "changed", words.GROUP_CHANGED), env
     assert shown[1].is_file() and not (lib.root / "Superseded").exists()
     assert operations(lib) != log and operations(lib).count('"changed"') == 1  # one `changed` line, no move
 
