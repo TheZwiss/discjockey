@@ -1834,9 +1834,15 @@ Results:
         Library row) in docs/issues.md; 7642 passed. Merged into feat ec4743f7 (CI 46586309302). V4.5 DONE (~1 540k:
         brief 307 + check 337 + build 186+180 + review 186 + fix 97 + rehearsals 67+109 + fix 71). sizing-V4.6a.md on
         ec4743f7 (80.6k with test windows; brief reads ~40k). V4.6a brief (Opus, exp. 240k) dispatched. Wave B ~1 540k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.6a brief):** Opus V4.6a brief (phase4b/V4.6a.md), then fresh Opus
-        check, Sonnet build (halves if > 220k) in a new WT from feat/cli-4b-writes, review, fix, rehearsal. Then V4.6b,
-        V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - 2026-12-01: CI on ec4743f7 green. V4.6a brief (Opus, exp. 240k on 40k): **359k** (1.5x), 117 calls, advisor 0k.
+        V4.6a.md ~9.2k: two halves (hide/never engine + contract ~206k | add-file/reject engine + 6 commands ~211k);
+        deviations: hide/never_download take a list (window sends one), add-file/reject `--dry-run` previews (no plan),
+        no switch dry runs, a planned-song resolver for `track never`, no-op switch logs nothing, `--if-rev` + `--dry-run`
+        = usage error (fixes a silent drop in `upgrade apply`). Wave B ~1 899k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.6a brief check):** fresh Opus check (phase4b/check-V4.6a.md), then
+        Sonnet halves in a new WT from feat/cli-4b-writes, review, fix, rehearsal. Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b.
+        Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 small fix round O2/O5).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 rehearsal).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 fix round).
