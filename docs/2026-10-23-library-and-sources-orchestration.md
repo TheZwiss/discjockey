@@ -1815,9 +1815,14 @@ Results:
       - 2026-12-01: V4.5 half 2 (Sonnet, exp. 175k): **180k**, 51 calls, cache read 6.2M, fresh 165k, out 38k, advisor 0k.
         398f3370 commands (generic `Flags.switch`, 6 goldens, AGENTS.md); 7638 passed; PLANNED_CEILING 37. Merged into
         feat/cli-4b-writes 9a02fe0e (CI run 46554350772). Review brief phase4b/review-V4.5.md. Wave B ~1 010k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 review):** CI on 9a02fe0e, then Sonnet review (phase4b/review-V4.5.md,
-        exp. ~200k), fix round, rehearsal on an APFS clone (duplicate keep moves files), then V4.6a brief. Issue 49 a small
-        fix round in wave B. WT cli4b-w = feat/cli-4b-writes. Rules 12 + 14.
+      - 2026-12-01: CI on 9a02fe0e red once (tests/test_tool_memo.py render-twice, unrelated), green on rerun: flaky →
+        fix round F6. V4.5 review (Sonnet, exp. 200k): **186k**, 43 calls, cache read 4.8M, fresh 180k, out 51k, advisor 0k.
+        findings-V4.5.md (saved by me: the agent's file write was refused): 0 C, 1 I (keep moves the others while the kept
+        file is gone from disk), 4 M. Wave B ~1 196k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 fix round):** Sonnet fix-round F1-F6 in WT cli4b-5, merge into
+        feat/cli-4b-writes + CI, rehearsal on an APFS clone (duplicate keep moves files), then V4.6a brief. Issue 49 a
+        small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 review).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 build half 2).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 build half 1).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 brief check).
