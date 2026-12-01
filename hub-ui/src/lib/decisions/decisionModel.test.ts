@@ -12,7 +12,7 @@ const item = (id: string, extra: Partial<TodoItem> = {}): TodoItem => ({
   quality_label: '16.0 kHz', cutoff_hz: 16000, source: 'youtube', source_name: 'YouTube', in_playlists: true, own: false,
   hidden: false, upgrade_ready: false, path: `Library/Hard_Bounce/A - ${id}.aiff`, added: null, cover_url: null, rev: null,
   group: 'weak', detail: '', free: false, file_state: 'here', ...extra });
-const side = (file_id: number, song_key: string | null, path: string): FileSide => ({ file_id, song_key, path, artist: 'A',
+const side = (file_id: number, song_key: string | null, path: string): FileSide => ({ file_id, id: `file:${file_id}`, song_key, path, artist: 'A',
   title: 'x', duration_s: 200, quality: 'lossless', quality_label: 'LOSSLESS', online: true, audio_url: null,
   in_playlist: false });
 const dup = (files: FileSide[]): DuplicateItem => ({ ...item('dup:1-2', { group: 'duplicate' }), group: 'duplicate',

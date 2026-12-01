@@ -120,7 +120,7 @@ export function questionItems(s: FakeState): QuestionItem[] {
     ...row(q.song_key, q.track.artist, q.track.title, q.track.folder, q.track.duration_s, null, true),
     rev: recordRev('missing', null, null),
     group: 'same_song', detail: QUESTION_WORDS(q.why, q.delta_s), free: false, file_state: q.file.online ? 'here' : 'offline',
-    pair: { song_key: q.song_key, own_key: q.own_key, why: q.why, delta_s: q.delta_s, track: { ...q.track },
+    pair: { id: `same:${q.song_key}~${q.own_key}`, song_key: q.song_key, own_key: q.own_key, why: q.why, delta_s: q.delta_s, track: { ...q.track },
       file: { ...q.file } } })).sort(byName);
 }
 export function duplicateItems(s: FakeState): DuplicateItem[] {
@@ -288,7 +288,7 @@ const DRIVE = '/Volumes/Example Drive';
 /** The songs of the user's own in the plain scenarios' Music folder (see seedImport). */
 export const PLAIN_SONGS = 24;
 const side = (file_id: number, song_key: string | null, path: string, artist: string, title: string, duration_s: number,
-  quality: FileSide['quality'], label: string, inPlaylist = false): FileSide => ({ file_id, song_key, path, artist, title,
+  quality: FileSide['quality'], label: string, inPlaylist = false): FileSide => ({ file_id, id: `file:${file_id}`, song_key, path, artist, title,
   duration_s, quality, quality_label: label, online: true, in_playlist: inPlaylist,
   // every online file plays, an import folder's too (the media server's `file/<id>` address, contract FileSide)
   audio_url: toneUrl(Math.min(duration_s || 90, 90), 196 + (file_id % 6) * 22) });
