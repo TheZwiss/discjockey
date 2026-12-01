@@ -1800,9 +1800,15 @@ Results:
         uv lock, version tests 191 passed), CI green; tag v1.5.0, release.yml green (Discjockey-1.5.0.dmg), PUBLISHED:
         https://github.com/TheZwiss/discjockey/releases/tag/v1.5.0. Worktrees cli4-3/cli4-rv and branch removed; memory +
         open-scope updated.
-      - **RESUME HERE (LATEST, 2026-11-30, v1.5.0 PUBLISHED; phase 4 wave A done):** dispatch nothing until the user's
-        go. Next on the go: wave B (V4.5-V4.8) detailing (Opus, one brief per run, measured, < ~250k) on a new branch
-        from main, then builds/reviews/rehearsals as wave A; its own later release. Open: issue 49. Rules 12 + 14.
+      - 2026-12-01: user "go" for phase 4 wave B (open-scope Decided). Files in `.claude/issue39/phase4b/`; size.py
+        re-run on main 2e91acbc (sizing-V4.5.md: 41.6k by ranges). V4.5 brief (Opus, exp. 250k on 50k): **307k** (1.2x),
+        86 calls, cache read 16.1M, fresh 306k, out 88k, advisor 0k. V4.5.md 29.7k; deviations: `keep_preview` dry run,
+        generic `switch` (`--all`), answers not in history, no `question answer --dry-run`, open-question check pre-job +
+        in-job. Build est. 238k: split after commit (2) (engine+contract | commands+tests+docs). Wave B ~307k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 brief check):** fresh Opus check of V4.5.md (phase4/brief-check.md,
+        files in phase4b/), then the V4.5 build split in two Sonnet agents (after commit (2)), review, fix, then V4.6a
+        brief. Issue 49 a small Sonnet fix round in wave B. Rules 12 + 14. Wave B so far ~307k.
+      - RESUME HERE (superseded, 2026-11-30, v1.5.0 PUBLISHED; phase 4 wave A done).
       - RESUME HERE (superseded, 2026-11-30, merge + v1.5.0).
       - RESUME HERE (superseded, 2026-11-30, reasons-for-all fix round).
       - RESUME HERE (superseded, 2026-11-30, help-reasons fix round).
