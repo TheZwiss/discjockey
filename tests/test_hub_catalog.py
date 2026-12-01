@@ -285,7 +285,7 @@ def test_pages_names_a_list_of_the_answer_of_a_read():
     paged = [e for e in catalog.ENTRIES if e.pages]
     assert {(e.method, e.pages) for e in paged} == {("library", "rows"), ("runs", "runs"), ("batches", "batches"), ("history", "entries"),
                                                       ("rekordbox_match", "entries"), ("library_superseded", "files"),
-                                                      ("tidy_preview", "rows"), ("undo_preview", "rows"),
+                                                      ("tidy_preview", "rows"), ("undo_preview", "rows"), ("keep_preview", "moves"),
                                                       ("preview_playlist_change", "tidy.rows")}
     for e in paged:
         assert e.kind == "R" and e.planned is None, e  # a page is cut where the answer is whole: a read that answers at once

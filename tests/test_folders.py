@@ -315,6 +315,20 @@ def test_keep_file_of_a_group_that_changed_or_a_file_not_in_it_moves_nothing(pat
 
 
 @needs_ffmpeg
+def test_keep_file_with_the_kept_file_gone_from_disk_moves_nothing(paths, tmp_path):
+    folder = three_copies(paths, tmp_path)
+    gid, files = group(paths)
+    shown = seen(paths, gid)
+    kept = files[1]
+    Path(kept.path).unlink()  # deleted in the Finder: the records don't know yet
+    with pytest.raises(OpProblem) as gone:
+        folders.keep_file(paths, gid, kept.file_id, shown, now=lambda: NOW)
+    assert (type(gone.value), gone.value.kind, str(gone.value)) == (OpProblem, "changed", CHANGED)
+    assert len(list(folder.rglob("*.aiff"))) == 2 and not (paths.root / "Superseded").exists()
+    assert [line["result"] for line in log_lines(paths)] == ["changed"]
+
+
+@needs_ffmpeg
 def test_keep_file_stops_at_a_refused_move_and_keeps_what_moved(paths, tmp_path, monkeypatch):
     folder = three_copies(paths, tmp_path)
     gid, files = group(paths)

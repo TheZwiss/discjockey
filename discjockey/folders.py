@@ -367,6 +367,10 @@ def keep_file(paths: Paths, group_id: str, file_id: int, shown: list[str], *, em
     if len(files) < 2:  # a lone file (one id sent as a group): nothing to move away
         ops.log_operation(paths, now(), "", None, SUPERSEDE, "changed", ops.CHANGED)
         raise OpProblem(ops.CHANGED, "changed")
+    stays = next(f for f in files if f.file_id == file_id)  # `_current` found `file_id` in the group
+    if not (paths.root / stays.path).is_file():  # the file that stays is gone from disk though the records don't know yet
+        ops.log_operation(paths, now(), stays.song_key or "", None, SUPERSEDE, "changed", ops.CHANGED)
+        raise OpProblem(ops.CHANGED, "changed")
     left = [f.file_id for f in files]
     left_paths = list(shown)
     moved: list[tuple[int, str]] = moved_out if moved_out is not None else []

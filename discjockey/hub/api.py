@@ -4786,7 +4786,7 @@ class CliApi(HubApi):
             return {"group_id": group_id, "keep": None, "moves": [], "words": engine_words.KEEP_ALL_DRY}
         moves = [{"file_id": i, "id": fmt_id("file", i), "from_path": src, "to": dst}
                  for i, src, dst in folders_mod.keep_targets(self._paths, files, file_id)]
-        return {"group_id": group_id, "keep": file_id, "moves": moves,
+        return {"group_id": group_id, "keep": fmt_id("file", file_id), "moves": moves,
                 "words": engine_words.plural(len(moves), engine_words.KEEP_DRY_ONE, engine_words.KEEP_DRY)
                 + " " + engine_words.KEEP_NO_UNDO}
 

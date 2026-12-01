@@ -1748,7 +1748,7 @@ def test_the_preview_names_where_keep_file_then_puts_each_file(own):
     kept = group["files"][1]["file_id"]
     lines, records = log_lines(paths), records_of(paths)
     preview = api.keep_preview(gid, shown, kept)
-    assert preview["ok"] and (preview["group_id"], preview["keep"]) == (gid, kept)
+    assert preview["ok"] and (preview["group_id"], preview["keep"]) == (gid, api_mod.fmt_id("file", kept))
     assert [m["id"] for m in preview["moves"]] == [f["id"] for f in group["files"] if f["file_id"] != kept]
     assert [m["from_path"] for m in preview["moves"]] == [group["files"][0]["path"]]
     assert preview["words"] == engine_words.KEEP_DRY_ONE + " " + engine_words.KEEP_NO_UNDO

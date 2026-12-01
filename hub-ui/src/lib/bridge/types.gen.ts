@@ -4559,8 +4559,10 @@ export type KeepMove = {
 export type KeepPreview = {
   /** The group, `dup:<ids>`. */
   group_id: string;
-  /** The file that stays (its `file_id`); null for `--all`, which keeps every file. */
-  keep: number | null;
+  /**
+   * The file that stays, as the command line takes it (`file:<n>`); null for `--all`, which keeps every file.
+   */
+  keep: string | null;
   /** Each other file of the group, in the order they would move; none for `--all`. */
   moves: KeepMove[];
   /**

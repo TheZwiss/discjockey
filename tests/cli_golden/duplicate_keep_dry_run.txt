@@ -1,7 +1,7 @@
 1 file would go to Superseded/. Nothing is deleted, and Discjockey can't undo it: move a file back in the Finder to use it again.
 
 Group id  dup:3-4
-Keep      3
+Keep      file:3
 Words     1 file would go to Superseded/. Nothing is deleted, and Discjockey can't undo it: move a file back in the Finder to use it again.
 
 Moves

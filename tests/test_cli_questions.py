@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import shlex
+from pathlib import Path
 
 import pytest
 from hub_helpers import choose_music, fake_import, music_root, own_questions
@@ -25,7 +26,7 @@ SCRUB = ((r"plan:[0-9a-f]{12}", "plan:<id>"),)
 QUESTION, GROUP, KEEP = "same:t4~local:3", "dup:3-4", "file:3"  # what the fixture below makes (import order: Copy 1, Copy 2, Song 1)
 
 
-def own_library(tmp_path, monkeypatch):
+def own_library(tmp_path, monkeypatch, copies=2):
     """The library of this module's words, chosen as the music folder, rekordbox closed with no tracks (also the golden
     harness's, for the pages of `question list` and `duplicate list`). The file `music_root` makes is the music folder: the
     import folder is beside it, which `tmp_path` holds."""
@@ -33,7 +34,7 @@ def own_library(tmp_path, monkeypatch):
     paths = music_root(tmp_path)
     choose_music(paths.root, monkeypatch)
     with_read(paths, monkeypatch)
-    own_questions(paths, fake_import(monkeypatch))
+    own_questions(paths, fake_import(monkeypatch), copies)
     make_master(tmp_path / "rekordbox", [])
     monkeypatch.setenv("DISCJOCKEY_REKORDBOX", str(tmp_path / "rekordbox"))
     return paths
@@ -147,7 +148,7 @@ def test_a_dry_run_names_what_goes_where_and_makes_no_plan_and_changes_nothing(l
     assert (code, env["outcome"], env["command"]) == (OK, "ok", "duplicate keep"), env
     assert env["message"] == f"{words.KEEP_DRY_ONE} {words.KEEP_NO_UNDO}"
     data = env["data"]
-    assert (data["group_id"], data["keep"], [m["id"] for m in data["moves"]]) == (GROUP, 3, ["file:4"])
+    assert (data["group_id"], data["keep"], [m["id"] for m in data["moves"]]) == (GROUP, KEEP, ["file:4"])
     assert "Superseded" in data["moves"][0]["to"] and "plan_id" not in data
     assert jobs_of(lib) == before and operations(lib) == log
     assert [f["id"] for f in group_of(capsys)["files"]] == ["file:3", "file:4"]
@@ -163,15 +164,21 @@ def test_keeping_one_file_moves_the_others_to_superseded_where_the_dry_run_said(
 
 
 def test_keep_all_keeps_every_file_and_the_group_is_not_asked_again(lib, capsys):
+    shown = [f["path"] for f in group_of(capsys)["files"]]
+    log = operations(lib)
     code, env = run_json(["duplicate", "keep", GROUP, "--all"], capsys)
     assert (code, env["outcome"], env["message"]) == (OK, "ok", words.KEPT_ALL) and env["job"], env
     assert items(run_json(["duplicate", "list"], capsys)[1]) == []
+    assert all(Path(p).is_file() for p in shown) and not (lib.root / "Superseded").exists()  # nothing moved
+    assert operations(lib) == log  # and nothing was recorded as a move
 
 
 def test_keep_all_has_a_dry_run_that_moves_nothing(lib, capsys):
+    shown = [f["path"] for f in group_of(capsys)["files"]]
     code, env = run_json(["duplicate", "keep", GROUP, "--all", "--dry-run"], capsys)
     assert (code, env["outcome"], env["message"]) == (OK, "ok", words.KEEP_ALL_DRY)
     assert env["data"]["moves"] == [] and env["data"]["keep"] is None and "plan_id" not in env["data"]
+    assert all(Path(p).is_file() for p in shown) and not (lib.root / "Superseded").exists()
 
 
 def test_all_with_a_file_is_conflicting_flags(lib, capsys):
@@ -212,10 +219,32 @@ def test_a_group_that_changed_is_refused_changed_with_the_list_next_and_no_job(l
     assert (code, env["reason"]) == (REFUSED, "changed") and jobs_of(lib) == before
 
 
+def test_a_kept_file_gone_from_disk_is_refused_changed_and_nothing_moves(lib, capsys):
+    shown = [Path(f["path"]) for f in group_of(capsys)["files"]]
+    shown[0].unlink()  # `file:3`, deleted in the Finder: the records don't know yet
+    log = operations(lib)
+    code, env = run_json(["duplicate", "keep", GROUP, KEEP], capsys)
+    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "changed"), env
+    assert shown[1].is_file() and not (lib.root / "Superseded").exists()
+    assert operations(lib) != log and operations(lib).count('"changed"') == 1  # one `changed` line, no move
+
+
 def test_a_wrong_kind_of_id_for_the_group_or_the_file_is_bad_id_kind(lib, capsys):
     for line in (["duplicate", "keep", QUESTION, KEEP], ["duplicate", "keep", GROUP, GROUP]):
         code, env = run_json(line, capsys)
         assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "bad_id_kind")
+
+
+def test_a_dry_run_of_a_bigger_group_pages_its_moves_like_a_read(tmp_path, monkeypatch, inline_workers, capsys):
+    paths = own_library(tmp_path, monkeypatch, copies=3)
+    group = group_of(capsys)
+    assert len(group["files"]) == 3
+    code, env = run_json(["duplicate", "keep", group["group_id"], KEEP, "--dry-run", "--limit", "1"], capsys)
+    assert (code, env["outcome"]) == (OK, "ok") and len(env["data"]["moves"]) == 1, env
+    assert env["page"] == {"list": "moves", "offset": 0, "limit": 1, "total": 2, "next_offset": 1}, env
+    (row,) = run_json(["help", "duplicate", "keep"], capsys)[1]["data"]["commands"]
+    assert row["pages"] == "moves" and {"--limit", "--offset"} <= set(row["flags"]), row
+    assert not (paths.root / "Superseded").exists()
 
 
 # --- the catalogue's rows ---
