@@ -1812,9 +1812,13 @@ Results:
       - 2026-12-01: V4.5 half 1 (Sonnet, exp. 194k): **186k**, 55 calls, cache read 7.3M, fresh 183k, out 47k, advisor 0k.
         a75f225e engine, 0f489264 contract; 7574 passed. handoff-V4.5-1.md written (deviation 4: list pages must print
         the ids a person types). Wave B ~830k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 build half 2):** Sonnet half 2 (V4.5.md §7 (3), handoff-V4.5-1.md)
-        in WT cli4b-5; then merge feat/cli-4b-questions into feat/cli-4b-writes + CI, Sonnet review, fix, V4.6a brief.
-        Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - 2026-12-01: V4.5 half 2 (Sonnet, exp. 175k): **180k**, 51 calls, cache read 6.2M, fresh 165k, out 38k, advisor 0k.
+        398f3370 commands (generic `Flags.switch`, 6 goldens, AGENTS.md); 7638 passed; PLANNED_CEILING 37. Merged into
+        feat/cli-4b-writes 9a02fe0e (CI run 46554350772). Review brief phase4b/review-V4.5.md. Wave B ~1 010k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 review):** CI on 9a02fe0e, then Sonnet review (phase4b/review-V4.5.md,
+        exp. ~200k), fix round, rehearsal on an APFS clone (duplicate keep moves files), then V4.6a brief. Issue 49 a small
+        fix round in wave B. WT cli4b-w = feat/cli-4b-writes. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 build half 2).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 build half 1).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 brief check).
       - RESUME HERE (superseded, 2026-11-30, v1.5.0 PUBLISHED; phase 4 wave A done).
