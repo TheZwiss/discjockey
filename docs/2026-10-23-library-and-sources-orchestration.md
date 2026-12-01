@@ -1829,8 +1829,15 @@ Results:
         (step 8: a question needs a network read), 0 FAIL; B1/B2 PASS. O2: the in-job group refusal says the generic
         "This track changed…" not GROUP_CHANGED → small fix round; O5: a moved music folder's Library row keeps the old
         path until the first write → docs/issues.md. Wave B ~1 469k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 small fix round O2/O5):** Sonnet fix-round in WT cli4b-5, merge +
-        CI; then V4.6a brief (Opus). Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - 2026-12-01: V4.5 small fix round (Sonnet fix-round, exp. 70k): **71k**, 18 calls, cache read 1.0M, advisor 0k.
+        d61f0f4e: every in-job group refusal says GROUP_CHANGED (`folders._group_changed`); issue 50 (moved music folder's
+        Library row) in docs/issues.md; 7642 passed. Merged into feat ec4743f7 (CI 46586309302). V4.5 DONE (~1 540k:
+        brief 307 + check 337 + build 186+180 + review 186 + fix 97 + rehearsals 67+109 + fix 71). sizing-V4.6a.md on
+        ec4743f7 (80.6k with test windows; brief reads ~40k). V4.6a brief (Opus, exp. 240k) dispatched. Wave B ~1 540k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.6a brief):** Opus V4.6a brief (phase4b/V4.6a.md), then fresh Opus
+        check, Sonnet build (halves if > 220k) in a new WT from feat/cli-4b-writes, review, fix, rehearsal. Then V4.6b,
+        V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 small fix round O2/O5).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 rehearsal).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 fix round).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 review).
