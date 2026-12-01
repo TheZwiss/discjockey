@@ -413,8 +413,8 @@ class KeepMove(TypedDict):
 class KeepPreview(TypedDict):
     """The dry run of `duplicate keep`: nothing moves, nothing is recorded."""
     group_id: Annotated[str, F("The group, `dup:<ids>`.", shown=False)]
-    keep: Annotated[int | None, F("The file that stays (its `file_id`); null for `--all`, which keeps every file.",
-                                  shown=False)]
+    keep: Annotated[str | None, F("The file that stays, as the command line takes it (`file:<n>`); null for `--all`, "
+                                  "which keeps every file.", shown=False)]
     moves: Annotated[list[KeepMove], F("Each other file of the group, in the order they would move; none for "
                                        "`--all`.")]
     words: Annotated[str, F("What would happen, in words: how many files go to Superseded/ and that it can't be "

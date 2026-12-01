@@ -6879,13 +6879,13 @@
         "keep": {
           "anyOf": [
             {
-              "type": "integer"
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "description": "The file that stays (its `file_id`); null for `--all`, which keeps every file.",
+          "description": "The file that stays, as the command line takes it (`file:<n>`); null for `--all`, which keeps every file.",
           "x-shown": false
         },
         "moves": {

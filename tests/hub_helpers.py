@@ -372,19 +372,19 @@ def music_root(tmp_path, **kw) -> Paths:
     return make_root(tmp_path / "music", **kw)
 
 
-def own_questions(paths, fakes=None) -> dict:
+def own_questions(paths, fakes=None, copies: int = 2) -> dict:
     """The import's two groups made once, for the tests of `question` and `duplicate`: `{"question": the same_song
     item's pair (None unless asked), "group": the duplicate item's pair}`. The caller has faked the import once
     (`fake_import(monkeypatch)`) and made `paths` with `music_root` or `make_lib` (`paths.root.parent` is the test's own
     folder, outside the music folder). A folder `outside/Own` holds `Example Artist - Song 1.aiff` and two files of
-    the very same audio, `Copy 1.aiff` and `Copy 2.aiff` (one duplicate group); it is watched through a `CliApi`, as
+    the very same audio, `Copy 1.aiff` and `Copy 2.aiff` (one duplicate group; `copies` makes more of them); it is watched through a `CliApi`, as
     the lock box does. With `fakes`, Song 1 reads as "Other Artist - AEIOU" of 180 s, which the playlist song t4 of
     `hub_helpers.TRACKS` might be: asked only while a stored read holds t4 (`store_sync_read`, `refreshed`), because
     the question comes from the plan."""
     folder = paths.root.parent / "outside" / "Own"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "Example Artist - Song 1.aiff").write_bytes(b"audio 1" * 50)
-    for i in (1, 2):
+    for i in range(1, copies + 1):
         (folder / f"Example Artist - Copy {i}.aiff").write_bytes(b"the very same audio" * 50)
     if fakes is not None:
         fakes.tags["Example Artist - Song 1.aiff"] = {"artist": "Other Artist", "title": "AEIOU"}
