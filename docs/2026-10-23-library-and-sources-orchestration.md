@@ -1819,9 +1819,14 @@ Results:
         fix round F6. V4.5 review (Sonnet, exp. 200k): **186k**, 43 calls, cache read 4.8M, fresh 180k, out 51k, advisor 0k.
         findings-V4.5.md (saved by me: the agent's file write was refused): 0 C, 1 I (keep moves the others while the kept
         file is gone from disk), 4 M. Wave B ~1 196k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 fix round):** Sonnet fix-round F1-F6 in WT cli4b-5, merge into
-        feat/cli-4b-writes + CI, rehearsal on an APFS clone (duplicate keep moves files), then V4.6a brief. Issue 49 a
-        small fix round in wave B. Rules 12 + 14.
+      - 2026-12-01: V4.5 fix round (Sonnet fix-round, exp. 150k): **97k**, 39 calls, cache read 2.8M, fresh 84k, out 20k,
+        advisor 0k. 9b408a04 F1-F5, e7cdd670 F6 (tool_memo `spy` fixture left the worker's `_held` bytes: a full worker
+        evicted the test's own entry; reset + regression test); 7642 passed. Merged into feat 44fd5632, CI green
+        (46557240809). Rehearsal brief phase4b/rehearse-V4.5.md (mine). Wave B ~1 293k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.5 rehearsal):** Sonnet rehearsal (phase4b/rehearse-V4.5.md) on an
+        APFS clone in the scratchpad at feat 44fd5632 (WT cli4b-w); a FAIL → fix round; then V4.6a brief (Opus). Issue 49
+        a small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 fix round).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 review).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 build half 2).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 build half 1).
