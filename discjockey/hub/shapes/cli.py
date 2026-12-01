@@ -398,6 +398,29 @@ class FactsPreview(TypedDict):
     total: Annotated[int, F("How many own files lack stored facts.")]
 
 
+# --- `duplicate keep --dry-run` ---
+
+@shape
+class KeepMove(TypedDict):
+    """One file `duplicate keep` would move to Superseded/."""
+    file_id: Annotated[int, F("The file's id.", shown=False)]
+    id: Annotated[str, F("The file's id as the command line takes it, `file:<n>`.")]
+    from_path: Annotated[str, F("Where the file is now, as the records hold it.")]
+    to: Annotated[str, F("Where it would go, relative to the music folder: its place in Superseded/ as things stand.")]
+
+
+@shape
+class KeepPreview(TypedDict):
+    """The dry run of `duplicate keep`: nothing moves, nothing is recorded."""
+    group_id: Annotated[str, F("The group, `dup:<ids>`.", shown=False)]
+    keep: Annotated[int | None, F("The file that stays (its `file_id`); null for `--all`, which keeps every file.",
+                                  shown=False)]
+    moves: Annotated[list[KeepMove], F("Each other file of the group, in the order they would move; none for "
+                                       "`--all`.")]
+    words: Annotated[str, F("What would happen, in words: how many files go to Superseded/ and that it can't be "
+                            "undone, or that every file stays and the group isn't asked about again.")]
+
+
 @shape
 class FactsResult(TypedDict):
     """The result of `fill_facts` (`library facts`): the audio facts read for the files that had none (codec, rate, bit
@@ -569,7 +592,7 @@ ANSWERS: dict[str, str] = {
     "rekordbox_restore_preview": "RestorePreview", "batches": "Batches", "batch_detail": "BatchDetail",
     "history": "History", "doctor": "Doctor", "status_view": "StatusView", "rekordbox_match": "RekordboxMatch",
     "library_superseded": "Superseded",
-    "batch_undo_preview": "BatchUndoPreview", "facts_preview": "FactsPreview",
+    "batch_undo_preview": "BatchUndoPreview", "facts_preview": "FactsPreview", "keep_preview": "KeepPreview",
     "show_in_finder": "Opened", "reveal": "Opened", "open_report": "Opened", "open_licenses": "Opened",
     "open_external": "Opened", "open_privacy_settings": "Opened",
     # J methods: the shape of the job's result

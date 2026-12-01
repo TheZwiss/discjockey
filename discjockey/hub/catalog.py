@@ -343,6 +343,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("removal_preview", "", "R", params={"folder_id": _positional("folder", type="int")}, built=True),  # `folder remove --dry-run`
     _e("check_import_folder", "folder check", "R", "folder check /Music/Crate", built=True),
     _e("tidy_preview", "", "R", pages="rows", built=True),  # `tidy run --dry-run`
+    _e("keep_preview", "", "R", cli_first=True, built=True),  # `duplicate keep --dry-run`
     _e("move_batches", "", "R", built=True),  # the window's own list; `batch list` is `batches`
     _e("undo_preview", "", "R", params={"batch_id": _positional("moves", type="int")}, pages="rows",
        built=True),  # `batch undo moves:<n> --dry-run`

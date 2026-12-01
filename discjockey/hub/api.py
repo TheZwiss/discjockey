@@ -49,7 +49,7 @@ from ..fallback import FallbackSource
 from ..library import NoLibrary, Paths, Resolved, StateError, SupportPaths
 from ..events import BatchProgress, Cancelled, CancelToken, Result, no_emit
 from ..models import (SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES, AiffBatchRow, BatchResult, BatchRow, Candidate,
-                      PlaylistLine,
+                      DupFile, PlaylistLine,
                       PlaylistRecord, ReadHead, SaveChoice, SourceTrack, WatchedFolder, file_missing, token)
 from ..names import fold, search_fold
 from ..words import SCAN_OLDER, preview_words, rekordbox_words
@@ -102,7 +102,7 @@ NEWER_CHECK_STEP = "This track was changed again after this batch, so its check 
 CHECK_ENDS_UNDO = " Their undo has ended: `track undo` can't put them back any more."
 BATCH_OR_TRACKS = "Name the tracks or a batch, not both."
 NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "rekordbox restore", "library facts", "folder add", "folder remove",
-                         "missing download", "missing remove"))  # run on what is there when --yes comes: no plan to run
+                         "missing download", "missing remove", "duplicate keep"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard)
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
@@ -141,12 +141,14 @@ LIBRARY_METHODS = frozenset((
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
                                  "library_superseded", "status_view", "prejob_start_sync",
-                                 "prejob_save_playlists", "prejob_add_liked_music", "plan_checked"))  # `settings_view` needs none
+                                 "prejob_save_playlists", "prejob_add_liked_music", "plan_checked",
+                                 "prejob_answer_same_song", "prejob_keep_file", "prejob_keep_duplicates",
+                                 "keep_preview"))  # `settings_view` needs none
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
                  "local_path": "PATH", "playlist_version": "VERSION", "files_choice": "move|leave",
-                 "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK"}
+                 "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK", "same_answer": "yes|no"}
 
 
 @dataclass(frozen=True)
@@ -2798,6 +2800,39 @@ class HubApi:
 
         return {"job_id": self._jobs.start("folders", change).id}
 
+    def _question_checked(self, song_key: str, own_key: str) -> None:
+        """What `answer_same_song` needs before it records anything, changing nothing: both keys are texts
+        (ValueError), the answer's own checks (`folders.same_song_checked`), and the question is open now: one of the
+        plan's with this song and own file that still stands (`views.question_open`), else OpProblem(changed) with
+        the questions still open in `next`. The command line asks before its job, the job asks again under the lock."""
+        if not (isinstance(song_key, str) and isinstance(own_key, str)):
+            raise ValueError(NOT_ANSWERABLE)
+        folders_mod.same_song_checked(self._paths, song_key, own_key)
+        prep = self._plan()
+        state = self._state()
+        if not any(q.song_key == song_key and q.own_key == own_key and views.question_open(q, state)
+                   for q in (prep.plan.questions if prep else ())):
+            raise OpProblem(engine_words.QUESTION_GONE, "changed",
+                            next=[{"run": "question list", "why": "lists the questions still open"}])
+
+    def _duplicate_checked(self, group_id: str, file_id: int | None, paths: list[str]) -> list[DupFile]:
+        """What `keep_file` (a `file_id`) and `keep_duplicates` (None) need before they move or record anything,
+        changing nothing and logging nothing: the argument types (ValueError), a file that is not one of the group
+        (`bad_args` `unknown_id`), and the group as the card showed it (`folders.current_files`; else OpProblem(changed)
+        with `duplicate list` in `next`). Returns the group's files as they are now."""
+        if (not isinstance(group_id, str) or not _paths_list(paths)
+                or (file_id is not None and (isinstance(file_id, bool) or not isinstance(file_id, int)))):
+            raise ValueError(NOT_ANSWERABLE)
+        ids = db.group_ids(group_id)  # ValueError for something that is no group
+        if file_id is not None and file_id not in ids:
+            raise BadId("unknown_id", engine_words.NOT_IN_GROUP.format(file=fmt_id("file", file_id), group=group_id),
+                        next=[{"run": "duplicate list", "why": "shows each group's files"}])
+        try:
+            return folders_mod.current_files(self._paths, group_id, file_id, paths)
+        except OpProblem:  # `changed`: the group is not what the card showed
+            raise OpProblem(engine_words.GROUP_CHANGED, "changed",
+                            next=[{"run": "duplicate list", "why": "shows the groups as they are now"}]) from None
+
     @bridge
     def answer_same_song(self, song_key: str, own_key: str, same: bool) -> dict:
         """"Is this the same song?" answered (a write job, kind "answer"): the plan is made again, so the file is
@@ -2806,7 +2841,9 @@ class HubApi:
             raise ValueError(NOT_ANSWERABLE)
 
         def change(ctx) -> dict:
+            self._question_checked(song_key, own_key)  # under the lock: a question answered in between is not answered twice
             folders_mod.answer_same_song(self._paths, song_key, own_key, same, self._svc.now())
+            ctx.message = engine_words.SAME_ANSWERED[same]
             return {}
 
         return {"job_id": self._jobs.start("answer", change).id}
@@ -2821,6 +2858,7 @@ class HubApi:
 
         def change(ctx) -> dict:
             folders_mod.keep_both(self._paths, group_id, paths, self._svc.now())
+            ctx.message = engine_words.KEPT_ALL
             return {}
 
         return {"job_id": self._jobs.start("answer", change).id}
@@ -3920,7 +3958,7 @@ class HubApi:
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
-        if method in ("missing_files", "missing_files_preview") and isinstance(result.get("words"), str):
+        if method in ("missing_files", "missing_files_preview", "keep_preview") and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
         if method in ("undo_upgrade", "batch_undo") and isinstance(result.get("results"), list):
             return self._undo_words(result)
@@ -4507,7 +4545,9 @@ class CliApi(HubApi):
                  "place": "_resolve_place", "report_file": "_resolve_report_file",
                  "local_path": "_resolve_local_path", "playlist_version": "_resolve_playlist_version",
                  "files_choice": "_resolve_files_choice", "folder_rename": "_resolve_folder_rename",
-                 "file_move": "_resolve_file_move"}  # kind -> the method that makes it (grows per group)
+                 "file_move": "_resolve_file_move", "question": "_resolve_question",
+                 "duplicate": "_resolve_duplicate", "file": "_resolve_file",
+                 "same_answer": "_resolve_same_answer"}  # kind -> the method that makes it (grows per group)
     _resume_first = True
     _skipped_check_is_ok = True
     _via = "terminal"
@@ -4593,6 +4633,30 @@ class CliApi(HubApi):
     def prejob_undo_moves(self, batch_id: int) -> dict:
         """`undo_moves`' refusals (no such batch) answered before the job."""
         self._undo_checked(batch_id)
+        return {}
+
+    @_answering
+    def prejob_answer_same_song(self, song_key: str, own_key: str, same: bool) -> dict:
+        """`answer_same_song`'s refusals (not an answerable pair, an own song as the playlist song, a question that is not
+        open any more) answered before the job: `{ok: true}` when the job would record the answer."""
+        if not isinstance(same, bool):
+            raise ValueError(NOT_ANSWERABLE)
+        self._question_checked(song_key, own_key)
+        return {}
+
+    @_answering
+    def prejob_keep_file(self, group_id: str, file_id: int, paths: list[str]) -> dict:
+        """`keep_file`'s refusals (a file that is not of the group, a group that is not what `paths` showed) answered
+        before the job: `{ok: true}` when the job would move the other files."""
+        if file_id is None:
+            raise ValueError(NOT_ANSWERABLE)
+        self._duplicate_checked(group_id, file_id, paths)
+        return {}
+
+    @_answering
+    def prejob_keep_duplicates(self, group_id: str, paths: list[str]) -> dict:
+        """`keep_duplicates`' refusals (a group that is not what `paths` showed) answered before the job."""
+        self._duplicate_checked(group_id, None, paths)
         return {}
 
     @_answering
@@ -4709,6 +4773,22 @@ class CliApi(HubApi):
         if kind == "file_move":
             extra["by_file"] = self._songs_by_file(extra["state"])
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
+
+    @cli_first
+    def keep_preview(self, group_id: str, paths: list[str], file_id: int | None = None) -> dict:
+        """The dry run of `duplicate keep` (both entries): what keeping `file_id` of the group would move, or with no
+        file (`--all`) that nothing moves. `{group_id, keep, moves, words}`; `moves` is each other file of the group in the
+        order `keep_file` moves them, `{file_id, id, from_path, to}` with `to` where it would go in Superseded/ as
+        things stand. The refusals are `_duplicate_checked`'s. Reads only: no job, no lock, no plan (the group's id is the
+        guard)."""
+        files = self._duplicate_checked(group_id, file_id, paths)
+        if file_id is None:
+            return {"group_id": group_id, "keep": None, "moves": [], "words": engine_words.KEEP_ALL_DRY}
+        moves = [{"file_id": i, "id": fmt_id("file", i), "from_path": src, "to": dst}
+                 for i, src, dst in folders_mod.keep_targets(self._paths, files, file_id)]
+        return {"group_id": group_id, "keep": file_id, "moves": moves,
+                "words": engine_words.plural(len(moves), engine_words.KEEP_DRY_ONE, engine_words.KEEP_DRY)
+                + " " + engine_words.KEEP_NO_UNDO}
 
     @cli_first
     def fill_facts(self) -> dict:
@@ -4972,6 +5052,36 @@ class CliApi(HubApi):
             if entry.get("file_id") is None or not entry.get("path"):
                 raise BadId("unknown_id", engine_words.SONG_NO_FILE.format(key=key))
         return [entry["file_id"], entry["path"]]
+
+    def _resolve_question(self, text: str) -> dict:
+        """`question answer`'s id `same:<song>~<own>` as `{song_key, own_key}`. Only reads the id: whether the question
+        is open is the answer's own check (`prejob_answer_same_song`)."""
+        song_key, _, own_key = str(parse_id(text, ("question",)).value).rpartition("~")
+        return {"song_key": song_key, "own_key": own_key}
+
+    def _resolve_duplicate(self, text: str) -> dict:
+        """`duplicate keep`'s id `dup:<ids>` as `{group_id, paths}`: the id as the engine writes it and the paths of its
+        files as the records hold them now (none without a library.db). The paths are the command line's `paths`, "as
+        the card showed them": the id is the guard (it changes when the group's files change), and the engine's own
+        check still finds a file that is gone or moved."""
+        group_id = str(parse_id(text, ("duplicate",)).value)
+        with self._move_log() as conn:
+            files = db.group_files(conn, group_id) if conn is not None else []
+        return {"group_id": group_id, "paths": [f.path for f in files]}
+
+    def _resolve_file(self, text: str) -> int:
+        """`duplicate keep`'s file `file:<n>` as its number. Whether the file is one of the group is the check's."""
+        found = parse_id(text, ("file",))
+        if found.kind != "file":  # a path: this command takes the file's id only
+            raise BadId("unknown_id", f"{text.strip()} is not a file id: file:<number> is.")
+        return int(found.value)
+
+    def _resolve_same_answer(self, text: str) -> bool:
+        """`question answer`'s `yes` or `no` (any case) as the answer."""
+        found = text.strip().lower()
+        if found not in ("yes", "no"):
+            raise BadId("usage", engine_words.BAD_SAME_ANSWER.format(text=text))
+        return found == "yes"
 
     def _resolve_local_path(self, text: str) -> str:
         """A path typed on the command line (`~` expanded) as an absolute one, against the folder this process runs in:

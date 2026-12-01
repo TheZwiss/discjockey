@@ -90,6 +90,19 @@ BAD_FOLDER_RENAME = "--rename takes OLD=NEW: the folder's name now, =, and its n
 NO_FILE_ID = "No song in your library has the file {file}."
 NO_TRACK_FILE = "Your library has no track with the file {path}."
 SONG_NO_FILE = "{key} has no file in your library, so there is nothing to move."
+# the import's two groups (`question answer`, `duplicate keep`; issue 39 V4.5)
+QUESTION_GONE = "This question isn't open any more: it was answered, or a file changed. Nothing was done."
+SAME_ANSWERED = {True: "Linked: your file is this playlist song now, so it isn't downloaded.",
+                 False: "Kept apart: the next sync downloads the playlist song."}
+BAD_SAME_ANSWER = "Say yes (it is the same song) or no (keep them apart), not {text}."
+GROUP_CHANGED = ("This group of files isn't the same any more: a file went or moved, or the group was answered. "
+                 "Nothing was done.")
+NOT_IN_GROUP = "{file} is not a file of {group}."
+KEPT_ALL = "Kept every file. This group isn't asked about again."
+KEEP_DRY_ONE = "1 file would go to Superseded/."
+KEEP_DRY = "{n} files would go to Superseded/."
+KEEP_NO_UNDO = "Nothing is deleted, and Discjockey can't undo it: move a file back in the Finder to use it again."
+KEEP_ALL_DRY = "Every file stays where it is. This group isn't asked about again."
 # a plan made by another command (`HubApi._load_plan`)
 PLAN_OTHER_COMMAND = "That plan was made by {other}, not by {command}. Make this command's plan with its --dry-run."
 PLAN_UNNAMED_COMMAND = "another command"

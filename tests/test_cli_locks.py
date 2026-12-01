@@ -356,6 +356,22 @@ def _watched_id(api, rec) -> int:
     return next(r["id"] for r in api.watched_folders()["folders"] if r["kind"] == "import")
 
 
+def _kept_group(api, rec) -> dict:
+    """The import's duplicate group (formed by `hub_helpers.own_questions`; the import it runs takes locks that are not the
+    call's, so the recorder is cleared)."""
+    import hub_helpers
+    group = hub_helpers.own_questions(api._paths)["group"]
+    api.lock_recorder.words.clear()
+    return group
+
+
+def _kept_preview(api, rec):
+    """`duplicate keep --dry-run`: the preview of keeping the group's first file: a read, no lock."""
+    group = _kept_group(api, rec)
+    answer = api.keep_preview(group["group_id"], [f["path"] for f in group["files"]], group["files"][0]["file_id"])
+    assert answer["ok"] and answer["moves"], answer
+
+
 def _tidied(api, rec):
     """A file placed in a folder the playlist order does not put it in (the recorder cleared: its locks are not the call's),
     then `tidy run --all`, through to the end of its job. Returns the batch's id."""
@@ -490,6 +506,7 @@ DRIVERS = {
     "rescan_library": lambda api, rec: wait_job(api, rec, api.rescan_library()),
     "fill_facts": lambda api, rec: wait_job(api, rec, api.fill_facts()),
     "facts_preview": lambda api, rec: api.facts_preview(),
+    "keep_preview": _kept_preview,
     "track": lambda api, rec: api.track("t2"),
     "todo": lambda api, rec: api.todo(),
     "find_tracks": lambda api, rec: api.find_tracks("naughty"),

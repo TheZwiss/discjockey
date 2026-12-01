@@ -1766,7 +1766,8 @@ def test_a_question_is_a_todo_item_with_its_pair_and_its_why_in_words(why, delta
     assert (pair["song_key"], pair["own_key"], pair["why"], pair["delta_s"]) == ("t1", "local:1", why, delta)
     assert pair["track"] == {"artist": "Example Artist", "title": "Song", "duration_s": 200.0, "folder": "A",
                              "link": "https://open.spotify.com/track/t1"}
-    assert pair["file"] == {"file_id": 7, "song_key": "local:1",
+    assert pair["id"] == "same:t1~local:1"
+    assert pair["file"] == {"file_id": 7, "id": "file:7", "song_key": "local:1",
                             "path": "/Volumes/Example/Music/Example Artist - Song.aiff",
                             "artist": "Example Artist", "title": "Song", "duration_s": 180.0, "quality": "lossless",
                             "quality_label": "LOSSLESS", "online": True, "audio_url": None, "in_playlist": False}
