@@ -1839,9 +1839,14 @@ Results:
         deviations: hide/never_download take a list (window sends one), add-file/reject `--dry-run` previews (no plan),
         no switch dry runs, a planned-song resolver for `track never`, no-op switch logs nothing, `--if-rev` + `--dry-run`
         = usage error (fixes a silent drop in `upgrade apply`). Wave B ~1 899k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.6a brief check):** fresh Opus check (phase4b/check-V4.6a.md), then
-        Sonnet halves in a new WT from feat/cli-4b-writes, review, fix, rehearsal. Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b.
-        Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - 2026-12-01: V4.6a brief check (Opus, exp. 340k on 45k): **313k**, 113 calls, cache read 22.6M, advisor 0k.
+        check-V4.6a.md: 0 C, 7 I (test_hub_history log names, test_cli_worker hide locks, reasons scan, fake.test.ts,
+        add-file dry run's Superseded move, plan_track + state never, `rev_changed` reasons), 7 M; all applied;
+        deviations kept. Halves ~211k | ~219k. WT cli4b-6 on feat/cli-4b-tracks from ec4743f7. Wave B ~2 212k.
+      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.6a half 1):** Sonnet half 1 in WT cli4b-6; then handoff-V4.6a-1.md
+        (mine), half 2, merge into feat/cli-4b-writes + CI, review, fix, rehearsal. Then V4.6b, V4.8a, V4.8b, V4.7a,
+        V4.7b. Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief check).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 small fix round O2/O5).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 rehearsal).
