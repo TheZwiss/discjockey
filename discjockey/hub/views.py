@@ -981,7 +981,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
     file sits (Sites.place, D11), the same words
     as the Folder column; None for a track without a file."""
     folders = in_playlists(track_id, e, fetched)
-    state = file_state(e, away, exists)
+    state = file_state(e, away, exists) if e.get("path") else "no_file"  # a song without a file is not "here"
     has_file = e["status"] != "missing" and e.get("source")
     link = track_link(track_id, e, fetched)
     return {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),

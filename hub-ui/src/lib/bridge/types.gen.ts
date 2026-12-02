@@ -582,9 +582,10 @@ export type TrackDetail = TrackRow & {
   sound_checked: boolean;
   /**
    * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
-   * the stored mark (`offline` wins when its drive is away).
+   * the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null,
+   * its `status` is `missing`).
    */
-  file_state: FileState;
+  file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
   /** Where the file sits, as the Folder column says it; null without a file. */
   place: string | null;
   /**

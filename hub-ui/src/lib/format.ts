@@ -238,12 +238,15 @@ export const FILE_STATE_TAG: Record<Exclude<FileState, 'here'>, string> = {
 export function rowAway(r: { file_state: FileState | 'no_file' }): Exclude<FileState, 'here'> | null {
   return r.file_state === 'here' || r.file_state === 'no_file' ? null : r.file_state;
 }
-/** The track has a file, but it isn't there to play (the panels: no Show in Finder, the player off). */
+/** The track has a file, but it isn't there to play (the panels: no Show in Finder, the player off). A song with no file
+ *  (`status` `missing`, `file_state` `no_file`) has nothing to be away. */
 export const fileAway = (t: Pick<TrackDetail, 'status' | 'file_state'>): boolean =>
-  t.status !== 'missing' && t.file_state !== 'here';
+  t.status !== 'missing' && rowAway(t) !== null;
 /** The words for a track whose file isn't there; null when it is (or there is no file to be away). */
-export const fileAwayWords = (t: Pick<TrackDetail, 'status' | 'file_state'>): string | null =>
-  fileAway(t) && t.file_state !== 'here' ? FILE_STATE_WORDS[t.file_state] : null;
+export const fileAwayWords = (t: Pick<TrackDetail, 'status' | 'file_state'>): string | null => {
+  const away = fileAway(t) ? rowAway(t) : null;
+  return away ? FILE_STATE_WORDS[away] : null;
+};
 
 /** The name of a file's container as people say it ("FLAC", "WAV", "AIFF"), from its path's extension; null for none
  *  we know (a path without an extension, a lossy format). */
