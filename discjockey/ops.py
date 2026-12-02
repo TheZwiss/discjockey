@@ -29,7 +29,7 @@ from .execute import Executor
 from .fallback import short_error
 from .library import NameReserver, Paths, delete_parked, full_fsync, run_op
 from .models import Action, Candidate, FileAudio, Protected, SourceTrack, track_of
-from .names import expected_stem, split_name, strip_id_suffix
+from .names import expected_stem, fold, split_name, strip_id_suffix
 from .pacing import SharedPacer
 from .planner import replacement_dir, superseded_dir
 from .problem import Problem
@@ -134,7 +134,11 @@ def set_hidden(paths: Paths, state: dict, track_id: str, hidden: bool) -> Result
     """"Good enough, hide": the to-do list leaves the track out. Weekly upgrade checks go on."""
     e = state["tracks"][track_id]
     state["tracks"][track_id] = {**e, "hidden": bool(hidden)}
-    library.save_state(paths, state)
+    try:
+        library.save_state(paths, state)
+    except Exception:
+        state["tracks"][track_id] = e  # not written: the records in memory (and the lists made from them) say so too
+        raise
     if hidden:
         return _result("hidden", track_id, e, "hidden from the to-do list")
     return _result("unhidden", track_id, e, "back on the to-do list")
@@ -198,6 +202,28 @@ def bought_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
     if NameReserver(paths.root, state).is_taken(dest):
         raise _taken(dest)
     return dest
+
+
+def bought_final_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
+    """Where `add_bought_file` leaves the file when it is done, as far as it can be known before the file is judged: for a
+    WAV, AIFF or FLAC `bought_dest` (the lossless place; a file found not lossless goes elsewhere, which only the sound
+    check can tell). An MP3 is always judged lossy: `Executor._adopt_bought` moves it to the song's not lossless place
+    (`replacement_dir`), under the old file's name when the old file is there and leaves that name in the same step.
+    Raises what `bought_dest` raises; changes nothing."""
+    dest = bought_dest(paths, state, track_id, src)
+    if src.suffix.lower() != ".mp3":
+        return dest
+    e = state["tracks"][track_id]
+    home = replacement_dir(e, "not_lossless")
+    name = PurePosixPath(dest).name
+    if fold(str(PurePosixPath(dest).parent)) == fold(home):
+        return dest  # the same folder: the file stays where it was placed
+    target = f"{home}/{name}"
+    old = e.get("path")
+    if old and (paths.root / old).exists() and fold(old) == fold(target):
+        return target  # the old file leaves this name in the same step: no suffix
+    stem, ext = split_name(strip_id_suffix(name, track_id))
+    return NameReserver(paths.root, state).choose(home, stem, ext, track_id)
 
 
 def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,

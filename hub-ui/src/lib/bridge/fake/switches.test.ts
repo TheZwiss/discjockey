@@ -61,10 +61,14 @@ describe('the fake switches', () => {
     const again = await finish(() => f.hide(['t1'], true), evs);
     expect((again.result as SwitchResult).results[0].words).toBe(SWITCH_ALREADY.hide);
   });
-  it('no song of these in the library is changed before any job', async () => {
-    const f = createFakeBridge('normal', { speed: 100 });
-    expect(await f.hide(['nope', 'gone'], true)).toMatchObject({ ok: false, kind: 'changed', message: NONE_IN_LIBRARY });
-    expect(await f.hide(['nope'], true)).toMatchObject({ ok: false, kind: 'changed', message: CHANGED });
+  it('no song of these in the library ends the job changed, as HubApi.hide does (the prejob is the command line\'s)', async () => {
+    const evs: HubEvent[] = [];
+    const f = createFakeBridge('normal', { speed: 100, emit: (e) => evs.push(e) });
+    const several = await finish(() => f.hide(['nope', 'gone'], true), evs);
+    expect(several).toMatchObject({ ok: false, problem: 'changed', message: NONE_IN_LIBRARY });
+    expect((several.result as SwitchResult).skipped).toEqual(['nope', 'gone']);
+    const lone = await finish(() => f.hide(['nope'], true), evs);
+    expect(lone).toMatchObject({ ok: false, problem: 'changed', message: CHANGED, result: null });
     expect(await f.hide([], true)).toMatchObject({ ok: false, kind: 'refused' });
   });
   it('never_download: a song the plan lacks is skipped, none in the plan is changed before a job, taking it back needs no row', async () => {

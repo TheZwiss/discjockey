@@ -218,7 +218,7 @@
           "x-shown": false
         },
         "to": {
-          "description": "Where the copy would go, relative to the music folder (a file that proves not lossless goes with the song's not lossless files instead).",
+          "description": "Where the copy would go, relative to the music folder (an MP3 goes with the song's not lossless files, as it is never lossless; another file that proves not lossless does too).",
           "type": "string",
           "x-shown": true
         },

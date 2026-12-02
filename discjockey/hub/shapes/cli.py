@@ -430,8 +430,8 @@ class AddFilePreview(TypedDict):
     rev: Annotated[str, F("The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on "
                           "the song as it is now.", shown=False)]
     file: Annotated[str, F("The file you gave, as an absolute path.")]
-    to: Annotated[str, F("Where the copy would go, relative to the music folder (a file that proves not lossless goes "
-                         "with the song's not lossless files instead).")]
+    to: Annotated[str, F("Where the copy would go, relative to the music folder (an MP3 goes with the song's not "
+                         "lossless files, as it is never lossless; another file that proves not lossless does too).")]
     to_aiff: Annotated[bool, F("Your file would be made AIFF first (a FLAC or an MP3 file is).")]
     current: Annotated[str | None, F("The song's current file when it is on disk: it would move to Superseded/. Null "
                                      "when there is none.")]

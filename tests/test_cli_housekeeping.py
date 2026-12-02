@@ -114,14 +114,18 @@ def test_help_of_a_word_that_is_not_there_is_bad_args(capsys):
     assert (code, env["outcome"], env["reason"]) == (2, "bad_args", "usage") and "nonsense" in env["message"]
 
 
-def test_a_command_not_built_is_in_no_help(capsys):
-    """Every noun that has only planned commands (the groups of phase 4 build them one by one): `help <noun>` knows none."""
-    unbuilt = sorted({e.command[0] for e in catalog.ENTRIES if e.planned} - {e.command[0] for e in parser.built()})
-    if not unbuilt:
-        pytest.skip("every command is built")
-    for noun in unbuilt:
-        code, env = run_json(["help", noun], capsys)
-        assert code == 2 and env["outcome"] == "bad_args", noun
+def test_a_planned_command_is_in_no_help_and_answers_usage(capsys):
+    """The rows phase 4 has not built: `help --json` lists none, and the command itself is `bad_args` `usage`. A plain
+    loop: it passes, with nothing to loop over, once phase 4 has built everything."""
+    built = {" ".join(e.command) for e in parser.built()}  # a read that stands in for a planned write is built
+    planned = sorted({" ".join(e.command) for e in catalog.ENTRIES if e.planned and e.command} - built)
+    planned = [c for c in planned if parser.route(c.split()) == "new"]  # `setup ...` is still the old parser's (V4.7b)
+    code, env = run_json(["help"], capsys)
+    listed = {row["command"] for row in env["data"]["commands"]}
+    assert code == 0 and not listed & set(planned)
+    for command in planned:
+        code, env = run_json(command.split(), capsys)
+        assert (code, env["outcome"], env["reason"]) == (2, "bad_args", "usage"), command
 
 
 @pytest.mark.parametrize("argv", [["--help"], ["-h"]])

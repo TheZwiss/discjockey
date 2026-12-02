@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import models, ops
+from discjockey import library, models, ops
 from discjockey.acquire import Ready
 from discjockey.events import AccountUsage, Cancelled, CancelToken, Result, SourceChosen
 from hub_helpers import records
@@ -72,6 +72,17 @@ def test_snapshot_and_rev():
     assert len({rev, models.rev({**e, "status": "lossless"}), models.rev({**e, "path": "Library/A/B.aiff"}),
                 models.rev({**e, "upgrade": {"file": "Upgrades ready/A/y.aiff"}}), models.rev({**e, "upgrade": None})}) == 5
     assert models.rev({**e, "hidden": True, "title": "Other"}) == rev  # only the snapshot's facts count
+
+
+def test_a_hide_that_could_not_be_saved_leaves_the_record_as_it_was(paths, monkeypatch):
+    state = load_state(paths)
+
+    def failing(paths, state):
+        raise library.StateError("disk full")
+    monkeypatch.setattr(library, "save_state", failing)
+    with pytest.raises(library.StateError):
+        ops.set_hidden(paths, state, "t1aaaaaaa", True)
+    assert not state["tracks"]["t1aaaaaaa"].get("hidden")
 
 
 def test_hide_and_unhide(paths):

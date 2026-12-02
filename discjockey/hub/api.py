@@ -2745,19 +2745,26 @@ class HubApi:
                 self._check_rev(state, ids[0], expect, what)
             rows: list[dict] = []
             moved = False
-            for key in ids:
-                e = state["tracks"].get(key)
-                if e is None:
-                    rows.append(self._switch_row(key, None, "skipped", engine_words.SWITCH_GONE))
-                elif bool(e.get("hidden")) == bool(hidden):
-                    rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_ALREADY[what]))
-                else:
-                    done = ops.set_hidden(self._paths, state, key, bool(hidden))
-                    ops.log_operation(self._paths, self._svc.now(), key, e, what, "done", done.note)
-                    rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_DONE[what]))
-                    moved = True
-            if moved:
-                rep.write_not_lossless(self._paths, state)
+            key = ids[0]
+            try:
+                for key in ids:
+                    e = state["tracks"].get(key)
+                    if e is None:
+                        rows.append(self._switch_row(key, None, "skipped", engine_words.SWITCH_GONE))
+                    elif bool(e.get("hidden")) == bool(hidden):
+                        rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_ALREADY[what]))
+                    else:
+                        done = ops.set_hidden(self._paths, state, key, bool(hidden))
+                        ops.log_operation(self._paths, self._svc.now(), key, e, what, "done", done.note)
+                        rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_DONE[what]))
+                        moved = True
+            except Exception as err:  # the songs done before stay hidden: say which one failed, as `ops.run_single` does
+                ops.log_operation(self._paths, self._svc.now(), key, state["tracks"].get(key), what, "failed",
+                                  f"{type(err).__name__}: {err}")
+                raise
+            finally:
+                if moved:
+                    rep.write_not_lossless(self._paths, state)
             return self._switch_body(ctx, what, rows, recovered, engine_words.NONE_IN_LIBRARY)
 
         return {"job_id": self._jobs.start("hide" if hidden else "unhide", work, track_id=ids[0] if len(ids) == 1 else None).id}
@@ -2786,8 +2793,8 @@ class HubApi:
     def _never_checked(self, ids: list[str], never: bool) -> tuple[dict[str, dict | None], list[str]]:
         """What `never_download` asks the sync plan before its job: per song the `{artist, title, folder}` of its action
         or never row (None when the plan lacks it) and, with `never`, the songs the plan lacks (`left`: they cannot be
-        left out of a sync that does not plan them). Every song left is `changed`: this track / none of these songs is
-        in the plan any more. A plan that can't be derived is no "not in the plan" (`strict`)."""
+        left out of a sync that does not plan them; a song already left out is no `left`: there is nothing to
+        change). Every song left is `changed`: this track / none of these songs is in the plan any more. A plan that can't be derived is no "not in the plan" (`strict`)."""
         prep = self._plan(strict=True)
         rows = {a.track_id: a for a in [*(prep.plan.actions if prep else []), *(prep.plan.never if prep else [])]}
         info: dict[str, dict | None] = {}
@@ -2799,7 +2806,8 @@ class HubApi:
             e = prep.state["tracks"].get(key)
             artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
             info[key] = {"artist": artist, "title": title, "folder": a.folder}
-        left = [key for key in ids if never and info[key] is None]
+        kept = set(prep.state.get("never", {})) if prep else set(self._state().get("never", {}))
+        left = [key for key in ids if never and info[key] is None and key not in kept]  # one already never needs no row
         if left and len(left) == len(ids):
             raise OpProblem(engine_words.NOT_IN_PLAN if len(ids) == 1 else engine_words.NONE_IN_PLAN, "changed")
         return info, left
@@ -2818,6 +2826,7 @@ class HubApi:
         def work(ctx) -> dict:
             state, recovered = self._begin()
             rows: list[dict] = []
+            logs: list[tuple[str, Mapping | None, str]] = []  # written after the records are: a failed save logs nothing
             moved = False
             for key in ids:
                 said = info[key]
@@ -2827,13 +2836,13 @@ class HubApi:
                     rows.append(self._switch_row(key, state["never"][key], "done", engine_words.SWITCH_ALREADY[switch]))
                 elif never:
                     state["never"][key] = {**said, "at": self._svc.now().date().isoformat()}
-                    self._log_never(key, said, "never download")
+                    logs.append((key, said, "never download"))
                     rows.append(self._switch_row(key, said, "done", engine_words.SWITCH_DONE[switch]))
                     moved = True
                 elif key in state["never"]:
                     went = state["never"].pop(key)
                     named = said or went
-                    self._log_never(key, named, "download allowed")  # not "download again": that is a missing file's (missing.py)
+                    logs.append((key, named, "download allowed"))  # not "download again": that is a missing file's (missing.py)
                     rows.append(self._switch_row(key, named, "done", engine_words.SWITCH_DONE[switch]))
                     moved = True
                 else:
@@ -2841,6 +2850,8 @@ class HubApi:
             if moved:
                 library.save_state(self._paths, state)
                 rep.write_not_lossless(self._paths, state)  # a "not found" track leaves (or rejoins) that list
+            for key, named, what in logs:
+                self._log_never(key, named, what)
             return self._switch_body(ctx, switch, rows, recovered, engine_words.NONE_IN_PLAN)
 
         return {"job_id": self._jobs.start("never_download", work, track_id=ids[0] if len(ids) == 1 else None).id}
@@ -4961,12 +4972,18 @@ class CliApi(HubApi):
         run act only on the song as this dry run saw it. The refusals are `prejob_add_bought_file`'s. Reads only: no
         job, no lock, no plan (`--if-rev` is the guard)."""
         e, to = self._bought_checked(track_id, path, None)
-        to_aiff = Path(path).suffix.lower() in ops.TO_AIFF
+        suffix = Path(path).suffix.lower()
+        to_aiff = suffix in ops.TO_AIFF
+        if suffix == ".mp3":  # always judged lossy: the job puts it with the song's not lossless files
+            to = ops.bought_final_dest(self._paths, self._state(), track_id, Path(path))
+            words = engine_words.ADD_FILE_DRY_LOSSY.format(to=to)
+        else:
+            words = engine_words.ADD_FILE_DRY_AIFF.format(to=to) if to_aiff else engine_words.ADD_FILE_DRY.format(to=to)
         current = e["path"] if e.get("path") and (self._paths.root / e["path"]).is_file() else None
-        words = engine_words.ADD_FILE_DRY_AIFF.format(to=to) if to_aiff else engine_words.ADD_FILE_DRY.format(to=to)
         if current:
             words += " " + engine_words.ADD_FILE_DRY_CURRENT.format(current=current)
-        words += " " + engine_words.ADD_FILE_DRY_CHECK
+        if suffix != ".mp3":
+            words += " " + engine_words.ADD_FILE_DRY_CHECK
         return {"track_id": track_id, "rev": models.rev(e), "file": path, "to": to, "to_aiff": to_aiff,
                 "current": current, "words": words}
 
