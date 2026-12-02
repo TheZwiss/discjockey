@@ -4609,8 +4609,8 @@ export type AddFilePreview = {
   /** The file you gave, as an absolute path. */
   file: string;
   /**
-   * Where the copy would go, relative to the music folder (a file that proves not lossless goes with the
-   * song's not lossless files instead).
+   * Where the copy would go, relative to the music folder (an MP3 goes with the song's not lossless files, as
+   * it is never lossless; another file that proves not lossless does too).
    */
   to: string;
   /** Your file would be made AIFF first (a FLAC or an MP3 file is). */

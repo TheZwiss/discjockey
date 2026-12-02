@@ -2487,6 +2487,39 @@ def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root)
     assert len(oplog(root)) == lines
 
 
+def test_a_failed_save_leaves_no_never_download_log_line(root, monkeypatch):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+
+    def failing(paths, state):
+        raise library.StateError("disk full")
+    monkeypatch.setattr(library, "save_state", failing)
+    f = wait_job(api, rec, api.never_download(["t4"], True))
+    assert not f.ok
+    monkeypatch.undo()
+    assert load_state(root)["never"] == {}
+    assert not (root.reports / "operations.jsonl").exists()
+
+
+def test_a_failing_hide_logs_the_song_it_failed_on_and_lists_the_songs_hidden_before(root, monkeypatch):
+    api, rec = make_api(root)
+    real = ops.set_hidden
+    calls = []
+
+    def second_fails(paths, state, key, hidden):
+        calls.append(key)
+        if len(calls) == 2:
+            raise library.StateError("disk full")
+        return real(paths, state, key, hidden)
+    monkeypatch.setattr(ops, "set_hidden", second_fails)
+    f = wait_job(api, rec, api.hide(["t2", "t3"], True))
+    assert not f.ok
+    assert [(line["track_id"], line["operation"], line["result"]) for line in oplog(root)] == [
+        ("t2", "hide", "done"), ("t3", "hide", "failed")]
+    assert "StateError" in oplog(root)[-1]["message"]
+    assert "(hidden)" in root.not_lossless_md.read_text()  # the first song's marker is in the list
+
+
 def test_never_download_refuses_before_a_job_when_no_song_is_in_the_plan(root):
     api, rec = make_api(root)
     refreshed(api, rec)
@@ -2522,6 +2555,12 @@ def test_the_prejob_check_of_never_download_and_the_plan_track_resolver(cli_root
     state["never"]["dropped9"] = {"artist": "Gone Artist", "title": "Gone Title", "folder": "Hard_Bounce", "at": "2026-10-01"}
     save_state(root, state)
     assert api.resolve("plan_track", ["dropped9"])["resolved"] == ["dropped9"]
+    assert api.prejob_never_download(["dropped9"], True) == {"ok": True}  # already never: nothing to change, not "gone"
+    log = root.reports / "operations.jsonl"
+    again = wait_job(api, rec, api.never_download(["dropped9"], True))
+    assert again.ok and again.result["results"][0]["state"] == "done"
+    assert again.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["never"]
+    assert not log.exists()  # nothing changed, nothing logged
     f = wait_job(api, rec, api.never_download(["dropped9"], False))
     assert f.ok and f.result["results"][0]["artist"] == "Gone Artist"
     assert load_state(root)["never"] == {}
@@ -2582,6 +2621,29 @@ def test_add_file_preview_names_what_the_job_then_does(root, tmp_path):
     assert not (root.root / LOSSY).exists()  # the old file went to Superseded/, as the dry run said
     assert (root.root / "Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff").is_file()
     assert api._result_words("add_bought_file", f.result) == {"message": engine_words.BOUGHT_ADDED.format(path=dry["to"])}
+
+
+needs_ffmpeg = pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="ffmpeg not installed")
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("track_id", ["t2", "t3"])  # t2's file is in not_lossless/, t3 has no file
+def test_the_add_file_preview_of_an_mp3_names_the_place_the_job_puts_it(root, tmp_path, track_id):
+    import shutil
+
+    from discjockey import quality
+    api, rec = make_api(root, api_class=CliApi, analyze=quality.inspect)
+    src = tmp_path / "Downloads" / "Get Naughty.mp3"
+    src.parent.mkdir()
+    shutil.copyfile(Path(__file__).parent / "fixtures" / "noise-128k.mp3", src)
+    dry = api.add_file_preview(track_id, str(src))
+    assert dry["ok"] and dry["to_aiff"] is True
+    assert dry["to"].split("/")[-2] == "not_lossless"  # not the lossless place bought_dest names
+    assert dry["words"].startswith(engine_words.ADD_FILE_DRY_LOSSY.format(to=dry["to"]))
+    assert engine_words.ADD_FILE_DRY_CHECK not in dry["words"]
+    f = wait_job(api, rec, api.add_bought_file(track_id, str(src), dry["rev"]))
+    assert f.ok and f.result["result"]["path"] == dry["to"]
+    assert f.result["result"]["status"] == "not_lossless" and (root.root / dry["to"]).is_file()
 
 
 def test_a_song_with_no_file_has_no_current_in_its_add_file_preview(root, tmp_path):

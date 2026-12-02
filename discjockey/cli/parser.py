@@ -5,7 +5,8 @@ take is a usage error, never ignored. `route` decides whether a line belongs to 
 words in `legacy.py` (`setup`, `update`), which keep theirs until their replacements are built. The command line's own
 words (`help`, `where`, `app open`, `call`) are parsed here too but run no entry.
 
-`--sandbox` is not offered; `--if-version` is the playlist writes' version check (`GUARD_FLAGS`). `--jsonl`, `--wait`,
+`--sandbox` is not offered; `--if-version` (the playlist writes') and `--if-rev` (the single-song writes') are the
+version checks a dry run refuses (`GUARD_FLAGS`). `--jsonl`, `--wait`,
 `--detach` and `--wait-busy` are read here; only job commands take them, a command that answers at once refuses them (`call.refuse_job_flags`)."""
 from __future__ import annotations
 

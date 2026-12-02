@@ -1342,16 +1342,18 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const ids = listOf(track_ids);
       if (!ids) return fail('refused', 'No tracks were chosen.');
       const sw = hidden ? 'hide' : 'unhide';
-      // the engine's `prejob_hide`: no song of these in the library is `changed` before any job
-      if (!ids.some((id) => track(id))) return fail('changed', ids.length === 1 ? CHANGED : NONE_IN_LIBRARY);
+      // `HubApi.hide` starts the job and ends it `changed` when no song of these is in the library (a lone song: no
+      // result; several: the result kept); the command line's `prejob_hide` answers that before the job, not the window
       return startJob(sw, ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
-        finish(true, switchResult(sw, ids.map((id): SwitchRow => {
+        const result = switchResult(sw, ids.map((id): SwitchRow => {
           const t = track(id);
           if (!t) return { track_id: id, artist: null, title: null, state: 'skipped', words: SWITCH_GONE };
           const already = !!t.hidden === hidden;
           t.hidden = hidden;
           return { track_id: id, artist: t.artist, title: t.title, state: 'done', words: (already ? SWITCH_ALREADY : SWITCH_DONE)[sw] };
-        })));
+        }));
+        if (result.done.length) finish(true, result);
+        else finish(false, ids.length === 1 ? null : result, 'changed', ids.length === 1 ? CHANGED : NONE_IN_LIBRARY);
       }, 400 / speed));
     },
     async never_download(track_ids: string[], never: boolean) {

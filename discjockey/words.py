@@ -114,6 +114,8 @@ IF_REV_ONE = "--if-rev takes one song."
 # `version add-file` and `version reject` (issue 39 V4.6a): their dry runs' lines and what each says when it is done
 ADD_FILE_DRY = "Your file would be copied to {to}. The file you gave stays as it is."
 ADD_FILE_DRY_AIFF = "Your file would be made AIFF at {to}. The file you gave stays as it is."
+ADD_FILE_DRY_LOSSY = ("Your MP3 would be made AIFF at {to}. An MP3 is not lossless, so it goes with the song's not "
+                      "lossless files.")
 ADD_FILE_DRY_CURRENT = "Your current file, {current}, would move to Superseded/."
 ADD_FILE_DRY_CHECK = ("If Discjockey finds your file is not lossless (an MP3 never is), it goes with the song's not "
                       "lossless files instead.")
