@@ -1872,10 +1872,18 @@ Results:
         not a key; rev is data.track.rev). Small fix round fix-V4.6a-O.md (mine: O3, O4, issue 49). V4.6a DONE
         (~1 568k: brief 359 + check 313 + build 165+216 + review 203 + fix 111 + rehearsal 122 + CI static in fix).
         Wave B ~3 029k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: small fix round O3/O4/issue 49):** Sonnet fix-round by
-        phase4b/fix-V4.6a-O.md in WT cli4b-fx (fix/cli-4b-small from feat/cli-4b-writes), exp. 130k; merge + CI. Then
-        V4.6b (sizing on the tip, Opus brief, fresh check, halves, review, fix, rehearsal), V4.8a, V4.8b, V4.7a, V4.7b
-        (V4.7b also: `setup <unknown> --json` answers raw argparse text). Rules 12 + 14.
+      - 2026-12-03: CI 46995321727 on 6d811d55 green. Small fix round (Sonnet fix-round, exp. 130k): **122k**, 58 calls,
+        cache read 4.7M, fresh in 108k, out 25k, advisor 0k. 163309ed O4 (`scan_next(planned)`, SCAN_OLDER_ANSWER),
+        2776a5c0 O3 (`track show` file_state `no_file`; window unchanged via `rowAway`), 6ab3eb53 static, 7d582f87 issue 49
+        (`spectrum` → failed "Discjockey couldn't read <file>", `COULDNT_READ` in rekordbox/preview.py: words.py imports
+        it); 7726 passed. Merged 15e9161c (CI 46997505911). sizing-V4.6b.md: 543.7k by ranges, but `preview` is a generic
+        word (173 engine hits) → measured by hand ~30k brief material. V4.6b brief (Opus, exp. 250k) dispatched.
+        Wave B ~3 151k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b brief):** Opus writes phase4b/V4.6b.md (exp. 250k); then a fresh
+        Opus check (brief-check.md, one brief), build (one agent or halves, new WT from feat/cli-4b-writes), review, fix,
+        rehearsal (no network: refusals only). Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`
+        raw argparse text). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: small fix round O3/O4/issue 49).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a rehearsal).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a fix round).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a review).
