@@ -4077,7 +4077,8 @@ class HubApi:
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
-        if method in ("missing_files", "missing_files_preview", "keep_preview", "hide", "never_download") \
+        if method in ("missing_files", "missing_files_preview", "keep_preview", "hide", "never_download",
+                  "add_file_preview", "reject_preview") \
                 and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
         if method in ("undo_upgrade", "batch_undo") and isinstance(result.get("results"), list):

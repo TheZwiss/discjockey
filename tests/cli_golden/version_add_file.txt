@@ -1,0 +1,18 @@
+Your file is this song's now: Library/Hard_Bounce/Armin Hermann - Get Naughty.wav. The file you gave stays where it was.
+
+Track id   t2
+Recovered  none
+
+Result
+Section       bought
+Folder        Hard_Bounce
+Artist        Armin Hermann
+Title         Get Naughty
+Track id      t2
+Note          bought file PCM · verified lossless
+Status        lossless
+Source        manual
+Cutoff hz     none
+Path          Library/Hard_Bounce/Armin Hermann - Get Naughty.wav
+Error kind    none
+Found status  none

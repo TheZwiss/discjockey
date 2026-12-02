@@ -331,6 +331,18 @@ def test_a_read_answers_no_library_exactly_when_the_catalogue_says_it_needs_one(
     assert seen >= 10
 
 
+def test_the_dry_runs_of_the_version_commands_answer_no_library_without_a_music_folder(tmp_path, monkeypatch, capsys,
+                                                                                       inline_workers):  # noqa: F811
+    """`add_file_preview` and `reject_preview` need the records: with no music folder chosen the two dry runs say so."""
+    monkeypatch.setenv(library.SUPPORT_ENV, str(tmp_path / "support"))
+    stub_headless(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    for command in (("version", "add-file"), ("version", "reject")):
+        [entry] = parser.commands()[command]
+        code, env = run_json(shlex.split(entry.example), capsys)
+        assert (env["outcome"], env["reason"]) == ("refused", "no_library"), (entry.example, env)
+
+
 # --- the methods (C-4) ---
 
 def test_the_index_names_the_methods_a_row_runs_and_call_lists_what_it_takes(capsys):

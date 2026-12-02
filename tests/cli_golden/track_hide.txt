@@ -1,0 +1,13 @@
+2 songs are hidden from the to-do list.
+
+Switch     hide
+Done       t2, t1
+Skipped    none
+Words      2 songs are hidden from the to-do list.
+Recovered  none
+
+Results
+Track id  Artist         Title        State  Reason  Words
+t2        Armin Hermann  Get Naughty  done   none    Hidden from the to-do list.
+t1        Vatoz Locoz    Gimme Gimme  done   none    Hidden from the to-do list.
+2 of 2 shown

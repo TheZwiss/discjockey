@@ -78,7 +78,7 @@ def test_each_entry_says_what_happened_and_how_to_undo_it_or_why_not(lib, capsys
         "Made AIFF · 0 of 1 done", None, words.NOTHING_DONE)
     assert never["text"] == "Some Artist - Gone Track: set to never download"
     assert (never["track_id"], never["artist"], never["title"]) == ("t3", "Some Artist", "Gone Track")
-    assert never["undo"] is None and never["cant_text"] == words.UNDO_NOT_YET.format(command="track download t3")
+    assert never["undo"] == "track download t3" and never["cant_text"] is None
     assert (tidy["text"], tidy["undo"], tidy["cant_text"]) == ("Tidy-up · 0 files moved · 1 not moved", None,
                                                               words.NOTHING_DONE)
     assert (step["text"], step["undo"], step["cant_text"]) == (

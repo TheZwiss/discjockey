@@ -1,0 +1,18 @@
+The current file is in Superseded/Hard_Bounce/Armin Hermann - Get Naughty.wav now. The next sync searches for another version.
+
+Track id   t2
+Recovered  none
+
+Result
+Section       rejected
+Folder        Hard_Bounce
+Artist        Armin Hermann
+Title         Get Naughty
+Track id      t2
+Note          moved to Superseded/Hard_Bounce/Armin Hermann - Get Naughty.wav; the next sync searches again
+Status        missing
+Source        none
+Cutoff hz     none
+Path          Superseded/Hard_Bounce/Armin Hermann - Get Naughty.wav
+Error kind    none
+Found status  none

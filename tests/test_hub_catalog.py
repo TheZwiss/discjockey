@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 37
+PLANNED_CEILING = 31
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -371,7 +371,7 @@ def test_secret_arguments_never_reach_a_job_record():
 
 
 def test_a_job_holds_the_library_by_its_own_record_else_by_the_catalogue():
-    assert catalog.holds_library({"method": "hide", "library_lock": True})  # a window hide: its `locks` is empty
+    assert catalog.holds_library({"method": "hide", "library_lock": True})  # a window hide: its record says so
     assert not catalog.holds_library({"method": "rescan_library", "library_lock": False})
     assert catalog.holds_library({"method": "rescan_library"})  # a record without the field: the `locks` column
     assert not catalog.holds_library({"method": "settings_view"}) and not catalog.holds_library({})

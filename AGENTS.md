@@ -77,7 +77,8 @@ Every command follows the same rules, so you can drive all of them the same way.
   ignored. A command never prompts: confirmations are flags. Always add `--json`.
 - **`--dry-run`** shows what a command that changes things would do (`help` lists it in `flags`, and `dry_run` is
   true). `--yes` is the window's confirmation, taken only by the commands whose `needs_yes` is true
-  (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing remove`, `rekordbox restore`): without it
+  (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing remove`, `rekordbox restore`,
+  `version reject`): without it
   they answer `refused` / `needs_yes` with what they would do, and any other command answers `bad_args` to the flag.
 - **`discjockey call <method> [--args <json|->]`** sends a bridge method the window's own payload, through the same
   refusals as the noun-verb command. `help --json` lists the methods in `data.call_methods`. Prefer the noun-verb
@@ -147,8 +148,10 @@ Every command follows the same rules, so you can drive all of them the same way.
   clean library, are `ok` with `total` 0; `aiff convert --all` on a clean library is `refused`; a dry run with more
   than 50 own files whose facts are unread is `refused` (`facts_missing`, next `library facts`; up to 50 are read in
   memory and never stored, in the window too; past 50 the window plans on the stored facts and never refuses).
-  `upgrade apply` and `upgrade discard` also take `--if-rev EXPECT` (refuse with `rev_changed` when the song changed
-  since you read it), the `playlist` changes `--if-version VERSION` (below; a dry run refuses it).
+  `--if-rev EXPECT` is taken by the single-song writes (`upgrade apply`, `upgrade discard`, `track hide|unhide`,
+  `version add-file`, `version reject`): they refuse with `rev_changed` when the song changed since you read it (the
+  dry runs of `version add-file` and `version reject` give the `rev` to use; `track hide` takes it with one song only).
+  The `playlist` changes take `--if-version VERSION` (below). A dry run refuses both guards (`conflicting_flags`).
 - **Locks and `busy`.** One writer at a time: a write command takes the library lock like the window does. Another
   Discjockey job, a window's job or a terminal run holding it answers `busy` (exit 3, reasons `library_lock`,
   `console`, `sync_running`, `rekordbox_lock`, `support_lock`). Wait and try again, or add
@@ -263,6 +266,9 @@ command that writes (needs the person's go, dry run first where the command has 
 | Files CDJs refuse or stutter on (MP3/AAC above 320 kbps or 48 kHz, Opus, Vorbis, WMA, AC-3, WavPack, APE, TTA, lossless that is not 16 or 24 bit or is above 96 kHz or below 44.1 kHz) | `todo list --group cdj` |
 | **W** Make files AIFF (16-bit/44.1 kHz, tags and cover kept, original to `Superseded/`); `--all` takes every lossless file of `--in COLLECTION`, `--todo cdj` the CDJ group; a lossy file only joins when named or through the CDJ group | `aiff convert (TRACK… \| --all \| --rows) [--in C] [--todo G] --dry-run`, then `--plan plan:ID` |
 | **W** Give a clean AIFF that is named wrongly its clean name (`Artist - Title.aiff`; only the name changes) | `aiff rename (TRACK… \| --all \| --rows) --dry-run`, then `--plan plan:ID` |
+| **W** Hide songs from the to-do list, or show them again (nothing moves or downloads) | `track hide TRACK…` / `track unhide TRACK…` (also `-` or `--rows`) |
+| **W** Add a file the person bought as a song's file (copied, never moved; FLAC and MP3 become AIFF) | `version add-file TRACK PATH --dry-run`, then without |
+| **W** None of these: the current file goes to `Superseded/` and the next sync searches again (needs `--yes`) | `version reject TRACK --dry-run`, then `--yes` |
 | What the person still has to check in rekordbox | `check list [--hidden]` |
 | **W** Mark those checks done (only after the person did them) | `check done (TRACK… \| --all \| --batch aiff:N)` |
 | Songs whose file is missing, with the day it went missing and where it was | `missing list [--hidden]` |
@@ -313,6 +319,7 @@ The sync reads the playlists, plans downloads, runs them and ends with the Auto-
 | **W** Read the playlists again from the services and store the read the plan comes from. Downloads nothing, uses no Qobuz quota; no dry run | `sync read` |
 | What the sync leaves out (`playlist:<ref>`, `folder:<path>`, `kind:retry`, `kind:weekly`) | `sync scope show` |
 | **W** Leave something out, or take it back | `sync scope off ITEM…` / `sync scope on ITEM…` |
+| **W** Leave songs out of every sync (Never download), or let it download them again; a song the plan downloads has no record yet: use the key `sync plan` shows | `track never TRACK…` / `track download TRACK…` |
 | The whole plan with its plan id and what each `--how-many` would run (`data.presets`, `data.estimate`). It is `sync plan`'s answer and writes only the plan | `sync run --dry-run` |
 | **W** Run the sync: the downloads the plan ticks, the checks, the conversions and, at the end, the upgrades | `sync run --plan plan:ID [--how-many 5\|10\|25\|50\|fits\|all\|N]`, or `sync run act:ID… --plan plan:ID` |
 | **W** Only the sync's upgrade phase: Same track for the upgrades that need no decision. Reads no playlists, downloads nothing, but moves files and writes rekordbox | `sync run --auto-upgrade-only --dry-run`, then `--plan plan:ID` |
@@ -510,8 +517,7 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
 touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
 
-- **Per-song decisions:** Never download, Hide, Show again, adding a bought file, searching for another version,
-  previewing or using a candidate or a link, rejecting the current version.
+- **Per-song decisions:** searching for another version, previewing or using a candidate or a link.
 - **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube, choosing or changing the music
   folder, skipping the import. `login list` and `setup status` only read.
 - **Limits and tools:** saving a daily limit (`limits set` only shows what it would do), marking a limit warning as

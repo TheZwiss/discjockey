@@ -105,6 +105,26 @@ def test_t2_a_keep_with_a_file_and_the_switch_is_conflicting_flags_and_one_with_
 
 
 @pytest.mark.parametrize("line,args", [
+    ("track hide t2 t3", {"track_ids": ["t2", "t3"]}), ("track hide -", {"track_ids": ["-"]}),
+    ("track hide --rows --todo weak", {}), ("track unhide t2", {"track_ids": ["t2"]}),
+    ("track hide t2 --if-rev 0123456789", {"track_ids": ["t2"], "expect": "0123456789"}),
+    ("track never t4", {"track_ids": ["t4"]}), ("track download t4", {"track_ids": ["t4"]}),
+    ("version add-file t2 Downloads/x.wav", {"track_id": "t2", "path": "Downloads/x.wav"}),
+    ("version reject t2 --if-rev 0123456789 --yes", {"track_id": "t2", "expect": "0123456789"}),
+])
+def test_t2_the_switch_and_version_words_parse(line, args):
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.command == tuple(line.split()[:2]) and parsed.args == args and parsed.missing is None
+
+
+def test_t2_a_version_add_file_without_its_file_says_which_file():
+    with pytest.raises(parser.UsageError, match="Say which file: its path"):
+        parser.parse(shlex.split("version add-file t2"))
+    with pytest.raises(parser.UsageError):  # the never switches have no `--if-rev`: the engine's guard for them is the plan
+        parser.parse(shlex.split("track never t4 --if-rev 0123456789"))
+
+
+@pytest.mark.parametrize("line,args", [
     ("tidy run", {}), ("tidy run file:1 file:2", {"moves": ["file:1", "file:2"]}), ("tidy run -", {"moves": ["-"]}),
     ("tidy run --all --with-yours", {"every": True, "with_yours": True}),
     ("tidy run --plan plan:000000000000", {"plan_id": "plan:000000000000"}),

@@ -99,6 +99,7 @@ CONFIRM: dict[str, str] = {
     "track undo": "Undo the last step of these tracks? Your old files go back where they were.",
     "batch undo": "Undo every step this batch did? Your old files go back where they were.",
     "folder remove": "Stop watching this folder? Discjockey forgets its files; the files stay where they are.",
+    "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.",
     "missing remove": f"Remove these songs from your library? {missing_rule.REMOVE_CONFIRM_BODY}",
     "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
                          "since is dropped. Your library as it is now is saved first.",
@@ -186,6 +187,8 @@ AUTO_UPGRADE_PARTIAL = ("failed",)
 UNDO_PARTIAL = ("refused", "failed")
 # ... of Download again / Remove from library: a song that was skipped (its file came back, it gets the other action, ...)
 MISSING_PARTIAL = ("skipped",)
+# ... of the four switches (`track hide|unhide|never|download`): a song that was gone, or not in the sync plan
+SWITCH_PARTIAL = ("skipped",)
 # ... of a move batch's choices (`save_playlists`' folder renames and file moves): one that changed since the plan or the
 # command's start and was left out. The moves are no `results` rows, so `HubApi._result_words` says it
 MOVES_PARTIAL = ("skipped",)
@@ -378,10 +381,14 @@ ENTRIES: tuple[Entry, ...] = (
        answers=SOURCE_ENDS, never=("rekordbox_open",)),  # `not_set_up`: no read yet; the upgrades wait for rekordbox, the answer is `ok`
     _e("stop", "", "J-control", built=True),
     _e("stop_sign_in", "", "J-control", built=True),
-    _e("never_download", "track never", "J", params={"track_ids": NEVER_TRACKS}, fixed={"never": True}, planned="phase 4: V4.6"),
-    _e("never_download", "track download", "J", params={"track_ids": NEVER_TRACKS}, fixed={"never": False}, planned="phase 4: V4.6"),
-    _e("hide", "track hide", "J", params={"track_ids": TRACKS}, fixed={"hidden": True}, planned="phase 4: V4.6"),
-    _e("hide", "track unhide", "J", params={"track_ids": TRACKS}, fixed={"hidden": False}, planned="phase 4: V4.6"),
+    _e("never_download", "track never", "J", "track never t4", params={"track_ids": NEVER_TRACKS}, fixed={"never": True},
+       built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
+    _e("never_download", "track download", "J", "track download t4", params={"track_ids": NEVER_TRACKS},
+       fixed={"never": False}, built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
+    _e("hide", "track hide", "J", 'track hide "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_ids": TRACKS},
+       fixed={"hidden": True}, built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
+    _e("hide", "track unhide", "J", 'track unhide "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_ids": TRACKS},
+       fixed={"hidden": False}, built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
     _e("setup_status", "setup status", "R", "setup status", built=True),
     _e("app_update", "app info", "R", "app info", built=True),
     _e("rescan_library", "library scan", "J", "library scan", built=True, locks={"library"}),
@@ -513,14 +520,15 @@ ENTRIES: tuple[Entry, ...] = (
     _e("missing_files", "missing remove", "J", "missing remove --all --yes", params={"track_ids": TRACKS},
        fixed={"action": "remove"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
        partial=MISSING_PARTIAL, answers=("changed",)),
-    _e("add_bought_file", "version add-file", "J", params={"track_id": TRACK, "path": _positional(type="str")},
-       dry_run="add_file_preview", planned="phase 4: V4.6"),
+    _e("add_bought_file", "version add-file", "J", 'version add-file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" "Downloads/Get Naughty (Extended).wav" --dry-run',
+       params={"track_id": TRACK, "path": _positional("local_path")}, dry_run="add_file_preview", built=True,
+       locks={"library"}, answers=("changed", "refused")),
     _e("search_candidates", "version search", "RJ", params={"track_id": TRACK}, planned="phase 4: V4.6"),
     _e("preview", "version preview", "RJ", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
     _e("use_candidate", "version use", "J", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
     _e("use_link", "version use", "J", params={"track_id": TRACK, "url": Arg("--link")}, planned="phase 4: V4.6"),
-    _e("reject_current", "version reject", "J", params={"track_id": TRACK}, needs_yes=True, dry_run="reject_preview",
-       planned="phase 4: V4.6"),
+    _e("reject_current", "version reject", "J", 'version reject "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_id": TRACK},
+       needs_yes=True, dry_run="reject_preview", built=True, locks={"library"}, answers=("changed", "refused")),
     # --- methods the command line needs and the window has not (their shapes belong to the group that builds them)
     _e("freshness", "", "R", cli_first=True, built=True),
     _e("resolve", "", "R", cli_first=True, built=True),

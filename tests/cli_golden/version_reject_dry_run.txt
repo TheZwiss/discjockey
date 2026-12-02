@@ -1,0 +1,6 @@
+The current file would move to Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff, and the next sync searches for another version.
+
+Track id   t2
+From path  Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff
+To         Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff
+Words      The current file would move to Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff, and the next sync searches for another version.
