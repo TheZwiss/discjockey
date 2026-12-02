@@ -1860,9 +1860,15 @@ Results:
         in not_lossless/), 6 M (never_download logs before save; already-never song w/o plan row refused; dead skip test;
         fake hide models prejob_hide; --if-rev dry-run refusal on upgrade untested + stale docstring; hide logs no
         `failed`). Wave B ~2 796k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a fix round):** Sonnet fix-round F1-F8 in WT cli4b-6 (exp. 140k);
-        then merge into feat/cli-4b-writes + CI, rehearsal (adapt rehearse-V4.5b.md: seed `$W/Seed`; keeps log
-        move_to_superseded). Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round. Rules 12 + 14.
+      - 2026-12-03: V4.6a fix round (Sonnet fix-round, exp. 140k): **111k**, 46 calls, cache read 3.7M, fresh in 98k,
+        out 24k, advisor 0k. 83f85b8c F1-F7 (+ `ops.set_hidden` restores the record on a failed save), 27bcdb61 static;
+        7724 passed. F4 filter: drops planned rows a built command stands for and legacy-routed ones. Seen, not fixed:
+        `setup <unknown> --json` answers raw argparse text (legacy parser) → PLANNED V4.7b. Merged 6d811d55 (CI
+        46995321727). Rehearsal brief phase4b/rehearse-V4.6a.md (mine). Wave B ~2 907k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a rehearsal):** Sonnet rehearsal by phase4b/rehearse-V4.6a.md on an
+        APFS clone in the scratchpad (exp. 130k); a FAIL → small fix round. Then V4.6b (sizing, Opus brief, check, ...),
+        V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a fix round).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a half 2).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a half 1).
