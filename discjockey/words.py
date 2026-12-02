@@ -30,8 +30,10 @@ REKORDBOX_PROBLEM = {
     "schema": "rekordbox's library is laid out differently than Discjockey expects",
 }
 
-# a dry run plans on the last scan; this is what it says when a folder has changed since (design §7.1)
+# a dry run answers on the last scan; this is what it says when a folder has changed since (design §7.1). The plan's words
+# for a dry run that stores a plan, the answer's for one that stores none (`NO_PLAN_COMMANDS`, a what-if)
 SCAN_OLDER = "Library/ or a watched folder changed after the last scan, so this plan is on the files as that scan saw them."
+SCAN_OLDER_ANSWER = "Library/ or a watched folder changed after the last scan, so this answer is on the files as that scan saw them."
 
 # a collection (`--in`) that is not there (`HubApi.resolve("collection", ...)`; the words the console's `convert --in` had)
 # One line for each noun of the command line, for the short `help` list (tests/test_cli_housekeeping.py: a noun with no

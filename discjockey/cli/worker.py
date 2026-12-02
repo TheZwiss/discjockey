@@ -233,7 +233,7 @@ def _read_job(files: registry.JobFiles, command: str, method: str, args: dict, a
             env["data"]["plan_id"] = plan_id
         words = api.result_words(method, answer)
         env["message"] = words.get("message") if words.get("ok") else None
-        env["next"] += [n for n in api.scan_next() if n not in env["next"]]
+        env["next"] += [n for n in api.scan_next(planned="plan_id" in env["data"]) if n not in env["next"]]
     return envelope.noted(env, method, dry=entry is not None and entry.dry_run == method)
 
 

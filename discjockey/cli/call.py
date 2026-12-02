@@ -242,7 +242,7 @@ def _dry_run(entry: Entry, command: str, kwargs: Mapping, api, flags: Flags | No
             env["message"] = words["message"]
         if words.get("ok") and words.get("data"):  # the names the command line gives (`batch undo moves:N --dry-run`: `moves:<n>`)
             env["data"] = {**env["data"], **words["data"]}
-        env["next"] += [n for n in api.scan_next() if n not in env["next"]]
+        env["next"] += [n for n in api.scan_next(planned="plan_id" in env["data"]) if n not in env["next"]]
     env = envelope.noted(env, method, dry=True)
     if flags is not None and flags.json and (shown := catalog.dry_pages(entry)) is not None:
         env = paged(shown, env, flags)
