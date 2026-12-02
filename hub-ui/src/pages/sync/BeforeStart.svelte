@@ -232,7 +232,7 @@
   // ---------- never download ----------
   async function never(a: PreviewAction) {
     neverBusy = a.track_id;
-    const r = await runJob(api.never_download(a.track_id, true), { success: false });
+    const r = await runJob(api.never_download([a.track_id], true), { success: false });
     neverBusy = null;
     if (r.ok) {
       toasts.show({ tone: 'success', title: `Won't download ${artistTitle(a.artist, a.title)}`,
@@ -242,7 +242,7 @@
   }
   async function again(a: PreviewAction) {
     neverBusy = a.track_id;
-    const r = await runJob(api.never_download(a.track_id, false), { success: false });
+    const r = await runJob(api.never_download([a.track_id], false), { success: false });
     neverBusy = null;
     if (r.ok) toasts.show({ tone: 'success', title: `Back in the plan: ${artistTitle(a.artist, a.title)}` });
   }

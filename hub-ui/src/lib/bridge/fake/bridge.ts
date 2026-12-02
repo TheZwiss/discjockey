@@ -30,6 +30,8 @@ import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenario
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
+import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
+import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
   tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
@@ -1336,21 +1338,40 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         finish(true, { service, seen_until: f.seen });
       }, 300 / speed));
     },
-    async hide(track_id: string, hidden: boolean, _expect?: string | null) {
-      const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
-      return startJob(hidden ? 'hide' : 'unhide', track_id, (finish) => setTimeout(() => {
-        t.hidden = hidden;
-        finish(true, opResult(t, hidden ? 'hidden' : 'unhidden', hidden ? 'hidden from the to-do list' : 'back on the to-do list'));
+    async hide(track_ids: string[], hidden: boolean, _expect?: string | null) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
+      const sw = hidden ? 'hide' : 'unhide';
+      // the engine's `prejob_hide`: no song of these in the library is `changed` before any job
+      if (!ids.some((id) => track(id))) return fail('changed', ids.length === 1 ? CHANGED : NONE_IN_LIBRARY);
+      return startJob(sw, ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
+        finish(true, switchResult(sw, ids.map((id): SwitchRow => {
+          const t = track(id);
+          if (!t) return { track_id: id, artist: null, title: null, state: 'skipped', words: SWITCH_GONE };
+          const already = !!t.hidden === hidden;
+          t.hidden = hidden;
+          return { track_id: id, artist: t.artist, title: t.title, state: 'done', words: (already ? SWITCH_ALREADY : SWITCH_DONE)[sw] };
+        })));
       }, 400 / speed));
     },
-    async never_download(track_id: string, never: boolean) {
+    async never_download(track_ids: string[], never: boolean) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
       const p = preview();
-      const known = [...p.groups.flatMap((g) => g.actions), ...p.never].some((a) => a.track_id === track_id);
-      if (never && !known) return fail('changed', 'This track is not in the sync plan any more.');
-      return startJob('never_download', track_id, (finish) => setTimeout(() => {
-        s.never = never ? [...new Set([...s.never, track_id])] : s.never.filter((x) => x !== track_id);
-        finish(true, { track_id, never });
+      const planned = [...p.groups.flatMap((g) => g.actions), ...p.never];
+      const named = (id: string) => planned.find((a) => a.track_id === id);
+      const lacking = (id: string) => never && !named(id);
+      if (ids.every(lacking)) return fail('changed', ids.length === 1 ? NOT_IN_PLAN : NONE_IN_PLAN);
+      const sw = never ? 'never' : 'download';
+      return startJob('never_download', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
+        finish(true, switchResult(sw, ids.map((id): SwitchRow => {
+          const a = named(id);
+          if (lacking(id)) return { track_id: id, artist: null, title: null, state: 'skipped', words: NOT_IN_PLAN };
+          const already = s.never.includes(id) === never;
+          s.never = never ? [...new Set([...s.never, id])] : s.never.filter((x) => x !== id);
+          return { track_id: id, artist: a?.artist ?? null, title: a?.title ?? null, state: 'done',
+            words: (already ? SWITCH_ALREADY : SWITCH_DONE)[sw] };
+        })));
       }, 300 / speed));
     },
     async rescan_library() {

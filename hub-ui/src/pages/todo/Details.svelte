@@ -112,7 +112,7 @@
 
   async function hide() {
     flow.busy = 'hide';
-    const r = await runJob(api.hide(track.track_id, !track.hidden, track.rev));
+    const r = await runJob(api.hide([track.track_id], !track.hidden, track.rev));
     flow.busy = null;
     if (r.ok && act.hide === 'hide') onhidden();
   }

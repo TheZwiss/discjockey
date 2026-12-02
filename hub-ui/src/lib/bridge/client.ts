@@ -83,8 +83,8 @@ export interface Bridge {
   keep_file(group_id: string, file_id: number, paths: string[]): Promise<JobStart>;
   save_limits(service: Service, limit: number, extra_today: number): Promise<JobStart>;
   mark_warnings_seen(service: Service): Promise<JobStart>;
-  hide(track_id: string, hidden: boolean, expect?: string | null): Promise<JobStart>;
-  never_download(track_id: string, never: boolean): Promise<JobStart>;
+  hide(track_ids: string[], hidden: boolean, expect?: string | null): Promise<JobStart>;
+  never_download(track_ids: string[], never: boolean): Promise<JobStart>;
   /** `path`: an absolute path of a file Discjockey can read, the `path` of a `FileDropped` event */
   add_bought_file(track_id: string, path: string, expect?: string | null): Promise<JobStart>;
   use_candidate(track_id: string, candidate: Candidate, expect?: string | null): Promise<JobStart>;
@@ -92,7 +92,7 @@ export interface Bridge {
   reject_current(track_id: string, expect?: string | null): Promise<JobStart>;
   /** "Done, checked in rekordbox" for tracks (a batch card sends its done tracks) */
   rekordbox_checked(track_ids: string[]): Promise<JobStart>;
-  /** `expect` (hide, add_bought_file, use_candidate, use_link, reject_current, upgrade of one song): the `rev` of the
+  /** `expect` (hide of one song, add_bought_file, use_candidate, use_link, reject_current, upgrade of one song): the `rev` of the
    *  row acted on; the write is refused `changed` when the song's record is not at that rev any more.
    *  Replace tracks with their better versions; one track is a list of one. `same_track` (any format) is one AIFF
    *  batch (job `upgrade_batch`); `new_track` / `discard` run the list one after the other (jobs `upgrade_add_new` /
