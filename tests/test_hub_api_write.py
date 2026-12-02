@@ -2527,3 +2527,89 @@ def test_the_prejob_check_of_never_download_and_the_plan_track_resolver(cli_root
     assert load_state(root)["never"] == {}
     last = oplog(root)[-1]
     assert (last["operation"], last["artist"], last["title"]) == ("download allowed", "Gone Artist", "Gone Title")
+
+
+# --- `version add-file` and `version reject`: their pre-job checks and dry runs (issue 39 V4.6a) ---
+
+def test_the_prejob_check_of_add_bought_file_refuses_as_the_job_would_and_writes_nothing(root, tmp_path):
+    api, rec = make_api(root, api_class=CliApi, analyze=lambda p: ("pcm_s16le", None))
+    src = a_bought_file(tmp_path)
+    before = the_support_files(root)
+    assert api.prejob_add_bought_file("t2", str(src)) == {"ok": True}
+    assert api.prejob_add_bought_file("t2", str(src), rev_of(root)) == {"ok": True}
+    lossless = api.prejob_add_bought_file("t1", str(src))
+    assert (lossless["kind"], lossless["message"]) == ("refused", "This track is lossless already, so it needs no bought file.")
+    ogg = src.with_name("x.ogg")
+    ogg.write_bytes(b"OggS")
+    bad_format = api.prejob_add_bought_file("t2", str(ogg))
+    assert (bad_format["kind"], bad_format["message"]) == ("refused", "Only WAV, AIFF, FLAC or MP3 files can be added.")
+    stale = api.prejob_add_bought_file("t2", str(src), STALE)
+    assert (stale["kind"], stale["reason"]) == ("changed", "rev_changed")
+    gone = api.prejob_add_bought_file("nope", str(src))
+    assert (gone["kind"], gone["message"]) == ("changed", ops.CHANGED)
+    nothing = api.prejob_add_bought_file("t2", str(tmp_path / "none.wav"))
+    assert (nothing["kind"], nothing["message"]) == ("refused", f"There is no file at {tmp_path / 'none.wav'}.")
+    relative = api.prejob_add_bought_file("t2", "x.wav")
+    assert relative["kind"] == "refused" and "starts with /" in relative["message"]
+    assert api.prejob_add_bought_file("t2", "")["kind"] == "refused"
+    taken = root.root / "Library/Hard_Bounce/Armin Hermann - Get Naughty.wav"  # where the copy would go
+    taken.write_bytes(b"in the way")
+    before = the_support_files(root)
+    answer = api.prejob_add_bought_file("t2", str(src))
+    assert (answer["kind"], "already taken" in answer["message"]) == ("refused", True)
+    assert the_support_files(root) == before
+    assert not (root.root / ".tmp").exists() and not api._jobs.running()
+
+
+def test_add_file_preview_names_what_the_job_then_does(root, tmp_path):
+    api, rec = make_api(root, api_class=CliApi, analyze=lambda p: ("pcm_s16le", None))
+    src = a_bought_file(tmp_path)
+    before = the_support_files(root)
+    dry = api.add_file_preview("t2", str(src))
+    assert dry["ok"] and the_support_files(root) == before and not (root.root / ".tmp").exists()
+    assert (dry["track_id"], dry["file"], dry["rev"], dry["to_aiff"]) == ("t2", str(src), rev_of(root), False)
+    assert dry["current"] == LOSSY
+    assert dry["words"] == (engine_words.ADD_FILE_DRY.format(to=dry["to"]) + " "
+                            + engine_words.ADD_FILE_DRY_CURRENT.format(current=LOSSY) + " " + engine_words.ADD_FILE_DRY_CHECK)
+    flac = src.with_name("Get Naughty.flac")
+    flac.write_bytes(b"fLaC")
+    as_aiff = api.add_file_preview("t2", str(flac))
+    assert as_aiff["to_aiff"] is True and as_aiff["to"].endswith(".aiff")
+    assert as_aiff["words"].startswith(engine_words.ADD_FILE_DRY_AIFF.format(to=as_aiff["to"]))
+    assert api.add_file_preview("t1", str(src))["kind"] == "refused"
+    f = wait_job(api, rec, api.add_bought_file("t2", str(src), dry["rev"]))
+    assert f.ok and f.result["result"]["path"] == dry["to"]
+    assert not (root.root / LOSSY).exists()  # the old file went to Superseded/, as the dry run said
+    assert (root.root / "Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff").is_file()
+    assert api._result_words("add_bought_file", f.result) == {"message": engine_words.BOUGHT_ADDED.format(path=dry["to"])}
+
+
+def test_a_song_with_no_file_has_no_current_in_its_add_file_preview(root, tmp_path):
+    api, rec = make_api(root, api_class=CliApi)
+    dry = api.add_file_preview("t3", str(a_bought_file(tmp_path)))
+    assert dry["ok"] and dry["current"] is None and engine_words.ADD_FILE_DRY_CURRENT[:12] not in dry["words"]
+
+
+def test_the_prejob_check_of_reject_current_and_its_preview(root):
+    api, rec = make_api(root, api_class=CliApi)
+    before = the_support_files(root)
+    assert api.prejob_reject_current("t2") == {"ok": True}
+    assert api.prejob_reject_current("t2", rev_of(root)) == {"ok": True}
+    no_file = api.prejob_reject_current("t3")
+    assert (no_file["kind"], no_file["message"]) == ("refused", "There is no file for this track yet.")
+    stale = api.prejob_reject_current("t2", STALE)
+    assert (stale["kind"], stale["reason"]) == ("changed", "rev_changed")
+    assert api.prejob_reject_current("nope")["kind"] == "changed"
+    dry = api.reject_preview("t2")
+    assert dry["ok"] and the_support_files(root) == before
+    assert (dry["track_id"], dry["rev"], dry["from_path"]) == ("t2", rev_of(root), LOSSY)
+    assert dry["words"] == engine_words.REJECT_DRY.format(to=dry["to"])
+    assert api.reject_preview("t3")["kind"] == "refused"
+    f = wait_job(api, rec, api.reject_current("t2", dry["rev"]))
+    assert f.ok and f.result["result"]["path"] == dry["to"] and (root.root / dry["to"]).is_file()
+    assert api._result_words("reject_current", f.result) == {"message": engine_words.REJECTED.format(path=dry["to"])}
+    (root.root / LOSSY).parent.mkdir(parents=True, exist_ok=True)
+    state = load_state(root)  # a record whose file was taken away in the Finder
+    state["tracks"]["t2"] = {**state["tracks"]["t2"], "status": "not_lossless", "path": LOSSY}
+    save_state(root, state)
+    assert api.prejob_reject_current("t2")["message"] == ops.NOT_THERE

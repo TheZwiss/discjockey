@@ -110,6 +110,15 @@ NONE_IN_PLAN = "None of these songs is in the sync plan any more."
 NO_PLAN_SONG = ("Neither your library nor the sync plan has a song {key}. `sync plan` lists the songs a sync would "
                 "download.")
 IF_REV_ONE = "--if-rev takes one song."
+# `version add-file` and `version reject` (issue 39 V4.6a): their dry runs' lines and what each says when it is done
+ADD_FILE_DRY = "Your file would be copied to {to}. The file you gave stays as it is."
+ADD_FILE_DRY_AIFF = "Your file would be made AIFF at {to}. The file you gave stays as it is."
+ADD_FILE_DRY_CURRENT = "Your current file, {current}, would move to Superseded/."
+ADD_FILE_DRY_CHECK = ("If Discjockey finds your file is not lossless (an MP3 never is), it goes with the song's not "
+                      "lossless files instead.")
+BOUGHT_ADDED = "Your file is this song's now: {path}. The file you gave stays where it was."
+REJECT_DRY = "The current file would move to {to}, and the next sync searches for another version."
+REJECTED = "The current file is in {path} now. The next sync searches for another version."
 # the import's two groups (`question answer`, `duplicate keep`; issue 39 V4.5)
 QUESTION_GONE = "This question isn't open any more: it was answered, or a file changed. Nothing was done."
 SAME_ANSWERED = {True: "Linked: your file is this playlist song now, so it isn't downloaded.",

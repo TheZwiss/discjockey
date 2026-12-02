@@ -191,6 +191,64 @@
       ],
       "type": "object"
     },
+    "AddFilePreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `version add-file`: nothing is copied, converted or moved.",
+      "properties": {
+        "current": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's current file when it is on disk: it would move to Superseded/. Null when there is none.",
+          "x-shown": true
+        },
+        "file": {
+          "description": "The file you gave, as an absolute path.",
+          "type": "string",
+          "x-shown": true
+        },
+        "rev": {
+          "description": "The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it is now.",
+          "type": "string",
+          "x-shown": false
+        },
+        "to": {
+          "description": "Where the copy would go, relative to the music folder (a file that proves not lossless goes with the song's not lossless files instead).",
+          "type": "string",
+          "x-shown": true
+        },
+        "to_aiff": {
+          "description": "Your file would be made AIFF first (a FLAC or an MP3 file is).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "words": {
+          "description": "What would happen, in words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "rev",
+        "file",
+        "to",
+        "to_aiff",
+        "current",
+        "words"
+      ],
+      "type": "object"
+    },
     "AddedPlaylist": {
       "additionalProperties": false,
       "description": "`add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and `suggested_folder`.",
@@ -10402,6 +10460,45 @@
       ],
       "type": "object"
     },
+    "RejectPreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `version reject` (\"None of these\"): nothing moves.",
+      "properties": {
+        "from_path": {
+          "description": "The current file, as the records hold it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "rev": {
+          "description": "The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it is now.",
+          "type": "string",
+          "x-shown": false
+        },
+        "to": {
+          "description": "Where it would go, relative to the music folder: its place in Superseded/ as things stand.",
+          "type": "string",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "words": {
+          "description": "What would happen, in words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "rev",
+        "from_path",
+        "to",
+        "words"
+      ],
+      "type": "object"
+    },
     "RekordboxBackup": {
       "additionalProperties": false,
       "description": "One copy of rekordbox's library Discjockey made.",
@@ -18859,6 +18956,7 @@
   "answers": {
     "account_sign_in": "AccountSaved",
     "add_bought_file": "OpResult",
+    "add_file_preview": "AddFilePreview",
     "add_liked_music": "LikedMusicAdded",
     "add_playlist": "AddedPlaylist",
     "add_watched_folder": "ImportResult",
@@ -18910,6 +19008,7 @@
     "qobuz_check_login": "Empty",
     "refresh": "RefreshResult",
     "reject_current": "OpResult",
+    "reject_preview": "RejectPreview",
     "rekordbox_backups": "RekordboxBackups",
     "rekordbox_checked": "CheckedResult",
     "rekordbox_match": "RekordboxMatch",

@@ -102,7 +102,7 @@ NEWER_CHECK_STEP = "This track was changed again after this batch, so its check 
 CHECK_ENDS_UNDO = " Their undo has ended: `track undo` can't put them back any more."
 BATCH_OR_TRACKS = "Name the tracks or a batch, not both."
 NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "rekordbox restore", "library facts", "folder add", "folder remove",
-                         "missing download", "missing remove", "duplicate keep"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard)
+                         "missing download", "missing remove", "duplicate keep", "version add-file", "version reject"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file` and `version reject`: `--if-rev`, one song)
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
@@ -143,7 +143,8 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "library_superseded", "status_view", "prejob_start_sync",
                                  "prejob_save_playlists", "prejob_add_liked_music", "plan_checked",
                                  "prejob_answer_same_song", "prejob_keep_file", "prejob_keep_duplicates",
-                                 "keep_preview", "prejob_hide", "prejob_never_download"))  # `settings_view` needs none
+                                 "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
+                                 "prejob_reject_current", "add_file_preview", "reject_preview"))  # `settings_view` needs none
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
@@ -3079,6 +3080,26 @@ class HubApi:
                               "changed", ops.CHANGED)
             raise
 
+    def _bought_checked(self, track_id: str, path: str, expect: str | None) -> tuple[dict, str]:
+        """`add_bought_file`'s refusals on the file and the record, as a check that changes nothing: the file (an
+        absolute path this process can read), the song (still there, still at `expect`) and what `ops.bought_dest` asks
+        (not lossless yet, a format that can be added, the expected name free). Returns the record and where the copy
+        goes (relative to the music folder)."""
+        if (problem := _file_problem(path)) is not None:
+            raise OpProblem(problem, "refused")
+        state = self._state()
+        e = self._rev_checked(state, track_id, expect)
+        return e, ops.bought_dest(self._paths, state, track_id, Path(path))
+
+    def _reject_checked(self, track_id: str, expect: str | None) -> tuple[dict, dict]:
+        """`reject_current`'s refusals (the song gone or changed, no file to turn down, the file not where expected) as
+        a check that changes nothing. Returns the records and the song's."""
+        state = self._state()
+        e = self._rev_checked(state, track_id, expect)
+        if (problem := ops.reject_problem(self._paths, e)) is not None:
+            raise OpProblem(problem, "refused")
+        return state, e
+
     def _batch_work(self, make: Callable[[], int] | None, resume: int | None, *, alone: bool,
                     left: Sequence[batches.ItemResult] = (), extra: Mapping | None = None,
                     expect: tuple[str, str] | None = None):
@@ -4063,6 +4084,9 @@ class HubApi:
             return self._undo_words(result)
         if method == "rekordbox_checked" and isinstance(result.get("checked"), list):
             return self._checked_words(result)
+        if method in ("add_bought_file", "reject_current") and isinstance(result.get("result"), dict):
+            said = engine_words.BOUGHT_ADDED if method == "add_bought_file" else engine_words.REJECTED
+            return {"message": said.format(path=result["result"]["path"])}  # the window toasts by the job's kind
         if method == "rekordbox_restore" and "saved_current" in result:
             return self._restore_words(result)
         if method == "auto_upgrade_run" and "auto_upgrade" in result:
@@ -4780,6 +4804,23 @@ class CliApi(HubApi):
         return {}
 
     @_answering
+    def prejob_add_bought_file(self, track_id: str, path: str, expect: str | None = None) -> dict:
+        """`add_bought_file`'s refusals (a file that can't be read, a song that is gone or changed, one that is lossless
+        already, a format that can't be added, a name that is taken) answered before the job: `{ok: true}` when the job
+        would start. The job asks again under the lock."""
+        if not isinstance(path, str) or not path:
+            raise ValueError(NO_PATH)
+        self._bought_checked(track_id, path, expect)
+        return {}
+
+    @_answering
+    def prejob_reject_current(self, track_id: str, expect: str | None = None) -> dict:
+        """`reject_current`'s refusals (a song that is gone or changed, no file to turn down) answered before the
+        job."""
+        self._reject_checked(track_id, expect)
+        return {}
+
+    @_answering
     def prejob_add_liked_music(self) -> dict:
         """`add_liked_music`' refusals (`setting_off`, `exists`) answered before the job."""
         self._liked_music_checked()
@@ -4911,6 +4952,32 @@ class CliApi(HubApi):
         return {"group_id": group_id, "keep": fmt_id("file", file_id), "moves": moves,
                 "words": engine_words.plural(len(moves), engine_words.KEEP_DRY_ONE, engine_words.KEEP_DRY)
                 + " " + engine_words.KEEP_NO_UNDO}
+
+    @cli_first
+    def add_file_preview(self, track_id: str, path: str) -> dict:
+        """The dry run of `version add-file`: where the job would put the file and what it would do to the current one.
+        `{track_id, rev, file, to, to_aiff, current, words}`; `rev` is the record's, the `--if-rev` that makes the real
+        run act only on the song as this dry run saw it. The refusals are `prejob_add_bought_file`'s. Reads only: no
+        job, no lock, no plan (`--if-rev` is the guard)."""
+        e, to = self._bought_checked(track_id, path, None)
+        to_aiff = Path(path).suffix.lower() in ops.TO_AIFF
+        current = e["path"] if e.get("path") and (self._paths.root / e["path"]).is_file() else None
+        words = engine_words.ADD_FILE_DRY_AIFF.format(to=to) if to_aiff else engine_words.ADD_FILE_DRY.format(to=to)
+        if current:
+            words += " " + engine_words.ADD_FILE_DRY_CURRENT.format(current=current)
+        words += " " + engine_words.ADD_FILE_DRY_CHECK
+        return {"track_id": track_id, "rev": models.rev(e), "file": path, "to": to, "to_aiff": to_aiff,
+                "current": current, "words": words}
+
+    @cli_first
+    def reject_preview(self, track_id: str) -> dict:
+        """The dry run of `version reject` ("None of these"): where the current file would go in Superseded/.
+        `{track_id, rev, from_path, to, words}`; `rev` as `add_file_preview`'s. The refusals are
+        `prejob_reject_current`'s. Reads only: no job, no lock, no plan."""
+        state, e = self._reject_checked(track_id, None)
+        to = ops.superseded_name(self._paths, state, track_id, e)
+        return {"track_id": track_id, "rev": models.rev(e), "from_path": e["path"], "to": to,
+                "words": engine_words.REJECT_DRY.format(to=to)}
 
     @cli_first
     def fill_facts(self) -> dict:

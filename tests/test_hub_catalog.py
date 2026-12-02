@@ -20,7 +20,8 @@ FINISHED_PHASES = 3
 
 CLI_FIRST = {"freshness", "resolve", "find_tracks", "rekordbox_preview", "batches", "batch_detail", "history", "doctor", "status_view", "rekordbox_match", "library_superseded", "select_listing",
              "upgrade_preview", "undo_upgrade_preview", "batch_undo_preview", "result_words", "fill_facts", "facts_preview", "auto_upgrade_preview", "auto_upgrade_run", "settings_view",
-             "rekordbox_backups", "rekordbox_restore", "rekordbox_restore_preview", "keep_preview"}
+             "rekordbox_backups", "rekordbox_restore", "rekordbox_restore_preview", "keep_preview",
+             "add_file_preview", "reject_preview"}
 
 
 def bridge_methods() -> dict[str, inspect.Signature]:

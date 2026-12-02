@@ -351,6 +351,8 @@ ENTRIES: tuple[Entry, ...] = (
     _e("check_import_folder", "folder check", "R", "folder check /Music/Crate", built=True),
     _e("tidy_preview", "", "R", pages="rows", built=True),  # `tidy run --dry-run`
     _e("keep_preview", "", "R", cli_first=True, pages="moves", built=True),  # `duplicate keep --dry-run`
+    _e("add_file_preview", "", "R", cli_first=True, built=True),  # `version add-file --dry-run`
+    _e("reject_preview", "", "R", cli_first=True, built=True),  # `version reject --dry-run`
     _e("move_batches", "", "R", built=True),  # the window's own list; `batch list` is `batches`
     _e("undo_preview", "", "R", params={"batch_id": _positional("moves", type="int")}, pages="rows",
        built=True),  # `batch undo moves:<n> --dry-run`
@@ -511,12 +513,14 @@ ENTRIES: tuple[Entry, ...] = (
     _e("missing_files", "missing remove", "J", "missing remove --all --yes", params={"track_ids": TRACKS},
        fixed={"action": "remove"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
        partial=MISSING_PARTIAL, answers=("changed",)),
-    _e("add_bought_file", "version add-file", "J", params={"track_id": TRACK, "path": _positional(type="str")}, planned="phase 4: V4.6"),
+    _e("add_bought_file", "version add-file", "J", params={"track_id": TRACK, "path": _positional(type="str")},
+       dry_run="add_file_preview", planned="phase 4: V4.6"),
     _e("search_candidates", "version search", "RJ", params={"track_id": TRACK}, planned="phase 4: V4.6"),
     _e("preview", "version preview", "RJ", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
     _e("use_candidate", "version use", "J", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
     _e("use_link", "version use", "J", params={"track_id": TRACK, "url": Arg("--link")}, planned="phase 4: V4.6"),
-    _e("reject_current", "version reject", "J", params={"track_id": TRACK}, needs_yes=True, planned="phase 4: V4.6"),
+    _e("reject_current", "version reject", "J", params={"track_id": TRACK}, needs_yes=True, dry_run="reject_preview",
+       planned="phase 4: V4.6"),
     # --- methods the command line needs and the window has not (their shapes belong to the group that builds them)
     _e("freshness", "", "R", cli_first=True, built=True),
     _e("resolve", "", "R", cli_first=True, built=True),

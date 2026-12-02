@@ -385,6 +385,15 @@ def _kept_all(api, rec):
     assert wait_job(api, rec, api.keep_duplicates(group["group_id"], [f["path"] for f in group["files"]])).ok
 
 
+def _bought(api) -> str:
+    """A WAV in Downloads beside the music folder, and the audio check faked (the file is not real audio)."""
+    api._svc.analyze = lambda p: ("pcm_s16le", None)
+    src = api._paths.root.parent / "Downloads" / "Get Naughty (Extended).wav"
+    src.parent.mkdir(exist_ok=True)
+    src.write_bytes(b"RIFF bought")
+    return str(src)
+
+
 def _tidied(api, rec):
     """A file placed in a folder the playlist order does not put it in (the recorder cleared: its locks are not the call's),
     then `tidy run --all`, through to the end of its job. Returns the batch's id."""
@@ -519,6 +528,8 @@ DRIVERS = {
     "rescan_library": lambda api, rec: wait_job(api, rec, api.rescan_library()),
     "fill_facts": lambda api, rec: wait_job(api, rec, api.fill_facts()),
     "facts_preview": lambda api, rec: api.facts_preview(),
+    "add_file_preview": lambda api, rec: api.add_file_preview("t2", _bought(api)),  # a read: no lock
+    "reject_preview": lambda api, rec: api.reject_preview("t2"),  # a read: no lock
     "keep_preview": _kept_preview,
     "keep_file": _kept_file,
     "keep_duplicates": _kept_all,

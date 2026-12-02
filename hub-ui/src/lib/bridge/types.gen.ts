@@ -4597,6 +4597,45 @@ export type KeepPreview = {
    */
   words: string;
 };
+/** The dry run of `version add-file`: nothing is copied, converted or moved. */
+export type AddFilePreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /**
+   * The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it
+   * is now.
+   */
+  rev: string;
+  /** The file you gave, as an absolute path. */
+  file: string;
+  /**
+   * Where the copy would go, relative to the music folder (a file that proves not lossless goes with the
+   * song's not lossless files instead).
+   */
+  to: string;
+  /** Your file would be made AIFF first (a FLAC or an MP3 file is). */
+  to_aiff: boolean;
+  /** The song's current file when it is on disk: it would move to Superseded/. Null when there is none. */
+  current: string | null;
+  /** What would happen, in words. */
+  words: string;
+};
+/** The dry run of `version reject` ("None of these"): nothing moves. */
+export type RejectPreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /**
+   * The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it
+   * is now.
+   */
+  rev: string;
+  /** The current file, as the records hold it. */
+  from_path: string;
+  /** Where it would go, relative to the music folder: its place in Superseded/ as things stand. */
+  to: string;
+  /** What would happen, in words. */
+  words: string;
+};
 /**
  * The result of `fill_facts` (`library facts`): the audio facts read for the files that had none (codec, rate,
  * bit depth, bitrate). A second run finds none.
