@@ -1865,9 +1865,18 @@ Results:
         7724 passed. F4 filter: drops planned rows a built command stands for and legacy-routed ones. Seen, not fixed:
         `setup <unknown> --json` answers raw argparse text (legacy parser) → PLANNED V4.7b. Merged 6d811d55 (CI
         46995321727). Rehearsal brief phase4b/rehearse-V4.6a.md (mine). Wave B ~2 907k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a rehearsal):** Sonnet rehearsal by phase4b/rehearse-V4.6a.md on an
-        APFS clone in the scratchpad (exp. 130k); a FAIL → small fix round. Then V4.6b (sizing, Opus brief, check, ...),
-        V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round. Rules 12 + 14.
+      - 2026-12-03: V4.6a rehearsal (Sonnet, exp. 130k): **122k**, 42 calls, cache read 3.2M, fresh in 108k, out 32k,
+        advisor 0k: 8 PASS, 0 FAIL, 0 SKIPPED, B1/B2 PASS (MP3 add-file at the dry run's `to` in not_lossless/, reject,
+        never/download plan 176→174→176). Observations: O3 `track show` file_state "here" for a song with no file
+        (pre-existing, no owner); O4 no-plan dry runs get the scan-age `next` saying "this plan"; brief wording (zz9zz
+        not a key; rev is data.track.rev). Small fix round fix-V4.6a-O.md (mine: O3, O4, issue 49). V4.6a DONE
+        (~1 568k: brief 359 + check 313 + build 165+216 + review 203 + fix 111 + rehearsal 122 + CI static in fix).
+        Wave B ~3 029k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: small fix round O3/O4/issue 49):** Sonnet fix-round by
+        phase4b/fix-V4.6a-O.md in WT cli4b-fx (fix/cli-4b-small from feat/cli-4b-writes), exp. 130k; merge + CI. Then
+        V4.6b (sizing on the tip, Opus brief, fresh check, halves, review, fix, rehearsal), V4.8a, V4.8b, V4.7a, V4.7b
+        (V4.7b also: `setup <unknown> --json` answers raw argparse text). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a rehearsal).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a fix round).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a half 2).
