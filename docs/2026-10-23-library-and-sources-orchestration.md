@@ -1853,9 +1853,17 @@ Results:
         reject_preview), b00d487e six commands + test_cli_track_writes (22) + 6 goldens + AGENTS.md/manual; 7716 passed,
         5 skipped; PLANNED_CEILING 37 -> 31. Merged into feat/cli-4b-writes 12ddd11d (CI 46992730009 running). Review
         brief phase4b/review-V4.6a.md (mine; diff ~41k with tests). Wave B ~2 593k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a review):** Sonnet review by phase4b/review-V4.6a.md (exp. 200k)
-        → findings-V4.6a.md; then fix round, rehearsal (adapt rehearse-V4.5b.md: seed `$W/Seed` not `$R/Seed`; keeps log
-        move_to_superseded), small fixes. Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round. Rules 12 + 14.
+      - 2026-12-03: CI 46992730009 on 12ddd11d RED: only "Committed hub/static is what hub-ui builds" (half 1 changed
+        client.ts/Details/BeforeStart without a static build); pytest + public check green → F8 in the fix round.
+        V4.6a review (Sonnet, exp. 200k): **203k**, 58 calls, cache read 7.6M, fresh in 184k, out 52k, advisor 0k; write
+        refused, findings-V4.6a.md saved by me (+F8). 0 C, 1 I (add-file dry run's `to` wrong for an MP3: the job puts it
+        in not_lossless/), 6 M (never_download logs before save; already-never song w/o plan row refused; dead skip test;
+        fake hide models prejob_hide; --if-rev dry-run refusal on upgrade untested + stale docstring; hide logs no
+        `failed`). Wave B ~2 796k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a fix round):** Sonnet fix-round F1-F8 in WT cli4b-6 (exp. 140k);
+        then merge into feat/cli-4b-writes + CI, rehearsal (adapt rehearse-V4.5b.md: seed `$W/Seed`; keeps log
+        move_to_superseded). Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a half 2).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a half 1).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief check).
