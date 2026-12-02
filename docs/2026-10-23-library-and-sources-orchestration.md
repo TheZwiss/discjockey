@@ -1848,9 +1848,15 @@ Results:
         engine (hide/never_download take lists, SwitchResult, plan_track resolver, prejobs, words), 1fd647df contract
         (doc, client.ts, fake switches.ts); 7649 passed. Findings for half 2: job kinds stay literal strings
         (test_hub_shapes), variable op word named `what` (test_hub_history). handoff-V4.6a-1.md (mine). Wave B ~2 377k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a half 2):** Sonnet half 2 in WT cli4b-6 (exp. 219k); then merge
-        feat/cli-4b-tracks into feat/cli-4b-writes + CI, review, fix, rehearsal. Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b.
-        Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - 2026-12-03: V4.6a half 2 (Sonnet, exp. 219k): **216k**, 76 calls, cache read 10.0M, fresh in 201k, out 46k,
+        advisor 0k. 9ffc747c versions' engine (ops splits, _bought_checked/_reject_checked, prejobs, add_file_preview,
+        reject_preview), b00d487e six commands + test_cli_track_writes (22) + 6 goldens + AGENTS.md/manual; 7716 passed,
+        5 skipped; PLANNED_CEILING 37 -> 31. Merged into feat/cli-4b-writes 12ddd11d (CI 46992730009 running). Review
+        brief phase4b/review-V4.6a.md (mine; diff ~41k with tests). Wave B ~2 593k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a review):** Sonnet review by phase4b/review-V4.6a.md (exp. 200k)
+        → findings-V4.6a.md; then fix round, rehearsal (adapt rehearse-V4.5b.md: seed `$W/Seed` not `$R/Seed`; keeps log
+        move_to_superseded), small fixes. Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b. Issue 49 a small fix round. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a half 2).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a half 1).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief check).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief).
