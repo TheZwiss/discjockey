@@ -1843,9 +1843,15 @@ Results:
         check-V4.6a.md: 0 C, 7 I (test_hub_history log names, test_cli_worker hide locks, reasons scan, fake.test.ts,
         add-file dry run's Superseded move, plan_track + state never, `rev_changed` reasons), 7 M; all applied;
         deviations kept. Halves ~211k | ~219k. WT cli4b-6 on feat/cli-4b-tracks from ec4743f7. Wave B ~2 212k.
-      - **RESUME HERE (LATEST, 2026-12-01, wave B: V4.6a half 1):** Sonnet half 1 in WT cli4b-6; then handoff-V4.6a-1.md
-        (mine), half 2, merge into feat/cli-4b-writes + CI, review, fix, rehearsal. Then V4.6b, V4.8a, V4.8b, V4.7a,
-        V4.7b. Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - 2026-12-01..03: V4.6a half 1 (Sonnet, exp. 211k): cut off by the 5-hour usage limit after 29 calls, resumed
+        (rule 7) 2026-12-02: **165k**, 50 calls, cache read 5.5M, fresh in 290k, out 41k, advisor 0k. 451ae372 switches'
+        engine (hide/never_download take lists, SwitchResult, plan_track resolver, prejobs, words), 1fd647df contract
+        (doc, client.ts, fake switches.ts); 7649 passed. Findings for half 2: job kinds stay literal strings
+        (test_hub_shapes), variable op word named `what` (test_hub_history). handoff-V4.6a-1.md (mine). Wave B ~2 377k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6a half 2):** Sonnet half 2 in WT cli4b-6 (exp. 219k); then merge
+        feat/cli-4b-tracks into feat/cli-4b-writes + CI, review, fix, rehearsal. Then V4.6b, V4.8a, V4.8b, V4.7a, V4.7b.
+        Issue 49 a small fix round in wave B. Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a half 1).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief check).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.6a brief).
       - RESUME HERE (superseded, 2026-12-01, wave B: V4.5 small fix round O2/O5).
