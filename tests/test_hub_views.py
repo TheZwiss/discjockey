@@ -529,10 +529,10 @@ def test_track_detail_says_why_the_file_is_not_there():
     assert "online" not in detail(there)
     assert detail(away)["file_state"] == "offline" and detail(away)["audio_url"] is None  # the row says it was away
     assert detail(e("lossless", path="Library/A/x.wav"))["file_state"] == "here"  # no key: there
-    assert detail(e("missing", online=False))["file_state"] == "here"  # no file, nothing away
+    assert detail(e("missing", online=False))["file_state"] == "no_file"  # no file: not "here", nothing away
     gone = detail(there, exists=False)  # its folder is there, the file is not (since the last scan)
     assert gone["file_state"] == "file_missing" and gone["audio_url"] is None
-    assert detail(e("missing"), exists=False)["file_state"] == "here"  # a track without a file has nothing to miss
+    assert detail(e("missing"), exists=False)["file_state"] == "no_file"  # a track without a file has nothing to miss
 
 
 GATE = {"url": "https://hypeddit.com/a/b", "host": "hypeddit.com", "direct": False, "page": "https://sc/1",
@@ -2042,7 +2042,7 @@ def test_a_file_in_an_import_folder_that_is_away_now_is_offline_or_in_a_folder_n
     assert file_state(mine, {}) == "here" and file_state(mine, None) == "here"
     stored = e("lossless", path="/Volumes/Elsewhere/x.wav", online=False)
     assert file_state(stored, unplugged) == "offline"  # a stored 0 stays offline
-    assert file_state(e("missing"), unplugged) == "here"  # no file, nothing away
+    assert file_state(e("missing"), unplugged) == "no_file"  # no file, nothing away
     inner = {"/Volumes/Example Drive": "unmounted", "/Volumes/Example Drive/Music": "missing"}
     assert file_state(mine, inner) == "folder_missing"  # the innermost watched folder decides
     assert file_state(mine, renamed, exists=False) == "folder_missing"  # the folder comes before the file

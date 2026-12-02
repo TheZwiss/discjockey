@@ -75,6 +75,10 @@ describe('fake track details: where a file came from', () => {
       source_how: 'fallback' });
     expect(await detail('t3')).toMatchObject({ format_line: null, source_format_line: null, source_how: null });
   });
+  it('a song with no file says no_file (the engine: not "here"), a song with one says here', async () => {
+    expect(await detail('t3')).toMatchObject({ status: 'missing', path: null, file_state: 'no_file' });
+    expect(await detail('t1')).toMatchObject({ file_state: 'here' });
+  });
   it('a SoundCloud track carries how: upload', async () => {
     expect(await detail('soundcloud:900000101')).toMatchObject({ source: 'soundcloud', source_how: 'upload' });
   });

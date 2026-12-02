@@ -52,7 +52,7 @@ from ..models import (SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES, AiffBatc
                       DupFile, PlaylistLine,
                       PlaylistRecord, ReadHead, SaveChoice, SourceTrack, WatchedFolder, file_missing, token)
 from ..names import fold, search_fold
-from ..words import SCAN_OLDER, preview_words, rekordbox_words
+from ..words import SCAN_OLDER, SCAN_OLDER_ANSWER, preview_words, rekordbox_words
 from ..ops import OpProblem
 from .. import pending_signs, playlist_words, words as engine_words
 from ..pacing import Budget, SharedPacer, streak_stopped
@@ -1703,10 +1703,15 @@ class HubApi:
     def spectrum(self, track_id: str, which: str = "current") -> dict:
         e = self._entry(self._state(), track_id)
         imported = self._imported(e, which)
-        if imported is not None:
-            data = spec.spectrum_of_file(self._paths, *imported, decode=self._svc.decode)
-        else:
-            data = spec.spectrum(self._paths, self._file_of(track_id, which), decode=self._svc.decode)
+        rel = None if imported is not None else self._file_of(track_id, which)
+        try:
+            if imported is not None:
+                data = spec.spectrum_of_file(self._paths, *imported, decode=self._svc.decode)
+            else:
+                data = spec.spectrum(self._paths, rel, decode=self._svc.decode)
+        except (RuntimeError, OSError) as err:  # a file that cannot be decoded (ffprobe found no audio, ffmpeg failed): a plain `failed`, as `rekordbox preview` says it
+            name = imported[1].name if imported is not None else Path(rel).name
+            raise OpProblem(rb_preview.COULDNT_READ.format(file=name, why=err), "failed") from None
         return {"spectrum": {**data, "which": which, "cutoff_hz": e.get("cutoff_hz") if which == "current" else None}}
 
     @bridge
@@ -4905,9 +4910,10 @@ class CliApi(HubApi):
             raise OpProblem(PLAN_NOTHING, "changed")
         return set(bound.run), bound.changed, {"new_since_plan": list(bound.new)} if bound.new else {}
 
-    def scan_next(self) -> list[dict]:
-        """The `next` of a dry run that planned on the last scan: `library scan` when Library/ or a watched folder was
-        changed after that scan (or was never scanned), else nothing. Read only (the folders' modified times against the
+    def scan_next(self, planned: bool = True) -> list[dict]:
+        """The `next` of a dry run that answered on the last scan: `library scan` when Library/ or a watched folder was
+        changed after that scan (or was never scanned), else nothing. Its words speak of a plan only when the dry run
+        stored one (`planned`; a dry run of `NO_PLAN_COMMANDS` or a what-if stores none). Read only (the folders' modified times against the
         stored scan times); a library that cannot be read says nothing."""
         bound = self._bound
         if bound is None:
@@ -4924,7 +4930,7 @@ class CliApi(HubApi):
             except (OSError, ValueError):
                 continue  # a drive that is away, or a time that cannot be read: nothing to say
             if stale:
-                return [{"run": "library scan", "why": SCAN_OLDER}]
+                return [{"run": "library scan", "why": SCAN_OLDER if planned else SCAN_OLDER_ANSWER}]
         return []
 
     @cli_first

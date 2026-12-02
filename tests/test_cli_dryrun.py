@@ -298,6 +298,18 @@ def test_a_dry_run_says_when_the_last_scan_was_and_asks_for_a_scan_when_a_folder
     assert "last scan" in env["next"][0]["why"]
 
 
+def test_a_stale_scan_speaks_of_a_plan_only_where_one_is_stored(lib):
+    stamp_scan(lib, "2026-11-01T10:00:00")
+    os.utime(lib.library, (datetime(2026, 11, 2).timestamp(),) * 2)
+    planned = go(entry(), {"ids": ["a"]}, dry_run=True)  # stores a plan: the plan's words
+    assert "plan_id" in planned["data"] and planned["next"][0]["why"] == words.SCAN_OLDER
+    unplanned = go(entry(dry_run="what_if", method="change"), {}, dry_run=True)  # stores none: no word of a plan
+    assert "plan_id" not in unplanned["data"] and unplanned["next"][0]["why"] == words.SCAN_OLDER_ANSWER
+    kept = go(entry(command=("duplicate", "keep")), {"ids": ["a"]}, dry_run=True)  # lists items, but `NO_PLAN_COMMANDS`
+    assert "plan_id" not in kept["data"] and kept["next"][0]["why"] == words.SCAN_OLDER_ANSWER
+    assert "plan" not in words.SCAN_OLDER_ANSWER
+
+
 def test_a_dry_run_after_the_scan_has_no_next(lib):
     future = (datetime.now() + timedelta(days=1)).isoformat(timespec="seconds")
     stamp_scan(lib, future)

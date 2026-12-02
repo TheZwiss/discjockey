@@ -194,9 +194,10 @@ class TrackDetail(TrackRow):
     `file_state` but `here`."""
     sound_checked: Annotated[bool, F("False: an imported file whose sound isn't judged yet; `quality_line` then ends "
                                      "\"sound not checked yet\".")]
-    file_state: Annotated[FileState, F("Whether the file is there now, decided per watched folder and, for a song whose "
-                                       "file waits as missing, by the stored mark (`offline` wins when its drive is "
-                                       "away).")]
+    file_state: Annotated[Literal["here", "offline", "folder_missing", "file_missing", "no_file"],
+                          F("Whether the file is there now, decided per watched folder and, for a song whose file "
+                            "waits as missing, by the stored mark (`offline` wins when its drive is away). "
+                            "`no_file`: the song has no file (`path` is null, its `status` is `missing`).")]
     place: Annotated[str | None, F("Where the file sits, as the Folder column says it; null without a file.")]
     cutoff_text: Annotated[str | None, F("The cutoff in words, as the stat card says it (\"16.0 kHz · where the highs "
                                          "end · lossless reaches about 22 kHz\"); null for a lossless or missing file "

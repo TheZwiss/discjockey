@@ -61,6 +61,11 @@ REASON_WORDS = {
 }
 
 
+# What a file that cannot be decoded says (`rekordbox preview`, `track spectrum`): the file's name, then the tool's reason.
+# Here and not in words.py: words.py imports this module
+COULDNT_READ = "Discjockey couldn't read {file}: {why}"
+
+
 class PreviewRefused(OpProblem):
     """Nothing to preview (a `refused` problem): `reason` is "unknown_track", "file_missing" or "away"."""
 
@@ -190,7 +195,7 @@ def preview(paths: Paths | None, *, track: str | None = None, path: Path | str |
         facts = audio.file_facts(file)
         timeline = (offset or rekordbox.timeline_offset)(file, **({"reading": reading} if reading else {}))
     except (RuntimeError, OSError) as e:  # ProbeError is a RuntimeError
-        raise PreviewFailed(f"Discjockey couldn't read {file.name}: {e}") from None
+        raise PreviewFailed(COULDNT_READ.format(file=file.name, why=e)) from None
 
     rb = timeline.rekordbox
     same = eligible.same_track(entry, facts, rb, timeline) if entry else None
