@@ -103,6 +103,9 @@ LOCK_REASONS = {"library": ("library_lock", "console"), "support": ("support_loc
 LINE_REASONS = ("usage", "crashed", "conflicting_flags")  # every line can get these
 JOB_REASONS = ("still_running", "stop", "stop_now", "worker_lost")  # a command that runs as a job
 PLAN_REASONS = ("changed", "plan_expired", "unknown_id")  # a command that takes `--plan`
+# a command that takes `--if-rev` (its method's `expect`): `ops.changed` raises it from ops.py, which the reasons scan
+# does not read. Only this one: `changed` is in the entry's `answers`, and a column reason repeats none
+REV_REASONS = ("rev_changed",)
 _JOB_ID_REASONS = ("unknown_id", "bad_id_kind", "not_running")
 # the reasons of the command line's own words (no catalogue entry): `job stop` adds the window's jobs and a lost worker
 OWN_REASONS = {
@@ -132,6 +135,8 @@ def column_reasons(e: Entry) -> set[str]:
         found |= set(JOB_REASONS)
     if "plan_id" in signature.parameters:
         found |= set(PLAN_REASONS)
+    if "expect" in signature.parameters:
+        found |= set(REV_REASONS)
     for lock in e.locks:
         found |= set(LOCK_REASONS[lock])
     return found

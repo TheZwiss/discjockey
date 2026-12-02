@@ -36,7 +36,7 @@ def tree(root: Path, skip: tuple[Path, ...] = ()) -> dict[str, str]:
 
 
 def hide(found, i: int, hidden: bool) -> None:
-    """To-do's Hide on song `i` (the window's; the command line has no `track hide` yet): a hidden song is not in the set."""
+    """To-do's Hide on song `i` (`track hide` is the same write): a hidden song is not in the set."""
     state = library.load_state(found.paths)
     state["tracks"][found.tracks[i]]["hidden"] = hidden
     library.save_state(found.paths, state)

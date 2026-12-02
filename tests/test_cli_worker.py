@@ -352,23 +352,23 @@ def test_two_workers_for_writes_at_once_one_runs_one_is_busy(env):
 
 @pytest.mark.shapes_unchecked  # the window's job is a stub under a real kind
 def test_a_terminal_write_while_a_window_job_holds_the_library_is_busy_naming_the_window_job(env, monkeypatch):
-    """The window's `hide` has no `locks` in the catalogue yet; its record's own `library_lock` makes it the holder."""
+    """A window job's record (`library_lock`) makes it the holder, whatever the catalogue says."""
     from hub_helpers import make_api
     from discjockey.hub.api import HubApi, bridge
     running, release = threading.Event(), threading.Event()
 
-    def hide(self, track_id: str, hidden: bool):
+    def hide(self, track_ids: list[str], hidden: bool):
         def work(ctx):
             running.set()
             release.wait(20)
             return {}
-        return {"job_id": self._jobs.start("hide", work, track_id=track_id).id}
+        return {"job_id": self._jobs.start("hide", work).id}
 
     monkeypatch.setattr(HubApi, "hide", bridge(hide))
     api, _ = make_api(env.paths)
-    answer = api.hide("t1", True)
+    answer = api.hide(["t1"], True)
     try:
-        assert running.wait(10) and not catalog.by_method("hide")[0].locks
+        assert running.wait(10)
         w = env.start("quick")
         wait_for(w.ended)
         result = w.result()

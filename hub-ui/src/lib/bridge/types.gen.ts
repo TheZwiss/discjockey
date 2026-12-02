@@ -1064,7 +1064,40 @@ export type MissingResult = {
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
 };
-/** The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`. */
+/** One song of a finished `hide` or `never_download` job. */
+export type SwitchItemResult = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /** The song's artist, null when nothing knows it. */
+  artist: string | null;
+  /** The song's title, null when nothing knows it. */
+  title: string | null;
+  /** What became of it; a song already as asked is `done`. */
+  state: 'done' | 'skipped';
+  /** Why it was skipped (it is not in the library, or not in the sync plan), null when done. */
+  reason: 'changed' | null;
+  /** What became of it, in one sentence. */
+  words: string;
+};
+/**
+ * `JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped
+ * ends the job `changed` with this result kept.
+ */
+export type SwitchResult = {
+  /** The switch set. */
+  switch: 'hide' | 'unhide' | 'never' | 'download';
+  /** One row per song, in the order asked. */
+  results: SwitchItemResult[];
+  /** The keys of the songs done. */
+  done: string[];
+  /** The keys of the songs skipped. */
+  skipped: string[];
+  /** The one line ("2 songs are hidden from the to-do list. 1 song is skipped."). */
+  words: string;
+  /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
+  recovered: [string, boolean][];
+};
+/** The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`. */
 export type OpResult = {
   /** The song's key. */
   track_id: string;
@@ -1072,13 +1105,6 @@ export type OpResult = {
   result: Result;
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
-};
-/** The result of `never_download`: it saves `state.never` and rewrites not_lossless.md. */
-export type NeverDownloadResult = {
-  /** The song's key. */
-  track_id: string;
-  /** Whether the song is now left out of the sync. */
-  never: boolean;
 };
 /** What was written in rekordbox for one track. */
 export type ItemResultRekordbox = {
@@ -4569,6 +4595,45 @@ export type KeepPreview = {
    * What would happen, in words: how many files go to Superseded/ and that it can't be undone, or that every
    * file stays and the group isn't asked about again.
    */
+  words: string;
+};
+/** The dry run of `version add-file`: nothing is copied, converted or moved. */
+export type AddFilePreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /**
+   * The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it
+   * is now.
+   */
+  rev: string;
+  /** The file you gave, as an absolute path. */
+  file: string;
+  /**
+   * Where the copy would go, relative to the music folder (a file that proves not lossless goes with the
+   * song's not lossless files instead).
+   */
+  to: string;
+  /** Your file would be made AIFF first (a FLAC or an MP3 file is). */
+  to_aiff: boolean;
+  /** The song's current file when it is on disk: it would move to Superseded/. Null when there is none. */
+  current: string | null;
+  /** What would happen, in words. */
+  words: string;
+};
+/** The dry run of `version reject` ("None of these"): nothing moves. */
+export type RejectPreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /**
+   * The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it
+   * is now.
+   */
+  rev: string;
+  /** The current file, as the records hold it. */
+  from_path: string;
+  /** Where it would go, relative to the music folder: its place in Superseded/ as things stand. */
+  to: string;
+  /** What would happen, in words. */
   words: string;
 };
 /**

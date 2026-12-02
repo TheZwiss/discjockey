@@ -49,7 +49,8 @@ NOUN_WORDS = {
     "status": "What the Dashboard shows, the running jobs, and whether you're ready for a gig.",
     "sync": "The sync: read your playlists, see the plan, run it.",
     "todo": "Your to-do list.",
-    "track": "One song: find it, show it, its spectrum, undo its last step.",
+    "track": "One song: find it, show it, its spectrum, hide it, never download it, undo its last step.",
+    "version": "Another version of a song: add a file you bought, or turn down the one you have.",
     "upgrade": "Better versions waiting: list, put in, throw away.",
     "job": "Long runs: list, show, follow, wait for, stop.",
     "tidy": "Move files into the folders the playlist order puts them in.",
@@ -92,6 +93,33 @@ BAD_FOLDER_RENAME = "--rename takes OLD=NEW: the folder's name now, =, and its n
 NO_FILE_ID = "No song in your library has the file {file}."
 NO_TRACK_FILE = "Your library has no track with the file {path}."
 SONG_NO_FILE = "{key} has no file in your library, so there is nothing to move."
+# the four switches (`track hide|unhide|never|download`; issue 39 V4.6): what each song's row and the one line say
+SWITCH_DONE = {"hide": "Hidden from the to-do list.", "unhide": "Back on the to-do list.",
+               "never": "Left out of every sync: it is never downloaded.", "download": "The sync can download it again."}
+SWITCH_ALREADY = {"hide": "Hidden already: nothing to change.", "unhide": "On the to-do list already: nothing to change.",
+                  "never": "Set to never download already: nothing to change.",
+                  "download": "Not set to never download: nothing to change."}
+SWITCH_COUNT = {"hide": ("1 song is hidden from the to-do list.", "{n} songs are hidden from the to-do list."),
+                "unhide": ("1 song is back on the to-do list.", "{n} songs are back on the to-do list."),
+                "never": ("1 song is left out of every sync.", "{n} songs are left out of every sync."),
+                "download": ("1 song can download again.", "{n} songs can download again.")}
+SWITCH_SKIPPED = ("1 song is skipped.", "{n} songs are skipped.")
+SWITCH_GONE = "This song is not in your library any more."
+NONE_IN_LIBRARY = "None of these songs is in your library any more."
+NOT_IN_PLAN = "This track is not in the sync plan any more."
+NONE_IN_PLAN = "None of these songs is in the sync plan any more."
+NO_PLAN_SONG = ("Neither your library nor the sync plan has a song {key}. `sync plan` lists the songs a sync would "
+                "download.")
+IF_REV_ONE = "--if-rev takes one song."
+# `version add-file` and `version reject` (issue 39 V4.6a): their dry runs' lines and what each says when it is done
+ADD_FILE_DRY = "Your file would be copied to {to}. The file you gave stays as it is."
+ADD_FILE_DRY_AIFF = "Your file would be made AIFF at {to}. The file you gave stays as it is."
+ADD_FILE_DRY_CURRENT = "Your current file, {current}, would move to Superseded/."
+ADD_FILE_DRY_CHECK = ("If Discjockey finds your file is not lossless (an MP3 never is), it goes with the song's not "
+                      "lossless files instead.")
+BOUGHT_ADDED = "Your file is this song's now: {path}. The file you gave stays where it was."
+REJECT_DRY = "The current file would move to {to}, and the next sync searches for another version."
+REJECTED = "The current file is in {path} now. The next sync searches for another version."
 # the import's two groups (`question answer`, `duplicate keep`; issue 39 V4.5)
 QUESTION_GONE = "This question isn't open any more: it was answered, or a file changed. Nothing was done."
 SAME_ANSWERED = {True: "Linked: your file is this playlist song now, so it isn't downloaded.",

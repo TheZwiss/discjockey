@@ -92,7 +92,7 @@ describe('fake watched folders', () => {
     const { f, evs } = fake('folders_library_only', 20);
     const start = must(await f.add_watched_folder('/Volumes/Other/Crates'));
     await until(evs, (e) => e.type === 'ImportProgress' && e.phase === 'tags' && e.done > 0);
-    for (const answer of [await f.start_import(), await f.hide('t2', true), await f.setup_skip_import()]) {
+    for (const answer of [await f.start_import(), await f.hide(['t2'], true), await f.setup_skip_import()]) {
       expect(answer).toMatchObject({ ok: false, kind: 'busy', message: 'Discjockey is importing your music. Stop the import in '
         + 'Settings → Watched folders to do this now; it carries on later where it stopped.' });
     }

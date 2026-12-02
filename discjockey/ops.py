@@ -178,14 +178,13 @@ def _mp3_to_aiff(mp3: Path, aiff: Path, e: dict) -> None:
                      cover=cover, comment="bought file (MP3)")
 
 
-def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
-                    analyze: Callable[[Path], tuple[str, int | None]] = quality.inspect,
-                    now: Callable[[], datetime] = datetime.now) -> Result:
-    """A file the user bought, dropped into the window. Copied (never moved or changed) into .tmp/<track_id>/, FLAC
-    and MP3 turned into AIFF there (an MP3 is judged before, so it stays lossy), then placed under the expected name
-    where a lossless replacement of the current file goes (`replacement_dir`: next to it, out of a playlist folder's
-    not_lossless/; without a file Library/<Folder>/) through run_op (refused if that name is taken) and adopted like a
-    bought file the user put there by hand."""
+def _taken(dest: str) -> OpProblem:
+    return OpProblem(f"{dest} is already taken by another file. Move or rename that file first.")
+
+
+def bought_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
+    """The checks `add_bought_file` makes on the record and the file before it copies anything, and where the copy
+    goes (relative to the music folder). Raises OpProblem; changes nothing."""
     e = state["tracks"][track_id]
     if e["status"] not in NOT_LOSSLESS_YET:
         raise OpProblem("This track is lossless already, so it needs no bought file.")
@@ -196,9 +195,23 @@ def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
         raise OpProblem("That file is not there any more.")
     name = f"{expected_stem(e['artist'], e['title'])}{'.aiff' if ext in TO_AIFF else ext}"
     dest = f"{replacement_dir(e, 'lossless')}/{name}"  # the planner looks there too, should a crash come next
-    taken = OpProblem(f"{dest} is already taken by another file. Move or rename that file first.")
     if NameReserver(paths.root, state).is_taken(dest):
-        raise taken
+        raise _taken(dest)
+    return dest
+
+
+def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
+                    analyze: Callable[[Path], tuple[str, int | None]] = quality.inspect,
+                    now: Callable[[], datetime] = datetime.now) -> Result:
+    """A file the user bought, dropped into the window. Copied (never moved or changed) into .tmp/<track_id>/, FLAC
+    and MP3 turned into AIFF there (an MP3 is judged before, so it stays lossy), then placed under the expected name
+    where a lossless replacement of the current file goes (`replacement_dir`: next to it, out of a playlist folder's
+    not_lossless/; without a file Library/<Folder>/) through run_op (refused if that name is taken) and adopted like a
+    bought file the user put there by hand."""
+    e = state["tracks"][track_id]
+    dest = bought_dest(paths, state, track_id, src)
+    ext = src.suffix.lower()
+    taken = _taken(dest)
     workdir = paths.tmp / track_id
     workdir.mkdir(parents=True, exist_ok=True)
     try:
@@ -260,7 +273,7 @@ def _store_file_facts(paths: Paths, path: str | None, audio_facts: FileAudio) ->
         pass
 
 
-def _superseded_name(paths: Paths, state: dict, track_id: str, e: dict) -> str:
+def superseded_name(paths: Paths, state: dict, track_id: str, e: dict) -> str:
     stem, ext = split_name(strip_id_suffix(PurePosixPath(e["path"]).name, track_id))
     return NameReserver(paths.root, state).choose(superseded_dir(e["path"], library.watched_root(paths, e["path"])),
                                                   stem, ext, track_id)
@@ -270,7 +283,7 @@ def _move_away(paths: Paths, state: dict, track_id: str, e: dict, today: str, ds
     """The current file goes to Superseded/, mirroring its folder (never deleted); its source is never used again for
     this track and the entry becomes "not found". The next file for this track is a different recording under the same name, so
     the entry asks for a rekordbox check (the old cues belong to the wrong song). Returns where the file went."""
-    dst = dst or _superseded_name(paths, state, track_id, e)
+    dst = dst or superseded_name(paths, state, track_id, e)
     wrong = current_key(e)
     rejected = sorted(set(e.get("rejected_sources") or []) | ({wrong} if wrong else set()))
     run_op(paths, state, track_id, [(e["path"], dst)], {
@@ -337,7 +350,7 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
     if account is not None and account.exhausted():
         account = None  # used up or paused today: the free stream, as before
     # where the current file will go, chosen before the download, so that no name problem costs a Qobuz download
-    old_dst = _superseded_name(paths, state, track_id, e) if e.get("path") else None
+    old_dst = superseded_name(paths, state, track_id, e) if e.get("path") else None
     track = track or track_of(track_id, e)
     token = token or CancelToken()
     pacer = pacer or SharedPacer(paths.support, emit, token)
@@ -411,14 +424,23 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
                    path=dst)
 
 
+def reject_problem(paths: Paths, e: dict) -> str | None:
+    """Why `reject_current` can't turn this record's file down (no file yet, or not where it should be); None if it
+    can."""
+    if e["status"] == "missing" or not e.get("path"):
+        return "There is no file for this track yet."
+    if not (paths.root / e["path"]).is_file():
+        return NOT_THERE
+    return None
+
+
 def reject_current(paths: Paths, state: dict, track_id: str, now: Callable[[], datetime] = datetime.now) -> Result:
     """"None of these": the current file moves to Superseded/, its source is never used again, and the track
     becomes "not found" so that the next sync searches again."""
     e = state["tracks"][track_id]
-    if e["status"] == "missing" or not e.get("path"):
-        raise OpProblem("There is no file for this track yet.")
-    if not (paths.root / e["path"]).is_file():
-        raise OpProblem(NOT_THERE)
+    problem = reject_problem(paths, e)
+    if problem:
+        raise OpProblem(problem)
     dst = _move_away(paths, state, track_id, e, now().date().isoformat())
     return _result("rejected", track_id, e, f"moved to {dst}; the next sync searches again", status="missing",
                    path=dst)

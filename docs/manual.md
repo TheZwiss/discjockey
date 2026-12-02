@@ -515,7 +515,7 @@ one of them waits for you to do). `status --ready` is the check for a gig: it sa
 next.
 
 The To-do page is `discjockey todo list [--group <group>[,<group>…]] [--hidden]`: `--group fake,weak` lists only those groups (the
-keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each.
+keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each. `track hide|unhide <track>…` hides songs from the to-do list or shows them again, `track never|download <track>…` is **Never download** and its undo, `version add-file <track> <file>` adds a file you bought and `version reject <track> --yes` is **None of these** (add `--dry-run` to see first).
 
 ### Listening through a list
 

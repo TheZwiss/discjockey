@@ -21,7 +21,7 @@ from ..hub.catalog import Entry
 from ..rekordbox import lock as rb_lock
 from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
-from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, PAGING_ON_RUN,
+from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, PAGING_ON_RUN,
                      PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
                      parameters_of, selects, signature_of)
 
@@ -328,9 +328,9 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
             kwargs = {k: v for k, v in kwargs.items() if k in parameters_of(entry.method)}
     if flags.dry_run:
         # a version guard on a dry run would be dropped (the preview has no such parameter): say so, as the parser does
-        if any(arg.flag in GUARD_FLAGS and kwargs.get(name) is not None
-               for name, arg in catalog.effective_params(entry, signature_of(entry.method)).items()):
-            return envelope.usage(command, IF_VERSION_ON_DRY_RUN, "conflicting_flags")
+        for name, arg in catalog.effective_params(entry, signature_of(entry.method)).items():
+            if arg.flag in GUARD_FLAGS and kwargs.get(name) is not None:
+                return envelope.usage(command, GUARD_FLAGS[arg.flag], "conflicting_flags")
         if entry.dry_run == "aiff_plan" and entry.method != "aiff_plan":  # Convert, Rename, Make all: the one `AiffPlan`
             entry, kwargs = _plan_entry(command, kwargs)
         if entry.dry_run == entry.method and entry.kind in ("J", "RJ"):  # the read is the job (`aiff_plan`): a worker runs it

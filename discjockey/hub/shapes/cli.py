@@ -421,6 +421,34 @@ class KeepPreview(TypedDict):
                             "undone, or that every file stays and the group isn't asked about again.")]
 
 
+# --- `version add-file --dry-run`, `version reject --dry-run` ---
+
+@shape
+class AddFilePreview(TypedDict):
+    """The dry run of `version add-file`: nothing is copied, converted or moved."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.", shown=False)]
+    rev: Annotated[str, F("The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on "
+                          "the song as it is now.", shown=False)]
+    file: Annotated[str, F("The file you gave, as an absolute path.")]
+    to: Annotated[str, F("Where the copy would go, relative to the music folder (a file that proves not lossless goes "
+                         "with the song's not lossless files instead).")]
+    to_aiff: Annotated[bool, F("Your file would be made AIFF first (a FLAC or an MP3 file is).")]
+    current: Annotated[str | None, F("The song's current file when it is on disk: it would move to Superseded/. Null "
+                                     "when there is none.")]
+    words: Annotated[str, F("What would happen, in words.")]
+
+
+@shape
+class RejectPreview(TypedDict):
+    """The dry run of `version reject` (\"None of these\"): nothing moves."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.", shown=False)]
+    rev: Annotated[str, F("The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on "
+                          "the song as it is now.", shown=False)]
+    from_path: Annotated[str, F("The current file, as the records hold it.")]
+    to: Annotated[str, F("Where it would go, relative to the music folder: its place in Superseded/ as things stand.")]
+    words: Annotated[str, F("What would happen, in words.")]
+
+
 @shape
 class FactsResult(TypedDict):
     """The result of `fill_facts` (`library facts`): the audio facts read for the files that had none (codec, rate, bit
@@ -593,6 +621,7 @@ ANSWERS: dict[str, str] = {
     "history": "History", "doctor": "Doctor", "status_view": "StatusView", "rekordbox_match": "RekordboxMatch",
     "library_superseded": "Superseded",
     "batch_undo_preview": "BatchUndoPreview", "facts_preview": "FactsPreview", "keep_preview": "KeepPreview",
+    "add_file_preview": "AddFilePreview", "reject_preview": "RejectPreview",
     "show_in_finder": "Opened", "reveal": "Opened", "open_report": "Opened", "open_licenses": "Opened",
     "open_external": "Opened", "open_privacy_settings": "Opened",
     # J methods: the shape of the job's result

@@ -191,6 +191,64 @@
       ],
       "type": "object"
     },
+    "AddFilePreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `version add-file`: nothing is copied, converted or moved.",
+      "properties": {
+        "current": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's current file when it is on disk: it would move to Superseded/. Null when there is none.",
+          "x-shown": true
+        },
+        "file": {
+          "description": "The file you gave, as an absolute path.",
+          "type": "string",
+          "x-shown": true
+        },
+        "rev": {
+          "description": "The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it is now.",
+          "type": "string",
+          "x-shown": false
+        },
+        "to": {
+          "description": "Where the copy would go, relative to the music folder (a file that proves not lossless goes with the song's not lossless files instead).",
+          "type": "string",
+          "x-shown": true
+        },
+        "to_aiff": {
+          "description": "Your file would be made AIFF first (a FLAC or an MP3 file is).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "words": {
+          "description": "What would happen, in words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "rev",
+        "file",
+        "to",
+        "to_aiff",
+        "current",
+        "words"
+      ],
+      "type": "object"
+    },
     "AddedPlaylist": {
       "additionalProperties": false,
       "description": "`add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and `suggested_folder`.",
@@ -8898,30 +8956,9 @@
       ],
       "type": "object"
     },
-    "NeverDownloadResult": {
-      "additionalProperties": false,
-      "description": "The result of `never_download`: it saves `state.never` and rewrites not_lossless.md.",
-      "properties": {
-        "never": {
-          "description": "Whether the song is now left out of the sync.",
-          "type": "boolean",
-          "x-shown": true
-        },
-        "track_id": {
-          "description": "The song's key.",
-          "type": "string",
-          "x-shown": false
-        }
-      },
-      "required": [
-        "track_id",
-        "never"
-      ],
-      "type": "object"
-    },
     "OpResult": {
       "additionalProperties": false,
-      "description": "The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`.",
+      "description": "The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`.",
       "properties": {
         "recovered": {
           "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
@@ -10420,6 +10457,45 @@
       "required": [
         "actions",
         "read_id"
+      ],
+      "type": "object"
+    },
+    "RejectPreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `version reject` (\"None of these\"): nothing moves.",
+      "properties": {
+        "from_path": {
+          "description": "The current file, as the records hold it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "rev": {
+          "description": "The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it is now.",
+          "type": "string",
+          "x-shown": false
+        },
+        "to": {
+          "description": "Where it would go, relative to the music folder: its place in Superseded/ as things stand.",
+          "type": "string",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "words": {
+          "description": "What would happen, in words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "rev",
+        "from_path",
+        "to",
+        "words"
       ],
       "type": "object"
     },
@@ -14143,6 +14219,148 @@
         "size",
         "size_text",
         "rekordbox"
+      ],
+      "type": "object"
+    },
+    "SwitchItemResult": {
+      "additionalProperties": false,
+      "description": "One song of a finished `hide` or `never_download` job.",
+      "properties": {
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's artist, null when nothing knows it.",
+          "x-shown": true
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "const": "changed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it was skipped (it is not in the library, or not in the sync plan), null when done.",
+          "x-shown": true
+        },
+        "state": {
+          "description": "What became of it; a song already as asked is `done`.",
+          "enum": [
+            "done",
+            "skipped"
+          ],
+          "x-shown": true
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's title, null when nothing knows it.",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "words": {
+          "description": "What became of it, in one sentence.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "artist",
+        "title",
+        "state",
+        "reason",
+        "words"
+      ],
+      "type": "object"
+    },
+    "SwitchResult": {
+      "additionalProperties": false,
+      "description": "`JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped ends the job `changed` with this result kept.",
+      "properties": {
+        "done": {
+          "description": "The keys of the songs done.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "recovered": {
+          "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
+          "items": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "results": {
+          "description": "One row per song, in the order asked.",
+          "items": {
+            "$ref": "#/$defs/SwitchItemResult"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The keys of the songs skipped.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "switch": {
+          "description": "The switch set.",
+          "enum": [
+            "hide",
+            "unhide",
+            "never",
+            "download"
+          ],
+          "x-shown": true
+        },
+        "words": {
+          "description": "The one line (\"2 songs are hidden from the to-do list. 1 song is skipped.\").",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "switch",
+        "results",
+        "done",
+        "skipped",
+        "words",
+        "recovered"
       ],
       "type": "object"
     },
@@ -18738,6 +18956,7 @@
   "answers": {
     "account_sign_in": "AccountSaved",
     "add_bought_file": "OpResult",
+    "add_file_preview": "AddFilePreview",
     "add_liked_music": "LikedMusicAdded",
     "add_playlist": "AddedPlaylist",
     "add_watched_folder": "ImportResult",
@@ -18762,7 +18981,7 @@
     "find_logins": "FindLogins",
     "find_tracks": "FindTracksAnswer",
     "freshness": "Freshness",
-    "hide": "OpResult",
+    "hide": "SwitchResult",
     "history": "History",
     "job_events": "JobEvents",
     "job_status": "JobStatus",
@@ -18778,7 +18997,7 @@
     "missing_files": "MissingResult",
     "missing_files_preview": "MissingPreview",
     "move_batches": "MoveBatches",
-    "never_download": "NeverDownloadResult",
+    "never_download": "SwitchResult",
     "open_external": "Opened",
     "open_licenses": "Opened",
     "open_privacy_settings": "Opened",
@@ -18789,6 +19008,7 @@
     "qobuz_check_login": "Empty",
     "refresh": "RefreshResult",
     "reject_current": "OpResult",
+    "reject_preview": "RejectPreview",
     "rekordbox_backups": "RekordboxBackups",
     "rekordbox_checked": "CheckedResult",
     "rekordbox_match": "RekordboxMatch",
@@ -18888,11 +19108,11 @@
     "batch_undo": "UndoResult",
     "facts": "FactsResult",
     "folders": "RemovalPreview",
-    "hide": "OpResult",
+    "hide": "SwitchResult",
     "import": "ImportResult",
     "mark_warnings_seen": "WarningsSeenResult",
     "missing_files": "MissingResult",
-    "never_download": "NeverDownloadResult",
+    "never_download": "SwitchResult",
     "qobuz_check_login": "Empty",
     "refresh": "RefreshResult",
     "reject_current": "OpResult",
@@ -18918,7 +19138,7 @@
     "tidy": "BatchResult",
     "undo_moves": "BatchResult",
     "undo_upgrade": "UndoResult",
-    "unhide": "OpResult",
+    "unhide": "SwitchResult",
     "update_tools": "ToolsChange",
     "upgrade_add_new": "AiffBatchResult",
     "upgrade_batch": "AiffBatchResult",

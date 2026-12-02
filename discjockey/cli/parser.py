@@ -210,14 +210,18 @@ MISSING_WORDS = {
     ("question answer", "same"): "Say yes (it is the same song) or no (keep them apart).",
     ("duplicate keep", "group_id"): "Say which group: dup:IDS (duplicate list shows them).",
     ("duplicate keep", "file_id"): "Say which file stays (file:N), or --all to keep every file.",
+    ("version add-file", "path"): "Say which file: its path, from the folder you are in or from /.",
 }
 SYNC_DRY_RUN_WORDS = ("sync run --dry-run shows the whole plan, as sync plan does; its presets say what each --how-many "
                       "would run. Say it without action ids, --plan or --how-many.")
 
 
-GUARD_FLAGS = ("--if-version",)  # the flags that guard a change against what it was read from: a dry run changes nothing
 IF_VERSION_ON_DRY_RUN = ("--if-version guards a change, and a dry run changes nothing: leave it out. The dry run's Next: "
                          "lines give the command that makes the change, with its version.")
+IF_REV_ON_DRY_RUN = ("--if-rev guards a change, and a dry run changes nothing: leave it out. The dry run's rev is the "
+                     "one to give the change.")
+# the flags that guard a change against what it was read from -> what a dry run that is given one says (it changes nothing)
+GUARD_FLAGS = {"--if-version": IF_VERSION_ON_DRY_RUN, "--if-rev": IF_REV_ON_DRY_RUN}
 PLAN_ON_DRY_RUN = ("--plan runs the plan a dry run made, and a dry run changes nothing: leave --plan out.")
 PAGING_ON_RUN = "--limit and --offset page the list of a --dry-run: say --dry-run, or leave them out."
 DRY_RUN_ONLY_WORDS = "{command} can only be tried for now: say --dry-run."  # a command whose write is not built (`catalog.dry_run_only`)
@@ -444,7 +448,7 @@ def parse(argv: list[str]) -> Parsed:
     missing: UsageError | None = None
     for name, arg in catalog.effective_params(primary, signature).items():
         if flags.dry_run and arg.flag in GUARD_FLAGS and name in ns:
-            raise UsageError(IF_VERSION_ON_DRY_RUN, "conflicting_flags")
+            raise UsageError(GUARD_FLAGS[arg.flag], "conflicting_flags")
         if arg.positional and arg.many:
             if name in ns and not ns[name]:
                 del ns[name]

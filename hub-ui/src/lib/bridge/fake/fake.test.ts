@@ -137,7 +137,7 @@ describe('fake backend', () => {
     const a = before.groups[0].actions[0];
     expect(before.groups.flatMap((g) => g.actions).map((x) => x.run).sort((x, y) => x! - y!))
       .toEqual(before.groups.flatMap((g) => g.actions).map((_, i) => i));
-    const start = await f.never_download(a.track_id, true);
+    const start = await f.never_download([a.track_id], true);
     if (!start.ok) throw new Error();
     await until(evs, (e) => e.type === 'JobFinished' && e.job_id === start.job_id);
     const after = await f.sync_preview();
@@ -145,7 +145,7 @@ describe('fake backend', () => {
     expect(after.never.map((x) => x.track_id)).toEqual([a.track_id]);
     expect(after.groups.flatMap((g) => g.actions).some((x) => x.track_id === a.track_id)).toBe(false);
     expect(after.estimate?.qobuz_needed).toBe((before.estimate?.qobuz_needed ?? 0) - 1);
-    expect(await f.never_download('not-in-plan', true)).toMatchObject({ ok: false, kind: 'changed' });
+    expect(await f.never_download(['not-in-plan'], true)).toMatchObject({ ok: false, kind: 'changed' });
   });
   it("an empty To-do list comes with the engine's words for the command line (empty_text)", async () => {
     const f = createFakeBridge('normal');
@@ -242,9 +242,9 @@ describe('fake backend', () => {
     const before = await f.todo('weak', false);
     if (!before.ok) throw new Error();
     const id = before.groups[0].items[0].track_id;
-    const start = await f.hide(id, true);
+    const start = await f.hide([id], true);
     if (!start.ok) throw new Error();
-    expect(await f.hide(id, true)).toMatchObject({ ok: false, kind: 'busy' });
+    expect(await f.hide([id], true)).toMatchObject({ ok: false, kind: 'busy' });
     await until(evs, (e) => e.type === 'JobFinished' && e.job_id === start.job_id);
     const after = await f.todo('weak', false);
     if (!after.ok) throw new Error();
@@ -381,7 +381,7 @@ describe('fake backend', () => {
       .toMatchObject({ result: { saved: true, check: { ok: true } } });
   });
   it('the console scenario refuses writes; offline refuses network reads', async () => {
-    expect(await createFakeBridge('console').hide('t2', true)).toMatchObject({ ok: false, kind: 'console' });
+    expect(await createFakeBridge('console').hide(['t2'], true)).toMatchObject({ ok: false, kind: 'console' });
     expect(await createFakeBridge('offline').search_candidates('t2')).toMatchObject({ ok: false, kind: 'offline' });
   });
   it('syncing starts with a running job that job_status shows at once', async () => {
@@ -535,13 +535,13 @@ describe('fake job ids', () => {
   it('are strings of the form the engine hands out (job:<8 hex>), in the answer, the events and the status', async () => {
     const evs: HubEvent[] = [];
     const f = createFakeBridge('normal', { speed: 100, emit: (e) => evs.push(e) });
-    const a = await f.hide('t1', true);
+    const a = await f.hide(['t1'], true);
     if (!a.ok) throw new Error();
     expect(a.job_id).toMatch(/^job:[0-9a-f]{8}$/);
     await until(evs, (e) => e.type === 'JobFinished' && e.job_id === a.job_id);
     const started = evs.find((e) => e.type === 'JobStarted');
     expect(started && started.type === 'JobStarted' && started.job_id).toBe(a.job_id);
-    const b = await f.hide('t1', false);
+    const b = await f.hide(['t1'], false);
     if (!b.ok) throw new Error();
     expect(b.job_id).toMatch(/^job:[0-9a-f]{8}$/);
     expect(b.job_id).not.toBe(a.job_id);

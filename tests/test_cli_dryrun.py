@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from hub_helpers import choose_music, make_root, services
 
-from discjockey import db, library, report as rep, run as run_mod, words
+from discjockey import db, library, ops, report as rep, run as run_mod, words
 from discjockey import cli
 from discjockey.cli import bind, call, parser
 from discjockey.cli.parser import Flags
@@ -581,6 +581,8 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "playlist enable": [({"op.playlist": "B"}, {})],
     "playlist disable": [({"op.playlist": "A"}, {})],
     "playlist edit": [({"op.file": "a-playlists-file"}, {})],
+    "version add-file": [({"track_id": "a-lossy-track", "path": "a-bought-file"}, {})],
+    "version reject": [({"track_id": "first-track"}, {})],
 }
 
 
@@ -624,6 +626,13 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
         args["group_id"] = group["group_id"]
         if args.get("file_id") == "its-first-file":
             args["file_id"] = group["files"][0]["id"]
+    if args.get("track_id") in ("a-lossy-track", "first-track"):  # every `make_lib` song is a not lossless one with its file
+        args["track_id"] = lib.tracks[0]
+        assert library.load_state(lib.paths)["tracks"][lib.tracks[0]]["status"] in ops.NOT_LOSSLESS_YET
+    if args.get("path") == "a-bought-file":  # a WAV outside the music folder (what `version add-file` would copy in)
+        bought = tmp_path_factory.mktemp("bought") / "Bought.wav"
+        bought.write_bytes(b"RIFF bought")
+        args["path"] = str(bought)
     if args.get("path") == "a-folder":  # a folder outside the music folder, empty (what `folder add` would watch)
         args["path"] = str(tmp_path_factory.mktemp("to-watch"))
     if args.get("folder_id") == "a-watched-folder":  # a watched import folder, typed as its path

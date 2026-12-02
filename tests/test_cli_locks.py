@@ -385,6 +385,24 @@ def _kept_all(api, rec):
     assert wait_job(api, rec, api.keep_duplicates(group["group_id"], [f["path"] for f in group["files"]])).ok
 
 
+def _bought(api) -> str:
+    """A WAV in Downloads beside the music folder, and the audio check faked (the file is not real audio)."""
+    api._svc.analyze = lambda p: ("pcm_s16le", None)
+    src = api._paths.root.parent / "Downloads" / "Get Naughty (Extended).wav"
+    src.parent.mkdir(exist_ok=True)
+    src.write_bytes(b"RIFF bought")
+    return str(src)
+
+
+def _never(api, rec):
+    """`track never t4`: the hub fixture's read stored first (t4 is a planned download), the recorder cleared, then the job."""
+    from discjockey.models import FetchedPlaylist, PlaylistLine
+    hub_helpers.store_sync_read(api._paths, [FetchedPlaylist(PlaylistLine("Hard_Bounce", hub_helpers.ID1, 2),
+                                                             hub_helpers.TRACKS[hub_helpers.ID1], [])])
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.never_download(["t4"], True)).ok
+
+
 def _tidied(api, rec):
     """A file placed in a folder the playlist order does not put it in (the recorder cleared: its locks are not the call's),
     then `tidy run --all`, through to the end of its job. Returns the batch's id."""
@@ -519,6 +537,12 @@ DRIVERS = {
     "rescan_library": lambda api, rec: wait_job(api, rec, api.rescan_library()),
     "fill_facts": lambda api, rec: wait_job(api, rec, api.fill_facts()),
     "facts_preview": lambda api, rec: api.facts_preview(),
+    "hide": lambda api, rec: wait_job(api, rec, api.hide(["t2"], True)),
+    "never_download": _never,  # the plan is derived, t4 is set to never
+    "add_bought_file": lambda api, rec: wait_job(api, rec, api.add_bought_file("t2", _bought(api))),  # the library lock for the whole job
+    "reject_current": lambda api, rec: wait_job(api, rec, api.reject_current("t2")),
+    "add_file_preview": lambda api, rec: api.add_file_preview("t2", _bought(api)),  # a read: no lock
+    "reject_preview": lambda api, rec: api.reject_preview("t2"),  # a read: no lock
     "keep_preview": _kept_preview,
     "keep_file": _kept_file,
     "keep_duplicates": _kept_all,

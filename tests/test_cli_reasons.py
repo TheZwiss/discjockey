@@ -151,6 +151,17 @@ def test_sync_run_waits_for_rekordbox_and_says_not_set_up(capsys):
     assert "rekordbox_open" in restore  # a command that needs rekordbox closed still says it (tests/test_cli_batch_write.py)
 
 
+def test_a_command_with_if_rev_says_rev_changed_and_one_without_does_not():
+    """`ops.changed` raises `rev_changed` from ops.py, which the scan above does not read: the generated `--if-rev` (the
+    method's `expect`) is what says it (`housekeeping.REV_REASONS`)."""
+    for command in (("upgrade", "apply"), ("upgrade", "discard"), ("track", "hide"), ("track", "unhide"),
+                    ("version", "add-file"), ("version", "reject")):
+        assert "rev_changed" in housekeeping.reasons_of(parser.commands()[command]), command
+    assert "rev_changed" not in housekeeping.reasons_of(parser.commands()[("track", "never")])
+    for e in catalog.ENTRIES:  # a column reason repeats none of `answers`
+        assert not set(housekeeping.REV_REASONS) & e.answers, e.command
+
+
 def test_the_playlist_changes_say_a_stale_version_and_a_choice_only_the_person_makes():
     for op in ("add", "remove", "rename", "move", "enable", "disable", "edit"):
         reasons = set(housekeeping.reasons_of(parser.commands()[("playlist", op)]))

@@ -46,7 +46,7 @@ describe('calls', () => {
 describe('runJob', () => {
   it('resolves when JobFinished arrives after the job id', async () => {
     fakeWindow({ hide: async () => ({ ok: true, job_id: 'job:00000007' }) });
-    const p = runJob(api.hide('t2', true));
+    const p = runJob(api.hide(['t2'], true));
     await new Promise((r) => setTimeout(r, 0));
     dispatch(finished('job:00000007'));
     const out = await p;
@@ -55,7 +55,7 @@ describe('runJob', () => {
   });
   it('resolves when JobFinished arrived before the bridge call returned', async () => {
     fakeWindow({ hide: async () => { dispatch(finished('job:00000008')); return { ok: true, job_id: 'job:00000008' }; } });
-    expect(await runJob(api.hide('t2', true))).toMatchObject({ ok: true, job_id: 'job:00000008' });
+    expect(await runJob(api.hide(['t2'], true))).toMatchObject({ ok: true, job_id: 'job:00000008' });
   });
   it('hands the engine\'s own line of a job that ends well to the caller, which may toast it', async () => {
     fakeWindow({ keep_file: async () => ({ ok: true, job_id: 'job:0000000c' }) });
@@ -67,13 +67,13 @@ describe('runJob', () => {
   });
   it('resolves an immediate refusal at once with job_id null', async () => {
     fakeWindow({ hide: async () => ({ ok: false, kind: 'busy', message: 'Wait.' }) });
-    const out = await runJob(api.hide('t2', true));
+    const out = await runJob(api.hide(['t2'], true));
     expect(out).toEqual({ ok: false, job_id: null, kind: 'busy', message: 'Wait.' });
     expect(get(toasts)[0]).toMatchObject({ tone: 'problem', body: 'Wait.' });
   });
   it('quiet suppresses the problem toast', async () => {
     fakeWindow({ hide: async () => ({ ok: true, job_id: 'job:00000009' }) });
-    const p = runJob(api.hide('t2', true), { quiet: true });
+    const p = runJob(api.hide(['t2'], true), { quiet: true });
     dispatch(finished('job:00000009', { ok: false, problem: 'changed', message: 'It changed.', result: null }));
     expect(await p).toEqual({ ok: false, job_id: 'job:00000009', kind: 'changed', message: 'It changed.', result: null });
     expect(get(toasts)).toEqual([]);
@@ -87,7 +87,7 @@ describe('runJob', () => {
   });
   it('success:false suppresses the success toast; recovered lines become an info toast', async () => {
     fakeWindow({ hide: async () => ({ ok: true, job_id: 'job:0000000a' }) });
-    const p = runJob(api.hide('t2', true), { success: false });
+    const p = runJob(api.hide(['t2'], true), { success: false });
     dispatch(finished('job:0000000a', { result: { track_id: 't2', result: {}, recovered: [['Moved a file back', true]] } }));
     await p;
     expect(get(toasts).map((t) => [t.tone, t.body])).toEqual([['info', 'Moved a file back']]);
