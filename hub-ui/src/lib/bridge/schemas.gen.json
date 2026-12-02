@@ -8898,30 +8898,9 @@
       ],
       "type": "object"
     },
-    "NeverDownloadResult": {
-      "additionalProperties": false,
-      "description": "The result of `never_download`: it saves `state.never` and rewrites not_lossless.md.",
-      "properties": {
-        "never": {
-          "description": "Whether the song is now left out of the sync.",
-          "type": "boolean",
-          "x-shown": true
-        },
-        "track_id": {
-          "description": "The song's key.",
-          "type": "string",
-          "x-shown": false
-        }
-      },
-      "required": [
-        "track_id",
-        "never"
-      ],
-      "type": "object"
-    },
     "OpResult": {
       "additionalProperties": false,
-      "description": "The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`.",
+      "description": "The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`.",
       "properties": {
         "recovered": {
           "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
@@ -14146,6 +14125,148 @@
       ],
       "type": "object"
     },
+    "SwitchItemResult": {
+      "additionalProperties": false,
+      "description": "One song of a finished `hide` or `never_download` job.",
+      "properties": {
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's artist, null when nothing knows it.",
+          "x-shown": true
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "const": "changed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it was skipped (it is not in the library, or not in the sync plan), null when done.",
+          "x-shown": true
+        },
+        "state": {
+          "description": "What became of it; a song already as asked is `done`.",
+          "enum": [
+            "done",
+            "skipped"
+          ],
+          "x-shown": true
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's title, null when nothing knows it.",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "words": {
+          "description": "What became of it, in one sentence.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "artist",
+        "title",
+        "state",
+        "reason",
+        "words"
+      ],
+      "type": "object"
+    },
+    "SwitchResult": {
+      "additionalProperties": false,
+      "description": "`JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped ends the job `changed` with this result kept.",
+      "properties": {
+        "done": {
+          "description": "The keys of the songs done.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "recovered": {
+          "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
+          "items": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "results": {
+          "description": "One row per song, in the order asked.",
+          "items": {
+            "$ref": "#/$defs/SwitchItemResult"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The keys of the songs skipped.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "switch": {
+          "description": "The switch set.",
+          "enum": [
+            "hide",
+            "unhide",
+            "never",
+            "download"
+          ],
+          "x-shown": true
+        },
+        "words": {
+          "description": "The one line (\"2 songs are hidden from the to-do list. 1 song is skipped.\").",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "switch",
+        "results",
+        "done",
+        "skipped",
+        "words",
+        "recovered"
+      ],
+      "type": "object"
+    },
     "SyncAccount": {
       "additionalProperties": false,
       "description": "One service of the Sync page's estimate.",
@@ -18762,7 +18883,7 @@
     "find_logins": "FindLogins",
     "find_tracks": "FindTracksAnswer",
     "freshness": "Freshness",
-    "hide": "OpResult",
+    "hide": "SwitchResult",
     "history": "History",
     "job_events": "JobEvents",
     "job_status": "JobStatus",
@@ -18778,7 +18899,7 @@
     "missing_files": "MissingResult",
     "missing_files_preview": "MissingPreview",
     "move_batches": "MoveBatches",
-    "never_download": "NeverDownloadResult",
+    "never_download": "SwitchResult",
     "open_external": "Opened",
     "open_licenses": "Opened",
     "open_privacy_settings": "Opened",
@@ -18888,11 +19009,11 @@
     "batch_undo": "UndoResult",
     "facts": "FactsResult",
     "folders": "RemovalPreview",
-    "hide": "OpResult",
+    "hide": "SwitchResult",
     "import": "ImportResult",
     "mark_warnings_seen": "WarningsSeenResult",
     "missing_files": "MissingResult",
-    "never_download": "NeverDownloadResult",
+    "never_download": "SwitchResult",
     "qobuz_check_login": "Empty",
     "refresh": "RefreshResult",
     "reject_current": "OpResult",
@@ -18918,7 +19039,7 @@
     "tidy": "BatchResult",
     "undo_moves": "BatchResult",
     "undo_upgrade": "UndoResult",
-    "unhide": "OpResult",
+    "unhide": "SwitchResult",
     "update_tools": "ToolsChange",
     "upgrade_add_new": "AiffBatchResult",
     "upgrade_batch": "AiffBatchResult",

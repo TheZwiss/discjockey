@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import re
 import threading
 import time
 import types
@@ -12,7 +13,7 @@ import pytest
 from hub_helpers import (LOSSY, PARKED, fake_import, fake_spotify, import_folder, make_api, make_root, music_root,
                          own_questions, refreshed, sync_plan, wait_job, write, window)
 
-from discjockey import db, importer, library, models, run
+from discjockey import db, importer, library, models, ops, run
 from discjockey import words as engine_words
 from discjockey.hub import api as api_mod
 from discjockey.hub.api import CliApi
@@ -21,7 +22,7 @@ from discjockey.sources import spotify
 from discjockey.acquire import AcquireResult, Ready
 from discjockey.align import Alignment
 from discjockey.events import ImportProgress, Result, SourceChosen, Waiting
-from discjockey.hub import jobs, plan_store, registry
+from discjockey.hub import ids, jobs, plan_store, registry
 from discjockey.library import load_state, run_lock, save_state
 from discjockey.models import Candidate, ScanSummary, WatchedFolder
 from discjockey.pacing import Budget, NoPacer, SharedPacer
@@ -42,8 +43,10 @@ def oplog(root):
 def test_hide_through_the_bridge(root):
     api, rec = make_api(root)
     api.todo()  # what the page shows
-    f = wait_job(api, rec, api.hide("t2", True))
-    assert f.ok and f.kind == "hide" and f.result["result"]["section"] == "hidden"
+    f = wait_job(api, rec, api.hide(["t2"], True))
+    assert f.ok and f.kind == "hide" and f.result["switch"] == "hide"
+    assert [(r["track_id"], r["state"], r["words"]) for r in f.result["results"]] == [
+        ("t2", "done", engine_words.SWITCH_DONE["hide"])]
     assert load_state(root)["tracks"]["t2"]["hidden"] is True
     assert oplog(root)[-1]["operation"] == "hide" and "(hidden)" in root.not_lossless_md.read_text()
     assert [g["key"] for g in api.todo()["groups"]] == ["not_found"]
@@ -68,7 +71,7 @@ def a_bought_file(tmp_path):
 
 STALE = "0000000000"
 SIX_WRITES = {  # name -> (api options as a function: some classes are defined further down, what to call with `expect`)
-    "hide": (dict, lambda api, tmp, expect: api.hide("t2", True, expect)),
+    "hide": (dict, lambda api, tmp, expect: api.hide(["t2"], True, expect)),
     "add_bought_file": (lambda: {"analyze": lambda p: ("pcm_s16le", None)},
                         lambda api, tmp, expect: api.add_bought_file("t2", str(a_bought_file(tmp)), expect)),
     "use_candidate": (lambda: {"fallback": FakeFallback, "process": fake_process},
@@ -113,11 +116,11 @@ def test_a_rev_that_went_stale_because_the_record_changed_is_refused(root):
                                  upgrade=None)
     save_state(root, state)
     before = library.load_state(root)
-    f = wait_job(api, rec, api.hide("t2", True, read))
+    f = wait_job(api, rec, api.hide(["t2"], True, read))
     assert (f.ok, f.problem) == (False, "changed") and "changed in the meantime" in f.message
     assert library.load_state(root) == before
     assert oplog(root)[-1]["result"] == "changed"
-    assert wait_job(api, rec, api.hide("t2", True, rev_of(root))).ok
+    assert wait_job(api, rec, api.hide(["t2"], True, rev_of(root))).ok
 
 
 def test_a_rev_read_before_another_version_took_the_same_path_is_refused(root):
@@ -133,8 +136,8 @@ def test_a_rev_read_before_another_version_took_the_same_path_is_refused(root):
 
 def test_a_write_without_expect_acts_on_the_record_as_it_is(root):
     api, rec = make_api(root)  # no read before: the window keeps no memory of what it showed
-    assert wait_job(api, rec, api.hide("t2", True)).ok and load_state(root)["tracks"]["t2"]["hidden"] is True
-    f = wait_job(api, rec, api.hide("nope", True))  # a song that is gone is still refused
+    assert wait_job(api, rec, api.hide(["t2"], True)).ok and load_state(root)["tracks"]["t2"]["hidden"] is True
+    f = wait_job(api, rec, api.hide(["nope"], True))  # a song that is gone is still refused
     assert f.problem == "changed"
 
 
@@ -157,7 +160,7 @@ def test_interrupted_steps_are_recovered_first_and_reported(root):
                              "entry": {"artist": "Other", "title": "Nine", "folder": "Powertrance", "path": dst,
                                        "status": "lossless"}})
     save_state(root, state)
-    f = wait_job(api, rec, api.hide("t2", True))
+    f = wait_job(api, rec, api.hide(["t2"], True))
     assert f.ok and f.result["recovered"] == [["Finished an interrupted step for Other - Nine", True]]
     assert (root.root / dst).read_bytes() == b"placed"
 
@@ -166,11 +169,11 @@ def test_only_one_change_at_a_time_and_none_during_a_console_run(root):
     api, rec = make_api(root)
     api.todo()
     with run_lock(root.lock):
-        answer = api.hide("t2", True)
+        answer = api.hide(["t2"], True)
     assert window(answer) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}
     release = threading.Event()
     api._jobs.start("sync", lambda ctx: release.wait(5) and None)
-    assert api.hide("t2", True)["kind"] == "busy"
+    assert api.hide(["t2"], True)["kind"] == "busy"
     release.set()
     api._jobs.wait(5)
 
@@ -233,7 +236,7 @@ def test_a_write_refused_for_a_terminal_job_names_it_in_the_answers_data(root):
     files = registry.Registry(root.support).create("sync", "sync run", {}, "terminal", {"music": str(root.root)})
     files.update(method="sync_run", library_lock=True, status="running", progress={"line": "4 of 60"})
     files.flush()
-    answer = api.hide("t2", True)
+    answer = api.hide(["t2"], True)
     assert window(answer) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}  # the words stay
     assert answer["data"] == {"holder": {"job": files.id, "via": "terminal", "kind": "sync", "line": "4 of 60",
                                          "text": "Sync running in the Terminal · 4 of 60", "where": "In the Terminal"}}
@@ -282,7 +285,7 @@ def test_a_change_while_a_scan_runs_hears_that_the_library_is_being_checked(root
         release.wait(5)
     api._jobs.start("scan", slow)
     assert running.wait(5)
-    assert window(api.hide("t2", True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
+    assert window(api.hide(["t2"], True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
     release.set()
     api._jobs.wait(5)
     entered, done = threading.Event(), threading.Event()
@@ -295,7 +298,7 @@ def test_a_change_while_a_scan_runs_hears_that_the_library_is_being_checked(root
     t = threading.Thread(target=preview_scan)
     t.start()
     assert entered.wait(5)
-    assert window(api.hide("t2", True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
+    assert window(api.hide(["t2"], True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
     done.set()
     t.join(5)
 
@@ -1265,7 +1268,7 @@ def test_every_other_write_answers_busy_with_the_import_words_while_it_runs(lib,
     job = api.add_watched_folder(str(folder))
     try:
         assert job["ok"] and reading.wait(5)  # the job is past adding the folder, held at its first file
-        for answer in (api.hide("t2", True), api.start_import(), api.add_watched_folder(str(other)),
+        for answer in (api.hide(["t2"], True), api.start_import(), api.add_watched_folder(str(other)),
                        api.setup_skip_import(), api.rescan_library()):
             assert (answer["ok"], answer["kind"], answer["message"]) == (False, "busy", IMPORTING_TEXT), answer
     finally:
@@ -2379,3 +2382,148 @@ def test_a_save_without_library_db_is_refused_and_says_what_to_do(tmp_path, monk
     answers = [api.set_favourites([]), api.set_crate_shown(str(folder / "House"), False)]
     assert [(a["ok"], a["kind"]) for a in answers] == [(False, "refused")] * 2
     assert all("open Discjockey again" in a["message"] and "Try again" not in a["message"] for a in answers)
+
+
+# --- the switches: hide, unhide, never download, download (issue 39 V4.6) ---
+
+def oplog_names(root):
+    return [(line["track_id"], line["operation"], line["result"]) for line in oplog(root)]
+
+
+def the_support_files(root):
+    """Everything a refused pre-job check must leave as it was: the operations log, the records, the job folders."""
+    log = root.reports / "operations.jsonl"
+    jobs_dir = root.support / "jobs"
+    return (log.read_text() if log.exists() else "", load_state(root),
+            sorted(p.name for p in jobs_dir.iterdir()) if jobs_dir.exists() else [])
+
+
+def test_hide_takes_several_songs_and_each_gets_its_row_and_its_log_line(root):
+    api, rec = make_api(root)
+    f = wait_job(api, rec, api.hide(["t1", "t2"], True))
+    assert f.ok and f.kind == "hide"
+    assert [(r["track_id"], r["state"], r["reason"]) for r in f.result["results"]] == [
+        ("t1", "done", None), ("t2", "done", None)]
+    assert f.result["words"] == "2 songs are hidden from the to-do list." and f.result["done"] == ["t1", "t2"]
+    assert f.result["skipped"] == [] and f.result["switch"] == "hide"
+    assert oplog_names(root) == [("t1", "hide", "done"), ("t2", "hide", "done")]
+    assert [load_state(root)["tracks"][k]["hidden"] for k in ("t1", "t2")] == [True, True]
+    lines = len(oplog(root))
+    again = wait_job(api, rec, api.hide(["t1", "t2"], True))  # already as asked: done, and nothing is logged
+    assert again.ok and [r["words"] for r in again.result["results"]] == [engine_words.SWITCH_ALREADY["hide"]] * 2
+    assert len(oplog(root)) == lines
+    back = wait_job(api, rec, api.hide(["t2"], False))
+    assert back.kind == "unhide" and back.result["switch"] == "unhide"
+    assert back.result["words"] == "1 song is back on the to-do list."
+    assert oplog(root)[-1]["operation"] == "unhide"
+
+
+def test_a_song_that_is_gone_is_skipped_and_all_gone_is_changed_with_the_result_kept(root):
+    api, rec = make_api(root)
+    f = wait_job(api, rec, api.hide(["t2", "nope"], True))
+    assert f.ok and f.result["words"] == "1 song is hidden from the to-do list. 1 song is skipped."
+    assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in f.result["results"]] == [
+        ("t2", "done", None, engine_words.SWITCH_DONE["hide"]),
+        ("nope", "skipped", "changed", engine_words.SWITCH_GONE)]
+    assert f.result["skipped"] == ["nope"]
+    none = wait_job(api, rec, api.hide(["nope", "gone"], True))
+    assert (none.ok, none.problem, none.message) == (False, "changed", engine_words.NONE_IN_LIBRARY)
+    assert none.result["words"] == "2 songs are skipped." and none.result["done"] == []
+    assert [r["state"] for r in none.result["results"]] == ["skipped", "skipped"]
+
+
+def test_if_rev_takes_one_song_for_hide(root):
+    api, rec = make_api(root)
+    before = the_support_files(root)
+    answer = api.hide(["t1", "t2"], True, "0123456789")
+    assert (answer["ok"], answer["kind"], answer["reason"], answer["message"]) == (
+        False, "bad_args", "usage", engine_words.IF_REV_ONE)
+    assert the_support_files(root) == before and not [e for e in rec.events if isinstance(e, jobs.JobStarted)]
+
+
+@pytest.fixture
+def cli_root(root, monkeypatch):
+    """`root` with a `CliApi` (its `prejob_*` and `resolve`), and t1, t2... accepted as song keys."""
+    monkeypatch.setattr(ids, "SPOTIFY_ID", re.compile(r"[A-Za-z0-9]{2,22}"))
+    return root
+
+
+def test_the_prejob_checks_of_hide_refuse_as_the_job_would_and_write_nothing(cli_root):
+    root = cli_root
+    api, rec = make_api(root, api_class=CliApi)
+    before = the_support_files(root)
+    assert api.prejob_hide(["t1", "t2"], True) == {"ok": True}
+    assert api.prejob_hide(["t2"], True, rev_of(root)) == {"ok": True}
+    assert api.prejob_hide(["t1", "t2"], True, "0123456789")["message"] == engine_words.IF_REV_ONE
+    stale = api.prejob_hide(["t2"], True, STALE)
+    assert (stale["ok"], stale["kind"], stale["reason"]) == (False, "changed", "rev_changed")
+    gone = api.prejob_hide(["nope"], True)  # no `expect` needed: a song that is gone is refused too
+    assert (gone["kind"], gone["message"]) == ("changed", ops.CHANGED)
+    none = api.prejob_hide(["nope", "gone"], True)
+    assert (none["kind"], none["message"]) == ("changed", engine_words.NONE_IN_LIBRARY)
+    assert api.prejob_hide(["nope", "t1"], True) == {"ok": True}  # one is enough: the other is skipped by the job
+    assert the_support_files(root) == before
+
+
+def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    assert wait_job(api, rec, api.never_download(["t4", "t5"], True)).ok
+    assert sorted(r["track_id"] for r in api.sync_preview()["never"]) == ["t4", "t5"]
+    assert [(line["track_id"], line["operation"]) for line in oplog(root)] == [
+        ("t4", "never download"), ("t5", "never download")]
+    f = wait_job(api, rec, api.never_download(["t4", "t5"], False))
+    assert f.ok and f.result["switch"] == "download" and f.result["words"] == "2 songs can download again."
+    assert load_state(root)["never"] == {}
+    assert [line["operation"] for line in oplog(root)][-2:] == ["download allowed", "download allowed"]
+    mixed = wait_job(api, rec, api.never_download(["t4", "t1"], True))
+    assert mixed.ok and mixed.result["words"] == "1 song is left out of every sync. 1 song is skipped."
+    assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in mixed.result["results"]] == [
+        ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t1", "skipped", "changed", engine_words.NOT_IN_PLAN)]
+    assert mixed.result["results"][0]["artist"] and mixed.result["results"][0]["title"]
+    lines = len(oplog(root))
+    again = wait_job(api, rec, api.never_download(["t4"], True))  # already never: done, nothing logged
+    assert again.ok and again.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["never"]
+    assert len(oplog(root)) == lines
+
+
+def test_never_download_refuses_before_a_job_when_no_song_is_in_the_plan(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    planned = {a["track_id"] for g in api.sync_preview()["groups"] for a in g["actions"]}
+    assert not planned & {"t1", "t3"}
+    one = api.never_download(["t1"], True)
+    assert (one["ok"], one["kind"], one["message"]) == (False, "changed", engine_words.NOT_IN_PLAN)
+    two = api.never_download(["t1", "t3"], True)
+    assert (two["kind"], two["message"]) == ("changed", engine_words.NONE_IN_PLAN)
+    off = wait_job(api, rec, api.never_download(["t4"], False))  # not set: done already, no line
+    assert off.ok and off.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["download"]
+    assert not (root.reports / "operations.jsonl").exists()
+
+
+def test_the_prejob_check_of_never_download_and_the_plan_track_resolver(cli_root):
+    root = cli_root
+    api, rec = make_api(root, api_class=CliApi)
+    unread = api.resolve("plan_track", ["t4"])  # no read yet: the plan has no song t4
+    assert (unread["ok"], unread["kind"], unread["message"]) == (False, "bad_args", engine_words.NO_PLAN_SONG.format(key="t4"))
+    refreshed(api, rec)
+    before = the_support_files(root)
+    assert api.prejob_never_download(["t4", "t5"], True) == {"ok": True}
+    assert api.prejob_never_download(["t1", "t4"], True) == {"ok": True}
+    assert api.prejob_never_download(["t1"], True)["message"] == engine_words.NOT_IN_PLAN
+    assert api.prejob_never_download(["t1", "t3"], True)["message"] == engine_words.NONE_IN_PLAN
+    assert api.prejob_never_download(["t1"], False) == {"ok": True}  # taking it back needs no plan row
+    assert the_support_files(root) == before
+    assert api.resolve("plan_track", ["t4"])["resolved"] == ["t4"]
+    assert api.resolve("plan_track", [LOSSY])["resolved"] == ["t2"]  # a path goes through the records only
+    assert api.resolve("plan_track", ["zz9zz"])["message"] == engine_words.NO_PLAN_SONG.format(key="zz9zz")
+    assert api.resolve("track", ["t4"])["message"] == engine_words.NO_SONG.format(key="t4")  # `track` stays as it was
+    state = load_state(root)  # a never song its playlist dropped: no plan row, but `track download` takes it
+    state["never"]["dropped9"] = {"artist": "Gone Artist", "title": "Gone Title", "folder": "Hard_Bounce", "at": "2026-10-01"}
+    save_state(root, state)
+    assert api.resolve("plan_track", ["dropped9"])["resolved"] == ["dropped9"]
+    f = wait_job(api, rec, api.never_download(["dropped9"], False))
+    assert f.ok and f.result["results"][0]["artist"] == "Gone Artist"
+    assert load_state(root)["never"] == {}
+    last = oplog(root)[-1]
+    assert (last["operation"], last["artist"], last["title"]) == ("download allowed", "Gone Artist", "Gone Title")

@@ -143,12 +143,13 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "library_superseded", "status_view", "prejob_start_sync",
                                  "prejob_save_playlists", "prejob_add_liked_music", "plan_checked",
                                  "prejob_answer_same_song", "prejob_keep_file", "prejob_keep_duplicates",
-                                 "keep_preview"))  # `settings_view` needs none
+                                 "keep_preview", "prejob_hide", "prejob_never_download"))  # `settings_view` needs none
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
                  "local_path": "PATH", "playlist_version": "VERSION", "files_choice": "move|leave",
-                 "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK", "same_answer": "yes|no"}
+                 "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK", "same_answer": "yes|no",
+                 "plan_track": "TRACK"}
 
 
 @dataclass(frozen=True)
@@ -2726,38 +2727,125 @@ class HubApi:
         return {"job_id": self._settings_job("mark_warnings_seen", work).id}
 
     @bridge
-    def hide(self, track_id: str, hidden: bool, expect: str | None = None) -> dict:
-        return self._single("hide" if hidden else "unhide", track_id,
-                            lambda state, ctx: ops.set_hidden(self._paths, state, track_id, bool(hidden)), expect)
-
-    @bridge
-    def never_download(self, track_id: str, never: bool) -> dict:
-        """"Never download" on the Sync page (or undo it): kept in state.json → never; the planner leaves the track
-        out of every sync until undone. Nothing is downloaded or deleted. The preview moves the track at once."""
-        prep = self._plan(strict=True)  # a plan that can't be derived is not "not in the plan"
-        a = next((a for a in [*(prep.plan.actions if prep else []), *(prep.plan.never if prep else [])]
-                  if a.track_id == track_id), None)
-        if never and a is None:
-            raise OpProblem("This track is not in the sync plan any more.", "changed")
-        info = None
-        if a is not None:
-            e = prep.state["tracks"].get(track_id)
-            artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
-            info = {"artist": artist, "title": title, "folder": a.folder}
+    def hide(self, track_ids: list[str], hidden: bool, expect: str | None = None) -> dict:
+        """"Good enough, hide" (or show again) for one song or several: the to-do list leaves them out, weekly upgrade
+        checks go on. One job, one result row per song (`SwitchResult`): a song that is not in the library any more is
+        `skipped` (`changed`), one already as asked is `done` and logs nothing; every song skipped ends the job
+        `changed` with the result kept. `expect` (the command line's `--if-rev`; one song only): the song's record must
+        still have that rev."""
+        ids = self._track_list(track_ids)
+        if expect is not None and len(ids) != 1:
+            raise BadId("usage", engine_words.IF_REV_ONE)
+        what = "hide" if hidden else "unhide"  # the job's kind, each song's log line and the result's `switch`
 
         def work(ctx) -> dict:
-            state = library.open_state(self._paths)
-            if never:
-                state["never"][track_id] = {**info, "at": self._svc.now().date().isoformat()}
-            else:
-                state["never"].pop(track_id, None)
-            library.save_state(self._paths, state)
-            rep.write_not_lossless(self._paths, state)  # a "not found" track leaves (or rejoins) that list
-            what = "never download" if never else "download allowed"  # not "download again": that is a missing file's (missing.py)
-            ops.log_operation(self._paths, self._svc.now(), track_id, info, what, "done", what)
-            return {"track_id": track_id, "never": bool(never)}
+            state, recovered = self._begin()
+            if len(ids) == 1:
+                self._check_rev(state, ids[0], expect, what)
+            rows: list[dict] = []
+            moved = False
+            for key in ids:
+                e = state["tracks"].get(key)
+                if e is None:
+                    rows.append(self._switch_row(key, None, "skipped", engine_words.SWITCH_GONE))
+                elif bool(e.get("hidden")) == bool(hidden):
+                    rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_ALREADY[what]))
+                else:
+                    done = ops.set_hidden(self._paths, state, key, bool(hidden))
+                    ops.log_operation(self._paths, self._svc.now(), key, e, what, "done", done.note)
+                    rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_DONE[what]))
+                    moved = True
+            if moved:
+                rep.write_not_lossless(self._paths, state)
+            return self._switch_body(ctx, what, rows, recovered, engine_words.NONE_IN_LIBRARY)
 
-        return {"job_id": self._jobs.start("never_download", work, track_id=track_id).id}
+        return {"job_id": self._jobs.start("hide" if hidden else "unhide", work, track_id=ids[0] if len(ids) == 1 else None).id}
+
+    @staticmethod
+    def _switch_row(track_id: str, entry: Mapping | None, state: str, words: str) -> dict:
+        """One song's row of a `SwitchResult`: `entry` is the record (or the plan's or never entry) its name comes from."""
+        return {"track_id": track_id, "artist": (entry or {}).get("artist"), "title": (entry or {}).get("title"),
+                "state": state, "reason": "changed" if state == "skipped" else None, "words": words}
+
+    @staticmethod
+    def _switch_body(ctx, switch: str, rows: list[dict], recovered: list, none_left: str) -> dict:
+        """The result of a switch job (`SwitchResult`). Every song skipped ends the job `changed` with it kept."""
+        done = [r["track_id"] for r in rows if r["state"] == "done"]
+        skipped = [r["track_id"] for r in rows if r["state"] == "skipped"]
+        words = [engine_words.plural(len(done), *engine_words.SWITCH_COUNT[switch])] if done else []
+        if skipped:
+            words.append(engine_words.plural(len(skipped), *engine_words.SWITCH_SKIPPED))
+        body = {"switch": switch, "results": rows, "done": done, "skipped": skipped, "words": " ".join(words),
+                "recovered": recovered}
+        if not done:
+            ctx.failed_result = body
+            raise OpProblem(none_left, "changed")
+        return body
+
+    def _never_checked(self, ids: list[str], never: bool) -> tuple[dict[str, dict | None], list[str]]:
+        """What `never_download` asks the sync plan before its job: per song the `{artist, title, folder}` of its action
+        or never row (None when the plan lacks it) and, with `never`, the songs the plan lacks (`left`: they cannot be
+        left out of a sync that does not plan them). Every song left is `changed`: this track / none of these songs is
+        in the plan any more. A plan that can't be derived is no "not in the plan" (`strict`)."""
+        prep = self._plan(strict=True)
+        rows = {a.track_id: a for a in [*(prep.plan.actions if prep else []), *(prep.plan.never if prep else [])]}
+        info: dict[str, dict | None] = {}
+        for key in ids:
+            a = rows.get(key)
+            if a is None:
+                info[key] = None
+                continue
+            e = prep.state["tracks"].get(key)
+            artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
+            info[key] = {"artist": artist, "title": title, "folder": a.folder}
+        left = [key for key in ids if never and info[key] is None]
+        if left and len(left) == len(ids):
+            raise OpProblem(engine_words.NOT_IN_PLAN if len(ids) == 1 else engine_words.NONE_IN_PLAN, "changed")
+        return info, left
+
+    @bridge
+    def never_download(self, track_ids: list[str], never: bool) -> dict:
+        """"Never download" on the Sync page (or undo it) for one song or several: kept in state.json → never; the planner
+        leaves the track out of every sync until undone. Nothing is downloaded or deleted. The preview moves the track at
+        once. One job, one row per song (`SwitchResult`): with `never`, a song the sync plan lacks is `skipped`
+        (`changed`); one already as asked is `done` and logs nothing; every song skipped is `changed` before the job
+        when it is known then, else ends the job `changed` with the result kept."""
+        ids = self._track_list(track_ids)
+        info, left = self._never_checked(ids, bool(never))
+        switch = "never" if never else "download"
+
+        def work(ctx) -> dict:
+            state, recovered = self._begin()
+            rows: list[dict] = []
+            moved = False
+            for key in ids:
+                said = info[key]
+                if never and key in left:
+                    rows.append(self._switch_row(key, None, "skipped", engine_words.NOT_IN_PLAN))
+                elif never and key in state["never"]:
+                    rows.append(self._switch_row(key, state["never"][key], "done", engine_words.SWITCH_ALREADY[switch]))
+                elif never:
+                    state["never"][key] = {**said, "at": self._svc.now().date().isoformat()}
+                    self._log_never(key, said, "never download")
+                    rows.append(self._switch_row(key, said, "done", engine_words.SWITCH_DONE[switch]))
+                    moved = True
+                elif key in state["never"]:
+                    went = state["never"].pop(key)
+                    named = said or went
+                    self._log_never(key, named, "download allowed")  # not "download again": that is a missing file's (missing.py)
+                    rows.append(self._switch_row(key, named, "done", engine_words.SWITCH_DONE[switch]))
+                    moved = True
+                else:
+                    rows.append(self._switch_row(key, said, "done", engine_words.SWITCH_ALREADY[switch]))
+            if moved:
+                library.save_state(self._paths, state)
+                rep.write_not_lossless(self._paths, state)  # a "not found" track leaves (or rejoins) that list
+            return self._switch_body(ctx, switch, rows, recovered, engine_words.NONE_IN_PLAN)
+
+        return {"job_id": self._jobs.start("never_download", work, track_id=ids[0] if len(ids) == 1 else None).id}
+
+    def _log_never(self, track_id: str, info: Mapping | None, what: str) -> None:
+        ops.log_operation(self._paths, self._svc.now(), track_id, info, what, "done", what)
 
     @bridge
     def rescan_library(self) -> dict:
@@ -2970,16 +3058,26 @@ class HubApi:
         return {"emit": ctx.emit, "token": ctx.token, "now": self._svc.now, "state": state,
                 "running": self._svc.rekordbox_running, "place": self._svc.rekordbox_place()}
 
-    def _check_rev(self, state: dict, track_id: str, expect: str | None, operation: str) -> None:
-        """A single-track write's precondition: the song is still there and, when `expect` (a `rev`) is given, its
-        record still has that rev; else `changed` (with its operations-log line, as `ops.run_single` writes it) and
-        nothing is done."""
+    @staticmethod
+    def _rev_checked(state: dict, track_id: str, expect: str | None) -> dict:
+        """A single-track write's precondition, as a check that logs nothing: the song is still there (else `changed`)
+        and, when `expect` (a `rev`) is given, its record still has that rev (else `rev_changed`). Returns the record."""
         e = state["tracks"].get(track_id)
-        if e is None or (expect is not None and models.rev(e) != expect):
-            ops.log_operation(self._paths, self._svc.now(), track_id, e, operation, "changed", ops.CHANGED)
-            if e is None:
-                raise OpProblem(ops.CHANGED, "changed")
+        if e is None:
+            raise OpProblem(ops.CHANGED, "changed")
+        if expect is not None and models.rev(e) != expect:
             raise ops.changed(track_id, e)
+        return e
+
+    def _check_rev(self, state: dict, track_id: str, expect: str | None, operation: str) -> None:
+        """`_rev_checked` for a job: a song that is gone or changed is `changed` with its operations-log line (as
+        `ops.run_single` writes it) and nothing is done."""
+        try:
+            self._rev_checked(state, track_id, expect)
+        except OpProblem:
+            ops.log_operation(self._paths, self._svc.now(), track_id, state["tracks"].get(track_id), operation,
+                              "changed", ops.CHANGED)
+            raise
 
     def _batch_work(self, make: Callable[[], int] | None, resume: int | None, *, alone: bool,
                     left: Sequence[batches.ItemResult] = (), extra: Mapping | None = None,
@@ -3311,7 +3409,7 @@ class HubApi:
             raise ValueError(f"mode must be one of {', '.join(UPGRADE_MODES)}")
         ids = self._track_list(track_ids)
         if expect is not None and len(ids) != 1:
-            raise BadId("usage", "--if-rev takes one song.")
+            raise BadId("usage", engine_words.IF_REV_ONE)
         left: list[batches.ItemResult] = []
         extra: dict = {}
         if plan_id is not None:
@@ -3958,7 +4056,8 @@ class HubApi:
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
-        if method in ("missing_files", "missing_files_preview", "keep_preview") and isinstance(result.get("words"), str):
+        if method in ("missing_files", "missing_files_preview", "keep_preview", "hide", "never_download") \
+                and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
         if method in ("undo_upgrade", "batch_undo") and isinstance(result.get("results"), list):
             return self._undo_words(result)
@@ -4539,7 +4638,7 @@ class CliApi(HubApi):
     pywebview exposes every public name of the object it is given, and the window sees exactly the contract
     (tests/test_hub_api.py): the window's `HubApi` has none of these."""
 
-    RESOLVERS = {"track": "_resolve_track", "upgrade_way": "_resolve_upgrade_way", "aiff": "_resolve_aiff",
+    RESOLVERS = {"track": "_resolve_track", "plan_track": "_resolve_plan_track", "upgrade_way": "_resolve_upgrade_way", "aiff": "_resolve_aiff",
                  "collection": "_resolve_collection", "folder": "_resolve_folder", "batch": "_resolve_batch",
                  "report": "_resolve_report", "since": "_resolve_since", "moves": "_resolve_moves",
                  "place": "_resolve_place", "report_file": "_resolve_report_file",
@@ -4660,6 +4759,27 @@ class CliApi(HubApi):
         return {}
 
     @_answering
+    def prejob_hide(self, track_ids: list[str], hidden: bool, expect: str | None = None) -> dict:
+        """`hide`'s refusals (`--if-rev` with several songs, one song that is gone or changed, several of which none is
+        in the library) answered before the job: `{ok: true}` when the job would start. Ids are not resolved when
+        `call` runs, so a key the records lack is answered here too."""
+        ids = self._track_list(track_ids)
+        if expect is not None and len(ids) != 1:
+            raise BadId("usage", engine_words.IF_REV_ONE)
+        state = self._state()
+        if len(ids) == 1:
+            self._rev_checked(state, ids[0], expect)
+        elif not any(key in state["tracks"] for key in ids):
+            raise OpProblem(engine_words.NONE_IN_LIBRARY, "changed")
+        return {}
+
+    @_answering
+    def prejob_never_download(self, track_ids: list[str], never: bool) -> dict:
+        """`never_download`'s refusals (no song of these is in the sync plan) answered before the job."""
+        self._never_checked(self._track_list(track_ids), bool(never))
+        return {}
+
+    @_answering
     def prejob_add_liked_music(self) -> dict:
         """`add_liked_music`' refusals (`setting_off`, `exists`) answered before the job."""
         self._liked_music_checked()
@@ -4767,9 +4887,11 @@ class CliApi(HubApi):
         resolver = self.RESOLVERS.get(kind)
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
-        extra = {"state": self._state()} if kind in ("track", "file_move") else {}  # the records once for the whole call
+        extra = {"state": self._state()} if kind in ("track", "plan_track", "file_move") else {}  # the records once for the whole call
         if extra:  # and the file indexes once, not a scan of every song per value
             extra["by_path"] = self._songs_by_path(extra["state"])
+        if kind == "plan_track":
+            extra["known"] = self._plan_songs(extra["state"])
         if kind == "file_move":
             extra["by_file"] = self._songs_by_file(extra["state"])
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
@@ -4859,10 +4981,25 @@ class CliApi(HubApi):
             scanned, read = db.freshness(conn) if conn is not None else (None, None)
         return {"scanned_at": scanned, "read_at": read}
 
-    def _resolve_track(self, text: str, state: dict | None = None, by_path: dict[str, str] | None = None) -> str:
+    def _plan_songs(self, state: dict) -> set[str]:
+        """The keys of the songs `track never|download` takes besides the records': those of the sync plan's actions and
+        never rows (the strict plan: a damaged settings.json is `config_invalid` here too; none before a read) and of
+        `state["never"]` (a song its playlist dropped has no plan row, and `history` offers `track download <key>`)."""
+        prep = self._plan(strict=True)
+        planned = {a.track_id for a in [*prep.plan.actions, *prep.plan.never]} if prep else set()
+        return planned | set(state.get("never", {}))
+
+    def _resolve_plan_track(self, text: str, state: dict, by_path: dict[str, str], known: Collection[str]) -> str:
+        """A song of the records or of the sync plan (a planned download has no record yet): `_resolve_track` with
+        `known` counted as songs."""
+        return self._resolve_track(text, state, by_path, known=known, missing=engine_words.NO_PLAN_SONG)
+
+    def _resolve_track(self, text: str, state: dict | None = None, by_path: dict[str, str] | None = None, *,
+                       known: Collection[str] = (), missing: str = engine_words.NO_SONG) -> str:
         """A song key as typed, or the path of a file of the library as its key; a well-formed key the records lack is
         `unknown_id` (nothing was looked at: the whole command is `bad_args`). `by_path` is `resolve`'s index of the
-        songs by their file's path (`_songs_by_path`), built once for all the values typed."""
+        songs by their file's path (`_songs_by_path`), built once for all the values typed. `known`: keys that count as
+        songs besides the records' (`missing` is what a key that is none says)."""
         state = state if state is not None else self._state()
         found = parse_id(text, ("track",))
         if found.kind == "track" and found.value != "-":
@@ -4873,8 +5010,8 @@ class CliApi(HubApi):
             key = self._song_holding(text, state, by_path)
             if key is None:
                 raise BadId("unknown_id", engine_words.NO_TRACK_FILE.format(path=text))
-        if key not in state["tracks"]:
-            raise BadId("unknown_id", engine_words.NO_SONG.format(key=key))
+        if key not in state["tracks"] and key not in known:
+            raise BadId("unknown_id", missing.format(key=key))
         return key
 
     def _resolve_collection(self, text: str) -> dict:

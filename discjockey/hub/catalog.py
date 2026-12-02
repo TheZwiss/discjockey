@@ -279,6 +279,7 @@ def _derived(resolve: str, type: str = "str") -> Arg:
 
 TRACKS = _positional("track", many=True)
 TRACK = _positional("track")
+NEVER_TRACKS = _positional("plan_track", many=True)  # a song of the records or of the sync plan (a planned download has no record yet)
 SCOPE = {"scope": _derived("aiff_scope", "dict")}
 GUARDS = {"loaded_version": Arg("--if-version", resolve="playlist_version"),
           "files.choice": Arg("--files", resolve="files_choice"),
@@ -375,10 +376,10 @@ ENTRIES: tuple[Entry, ...] = (
        answers=SOURCE_ENDS, never=("rekordbox_open",)),  # `not_set_up`: no read yet; the upgrades wait for rekordbox, the answer is `ok`
     _e("stop", "", "J-control", built=True),
     _e("stop_sign_in", "", "J-control", built=True),
-    _e("never_download", "track never", "J", params={"track_id": TRACKS}, fixed={"never": True}, planned="phase 4: V4.6"),
-    _e("never_download", "track download", "J", params={"track_id": TRACKS}, fixed={"never": False}, planned="phase 4: V4.6"),
-    _e("hide", "track hide", "J", params={"track_id": TRACKS}, fixed={"hidden": True}, planned="phase 4: V4.6"),
-    _e("hide", "track unhide", "J", params={"track_id": TRACKS}, fixed={"hidden": False}, planned="phase 4: V4.6"),
+    _e("never_download", "track never", "J", params={"track_ids": NEVER_TRACKS}, fixed={"never": True}, planned="phase 4: V4.6"),
+    _e("never_download", "track download", "J", params={"track_ids": NEVER_TRACKS}, fixed={"never": False}, planned="phase 4: V4.6"),
+    _e("hide", "track hide", "J", params={"track_ids": TRACKS}, fixed={"hidden": True}, planned="phase 4: V4.6"),
+    _e("hide", "track unhide", "J", params={"track_ids": TRACKS}, fixed={"hidden": False}, planned="phase 4: V4.6"),
     _e("setup_status", "setup status", "R", "setup status", built=True),
     _e("app_update", "app info", "R", "app info", built=True),
     _e("rescan_library", "library scan", "J", "library scan", built=True, locks={"library"}),

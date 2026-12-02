@@ -179,7 +179,7 @@ def test_a_sync_preview_that_changed_nothing_saves_nothing_new_until_an_hour_pas
     api._saved_plan = (first, api._saved_plan[1], datetime.now() - timedelta(hours=2))
     api.sync_preview()
     assert file.stat().st_mtime_ns != 1_000_000_000  # over an hour: saved again, the 24 hours start over
-    assert wait_job(api, rec, api.never_download("t4", True)).ok  # another plan: another id and file
+    assert wait_job(api, rec, api.never_download(["t4"], True)).ok  # another plan: another id and file
     second = api.sync_preview()["plan_id"]
     assert second != first and plan_file(root, second).is_file()
     assert {f.name for f in (root.support / "plans").iterdir()} == {f"{first[5:]}.json", f"{second[5:]}.json"}
@@ -200,15 +200,15 @@ def test_a_target_that_changed_under_the_same_plan_id_is_saved_at_once(root):
 
 def test_never_download_and_back(root):
     api, rec = make_api(root)
-    assert api.never_download("t4", True)["kind"] == "changed"  # not read yet: nothing to mark
+    assert api.never_download(["t4"], True)["kind"] == "changed"  # not read yet: nothing to mark
     refreshed(api, rec)
-    assert wait_job(api, rec, api.never_download("t4", True)).ok
+    assert wait_job(api, rec, api.never_download(["t4"], True)).ok
     saved = load_state(root)["never"]["t4"]
     assert (saved["folder"], saved["at"]) == ("Hard_Bounce", "2026-10-20")
     p = api.sync_preview()
     assert [r["track_id"] for r in p["never"]] == ["t4"]
     assert [a["track_id"] for a in p["groups"][0]["actions"]] == ["t5"]
-    assert wait_job(api, rec, api.never_download("t4", False)).ok
+    assert wait_job(api, rec, api.never_download(["t4"], False)).ok
     assert load_state(root)["never"] == {}
     assert api.sync_preview()["never"] == []
     # the log tells the two switches from issue 43's Download again of a missing file ("download again")

@@ -508,7 +508,7 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),
     (["call", "rekordbox_status", "--password-stdin"], "takes no password"),
-    (["call", "never_download", "--args", "{\"track_id\": [\"a\"]}"], "needs never"),
+    (["call", "never_download", "--args", "{\"track_ids\": [\"a\"]}"], "needs never"),
 ])
 def test_call_refuses_what_is_not_offered_as_bad_args(argv, message, capsys, monkeypatch):
     import io
@@ -751,11 +751,11 @@ def test_a_write_checks_the_rev_only_when_it_is_given(tmp_path):
     from discjockey import models
     paths = make_root(tmp_path)
     api, rec = hub_helpers.make_api(paths)
-    stale = hub_helpers.wait_job(api, rec, api.hide("t1", True, "0123456789"))  # no page showed t1: only the rev counts
+    stale = hub_helpers.wait_job(api, rec, api.hide(["t1"], True, "0123456789"))  # no page showed t1: only the rev counts
     assert (stale.ok, stale.problem) == (False, "changed")
     current = models.rev(library.load_state(paths)["tracks"]["t1"])
-    assert hub_helpers.wait_job(api, rec, api.hide("t1", True, current)).ok
-    assert hub_helpers.wait_job(api, rec, api.hide("t1", False)).ok  # no expect: acts on the record as it is
+    assert hub_helpers.wait_job(api, rec, api.hide(["t1"], True, current)).ok
+    assert hub_helpers.wait_job(api, rec, api.hide(["t1"], False)).ok  # no expect: acts on the record as it is
 
 
 def test_a_parameter_named_expect_is_the_flag_if_rev():
@@ -930,7 +930,7 @@ def test_a_method_call_that_names_no_entry_says_which_keys_it_needs(trial):
     assert said("save_playlists", {"lines": []}) == "save_playlists needs op.op with one of the values it takes."
     assert said("save_playlists", {"op": {"op": "add"}}) == 'save_playlists takes op.op "remove" or "rename" here, not "add".'
     assert said("refresh", {"auto": True}) == "refresh takes auto false here, not true."
-    assert said("never_download", {"track_id": ["a"]}) == "never_download needs never with one of the values it takes."
+    assert said("never_download", {"track_ids": ["a"]}) == "never_download needs never with one of the values it takes."
 
 
 def test_a_fixed_value_that_is_its_default_goes_unsaid_in_a_method_call():

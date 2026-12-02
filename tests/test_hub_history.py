@@ -309,6 +309,7 @@ def test_history_knows_every_operation_name_the_code_writes():
     written = {*batch_rule.OPERATIONS.values(), *batch_rule.UNDO_OPERATIONS.values(), folders.SUPERSEDE, *literals,
                "upgrade_add_new", "upgrade_discard",       # `f"upgrade_{mode}"`: `_each_work`'s two modes
                "use_candidate", "use_link",                 # `find.kind`: `_replace_with`'s two
+               "hide", "unhide",                            # `what` of `hide`'s job
                *pf.LOGGED.values(), pf.SAVED, pf.LIKED_ADDED}   # `operation` of `log_change`: `pf.change_log`'s
     assert written <= history.OPERATIONS
     assert history.OPERATIONS == set(words.OPERATION_WORDS)

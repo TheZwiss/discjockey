@@ -1064,7 +1064,40 @@ export type MissingResult = {
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
 };
-/** The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`. */
+/** One song of a finished `hide` or `never_download` job. */
+export type SwitchItemResult = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /** The song's artist, null when nothing knows it. */
+  artist: string | null;
+  /** The song's title, null when nothing knows it. */
+  title: string | null;
+  /** What became of it; a song already as asked is `done`. */
+  state: 'done' | 'skipped';
+  /** Why it was skipped (it is not in the library, or not in the sync plan), null when done. */
+  reason: 'changed' | null;
+  /** What became of it, in one sentence. */
+  words: string;
+};
+/**
+ * `JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped
+ * ends the job `changed` with this result kept.
+ */
+export type SwitchResult = {
+  /** The switch set. */
+  switch: 'hide' | 'unhide' | 'never' | 'download';
+  /** One row per song, in the order asked. */
+  results: SwitchItemResult[];
+  /** The keys of the songs done. */
+  done: string[];
+  /** The keys of the songs skipped. */
+  skipped: string[];
+  /** The one line ("2 songs are hidden from the to-do list. 1 song is skipped."). */
+  words: string;
+  /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
+  recovered: [string, boolean][];
+};
+/** The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`. */
 export type OpResult = {
   /** The song's key. */
   track_id: string;
@@ -1072,13 +1105,6 @@ export type OpResult = {
   result: Result;
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
-};
-/** The result of `never_download`: it saves `state.never` and rewrites not_lossless.md. */
-export type NeverDownloadResult = {
-  /** The song's key. */
-  track_id: string;
-  /** Whether the song is now left out of the sync. */
-  never: boolean;
 };
 /** What was written in rekordbox for one track. */
 export type ItemResultRekordbox = {

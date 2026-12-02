@@ -578,22 +578,40 @@ class MissingResult(TypedDict):
                                                    "line.")]
 
 
-# --- the results of the jobs that act on a song ---
+@shape
+class SwitchItemResult(TypedDict):
+    """One song of a finished `hide` or `never_download` job."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.")]
+    artist: Annotated[str | None, F("The song's artist, null when nothing knows it.")]
+    title: Annotated[str | None, F("The song's title, null when nothing knows it.")]
+    state: Annotated[Literal["done", "skipped"], F("What became of it; a song already as asked is `done`.")]
+    reason: Annotated[Literal["changed"] | None, F("Why it was skipped (it is not in the library, or not in the sync plan), "
+                                                   "null when done.")]
+    words: Annotated[str, F("What became of it, in one sentence.")]
+
 
 @shape
-class OpResult(TypedDict):
-    """The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`."""
-    track_id: Annotated[str, F("The song's key.", shown=False)]
-    result: Annotated[Result, F("The report line of what was done.")]
+class SwitchResult(TypedDict):
+    """`JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped ends
+    the job `changed` with this result kept."""
+    switch: Annotated[Literal["hide", "unhide", "never", "download"], F("The switch set.")]
+    results: Annotated[list[SwitchItemResult], F("One row per song, in the order asked.")]
+    done: Annotated[list[str], F("The keys of the songs done.", shown=False)]
+    skipped: Annotated[list[str], F("The keys of the songs skipped.", shown=False)]
+    words: Annotated[str, F("The one line (\"2 songs are hidden from the to-do list. 1 song is skipped.\").")]
     recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
                                                    "line.")]
 
 
+# --- the results of the jobs that act on a song ---
+
 @shape
-class NeverDownloadResult(TypedDict):
-    """The result of `never_download`: it saves `state.never` and rewrites not_lossless.md."""
+class OpResult(TypedDict):
+    """The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`."""
     track_id: Annotated[str, F("The song's key.", shown=False)]
-    never: Annotated[bool, F("Whether the song is now left out of the sync.")]
+    result: Annotated[Result, F("The report line of what was done.")]
+    recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
+                                                   "line.")]
 
 
 @shape
@@ -917,14 +935,14 @@ ANSWERS: dict[str, str] = {
     "find_tracks": "FindTracksAnswer", "rekordbox_preview": "RekordboxPreviewAnswer",
     "upgrade_preview": "UpgradePreviewAnswer", "undo_upgrade_preview": "UndoUpgradePreviewAnswer",
     "auto_upgrade_preview": "AutoUpgradePreviewAnswer", "select_listing": "SelectListingAnswer",
-    "hide": "OpResult", "add_bought_file": "OpResult", "use_candidate": "OpResult", "use_link": "OpResult",
-    "reject_current": "OpResult", "rekordbox_checked": "CheckedResult", "never_download": "NeverDownloadResult",
+    "hide": "SwitchResult", "add_bought_file": "OpResult", "use_candidate": "OpResult", "use_link": "OpResult",
+    "reject_current": "OpResult", "rekordbox_checked": "CheckedResult", "never_download": "SwitchResult",
     "missing_files": "MissingResult", "upgrade": "AiffBatchResult", "upgrade_all": "AiffBatchResult",
     "undo_upgrade": "UndoResult",
 }
 RESULTS: dict[str, str] = {
-    "hide": "OpResult", "unhide": "OpResult", "add_bought_file": "OpResult", "use_candidate": "OpResult",
+    "hide": "SwitchResult", "unhide": "SwitchResult", "add_bought_file": "OpResult", "use_candidate": "OpResult",
     "use_link": "OpResult", "reject_current": "OpResult", "rekordbox_checked": "CheckedResult",
-    "never_download": "NeverDownloadResult", "missing_files": "MissingResult", "upgrade_batch": "AiffBatchResult",
+    "never_download": "SwitchResult", "missing_files": "MissingResult", "upgrade_batch": "AiffBatchResult",
     "upgrade_add_new": "AiffBatchResult", "upgrade_discard": "AiffBatchResult", "undo_upgrade": "UndoResult",
 }

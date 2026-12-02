@@ -92,6 +92,24 @@ BAD_FOLDER_RENAME = "--rename takes OLD=NEW: the folder's name now, =, and its n
 NO_FILE_ID = "No song in your library has the file {file}."
 NO_TRACK_FILE = "Your library has no track with the file {path}."
 SONG_NO_FILE = "{key} has no file in your library, so there is nothing to move."
+# the four switches (`track hide|unhide|never|download`; issue 39 V4.6): what each song's row and the one line say
+SWITCH_DONE = {"hide": "Hidden from the to-do list.", "unhide": "Back on the to-do list.",
+               "never": "Left out of every sync: it is never downloaded.", "download": "The sync can download it again."}
+SWITCH_ALREADY = {"hide": "Hidden already: nothing to change.", "unhide": "On the to-do list already: nothing to change.",
+                  "never": "Set to never download already: nothing to change.",
+                  "download": "Not set to never download: nothing to change."}
+SWITCH_COUNT = {"hide": ("1 song is hidden from the to-do list.", "{n} songs are hidden from the to-do list."),
+                "unhide": ("1 song is back on the to-do list.", "{n} songs are back on the to-do list."),
+                "never": ("1 song is left out of every sync.", "{n} songs are left out of every sync."),
+                "download": ("1 song can download again.", "{n} songs can download again.")}
+SWITCH_SKIPPED = ("1 song is skipped.", "{n} songs are skipped.")
+SWITCH_GONE = "This song is not in your library any more."
+NONE_IN_LIBRARY = "None of these songs is in your library any more."
+NOT_IN_PLAN = "This track is not in the sync plan any more."
+NONE_IN_PLAN = "None of these songs is in the sync plan any more."
+NO_PLAN_SONG = ("Neither your library nor the sync plan has a song {key}. `sync plan` lists the songs a sync would "
+                "download.")
+IF_REV_ONE = "--if-rev takes one song."
 # the import's two groups (`question answer`, `duplicate keep`; issue 39 V4.5)
 QUESTION_GONE = "This question isn't open any more: it was answered, or a file changed. Nothing was done."
 SAME_ANSWERED = {True: "Linked: your file is this playlist song now, so it isn't downloaded.",
