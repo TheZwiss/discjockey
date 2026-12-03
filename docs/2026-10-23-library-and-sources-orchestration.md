@@ -1894,10 +1894,16 @@ Results:
         (`parked`, also V4.6a's reject); commit (1) lists the 4 TS row builders + static build), 6 M; deviations 1,4,5,7,8
         kept, 2+6 changed by I1, 3 kept (design §7.5's rule, not a product choice); read-job --limit/--offset = unpaged
         like every read (catalogue test added). Halves ~224k | ~219k. Wave B ~3 730k. Stopped at the usage limit.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b half 1):** new WT from feat/cli-4b-writes (15e9161c), Sonnet half 1
-        (exp. ~224k) by V4.6b.md §6/§7; then handoff-V4.6b-1.md (mine), half 2 (~219k), merge + CI, review, fix,
+      - 2026-12-03: V4.6b half 1 (Sonnet, exp. 224k): **159k**, 44 calls, cache read 5.1M, fresh in 157k, out 35k,
+        advisor 0k. WT cli4b-7 on feat/cli-4b-versions from 15e9161c. 98dc1031 engine (remembered versions, cand id kind,
+        cand_id, preview path, _use_checked/_preview_checked, prejobs, use_preview, parked/account, words), 26cb91a5
+        contract + fake (no static change); 7744 passed. Prejobs don't check sync_running (worker --wait-busy needs the
+        busy answer). handoff-V4.6b-1.md (mine). Wave B ~3 889k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b half 2):** Sonnet half 2 (exp. ~219k) in WT cli4b-7 by V4.6b.md
+        §6.2/§7 + handoff-V4.6b-1.md; then merge feat/cli-4b-versions into feat/cli-4b-writes + CI, review, fix,
         rehearsal (no network: refusals + `--link` dry run). Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup
         <unknown> --json` raw argparse text). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 1).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief check).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief).
       - RESUME HERE (superseded, 2026-12-03, wave B: small fix round O3/O4/issue 49).
