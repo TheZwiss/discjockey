@@ -1918,9 +1918,17 @@ Results:
         VERSION_UNKNOWN has no `next` (version search); O2/O3 brief wording; O4 youtube.com link to a YT Music song's own
         video allowed (different key, window same: kept); O5 doubled parentheses in unknown_id kind names. Small fix
         round fix-V4.6b-O.md (mine: O1, O5) in WT cli4b-fx3. Wave B ~4 481k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b small fix round O1/O5):** Sonnet fix-round by phase4b/fix-V4.6b-O.md
-        in WT cli4b-fx3; merge + CI (also check CI 47035055761). V4.6b then DONE. Next V4.8a brief (Opus, measured),
-        check, build, review, fix, rehearsal; V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: CI 47035055761 on 2cdd3319 green. V4.6b small fix round (Sonnet fix-round, exp. 100k): **76k**, 26
+        calls, cache read 1.5M, fresh in 63k, out 12k, advisor 0k. c1cc1326 O1 (VERSION_UNKNOWN/PROTECTED carry `next`
+        version search <song as typed>), 59c554a5 O5 (ids `_not_an_id`, no doubled parentheses, test over every kind);
+        7818 passed. Merged 65a1debf (CI 47036286724). V4.6b DONE (~1 284k: brief 280 + check 299 + build 159+207 + review
+        203 + fix 68 + rehearsal 114 + small fix 76). sizing-V4.8a.md: 192.7k by ranges / 63.8k with test windows; brief
+        reading cut to ~32k (tests by `def test` names, window by grep, contract doc Setup wizard + Settings only).
+        V4.8a brief (Opus, exp. 245k) dispatched. Wave B ~4 557k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a brief):** Opus writes phase4b/V4.8a.md (exp. 245k); then a fresh
+        Opus check, build (halves if > ~220k, new WT from feat/cli-4b-writes), review, fix, rehearsal on a clone. Then
+        V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b small fix round O1/O5).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b rehearsal).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b fix round).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b review).
