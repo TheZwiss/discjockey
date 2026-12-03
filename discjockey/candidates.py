@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -23,6 +24,7 @@ from .models import Candidate, Protected, SourceTrack
 
 LENGTH_SCALE_MS = 30_000  # a version this much longer or shorter than the playlist track gets no points for its length
 PREVIEW_S = 30
+PREVIEW_WORK_STALE_S = 3600  # a `.work-*` folder of a preview older than this belongs to one that was killed
 PREVIEW_START_S = 60  # previews start a minute in (after the intro), or at the start of short tracks
 SOURCE_RANK = {"qobuz": 0, "youtube_music": 1, "soundcloud": 2, "youtube": 3}
 FALLBACK = ("youtube_music", "soundcloud", "youtube")
@@ -161,6 +163,20 @@ def parse_link(text: str) -> tuple[str, str]:
     raise ValueError(LINK_HELP)
 
 
+def link_key(text: str) -> str | None:
+    """`<source>:<id>` (a `Candidate.key`) of the version a pasted link names, known without a request; None for a
+    SoundCloud link (its id is known only after the lookup) and for a link `parse_link` refuses (ValueError)."""
+    try:
+        source, ref = parse_link(text)
+    except ValueError:
+        return None
+    if source == "qobuz":
+        return f"qobuz:{ref}"
+    if source in ("youtube", "youtube_music"):
+        return f"{source}:{ref.rsplit('v=', 1)[1]}"  # `ref` is the canonical `...watch?v=<11 characters>`
+    return None
+
+
 def link_candidate(text: str, qobuz, fallback) -> Candidate:
     """The version behind a pasted link, with its title and length (asked from Qobuz or yt-dlp, no download)."""
     source, ref = parse_link(text)
@@ -220,6 +236,13 @@ def preview(paths: Paths, cand: Candidate, fallback) -> Path:
     if out.exists():
         return out
     start = PREVIEW_START_S if (cand.duration_s or 0) >= PREVIEW_START_S + PREVIEW_S + 30 else 0
+    for old in folder.glob(".work-*"):  # a preview killed outright (SIGKILL, power loss) never ran its `finally`
+        try:
+            stale = time.time() - old.stat().st_mtime > PREVIEW_WORK_STALE_S
+        except OSError:
+            continue
+        if stale:
+            shutil.rmtree(old, ignore_errors=True)
     work = Path(tempfile.mkdtemp(dir=folder, prefix=f".work-{cand.source}_{_safe(cand.id)}-"))  # two previews of a version never share one
     try:
         try:

@@ -3152,6 +3152,9 @@ class HubApi:
         else:
             cand = None
             source, _ = candidates.parse_link(url)  # the plain message of what a link can be
+            key = candidates.link_key(url)  # a link to the version it already has: refused before any lookup
+            if key is not None and key == current_key(e):
+                raise OpProblem(ops.CURRENT_VERSION)
         problem = ops.refusal(self._paths, e, cand, self._budget(state), source == "qobuz")
         if problem:
             raise OpProblem(problem)
@@ -5398,6 +5401,8 @@ class CliApi(HubApi):
         cand = candidates.remembered(self._paths, key)
         if cand is None:
             raise BadId("unknown_id", engine_words.VERSION_UNKNOWN.format(id=text.strip()))
+        if cand.key in candidates.protected(self._paths):  # found DRM-protected since: the window's list drops it too
+            raise BadId("unknown_id", engine_words.VERSION_PROTECTED.format(id=text.strip()))
         return {**{f: getattr(cand, f) for f in CANDIDATE_FIELDS}, "key": cand.key}
 
     def _resolve_duplicate(self, text: str) -> dict:

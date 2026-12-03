@@ -2792,6 +2792,19 @@ def test_two_previews_of_one_version_use_their_own_work_folders(root, monkeypatc
     assert seen[0] != seen[1] and all(not p.exists() for p in seen)
 
 
+def test_a_preview_work_folder_of_a_killed_preview_is_swept_a_fresh_one_stays(root, monkeypatch):
+    monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+    previews = root.cache / "previews"
+    previews.mkdir(parents=True, exist_ok=True)
+    old, fresh = previews / ".work-x-1", previews / ".work-y-2"
+    old.mkdir()
+    fresh.mkdir()
+    two_hours_ago = time.time() - 2 * 3600
+    os.utime(old, (two_hours_ago, two_hours_ago))
+    candidates.preview(root, Candidate("youtube_music", "abc", "T", "A", 268.0, url="https://x"), FakeFallback())
+    assert not old.exists() and fresh.exists()
+
+
 def test_the_prejob_checks_of_a_use_and_a_preview(root):
     api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback, process=fake_process)
     before = the_support_files(root)
@@ -2877,10 +2890,30 @@ def test_use_preview_names_the_login_a_download_goes_through(root):
     assert api.use_preview("t2", QOBUZ_ROW)["account"] is None
 
 
+def test_a_link_to_the_current_version_is_refused_before_a_lookup(root):
+    api, rec = make_api(root, api_class=CliApi)
+    for answer in (api.prejob_use_link("t2", "https://youtu.be/abcdefghijk"),
+                   api.use_preview("t2", url="https://www.youtube.com/watch?v=abcdefghijk")):
+        assert (answer["kind"], answer["message"]) == ("refused", ops.CURRENT_VERSION)
+    # the same video on YouTube Music is another version (another key): the job allows it
+    assert api.prejob_use_link("t2", "https://music.youtube.com/watch?v=abcdefghijk") == {"ok": True}
+
+
 def test_use_preview_of_the_current_version_is_refused(root):
     api, rec = make_api(root, api_class=CliApi)
     answer = api.use_preview("t2", a_row(source="youtube", id="abcdefghijk"))
     assert (answer["kind"], answer["message"]) == ("refused", ops.CURRENT_VERSION)
+
+
+def test_a_remembered_version_found_protected_is_no_longer_offered_or_resolved(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback)
+    assert api.search_candidates("t2")["ok"]
+    assert api.resolve("candidate", ["cand:youtube_music:abc"])["ok"]
+    candidates.mark_protected(root, "youtube_music:abc")  # found protected since: never offered or used again
+    answer = api.resolve("candidate", ["cand:youtube_music:abc"])
+    assert (answer["kind"], answer["reason"]) == ("bad_args", "unknown_id")
+    assert answer["message"].endswith(engine_words.VERSION_PROTECTED.format(id="cand:youtube_music:abc"))
+    assert "cand:youtube_music:abc" not in [r["cand_id"] for r in api.search_candidates("t2")["candidates"]]
 
 
 def test_a_version_id_resolves_to_what_the_search_remembered(root):
