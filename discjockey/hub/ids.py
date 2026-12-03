@@ -102,6 +102,12 @@ def _wrong_kind(kind: str, allowed: tuple[str, ...], text: str) -> BadId:
     return BadId("bad_id_kind", f"{text} is {_article(kind)} id, but this command takes {_names(allowed)}.")
 
 
+def _not_an_id(text: str, allowed: tuple[str, ...]) -> BadId:
+    """`text` names nothing the command takes. The kind names carry their own parenthesised form (`a version
+    (cand:SOURCE:ID)`), so the sentence puts them after a full stop, never inside parentheses."""
+    return BadId("unknown_id", f"{text} is not an id this command takes. It takes {_names(allowed)}.")
+
+
 def _article(kind: str) -> str:
     return {"aiff": "an aiff batch", "moves": "a move batch", "duplicate": "a duplicate group",
             "question": "a question", "candidate": "a version"}.get(kind, f"a {kind}")
@@ -124,7 +130,7 @@ def _bare_number(text: str, allowed: tuple[str, ...]) -> Ident:
         raise BadId("bad_id_kind", f"A batch id names its kind: say aiff:{text} or moves:{text}.")
     if "track" in allowed and SPOTIFY_ID.fullmatch(text):
         return Ident("track", text)  # a Spotify id that happens to be all digits
-    raise BadId("unknown_id", f"{text} is not an id of the kind this command takes ({_names(allowed)}).")
+    raise _not_an_id(text, allowed)
 
 
 def _prefixed(text: str, prefix: str, rest: str, allowed: tuple[str, ...]) -> Ident | None:
@@ -222,4 +228,4 @@ def _bare(text: str, allowed: tuple[str, ...]) -> Ident:
             return Ident("track", text)
         if "playlist" in allowed:
             return Ident("playlist", text)
-    raise BadId("unknown_id", f"{text} is not an id of the kind this command takes ({_names(allowed)}).")
+    raise _not_an_id(text, allowed)
