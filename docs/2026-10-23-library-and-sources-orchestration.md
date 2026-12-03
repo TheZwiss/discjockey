@@ -1899,10 +1899,15 @@ Results:
         cand_id, preview path, _use_checked/_preview_checked, prejobs, use_preview, parked/account, words), 26cb91a5
         contract + fake (no static change); 7744 passed. Prejobs don't check sync_running (worker --wait-busy needs the
         busy answer). handoff-V4.6b-1.md (mine). Wave B ~3 889k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b half 2):** Sonnet half 2 (exp. ~219k) in WT cli4b-7 by V4.6b.md
-        §6.2/§7 + handoff-V4.6b-1.md; then merge feat/cli-4b-versions into feat/cli-4b-writes + CI, review, fix,
-        rehearsal (no network: refusals + `--link` dry run). Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup
-        <unknown> --json` raw argparse text). Rules 12 + 14.
+      - 2026-12-03: V4.6b half 2 (Sonnet, exp. 219k): **207k**, 60 calls, cache read 8.1M, fresh in 193k, out 39k,
+        advisor 0k. a89d181e four commands (search/preview/use + --link value switch via catalog.switch_value), worker
+        (_read_job honours --wait-busy; _busy keeps a busy answer's own reason), test_cli_versions (22) + 5 goldens,
+        AGENTS.md/manual; 7794 passed; PLANNED_CEILING 31 -> 27. Merged into feat/cli-4b-writes 3f050e93 (CI 47033168760).
+        Review brief phase4b/review-V4.6b.md (mine; diff ~31k with tests). Wave B ~4 096k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b review):** Sonnet review by phase4b/review-V4.6b.md (exp. ~190k)
+        → findings-V4.6b.md; fix round; rehearsal (no network: refusals + `--link`/use dry runs). Check CI 47033168760.
+        Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json` raw argparse text). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 2).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 1).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief check).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief).
