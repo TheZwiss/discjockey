@@ -1950,9 +1950,15 @@ Results:
         feat/cli-4b-writes b5825fca (CI 47042847497). Review brief phase4b/review-V4.8a.md (mine; diff ~46k with tests,
         new test files read by names). Note: `limits set` without --extra-today clears today's extra (concern 4).
         Wave B ~5 538k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a review):** Sonnet review by phase4b/review-V4.8a.md (exp. ~200k)
-        → findings-V4.8a.md; fix round; rehearsal on a clone (limits, scope, setup music on the clone's support folder).
-        Check CI 47042847497. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: CI 47042847497 on b5825fca green. V4.8a review (Sonnet, exp. 200k): **213k**, agent-cost below; write
+        refused, findings-V4.8a.md saved by me. 0 C, 1 I (omitted --extra-today clears today's extra: None keeps it), 3 M
+        (history line "40 a day (was 40)" for an extra-only change; `setup music` restart true with no window; CONFIRM
+        text only fits the close case); PLANNED phase 6 musicFolderFlow ask logic. Fix WT cli4b-fx4 on
+        fix/cli-4b-settings. Wave B ~5 751k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a fix round):** Sonnet fix-round F1-F4 (findings-V4.8a.md) in WT
+        cli4b-fx4 (fix/cli-4b-settings from b5825fca), vitest too; merge + CI; rehearsal on a clone. Then V4.8b, V4.7a,
+        V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a half 2).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a half 1).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief check).
