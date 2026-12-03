@@ -1888,10 +1888,17 @@ Results:
         `path`, cli url = file://; the current version's row gets its download link (bug); Candidate.key shown;
         catalog.SWITCHES value switch `--link URL`; worker: read jobs honour --wait-busy, a sync_running refusal keeps its
         reason. Open to check: read jobs offered --limit/--offset but never paged (playlist check too). Wave B ~3 431k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b brief check):** fresh Opus check (brief-check.md, one brief) →
-        check-V4.6b.md + fixes in V4.6b.md; then half 1 (new WT from feat/cli-4b-writes), handoff-V4.6b-1.md (mine), half 2,
-        merge + CI, review, fix, rehearsal (no network: refusals + `--link` dry run). Then V4.8a, V4.8b, V4.7a, V4.7b
-        (V4.7b also: `setup <unknown> --json` raw argparse text). Rules 12 + 14.
+      - 2026-12-03: V4.6b brief check (Opus, exp. 320k on 45k): **299k**, 125 calls, cache read 23.0M, fresh in 285k,
+        out 104k, advisor 0k. check-V4.6b.md: 0 C, 4 I (versions as typed id `cand:<source>:<id>` per design §3, row field
+        `cand_id`; help `[--link URL]` via catalog.switch_value; dry runs name the parked upgrade a use/reject deletes
+        (`parked`, also V4.6a's reject); commit (1) lists the 4 TS row builders + static build), 6 M; deviations 1,4,5,7,8
+        kept, 2+6 changed by I1, 3 kept (design §7.5's rule, not a product choice); read-job --limit/--offset = unpaged
+        like every read (catalogue test added). Halves ~224k | ~219k. Wave B ~3 730k. Stopped at the usage limit.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b half 1):** new WT from feat/cli-4b-writes (15e9161c), Sonnet half 1
+        (exp. ~224k) by V4.6b.md §6/§7; then handoff-V4.6b-1.md (mine), half 2 (~219k), merge + CI, review, fix,
+        rehearsal (no network: refusals + `--link` dry run). Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup
+        <unknown> --json` raw argparse text). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief check).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief).
       - RESUME HERE (superseded, 2026-12-03, wave B: small fix round O3/O4/issue 49).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a rehearsal).
