@@ -111,8 +111,10 @@ def test_person_step_fills_its_words():
     assert step["say"].startswith("Allow Discjockey to open Music")
     assert outcomes.person_step("quit_rekordbox") == {
         "id": "step:quit_rekordbox", "say": "Quit rekordbox, then tell me to carry on.", "then": None}
+    assert outcomes.person_step("reopen_window") == {
+        "id": "step:reopen_window", "say": "Quit Discjockey and open it again.", "then": None}
     assert set(outcomes.STEPS) == {"quit_rekordbox", "relocate_new", "reload_tag", "look", "folder_access", "connect_drive",
-                                   "folder_gone", "install_tools"}
+                                   "folder_gone", "install_tools", "reopen_window"}
 
 
 class Fake:

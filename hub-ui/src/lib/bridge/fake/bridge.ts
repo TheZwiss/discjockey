@@ -1564,7 +1564,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       // no library yet: no lock to share with a terminal run, as in the engine
       if (music.state === 'ok' && s.console_running) return fail('console', MSG.console);
       if (job?.running) return fail('busy', MSG.busy);
-      if (music.state === 'ok') return ok({ music: { ...music }, restart: true });
+      // the choice is saved, the open window keeps its library: `music` is the folder just saved
+      if (music.state === 'ok') return ok({ music: { state: 'ok', path: c.path, suggested: music.suggested }, restart: true });
       s.setup = nextStep({ ...s.setup, music: { state: 'ok', path: c.path, suggested: music.suggested } });
       return ok({ music: { ...s.setup.music }, restart: false });
     },
@@ -1624,7 +1625,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return startJob('set_read_liked_music', null, (finish) => setTimeout(() => {
         if (on && !s.accounts.youtube) return finish(false, null, 'not_set_up', LIKED_NEEDS_LOGIN);
         s.likedMusic = on;  // turning it off never touches playlists.txt
-        finish(true, {});
+        finish(true, { read_liked_music: on });
       }, 300 / speed));
     },
     async set_auto_upgrade(on: boolean) {

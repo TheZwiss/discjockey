@@ -76,6 +76,21 @@ def test_t2_the_sync_words_parse(line, args):
     assert parsed.flags.switch == ("--auto-upgrade-only" in line)
 
 
+@pytest.mark.parametrize("line,args", [
+    ("limits set qobuz 40", {"service": "qobuz", "limit": "40"}),
+    ("limits set qobuz 40 --extra-today 5", {"service": "qobuz", "limit": "40", "extra_today": 5}),
+    ("limits seen qobuz", {"service": "qobuz"}),
+    ("settings set read-liked-music on", {"on": True}),
+    ("setup music ./Music --yes", {"path": "./Music"}),
+    ("setup skip-import", {}),
+    ("sync scope off playlist:Mix folder:Library/X", {"off": ["playlist:Mix", "folder:Library/X"]}),
+])
+def test_t2_the_settings_writes_parse(line, args):
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.args == args and parsed.missing is None
+    assert parsed.flags.yes == ("--yes" in line)
+
+
 @pytest.mark.parametrize("line,args,switch", [
     ("question list", {}, False), ("duplicate list", {}, False),
     ("question answer same:t4~local:3 yes", {"song_key": "same:t4~local:3", "same": "yes"}, False),
@@ -205,10 +220,8 @@ def test_t2_no_argument_is_the_short_help_and_the_catalogue_with_json(capsys):
 
 
 def test_the_bare_syncs_words_send_the_extra_to_a_place_that_can_set_it():
-    """`--extra N` was today's extra downloads: `limits set` can only be tried (`catalog.dry_run_only`), so the words
-    name the window's Download limits, not that command (V4.8a builds it and changes the words)."""
-    assert catalog.dry_run_only(("limits", "set")) and "limits set" not in parser.SYNC_MOVED_WORDS
-    assert "Download limits" in parser.SYNC_MOVED_WORDS
+    """`--extra N` was today's extra downloads: `limits set` is built, so the words name it."""
+    assert catalog.command_built("limits set") and "limits set qobuz <n> --extra-today N" in parser.SYNC_MOVED_WORDS
 
 
 @pytest.mark.parametrize("argv", [["--dry-run"], ["--yes", "--json"], ["--verbose"], ["--limit", "3"], ["--extra", "5"],
@@ -544,7 +557,7 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "pick_folder"], "dialog"),
     (["call", "retry_music_folder"], "starts watching it"),
     (["call", "media_url"], "not offered"),
-    (["call", "set_music_folder"], "not built yet"),  # a write of a later group (V4.8a)
+    (["call", "update_tools"], "not built yet"),  # a write of a later group (V4.8b)
     (["call", "no_such_method"], "no method"),
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),

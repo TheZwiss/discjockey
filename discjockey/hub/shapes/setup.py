@@ -74,7 +74,8 @@ class MusicFolderAnswer(TypedDict):
 @shape
 class MusicFolderSet(TypedDict):
     """The answer of `set_music_folder(path)`: it answers at once, no job."""
-    music: Annotated[MusicStatus, F("Where the music folder stands now.")]
+    music: Annotated[MusicStatus, F("Where the music folder stands now: with `restart`, the folder just saved (the open "
+                                    "window keeps its library until reopened).")]
     restart: Annotated[bool, F("True when the choice is saved but the open window keeps its library: ask to reopen, "
                                "then `quit()`.")]
 
@@ -357,6 +358,12 @@ class SpotifyLogin(TypedDict):
 class LikedMusicAdded(TypedDict):
     """The result of `add_liked_music`."""
     folder: Annotated[str, F("The folder the Liked music line got (`Liked_music`, or `Liked_music_2`, ... when taken).")]
+
+
+@shape
+class LikedMusicSet(TypedDict):
+    """The result of `set_read_liked_music`."""
+    read_liked_music: Annotated[bool, F("The choice as saved: the command line says it; the window ignores it.")]
 
 
 @shape
@@ -996,7 +1003,7 @@ ANSWERS: dict[str, str] = {
     "save_playlists": "SavePlaylistsResult", "tidy_up": "BatchResult", "undo_moves": "BatchResult",
     "add_watched_folder": "ImportResult", "remove_watched_folder": "RemovalPreview", "start_import": "ImportResult",
     "answer_same_song": "Empty", "keep_duplicates": "Empty", "keep_file": "KeepFileResult",
-    "set_read_liked_music": "Empty", "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet",
+    "set_read_liked_music": "LikedMusicSet", "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet",
     "setup_account": "AccountSaved", "account_sign_in": "AccountSaved", "qobuz_check_login": "Empty",
     "spotify_sign_out": "Empty", "setup_forget_account": "AccountForgotten", "setup_save_client_id": "Empty",
     "setup_spotify_login": "SpotifyLogin", "setup_qobuz_login": "Empty", "setup_skip_qobuz": "Empty",
@@ -1007,7 +1014,7 @@ ANSWERS: dict[str, str] = {
 RESULTS: dict[str, str] = {
     "import": "ImportResult", "folders": "RemovalPreview", "answer": "Empty", "supersede": "KeepFileResult",
     "save_playlists": "SavePlaylistsResult", "tidy": "BatchResult", "undo_moves": "BatchResult",
-    "setup_skip_qobuz": "Empty", "setup_skip_spotify": "Empty", "set_read_liked_music": "Empty",
+    "setup_skip_qobuz": "Empty", "setup_skip_spotify": "Empty", "set_read_liked_music": "LikedMusicSet",
     "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet", "setup_account": "AccountSaved",
     "account_sign_in": "AccountSaved", "qobuz_check_login": "Empty", "spotify_sign_out": "Empty",
     "setup_forget_account": "AccountForgotten", "setup_save_client_id": "Empty",

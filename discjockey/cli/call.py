@@ -227,27 +227,37 @@ def _dry_run(entry: Entry, command: str, kwargs: Mapping, api, flags: Flags | No
     when a watched folder changed after that scan, `next: library scan`. An answer that lists its items (each with a
     `key`) is stored as a plan (`plan_store`: the plan file a dry run writes) and its id is `data.plan_id`, which
     `--plan` runs (a switch's entry saves it under the line with its flag: `sync run --auto-upgrade-only`, which an
-    expired plan says to repeat; the whole sync's plan is `sync_preview`'s own). A read that stands in for a write nobody
-    has built (`catalog.stands_in`: a limit's what-if, a folder check) is its own dry run: it answers as a read does
-    (`as_of`, no plan, no scan hint). With `--json` (`flags`) the list the dry run's entry pages (`catalog.dry_pages`) is
+    expired plan says to repeat; the whole sync's plan is `sync_preview`'s own). A dry run that reads nothing a scan holds
+    (`catalog.NO_SCAN_HINT`: a limit's what-if, a folder check) says no scan hint. With `--json` (`flags`) the list the dry run's entry pages (`catalog.dry_pages`) is
     cut to the page after the plan was saved from the whole answer, so the plan holds every item."""
     method = entry.dry_run or entry.method
     answer = getattr(api, method)(**{k: v for k, v in kwargs.items() if k in parameters_of(method)})
     env = envelope.from_answer(command, answer, as_of=envelope.as_of(api))
-    if env["outcome"] == "ok" and not catalog.stands_in(entry):
+    if env["outcome"] == "ok":
         line = f"{command} {flag}" if (flag := catalog.switch_of(entry)) else command
         if (plan_id := api.save_plan(command, answer, line)) is not None:
             env["data"]["plan_id"] = plan_id
             env["data"].pop("plan_extra", None)  # the plan holds it (`save_plan` read the answer); the page and JSON do not repeat it
-        words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
-        if words.get("ok") and words.get("message"):
-            env["message"] = words["message"]
-        if words.get("ok") and words.get("data"):  # the names the command line gives (`batch undo moves:N --dry-run`: `moves:<n>`)
-            env["data"] = {**env["data"], **words["data"]}
-        env["next"] += [n for n in api.scan_next(planned="plan_id" in env["data"]) if n not in env["next"]]
+        env = _with_words(env, method, answer, api)  # a dry run that has something to say beside its facts
+        if method not in catalog.NO_SCAN_HINT:
+            env["next"] += [n for n in api.scan_next(planned="plan_id" in env["data"]) if n not in env["next"]]
     env = envelope.noted(env, method, dry=True)
     if flags is not None and flags.json and (shown := catalog.dry_pages(entry)) is not None:
         env = paged(shown, env, flags)
+    return env
+
+
+def _with_words(env: dict, method: str, answer: Mapping, api) -> dict:
+    """`env` (an ok answer of `method`) with what the command line says beside the answer's facts (`api.result_words`):
+    its `message`, its `person_steps` (`setup music`: reopen the window that shows another library) and the names it gives
+    `data` (`batch undo moves:N --dry-run`: `moves:<n>`)."""
+    words = api.result_words(method, answer)
+    if words.get("ok") and words.get("message"):
+        env["message"] = words["message"]
+    if words.get("ok") and words.get("data"):
+        env["data"] = {**env["data"], **words["data"]}
+    if words.get("ok") and words.get("person_steps"):
+        env["person_steps"] = [*env["person_steps"], *words["person_steps"]]
     return env
 
 
@@ -292,7 +302,7 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
         return envelope.usage(command, NOT_BUILT.format(command=command))
     if entry.kind == "J-control":
         return envelope.usage(command, f"{entry.method} is the window's Stop safely: use `job stop <job>`.")
-    if flags.dry_run and not entry.dry_run and not catalog.stands_in(entry):
+    if flags.dry_run and not entry.dry_run:
         return envelope.usage(command, f"{command} has no --dry-run: it does not change anything or it cannot be tried first.")
     if flags.dry_run and args.get("plan_id") is not None:  # `--plan` runs a plan and a dry run makes one: before any song is looked up
         return envelope.usage(command, PLAN_ON_DRY_RUN, "conflicting_flags")
@@ -338,17 +348,22 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
         if entry.dry_run == entry.method and entry.kind in ("J", "RJ"):  # the read is the job (`aiff_plan`): a worker runs it
             return start_job(entry, kwargs, command, flags)
         return refuse_job_flags(flags, command) or _dry_run(entry, command, kwargs, api, None if exact else flags)  # answers at once
-    if entry.kind in ("J", "RJ") and (refused := _prejob(entry, command, kwargs, api)) is not None:
-        return refused  # before the confirmation: a write the engine refuses is never offered for `--yes`
-    if entry.needs_yes and not flags.yes:
+    asks = True
+    if entry.kind in ("J", "RJ", "B"):
+        refused, asks = _prejob(entry, command, kwargs, api)
+        if refused is not None:
+            return refused  # before the confirmation: a write the engine refuses is never offered for `--yes`
+    if entry.needs_yes and asks and not flags.yes:
         return _needs_yes(entry, command, kwargs, api, None if exact else flags)
     if entry.kind in ("J", "RJ"):
         return start_job(entry, kwargs, command, flags)
     if (refused := refuse_job_flags(flags, command)) is not None:  # an R or B method answers at once
         return refused
     answer = getattr(api, entry.method)(**kwargs)
-    env = envelope.noted(envelope.from_answer(command, answer, as_of=envelope.as_of(api) if entry.kind in ("R", "RJ") else None),
-                         entry.method)
+    env = envelope.from_answer(command, answer, as_of=envelope.as_of(api) if entry.kind in ("R", "RJ") else None)
+    if entry.kind == "B" and env["outcome"] == "ok":  # a brief save says what it did as a finished job does
+        env = _with_words(env, entry.method, answer, api)
+    env = envelope.noted(env, entry.method)
     return paged(entry, env, flags) if flags.json and not exact else env
 
 
@@ -404,16 +419,20 @@ def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None
     return None if answer.get("ok") else envelope.from_answer(command, answer)
 
 
-def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> dict | None:
-    """The refusal of a write job that the engine decides before the job (design §6.3): a method `prejob_<method>` on the
-    api (`CliApi.prejob_start_sync`) answers what the method would refuse, changing nothing, and a refusal is the
-    command's answer at once: no job record, no worker, no plan (the window's refusal starts no job either). None when
-    the entry has no check, or its check passes: the job then starts, and the worker asks the method itself."""
+def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> tuple[dict | None, bool]:
+    """`(the refusal, asks)` of a write that the engine decides before it starts (design §6.3): a method
+    `prejob_<method>` on the api (`CliApi.prejob_start_sync`) answers what the method would refuse, changing nothing, and a
+    refusal is the command's answer at once: no job record, no worker, no plan (the window's refusal starts no job
+    either). The refusal is None when the entry has no check, or its check passes: the job then starts, and the worker
+    asks the method itself. `asks`: whether the window would ask the person before it (`setup music`: the check's
+    `asks`); true when the check says nothing of it or there is none, so `needs_yes` alone decides."""
     check = getattr(api, f"prejob_{entry.method}", None)
     if check is None:
-        return None
+        return None, True
     answer = check(**{k: v for k, v in kwargs.items() if k in parameters_of(entry.method)})
-    return None if answer.get("ok") else envelope.from_answer(command, answer)
+    if not answer.get("ok"):
+        return envelope.from_answer(command, answer), True
+    return None, answer.get("asks", True)
 
 
 def worker_argv(job_id: str) -> list[str]:

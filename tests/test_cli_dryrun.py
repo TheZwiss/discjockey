@@ -585,6 +585,8 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "duplicate keep": [({"group_id": "a-duplicate-group", "file_id": "its-first-file"}, {}),
                        ({"group_id": "a-duplicate-group"}, {"switch": True})],
     "folder add": [({"path": "a-folder"}, {})],
+    "limits set": [({"service": "qobuz", "limit": 40}, {}), ({"service": "qobuz", "limit": 40, "extra_today": 5}, {})],
+    "setup music": [({"path": "a-new-folder"}, {})],
     "folder remove": [({"folder_id": "a-watched-folder"}, {})],
     "playlist add": [({"op.url": SC_SET, "op.folder": "New_set"}, {})],  # (SC_SET is not listed: the file holds A and B)
     "playlist remove": [({"op.playlist": "B"}, {})],
@@ -598,6 +600,9 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "version use": [({"track_id": "a-lossy-track", "candidate": "a-found-version"}, {}),
                     ({"track_id": "a-lossy-track", "url": "https://music.youtube.com/watch?v=Qx2Lr0vB7sE"}, {"switch": True})],
 }
+
+
+WHAT_IFS = {"limits set", "setup music"}  # their dry run is a what-if or a check: it lists no items, so it makes no plan
 
 
 def t9_cases():
@@ -655,6 +660,8 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
         args["path"] = str(bought)
     if args.get("path") == "a-folder":  # a folder outside the music folder, empty (what `folder add` would watch)
         args["path"] = str(tmp_path_factory.mktemp("to-watch"))
+    if args.get("path") == "a-new-folder":  # a folder that does not exist yet, outside the music folder (what `setup music` would choose)
+        args["path"] = str(tmp_path_factory.mktemp("room") / "Elsewhere" / "Discjockey")
     if args.get("folder_id") == "a-watched-folder":  # a watched import folder, typed as its path
         watched = tmp_path_factory.mktemp("watched")
         with db.connect(lib.paths.db_file) as conn:
@@ -688,7 +695,7 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
     assert after == before  # every byte and every file outside plans/, cache/ and jobs/, library.db and rekordbox included
     if not is_read_job:  # no job at all: a dry run that is not a read job leaves no record of one
         assert not (support / "jobs").exists()
-    if command in api_module.NO_PLAN_COMMANDS:  # Discard and Undo run on what is there when --yes comes: no plan, no file
+    if command in api_module.NO_PLAN_COMMANDS or command in WHAT_IFS:  # Discard and Undo run on what is there when --yes comes: no plan, no file
         assert "plan_id" not in env["data"] and not (support / "plans").exists()
     else:
         assert [p.name for p in (support / "plans").iterdir()] == [f"{env['data']['plan_id'][5:]}.json"]

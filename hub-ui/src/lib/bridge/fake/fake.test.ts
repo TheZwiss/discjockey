@@ -491,7 +491,8 @@ describe('music folder', () => {
   });
   it('asks to restart when a bound folder changes', async () => {
     const f = createFakeBridge('normal');
-    expect(await f.set_music_folder('/Users/you/Music/Other')).toMatchObject({ ok: true, restart: true });
+    expect(await f.set_music_folder('/Users/you/Music/Other')).toMatchObject({
+      ok: true, restart: true, music: { state: 'ok', path: '/Users/you/Music/Other' } });  // the folder just saved
   });
   it('names the missing folder, and refuses a path that is not absolute', async () => {
     const f = createFakeBridge('music_missing');

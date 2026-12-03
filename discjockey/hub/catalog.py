@@ -101,6 +101,8 @@ CONFIRM: dict[str, str] = {
     "folder remove": "Stop watching this folder? Discjockey forgets its files; the files stay where they are.",
     "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.",
     "missing remove": f"Remove these songs from your library? {missing_rule.REMOVE_CONFIRM_BODY}",
+    "setup music": "Use this folder as your music folder? Your music stays where it is: to move it, move the folder in "
+                   "Finder first, then name the moved folder.",
     "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
                          "since is dropped. Your library as it is now is saved first.",
 }
@@ -181,9 +183,10 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 
 # The built methods that work without a bound music folder (every other one answers `refused`, `no_library` first): a
 # fact `help --json` lists as the `no_library` reason. tests/test_cli_housekeeping.py runs every built read with none
-# chosen to pin it (`set_auto_upgrade` and `set_sync_scope` are writes: probed by hand, they answer `ok` with none chosen).
+# chosen to pin it (the writes among them, `set_auto_upgrade`, `set_sync_scope`, `set_read_liked_music`, `set_music_folder`
+# and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
-                              "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
+                              "set_read_liked_music", "set_music_folder", "setup_skip_import", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
                               "open_external", "open_licenses", "open_privacy_settings", "doctor"))  # Settings works before a folder is chosen
 
 # What a run that reads the playlist services ends with besides its own refusals: the problem kinds of `run.SetupProblem`
@@ -214,31 +217,19 @@ def primary(entries: "list[Entry]") -> "Entry":
     return next((e for e in entries if e.kind in ("J", "B")), next((e for e in entries if e.kind != "R"), entries[0]))
 
 
-def stands_in(entry: "Entry") -> bool:
-    """Whether `entry` is a built read that answers the `--dry-run` of a write nobody has built yet (`limits_what_if` for
-    the planned `limits set`): until the write is built the command can only be tried, and this read is the whole of it.
-    Derived: the moment the write loses its `planned` label, the read stops standing in."""
-    return entry.kind == "R" and not entry.planned and any(
-        e.dry_run == entry.method for e in ENTRIES
-        if e.command == entry.command and e.kind in ("J", "B") and e.planned)
-
-
 def _is_built(entry: "Entry") -> bool:
     """Whether `entry` is a command the command line has now: not planned, and not a window-only or dropped row."""
     return not entry.planned and entry.kind not in ("W", "dropped")
 
 
 def command_built(command: str) -> bool:
-    """Whether the command line runs `command` (its words joined by spaces) as a write, not only as a stand-in's
-    `--dry-run`: an undo command that is not built yet is no undo to offer."""
-    return any(" ".join(e.command) == command and _is_built(e) and not stands_in(e) for e in ENTRIES)
+    """Whether the command line runs `command` (its words joined by spaces): an undo command that is not built yet is no
+    undo to offer."""
+    return any(" ".join(e.command) == command and _is_built(e) for e in ENTRIES)
 
 
-def dry_run_only(command: tuple[str, ...]) -> bool:
-    """Whether every built entry of `command` stands in for a write that is not built: the command line offers it with
-    `--dry-run` alone (`limits set`, `setup music`)."""
-    built = [e for e in ENTRIES if e.command == command and _is_built(e)]
-    return bool(built) and all(stands_in(e) for e in built)
+# The dry runs that read nothing a library scan holds: their answer says no `scan library` hint (`call._dry_run`)
+NO_SCAN_HINT = frozenset(("limits_what_if", "check_music_folder"))
 
 
 def entry_of(method: str, command: str) -> "Entry | None":
@@ -414,18 +405,22 @@ ENTRIES: tuple[Entry, ...] = (
     _e("select", "", "dropped"),
     # --- limits
     _e("limits", "limits show", "R", "limits show qobuz", params={"service": _positional()}, built=True, answers=("refused",)),
-    _e("limits_what_if", "limits set", "R", "limits set qobuz 40 --dry-run", params={
-        "service": _positional(), "limit": _positional(type="int")}, built=True, answers=("refused",)),
-    _e("save_limits", "limits set", "J", params={"service": _positional(), "limit": _positional(type="int")},
-       dry_run="limits_what_if", planned="phase 4: V4.8"),
-    _e("mark_warnings_seen", "limits seen", "J", params={"service": _positional()}, planned="phase 4: V4.8"),
+    _e("limits_what_if", "", "R", params={
+        "service": _positional(), "limit": _positional(type="int")}, built=True, answers=("refused",)),  # `limits set --dry-run`
+    _e("save_limits", "limits set", "J", "limits set qobuz 40 --dry-run", params={
+        "service": _positional(), "limit": _positional(type="int")}, dry_run="limits_what_if", built=True,
+       locks={"library", "support"}, answers=("refused",)),
+    _e("mark_warnings_seen", "limits seen", "J", "limits seen qobuz", params={"service": _positional()}, built=True,
+       locks={"library", "support"}, answers=("refused",)),
     # --- playlists
     _e("playlists", "playlist list", "R", "playlist list", built=True),
     _e("add_playlist", "playlist check", "RJ", "playlist check https://soundcloud.com/someone/sets/a-set",
        params={"url": _positional()}, built=True, answers=("sync_running",)),
     _e("preview_playlist_change", "", "R", fixed={"read_unread": False}, pages="tidy.rows", built=True),  # a dry run reads no network (T9)
     *_playlist_edits(),
-    _e("set_read_liked_music", "settings set read-liked-music", "J", params={"on": _positional(type="bool")}, planned="phase 4: V4.8"),
+    _e("set_read_liked_music", "settings set read-liked-music", "J", "settings set read-liked-music off",
+       params={"on": _positional(type="bool")}, built=True, locks={"library", "support"},
+       answers=("not_set_up", "refused", "config_invalid")),
     _e("add_liked_music", "playlist add-liked", "J", "playlist add-liked", built=True, locks={"library"},
        answers=("not_set_up", "setting_off", "exists")),
     _e("tidy_up", "tidy run", "J", "tidy run --all --dry-run",
@@ -452,9 +447,9 @@ ENTRIES: tuple[Entry, ...] = (
     _e("set_auto_upgrade", "settings set auto-upgrade", "J", "settings set auto-upgrade off",
        params={"on": _positional(type="bool")}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("sync_scope", "sync scope show", "R", "sync scope show", built=True),
-    _e("set_sync_scope", "sync scope off", "J", "sync scope off kind:weekly", params={"off": _positional(many=True)},
+    _e("set_sync_scope", "sync scope off", "J", "sync scope off kind:weekly", params={"off": _positional("scope_item", many=True)},
        fixed={"on": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
-    _e("set_sync_scope", "sync scope on", "J", "sync scope on kind:weekly", params={"on": _positional(many=True)},
+    _e("set_sync_scope", "sync scope on", "J", "sync scope on kind:weekly", params={"on": _positional("scope_item", many=True)},
        fixed={"off": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("setup_check_tools", "tools status", "R", "tools status", built=True),
     _e("update_tools", "tools update", "J", planned="phase 4: V4.8"),
@@ -463,13 +458,14 @@ ENTRIES: tuple[Entry, ...] = (
     *_favourite_entries(),
     *_crate_entries(),
     _e("pick_folder", "", "W"),
-    _e("check_music_folder", "setup music", "R", "setup music /Music/Discjockey --dry-run", params={"path": _positional()}, built=True),
-    _e("set_music_folder", "setup music", "J", params={"path": _positional()}, needs_yes=True,
-       dry_run="check_music_folder", planned="phase 4: V4.8"),
+    _e("check_music_folder", "", "R", params={"path": _positional()}, built=True),  # `setup music --dry-run`
+    _e("set_music_folder", "setup music", "B", "setup music /Music/Discjockey --dry-run", params={"path": _positional("local_path")},
+       needs_yes=True, dry_run="check_music_folder", built=True, locks={"library", "support"}, answers=("refused",)),
     # the window's Try again on the missing-folder screen (it can bind the folder and start watchers and a playlists read,
     # which no read does); a command resolves the folder fresh every time, so `setup status` answers (design §5.2)
     _e("retry_music_folder", "", "W"),
-    _e("setup_skip_import", "setup skip-import", "B", planned="phase 4: V4.8"),
+    _e("setup_skip_import", "setup skip-import", "B", "setup skip-import", built=True, locks={"library", "support"},
+       answers=("config_invalid",)),
     _e("add_watched_folder", "folder add", "J", "folder add /Music/Crate", params={"path": _positional()},
        dry_run="check_import_folder", built=True, locks={"library"}, answers=("refused",)),
     _e("start_import", "import run", "J", "import run", built=True, locks={"library"}),

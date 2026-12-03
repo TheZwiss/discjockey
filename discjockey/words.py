@@ -268,6 +268,11 @@ OPERATION_WORDS = {
     "playlist_edit": "playlists replaced from a file",
     "playlist_saved": "playlists saved in the window",
     "liked_music_add": "Liked music added",
+    "setting_auto_upgrade": "auto-upgrade switched",
+    "setting_read_liked_music": "Liked music reading switched",
+    "setting_limit": "daily limit changed",
+    "sync_scope_off": "left out of the sync",
+    "sync_scope_on": "taken back into the sync",
 }
 UNDO_NOT_YET = "Undoing this comes in a later version ({command})."
 RUN_CANT = "A sync's downloads stay: Discjockey never deletes music."
@@ -290,7 +295,9 @@ NEW_VERSION_CANT = "A new version stays: Discjockey never deletes music."
 UNKNOWN_CANT = "Discjockey can't undo this step."
 # a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest change, or than a change
 # made to its file since, is not offered
-LATER_CHANGE = {"playlists": "A later change to your playlists comes first: undo that one."}
+LATER_CHANGE = {"playlists": "A later change to your playlists comes first: undo that one.",
+                "settings": "A later change to your settings comes first: undo that one."}
+# (a settings line has no version, so no `CHANGED_SINCE`: nothing can have changed "since" for it)
 CHANGED_SINCE = {"playlists": "playlists.txt was changed again since, by hand or by undoing a folder rename, so this "
                               "undo is no longer offered."}
 
@@ -354,6 +361,28 @@ AUTO_UPGRADE_LABEL = "Upgrade automatically when I sync"
 LIKED_MUSIC_LABEL = "Read my Liked music"
 AUTO_UPGRADE_SET = {True: "Upgrade automatically when I sync: on. Nothing moves until the next sync.",
                     False: "Upgrade automatically when I sync: off. The upgrades that are ready wait in your to-do list."}
+
+ON_OFF = {True: "on", False: "off"}  # a switch as the command line says it (`settings set auto-upgrade on|off`)
+LIKED_MUSIC_SET = {
+    True: "Read my Liked music: on. A Liked music line in your playlists is read from the next sync on; `playlist "
+          "add-liked` adds one.",
+    False: "Read my Liked music: off. A Liked music line in your playlists is left out of every read; its files stay."}
+# What a settings change says in `history` (`settings.LOGGED` names the operations; the undo words are the engine's)
+SETTING_LOGGED = {"auto_upgrade": "Upgrade automatically when I sync: turned {state}.",
+                  "read_liked_music": "Read my Liked music: turned {state}.",
+                  "limit": "{service} daily limit: {limit} a day (was {old}).",
+                  "limit_extra": "{service} daily limit: {limit} a day (was {old}), and {extra} extra today.",
+                  "scope_off": "Left out of the sync: {names}.", "scope_on": "Back in the sync: {names}."}
+# The Download limits page's writes (`limits set`, `limits seen`) and Setup's (`setup music`, `setup skip-import`)
+LIMIT_SAVED = "{service} daily limit saved: {limit} a day."
+LIMIT_SAVED_EXTRA = "{service} daily limit saved: {limit} a day, and {extra} extra today."
+WARNINGS_SEEN = "The warning signs of {service} are marked as seen. `limits show {key}` still lists them for 14 days."
+IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a folder of your music any time: `folder "
+                  "add <folder>`.")
+MUSIC_FOLDER_SET = "Your music folder is {path} now."
+MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
+# `sync scope on|off` takes a playlist or folder by its name (`CliApi._resolve_scope_item`)
+SCOPE_ITEM_WORDS = "Say a playlist (playlist:<name>), a folder (folder:<path>) or a weekly kind (kind:retry, kind:weekly)."
 
 # The Sync scope's weekly kinds (`sync scope show|on|off`; the Sync page's two weekly switches)
 SCOPE_KIND_LABELS = {"retry": "Not found last time", "weekly": "Weekly checks"}

@@ -23,11 +23,9 @@ from .render.generic import DEFAULT_LIMIT
 
 LEGACY_WORDS = frozenset(("setup", "update"))
 # What a line with flags and no command word says (it was the bare sync: `--dry-run`, `--yes`, `--limit N`, `--extra N`,
-# `--verbose`): the sync is a command now. `--extra N` was today's extra downloads: `limits set` can only be tried
-# until V4.8a builds it, so these words send the person to the window's Download limits (V4.8a points them at `limits set`)
+# `--verbose`): the sync is a command now. `--extra N` was today's extra downloads: `limits set` takes them now
 SYNC_MOVED_WORDS = ("The sync is a command now: say `sync run` (`sync run --dry-run` to look first, `--how-many N` for "
-                    "at most N downloads). The extra downloads for today (`--extra N`) are set in the window's "
-                    "Download limits.")
+                    "at most N downloads). `--extra N` is now `limits set qobuz <n> --extra-today N`.")
 # Old words that are gone: what the usage error tells a person (or an agent) who still types one (design §12)
 MOVED = {("upgrades",): "`upgrades` is not a command any more: say `upgrade …` (`upgrade list`, `upgrade apply`, "
                         "`upgrade discard`).",
@@ -228,7 +226,6 @@ IF_REV_ON_DRY_RUN = ("--if-rev guards a change, and a dry run changes nothing: l
 GUARD_FLAGS = {"--if-version": IF_VERSION_ON_DRY_RUN, "--if-rev": IF_REV_ON_DRY_RUN}
 PLAN_ON_DRY_RUN = ("--plan runs the plan a dry run made, and a dry run changes nothing: leave --plan out.")
 PAGING_ON_RUN = "--limit and --offset page the list of a --dry-run: say --dry-run, or leave them out."
-DRY_RUN_ONLY_WORDS = "{command} can only be tried for now: say --dry-run."  # a command whose write is not built (`catalog.dry_run_only`)
 
 SELECTION_FLAGS = {"--rows": ("rows", True, None), "--in": ("where", False, "COLLECTION"),
                    "--todo": ("todo", False, "GROUP"), "--search": ("search", False, "WORDS"),
@@ -286,7 +283,7 @@ def extra_flags(entries: list[Entry], taken: Collection[str] = ()) -> list[str]:
     flags = _selection_flags(entries, taken)
     if (switch := catalog.SWITCHES.get(" ".join(entries[0].command))) is not None:
         flags.append(switch[0])
-    if any(e.dry_run for e in entries) or catalog.dry_run_only(entries[0].command):
+    if any(e.dry_run for e in entries):
         flags.append("--dry-run")
     if any(e.needs_yes for e in entries):
         flags.append("--yes")
@@ -458,8 +455,6 @@ def parse(argv: list[str]) -> Parsed:
     if flags.switch:  # the entry the switch runs takes the words: `duplicate keep dup:3-5 --all` needs no file
         primary = next(e for e in entries if e.method == catalog.SWITCHES[" ".join(command)][1])
     signature = signature_of(primary.method)
-    if catalog.dry_run_only(command) and not flags.dry_run:
-        raise UsageError(DRY_RUN_ONLY_WORDS.format(command=" ".join(command)))
     missing: UsageError | None = None
     for name, arg in catalog.effective_params(primary, signature).items():
         if flags.dry_run and arg.flag in GUARD_FLAGS and name in ns:

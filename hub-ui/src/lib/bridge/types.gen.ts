@@ -2930,7 +2930,10 @@ export type MusicFolderAnswer = {
 };
 /** The answer of `set_music_folder(path)`: it answers at once, no job. */
 export type MusicFolderSet = {
-  /** Where the music folder stands now. */
+  /**
+   * Where the music folder stands now: with `restart`, the folder just saved (the open window keeps its
+   * library until reopened).
+   */
   music: MusicStatus;
   /** True when the choice is saved but the open window keeps its library: ask to reopen, then `quit()`. */
   restart: boolean;
@@ -3276,6 +3279,11 @@ export type SpotifyLogin = {
 export type LikedMusicAdded = {
   /** The folder the Liked music line got (`Liked_music`, or `Liked_music_2`, ... when taken). */
   folder: string;
+};
+/** The result of `set_read_liked_music`. */
+export type LikedMusicSet = {
+  /** The choice as saved: the command line says it; the window ignores it. */
+  read_liked_music: boolean;
 };
 /** The result of `set_auto_upgrade`. */
 export type AutoUpgradeSet = {

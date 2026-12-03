@@ -7686,6 +7686,21 @@
       ],
       "type": "object"
     },
+    "LikedMusicSet": {
+      "additionalProperties": false,
+      "description": "The result of `set_read_liked_music`.",
+      "properties": {
+        "read_liked_music": {
+          "description": "The choice as saved: the command line says it; the window ignores it.",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "read_liked_music"
+      ],
+      "type": "object"
+    },
     "LimitCard": {
       "additionalProperties": false,
       "description": "One service's card on Download limits (always all three, in quality order); a service that is not set up has zeros.",
@@ -8905,7 +8920,7 @@
       "properties": {
         "music": {
           "$ref": "#/$defs/MusicStatus",
-          "description": "Where the music folder stands now.",
+          "description": "Where the music folder stands now: with `restart`, the folder just saved (the open window keeps its library until reopened).",
           "x-shown": true
         },
         "restart": {
@@ -19227,7 +19242,7 @@
     "set_crates_shown": "CratesSaved",
     "set_favourites": "FavouritesSaved",
     "set_music_folder": "MusicFolderSet",
-    "set_read_liked_music": "Empty",
+    "set_read_liked_music": "LikedMusicSet",
     "set_sync_scope": "SyncScope",
     "settings_view": "SettingsView",
     "setup_account": "AccountSaved",
@@ -19317,7 +19332,7 @@
     "save_playlists": "SavePlaylistsResult",
     "scan": "ScanResult",
     "set_auto_upgrade": "AutoUpgradeSet",
-    "set_read_liked_music": "Empty",
+    "set_read_liked_music": "LikedMusicSet",
     "set_sync_scope": "SyncScope",
     "setup_account": "AccountSaved",
     "setup_forget_account": "AccountForgotten",

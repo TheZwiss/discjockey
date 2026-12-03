@@ -1,0 +1,1 @@
+Setup's step "Your existing music" counts as done. Add a folder of your music any time: `folder add <folder>`.

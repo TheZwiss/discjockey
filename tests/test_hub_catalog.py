@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 27
+PLANNED_CEILING = 22
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -410,15 +410,15 @@ def test_duplicate_keep_with_a_file_id_runs_keep_file_and_all_runs_keep_duplicat
     assert catalog.DISPATCH["duplicate keep"].startswith("`--all` runs keep_duplicates (SWITCHES), else keep_file")
 
 
-def test_a_read_stands_in_for_a_write_that_is_planned_and_only_until_the_write_is_built(monkeypatch):
-    stand = {e.method for e in catalog.ENTRIES if catalog.stands_in(e)}
-    assert stand == {"limits_what_if", "check_music_folder"}
-    assert [c for c in (("tidy", "run"), ("limits", "set"), ("setup", "music"), ("batch", "undo"), ("sync", "run"),
-                        ("limits", "show"), ("nothing", "here")) if catalog.dry_run_only(c)] == [("limits", "set"), ("setup", "music")]
-    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned=None) if e.method == "set_music_folder" else e
-                                                  for e in catalog.ENTRIES))
-    assert not catalog.dry_run_only(("setup", "music")) and not catalog.stands_in(catalog.by_method("check_music_folder")[0])
-    assert catalog.dry_run_only(("limits", "set"))  # the others keep standing in
+def test_a_dry_run_read_of_a_write_has_no_command_of_its_own():
+    """`limits set --dry-run` and `setup music --dry-run` run `limits_what_if` and `check_music_folder`: with a command of
+    their own, the writes would get a read's paging flags (the same as `tidy_preview`)."""
+    for read, write in (("limits_what_if", "save_limits"), ("check_music_folder", "set_music_folder")):
+        assert [(e.command, e.kind) for e in catalog.by_method(read)] == [((), "R")]
+        assert catalog.by_method(write)[0].dry_run == read and catalog.by_method(write)[0].command
+    assert catalog.NO_SCAN_HINT == {"limits_what_if", "check_music_folder"}
+    assert catalog.command_built("limits set") and catalog.command_built("setup music")
+    assert not catalog.command_built("nothing here")
 
 
 def test_a_command_that_dispatches_by_id_kind_names_a_positional_and_a_rule():

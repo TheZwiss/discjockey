@@ -1,10 +1,5 @@
-Limit            40
-Extra today      0
-Allowance today  53
-Remaining today  53
-Days to load     none
-Run minutes      45
+Qobuz daily limit saved: 40 a day, and 5 extra today.
 
-Assessment
-Level  1
-Label  careful
+Service      qobuz
+Limit        40
+Extra today  5

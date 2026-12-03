@@ -626,6 +626,11 @@ DRIVERS = {
     "make_aiff": _aiff_run("make_aiff"),
     "settings_view": lambda api, rec: api.settings_view(),  # a read of the support folder's file: no lock
     "set_auto_upgrade": lambda api, rec: wait_job(api, rec, api.set_auto_upgrade(False)),
+    "save_limits": lambda api, rec: wait_job(api, rec, api.save_limits("qobuz", 40)),  # `limits set`
+    "mark_warnings_seen": lambda api, rec: wait_job(api, rec, api.mark_warnings_seen("qobuz")),  # `limits seen`
+    "set_read_liked_music": lambda api, rec: wait_job(api, rec, api.set_read_liked_music(False)),  # `settings set read-liked-music`
+    "setup_skip_import": lambda api, rec: api.setup_skip_import(),  # `setup skip-import`: a brief save, no job
+    "set_music_folder": lambda api, rec: _music_elsewhere(api, rec),  # `setup music`: a brief save, no job
     "sync_scope": lambda api, rec: api.sync_scope(),  # a read of the support folder's file: no lock
     "set_sync_scope": lambda api, rec: wait_job(api, rec, api.set_sync_scope([], ["kind:weekly"])),  # `sync scope on|off`
     "add_watched_folder": lambda api, rec: _watch(api, rec),
@@ -778,6 +783,9 @@ def _music_elsewhere(api, rec):
 
 SETTINGS_WRITES = {  # every settings write of the hub that takes both the support lock and the library lock
     "set_auto_upgrade (settings set)": lambda api, rec: wait_job(api, rec, api.set_auto_upgrade(False)),
+    "save_limits (limits set)": lambda api, rec: wait_job(api, rec, api.save_limits("qobuz", 40)),
+    "mark_warnings_seen (limits seen)": lambda api, rec: wait_job(api, rec, api.mark_warnings_seen("qobuz")),
+    "set_read_liked_music (settings set)": lambda api, rec: wait_job(api, rec, api.set_read_liked_music(False)),
     "setup_skip_qobuz": lambda api, rec: wait_job(api, rec, api.setup_skip_qobuz()),
     "setup_skip_spotify": lambda api, rec: wait_job(api, rec, api.setup_skip_spotify()),
     "setup_forget_account": lambda api, rec: wait_job(api, rec, api.setup_forget_account("youtube")),
