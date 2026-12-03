@@ -1909,9 +1909,14 @@ Results:
         to the current version says "would download", job refuses after a lookup: `candidates.link_key`), 3 M (worker
         `_busy` compares reasons with kinds; a protected remembered version still usable by id; killed previews' work
         folders never swept); PLANNED V3.4 search page width. Fix WT cli4b-fx2 on fix/cli-4b-versions. Wave B ~4 299k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b fix round):** Sonnet fix-round F1-F4 (findings-V4.6b.md) in WT
-        cli4b-fx2 (fix/cli-4b-versions from 3f050e93), vitest too; merge + CI; rehearsal (no network: refusals + use/link
-        dry runs). Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: V4.6b fix round (Sonnet fix-round, exp. 130k): **68k**, 14 calls, cache read 0.7M, fresh in 55k, out
+        8k, advisor 0k. 9f932ad2 F1-F4 (candidates.link_key; worker LIBRARY_REASONS; VERSION_PROTECTED; stale preview
+        work folders swept); 7804 passed; vitest 74 + npm run check green. Merged 2cdd3319 (CI 47035055761). Rehearsal
+        brief phase4b/rehearse-V4.6b.md (mine; no network: refusals, link/remembered dry runs). Wave B ~4 367k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b rehearsal):** Sonnet rehearsal by phase4b/rehearse-V4.6b.md on an
+        APFS clone (no network); check CI 47035055761. Then V4.8a brief (Opus, measured), check, build, review, fix,
+        rehearsal; V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b fix round).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 2).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 1).
