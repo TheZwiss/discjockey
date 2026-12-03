@@ -1913,9 +1913,15 @@ Results:
         8k, advisor 0k. 9f932ad2 F1-F4 (candidates.link_key; worker LIBRARY_REASONS; VERSION_PROTECTED; stale preview
         work folders swept); 7804 passed; vitest 74 + npm run check green. Merged 2cdd3319 (CI 47035055761). Rehearsal
         brief phase4b/rehearse-V4.6b.md (mine; no network: refusals, link/remembered dry runs). Wave B ~4 367k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b rehearsal):** Sonnet rehearsal by phase4b/rehearse-V4.6b.md on an
-        APFS clone (no network); check CI 47035055761. Then V4.8a brief (Opus, measured), check, build, review, fix,
-        rehearsal; V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: V4.6b rehearsal (Sonnet, exp. 120k): **114k**, 38 calls, cache read 2.9M, fresh in 101k, out 27k,
+        advisor 0k: 6 PASS, 0 FAIL, 0 SKIPPED, G1/B1/B2 PASS, no job, no request, clone deleted. Observations: O1
+        VERSION_UNKNOWN has no `next` (version search); O2/O3 brief wording; O4 youtube.com link to a YT Music song's own
+        video allowed (different key, window same: kept); O5 doubled parentheses in unknown_id kind names. Small fix
+        round fix-V4.6b-O.md (mine: O1, O5) in WT cli4b-fx3. Wave B ~4 481k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b small fix round O1/O5):** Sonnet fix-round by phase4b/fix-V4.6b-O.md
+        in WT cli4b-fx3; merge + CI (also check CI 47035055761). V4.6b then DONE. Next V4.8a brief (Opus, measured),
+        check, build, review, fix, rehearsal; V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b rehearsal).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b fix round).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 2).
