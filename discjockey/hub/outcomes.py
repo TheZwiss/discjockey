@@ -150,6 +150,7 @@ STEPS: dict[str, Step] = {
     "connect_drive": Step("Connect the drive {drive}.", None),
     "folder_gone": Step("Put the folder {folder} back, or choose another folder.", None),
     "install_tools": Step("Paste `{hint}` into the Terminal.", "tools status"),
+    "reopen_window": Step("Quit Discjockey and open it again.", None),
 }
 
 

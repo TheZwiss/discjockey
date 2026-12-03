@@ -153,6 +153,10 @@ def _last_check(path: Path, raw: object) -> dict | None:
     return dict(raw)
 
 
+# The operation names a settings change is logged under (`history` reads them; `ops.log_change`, group `settings`)
+LOGGED = {"auto_upgrade": "setting_auto_upgrade", "read_liked_music": "setting_read_liked_music",
+          "limit": "setting_limit", "scope_off": "sync_scope_off", "scope_on": "sync_scope_on"}
+
 SCOPE_KINDS = ("retry", "weekly")  # the weekly kinds the Sync page switches (`planModel.WEEKLY_KINDS`)
 SCOPE_TARGET_PREFIXES = ("playlist:", "folder:")
 

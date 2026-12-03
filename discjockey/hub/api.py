@@ -57,6 +57,7 @@ from ..ops import OpProblem
 from .. import pending_signs, playlist_words, words as engine_words
 from ..pacing import Budget, SharedPacer, streak_stopped
 from ..qobuz import QobuzError, QobuzLoginRejected, QobuzNotSetUp, QobuzSource, config_file, login_problem
+from .. import settings as settings_mod
 from ..settings import (MAX_DAILY_LIMIT, MAX_EXTRA, SCOPE_KINDS, Settings, SettingsError, extra_json, is_scope_target,
                         load_settings, update_settings_held)
 from ..setup_cmd import TOOL_HINTS
@@ -67,7 +68,7 @@ if TYPE_CHECKING:
     from .shapes.setup import PlaylistOp, SaveFiles
 from . import catalog, doctor as doctor_mod, history as history_mod, media as media_mod, plan_store, registry, select, shapes, since as since_mod, spectrum as spec, views
 from .ids import BATCH_KINDS, BadId, fmt as fmt_id, parse as parse_id
-from . import outcomes
+from . import outcomes, windows
 from .outcomes import REASONS as OUTCOME_REASONS, problem_fields
 from .jobs import (NOT_CONNECTED, UNEXPECTED, AppUpdate, Busy, DrivesChanged, FileDropped, Job, Jobs, PreviewStore, SignInPhase,
                    event_dict, finished_of, import_work, problem_of, refresh_work, service_of, sync_work)
@@ -145,13 +146,14 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "prejob_answer_same_song", "prejob_keep_file", "prejob_keep_duplicates",
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
                                  "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
-                                 "prejob_use_link", "prejob_preview", "use_preview"))  # `settings_view` needs none
+                                 "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
+                                 "prejob_mark_warnings_seen"))  # `settings_view` needs none
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
                  "local_path": "PATH", "playlist_version": "VERSION", "files_choice": "move|leave",
                  "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK", "same_answer": "yes|no",
-                 "plan_track": "TRACK"}
+                 "plan_track": "TRACK", "scope_item": "playlist:NAME|folder:PATH|kind:retry|kind:weekly"}
 
 
 @dataclass(frozen=True)
@@ -216,6 +218,8 @@ _DRIVES_TICK = 2.0  # s: the drives watch looks at the watched folders this ofte
 _SIGN_IN_TIMEOUT = 600.0
 DOWNLOAD_TOOLS_UNREADABLE = "Couldn't read the download tools' versions. The other checks above are still correct."
 log = logging.getLogger(__name__)
+# One line of `history` that a settings change makes: `(operation, message, undo words)` (`HubApi._update_settings`)
+SettingLine = tuple[str, str, list[str]]
 _PRIVACY_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 
@@ -1668,12 +1672,19 @@ class HubApi:
     def limits(self, service: str = "qobuz") -> dict:
         return views.limits(self._service(service), self._shown_state(), self._settings(), self._plan(), self._today())
 
-    @bridge
-    def limits_what_if(self, service: str, limit: int, extra_today: int = 0) -> dict:
+    def _limits_checked(self, service: str, limit: int, extra_today: int) -> tuple[str, int, int]:
+        """The arguments of `limits_what_if` and `save_limits` as they are used: the service one that is set up, the
+        numbers whole and in range. The refusals of both (and of `prejob_save_limits`) come from here, so a dry run
+        answers what the write would."""
         service, limit, extra_today = self._service(service, set_up=True), int(limit), int(extra_today)
         if not 1 <= limit <= MAX_DAILY_LIMIT or not 0 <= extra_today <= MAX_EXTRA:
             raise ValueError(f"The daily limit goes from 1 to {MAX_DAILY_LIMIT}, the extra for today from 0 to "
                              f"{MAX_EXTRA}.")
+        return service, limit, extra_today
+
+    @bridge
+    def limits_what_if(self, service: str, limit: int, extra_today: int = 0) -> dict:
+        service, limit, extra_today = self._limits_checked(service, limit, extra_today)
         return views.limits_what_if(service, limit, extra_today, self._shown_state(), self._settings(), self._plan(),
                                     self._today())
 
@@ -2713,15 +2724,15 @@ class HubApi:
 
     @bridge
     def save_limits(self, service: str, limit: int, extra_today: int = 0) -> dict:
-        service, limit, extra_today = self._service(service, set_up=True), int(limit), int(extra_today)
-        if not 1 <= limit <= MAX_DAILY_LIMIT or not 0 <= extra_today <= MAX_EXTRA:
-            raise ValueError(f"The daily limit goes from 1 to {MAX_DAILY_LIMIT}, the extra for today from 0 to "
-                             f"{MAX_EXTRA}.")
+        """The Download limits page's Save (`limits set`): one service's daily limit and, for today only, an extra. A
+        change of either is a line of `history` (`settings` group) whose undo sets the old values again."""
+        service, limit, extra_today = self._limits_checked(service, limit, extra_today)
 
         def work(ctx) -> dict:
             today: date = self._today()
             self._update_settings(
-                lambda s: s.with_limit(service, limit, today.isoformat() if extra_today else None, extra_today))
+                lambda s: s.with_limit(service, limit, today.isoformat() if extra_today else None, extra_today),
+                log=lambda before, after: self._limit_lines(service, today, before, after))
             return {"service": service, "limit": limit, "extra_today": extra_today}
 
         return {"job_id": self._settings_job("save_limits", work).id}
@@ -3700,19 +3711,32 @@ class HubApi:
 
         return {"job_id": self._settings_job("setup_skip_spotify", work).id}
 
+    @staticmethod
+    def _on_checked(on: object) -> None:
+        """A switch's `on` must be a bool (`refused`)."""
+        if not isinstance(on, bool):
+            raise OpProblem("on must be true or false.", "refused")
+
+    def _liked_music_login_checked(self, on: bool) -> None:
+        """Turning "Read my Liked music" on needs a YouTube account (`not_set_up`); the job asks again when it runs
+        (the account can go in between)."""
+        if on and "youtube" not in self._settings().accounts:
+            raise OpProblem(LIKED_NEEDS_LOGIN, "not_set_up")
+
     @bridge
     def set_read_liked_music(self, on: bool) -> dict:
         """Settings' "Read my Liked music" (sources-round D5): whether YouTube Music's Liked music line is read, through
         the YouTube login. Turning it on without a YouTube account is refused (`not_set_up`); turning it off never
-        touches playlists.txt (a listed line then reads as off)."""
-        if not isinstance(on, bool):
-            raise OpProblem("on must be true or false.", "refused")
+        touches playlists.txt (a listed line then reads as off). A change of the choice is a line of `history` (`settings`
+        group); the result says the choice as saved (the command line's words)."""
+        self._on_checked(on)
 
         def work(ctx) -> dict:
-            if on and "youtube" not in self._settings().accounts:
-                raise OpProblem(LIKED_NEEDS_LOGIN, "not_set_up")
-            self._update_settings(lambda s: replace(s, read_liked_music=on))
-            return {}
+            self._liked_music_login_checked(on)
+            self._update_settings(lambda s: replace(s, read_liked_music=on),
+                                  log=lambda before, after: self._switch_lines(
+                                      "read_liked_music", before.read_liked_music, after.read_liked_music))
+            return {"read_liked_music": on}  # the choice as saved: the command line says it (the window ignores it)
 
         return {"job_id": self._settings_job("set_read_liked_music", work).id}
 
@@ -3720,12 +3744,14 @@ class HubApi:
     def set_auto_upgrade(self, on: bool) -> dict:
         """"Upgrade automatically when I sync" (Settings, Setup; issue 33 stage C): whether a sync ends with Same track
         for every upgrade that needs no decision, while rekordbox is closed. On by default. Turning it off never touches
-        the upgrades waiting (they wait in To-do); turning it on moves nothing until the next sync."""
-        if not isinstance(on, bool):
-            raise OpProblem("on must be true or false.", "refused")
+        the upgrades waiting (they wait in To-do); turning it on moves nothing until the next sync. A change of the switch
+        is a line of `history` (`settings` group)."""
+        self._on_checked(on)
 
         def work(ctx) -> dict:
-            self._update_settings(lambda s: replace(s, auto_upgrade=on))
+            self._update_settings(lambda s: replace(s, auto_upgrade=on),
+                                  log=lambda before, after: self._switch_lines(
+                                      "auto_upgrade", before.auto_upgrade, after.auto_upgrade))
             return {"auto_upgrade": on}  # the value as saved: the command line says it (the window ignores it)
 
         return {"job_id": self._settings_job("set_auto_upgrade", work).id}
@@ -3738,16 +3764,21 @@ class HubApi:
         the defaults. Works with no music folder (the names then are the targets)."""
         return self._scope_view(self._settings())
 
-    def _scope_view(self, settings: Settings) -> dict:
-        """A scope as `SyncScope` words it: a playlist target by its playlists.txt line's folder name, a folder target
-        by the last part of its path; one that no line or folder has any more keeps the target as its name (a folder on
-        a drive that is away comes back)."""
-        folders: dict[str, str] = {}
-        if self._bound is not None:
-            try:
-                folders = {f"playlist:{r.ref}": r.folder for r in pf.load(self._bound.playlists_file).rows if r.ref}
-            except (OSError, ValueError):  # not readable or not text (UnicodeDecodeError): the targets name themselves
-                folders = {}
+    def _listed_rows(self) -> list[pf.Row]:
+        """The lines of playlists.txt, none when no library is bound or the file can't be read (not readable, or not
+        text: UnicodeDecodeError)."""
+        if self._bound is None:
+            return []
+        try:
+            return pf.load(self._bound.playlists_file).rows
+        except (OSError, ValueError):
+            return []
+
+    def _scope_namer(self) -> Callable[[str], str]:
+        """`target -> name` for the Sync scope's collections (`sync_scope`, and the words of `history`'s lines): a
+        playlist target by its playlists.txt line's folder name, a folder target by the last part of its path, any other
+        keeps the target. Reads playlists.txt once; with none readable the targets name themselves."""
+        folders = {f"playlist:{r.ref}": r.folder for r in self._listed_rows() if r.ref}
 
         def name(target: str) -> str:
             if target in folders:
@@ -3755,6 +3786,13 @@ class HubApi:
             last = target[len("folder:"):].rstrip("/").rsplit("/", 1)[-1] if target.startswith("folder:") else ""
             return last or target
 
+        return name
+
+    def _scope_view(self, settings: Settings) -> dict:
+        """A scope as `SyncScope` words it: a playlist target by its playlists.txt line's folder name, a folder target
+        by the last part of its path; one that no line or folder has any more keeps the target as its name (a folder on
+        a drive that is away comes back)."""
+        name = self._scope_namer()
         return {"off": [{"target": t, "name": name(t)} for t in settings.scope_off],
                 "weekly_off": [{"kind": k, "label": engine_words.SCOPE_KIND_LABELS[k]} for k in settings.weekly_off]}
 
@@ -3779,7 +3817,7 @@ class HubApi:
                                weekly_off=tuple(dict.fromkeys([*(k for k in s.weekly_off if f"kind:{k}" not in ons),
                                                                *kinds])))
 
-            return self._scope_view(self._update_settings(change))
+            return self._scope_view(self._update_settings(change, log=self._scope_lines))
 
         return {"job_id": self._settings_job("set_sync_scope", work).id}
 
@@ -3851,15 +3889,80 @@ class HubApi:
         if browser is not None and browser not in BROWSERS:
             raise ValueError(f"browser must be one of {', '.join(BROWSERS)}")
 
-    def _update_settings(self, change: Callable[[Settings], Settings]) -> Settings:
+    def _update_settings(self, change: Callable[[Settings], Settings],
+                         log: Callable[[Settings, Settings], list[SettingLine]] | None = None) -> Settings:
         """The file as it is now, changed, saved: every settings write in the hub goes through here. One writer at a
         time (spec settings-setup §13). Lock order is support, library, rekordbox.lock: the support lock is taken
         first and keeps every other process's saves of settings.json from being lost; the library lock is taken inside
         it for the moment of the save (`lock_briefly`: a settings job holds none for its run, a sign-in's or a page
         check's save holds none at all) and raises Busy (busy / console) instead of waiting. The mutex keeps this
-        process's saves in order. Returns what it saved."""
+        process's saves in order. Returns what it saved.
+
+        `log(before, after)` makes the lines of `history` for a change that matters to the person (`settings`
+        group): `before` is what `change` was given, `after` what was saved. It is called once the file is saved, inside
+        the same locks, and its lines are written while the library lock is held. A `change` or a save that raises
+        writes none; `log` answers `[]` when the value did not change."""
         with self._settings_mutex, library.support_lock(self._support.support), self._jobs.lock_briefly():
-            return update_settings_held(self._support.settings_file, change)
+            before = load_settings(self._support.settings_file) if log is not None else None  # what `change` is given:
+            saved = update_settings_held(self._support.settings_file, change)  # the support lock keeps it so
+            if log is not None:
+                self._log_settings(log(before, saved))
+            return saved
+
+    def _log_settings(self, lines: list[SettingLine]) -> None:
+        """Writes the lines of a settings change to the operations log (`ops.log_change`, group `settings`, no version:
+        the last write wins). The log lives in the music folder: with none chosen, or the chosen one away, the change
+        stays saved and no line is made (writing would make the folder again). A log that cannot be written never
+        fails a saved change."""
+        bound = self._bound
+        if not lines or bound is None or not bound.root.is_dir():
+            return
+        try:
+            for operation, message, undo in lines:
+                ops.log_change(bound, self._svc.now(), "settings", operation, message, undo)
+        except OSError:
+            log.warning("logging a settings change failed", exc_info=True)
+
+    @staticmethod
+    def _switch_lines(key: str, old: bool, new: bool) -> list[SettingLine]:
+        """The line of a switch (`settings.LOGGED[key]`: `auto_upgrade`, `read_liked_music`) that changed: its words and
+        the command that sets the old value again. Nothing when the value is the same."""
+        if old == new:
+            return []
+        word = key.replace("_", "-")
+        return [(settings_mod.LOGGED[key], engine_words.SETTING_LOGGED[key].format(state=engine_words.ON_OFF[new]),
+                 ["settings", "set", word, engine_words.ON_OFF[old]])]
+
+    def _limit_lines(self, service: str, today: date, before: Settings, after: Settings) -> list[SettingLine]:
+        """The line of a saved limit: `limits set <service> <old limit>` (with `--extra-today <old extra>` when the old
+        extra was today's) is its undo. Nothing when neither the limit nor today's extra changed."""
+        old_limit, old_extra = before.limit_of(service), before.extra_of(service, today)
+        limit, extra = after.limit_of(service), after.extra_of(service, today)
+        if (old_limit, old_extra) == (limit, extra):
+            return []
+        name = SERVICE_NAMES[service]
+        message = (engine_words.SETTING_LOGGED["limit_extra"].format(service=name, limit=limit, old=old_limit, extra=extra)
+                   if extra else engine_words.SETTING_LOGGED["limit"].format(service=name, limit=limit, old=old_limit))
+        undo = ["limits", "set", service, str(old_limit), *(["--extra-today", str(old_extra)] if old_extra else [])]
+        return [(settings_mod.LOGGED["limit"], message, undo)]
+
+    def _scope_lines(self, before: Settings, after: Settings) -> list[SettingLine]:
+        """The lines of a changed Sync scope, `off` first: what was switched off, what was switched back on, each
+        with the command that does the opposite for those items. Nothing for what stayed as it was."""
+        def items(s: Settings) -> list[str]:
+            return [*s.scope_off, *(f"kind:{k}" for k in s.weekly_off)]
+
+        was, now = items(before), items(after)
+        name = self._scope_namer()
+        lines: list[SettingLine] = []
+        for key, which, changed in (("scope_off", "on", [i for i in now if i not in was]),
+                                    ("scope_on", "off", [i for i in was if i not in now])):
+            if changed:
+                names = ", ".join(engine_words.SCOPE_KIND_LABELS[i[len("kind:"):]] if i.startswith("kind:") else name(i)
+                                  for i in changed)
+                lines.append((settings_mod.LOGGED[key], engine_words.SETTING_LOGGED[key].format(names=names),
+                              ["sync", "scope", which, *changed]))
+        return lines
 
     @bridge
     def setup_skip_qobuz(self) -> dict:
@@ -4160,6 +4263,31 @@ class HubApi:
             return {"message": engine_words.AUTO_UPGRADE_OFF} if result["auto_upgrade"] is None else {}
         if method == "set_auto_upgrade" and isinstance(result.get("auto_upgrade"), bool):
             return {"message": engine_words.AUTO_UPGRADE_SET[result["auto_upgrade"]]}
+        if method == "set_read_liked_music" and isinstance(result.get("read_liked_music"), bool):
+            return {"message": engine_words.LIKED_MUSIC_SET[result["read_liked_music"]]}
+        if method == "save_limits" and "limit" in result:
+            service = SERVICE_NAMES[result["service"]]
+            if result.get("extra_today"):
+                return {"message": engine_words.LIMIT_SAVED_EXTRA.format(service=service, limit=result["limit"],
+                                                                         extra=result["extra_today"])}
+            return {"message": engine_words.LIMIT_SAVED.format(service=service, limit=result["limit"])}
+        if method == "mark_warnings_seen" and "seen_until" in result:
+            return {"message": engine_words.WARNINGS_SEEN.format(service=SERVICE_NAMES[result["service"]],
+                                                                 key=result["service"])}
+        if method == "setup_skip_import":
+            return {"message": engine_words.IMPORT_SKIPPED}  # its result is `{}`: the method says it
+        if method == "set_music_folder" and isinstance(result.get("music"), dict) and result["music"].get("path"):
+            path = result["music"]["path"]
+            out: dict = {"message": engine_words.MUSIC_FOLDER_SET.format(path=path)}
+            if windows.open_elsewhere(self._support.support, path) > 0:  # a window that shows another library
+                out["person_steps"] = [outcomes.person_step("reopen_window")]
+            return out
+        if method == "check_music_folder":
+            if result.get("message"):  # a folder that cannot be the music folder says why
+                return {"message": result["message"]}
+            if result.get("usable") and result.get("kind") == "other_files":
+                return {"message": engine_words.MUSIC_FOLDER_OTHER_FILES}
+            return {}
         if method == "removal_preview" and "files" in result:
             return {"message": engine_words.removal_words(result["files"], result["redownload"])}
         if method == "remove_watched_folder" and "files" in result:
@@ -4458,16 +4586,23 @@ class HubApi:
         return {"path": str(c.path), "exists": c.exists, "usable": c.usable, "problem": c.problem, "kind": c.kind,
                 "message": library.FOLDER_PROBLEMS.get(c.problem) if c.problem else None}
 
+    def _music_folder_checked(self, path: str) -> library.FolderCheck:
+        """`set_music_folder`'s refusal: a folder that cannot be the music folder is `refused` with the check's words.
+        Changes nothing (the folder is made only by the write)."""
+        c = self._check_folder(path)
+        if not c.usable:
+            raise OpProblem(library.FOLDER_PROBLEMS[c.problem], "refused")
+        return c
+
     @bridge
     def set_music_folder(self, path: str) -> dict:
         """Uses the folder as the music folder (the page asked first when it holds other files). Without a bound
         library (none chosen, or the chosen one missing) it is bound at once. A bound library is never swapped while
-        the window is open: the choice is saved and {"restart": true} asks the page to close Discjockey (quit()).
+        the window is open: the choice is saved and {"restart": true} asks the page to close Discjockey (quit()); `music`
+        then names the folder just saved, not the one the open window keeps until it is reopened.
         Refused while a change runs (busy) or a terminal run holds the library (console); a new folder is made."""
         with self._music_lock:
-            c = self._check_folder(path)
-            if not c.usable:
-                raise OpProblem(library.FOLDER_PROBLEMS[c.problem], "refused")
+            c = self._music_folder_checked(path)
             bound = self._bound
             if bound is not None and c.path == bound.root == library.read_music_folder(self._support.support):
                 return {"music": self._music_status(), "restart": False}
@@ -4480,7 +4615,8 @@ class HubApi:
             if bound is not None:
                 # another folder: restart on it; the open one again (config pointed elsewhere after an earlier
                 # change): config is right now, nothing to restart
-                return {"music": self._music_status(), "restart": c.path != bound.root}
+                return {"music": {**self._music_status(), "state": "ok", "path": str(c.path)},
+                        "restart": c.path != bound.root}
             self._bind(Paths(c.path, support=self._support.support))
             music = self._music_status()
         self._first_read()  # after the lock is released: it starts a job of its own
@@ -4735,10 +4871,20 @@ class CliApi(HubApi):
                  "files_choice": "_resolve_files_choice", "folder_rename": "_resolve_folder_rename",
                  "file_move": "_resolve_file_move", "question": "_resolve_question",
                  "duplicate": "_resolve_duplicate", "file": "_resolve_file",
-                 "same_answer": "_resolve_same_answer", "candidate": "_resolve_candidate"}  # kind -> the method that makes it (grows per group)
+                 "same_answer": "_resolve_same_answer", "candidate": "_resolve_candidate",
+                 "scope_item": "_resolve_scope_item"}  # kind -> the method that makes it (grows per group)
     _resume_first = True
     _skipped_check_is_ok = True
     _via = "terminal"
+
+    def _bind(self, paths: Paths) -> None:
+        """A command only points at the library (as `cli.bind` does at its start): it starts no watch and no drives
+        watch, and each command resolves the folder afresh. So `set_music_folder` with no folder chosen binds in
+        place and starts nothing."""
+        self._attach(paths)
+
+    def _first_read(self) -> None:
+        """A command starts no playlists read: `sync read` is the command that reads."""
 
     # --- plans (design §7.1): the command line's call path saves a dry run's plan (`save_plan`) and says when its scan
     # was (`scan_next`); a write method that takes `plan_id` binds it (`HubApi._bind_plan`). Plain methods, not bridge
@@ -4867,6 +5013,37 @@ class CliApi(HubApi):
         """`never_download`'s refusals (no song of these is in the sync plan) answered before the job."""
         self._never_checked(self._track_list(track_ids), bool(never))
         return {}
+
+    @_answering
+    def prejob_save_limits(self, service: str, limit: int, extra_today: int = 0) -> dict:
+        """`save_limits`' refusals (a service that is not set up, a limit or an extra out of range) answered before the
+        job."""
+        self._limits_checked(service, limit, extra_today)
+        return {}
+
+    @_answering
+    def prejob_mark_warnings_seen(self, service: str) -> dict:
+        """`mark_warnings_seen`'s refusal (a service that is not set up) answered before the job."""
+        self._service(service, set_up=True)
+        return {}
+
+    @_answering
+    def prejob_set_read_liked_music(self, on: bool) -> dict:
+        """`set_read_liked_music`'s refusals (`on` is no bool, turning it on with no YouTube account) answered before
+        the job (the job asks the account again: it can go in between)."""
+        self._on_checked(on)
+        self._liked_music_login_checked(on)
+        return {}
+
+    @_answering
+    def prejob_set_music_folder(self, path: str) -> dict:
+        """`set_music_folder`'s refusal (a folder that cannot be the music folder) answered before the write, and `asks`:
+        whether the window would ask first (hub-ui's musicFolderFlow): the folder holds other files, or a library is
+        bound and this is another folder. A first choice of a new or empty folder, and the folder in use again, ask
+        nothing. Makes nothing: the folder is made by the write."""
+        c = self._music_folder_checked(path)
+        bound = self._bound
+        return {"asks": c.kind == "other_files" or (bound is not None and c.path != bound.root)}
 
     @_answering
     def prejob_add_bought_file(self, track_id: str, path: str, expect: str | None = None) -> dict:
@@ -5011,7 +5188,8 @@ class CliApi(HubApi):
         `playlist:<name>`, `folder:<path>`, to `{view, key}`; an unknown one is `unknown_id`), `place` (`open folder`'s
         word, to the path `reveal` takes), `report_file` (`report:<stamp>`, `last` or `not-lossless`) and `candidate`
         (`cand:<source>:<id>`, to the version a search remembered; `song` is the song's id as typed, for the `next` of
-        its refusals)."""
+        its refusals) and `scope_item` (`playlist:<name>`, `folder:<path>`, `kind:retry|weekly`, to the target the Sync
+        scope stores)."""
         resolver = self.RESOLVERS.get(kind)
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
@@ -5250,6 +5428,37 @@ class CliApi(HubApi):
                     raise BadId("unknown_id", engine_words.LIBRARY_NOT_REMOVABLE.format(path=word))
                 return f.id
         raise BadId("unknown_id", engine_words.NOT_WATCHED.format(path=word))
+
+    def _resolve_scope_item(self, text: str) -> str:
+        """`sync scope on|off`: an item as the scope stores it (`playlist:<ref>`, `folder:<path>`, `kind:retry|weekly`).
+        A playlist is named by its playlists.txt line's folder name (any case), or by its ref as `sync scope show`
+        prints it; a folder as `--in` takes it (a Library folder, a watched folder or a crate). A playlist or folder that
+        is left out already but no longer exists (a line removed, a drive that is away) is taken as typed, so it can be
+        taken back. Anything that is no item is `usage`. With no library bound the text is as typed: `set_sync_scope`
+        checks its form (the scope works with no music folder)."""
+        word = text.strip()
+        if self._bound is None:
+            return word
+        if word in (f"kind:{k}" for k in SCOPE_KINDS):
+            return word
+        kind, _, name = word.partition(":")
+        name = name.strip()
+        if kind not in ("playlist", "folder") or not name:
+            raise BadId("usage", engine_words.SCOPE_ITEM_WORDS)
+        if kind == "folder":
+            try:
+                return "folder:" + self._collection_folder(name)
+            except BadId:
+                if word in self._settings().scope_off:
+                    return word
+                raise
+        rows = [r for r in self._listed_rows() if r.ref]
+        listed = next((r for r in rows if fold(r.folder) == fold(name)), None)
+        if listed is not None:
+            return f"playlist:{listed.ref}"
+        if any(r.ref == name for r in rows) or word in self._settings().scope_off:
+            return word
+        raise BadId("unknown_id", engine_words.NO_PLAYLIST.format(name=name))
 
     def _collection_folder(self, name: str) -> str:
         """The key of the folder view for a typed path (see `_resolve_collection`); BadId when no folder is there."""

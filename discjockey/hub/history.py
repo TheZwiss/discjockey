@@ -9,17 +9,18 @@ batch folds nothing: `tidy.py` writes no operations-log line.
 An undo is offered as a command only when the catalogue has built it (`built`): one that is still planned says so
 (`words.UNDO_NOT_YET`), so a later phase's verb appears in `history` by itself when it lands.
 
-A line of the operations log with a `group` (`ops.log_change`: a change to playlists.txt) is a step of its own: its text
-is its message, its undo the words the line holds. Only the newest done line of its group offers the undo, and only while
-the group's file is as that line left it (`current`), and the offered command carries the version it was offered for
-(`GUARD`), so a change made in between is never overwritten."""
+A line of the operations log with a `group` (`ops.log_change`: a change to playlists.txt, or to the settings) is a step
+of its own: its text is its message, its undo the words the line holds. Only the newest done line of its group offers the
+undo, and a line with a `version` (playlists) only while the group's file is as that line left it (`current`), and the
+offered command carries the version it was offered for (`GUARD`), so a change made in between is never overwritten. A
+`settings` line has no version: it skips both, and says the value wanted (the last write wins)."""
 from __future__ import annotations
 
 import shlex
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
 
-from .. import batches as batch_rule, folders, playlists_file as pf, report, words
+from .. import batches as batch_rule, folders, playlists_file as pf, report, settings, words
 from ..upgrades import can_undo
 from . import since as since_mod, views
 
@@ -44,7 +45,8 @@ _CANT = {
 }
 # Every operation name the code writes to the log (tests/test_hub_history.py pins this against the writers). The
 # changes of a group (`ops.log_change`) carry their undo in the line itself.
-OPERATIONS = (_TRACK_UNDO | _SWITCHES.keys() | _CANT.keys() | {*pf.LOGGED.values(), pf.SAVED, pf.LIKED_ADDED})
+OPERATIONS = (_TRACK_UNDO | _SWITCHES.keys() | _CANT.keys()
+              | {*pf.LOGGED.values(), pf.SAVED, pf.LIKED_ADDED, *settings.LOGGED.values()})
 # What an AIFF batch writes to the log: its steps are folded into the batch.
 _BATCH_STEPS = frozenset((*batch_rule.OPERATIONS.values(), *batch_rule.UNDO_OPERATIONS.values()))
 _EPOCH = datetime.fromtimestamp(0, UTC)

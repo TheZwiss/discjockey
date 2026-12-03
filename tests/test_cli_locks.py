@@ -778,6 +778,9 @@ def _music_elsewhere(api, rec):
 
 SETTINGS_WRITES = {  # every settings write of the hub that takes both the support lock and the library lock
     "set_auto_upgrade (settings set)": lambda api, rec: wait_job(api, rec, api.set_auto_upgrade(False)),
+    "save_limits (limits set)": lambda api, rec: wait_job(api, rec, api.save_limits("qobuz", 40)),
+    "mark_warnings_seen (limits seen)": lambda api, rec: wait_job(api, rec, api.mark_warnings_seen("qobuz")),
+    "set_read_liked_music (settings set)": lambda api, rec: wait_job(api, rec, api.set_read_liked_music(False)),
     "setup_skip_qobuz": lambda api, rec: wait_job(api, rec, api.setup_skip_qobuz()),
     "setup_skip_spotify": lambda api, rec: wait_job(api, rec, api.setup_skip_spotify()),
     "setup_forget_account": lambda api, rec: wait_job(api, rec, api.setup_forget_account("youtube")),

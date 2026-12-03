@@ -271,10 +271,10 @@ def make_api(paths, *, api_class=HubApi, **kw):
     return api, rec
 
 
-def make_unbound_api(support, **kw):
-    """A hub with no music folder yet (Setup's first step)."""
+def make_unbound_api(support, *, api_class=HubApi, **kw):
+    """A hub with no music folder yet (Setup's first step). `api_class`: `CliApi` for a command's."""
     rec = Recorder()
-    api = HubApi(support, rec, services(**kw))
+    api = api_class(support, rec, services(**kw))
     _MADE.append(api)
     api._jobs.keep_awake = _no_awake
     return api, rec

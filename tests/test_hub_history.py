@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import batches as batch_rule, folders, ops, playlists_file as pf, words
+from discjockey import batches as batch_rule, folders, ops, playlists_file as pf, settings, words
 from discjockey.hub import history
 
 NOW = datetime(2026, 11, 13, 12, 0, 0)
@@ -310,7 +310,8 @@ def test_history_knows_every_operation_name_the_code_writes():
                "upgrade_add_new", "upgrade_discard",       # `f"upgrade_{mode}"`: `_each_work`'s two modes
                "use_candidate", "use_link",                 # `find.kind`: `_replace_with`'s two
                "hide", "unhide",                            # `what` of `hide`'s job
-               *pf.LOGGED.values(), pf.SAVED, pf.LIKED_ADDED}   # `operation` of `log_change`: `pf.change_log`'s
+               *pf.LOGGED.values(), pf.SAVED, pf.LIKED_ADDED,   # `operation` of `log_change`: `pf.change_log`'s
+               *settings.LOGGED.values()}                       # and `HubApi._log_settings`'s
     assert written <= history.OPERATIONS
     assert history.OPERATIONS == set(words.OPERATION_WORDS)
     # a new call that builds its name some other way must be looked at, and its names added above
@@ -438,5 +439,37 @@ def test_an_undo_word_with_a_space_is_quoted_so_the_line_can_be_typed():
 
 
 def test_the_groups_are_the_same_everywhere():
-    assert set(words.LATER_CHANGE) == set(words.CHANGED_SINCE) == set(ops.GROUPS)
-    assert set(history.GUARD) <= set(ops.GROUPS)
+    assert set(words.LATER_CHANGE) == set(ops.GROUPS)
+    assert set(words.CHANGED_SINCE) == set(history.GUARD) <= set(ops.GROUPS)
+
+
+SETTINGS_BUILT = BUILT | {(None, "settings set")}
+
+
+def setting(undo=("settings", "set", "auto-upgrade", "on"), time="2026-11-12T10:00:00"):
+    """A line `HubApi._log_settings` wrote: a `settings` step has no version."""
+    return {**change(operation="setting_auto_upgrade", undo=undo, version=None, time=time,
+                     message="Upgrade automatically when I sync: turned off."), "group": "settings"}
+
+
+def test_a_settings_line_offers_its_undo_whatever_the_files_hold_and_with_no_guard():
+    for current in (None, {}, {"playlists": "anything"}):
+        e = one(make(operations=[setting()], built=SETTINGS_BUILT, current=current))
+        assert (e["undo"], e["cant_text"]) == ("settings set auto-upgrade on", None)
+        assert e["text"] == "Upgrade automatically when I sync: turned off."
+
+
+def test_an_older_settings_line_says_a_later_change_comes_first_and_never_a_changed_file():
+    older, newer = setting(time="2026-11-12T09:00:00"), setting(undo=("settings", "set", "auto-upgrade", "off"))
+    listed = {e["at"]: e for e in make(operations=[older, newer], built=SETTINGS_BUILT)}
+    assert listed["2026-11-12T09:00:00"]["cant_text"] == words.LATER_CHANGE["settings"]
+    assert listed["2026-11-12T10:00:00"]["undo"] == "settings set auto-upgrade off"
+
+
+def test_the_groups_do_not_cross_settings_does_not_end_a_playlists_undo():
+    """The newest line of each group is its own: a settings change after a playlists change leaves the playlists undo."""
+    lists = make(operations=[change(time="2026-11-12T09:00:00"), setting()], built=PLAYLISTS_BUILT | SETTINGS_BUILT,
+                 current={"playlists": "v1"})
+    by_time = {e["at"]: e for e in lists}
+    assert by_time["2026-11-12T09:00:00"]["undo"] == "playlist add L --folder X --if-version v1"
+    assert by_time["2026-11-12T10:00:00"]["undo"] == "settings set auto-upgrade on"

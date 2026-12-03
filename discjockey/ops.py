@@ -65,7 +65,7 @@ class Done:
 
 
 # The kinds of change `log_change` records (a line's `group`): `history` offers the undo of only the newest line of a group.
-GROUPS = ("playlists",)
+GROUPS = ("playlists", "settings")
 
 
 def _append_log(paths: Paths, line: dict) -> None:
@@ -83,9 +83,11 @@ def log_operation(paths: Paths, now: datetime, track_id: str, entry: dict | None
 
 def log_change(paths: Paths, now: datetime, group: str, operation: str, message: str, undo: list[str] | None, *,
                version: str | None = None) -> None:
-    """Logs a change that belongs to no song and moves no file (a change to playlists.txt): `undo` is the command
-    words of the opposite change (None: nothing undoes it), `version` the group's file as the change left it, so
-    `history` can tell the undo still fits. `group` is one of `GROUPS`."""
+    """Logs a change that belongs to no song and moves no file (a change to playlists.txt, or to the settings): `undo`
+    is the command words of the opposite change (None: nothing undoes it), `version` the group's file as the change
+    left it, so `history` can tell the undo still fits. A `playlists` line has one; a `settings` line has none (a
+    switch says the value wanted, the last write wins, and settings.json is saved by many things that must not end an
+    undo). `group` is one of `GROUPS`."""
     if group not in GROUPS:
         raise ValueError(f"{group!r} is not a group of changes ({', '.join(GROUPS)})")
     _append_log(paths, {"time": now.isoformat(timespec="seconds"), "track_id": "", "artist": None, "title": None,

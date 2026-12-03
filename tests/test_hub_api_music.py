@@ -111,6 +111,7 @@ def test_change_of_a_bound_folder_saves_and_asks_to_restart(tmp_path, monkeypatc
     other.mkdir()
     r = api.set_music_folder(str(other))
     assert r["ok"] and r["restart"] is True, r
+    assert r["music"]["path"] == str(other.resolve()) and r["music"]["state"] == "ok"  # the folder just saved
     assert library.read_music_folder(paths.support) == other.resolve()
     assert api._paths.root == paths.root  # no live rebind: the window closes and opens on the new folder
 

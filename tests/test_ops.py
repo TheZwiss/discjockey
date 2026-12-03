@@ -792,7 +792,7 @@ def test_log_change_refuses_an_unknown_group(tmp_path):
     with pytest.raises(ValueError):
         ops.log_change(paths, NOW, "colours", "x", "y", None)
     assert not paths.operations_log.exists()
-    assert ops.GROUPS == ("playlists",)
+    assert ops.GROUPS == ("playlists", "settings")
 
 
 def test_log_operation_lines_have_no_group_fields(tmp_path):
