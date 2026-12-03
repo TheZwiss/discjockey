@@ -20,7 +20,7 @@ function longList(base: Candidate[]): Candidate[] {
   const more = LONG.map((suffix, i): Candidate => {
     const c = extra[i % extra.length];
     const diff = i % 2 ? 2 : 25 + i * 7;
-    return { ...c, id: `long${i}`, key: `${c.source}:long${i}`, title: `${c.title} (${suffix})`,
+    return { ...c, id: `long${i}`, key: `${c.source}:long${i}`, cand_id: `cand:${c.source}:long${i}`, title: `${c.title} (${suffix})`,
       artist: `${c.artist} feat. A Very Long Featured Artist Name`, score: Math.max(20, 85 - i * 8),
       duration_s: c.duration_s === null ? null : c.duration_s + diff, length_diff_s: diff };
   });

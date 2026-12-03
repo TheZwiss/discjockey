@@ -388,6 +388,12 @@ describe('fake backend', () => {
     expect(await createFakeBridge('console').hide(['t2'], true)).toMatchObject({ ok: false, kind: 'console' });
     expect(await createFakeBridge('offline').search_candidates('t2')).toMatchObject({ ok: false, kind: 'offline' });
   });
+  it('while a sync runs, searches, previews and uses are refused sync_running (the engine\'s use too)', async () => {
+    const f = createFakeBridge('syncing');
+    expect(await f.search_candidates('t2')).toMatchObject({ ok: false, kind: 'sync_running' });
+    expect(await f.use_candidate('t2', { source: 'youtube_music', id: 'x' } as never)).toMatchObject({ ok: false, kind: 'sync_running' });
+    expect(await f.use_link('t2', 'https://youtu.be/zzzzzzzzzzz')).toMatchObject({ ok: false, kind: 'sync_running' });
+  });
   it('syncing starts with a running job that job_status shows at once', async () => {
     const f = createFakeBridge('syncing');
     const js = await f.job_status();

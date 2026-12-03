@@ -435,14 +435,21 @@ Shape: `UndoPreview` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjock
 
 `search_candidates(track_id)` — the versions the sources offer for a song. The current version is first (`current: true`,
 "you marked it as wrong" when `rejected`); colour `length_diff_s` green within ±3 s. Send a Candidate back unchanged to
-`preview` / `use_candidate`. Each Qobuz request waits its slot in the one pacing of this Mac (2-5 s after the previous Qobuz
+`preview` / `use_candidate`. The current version's row carries its download link (`url`; null for Qobuz, whose
+versions have no link and no preview). Each row has `cand_id`, `cand:<source>:<id>`, the id the command line names the
+version by (the window ignores it): every search remembers its versions in `<support>/cache/versions/`, one file each
+(`<source>_<id>.json`, the newest search's facts, never a `secret` or a `direct` flag), so a later command of any process
+can name one. Each Qobuz request waits its slot in the one pacing of this Mac (2-5 s after the previous Qobuz
 request of any process); a Qobuz that three failed requests in a row paused (until the next sync starts, in any process)
 is not asked at all: `notes` says "Qobuz was not searched: it is paused after 3 failed requests in a row." A search never
 changes that streak. "Any sync" is any process's (the registry, a queued one too), whatever music folder it is for.
 Shape: `Candidates` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 `preview(track_id, candidate)` — 30 s AIFF for youtube_music/soundcloud/youtube only (`can_preview`); qobuz → refused
-"Qobuz versions have no preview." Plays 20 s of it in the UI.
+"Qobuz versions have no preview." Plays 20 s of it in the UI. The answer is `{url, path}`: `path` is the AIFF's absolute
+path (`<support>/cache/previews/<source>_<id>.aiff`); `url` is the media server's address when there is a media server
+(the window; "The preview can't be played here." only when it gives none), else on the command line the file's
+`file://` address.
 Shape: `PreviewAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 `add_playlist(url)` — pasted link, a playlist of Spotify, Qobuz, SoundCloud or YouTube Music (`sources.recognise`); its info and tracks are read
@@ -528,8 +535,8 @@ same shape. Rules per method:
 | `hide(track_ids, hidden, expect?)` — one song or several (`track_ids`, a list; the window sends one). One job, kind `hide` / `unhide`, one row per song in `results` (`SwitchResult`): a song that is not in the library any more is `skipped` (`changed`), a song already as asked is `done` ("nothing to change") and writes no line to the operations log, every other song gets its own log line. Every song skipped ends the job `changed` (`NONE_IN_LIBRARY`) with the result kept; the command line's `prejob_hide` answers that, and a lone song that is gone or changed, before any job | `hide` / `unhide` | `SwitchResult` |
 | `never_download(track_ids, never)` — one song or several; with `never` a song must be in the sync plan (its actions or never rows, the plan as it is derived now), else it is `skipped` (`changed`), and none in it is `changed` before any job (`NOT_IN_PLAN` for one song, `NONE_IN_PLAN` for several); taking it back (`never` false) needs no plan row. One job per call, one row per song in `results` (`SwitchResult`); a song already as asked is `done` and writes no log line; every song skipped ends the job `changed` with the result kept (`prejob_never_download` answers the plan check before a job) | `never_download` | `SwitchResult` |
 | `add_bought_file(track_id, path, expect?)` — `path` is an absolute path of a file this process can read (the `path` of a `FileDropped` with `readable: true`, or any file a command names); refused (`refused`, before a job starts) when there is no file at it or macOS doesn't let Discjockey read it; nothing is remembered between the drop and the call, so "Add" can be tried again with the same path | `add_bought_file` | |
-| `use_candidate(track_id, candidate, expect?)` | `use_candidate` | |
-| `use_link(track_id, url, expect?)` — Qobuz track / YouTube / YT Music / SoundCloud link | `use_link` | |
+| `use_candidate(track_id, candidate, expect?)` — answers `sync_running` (no job) while any sync runs, as the searches do: the download is paced like a sync's | `use_candidate` | |
+| `use_link(track_id, url, expect?)` — Qobuz track / YouTube / YT Music / SoundCloud link; `sync_running` while any sync runs, as `use_candidate` | `use_link` | |
 | `reject_current(track_id, expect?)` — "None of these"; sets `rekordbox_check` (`wrong_song`) | `reject_current` | |
 | `rekordbox_checked(track_ids, batch_id?)` — "Done, checked in rekordbox" for a list (a batch card sends its done tracks): clears `rekordbox_check` and with it the undo. `batch_id` (the command line's `--batch aiff:<n>`; `track_ids` is then `[]`, both is `refused`, an unknown batch `refused`): the tracks that AIFF batch did; the window sends none | `rekordbox_checked` | `changed` when none of the named tracks had a check (the result still lists them as `not_checked`); the command line's own api finishes that job `ok` instead, `check done` answers `ok` with total 0 and the tracks as `skipped` rows |
 | `upgrade(track_ids, mode, plan_id?, expect?)` — `same_track\|new_track\|discard`, a list (one track is a list of one; a string, an empty list or an unknown mode, `swap` and `add_new` included, is `refused`). `same_track` is **Same track for any format** and runs one AIFF batch; `new_track` / `discard` run the list one after the other | `upgrade_batch` (same_track) / `upgrade_add_new` / `upgrade_discard` | One song with `expect` is checked first (`changed`, reason `rev_changed`); more than one song with `expect` is `bad_args` (`usage`, "--if-rev takes one song."). One-track `new_track`/`discard` also refuse a song that is gone, and a failure ends the job with its own words. A batch ends as a problem that still carries the batch in `JobFinished.result`: `stopped` ("Stopped after {done} of {total}."), `rekordbox_open`, `busy` (another window or the Terminal holds `rekordbox.lock`), `refused` (nothing in it could be done; each reason in `results`). A batch of one track that meets rekordbox open or `busy` before anything ran is closed (`state` done, the item skipped `rekordbox_open`/`busy`), so no Resume is offered; a bigger batch stays `stopped`. `plan_id` (the command line's `--plan`, `same_track` / `new_track` only; `discard` refuses it): only the songs of that plan that still stand run, the others are `skipped` with reason `changed`, and `new_since_plan` lists the songs the plan did not have; an unknown plan is `bad_args`, an old one `refused`, a plan with nothing standing `refused` (`changed`). |
@@ -545,7 +552,8 @@ first) every write method answers `busy` with "Discjockey is checking your Libra
 job kind for `JobStarted` / `JobFinished`; it has no `track_id`. `library scan --json` prints the job's result. Issue 43:
 nothing a song has is decided by one scan; a song whose file the scan does not see waits as missing and To-do lists it.
 
-`use_candidate` / `use_link` are refused (problem `refused`) before any request to Qobuz (no login, no link lookup,
+`use_candidate` / `use_link` answer `sync_running` while any sync runs (before anything else, as the searches do) and are
+refused (problem `refused`) before any request to Qobuz (no login, no link lookup,
 nothing counted) with the messages of `ops.refusal`: "This is the version you have now." (the candidate is the
 current file); "Your current file is not where Discjockey expects it. Run a sync first, so it can find the file again."
 (the file was moved in Finder); for Qobuz versions while Qobuz is paused "Not downloaded: Qobuz is paused, because
