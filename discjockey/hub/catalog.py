@@ -129,15 +129,28 @@ ALL_NARROWS: dict[str, tuple[str, ...]] = {"aiff convert": ("where", "todo"), "a
 # A command with a switch that runs another entry of the command: `<command> -> (the flag, the method the switch runs)`. The
 # parser offers the flag, `call.choose` picks the switch's entry with it (the command's other entry without it) and
 # `parser.SWITCH_WORDS` is what a line that gives the switch a word its entry does not take hears. `sync run
-# --auto-upgrade-only` is the sync's last phase alone; `duplicate keep --all` is Keep all (no file stays apart).
+# --auto-upgrade-only` is the sync's last phase alone; `duplicate keep --all` is Keep all (no file stays apart). A switch
+# whose flag is also a flag of its entry's parameters takes that parameter's value (`version use --link URL`: use_link's
+# `url`): `switch_value` names it, a bare switch has none.
 SWITCHES: dict[str, tuple[str, str]] = {"sync run": ("--auto-upgrade-only", "auto_upgrade_run"),
-                                        "duplicate keep": ("--all", "keep_duplicates")}
+                                        "duplicate keep": ("--all", "keep_duplicates"),
+                                        "version use": ("--link", "use_link")}
 
 
 def switch_of(entry: "Entry") -> str | None:
     """The flag whose entry `entry` is (`--auto-upgrade-only` for `auto_upgrade_run`), None for any other entry."""
     flag, method = SWITCHES.get(" ".join(entry.command), (None, None))
     return flag if entry.method == method else None
+
+
+def switch_value(command: str) -> str | None:
+    """The parameter a command's switch carries a value for (`url` of `version use --link URL`): the key of the switch
+    entry's `params` whose flag is the switch's flag; None for a bare switch or a command without one."""
+    if (switch := SWITCHES.get(command)) is None:
+        return None
+    flag, method = switch
+    return next((name for e in ENTRIES if e.method == method and " ".join(e.command) == command
+                 for name, arg in e.params.items() if arg.flag == flag), None)
 
 
 # How a command with several non-read entries picks the one that runs, `<command> -> the rule in words` (every such command
@@ -356,6 +369,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("keep_preview", "", "R", cli_first=True, pages="moves", built=True),  # `duplicate keep --dry-run`
     _e("add_file_preview", "", "R", cli_first=True, built=True),  # `version add-file --dry-run`
     _e("reject_preview", "", "R", cli_first=True, built=True),  # `version reject --dry-run`
+    _e("use_preview", "", "R", cli_first=True, built=True),  # `version use --dry-run`
     _e("move_batches", "", "R", built=True),  # the window's own list; `batch list` is `batches`
     _e("undo_preview", "", "R", params={"batch_id": _positional("moves", type="int")}, pages="rows",
        built=True),  # `batch undo moves:<n> --dry-run`
@@ -523,10 +537,21 @@ ENTRIES: tuple[Entry, ...] = (
     _e("add_bought_file", "version add-file", "J", 'version add-file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" "Downloads/Get Naughty (Extended).wav" --dry-run',
        params={"track_id": TRACK, "path": _positional("local_path")}, dry_run="add_file_preview", built=True,
        locks={"library"}, answers=("changed", "refused")),
-    _e("search_candidates", "version search", "RJ", params={"track_id": TRACK}, planned="phase 4: V4.6"),
-    _e("preview", "version preview", "RJ", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
-    _e("use_candidate", "version use", "J", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
-    _e("use_link", "version use", "J", params={"track_id": TRACK, "url": Arg("--link")}, planned="phase 4: V4.6"),
+    _e("search_candidates", "version search", "RJ",
+       'version search "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_id": TRACK},
+       built=True, answers=("sync_running", "changed")),
+    _e("preview", "version preview", "RJ",
+       'version preview "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" cand:youtube_music:Qx2Lr0vB7sE',
+       params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, built=True,
+       answers=("sync_running", "changed")),
+    _e("use_candidate", "version use", "J",
+       'version use "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" cand:youtube_music:Qx2Lr0vB7sE --dry-run',
+       params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, dry_run="use_preview", built=True,
+       locks={"library"}, answers=("sync_running", "changed", "refused")),
+    _e("use_link", "version use", "J",
+       'version use "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --link "https://music.youtube.com/watch?v=Qx2Lr0vB7sE" --dry-run',
+       params={"track_id": TRACK, "url": Arg("--link")}, dry_run="use_preview", built=True, locks={"library"},
+       answers=("sync_running", "changed", "refused")),
     _e("reject_current", "version reject", "J", 'version reject "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_id": TRACK},
        needs_yes=True, dry_run="reject_preview", built=True, locks={"library"}, answers=("changed", "refused")),
     # --- methods the command line needs and the window has not (their shapes belong to the group that builds them)

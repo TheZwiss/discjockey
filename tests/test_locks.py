@@ -187,7 +187,7 @@ def test_spotify_sign_out_holds_the_support_lock(support, monkeypatch):
 # file. A new write site fails here and names its file: give it the support lock (or say why it needs none) and add it.
 WRITE_SITES = {
     "app_update.py": (1, "app_update.json: one owner, one whole-file atomic write"),
-    "candidates.py": (2, "the cache folder's own files: one owner, whole-file atomic writes"),
+    "candidates.py": (3, "the cache folder's own files (protected sources, remembered versions, previews): whole-file atomic writes, no support lock"),
     "db.py": (4, "library.db's own files and backups: the library lock, not the support folder"),
     "hub/api.py": (1, "_save_spotify_app: inside support_lock"),
     "hub/media.py": (1, "the media cache: one owner, whole-file atomic write"),

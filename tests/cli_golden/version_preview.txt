@@ -1,0 +1,2 @@
+Url   file://<tmp>/music/.support/cache/previews/youtube_music_Qx2Lr0vB7sE.aiff
+Path  <tmp>/music/.support/cache/previews/youtube_music_Qx2Lr0vB7sE.aiff

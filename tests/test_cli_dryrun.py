@@ -595,6 +595,8 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "playlist edit": [({"op.file": "a-playlists-file"}, {})],
     "version add-file": [({"track_id": "a-lossy-track", "path": "a-bought-file"}, {})],
     "version reject": [({"track_id": "first-track"}, {})],
+    "version use": [({"track_id": "a-lossy-track", "candidate": "a-found-version"}, {}),
+                    ({"track_id": "a-lossy-track", "url": "https://music.youtube.com/watch?v=Qx2Lr0vB7sE"}, {"switch": True})],
 }
 
 
@@ -641,6 +643,12 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
     if args.get("track_id") in ("a-lossy-track", "first-track"):  # every `make_lib` song is a not lossless one with its file
         args["track_id"] = lib.tracks[0]
         assert library.load_state(lib.paths)["tracks"][lib.tracks[0]]["status"] in ops.NOT_LOSSLESS_YET
+    if args.get("candidate") == "a-found-version":  # a version a search found and remembered: named by its id
+        from discjockey import candidates
+        found = candidates.Candidate("youtube_music", "Qx2Lr0vB7sE", "Get Naughty", "Armin Hermann - Topic", 268.0,
+                                     url="https://music.youtube.com/watch?v=Qx2Lr0vB7sE")
+        candidates.remember(lib.paths, [found])
+        args["candidate"] = f"cand:{found.key}"
     if args.get("path") == "a-bought-file":  # a WAV outside the music folder (what `version add-file` would copy in)
         bought = tmp_path_factory.mktemp("bought") / "Bought.wav"
         bought.write_bytes(b"RIFF bought")

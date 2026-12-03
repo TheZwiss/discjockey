@@ -37,7 +37,7 @@ GLOBAL_FLAGS = [
     {"flag": "--jsonl", "says": "print one JSON object per line (job commands)"},
     {"flag": "--wait", "says": "seconds to wait for a job to finish before answering (job commands)"},
     {"flag": "--detach", "says": "start a job and answer at once (job commands)"},
-    {"flag": "--wait-busy", "says": "seconds to wait while another Discjockey process holds the library (job commands)"},
+    {"flag": "--wait-busy", "says": "seconds to wait while another Discjockey process holds the library or runs a sync (job commands)"},
     {"flag": "--verbose", "says": "show the raw facts and the details too"},
     {"flag": "--no-color", "says": "no colour in the text pages"},
 ]
@@ -190,8 +190,11 @@ def _flag_values(entries: list[Entry], args: list[dict], flags: list[str]) -> di
     params = catalog.effective_params(primary, parser.signature_of(primary.method))
     out = {a["word"]: parser.form_of(a["name"], params[a["name"]]) for a in args
            if not a["positional"] and a["type"] != "bool"}
+    command = " ".join(primary.command)
     for flag in flags:
         word = parser.VALUE_FLAGS.get(flag) or (parser.SELECTION_FLAGS.get(flag) or (None, None, None))[2]
+        if (value := catalog.switch_value(command)) is not None and flag == catalog.SWITCHES[command][0]:
+            word = catalog.key_of(value).upper()  # a switch with a value (`version use --link URL`)
         if word:
             out[flag] = word
     return out

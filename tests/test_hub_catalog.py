@@ -14,14 +14,14 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 31
+PLANNED_CEILING = 27
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
 CLI_FIRST = {"freshness", "resolve", "find_tracks", "rekordbox_preview", "batches", "batch_detail", "history", "doctor", "status_view", "rekordbox_match", "library_superseded", "select_listing",
              "upgrade_preview", "undo_upgrade_preview", "batch_undo_preview", "result_words", "fill_facts", "facts_preview", "auto_upgrade_preview", "auto_upgrade_run", "settings_view",
              "rekordbox_backups", "rekordbox_restore", "rekordbox_restore_preview", "keep_preview",
-             "add_file_preview", "reject_preview"}
+             "add_file_preview", "reject_preview", "use_preview"}
 
 
 def bridge_methods() -> dict[str, inspect.Signature]:
@@ -252,6 +252,12 @@ def test_a_switch_runs_a_method_that_is_an_entry_of_its_command():
         assert catalog.switch_of(entry) == flag
         others = [e for e in catalog.ENTRIES if e.command == tuple(command.split()) and e is not entry and e.kind == "J"]
         assert others and all(catalog.switch_of(e) is None for e in others), command
+
+
+def test_no_read_job_names_pages():
+    """The worker never pages a read job (`call.paged` leaves an answer of an entry without `pages` as it is, `page` null,
+    as for every R without `pages`): a read job that names `pages` would promise a page nobody cuts."""
+    assert [e for e in catalog.ENTRIES if e.kind == "RJ" and e.pages] == []
 
 
 def test_the_planned_count_only_shrinks():

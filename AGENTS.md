@@ -149,8 +149,8 @@ Every command follows the same rules, so you can drive all of them the same way.
   than 50 own files whose facts are unread is `refused` (`facts_missing`, next `library facts`; up to 50 are read in
   memory and never stored, in the window too; past 50 the window plans on the stored facts and never refuses).
   `--if-rev EXPECT` is taken by the single-song writes (`upgrade apply`, `upgrade discard`, `track hide|unhide`,
-  `version add-file`, `version reject`): they refuse with `rev_changed` when the song changed since you read it (the
-  dry runs of `version add-file` and `version reject` give the `rev` to use; `track hide` takes it with one song only).
+  `version add-file`, `version reject`, `version use`): they refuse with `rev_changed` when the song changed since you read it (the
+  dry runs of `version add-file`, `version reject` and `version use` give the `rev` to use; `track hide` takes it with one song only).
   The `playlist` changes take `--if-version VERSION` (below). A dry run refuses both guards (`conflicting_flags`).
 - **Locks and `busy`.** One writer at a time: a write command takes the library lock like the window does. Another
   Discjockey job, a window's job or a terminal run holding it answers `busy` (exit 3, reasons `library_lock`,
@@ -269,6 +269,9 @@ command that writes (needs the person's go, dry run first where the command has 
 | **W** Hide songs from the to-do list, or show them again (nothing moves or downloads) | `track hide TRACK…` / `track unhide TRACK…` (also `-` or `--rows`) |
 | **W** Add a file the person bought as a song's file (copied, never moved; FLAC and MP3 become AIFF) | `version add-file TRACK PATH --dry-run`, then without |
 | **W** None of these: the current file goes to `Superseded/` and the next sync searches again (needs `--yes`) | `version reject TRACK --dry-run`, then `--yes` |
+| Other versions of a song from Qobuz, YouTube Music, SoundCloud and YouTube, the one you have first, each with its id (a read job; refused while a sync runs) | `version search TRACK` |
+| 30 seconds of a version as a file to play (YouTube Music, SoundCloud, YouTube; not Qobuz) | `version preview TRACK cand:SOURCE:ID` |
+| **W** Use a version a search found, or one at a link: it is downloaded, used only if its length fits, and the current file goes to `Superseded/` | `version use TRACK cand:SOURCE:ID --dry-run`, then without (or `--link URL`) |
 | What the person still has to check in rekordbox | `check list [--hidden]` |
 | **W** Mark those checks done (only after the person did them) | `check done (TRACK… \| --all \| --batch aiff:N)` |
 | Songs whose file is missing, with the day it went missing and where it was | `missing list [--hidden]` |
@@ -517,7 +520,6 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
 touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
 
-- **Per-song decisions:** searching for another version, previewing or using a candidate or a link.
 - **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube, choosing or changing the music
   folder, skipping the import. `login list` and `setup status` only read.
 - **Limits and tools:** saving a daily limit (`limits set` only shows what it would do), marking a limit warning as

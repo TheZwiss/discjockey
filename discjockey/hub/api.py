@@ -42,10 +42,10 @@ from ..sources import soundcloud, spotify, youtube_music
 from ..sources.soundcloud import YOU as SOUNDCLOUD_YOU  # the module imports yt-dlp only inside functions
 from .. import auto_upgrade, batches, convert, rekordbox, report as rep, run, upgrades
 from ..rekordbox import backup as rb_backup, lock as rb_lock, match as rb_match, preview as rb_preview, process as rb_process
-from ..accounts import ACCOUNTS, BROWSERS, SERVICE_NAMES, SERVICES, check_message
+from ..accounts import ACCOUNT_OF, ACCOUNTS, BROWSERS, SERVICE_NAMES, SERVICES, check_message
 from ..acquire import make_ready
 from ..candidates import current_key
-from ..fallback import FallbackSource
+from ..fallback import FallbackSource, stream_url
 from ..library import NoLibrary, Paths, Resolved, StateError, SupportPaths
 from ..events import BatchProgress, Cancelled, CancelToken, Result, no_emit
 from ..models import (SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES, AiffBatchRow, BatchResult, BatchRow, Candidate,
@@ -102,7 +102,7 @@ NEWER_CHECK_STEP = "This track was changed again after this batch, so its check 
 CHECK_ENDS_UNDO = " Their undo has ended: `track undo` can't put them back any more."
 BATCH_OR_TRACKS = "Name the tracks or a batch, not both."
 NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "rekordbox restore", "library facts", "folder add", "folder remove",
-                         "missing download", "missing remove", "duplicate keep", "version add-file", "version reject"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file` and `version reject`: `--if-rev`, one song)
+                         "missing download", "missing remove", "duplicate keep", "version add-file", "version reject", "version use"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file`, `version reject` and `version use`: `--if-rev`, one song)
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
@@ -144,7 +144,8 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "prejob_save_playlists", "prejob_add_liked_music", "plan_checked",
                                  "prejob_answer_same_song", "prejob_keep_file", "prejob_keep_duplicates",
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
-                                 "prejob_reject_current", "add_file_preview", "reject_preview"))  # `settings_view` needs none
+                                 "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
+                                 "prejob_use_link", "prejob_preview", "use_preview"))  # `settings_view` needs none
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
@@ -2589,25 +2590,31 @@ class HubApi:
             more = [m for m in more if not m.startswith("Qobuz is not set up")]
         rows = [candidate_row(s.candidate, track, score=s.score, matches=s.matches, length_ok=s.length_ok,
                               current=s.current, rejected=s.rejected) for s in found]
+        versions = [s.candidate for s in found]
         key = current_key(e)
         if key and not any(r["current"] for r in rows):  # the version in the library, as the dialog's first row
-            source, sid = key.split(":", 1)
-            rows.insert(0, candidate_row(Candidate(source, sid, e["title"], e["artist"], None), track, score=None,
-                                         matches=False, length_ok=True, current=True,
+            source, sid = key.split(":", 1)  # its link is its id's (a Qobuz version has none, nor a preview)
+            versions.insert(0, Candidate(source, sid, e["title"], e["artist"], None, url=stream_url(source, sid)))
+            rows.insert(0, candidate_row(versions[0], track, score=None, matches=False, length_ok=True, current=True,
                                          rejected=key in (e.get("rejected_sources") or [])))
+        try:  # so a later command, of any process, can name a version by its id (`version use`)
+            candidates.remember(self._paths, versions)
+        except OSError:
+            log.warning("could not remember the versions of this search", exc_info=True)
         return {"track_id": track_id, "track_duration_s": round(track.duration_ms / 1000, 1),
                 "current_quality_label": views.quality_label(e), "candidates": rows, "notes": notes + more}
 
     @bridge
     def preview(self, track_id: str, candidate: dict) -> dict:
         self._no_sync_running()
-        self._entry(self._state(), track_id)
-        cand = to_candidate(candidate)
+        cand = self._preview_checked(track_id, candidate)
         out = candidates.preview(self._paths, cand, self._svc.fallback())
-        url = self._media.url(media_mod.cache_address(self._paths, out)) if self._media is not None else None
+        if self._media is None:  # the command line: the file itself
+            return {"url": out.as_uri(), "path": str(out)}
+        url = self._media.url(media_mod.cache_address(self._paths, out))
         if url is None:
             raise OpProblem("The preview can't be played here.", "failed")
-        return {"url": url}
+        return {"url": url, "path": str(out)}
 
     # --- write jobs (one at a time; each returns {"job_id"} at once, the outcome comes as JobFinished) ---
 
@@ -3020,6 +3027,7 @@ class HubApi:
 
     @bridge
     def use_candidate(self, track_id: str, candidate: dict, expect: str | None = None) -> dict:
+        self._no_sync_running()  # the download is paced like a sync's
         cand = to_candidate(candidate)
 
         def find(qobuz, fallback):
@@ -3030,6 +3038,7 @@ class HubApi:
 
     @bridge
     def use_link(self, track_id: str, url: str, expect: str | None = None) -> dict:
+        self._no_sync_running()
         source, _ = candidates.parse_link(url)  # a plain message at once for links Discjockey can't use
 
         def find(qobuz, fallback):
@@ -3115,6 +3124,38 @@ class HubApi:
         if (problem := ops.reject_problem(self._paths, e)) is not None:
             raise OpProblem(problem, "refused")
         return state, e
+
+    def _preview_checked(self, track_id: str, candidate: dict) -> Candidate:
+        """`preview`'s refusals (the song gone, a row that is no version, a Qobuz version) as a check that changes
+        nothing. Returns the version."""
+        self._entry(self._state(), track_id)
+        cand = to_candidate(candidate)
+        if cand.source not in candidates.FALLBACK:
+            raise ValueError(candidates.NO_QOBUZ_PREVIEW)
+        return cand
+
+    def _use_checked(self, track_id: str, candidate: dict | None, url: str | None,
+                     expect: str | None) -> tuple[dict, dict, Candidate | None, str]:
+        """`use_candidate`'s and `use_link`'s refusals known before any request (exactly one of a version and a link,
+        the song gone or changed, the version it already has, a link nobody can use, a missing file, a Qobuz that is
+        paused or used up) as a check that changes nothing. Returns the records, the song's, the version (None for a
+        link: it is known only once the job looks it up) and its source."""
+        if (candidate is None) == (url is None):
+            raise ValueError(engine_words.NO_VERSION_GIVEN)
+        state = self._state()
+        e = self._rev_checked(state, track_id, expect)
+        if candidate is not None:
+            if isinstance(candidate, dict) and f"{candidate.get('source')}:{candidate.get('id')}" == current_key(e):
+                raise OpProblem(ops.CURRENT_VERSION)  # before `to_candidate`: a stale remembered row may lack its link
+            cand = to_candidate(candidate)
+            source = cand.source
+        else:
+            cand = None
+            source, _ = candidates.parse_link(url)  # the plain message of what a link can be
+        problem = ops.refusal(self._paths, e, cand, self._budget(state), source == "qobuz")
+        if problem:
+            raise OpProblem(problem)
+        return state, e, cand, source
 
     def _batch_work(self, make: Callable[[], int] | None, resume: int | None, *, alone: bool,
                     left: Sequence[batches.ItemResult] = (), extra: Mapping | None = None,
@@ -4094,15 +4135,17 @@ class HubApi:
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
         if method in ("missing_files", "missing_files_preview", "keep_preview", "hide", "never_download",
-                  "add_file_preview", "reject_preview") \
+                  "add_file_preview", "reject_preview", "use_preview") \
                 and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
         if method in ("undo_upgrade", "batch_undo") and isinstance(result.get("results"), list):
             return self._undo_words(result)
         if method == "rekordbox_checked" and isinstance(result.get("checked"), list):
             return self._checked_words(result)
-        if method in ("add_bought_file", "reject_current") and isinstance(result.get("result"), dict):
-            said = engine_words.BOUGHT_ADDED if method == "add_bought_file" else engine_words.REJECTED
+        if method in ("add_bought_file", "reject_current", "use_candidate", "use_link") \
+                and isinstance(result.get("result"), dict):
+            said = {"add_bought_file": engine_words.BOUGHT_ADDED, "reject_current": engine_words.REJECTED}.get(
+                method, engine_words.USED)
             return {"message": said.format(path=result["result"]["path"])}  # the window toasts by the job's kind
         if method == "rekordbox_restore" and "saved_current" in result:
             return self._restore_words(result)
@@ -4657,8 +4700,10 @@ CANDIDATE_FIELDS = ("source", "id", "title", "artist", "duration_s", "url", "isr
 
 
 def candidate_row(c: Candidate, track: SourceTrack, **scored) -> dict:
-    """One row of the "Wrong song?" dialog. The page sends the row back as it is (use_candidate, preview)."""
-    return {**{f: getattr(c, f) for f in CANDIDATE_FIELDS}, "key": c.key, "source_name": SOURCE_NAMES[c.source],
+    """One row of the "Wrong song?" dialog. The page sends the row back as it is (use_candidate, preview). `cand_id` is
+    the id the command line names the version by."""
+    return {**{f: getattr(c, f) for f in CANDIDATE_FIELDS}, "key": c.key, "cand_id": fmt_id("candidate", c.key),
+            "source_name": SOURCE_NAMES[c.source],
             "length_diff_s": round(c.duration_s - track.duration_ms / 1000, 1) if c.duration_s else None,
             "can_preview": c.source in candidates.FALLBACK, **scored}
 
@@ -4687,7 +4732,7 @@ class CliApi(HubApi):
                  "files_choice": "_resolve_files_choice", "folder_rename": "_resolve_folder_rename",
                  "file_move": "_resolve_file_move", "question": "_resolve_question",
                  "duplicate": "_resolve_duplicate", "file": "_resolve_file",
-                 "same_answer": "_resolve_same_answer"}  # kind -> the method that makes it (grows per group)
+                 "same_answer": "_resolve_same_answer", "candidate": "_resolve_candidate"}  # kind -> the method that makes it (grows per group)
     _resume_first = True
     _skipped_check_is_ok = True
     _via = "terminal"
@@ -4838,6 +4883,25 @@ class CliApi(HubApi):
         return {}
 
     @_answering
+    def prejob_use_candidate(self, track_id: str, candidate: dict, expect: str | None = None) -> dict:
+        """`use_candidate`'s refusals (see `_use_checked`) answered before the job. No `sync_running` here: that is a
+        `busy` answer, which `--wait-busy` asks again."""
+        self._use_checked(track_id, candidate, None, expect)
+        return {}
+
+    @_answering
+    def prejob_use_link(self, track_id: str, url: str, expect: str | None = None) -> dict:
+        """`use_link`'s refusals (see `_use_checked`) answered before the job."""
+        self._use_checked(track_id, None, url, expect)
+        return {}
+
+    @_answering
+    def prejob_preview(self, track_id: str, candidate: dict) -> dict:
+        """`preview`'s refusals (a song that is gone, a Qobuz version) answered before the job."""
+        self._preview_checked(track_id, candidate)
+        return {}
+
+    @_answering
     def prejob_add_liked_music(self) -> dict:
         """`add_liked_music`' refusals (`setting_off`, `exists`) answered before the job."""
         self._liked_music_checked()
@@ -4942,7 +5006,8 @@ class CliApi(HubApi):
         nobody resolves yet is a failure. Kinds so far: `track` (a song key as it is, or the path of a file of the
         library, absolute or relative to the music folder, to its song key) and `collection` (`all`, `unlisted`,
         `playlist:<name>`, `folder:<path>`, to `{view, key}`; an unknown one is `unknown_id`), `place` (`open folder`'s
-        word, to the path `reveal` takes) and `report_file` (`report:<stamp>`, `last` or `not-lossless`)."""
+        word, to the path `reveal` takes), `report_file` (`report:<stamp>`, `last` or `not-lossless`) and `candidate`
+        (`cand:<source>:<id>`, to the version a search remembered)."""
         resolver = self.RESOLVERS.get(kind)
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
@@ -5000,8 +5065,44 @@ class CliApi(HubApi):
         `prejob_reject_current`'s. Reads only: no job, no lock, no plan."""
         state, e = self._reject_checked(track_id, None)
         to = ops.superseded_name(self._paths, state, track_id, e)
-        return {"track_id": track_id, "rev": models.rev(e), "from_path": e["path"], "to": to,
-                "words": engine_words.REJECT_DRY.format(to=to)}
+        parked = (e.get("upgrade") or {}).get("file")  # `_move_away` deletes it: it belongs to the file that goes
+        words = engine_words.REJECT_DRY.format(to=to)
+        if parked:
+            words += " " + engine_words.DRY_PARKED.format(parked=parked)
+        return {"track_id": track_id, "rev": models.rev(e), "from_path": e["path"], "to": to, "parked": parked,
+                "words": words}
+
+    @cli_first
+    def use_preview(self, track_id: str, candidate: dict | None = None, url: str | None = None) -> dict:
+        """The dry run of `version use` (both entries): the version it would download (a remembered version's facts, or
+        only the link: it is looked up when the job runs), where the current file would go, the parked upgrade it would
+        delete and the login a YouTube Music or SoundCloud download would go through. `{track_id, rev, source,
+        source_name, cand_id, title, artist, duration_s, link, qobuz, account, current, to, parked, words}`; `rev` as
+        `add_file_preview`'s. The refusals are `prejob_use_candidate`'s and `prejob_use_link`'s. Reads only: no job, no
+        lock, no plan, no request to any source."""
+        state, e, cand, source = self._use_checked(track_id, candidate, url, None)
+        current = e.get("path")  # `ops.refusal` already refused one whose file is gone
+        to = ops.superseded_name(self._paths, state, track_id, e) if current else None  # the job's own `old_dst`
+        parked = (e.get("upgrade") or {}).get("file")  # the job deletes it too
+        service = ACCOUNT_OF.get(source)
+        budgets = self._account_budgets(state)
+        account = service if service in budgets and not budgets[service].exhausted() else None  # the job tries this login
+        source_name = SOURCE_NAMES[source]
+        words = engine_words.USE_DRY.format(what=f"{cand.artist} - {cand.title}" if cand else engine_words.USE_DRY_LINK,
+                                            source=source_name)
+        if current:
+            words += " " + engine_words.USE_DRY_CURRENT.format(current=current, to=to)
+        if parked:
+            words += " " + engine_words.DRY_PARKED.format(parked=parked)
+        if source == "qobuz":
+            words += " " + engine_words.USE_DRY_QOBUZ
+        if account:
+            words += " " + engine_words.USE_DRY_ACCOUNT.format(account=SERVICE_NAMES[account])
+        return {"track_id": track_id, "rev": models.rev(e), "source": source, "source_name": source_name,
+                "cand_id": fmt_id("candidate", cand.key) if cand else None, "title": cand.title if cand else None,
+                "artist": cand.artist if cand else None, "duration_s": cand.duration_s if cand else None,
+                "link": url, "qobuz": source == "qobuz", "account": account, "current": current, "to": to,
+                "parked": parked, "words": words}
 
     @cli_first
     def fill_facts(self) -> dict:
@@ -5286,6 +5387,18 @@ class CliApi(HubApi):
         is open is the answer's own check (`prejob_answer_same_song`)."""
         song_key, _, own_key = str(parse_id(text, ("question",)).value).rpartition("~")
         return {"song_key": song_key, "own_key": own_key}
+
+    def _resolve_candidate(self, text: str) -> dict:
+        """A version id `cand:<source>:<id>` as the row `to_candidate` takes: what the last search that found it
+        remembered (`candidates.remember`). The song is not asked: a remembered version is the same version for any
+        song, as a link is."""
+        key = str(parse_id(text, ("candidate",)).value)
+        if key.split(":", 1)[0] not in candidates.SOURCE_RANK:
+            raise BadId("unknown_id", engine_words.VERSION_FORM)
+        cand = candidates.remembered(self._paths, key)
+        if cand is None:
+            raise BadId("unknown_id", engine_words.VERSION_UNKNOWN.format(id=text.strip()))
+        return {**{f: getattr(cand, f) for f in CANDIDATE_FIELDS}, "key": cand.key}
 
     def _resolve_duplicate(self, text: str) -> dict:
         """`duplicate keep`'s id `dup:<ids>` as `{group_id, paths}`: the id as the engine writes it and the paths of its

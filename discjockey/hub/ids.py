@@ -16,6 +16,7 @@ path from an id.
 | `collection` | `all`, `unlisted`, `playlist:<folder>`, `folder:<path>` | |
 | `duplicate` | `dup:<sorted file ids>`: the engine's own group id (`models.group_id`), as it is | the ids in any order |
 | `question` | `same:<song key>~<own key>` | |
+| `candidate` | `cand:<source>:<id>`: a version `version search` found (a song key's own form is a track, so the prefix) | |
 
 A bare path where a track or a file is meant is `Ident("path", text)` for `resolve` to settle. `FORMS` is that table's
 "what a person types" column, as the words `help` shows: the one place that knows the forms."""
@@ -28,11 +29,12 @@ from dataclasses import dataclass
 from ..models import SERVICE_NAMES
 
 KINDS = ("track", "file", "aiff", "moves", "job", "report", "plan", "folder", "playlist", "collection", "duplicate",
-         "question")
+         "question", "candidate")
 BATCH_KINDS = ("aiff", "moves")
 FORMS = {"track": "TRACK", "file": "file:N", "aiff": "aiff:N", "moves": "moves:N", "batch": "aiff:N|moves:N",
          "job": "job:ID|current", "report": "report:STAMP|last", "plan": "plan:ID", "folder": "FOLDER",
          "playlist": "PLAYLIST", "collection": "COLLECTION", "duplicate": "dup:IDS", "question": "same:ID",
+         "candidate": "cand:SOURCE:ID",
          "action": "act:ID", "how_many": "5|10|25|50|fits|all|N"}  # kind -> what the person types (`help`, usage errors); the last two are `sync run`'s words, not id kinds
 SERVICE_PREFIXES = tuple(f"{service}:" for service in SERVICE_NAMES if service != "spotify")  # a Spotify id is bare
 
@@ -72,6 +74,8 @@ def fmt(kind: str, value: int | str) -> str:
         return str(value)
     if kind == "question":
         return f"same:{value}"
+    if kind == "candidate":
+        return f"cand:{value}"
     return f"{kind}:{value}"
 
 
@@ -100,7 +104,7 @@ def _wrong_kind(kind: str, allowed: tuple[str, ...], text: str) -> BadId:
 
 def _article(kind: str) -> str:
     return {"aiff": "an aiff batch", "moves": "a move batch", "duplicate": "a duplicate group",
-            "question": "a question"}.get(kind, f"a {kind}")
+            "question": "a question", "candidate": "a version"}.get(kind, f"a {kind}")
 
 
 def _names(allowed: tuple[str, ...]) -> str:
@@ -112,7 +116,7 @@ _KIND_WORDS = {"track": "a track", "file": "a file", "aiff": f"an aiff batch ({F
                "moves": f"a move batch ({FORMS['moves']})",
                "job": "a job", "report": "a report", "plan": "a plan", "folder": "a folder", "playlist": "a playlist",
                "collection": "a collection", "duplicate": f"a duplicate group ({FORMS['duplicate']})",
-               "question": f"a question ({FORMS['question']})"}
+               "question": f"a question ({FORMS['question']})", "candidate": f"a version ({FORMS['candidate']})"}
 
 
 def _bare_number(text: str, allowed: tuple[str, ...]) -> Ident:
@@ -140,6 +144,13 @@ def _prefixed(text: str, prefix: str, rest: str, allowed: tuple[str, ...]) -> Id
         if "question" not in allowed:
             raise _wrong_kind("question", allowed, text)
         return Ident("question", _question_id(text, rest))
+    if prefix == "cand":
+        if "candidate" not in allowed:
+            raise _wrong_kind("candidate", allowed, text)
+        source, _, sid = rest.partition(":")
+        if not source or not sid:
+            raise BadId("unknown_id", f"{text} is not a version id: {FORMS['candidate']} is.")
+        return Ident("candidate", rest)
     if prefix in ("job", "plan", "report"):
         kind = prefix
         if kind not in allowed:

@@ -446,6 +446,32 @@ class RejectPreview(TypedDict):
                           "the song as it is now.", shown=False)]
     from_path: Annotated[str, F("The current file, as the records hold it.")]
     to: Annotated[str, F("Where it would go, relative to the music folder: its place in Superseded/ as things stand.")]
+    parked: Annotated[str | None, F("The upgrade waiting in Upgrades ready that the change deletes, else null.")]
+    words: Annotated[str, F("What would happen, in words.")]
+
+
+@shape
+class UsePreview(TypedDict):
+    """The dry run of `version use` (a version a search found, or a link): nothing is downloaded, moved or counted."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.", shown=False)]
+    rev: Annotated[str, F("The song's rev now: give it as `--if-rev` so the download acts only on the song as this dry "
+                          "run saw it.", shown=False)]
+    source: Annotated[str, F("The version's source (`qobuz`, `youtube_music`, `soundcloud`, `youtube`).", shown=False)]
+    source_name: Annotated[str, F("The source in short words.")]
+    cand_id: Annotated[str | None, F("The version's id, `cand:<source>:<id>`; null for a link.")]
+    title: Annotated[str | None, F("The version's title; null for a link (it is looked up when the job runs).")]
+    artist: Annotated[str | None, F("The version's artist; null for a link.")]
+    duration_s: Annotated[float | None, F("The version's length in seconds; null for a link or when the source gave "
+                                          "none.")]
+    link: Annotated[str | None, F("The link you gave, else null.")]
+    qobuz: Annotated[bool, F("The download comes from Qobuz and counts toward today's Qobuz downloads.")]
+    account: Annotated[str | None, F("The login the download goes through if it offers the better stream (`youtube`, "
+                                     "`soundcloud`), else null.")]
+    current: Annotated[str | None, F("The song's current file when it is on disk: it would move to `to`. Null when "
+                                     "there is none.")]
+    to: Annotated[str | None, F("Where the current file would go, relative to the music folder: its place in "
+                                "Superseded/ as things stand. Null when there is no current file.")]
+    parked: Annotated[str | None, F("The upgrade waiting in Upgrades ready that the change deletes, else null.")]
     words: Annotated[str, F("What would happen, in words.")]
 
 
@@ -621,7 +647,7 @@ ANSWERS: dict[str, str] = {
     "history": "History", "doctor": "Doctor", "status_view": "StatusView", "rekordbox_match": "RekordboxMatch",
     "library_superseded": "Superseded",
     "batch_undo_preview": "BatchUndoPreview", "facts_preview": "FactsPreview", "keep_preview": "KeepPreview",
-    "add_file_preview": "AddFilePreview", "reject_preview": "RejectPreview",
+    "add_file_preview": "AddFilePreview", "reject_preview": "RejectPreview", "use_preview": "UsePreview",
     "show_in_finder": "Opened", "reveal": "Opened", "open_report": "Opened", "open_licenses": "Opened",
     "open_external": "Opened", "open_privacy_settings": "Opened",
     # J methods: the shape of the job's result

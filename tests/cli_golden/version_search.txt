@@ -1,0 +1,10 @@
+Track id               t2
+Track duration s       268.0
+Current quality label  16.0 kHz
+Notes                  Qobuz is not set up, so only YouTube Music, SoundCloud and YouTube were searched.
+
+Candidates
+Source         Id           Title        Artist                 Duration s  Url                                            Isrc  Album  Label  Image url  Key                        Cand id                         Source name    Length diff s  Can preview  Score  Matches  Length ok  Current  Rejected
+youtube        abcdefghijk  Get Naughty  Armin Hermann          none        https://www.youtube.com/watch?v=abcdefghijk    none  none   none   none       youtube:abcdefghijk        cand:youtube:abcdefghijk        YouTube        none           yes          none   no       yes        yes      no
+youtube_music  Qx2Lr0vB7sE  Get Naughty  Armin Hermann - Topic  268.0       https://music.youtube.com/watch?v=Qx2Lr0vB7sE  none  none   none   none       youtube_music:Qx2Lr0vB7sE  cand:youtube_music:Qx2Lr0vB7sE  YouTube Music  0.0            yes          100    yes      yes        no       no
+2 of 2 shown

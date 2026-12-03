@@ -1100,7 +1100,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (candidate?.source === 'qobuz') return fail('refused', 'Qobuz versions have no preview.');
       if (candidate?.id?.startsWith('drm')) return later(600, () => fail('protected', "SoundCloud marks this upload as "
         + "DRM-protected, so Discjockey can't play or use it. Pick another version."));
-      return later(1200, () => ok({ url: toneUrl(30, 262 + (Math.abs(hash(candidate?.key ?? '')) % 5) * 30) }));
+      return later(1200, () => ok({ url: toneUrl(30, 262 + (Math.abs(hash(candidate?.key ?? '')) % 5) * 30),
+        path: `/Users/you/Library/Application Support/Discjockey/cache/previews/${candidate?.source}_${candidate?.id}.aiff` }));
     },
     async add_playlist(url: string) {
       const r = await findPlaylist(url);
@@ -1394,6 +1395,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }, 1500 / speed));
     },
     async use_candidate(track_id: string, candidate: Candidate, _expect?: string | null) {
+      if (syncRunning()) return fail('sync_running', MSG.sync_running);   // the engine's use is paced like a sync (no offline refusal)
       const t = track(track_id);
       if (!t) return fail('refused', 'This track is not in your library any more.');
       if (!candidate || typeof candidate !== 'object' || !candidate.id) return fail('refused', 'That is not a version from the list.');
@@ -1402,6 +1404,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         () => finishReplace(t, String(candidate.source), finish)));
     },
     async use_link(track_id: string, url: string, _expect?: string | null) {
+      if (syncRunning()) return fail('sync_running', MSG.sync_running);
       const t = track(track_id);
       if (!t) return fail('refused', 'This track is not in your library any more.');
       const source = /qobuz\.com/.test(url) ? 'qobuz' : /music\.youtube/.test(url) ? 'youtube_music'
