@@ -1938,9 +1938,15 @@ Results:
         the OLD folder in `music`; `--yes` only when the folder holds other files or replaces the one in use (prejob
         `asks`); 4 tests outside the lists + golden clock), 3 M; deviations all kept. Halves ~205k | ~225k. WT cli4b-8 on
         feat/cli-4b-settings from 65a1debf. Wave B ~5 088k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a half 1):** Sonnet half 1 (exp. ~205k) in WT cli4b-8 by V4.8a.md
-        §6.1/§7; then handoff-V4.8a-1.md (mine), half 2 (~225k), merge + CI, review, fix, rehearsal on a clone. Then V4.8b,
-        V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: V4.8a half 1 (Sonnet, exp. 205k): **218k**, 73 calls, cache read 10.8M, fresh in 216k, out 68k,
+        advisor 0k. WT cli4b-8 on feat/cli-4b-settings from 65a1debf. 13554298 engine (settings lines of history via
+        _update_settings(change, log), prejobs, scope items by name, windows.open_elsewhere + step reopen_window, cli api
+        binds no services), 6b7ac3ea contract (LikedMusicSet, restart answer names the saved folder); no static change;
+        7869 passed. handoff-V4.8a-1.md (mine). Wave B ~5 306k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a half 2):** Sonnet half 2 (exp. ~225k) in WT cli4b-8 by V4.8a.md
+        §6.2/§7 + handoff-V4.8a-1.md; then merge feat/cli-4b-settings into feat/cli-4b-writes + CI, review, fix,
+        rehearsal on a clone. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a half 1).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief check).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b small fix round O1/O5).
