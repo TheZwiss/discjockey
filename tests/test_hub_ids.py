@@ -146,3 +146,22 @@ def test_a_version_id_is_cand_source_id_and_a_song_keys_form_is_not_one():
     with pytest.raises(ids.BadId) as e:
         ids.parse("cand:qobuz:1", ["track"])
     assert e.value.reason == "bad_id_kind" and "is a version id, but this command takes a track" in e.value.message
+
+
+@pytest.mark.parametrize("kind", ids.KINDS)
+def test_no_sentence_that_names_a_kind_puts_its_form_in_parentheses_twice(kind):
+    """The kind names carry their own `(form)`; the sentences that name them add no parentheses of their own (rehearsal
+    V4.6b: "(a version (cand:SOURCE:ID))")."""
+    other = "file" if kind != "file" else "job"
+    messages = [ids._not_an_id("nonsense", (kind,)).message, ids._not_an_id("nonsense", (kind, other)).message,
+                ids._wrong_kind(other, (kind,), "x").message]
+    try:
+        ids.parse("nonsense", [kind])
+    except ids.BadId as e:
+        messages.append(e.message)
+    except ValueError:
+        pass
+    for message in messages:
+        assert "((" not in message and "))" not in message and message.count("(") <= 1, message
+    if f"({ids.FORMS[kind]})" in ids._KIND_WORDS[kind]:  # the kinds whose name carries its form: the message shows it
+        assert ids.FORMS[kind] in messages[0], messages[0]

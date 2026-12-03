@@ -5001,7 +5001,7 @@ class CliApi(HubApi):
         return []
 
     @cli_first
-    def resolve(self, kind: str, values: list[str]) -> dict:
+    def resolve(self, kind: str, values: list[str], song: str | None = None) -> dict:
         """The one place that turns what a person typed into the argument a method takes (the command line never looks
         anything up itself; issue 39 design §3). `kind` is an `Arg.resolve` name of the catalogue, `values` the texts
         in the order typed. Answers `{"kind": kind, "resolved": [...]}`: one resolved argument per value, same order,
@@ -5010,7 +5010,8 @@ class CliApi(HubApi):
         library, absolute or relative to the music folder, to its song key) and `collection` (`all`, `unlisted`,
         `playlist:<name>`, `folder:<path>`, to `{view, key}`; an unknown one is `unknown_id`), `place` (`open folder`'s
         word, to the path `reveal` takes), `report_file` (`report:<stamp>`, `last` or `not-lossless`) and `candidate`
-        (`cand:<source>:<id>`, to the version a search remembered)."""
+        (`cand:<source>:<id>`, to the version a search remembered; `song` is the song's id as typed, for the `next` of
+        its refusals)."""
         resolver = self.RESOLVERS.get(kind)
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
@@ -5021,6 +5022,8 @@ class CliApi(HubApi):
             extra["known"] = self._plan_songs(extra["state"])
         if kind == "file_move":
             extra["by_file"] = self._songs_by_file(extra["state"])
+        if kind == "candidate":
+            extra["song"] = song  # the song as typed: the refusals of a version no search remembered say how to search it
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
 
     @cli_first
@@ -5391,18 +5394,20 @@ class CliApi(HubApi):
         song_key, _, own_key = str(parse_id(text, ("question",)).value).rpartition("~")
         return {"song_key": song_key, "own_key": own_key}
 
-    def _resolve_candidate(self, text: str) -> dict:
+    def _resolve_candidate(self, text: str, song: str | None = None) -> dict:
         """A version id `cand:<source>:<id>` as the row `to_candidate` takes: what the last search that found it
         remembered (`candidates.remember`). The song is not asked: a remembered version is the same version for any
-        song, as a link is."""
+        song, as a link is. `song` is the song's id as typed (the call layer gives it): a refusal that says "search
+        again" then carries that search as its `next`."""
         key = str(parse_id(text, ("candidate",)).value)
         if key.split(":", 1)[0] not in candidates.SOURCE_RANK:
             raise BadId("unknown_id", engine_words.VERSION_FORM)
+        search = [{"run": shlex.join(["version", "search", song]), "why": engine_words.VERSION_SEARCH_WHY}] if song else []
         cand = candidates.remembered(self._paths, key)
         if cand is None:
-            raise BadId("unknown_id", engine_words.VERSION_UNKNOWN.format(id=text.strip()))
+            raise BadId("unknown_id", engine_words.VERSION_UNKNOWN.format(id=text.strip()), next=search)
         if cand.key in candidates.protected(self._paths):  # found DRM-protected since: the window's list drops it too
-            raise BadId("unknown_id", engine_words.VERSION_PROTECTED.format(id=text.strip()))
+            raise BadId("unknown_id", engine_words.VERSION_PROTECTED.format(id=text.strip()), next=search)
         return {**{f: getattr(cand, f) for f in CANDIDATE_FIELDS}, "key": cand.key}
 
     def _resolve_duplicate(self, text: str) -> dict:
