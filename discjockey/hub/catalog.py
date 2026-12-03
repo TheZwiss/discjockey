@@ -356,6 +356,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("keep_preview", "", "R", cli_first=True, pages="moves", built=True),  # `duplicate keep --dry-run`
     _e("add_file_preview", "", "R", cli_first=True, built=True),  # `version add-file --dry-run`
     _e("reject_preview", "", "R", cli_first=True, built=True),  # `version reject --dry-run`
+    _e("use_preview", "", "R", cli_first=True, built=True),  # `version use --dry-run`
     _e("move_batches", "", "R", built=True),  # the window's own list; `batch list` is `batches`
     _e("undo_preview", "", "R", params={"batch_id": _positional("moves", type="int")}, pages="rows",
        built=True),  # `batch undo moves:<n> --dry-run`
@@ -525,8 +526,10 @@ ENTRIES: tuple[Entry, ...] = (
        locks={"library"}, answers=("changed", "refused")),
     _e("search_candidates", "version search", "RJ", params={"track_id": TRACK}, planned="phase 4: V4.6"),
     _e("preview", "version preview", "RJ", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
-    _e("use_candidate", "version use", "J", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
-    _e("use_link", "version use", "J", params={"track_id": TRACK, "url": Arg("--link")}, planned="phase 4: V4.6"),
+    _e("use_candidate", "version use", "J", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, dry_run="use_preview",
+       planned="phase 4: V4.6"),
+    _e("use_link", "version use", "J", params={"track_id": TRACK, "url": Arg("--link")}, dry_run="use_preview",
+       planned="phase 4: V4.6"),
     _e("reject_current", "version reject", "J", 'version reject "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_id": TRACK},
        needs_yes=True, dry_run="reject_preview", built=True, locks={"library"}, answers=("changed", "refused")),
     # --- methods the command line needs and the window has not (their shapes belong to the group that builds them)

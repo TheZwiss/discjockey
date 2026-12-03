@@ -13,7 +13,7 @@ import pytest
 from hub_helpers import (LOSSY, PARKED, fake_import, fake_spotify, import_folder, make_api, make_root, music_root,
                          own_questions, refreshed, sync_plan, wait_job, write, window)
 
-from discjockey import db, importer, library, models, ops, run
+from discjockey import candidates, db, importer, library, models, ops, run
 from discjockey import words as engine_words
 from discjockey.hub import api as api_mod
 from discjockey.hub.api import CliApi
@@ -565,16 +565,27 @@ def test_none_of_these(root):
 
 
 def test_preview_through_the_media_server(root, monkeypatch):
-    from discjockey import candidates
     from discjockey.hub.media import MediaServer
     monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
     api, rec = make_api(root, fallback=FakeFallback)
     api._media = MediaServer(root)
     row = api.search_candidates("t2")["candidates"][1]
-    url = api.preview("t2", row)["url"]
+    answer = api.preview("t2", row)
+    url = answer["url"]
     assert "/cache/previews/youtube_music_abc.aiff?v=" in url
+    assert answer["path"] == str(root.cache / "previews" / "youtube_music_abc.aiff")
     assert window(api.preview("t2", {**row, "source": "qobuz"})) == {"ok": False, "kind": "refused",
                                                              "message": "Qobuz versions have no preview."}
+
+
+def assert_uses_wait(api, root):
+    """"Use this" and a pasted link are paced downloads too: refused with the search's words, before any job."""
+    before = load_state(root)["tracks"]["t2"]
+    row = {"source": "youtube_music", "id": "abc", "title": "Get Naughty", "artist": "Armin Hermann - Topic",
+           "duration_s": 268.0, "url": "https://music.youtube.com/watch?v=abc"}
+    for answer in (api.use_candidate("t2", row), api.use_link("t2", "https://youtu.be/zzzzzzzzzzz")):
+        assert answer["kind"] == "sync_running" and "job_id" not in answer
+    assert load_state(root)["tracks"]["t2"] == before
 
 
 def test_searches_and_previews_wait_while_a_sync_runs(root):
@@ -583,6 +594,7 @@ def test_searches_and_previews_wait_while_a_sync_runs(root):
     api._jobs.start("sync", lambda ctx: release.wait(5) and None)
     assert api.search_candidates("t2")["kind"] == "sync_running"
     assert api.preview("t2", {"source": "youtube", "id": "x", "url": "https://x"})["kind"] == "sync_running"
+    assert_uses_wait(api, root)
     release.set()
     api._jobs.wait(5)
     with run_lock(root.lock):  # the console's sync too
@@ -608,6 +620,7 @@ def test_a_sync_of_any_music_folder_in_the_registry_stops_searches(root):
     with registered_job(root, "sync", "start_sync", music="/another/music/folder"):  # the accounts are the support folder's
         assert api.search_candidates("t2")["kind"] == "sync_running"
         assert api.preview("t2", {"source": "youtube", "id": "x", "url": "https://x"})["kind"] == "sync_running"
+        assert_uses_wait(api, root)
     assert api.search_candidates("t2")["ok"]
 
 
@@ -2665,7 +2678,9 @@ def test_the_prejob_check_of_reject_current_and_its_preview(root):
     dry = api.reject_preview("t2")
     assert dry["ok"] and the_support_files(root) == before
     assert (dry["track_id"], dry["rev"], dry["from_path"]) == ("t2", rev_of(root), LOSSY)
-    assert dry["words"] == engine_words.REJECT_DRY.format(to=dry["to"])
+    assert dry["parked"] == PARKED  # the fixture's song has a better version waiting: the job deletes it too
+    assert dry["words"] == (engine_words.REJECT_DRY.format(to=dry["to"]) + " " +
+                            engine_words.DRY_PARKED.format(parked=PARKED))
     assert api.reject_preview("t3")["kind"] == "refused"
     f = wait_job(api, rec, api.reject_current("t2", dry["rev"]))
     assert f.ok and f.result["result"]["path"] == dry["to"] and (root.root / dry["to"]).is_file()
@@ -2675,3 +2690,223 @@ def test_the_prejob_check_of_reject_current_and_its_preview(root):
     state["tracks"]["t2"] = {**state["tracks"]["t2"], "status": "not_lossless", "path": LOSSY}
     save_state(root, state)
     assert api.prejob_reject_current("t2")["message"] == ops.NOT_THERE
+
+
+# --- `version search`, `version preview`, `version use` (issue 39 V4.6b, the engine) ---
+
+def a_row(**kw):
+    return {"source": "youtube_music", "id": "abc", "title": "Get Naughty", "artist": "Armin Hermann - Topic",
+            "duration_s": 268.0, "url": "https://music.youtube.com/watch?v=abc", **kw}
+
+
+def test_a_search_remembers_its_versions_by_their_ids(root):
+    api, rec = make_api(root, fallback=FakeFallback)
+    rows = api.search_candidates("t2")["candidates"]
+    assert [r["cand_id"] for r in rows] == ["cand:youtube:abcdefghijk", "cand:youtube_music:abc"]
+    assert all(r["cand_id"] == "cand:" + r["key"] for r in rows)
+    kept = candidates.remembered(root, "youtube_music:abc")
+    assert kept == Candidate("youtube_music", "abc", "Get Naughty", "Armin Hermann - Topic", 268.0,
+                             url="https://music.youtube.com/watch?v=abc")
+    current = candidates.remembered(root, "youtube:abcdefghijk")  # the current version's row has its link too
+    assert current.url == "https://www.youtube.com/watch?v=abcdefghijk" and current.title == "Get Naughty"
+    assert rows[0]["url"] == current.url and rows[0]["can_preview"]
+
+
+def test_a_remembered_version_never_holds_a_secret_or_a_direct_flag(root):
+    class Private(FakeFallback):
+        def search(self, track):
+            return [Candidate("soundcloud", "55", "Get Naughty", "Armin Hermann", 268.0,
+                              url="https://api.soundcloud.com/tracks/55", direct=True, secret="s3")], []
+
+    api, rec = make_api(root, fallback=Private)
+    assert api.search_candidates("t2")["ok"]
+    text = (root.cache / "versions" / "soundcloud_55.json").read_text()
+    assert set(json.loads(text)) == set(candidates.REMEMBERED_FIELDS) and "s3" not in text
+    kept = candidates.remembered(root, "soundcloud:55")
+    assert kept.secret is None and kept.direct is False
+
+
+def test_a_refused_search_remembers_nothing(root):
+    api, rec = make_api(root, fallback=FakeFallback)
+    with run_lock(root.lock):
+        assert api.search_candidates("t2")["kind"] == "sync_running"
+    assert not (root.cache / "versions").exists()
+
+
+def test_a_search_still_answers_when_its_versions_cannot_be_remembered(root, monkeypatch):
+    def refuse(paths, cands):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(candidates, "remember", refuse)
+    api, rec = make_api(root, fallback=FakeFallback)
+    assert len(api.search_candidates("t2")["candidates"]) == 2
+
+
+def test_remembered_is_none_for_a_missing_broken_or_foreign_file(root):
+    candidates.remember(root, [Candidate("youtube", "a_b", "T", "A", None)])
+    folder = root.cache / "versions"
+    assert candidates.remembered(root, "youtube:nope") is None
+    (folder / "youtube_a_b.json").write_text("{not json")
+    assert candidates.remembered(root, "youtube:a_b") is None
+    candidates.remember(root, [Candidate("youtube", "a-b", "T", "A", None)])
+    (folder / "youtube_a_b.json").write_text((folder / "youtube_a-b.json").read_text())  # another version's facts
+    assert candidates.remembered(root, "youtube:a_b") is None and candidates.remembered(root, "youtube:a-b")
+
+
+def test_two_searches_at_once_leave_one_valid_file(root):
+    versions = [Candidate("youtube_music", "abc", f"Title {n}", "A", 1.0 * n, url="https://x") for n in range(40)]
+    threads = [threading.Thread(target=candidates.remember, args=(root, versions)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    folder = root.cache / "versions"
+    assert [p.name for p in folder.iterdir()] == ["youtube_music_abc.json"]  # no temporary file is left
+    assert candidates.remembered(root, "youtube_music:abc").title.startswith("Title ")
+
+
+def test_a_preview_without_a_media_server_answers_the_file(root, monkeypatch):
+    monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+    api, rec = make_api(root, fallback=FakeFallback)
+    rows = api.search_candidates("t2")["candidates"]
+    answer = api.preview("t2", rows[1])
+    path = root.cache / "previews" / "youtube_music_abc.aiff"
+    assert answer["path"] == str(path) and answer["url"] == path.as_uri() and path.read_bytes() == b"AIFF"
+    assert api.preview("t2", rows[0])["ok"]  # the current version has its link now: it previews too
+    assert [p.name for p in (root.cache / "previews").iterdir() if p.name.startswith(".work")] == []
+
+
+def test_two_previews_of_one_version_use_their_own_work_folders(root, monkeypatch):
+    seen = []
+
+    class Slow(FakeFallback):
+        def download(self, cand, workdir, progress=None, section=None):
+            seen.append(workdir)
+            return super().download(cand, workdir, progress, section)
+
+    monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+    cand = Candidate("youtube_music", "abc", "T", "A", 268.0, url="https://x")
+    for _ in range(2):
+        candidates.preview(root, cand, Slow())
+        (root.cache / "previews" / "youtube_music_abc.aiff").unlink()  # so the second one downloads again
+    assert seen[0] != seen[1] and all(not p.exists() for p in seen)
+
+
+def test_the_prejob_checks_of_a_use_and_a_preview(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback, process=fake_process)
+    before = the_support_files(root)
+    row = a_row()
+    assert api.prejob_use_candidate("t2", row) == {"ok": True}
+    assert api.prejob_use_candidate("t2", row, rev_of(root)) == {"ok": True}
+    current = api.prejob_use_candidate("t2", a_row(source="youtube", id="abcdefghijk",
+                                                   url="https://www.youtube.com/watch?v=abcdefghijk"))
+    assert (current["kind"], current["message"]) == ("refused", ops.CURRENT_VERSION)
+    assert api.prejob_use_candidate("t2", {"source": "youtube", "id": "abcdefghijk"})["message"] == ops.CURRENT_VERSION
+    assert api.prejob_use_candidate("t2", {"source": "spotify", "id": "x"})["message"] == (
+        api.use_candidate("t2", {"source": "spotify", "id": "x"})["message"])
+    stale = api.prejob_use_candidate("t2", row, STALE)
+    assert (stale["kind"], stale["reason"]) == ("changed", "rev_changed")
+    assert api.prejob_use_candidate("nope", row)["kind"] == "changed"
+    assert api.prejob_use_link("t2", "https://example.com/song")["message"] == candidates.LINK_HELP
+    assert api.prejob_use_link("t2", "https://youtu.be/zzzzzzzzzzz") == {"ok": True}
+    assert api.prejob_preview("t2", row) == {"ok": True}
+    qobuz = api.prejob_preview("t2", QOBUZ_ROW)
+    assert (qobuz["kind"], qobuz["message"]) == ("refused", candidates.NO_QOBUZ_PREVIEW)
+    assert api.prejob_preview("nope", row)["kind"] == "changed"
+    assert the_support_files(root) == before  # nothing was written
+    (root.root / LOSSY).unlink()
+    assert api.prejob_use_candidate("t2", row)["message"] == ops.NOT_THERE
+    assert api.prejob_use_link("t2", "https://youtu.be/zzzzzzzzzzz")["message"] == ops.NOT_THERE
+
+
+def test_the_prejob_check_of_a_use_knows_a_paused_qobuz(root):
+    state = load_state(root)
+    state["qobuz_usage"]["streak"] = {"failures_in_a_row": 3, "download_failed_in_row": False, "stopped": True}
+    save_state(root, state)
+    api, rec = make_api(root, api_class=CliApi)
+    assert api.prejob_use_candidate("t2", QOBUZ_ROW)["message"] == ops.QOBUZ_PAUSED
+    assert api.prejob_use_link("t2", "https://open.qobuz.com/track/123")["message"] == ops.QOBUZ_PAUSED
+    assert api.prejob_use_candidate("t2", a_row()) == {"ok": True}  # a YouTube Music version still works
+
+
+def test_use_preview_says_what_the_job_does(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback, process=fake_process)
+    row = api.search_candidates("t2")["candidates"][1]
+    before = the_support_files(root)
+    dry = api.use_preview("t2", row)
+    assert dry["ok"] and the_support_files(root) == before and not list((root.support / "jobs").glob("*"))
+    assert (dry["track_id"], dry["rev"], dry["source"], dry["source_name"]) == (
+        "t2", rev_of(root), "youtube_music", "YouTube Music")
+    assert (dry["cand_id"], dry["title"], dry["artist"], dry["duration_s"], dry["link"], dry["qobuz"],
+            dry["account"], dry["current"], dry["parked"]) == (
+        "cand:youtube_music:abc", "Get Naughty", "Armin Hermann - Topic", 268.0, None, False, None, LOSSY, PARKED)
+    assert dry["words"] == (
+        engine_words.USE_DRY.format(what="Armin Hermann - Topic - Get Naughty", source="YouTube Music") + " " +
+        engine_words.USE_DRY_CURRENT.format(current=LOSSY, to=dry["to"]) + " " +
+        engine_words.DRY_PARKED.format(parked=PARKED))
+    f = wait_job(api, rec, api.use_candidate("t2", row, dry["rev"]))
+    assert f.ok and (root.root / dry["to"]).read_bytes() == b"lossy audio"  # the old file is where the dry run said
+    assert not (root.root / PARKED).exists()  # and the parked upgrade went
+    assert api._result_words("use_candidate", f.result) == {
+        "message": engine_words.USED.format(path=f.result["result"]["path"])}
+
+
+def test_use_preview_of_a_qobuz_version_a_link_and_a_song_with_no_file(root):
+    api, rec = make_api(root, api_class=CliApi)
+    qobuz = api.use_preview("t2", QOBUZ_ROW)
+    assert qobuz["qobuz"] and qobuz["source_name"] == "Qobuz" and qobuz["words"].endswith(engine_words.USE_DRY_QOBUZ)
+    link = api.use_preview("t2", url="https://youtu.be/zzzzzzzzzzz")
+    assert (link["cand_id"], link["title"], link["duration_s"], link["link"], link["source"]) == (
+        None, None, None, "https://youtu.be/zzzzzzzzzzz", "youtube")
+    assert link["words"].startswith(engine_words.USE_DRY.format(what=engine_words.USE_DRY_LINK, source="YouTube"))
+    none = api.use_preview("t3", a_row())  # t3 has no file: nothing moves
+    assert none["ok"] and none["current"] is None and none["to"] is None and none["parked"] is None
+    assert engine_words.USE_DRY_CURRENT[:14] not in none["words"]
+    assert api.use_preview("t2")["message"] == engine_words.NO_VERSION_GIVEN
+    assert api.use_preview("t2", a_row(), "https://youtu.be/zzzzzzzzzzz")["message"] == engine_words.NO_VERSION_GIVEN
+
+
+def test_use_preview_names_the_login_a_download_goes_through(root):
+    save_settings(root.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    api, rec = make_api(root, api_class=CliApi)
+    dry = api.use_preview("t2", a_row())
+    assert dry["account"] == "youtube"
+    assert dry["words"].endswith(engine_words.USE_DRY_ACCOUNT.format(account="YouTube Premium"))
+    assert api.use_preview("t2", a_row(source="soundcloud", id="5", url="https://api.soundcloud.com/tracks/5"))[
+        "account"] is None  # no SoundCloud login
+    assert api.use_preview("t2", QOBUZ_ROW)["account"] is None
+
+
+def test_use_preview_of_the_current_version_is_refused(root):
+    api, rec = make_api(root, api_class=CliApi)
+    answer = api.use_preview("t2", a_row(source="youtube", id="abcdefghijk"))
+    assert (answer["kind"], answer["message"]) == ("refused", ops.CURRENT_VERSION)
+
+
+def test_a_version_id_resolves_to_what_the_search_remembered(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback)
+    assert api.search_candidates("t2")["ok"]
+    resolved = api.resolve("candidate", ["cand:youtube_music:abc"])
+    assert resolved["kind"] == "candidate"
+    assert resolved["resolved"] == [{**{f: getattr(candidates.remembered(root, "youtube_music:abc"), f)
+                                        for f in api_mod.CANDIDATE_FIELDS}, "key": "youtube_music:abc"}]
+    assert resolved["resolved"][0]["url"] == "https://music.youtube.com/watch?v=abc"
+    for text, reason, words in (("cand:youtube_music:zzz", "unknown_id",
+                                 engine_words.VERSION_UNKNOWN.format(id="cand:youtube_music:zzz")),
+                                ("cand:spotify:x", "unknown_id", engine_words.VERSION_FORM),
+                                ("cand:abc", "unknown_id", "is not a version id")):
+        answer = api.resolve("candidate", [text])
+        assert (answer["kind"], answer["reason"]) == ("bad_args", reason) and words in answer["message"], text
+    wrong = api.resolve("candidate", ["youtube_music:abc"])
+    assert (wrong["kind"], wrong["reason"]) == ("bad_args", "bad_id_kind")
+    assert api.resolve("candidate", ["  cand:youtube_music:abc "])["ok"]
+    assert engine_words.VERSION_UNKNOWN.format(id="cand:youtube_music:zzz") == api.resolve(
+        "candidate", [" cand:youtube_music:zzz "])["message"]
+
+
+def test_the_resolved_version_is_one_to_candidate_takes(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback, process=fake_process)
+    assert api.search_candidates("t2")["ok"]
+    row = api.resolve("candidate", ["cand:youtube_music:abc"])["resolved"][0]
+    f = wait_job(api, rec, api.use_candidate("t2", row))
+    assert f.ok and load_state(root)["tracks"]["t2"]["source_id"] == "abc"

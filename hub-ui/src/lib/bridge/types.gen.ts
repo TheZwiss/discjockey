@@ -3306,6 +3306,8 @@ export type Candidate = {
   image_url: string | null;
   /** The version's key. */
   key: string;
+  /** The version's id as the command line takes it, `cand:<source>:<id>` (the window ignores it). */
+  cand_id: string;
   /** The source in short words. */
   source_name: string;
   /** The length against the song's, in seconds (green within 3 s); null when one is unknown. */
@@ -3338,8 +3340,10 @@ export type Candidates = {
 };
 /** `preview(track_id, candidate)`: 30 seconds of a version (youtube_music, soundcloud, youtube only). */
 export type PreviewAnswer = {
-  /** A media address `<audio>` plays. */
+  /** A media address `<audio>` plays; on the command line (no media server) the file's `file://` address. */
   url: string;
+  /** The preview's file: 30 seconds as AIFF, for any player. */
+  path: string;
 };
 /**
  * `add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and
@@ -4634,6 +4638,48 @@ export type RejectPreview = {
   from_path: string;
   /** Where it would go, relative to the music folder: its place in Superseded/ as things stand. */
   to: string;
+  /** The upgrade waiting in Upgrades ready that the change deletes, else null. */
+  parked: string | null;
+  /** What would happen, in words. */
+  words: string;
+};
+/**
+ * The dry run of `version use` (a version a search found, or a link): nothing is downloaded, moved or counted.
+ */
+export type UsePreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /** The song's rev now: give it as `--if-rev` so the download acts only on the song as this dry run saw it. */
+  rev: string;
+  /** The version's source (`qobuz`, `youtube_music`, `soundcloud`, `youtube`). */
+  source: string;
+  /** The source in short words. */
+  source_name: string;
+  /** The version's id, `cand:<source>:<id>`; null for a link. */
+  cand_id: string | null;
+  /** The version's title; null for a link (it is looked up when the job runs). */
+  title: string | null;
+  /** The version's artist; null for a link. */
+  artist: string | null;
+  /** The version's length in seconds; null for a link or when the source gave none. */
+  duration_s: number | null;
+  /** The link you gave, else null. */
+  link: string | null;
+  /** The download comes from Qobuz and counts toward today's Qobuz downloads. */
+  qobuz: boolean;
+  /**
+   * The login the download goes through if it offers the better stream (`youtube`, `soundcloud`), else null.
+   */
+  account: string | null;
+  /** The song's current file when it is on disk: it would move to `to`. Null when there is none. */
+  current: string | null;
+  /**
+   * Where the current file would go, relative to the music folder: its place in Superseded/ as things stand.
+   * Null when there is no current file.
+   */
+  to: string | null;
+  /** The upgrade waiting in Upgrades ready that the change deletes, else null. */
+  parked: string | null;
   /** What would happen, in words. */
   words: string;
 };

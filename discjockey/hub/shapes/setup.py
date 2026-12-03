@@ -381,6 +381,8 @@ class Candidate(TypedDict):
     label: Annotated[str | None, F("The label, else null.")]
     image_url: Annotated[str | None, F("The cover's address, else null.", shown=False)]
     key: Annotated[str, F("The version's key.", shown=False)]
+    cand_id: Annotated[str, F("The version's id as the command line takes it, `cand:<source>:<id>` (the window "
+                              "ignores it).")]
     source_name: Annotated[str, F("The source in short words.")]
     length_diff_s: Annotated[float | None, F("The length against the song's, in seconds (green within 3 s); null when "
                                              "one is unknown.")]
@@ -405,7 +407,9 @@ class Candidates(TypedDict):
 @shape
 class PreviewAnswer(TypedDict):
     """`preview(track_id, candidate)`: 30 seconds of a version (youtube_music, soundcloud, youtube only)."""
-    url: Annotated[str, F("A media address `<audio>` plays.", shown=False)]
+    url: Annotated[str, F("A media address `<audio>` plays; on the command line (no media server) the file's `file://` "
+                          "address.", shown=False)]
+    path: Annotated[str, F("The preview's file: 30 seconds as AIFF, for any player.")]
 
 
 @shape

@@ -14,6 +14,7 @@ ROUND_TRIPS = [
     ("collection", "all", "collection"), ("collection", "unlisted", "collection"),
     ("collection", "playlist:Warm Up", "collection"), ("collection", "folder:/Music/Crates/House", "collection"),
     ("duplicate", "dup:3-5", "duplicate"), ("question", "t4~local:1", "question"),
+    ("candidate", "youtube_music:Qx2Lr0vB7sE", "candidate"),
 ]
 
 
@@ -128,3 +129,20 @@ def test_a_group_or_question_id_where_another_kind_is_meant_is_bad_id_kind():
             ids.parse(text, allowed)
         assert e.value.reason == "bad_id_kind" and said in e.value.message, text
     assert ids.FORMS["duplicate"] == "dup:IDS" and ids.FORMS["question"] == "same:ID"
+
+
+def test_a_version_id_is_cand_source_id_and_a_song_keys_form_is_not_one():
+    assert ids.fmt("candidate", "youtube_music:x") == "cand:youtube_music:x"
+    assert ids.FORMS["candidate"] == "cand:SOURCE:ID"
+    assert ids.parse("cand:soundcloud:123", ["candidate"]) == ids.Ident("candidate", "soundcloud:123")
+    for text in ("cand:x", "cand:", "cand::x", "cand:qobuz:"):
+        with pytest.raises(ids.BadId) as e:
+            ids.parse(text, ["candidate"])
+        assert e.value.reason == "unknown_id" and "is not a version id: cand:SOURCE:ID is." in e.value.message, text
+    with pytest.raises(ids.BadId) as e:  # a song key's own form is a track
+        ids.parse("youtube_music:x", ["candidate"])
+    assert e.value.reason == "bad_id_kind"
+    assert "is a track id, but this command takes a version (cand:SOURCE:ID)" in e.value.message
+    with pytest.raises(ids.BadId) as e:
+        ids.parse("cand:qobuz:1", ["track"])
+    assert e.value.reason == "bad_id_kind" and "is a version id, but this command takes a track" in e.value.message

@@ -124,6 +124,17 @@ ADD_FILE_DRY_CHECK = ("If Discjockey finds your file is not lossless (an MP3 nev
 BOUGHT_ADDED = "Your file is this song's now: {path}. The file you gave stays where it was."
 REJECT_DRY = "The current file would move to {to}, and the next sync searches for another version."
 REJECTED = "The current file is in {path} now. The next sync searches for another version."
+# `version search`, `version preview` and `version use` (issue 39 V4.6b)
+VERSION_FORM = "Say a version by the id version search lists for it: cand:SOURCE:ID, where SOURCE is qobuz, youtube_music, soundcloud or youtube."
+VERSION_UNKNOWN = "{id} is not a version a search found. Run version search for the song and use an id it lists, or give the link with --link."
+NO_VERSION_GIVEN = "Say a version from version search, or a link."
+USE_DRY = "Discjockey would download {what} from {source}, and use it only if its length is within 3 seconds of the song's."
+USE_DRY_LINK = "the version at this link"
+USE_DRY_CURRENT = "Your current file, {current}, would then move to {to}."
+USE_DRY_QOBUZ = "It counts toward today's Qobuz downloads."
+USE_DRY_ACCOUNT = "If your {account} login offers its better stream, the download goes through it and counts toward its downloads today."
+DRY_PARKED = "The better version waiting for this song in Upgrades ready, {parked}, would be deleted: it belongs to the file that goes."
+USED = "The version you chose is this song's file now: {path}."
 # the import's two groups (`question answer`, `duplicate keep`; issue 39 V4.5)
 QUESTION_GONE = "This question isn't open any more: it was answered, or a file changed. Nothing was done."
 SAME_ANSWERED = {True: "Linked: your file is this playlist song now, so it isn't downloaded.",

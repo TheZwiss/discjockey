@@ -394,6 +394,16 @@ def _bought(api) -> str:
     return str(src)
 
 
+def _use_previewed(api, rec):
+    """The dry run of `version use`: a search first (the fake fallback; its locks cleared), then the preview of a version it found."""
+    from test_hub_api_write import FakeFallback
+    api._svc.fallback = FakeFallback
+    row = api.search_candidates("t2")["candidates"][1]
+    api.lock_recorder.words.clear()
+    answer = api.use_preview("t2", row)
+    assert answer["ok"], answer
+
+
 def _never(api, rec):
     """`track never t4`: the hub fixture's read stored first (t4 is a planned download), the recorder cleared, then the job."""
     from discjockey.models import FetchedPlaylist, PlaylistLine
@@ -543,6 +553,7 @@ DRIVERS = {
     "reject_current": lambda api, rec: wait_job(api, rec, api.reject_current("t2")),
     "add_file_preview": lambda api, rec: api.add_file_preview("t2", _bought(api)),  # a read: no lock
     "reject_preview": lambda api, rec: api.reject_preview("t2"),  # a read: no lock
+    "use_preview": _use_previewed,  # a read: no lock, no request to any source
     "keep_preview": _kept_preview,
     "keep_file": _kept_file,
     "keep_duplicates": _kept_all,
