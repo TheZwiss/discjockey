@@ -1879,10 +1879,20 @@ Results:
         it); 7726 passed. Merged 15e9161c (CI 46997505911). sizing-V4.6b.md: 543.7k by ranges, but `preview` is a generic
         word (173 engine hits) → measured by hand ~30k brief material. V4.6b brief (Opus, exp. 250k) dispatched.
         Wave B ~3 151k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b brief):** Opus writes phase4b/V4.6b.md (exp. 250k); then a fresh
-        Opus check (brief-check.md, one brief), build (one agent or halves, new WT from feat/cli-4b-writes), review, fix,
-        rehearsal (no network: refusals only). Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`
-        raw argparse text). Rules 12 + 14.
+      - 2026-12-03: CI 46997505911 on 15e9161c green. V4.6b brief (Opus, exp. 250k on ~30k): **280k** (1.1x), 84 calls,
+        cache read 13.1M, fresh in 279k, out 100k, advisor 0k. V4.6b.md 36.3k chars (~9k): two Sonnet halves (engine +
+        contract ~201k | four commands, two worker fixes, tests, docs ~215k; handoff-V4.6b-1.md mine). Deviations:
+        `version use --dry-run` (cli-only use_preview, `--if-rev`); a version named by key SOURCE:ID, every search saves
+        its versions in <support>/cache/versions/; use_candidate/use_link answer `sync_running` while any sync runs, in the
+        window too (plan: "busy while a sync runs anywhere"; another folder's sync holds no lock here); preview answers
+        `path`, cli url = file://; the current version's row gets its download link (bug); Candidate.key shown;
+        catalog.SWITCHES value switch `--link URL`; worker: read jobs honour --wait-busy, a sync_running refusal keeps its
+        reason. Open to check: read jobs offered --limit/--offset but never paged (playlist check too). Wave B ~3 431k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b brief check):** fresh Opus check (brief-check.md, one brief) →
+        check-V4.6b.md + fixes in V4.6b.md; then half 1 (new WT from feat/cli-4b-writes), handoff-V4.6b-1.md (mine), half 2,
+        merge + CI, review, fix, rehearsal (no network: refusals + `--link` dry run). Then V4.8a, V4.8b, V4.7a, V4.7b
+        (V4.7b also: `setup <unknown> --json` raw argparse text). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief).
       - RESUME HERE (superseded, 2026-12-03, wave B: small fix round O3/O4/issue 49).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a rehearsal).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6a fix round).
