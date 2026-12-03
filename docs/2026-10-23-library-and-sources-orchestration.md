@@ -1904,9 +1904,15 @@ Results:
         (_read_job honours --wait-busy; _busy keeps a busy answer's own reason), test_cli_versions (22) + 5 goldens,
         AGENTS.md/manual; 7794 passed; PLANNED_CEILING 31 -> 27. Merged into feat/cli-4b-writes 3f050e93 (CI 47033168760).
         Review brief phase4b/review-V4.6b.md (mine; diff ~31k with tests). Wave B ~4 096k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b review):** Sonnet review by phase4b/review-V4.6b.md (exp. ~190k)
-        → findings-V4.6b.md; fix round; rehearsal (no network: refusals + `--link`/use dry runs). Check CI 47033168760.
-        Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json` raw argparse text). Rules 12 + 14.
+      - 2026-12-03: CI 47033168760 on 3f050e93 green. V4.6b review (Sonnet, exp. 190k): **203k**, 65 calls, cache read
+        8.0M, fresh in 185k, out 56k, advisor 0k; write refused, findings-V4.6b.md saved by me. 0 C, 1 I (`--link` dry run
+        to the current version says "would download", job refuses after a lookup: `candidates.link_key`), 3 M (worker
+        `_busy` compares reasons with kinds; a protected remembered version still usable by id; killed previews' work
+        folders never swept); PLANNED V3.4 search page width. Fix WT cli4b-fx2 on fix/cli-4b-versions. Wave B ~4 299k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.6b fix round):** Sonnet fix-round F1-F4 (findings-V4.6b.md) in WT
+        cli4b-fx2 (fix/cli-4b-versions from 3f050e93), vitest too; merge + CI; rehearsal (no network: refusals + use/link
+        dry runs). Then V4.8a, V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 2).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b half 1).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b brief check).
