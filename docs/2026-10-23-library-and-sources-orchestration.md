@@ -1943,9 +1943,17 @@ Results:
         _update_settings(change, log), prejobs, scope items by name, windows.open_elsewhere + step reopen_window, cli api
         binds no services), 6b7ac3ea contract (LikedMusicSet, restart answer names the saved folder); no static change;
         7869 passed. handoff-V4.8a-1.md (mine). Wave B ~5 306k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a half 2):** Sonnet half 2 (exp. ~225k) in WT cli4b-8 by V4.8a.md
-        §6.2/§7 + handoff-V4.8a-1.md; then merge feat/cli-4b-settings into feat/cli-4b-writes + CI, review, fix,
-        rehearsal on a clone. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: V4.8a half 2 (Sonnet, exp. 225k): **232k**, 75 calls, cache read 11.3M, fresh in 217k, out 54k,
+        advisor 0k. b40c32a1 commands (limits set/seen, settings set read-liked-music, setup music [--yes when asked],
+        setup skip-import, sync scope by name), stand-in machinery deleted, call.run prejobs for B entries (`asks`),
+        test_cli_settings_writes (42) + goldens on the fixed clock; 7921 passed; PLANNED_CEILING 27 -> 22. Merged into
+        feat/cli-4b-writes b5825fca (CI 47042847497). Review brief phase4b/review-V4.8a.md (mine; diff ~46k with tests,
+        new test files read by names). Note: `limits set` without --extra-today clears today's extra (concern 4).
+        Wave B ~5 538k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a review):** Sonnet review by phase4b/review-V4.8a.md (exp. ~200k)
+        → findings-V4.8a.md; fix round; rehearsal on a clone (limits, scope, setup music on the clone's support folder).
+        Check CI 47042847497. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a half 2).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a half 1).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief check).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief).
