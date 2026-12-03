@@ -1932,9 +1932,16 @@ Results:
         (c8.3: no undo, no file changed); limits_what_if / check_music_folder lose their command (dry-run reads, goldens
         → *_dry_run.txt); the cli api binds no services (`_bind`/`_first_read` overridden); set_read_liked_music answers
         {read_liked_music}. Wave B ~4 819k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a brief check):** fresh Opus check (brief-check.md, one brief) →
-        check-V4.8a.md + fixes in V4.8a.md; then half 1 (new WT from feat/cli-4b-writes), handoff, half 2, merge + CI,
-        review, fix, rehearsal on a clone. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: (V4.8a brief agent-cost: 67 calls, cache read 10.1M, fresh in 260k, out 87k.) V4.8a brief check (Opus,
+        exp. 305k on 42k): **269k**, 95 calls, cache read 16.4M, fresh in 254k, out 82k, advisor 0k. check-V4.8a.md: 0 C,
+        4 I (window open is knowable: `windows.open_elsewhere` + person_steps step:reopen_window; set_music_folder answered
+        the OLD folder in `music`; `--yes` only when the folder holds other files or replaces the one in use (prejob
+        `asks`); 4 tests outside the lists + golden clock), 3 M; deviations all kept. Halves ~205k | ~225k. WT cli4b-8 on
+        feat/cli-4b-settings from 65a1debf. Wave B ~5 088k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a half 1):** Sonnet half 1 (exp. ~205k) in WT cli4b-8 by V4.8a.md
+        §6.1/§7; then handoff-V4.8a-1.md (mine), half 2 (~225k), merge + CI, review, fix, rehearsal on a clone. Then V4.8b,
+        V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief check).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b small fix round O1/O5).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b rehearsal).
