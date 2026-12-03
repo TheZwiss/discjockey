@@ -1925,9 +1925,17 @@ Results:
         203 + fix 68 + rehearsal 114 + small fix 76). sizing-V4.8a.md: 192.7k by ranges / 63.8k with test windows; brief
         reading cut to ~32k (tests by `def test` names, window by grep, contract doc Setup wizard + Settings only).
         V4.8a brief (Opus, exp. 245k) dispatched. Wave B ~4 557k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a brief):** Opus writes phase4b/V4.8a.md (exp. 245k); then a fresh
-        Opus check, build (halves if > ~220k, new WT from feat/cli-4b-writes), review, fix, rehearsal on a clone. Then
-        V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-03: CI 47036286724 on 65a1debf green. V4.8a brief (Opus, exp. 245k on ~32k): **262k**, 69 calls, advisor
+        0k (agent-cost below). V4.8a.md 41.3k chars (~10.3k): two Sonnet halves (engine + contract ~195k | commands,
+        stand-ins deleted, tests, docs ~214k; handoff-V4.8a-1.md mine). Deviations: `setup music` a B entry (answers at
+        once, no job) and `call.run` runs prejobs for B entries; limits seen / setup skip-import / setup music log nothing
+        (c8.3: no undo, no file changed); limits_what_if / check_music_folder lose their command (dry-run reads, goldens
+        → *_dry_run.txt); the cli api binds no services (`_bind`/`_first_read` overridden); set_read_liked_music answers
+        {read_liked_music}. Wave B ~4 819k.
+      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a brief check):** fresh Opus check (brief-check.md, one brief) →
+        check-V4.8a.md + fixes in V4.8a.md; then half 1 (new WT from feat/cli-4b-writes), handoff, half 2, merge + CI,
+        review, fix, rehearsal on a clone. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a brief).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b small fix round O1/O5).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b rehearsal).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.6b fix round).
