@@ -487,8 +487,10 @@ def test_a_busy_answer_with_a_reason_of_its_own_keeps_it_and_the_librarys_busy_i
     mine = {"ok": False, "outcome": "busy", "reason": "sync_running", "message": "A sync runs."}
     own = worker._busy("version use", files, env.roots(), None, mine)
     assert (own["outcome"], own["reason"], own["message"]) == ("busy", "sync_running", "A sync runs.")
-    library = worker._busy("version use", files, env.roots(), None, {"ok": False, "outcome": "busy", "reason": "busy"})
-    assert (library["outcome"], library["reason"]) == ("busy", "console")
+    for reason in ("library_lock", "console"):  # the library's own reasons: the registry's holder answers
+        library = worker._busy("version use", files, env.roots(), None, {"ok": False, "outcome": "busy", "reason": reason})
+        assert (library["outcome"], library["reason"]) == ("busy", "console")
+        assert library["data"]["holder"] == {"via": "unknown"}
 
 
 # --- signals ---

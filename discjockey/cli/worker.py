@@ -40,6 +40,7 @@ ALIVE_FD_ENV = "DISCJOCKEY_ALIVE_FD"  # the descriptor of the spawner's claim on
 RETRY_BUSY_S = 2.0  # how often `--wait-busy` asks for the library again
 TICK_S = 0.5  # how often the worker looks whether it was asked to stop, and writes a held-back state
 BUSY_PROBLEMS = ("console", "busy")  # the kinds of problem a held library lock makes
+LIBRARY_REASONS = ("library_lock", "console")  # the reasons (not kinds) of an answer that says the library is held
 
 
 def _now() -> str:
@@ -157,7 +158,7 @@ def _busy(command: str, files: registry.JobFiles, roots: dict, job=None, answer:
     (`sync_running`: a use while a sync of another folder runs, no lock held), is that answer's envelope. A job that
     ended busy by a lock of its own (the support lock a save inside it met) says that reason; otherwise the library is
     held: by the job the registry names, else by a terminal run."""
-    if answer is not None and not answer.get("ok") and answer.get("reason") not in (None, *BUSY_PROBLEMS):
+    if answer is not None and not answer.get("ok") and answer.get("reason") not in (None, *LIBRARY_REASONS):
         return envelope.from_answer(command, answer, job=files.id)
     own = getattr(getattr(job, "error", None), "reason", None)
     if own in outcomes.REASONS and outcomes.REASONS[own].outcome == "busy":

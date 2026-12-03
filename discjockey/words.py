@@ -127,6 +127,7 @@ REJECTED = "The current file is in {path} now. The next sync searches for anothe
 # `version search`, `version preview` and `version use` (issue 39 V4.6b)
 VERSION_FORM = "Say a version by the id version search lists for it: cand:SOURCE:ID, where SOURCE is qobuz, youtube_music, soundcloud or youtube."
 VERSION_UNKNOWN = "{id} is not a version a search found. Run version search for the song and use an id it lists, or give the link with --link."
+VERSION_PROTECTED = "{id} is protected, so Discjockey never offers it. Run version search for the song and use another version."
 NO_VERSION_GIVEN = "Say a version from version search, or a link."
 USE_DRY = "Discjockey would download {what} from {source}, and use it only if its length is within 3 seconds of the song's."
 USE_DRY_LINK = "the version at this link"

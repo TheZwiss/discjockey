@@ -190,6 +190,15 @@ def test_use_dry_run_says_where_the_file_goes_and_changes_nothing(lib, sources, 
     assert jobs_of(lib) == dirs and sources.downloads == [] and (lib.root / LOSSY).is_file()
 
 
+def test_use_of_a_link_to_the_current_version_is_refused_before_any_job(lib, sources, capsys):
+    before = jobs_of(lib)
+    for extra in ([], ["--dry-run"]):
+        code, env = run_json(["version", "use", LOSSY, "--link", "https://youtu.be/abcdefghijk", *extra], capsys)
+        assert (code, env["outcome"]) == (REFUSED, "refused"), env
+        assert env["message"] == ops.CURRENT_VERSION
+    assert jobs_of(lib) == before and sources.downloads == []
+
+
 def test_use_with_the_dry_runs_rev_makes_the_version_the_songs_file_and_moves_the_old_one_where_it_said(lib, sources, capsys):
     searched(lib, capsys)
     old = (lib.root / LOSSY).read_bytes()
