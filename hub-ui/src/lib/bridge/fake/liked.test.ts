@@ -43,9 +43,9 @@ describe('fake Liked music', () => {
     expect(await without.run(without.f.set_read_liked_music(true))).toMatchObject({ kind: 'set_read_liked_music', ok: false, problem: 'not_set_up' });
     expect((await without.status()).youtube_music.liked_music).toBe(false);
     const withLogin = make('settings:liked-off');
-    expect(await withLogin.run(withLogin.f.set_read_liked_music(true))).toMatchObject({ ok: true });
+    expect(await withLogin.run(withLogin.f.set_read_liked_music(true))).toMatchObject({ ok: true, result: { read_liked_music: true } });
     expect((await withLogin.status()).youtube_music.liked_music).toBe(true);
-    expect(await withLogin.run(withLogin.f.set_read_liked_music(false))).toMatchObject({ ok: true });
+    expect(await withLogin.run(withLogin.f.set_read_liked_music(false))).toMatchObject({ ok: true, result: { read_liked_music: false } });
     expect((await withLogin.status()).youtube_music.liked_music).toBe(false);
     expect(await withLogin.f.set_read_liked_music('yes' as unknown as boolean)).toMatchObject({ ok: false, kind: 'refused' });
   });
