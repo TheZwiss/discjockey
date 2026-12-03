@@ -188,16 +188,17 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    first, tell the person in plain words what it would do (counts, the songs, what goes to `Superseded/`, whether
    rekordbox must be closed), and run it only when they said yes to that. Then run the same line with `--plan <id>`.
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
-   `sync scope on|off`, `sync read`, `import run`, `playlist add-liked`, `batch resume`) is for a request that names it.
+   `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `sync read`, `import run`,
+   `playlist add-liked`, `batch resume`) is for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
    after 3 failed requests in a row), and Qobuz's terms do not allow downloading with streamrip, so the person carries
    the account risk. Only the person decides to spend that. `sync plan`, `sync run --dry-run`, `sync scope show`,
    `limits show` and `missing download --dry-run` are free to run, and `sync read` when the person wants a fresh plan
    (it reads their playlists from the services, with their logins where a service needs one, downloads nothing and
-   uses no Qobuz quota). A real `sync run`, any loop that retries a failing login or download, and a higher limit for
-   today (the window's Download limits page: `limits set qobuz N --extra-today N --dry-run` only shows what it would
-   do) are not yours to start. Run `sync run` only when the person said yes to that run after you showed them the dry
+   uses no Qobuz quota). A real `sync run`, any loop that retries a failing login or download, and a saved limit or a
+   higher limit for today (`limits set qobuz N [--extra-today N]`: `--dry-run` shows what it would do and is free)
+   are not yours to start: save a limit only when the person names it. Run `sync run` only when the person said yes to that run after you showed them the dry
    run (how many downloads, `data.estimate`, `data.presets`). `missing download` itself only queues the song for the
    person's next sync.
 3. **rekordbox must be closed** for a step that writes its library (`locks` has `rekordbox_w`: `aiff convert`, `aiff
@@ -321,12 +322,14 @@ The sync reads the playlists, plans downloads, runs them and ends with the Auto-
 | The plan the Sync page shows (new, try again, download again, bought files, better versions to look for), narrowed with `--search WORDS`. It is made from the playlists as last read (`as_of.read_at`); `data.plan_id` names it | `sync plan` |
 | **W** Read the playlists again from the services and store the read the plan comes from. Downloads nothing, uses no Qobuz quota; no dry run | `sync read` |
 | What the sync leaves out (`playlist:<ref>`, `folder:<path>`, `kind:retry`, `kind:weekly`) | `sync scope show` |
-| **W** Leave something out, or take it back | `sync scope off ITEM…` / `sync scope on ITEM…` |
+| **W** Leave something out, or take it back; an item is `playlist:NAME` (the folder name), `folder:PATH`, `kind:retry` or `kind:weekly` (`sync scope show` prints each one's stored form, which types back too) | `sync scope off ITEM…` / `sync scope on ITEM…` |
 | **W** Leave songs out of every sync (Never download), or let it download them again; a song the plan downloads has no record yet: use the key `sync plan` shows | `track never TRACK…` / `track download TRACK…` |
 | The whole plan with its plan id and what each `--how-many` would run (`data.presets`, `data.estimate`). It is `sync plan`'s answer and writes only the plan | `sync run --dry-run` |
 | **W** Run the sync: the downloads the plan ticks, the checks, the conversions and, at the end, the upgrades | `sync run --plan plan:ID [--how-many 5\|10\|25\|50\|fits\|all\|N]`, or `sync run act:ID… --plan plan:ID` |
 | **W** Only the sync's upgrade phase: Same track for the upgrades that need no decision. Reads no playlists, downloads nothing, but moves files and writes rekordbox | `sync run --auto-upgrade-only --dry-run`, then `--plan plan:ID` |
 | What is used today and the daily limits; what another limit would do | `limits show [SERVICE]`, `limits set SERVICE N [--extra-today N] --dry-run` |
+| **W** Save a daily limit (and, for today only, an extra); only when the person names it. A change is a line of `history` with its undo | `limits set SERVICE N [--extra-today N]` |
+| **W** "Got it" on a service's warning signs: they stay listed for 14 days, no longer new. No dry run, no undo | `limits seen SERVICE` |
 
 `sync run` needs a read: with none it is `refused` / `not_set_up` with `sync read` as its `next`, and no job starts
 (`sync plan` and `sync run --dry-run` then answer with `plan_id` null). A real run reads the playlists again itself
@@ -411,7 +414,7 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | The folders Discjockey watches for the person's own music | `folder list` |
 | What watching a folder would find, before adding it | `folder check PATH` |
 | **W** Watch a folder (nothing is copied, moved, renamed or re-tagged) / stop watching one (needs `--yes`) | `folder add PATH --dry-run` / `folder remove folder:PATH --dry-run`, then `--yes` |
-| What Settings holds; the Auto-upgrade switch | `settings show`; **W** `settings set auto-upgrade on\|off` |
+| What Settings holds; the Auto-upgrade switch; reading Liked music (needs a YouTube login) | `settings show`; **W** `settings set auto-upgrade on\|off`, `settings set read-liked-music on\|off` |
 | The import's questions: is a file of the person's a song of their playlists? | `question list` |
 | **W** Answer one (yes links the file to the playlist song, no lets the next sync download it) | `question answer same:ID yes\|no` |
 | Files of the person's that are the same song, in groups | `duplicate list` |
@@ -419,10 +422,14 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
 | The programs Discjockey needs (ffmpeg, ffprobe, deno, yt-dlp) | `tools status` |
 | What Setup still needs; whether a folder can be the music folder | `setup status`, `setup music PATH --dry-run` |
+| **W** Choose the music folder (your music stays where it is; a relative PATH is the caller's). `--yes` is needed when the folder holds other files or replaces the one in use. An open window keeps showing the old library: the answer's person step asks to reopen it | `setup music PATH --yes` |
+| **W** Count Setup's step "Your existing music" as done (add a folder of music later with `folder add`) | `setup skip-import` |
 | This app's version, and whether a newer one is out (`--check` asks the internet) | `app info [--check]` |
 
 `settings set auto-upgrade` changes whether every sync also moves files and writes rekordbox at its end: it is the
-person's choice, never yours to flip for convenience.
+person's choice, never yours to flip for convenience. Every change of a setting that changes a value (the two
+switches, a limit, `sync scope`) is a line of `history` (group `settings`) with the command that undoes it; only the
+newest line of the group offers its undo, and it needs no `--if-version`.
 
 `question answer` and `duplicate keep` are the person's decisions too: ask, never pick for them (`recommended` and
 `recommended_why` in a group of `duplicate list` are the window's hint, to show them). The ids are the ones the lists
@@ -520,11 +527,9 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
 touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
 
-- **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube, choosing or changing the music
-  folder, skipping the import. `login list` and `setup status` only read.
-- **Limits and tools:** saving a daily limit (`limits set` only shows what it would do), marking a limit warning as
-  seen, the Liked-music switch (`playlist add-liked` is refused while it is off), updating or rolling back the download
-  tools (`update` in the old command line does update yt-dlp).
+- **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube. `login list` and `setup status`
+  only read.
+- **Tools:** updating or rolling back the download tools (`update` in the old command line does update yt-dlp).
 - **Library organisation:** favourites and the crates shown in the browser.
 - **Playing a track** in the window's player.
 - **Setup in the Terminal** is the old command line `discjockey setup`: it asks Setup's questions in the Terminal, the

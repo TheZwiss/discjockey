@@ -1,6 +1,8 @@
-Path     <tmp>/Elsewhere/Discjockey
-Exists   no
-Usable   yes
-Problem  none
-Kind     new
-Message  none
+Your music folder is <tmp>/Elsewhere/Discjockey now.
+
+Restart  yes
+
+Music
+State      ok
+Path       <tmp>/Elsewhere/Discjockey
+Suggested  <home>/Music/Discjockey

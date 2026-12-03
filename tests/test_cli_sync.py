@@ -307,12 +307,12 @@ def test_every_refusal_the_engine_decides_for_sync_run_is_answered_before_any_jo
 
 
 def test_a_check_before_a_job_belongs_to_a_write_job_method_of_the_catalogue():
-    """`call._prejob` finds `prejob_<method>` on the api: each one is the check of a J / RJ entry's method."""
+    """`call._prejob` finds `prejob_<method>` on the api: each one is the check of a J / RJ / B entry's method."""
     from discjockey.hub import catalog
     checks = [n[len("prejob_"):] for n in dir(api_mod.CliApi) if n.startswith("prejob_") and callable(getattr(api_mod.CliApi, n))]
     assert checks
     for method in checks:
-        assert any(e.kind in ("J", "RJ") for e in catalog.by_method(method)), method
+        assert any(e.kind in ("J", "RJ", "B") for e in catalog.by_method(method)), method
 
 
 def test_a_write_that_needs_yes_and_has_a_check_before_its_job_has_a_dry_run():

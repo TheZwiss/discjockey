@@ -470,7 +470,7 @@ new downloads, bought files to add, and tracks no longer in any playlist. Untick
 - **Weekly checks** on the right switch the two weekly checks on or off: songs not found last time, and files that
   aren't lossless yet.
 - **The switches are saved**, so they are the same the next time you open Discjockey and in the Terminal: `sync scope show`
-  says what is left out, `sync scope off <playlist:ref | folder:path | kind:retry | kind:weekly>…` leaves them out and
+  says what is left out, `sync scope off <playlist:name | folder:path | kind:retry | kind:weekly>…` leaves them out and
   `sync scope on …` takes them back (the program path from [When something breaks](#when-something-breaks) in front).
 - Discjockey reads your playlists by itself once each time you open it and whenever `playlists.txt` changes;
   **Read playlists** at the top reads them again.
@@ -497,11 +497,15 @@ those tracks are tried again next time.
 
 **In the Terminal:** `discjockey limits show [<service>]` prints what the **Download limits** page shows (what is used,
 the days, the signals, the zones, the suggestion), and `limits set <service> <n> [--extra-today <n>] --dry-run` says what
-another limit would do. Saving a limit from the Terminal is not there yet. `playlist list` lists your playlists;
+another limit would do, and the same line without `--dry-run` saves it (the extra counts for today only). `limits seen
+<service>` is the **Got it** button of the warning signs. `settings set read-liked-music on|off` is the **Read my Liked
+music** switch. Each change of a setting is a line of `history` with the command that undoes it. `playlist list` lists your playlists;
 `playlist check <link>` reads a link the way **Add to the list** does, and shows the playlist it found, without adding it
 to `playlists.txt`. The commands that change your playlists are in [playlists.txt](#playliststxt). `login list` shows each download source's state, `login find <service>` the browsers that hold a login for it,
 `tools status` whether the programs Discjockey needs are there, `setup status` what Setup still needs, and
-`setup music <folder> --dry-run` whether a folder can be your music folder.
+`setup music <folder> --dry-run` whether a folder can be your music folder; `setup music <folder> --yes` chooses it
+(`--yes` is needed when the folder holds other files or replaces the one in use; a window that is open keeps showing
+the old library until you open Discjockey again) and `setup skip-import` counts Setup's step "Your existing music" as done.
 `doctor` is the one command for "something broke": it checks the setup (music folder, programs, logins), whether Discjockey can
 open each folder it needs, rekordbox, a library lock nobody explains, jobs that stopped without finishing this week, cut-off
 file steps, watched folders on a drive that is not connected and downloads paused today, and the library itself (whether its records

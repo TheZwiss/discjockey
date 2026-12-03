@@ -17,12 +17,12 @@ from pathlib import Path
 import pytest
 
 import discjockey.cli as cli
-from discjockey import db, library
+from discjockey import db, library, words
 from discjockey.cli import bind, parser
 from discjockey.hub import catalog
 from discjockey.library import run_lock
 from discjockey.settings import Settings, load_settings, save_settings
-from hub_helpers import choose_music, fake_import, import_folder, music_root
+from hub_helpers import ID2, choose_music, fake_import, import_folder, music_root
 from test_cli_golden import WRITES, check_golden
 from test_cli_locks import fake_locks  # noqa: F401 - fixture
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
@@ -347,14 +347,14 @@ def test_sync_scope_off_show_on_through_the_command_line(music, capsys):
     paths, _ = music
     code, text, _ = run(["sync", "scope", "show"], capsys)
     assert code == OK and "none" in text  # nothing left out
-    off = ["sync", "scope", "off", "kind:weekly", "playlist:spotify:x", "folder:Library/Hard_Bounce"]
+    off = ["sync", "scope", "off", "kind:weekly", "playlist:Powertrance", "folder:Library/Hard_Bounce"]
     code, env = run_json(off, capsys)
     assert (code, env["outcome"], env["command"]) == (OK, "ok", "sync scope off"), env
-    assert env["data"] == {"off": [{"target": "playlist:spotify:x", "name": "playlist:spotify:x"},
+    assert env["data"] == {"off": [{"target": f"playlist:{ID2}", "name": "Powertrance"},
                                    {"target": "folder:Library/Hard_Bounce", "name": "Hard_Bounce"}],
                            "weekly_off": [{"kind": "weekly", "label": "Weekly checks"}]}
     s = load_settings(paths.settings_file)
-    assert (s.scope_off, s.weekly_off) == (("playlist:spotify:x", "folder:Library/Hard_Bounce"), ("weekly",))
+    assert (s.scope_off, s.weekly_off) == ((f"playlist:{ID2}", "folder:Library/Hard_Bounce"), ("weekly",))
     code, env = run_json(["sync", "scope", "show"], capsys)
     assert (code, env["command"], env["outcome"]) == (OK, "sync scope show", "ok")
     assert env["data"]["weekly_off"] == [{"kind": "weekly", "label": "Weekly checks"}]
@@ -362,12 +362,12 @@ def test_sync_scope_off_show_on_through_the_command_line(music, capsys):
     assert code == OK and "Weekly checks" in text and "Hard_Bounce" in text
     code, env = run_json(["sync", "scope", "on", "kind:weekly", "folder:Library/Hard_Bounce"], capsys)
     assert (code, env["outcome"]) == (OK, "ok") and env["data"]["weekly_off"] == []
-    assert [c["target"] for c in env["data"]["off"]] == ["playlist:spotify:x"]
+    assert [c["target"] for c in env["data"]["off"]] == [f"playlist:{ID2}"]
     assert load_settings(paths.settings_file).weekly_off == ()
 
 
 def test_the_page_of_sync_scope_off_is_the_golden_text(music, capsys):
-    code, out, _ = run(["sync", "scope", "off", "kind:weekly", "playlist:spotify:x", "folder:Library/Hard_Bounce"], capsys)
+    code, out, _ = run(["sync", "scope", "off", "kind:weekly", "playlist:Powertrance", "folder:Library/Hard_Bounce"], capsys)
     assert code == OK
     check_golden("sync_scope_off", out)
 
@@ -386,7 +386,7 @@ def test_sync_scope_works_without_a_music_folder_and_keeps_the_other_settings(tm
 def test_sync_scope_refuses_an_unknown_item_and_one_in_both_words(music, capsys):
     paths, _ = music
     code, env = run_json(["sync", "scope", "off", "bogus"], capsys)
-    assert (code, env["outcome"]) == (REFUSED, "refused") and "bogus" in env["message"]
+    assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "usage") and env["message"] == words.SCOPE_ITEM_WORDS
     assert not paths.settings_file.exists()
 
 

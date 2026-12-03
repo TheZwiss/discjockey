@@ -1,7 +1,7 @@
 Off
-Target                      Name
-playlist:spotify:x          playlist:spotify:x
-folder:Library/Hard_Bounce  Hard_Bounce
+Target                           Name
+playlist:3DiscjockeyExampleList  Powertrance
+folder:Library/Hard_Bounce       Hard_Bounce
 2 of 2 shown
 
 Weekly off

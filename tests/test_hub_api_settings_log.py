@@ -191,18 +191,16 @@ def test_history_offers_the_newest_settings_undo_with_no_guard_and_older_ones_sa
     limit = by_text["Qobuz daily limit: 40 a day (was 60)."]
     switch = by_text["Upgrade automatically when I sync: turned off."]
     assert switch["undo"] is None and switch["cant_text"] == words.LATER_CHANGE["settings"]
-    assert limit["undo"] is None  # `limits set` is not built yet: the line says so
-    assert limit["cant_text"] == words.UNDO_NOT_YET.format(command="limits set qobuz 60")
+    assert (limit["undo"], limit["cant_text"]) == ("limits set qobuz 60", None)  # the newest: no `--if-version`
     assert wait_job(api, rec, api.set_auto_upgrade(True)).ok
     undoable = [e for e in api.history()["entries"] if e["undo"]]
     assert [e["undo"] for e in undoable] == ["settings set auto-upgrade off"]
 
 
-def test_the_liked_music_and_limit_undo_are_planned_until_their_commands_exist(root):
+def test_the_liked_music_undo_is_offered_as_its_command(root):
     save_settings(root.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
     api, rec = make_api(root, api_class=CliApi)
     assert wait_job(api, rec, api.set_read_liked_music(True)).ok
     (entry,) = [e for e in api.history()["entries"] if e["text"].startswith("Read my Liked music")]
-    assert (entry["undo"], entry["cant_text"]) == (
-        None, words.UNDO_NOT_YET.format(command="settings set read-liked-music off"))
+    assert (entry["undo"], entry["cant_text"]) == ("settings set read-liked-music off", None)
 

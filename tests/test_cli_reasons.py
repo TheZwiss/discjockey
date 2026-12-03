@@ -50,7 +50,8 @@ PINNED = {
 # the commands that need no music folder and still answer `config_invalid`, by the file that is damaged: they read it
 # themselves, so `answers` lists it and the damaged-file test below pins it
 READS_DAMAGED = {"library.db": {"login list"},
-                 "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on"}}
+                 "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on",
+                                   "settings set read-liked-music", "setup skip-import"}}
 PINNED.update({(command, "config_invalid"): "the damaged-file test at the end of this file"
                for commands in READS_DAMAGED.values() for command in commands})
 
@@ -115,7 +116,7 @@ def test_the_declared_extras_are_known_reasons_the_columns_do_not_already_give()
 
 def test_every_built_entry_is_in_a_command_the_tests_below_go_through():
     built = {e.command for e in catalog.ENTRIES if catalog._is_built(e) and e.command}
-    assert built == set(parser.commands()) | {c for c in built if catalog.dry_run_only(c)}
+    assert built == set(parser.commands())
 
 
 @pytest.mark.parametrize("command, entries", _built(), ids=lambda v: v if isinstance(v, str) else "")

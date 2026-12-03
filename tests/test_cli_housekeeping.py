@@ -117,7 +117,7 @@ def test_help_of_a_word_that_is_not_there_is_bad_args(capsys):
 def test_a_planned_command_is_in_no_help_and_answers_usage(capsys):
     """The rows phase 4 has not built: `help --json` lists none, and the command itself is `bad_args` `usage`. A plain
     loop: it passes, with nothing to loop over, once phase 4 has built everything."""
-    built = {" ".join(e.command) for e in parser.built()}  # a read that stands in for a planned write is built
+    built = {" ".join(e.command) for e in parser.built()}
     planned = sorted({" ".join(e.command) for e in catalog.ENTRIES if e.planned and e.command} - built)
     planned = [c for c in planned if parser.route(c.split()) == "new"]  # `setup ...` is still the old parser's (V4.7b)
     code, env = run_json(["help"], capsys)
@@ -295,9 +295,9 @@ def test_the_usage_puts_the_positionals_before_the_flags_as_sync_run_shows(capsy
 
 
 def test_a_flag_a_command_cannot_run_without_has_no_brackets(capsys):
-    limits = _row(capsys, "limits", "set")  # its write is not built: it can only be tried
-    assert limits["required_flags"] == ["--dry-run"]
-    assert " --dry-run" in limits["usage"] and "[--dry-run" not in limits["usage"]
+    move = _row(capsys, "playlist", "move")  # `--to` is a flag the command cannot run without
+    assert move["required_flags"] == ["--to"]
+    assert " --to TO" in move["usage"] and "[--to" not in move["usage"]
     phase = _row(capsys, "sync", "run")  # the switch is a choice, not a requirement
     assert phase["required_flags"] == [] and "[--auto-upgrade-only]" in phase["usage"]
 
