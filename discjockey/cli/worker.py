@@ -152,9 +152,13 @@ def _holder(files: registry.JobFiles, roots: dict) -> dict | None:
                                 if s.get("id") != files.id)
 
 
-def _busy(command: str, files: registry.JobFiles, roots: dict, job=None) -> dict:
-    """The `busy` envelope. A job that ended busy by a lock of its own (the support lock a save inside it met) says
-    that reason; otherwise the library is held: by the job the registry names, else by a terminal run."""
+def _busy(command: str, files: registry.JobFiles, roots: dict, job=None, answer: dict | None = None) -> dict:
+    """The `busy` envelope. An `answer` that came before any job and gives a reason of its own, not the library's
+    (`sync_running`: a use while a sync of another folder runs, no lock held), is that answer's envelope. A job that
+    ended busy by a lock of its own (the support lock a save inside it met) says that reason; otherwise the library is
+    held: by the job the registry names, else by a terminal run."""
+    if answer is not None and not answer.get("ok") and answer.get("reason") not in (None, *BUSY_PROBLEMS):
+        return envelope.from_answer(command, answer, job=files.id)
     own = getattr(getattr(job, "error", None), "reason", None)
     if own in outcomes.REASONS and outcomes.REASONS[own].outcome == "busy":
         return envelope.problem(command, "busy", own, data=getattr(job.error, "data", None), job=files.id)
@@ -194,7 +198,7 @@ def _work(files: registry.JobFiles, record: dict, sink: Sink, api, signals: Stop
     entries = catalog.by_method(method)
     try:
         if entries and entries[0].kind == "RJ":  # a read that takes long: no library lock, no `Jobs` job
-            return _stopped_reason(_read_job(files, command, method, args, api), signals)
+            return _stopped_reason(_read_job(files, command, method, args, api, deadline, token), signals)
         while True:
             sink.finished = None
             answer = _call(api, method, args)
@@ -206,7 +210,7 @@ def _work(files: registry.JobFiles, record: dict, sink: Sink, api, signals: Stop
         if _is_busy(answer, job):
             if _left_batch(job):
                 return _stopped_reason(api._job_envelope(command, method, job, files.id), signals)
-            return _busy(command, files, roots, job)
+            return _busy(command, files, roots, job, answer)
         if not answer.get("ok"):
             return _stopped_reason(envelope.from_answer(command, answer, job=files.id), signals)
         if job is None or job.finished is None:  # the job ended without its JobFinished (a stop in the very first moment)
@@ -219,12 +223,18 @@ def _work(files: registry.JobFiles, record: dict, sink: Sink, api, signals: Stop
         return _stopped_reason(envelope.problem(command, "stopped", "stop", job=files.id), signals)
 
 
-def _read_job(files: registry.JobFiles, command: str, method: str, args: dict, api) -> dict:
+def _read_job(files: registry.JobFiles, command: str, method: str, args: dict, api, deadline: float, token) -> dict:
     """An RJ entry (design §5.2): the method answers when it is done, and `status: running` is written by hand (no
-    `Jobs` job does it). A stop request (the stop file, `--now` or Ctrl-C) ends it at once, as SIGINT on this thread:
-    a read has nothing to finish safely, and its plan is saved only after the method returns."""
+    `Jobs` job does it). While it answers `busy` (a sync runs) it is asked again every `RETRY_BUSY_S` until `--wait-busy`'s
+    `deadline` (a flag is never ignored, design §2.2); a busy end keeps its own envelope. A stop request (the stop file,
+    `--now` or Ctrl-C) ends it at once, as SIGINT on this thread: a read has nothing to finish safely, and its plan is
+    saved only after the method returns."""
     files.update(status="running")
-    answer = _call(api, method, args)
+    while True:
+        answer = _call(api, method, args)
+        if answer.get("ok") or answer.get("outcome") != "busy" or time.monotonic() >= deadline:
+            break
+        token.sleep(min(RETRY_BUSY_S, deadline - time.monotonic()))
     env = envelope.from_answer(command, answer, job=files.id, as_of=envelope.as_of(api) if answer.get("ok") else None)
     entry = catalog.entry_of(method, command)
     if env["outcome"] == "ok" and entry is not None and entry.dry_run == method:

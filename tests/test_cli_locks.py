@@ -404,6 +404,43 @@ def _use_previewed(api, rec):
     assert answer["ok"], answer
 
 
+def _searched(api, rec):
+    """`version search`: the fake fallback finds one version; a read job over the network: no lock."""
+    from test_hub_api_write import FakeFallback
+    api._svc.fallback = FakeFallback
+    answer = api.search_candidates("t2")
+    assert answer["ok"], answer
+
+
+def _previewed(api, rec):
+    """`version preview`: a search first (its locks cleared), then 30 seconds of a version it found, the conversion faked."""
+    import pytest
+    from discjockey import candidates
+    from test_hub_api_write import FakeFallback
+    api._svc.fallback = FakeFallback
+    row = api.search_candidates("t2")["candidates"][1]
+    api.lock_recorder.words.clear()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+        answer = api.preview("t2", row)
+    assert answer["ok"], answer
+
+
+def _used(api, rec, *, link: bool = False):
+    """`version use`: the version a search found (or a link's), downloaded and made the song's file by the fakes."""
+    from test_hub_api_write import FakeFallback, fake_process
+    api._svc.fallback = FakeFallback
+    api._svc.process = fake_process
+    if link:
+        api.lock_recorder.words.clear()
+        answer = api.use_link("t2", "https://youtu.be/zzzzzzzzzzz")
+    else:
+        row = api.search_candidates("t2")["candidates"][1]
+        api.lock_recorder.words.clear()
+        answer = api.use_candidate("t2", row)
+    assert wait_job(api, rec, answer).ok
+
+
 def _never(api, rec):
     """`track never t4`: the hub fixture's read stored first (t4 is a planned download), the recorder cleared, then the job."""
     from discjockey.models import FetchedPlaylist, PlaylistLine
@@ -553,6 +590,10 @@ DRIVERS = {
     "reject_current": lambda api, rec: wait_job(api, rec, api.reject_current("t2")),
     "add_file_preview": lambda api, rec: api.add_file_preview("t2", _bought(api)),  # a read: no lock
     "reject_preview": lambda api, rec: api.reject_preview("t2"),  # a read: no lock
+    "search_candidates": _searched,  # a read job: the sources over the network, no lock
+    "preview": _previewed,  # a read job: 30 seconds of a version, no lock
+    "use_candidate": lambda api, rec: _used(api, rec),  # the library lock for the whole job
+    "use_link": lambda api, rec: _used(api, rec, link=True),
     "use_preview": _use_previewed,  # a read: no lock, no request to any source
     "keep_preview": _kept_preview,
     "keep_file": _kept_file,

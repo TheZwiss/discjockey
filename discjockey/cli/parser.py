@@ -204,7 +204,8 @@ def _option_type(arg: catalog.Arg):
 
 SWITCH_ALONE_WORDS = ("--auto-upgrade-only runs only the sync's last phase: it takes no action ids and no --how-many.")
 KEEP_ALL_WORDS = "--all keeps every file of the group: say it without a file."
-SWITCH_WORDS = {"sync run": SWITCH_ALONE_WORDS, "duplicate keep": KEEP_ALL_WORDS}  # what a line that gives a switch a word its entry doesn't take hears
+LINK_WORDS = "--link is the version itself: say an id from version search or a link, not both."
+SWITCH_WORDS = {"sync run": SWITCH_ALONE_WORDS, "duplicate keep": KEEP_ALL_WORDS, "version use": LINK_WORDS}  # what a line that gives a switch a word its entry doesn't take hears
 # What a missing positional is asked for where the generic "Say which <name>" is not enough: (command, parameter) -> words
 MISSING_WORDS = {
     ("question answer", "song_key"): "Say which question: same:ID (question list shows them).",
@@ -212,6 +213,8 @@ MISSING_WORDS = {
     ("duplicate keep", "group_id"): "Say which group: dup:IDS (duplicate list shows them).",
     ("duplicate keep", "file_id"): "Say which file stays (file:N), or --all to keep every file.",
     ("version add-file", "path"): "Say which file: its path, from the folder you are in or from /.",
+    ("version use", "candidate"): "Say which version: an id version search lists (cand:SOURCE:ID), or --link with a link to it.",
+    ("version preview", "candidate"): "Say which version: an id version search lists (cand:SOURCE:ID).",
 }
 SYNC_DRY_RUN_WORDS = ("sync run --dry-run shows the whole plan, as sync plan does; its presets say what each --how-many "
                       "would run. Say it without action ids, --plan or --how-many.")
@@ -301,6 +304,9 @@ def _switch(text: str) -> bool:
 
 
 def _add_arguments(leaf: argparse.ArgumentParser, entries: list[Entry]) -> None:
+    """Adds the words of one command's entry (the primary's) to its parser. A switch (`catalog.SWITCHES`) is a bare flag
+    (`dest="_switch"`), except where its flag is also a flag of its entry's parameters (`version use --link URL`):
+    then it takes that parameter's value (`catalog.switch_value`)."""
     primary = catalog.primary(entries)
     signature = signature_of(primary.method)
     taken = set()
@@ -315,10 +321,16 @@ def _add_arguments(leaf: argparse.ArgumentParser, entries: list[Entry]) -> None:
             else:
                 leaf.add_argument(arg.flag, dest=name, type=_option_type(arg), default=argparse.SUPPRESS,
                                   action="append" if arg.many else "store")
-    own_switch = catalog.SWITCHES.get(" ".join(primary.command))  # this command's own: `upgrade apply --all` stays the selection
+    command = " ".join(primary.command)
+    own_switch = catalog.SWITCHES.get(command)  # this command's own: `upgrade apply --all` stays the selection
     for flag in extra_flags(entries, taken):
         if own_switch is not None and flag == own_switch[0]:
-            leaf.add_argument(flag, dest="_switch", action="store_true", default=argparse.SUPPRESS)
+            if (value := catalog.switch_value(command)) is not None:  # `version use --link URL`: the switch carries the entry's parameter
+                entry = next(e for e in entries if e.method == own_switch[1])
+                leaf.add_argument(flag, dest=value, type=_option_type(entry.params[value]), default=argparse.SUPPRESS,
+                                  metavar=catalog.key_of(value).upper())
+            else:
+                leaf.add_argument(flag, dest="_switch", action="store_true", default=argparse.SUPPRESS)
         elif flag == "--all":
             leaf.add_argument(flag, dest="_sel_all", action="store_true", default=argparse.SUPPRESS)
         elif flag in SELECTION_FLAGS:
@@ -421,6 +433,8 @@ def parse(argv: list[str]) -> Parsed:
     for key, attr in (("_dry_run", "dry_run"), ("_yes", "yes"), ("_switch", "switch")):
         if ns.pop(key, False):
             setattr(flags, attr, True)
+    if (value := catalog.switch_value(" ".join(command))) is not None and value in ns:  # a switch with a value: it stays an argument
+        flags.switch = True
     selected = ns.get("batch_id") is not None  # `--batch` says which songs: the batch's
     for key, attr in (("_sel_all", "all"), ("_sel_rows", "rows"), ("_sel_where", "where"), ("_sel_todo", "todo"),
                       ("_sel_search", "search"), ("_sel_quality", "quality")):

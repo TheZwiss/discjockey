@@ -111,10 +111,31 @@ def test_t2_a_keep_with_a_file_and_the_switch_is_conflicting_flags_and_one_with_
     ("track never t4", {"track_ids": ["t4"]}), ("track download t4", {"track_ids": ["t4"]}),
     ("version add-file t2 Downloads/x.wav", {"track_id": "t2", "path": "Downloads/x.wav"}),
     ("version reject t2 --if-rev 0123456789 --yes", {"track_id": "t2", "expect": "0123456789"}),
+    ("version search t2", {"track_id": "t2"}),
+    ("version preview t2 cand:youtube_music:x", {"track_id": "t2", "candidate": "cand:youtube_music:x"}),
+    ("version use t2 cand:youtube_music:x --dry-run", {"track_id": "t2", "candidate": "cand:youtube_music:x"}),
+    ("version use t2 cand:youtube_music:x --if-rev 0123456789", {"track_id": "t2", "candidate": "cand:youtube_music:x", "expect": "0123456789"}),
+    ("version use t2 --link https://youtu.be/zzzzzzzzzzz", {"track_id": "t2", "url": "https://youtu.be/zzzzzzzzzzz"}),
 ])
 def test_t2_the_switch_and_version_words_parse(line, args):
     parsed = parser.parse(shlex.split(line))
     assert parsed.command == tuple(line.split()[:2]) and parsed.args == args and parsed.missing is None
+    assert parsed.flags.switch == ("--link" in line)  # `version use --link URL`: the switch carries its value
+
+
+def test_t2_the_link_switch_takes_a_value_and_the_other_ways_to_name_a_version_say_which():
+    entries = parser.commands()[("version", "use")]
+    both = parser.parse(shlex.split("version use t2 cand:youtube_music:x --link https://youtu.be/zzzzzzzzzzz"))
+    with pytest.raises(parser.UsageError) as e:
+        call.choose(entries, both.flags, both.args)
+    assert (e.value.message, e.value.reason) == (parser.SWITCH_WORDS["version use"], "conflicting_flags")
+    assert call.choose(entries, parser.Flags(switch=True), {"track_id": "t2", "url": "u"}).method == "use_link"
+    assert call.choose(entries, parser.Flags(), {"track_id": "t2", "candidate": "c"}).method == "use_candidate"
+    with pytest.raises(parser.UsageError, match="or --link with a link to it"):
+        parser.parse(shlex.split("version use t2"))
+    with pytest.raises(parser.UsageError, match="--link needs a value"):
+        parser.parse(shlex.split("version use t2 --link"))
+    assert catalog.switch_value("version use") == "url" and catalog.switch_value("duplicate keep") is None
 
 
 def test_t2_a_version_add_file_without_its_file_says_which_file():

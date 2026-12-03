@@ -52,7 +52,7 @@ NOUN_WORDS = {
     "sync": "The sync: read your playlists, see the plan, run it.",
     "todo": "Your to-do list.",
     "track": "One song: find it, show it, its spectrum, hide it, never download it, undo its last step.",
-    "version": "Another version of a song: add a file you bought, or turn down the one you have.",
+    "version": "Another version of a song: search the sources, hear 30 seconds, use one or a link, add a file you bought, or turn down the one you have.",
     "upgrade": "Better versions waiting: list, put in, throw away.",
     "job": "Long runs: list, show, follow, wait for, stop.",
     "tidy": "Move files into the folders the playlist order puts them in.",
