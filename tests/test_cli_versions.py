@@ -169,6 +169,22 @@ def test_a_version_that_is_not_one_is_a_usage_error_in_the_words_of_its_kind(lib
     assert jobs_of(lib) == before
 
 
+def test_a_version_no_search_remembered_or_found_protected_says_to_search_the_song_as_typed(lib, capsys):
+    """O1: the words say "run version search for the song"; an agent reads `next`, which carries that command with the
+    song's id as typed, for both refusals and both commands."""
+    searched(lib, capsys)
+    candidates.mark_protected(lib, FOUND.key)
+    before = jobs_of(lib)
+    search = " version search " + shlex.quote(LOSSY)  # the envelope puts the launcher before the command
+    for version, words in (("cand:youtube_music:nope", engine_words.VERSION_UNKNOWN), (FOUND_ID, engine_words.VERSION_PROTECTED)):
+        for command in ("preview", "use"):
+            code, env = run_json(["version", command, LOSSY, version], capsys)
+            assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "unknown_id"), env
+            assert env["message"] == words.format(id=version), env
+            assert [r["why"] for r in env["next"]] == [engine_words.VERSION_SEARCH_WHY] and env["next"][0]["run"].endswith(search), env
+    assert jobs_of(lib) == before
+
+
 def test_a_version_missing_is_asked_for_in_the_words_of_the_command(lib, capsys):
     for command, words in ((["version", "preview", LOSSY], parser.MISSING_WORDS[("version preview", "candidate")]),
                            (["version", "use", LOSSY], parser.MISSING_WORDS[("version use", "candidate")])):

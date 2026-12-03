@@ -65,15 +65,16 @@ def _stdin_lines() -> list[str]:
     return found
 
 
-def _resolved(api, command: str, arg: catalog.Arg, value: object) -> tuple[object, dict | None]:
-    """What `HubApi.resolve` makes of the typed `value`, or the envelope of why not."""
+def _resolved(api, command: str, arg: catalog.Arg, value: object, song: str | None = None) -> tuple[object, dict | None]:
+    """What `HubApi.resolve` makes of the typed `value`, or the envelope of why not. `song` is the song's id as typed,
+    for a version (`candidate`): its refusals say how to search that song."""
     values = list(value) if isinstance(value, (list, tuple)) else [value]
     if values == ["-"] and arg.many:
         try:
             values = _stdin_lines()  # "-" reads the ids from stdin
         except StdinProblem as e:
             return None, envelope.usage(command, str(e))
-    answer = api.resolve(arg.resolve, [str(v) for v in values])
+    answer = api.resolve(arg.resolve, [str(v) for v in values], **({"song": song} if song else {}))
     if not answer.get("ok"):
         return None, envelope.from_answer(command, answer)
     resolved = answer["resolved"]
@@ -91,9 +92,10 @@ def _arguments(entry: Entry, args: Mapping, command: str, api, exact: bool,
     if not exact:
         params = catalog.effective_params(entry, signature_of(entry.method))
         spread_done: set[str] = set()  # made from another argument's value: not resolved again
+        typed_song = next((str(kwargs[n]) for n, a in params.items() if a.resolve == "track" and isinstance(kwargs.get(n), str)), None)
         for name, arg in params.items():
             if arg.resolve and name in kwargs and name not in chosen and name not in spread_done:
-                value, failed = _resolved(api, command, arg, kwargs[name])
+                value, failed = _resolved(api, command, arg, kwargs[name], typed_song if arg.resolve == "candidate" else None)
                 if failed is not None:
                     return {}, failed
                 spread = [other for other, o in params.items() if other != name and o.resolve == arg.resolve
