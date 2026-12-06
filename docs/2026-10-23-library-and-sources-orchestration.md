@@ -1955,9 +1955,17 @@ Results:
         (history line "40 a day (was 40)" for an extra-only change; `setup music` restart true with no window; CONFIRM
         text only fits the close case); PLANNED phase 6 musicFolderFlow ask logic. Fix WT cli4b-fx4 on
         fix/cli-4b-settings. Wave B ~5 751k.
-      - **RESUME HERE (LATEST, 2026-12-03, wave B: V4.8a fix round):** Sonnet fix-round F1-F4 (findings-V4.8a.md) in WT
-        cli4b-fx4 (fix/cli-4b-settings from b5825fca), vitest too; merge + CI; rehearsal on a clone. Then V4.8b, V4.7a,
-        V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - 2026-12-07: (V4.8a review agent-cost: 62 calls, cache read 7.4M, fresh in 195k, out 60k, advisor 0k.) V4.8a fix
+        round (Sonnet fix-round, exp. 140k; cut by the 5-hour limit at "Add CLI tests.", resumed after the reset):
+        **91k**, 31 calls, cache read 1.9M, fresh in 164k, out 15k, advisor 0k. d2013db1 F1-F4 (omitted --extra-today
+        keeps today's extra, None through api/prejob, undo carries the old extra; words.limit_logged builds the line from
+        what changed; setup music restart only for a window elsewhere, golden Restart no; CONFIRM text covers other
+        files); 7925 passed, vitest 74, shapes unchanged, no static. Merged into feat/cli-4b-writes 0964d88b (CI
+        47719298480). Rehearsal brief phase4b/rehearse-V4.8a.md (mine). Wave B ~5 842k.
+      - **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8a rehearsal):** Sonnet rehearsal by phase4b/rehearse-V4.8a.md on an
+        APFS clone in the scratchpad (support folder writes: B1 also checks the real settings/config/ops log), WT cli4b-w
+        at 0964d88b; a FAIL → small fix round. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+      - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a fix round).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a review).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a half 2).
       - RESUME HERE (superseded, 2026-12-03, wave B: V4.8a half 1).
