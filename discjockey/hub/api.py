@@ -1672,21 +1672,26 @@ class HubApi:
     def limits(self, service: str = "qobuz") -> dict:
         return views.limits(self._service(service), self._shown_state(), self._settings(), self._plan(), self._today())
 
-    def _limits_checked(self, service: str, limit: int, extra_today: int) -> tuple[str, int, int]:
+    def _limits_checked(self, service: str, limit: int, extra_today: int | None) -> tuple[str, int, int | None]:
         """The arguments of `limits_what_if` and `save_limits` as they are used: the service one that is set up, the
-        numbers whole and in range. The refusals of both (and of `prejob_save_limits`) come from here, so a dry run
-        answers what the write would."""
-        service, limit, extra_today = self._service(service, set_up=True), int(limit), int(extra_today)
-        if not 1 <= limit <= MAX_DAILY_LIMIT or not 0 <= extra_today <= MAX_EXTRA:
+        numbers whole and in range (`extra_today` None is "keep today's extra", the command line's omitted flag, and is
+        not range-checked). The refusals of both (and of `prejob_save_limits`) come from here, so a dry run answers
+        what the write would."""
+        service, limit = self._service(service, set_up=True), int(limit)
+        extra_today = None if extra_today is None else int(extra_today)
+        if not 1 <= limit <= MAX_DAILY_LIMIT or not (extra_today is None or 0 <= extra_today <= MAX_EXTRA):
             raise ValueError(f"The daily limit goes from 1 to {MAX_DAILY_LIMIT}, the extra for today from 0 to "
                              f"{MAX_EXTRA}.")
         return service, limit, extra_today
 
     @bridge
-    def limits_what_if(self, service: str, limit: int, extra_today: int = 0) -> dict:
+    def limits_what_if(self, service: str, limit: int, extra_today: int | None = None) -> dict:
         service, limit, extra_today = self._limits_checked(service, limit, extra_today)
+        today = self._today()
+        if extra_today is None:  # the extra is left as it is
+            extra_today = self._settings().extra_of(service, today)
         return views.limits_what_if(service, limit, extra_today, self._shown_state(), self._settings(), self._plan(),
-                                    self._today())
+                                    today)
 
     @bridge
     def runs(self, since: str | None = None) -> dict:
@@ -2723,17 +2728,21 @@ class HubApi:
         return {"stopped": True}
 
     @bridge
-    def save_limits(self, service: str, limit: int, extra_today: int = 0) -> dict:
-        """The Download limits page's Save (`limits set`): one service's daily limit and, for today only, an extra. A
-        change of either is a line of `history` (`settings` group) whose undo sets the old values again."""
+    def save_limits(self, service: str, limit: int, extra_today: int | None = None) -> dict:
+        """The Download limits page's Save (`limits set`): one service's daily limit and, for today only, an extra. The
+        window always sends the extra (0 clears it); `None`, the command line's omitted `--extra-today`, keeps today's.
+        A change of either is a line of `history` (`settings` group) whose undo sets the old values again."""
         service, limit, extra_today = self._limits_checked(service, limit, extra_today)
 
         def work(ctx) -> dict:
             today: date = self._today()
-            self._update_settings(
-                lambda s: s.with_limit(service, limit, today.isoformat() if extra_today else None, extra_today),
-                log=lambda before, after: self._limit_lines(service, today, before, after))
-            return {"service": service, "limit": limit, "extra_today": extra_today}
+
+            def change(s: Settings) -> Settings:
+                extra = s.extra_of(service, today) if extra_today is None else extra_today
+                return s.with_limit(service, limit, today.isoformat() if extra else None, extra)
+
+            saved = self._update_settings(change, log=lambda before, after: self._limit_lines(service, today, before, after))
+            return {"service": service, "limit": limit, "extra_today": saved.extra_of(service, today)}
 
         return {"job_id": self._settings_job("save_limits", work).id}
 
@@ -3934,16 +3943,15 @@ class HubApi:
                  ["settings", "set", word, engine_words.ON_OFF[old]])]
 
     def _limit_lines(self, service: str, today: date, before: Settings, after: Settings) -> list[SettingLine]:
-        """The line of a saved limit: `limits set <service> <old limit>` (with `--extra-today <old extra>` when the old
-        extra was today's) is its undo. Nothing when neither the limit nor today's extra changed."""
+        """The line of a saved limit: `limits set <service> <old limit>` is its undo, with `--extra-today <old extra>`
+        whenever either extra is not 0 (an omitted flag keeps the extra, so an undo of a newly added one must say 0).
+        Nothing when neither the limit nor today's extra changed."""
         old_limit, old_extra = before.limit_of(service), before.extra_of(service, today)
         limit, extra = after.limit_of(service), after.extra_of(service, today)
         if (old_limit, old_extra) == (limit, extra):
             return []
-        name = SERVICE_NAMES[service]
-        message = (engine_words.SETTING_LOGGED["limit_extra"].format(service=name, limit=limit, old=old_limit, extra=extra)
-                   if extra else engine_words.SETTING_LOGGED["limit"].format(service=name, limit=limit, old=old_limit))
-        undo = ["limits", "set", service, str(old_limit), *(["--extra-today", str(old_extra)] if old_extra else [])]
+        message = engine_words.limit_logged(SERVICE_NAMES[service], limit, old_limit, extra, old_extra)
+        undo = ["limits", "set", service, str(old_limit), *(["--extra-today", str(old_extra)] if old_extra or extra else [])]
         return [(settings_mod.LOGGED["limit"], message, undo)]
 
     def _scope_lines(self, before: Settings, after: Settings) -> list[SettingLine]:
@@ -4279,7 +4287,9 @@ class HubApi:
         if method == "set_music_folder" and isinstance(result.get("music"), dict) and result["music"].get("path"):
             path = result["music"]["path"]
             out: dict = {"message": engine_words.MUSIC_FOLDER_SET.format(path=path)}
-            if windows.open_elsewhere(self._support.support, path) > 0:  # a window that shows another library
+            elsewhere = windows.open_elsewhere(self._support.support, path) > 0  # a window that shows another library
+            out["data"] = {"restart": elsewhere}  # the window's word: on the command line the next command uses the folder
+            if elsewhere:
                 out["person_steps"] = [outcomes.person_step("reopen_window")]
             return out
         if method == "check_music_folder":
@@ -5015,7 +5025,7 @@ class CliApi(HubApi):
         return {}
 
     @_answering
-    def prejob_save_limits(self, service: str, limit: int, extra_today: int = 0) -> dict:
+    def prejob_save_limits(self, service: str, limit: int, extra_today: int | None = None) -> dict:
         """`save_limits`' refusals (a service that is not set up, a limit or an extra out of range) answered before the
         job."""
         self._limits_checked(service, limit, extra_today)

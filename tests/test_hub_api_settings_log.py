@@ -70,21 +70,41 @@ def test_a_refused_liked_music_switch_logs_nothing(root):
     assert lines(root) == []
 
 
-def test_a_limit_logs_the_old_one_and_the_extra_only_when_it_was_todays(root):
+def test_a_limit_logs_what_changed_and_the_extra_only_when_it_was_todays(root):
     save_settings(root.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
     api, rec = make_api(root)
-    assert wait_job(api, rec, api.save_limits("qobuz", 40)).ok
-    assert wait_job(api, rec, api.save_limits("qobuz", 40)).ok  # nothing changed: no line
-    assert wait_job(api, rec, api.save_limits("qobuz", 40, 5)).ok  # only today's extra changed
-    assert wait_job(api, rec, api.save_limits("qobuz", 50)).ok  # the extra goes: the undo puts it back
+    assert wait_job(api, rec, api.save_limits("qobuz", 40, 0)).ok  # only the limit
+    assert wait_job(api, rec, api.save_limits("qobuz", 40, 0)).ok  # nothing changed: no line
+    assert wait_job(api, rec, api.save_limits("qobuz", 40, 5)).ok  # only today's extra: 0 -> 5
+    assert wait_job(api, rec, api.save_limits("qobuz", 50, 5)).ok  # only the limit, the extra stays
+    assert wait_job(api, rec, api.save_limits("qobuz", 50, 0)).ok  # only the extra: 5 -> 0
+    assert wait_job(api, rec, api.save_limits("qobuz", 45, 7)).ok  # both
     assert wait_job(api, rec, api.save_limits("youtube", 25)).ok  # an account's limit
     assert [(o, m, u) for o, m, u in logged(root)] == [
         ("setting_limit", "Qobuz daily limit: 40 a day (was 60).", ["limits", "set", "qobuz", "60"]),
-        ("setting_limit", "Qobuz daily limit: 40 a day (was 40), and 5 extra today.", ["limits", "set", "qobuz", "40"]),
+        ("setting_limit", "Qobuz extra for today: 5 (was none).",
+         ["limits", "set", "qobuz", "40", "--extra-today", "0"]),
         ("setting_limit", "Qobuz daily limit: 50 a day (was 40).",
          ["limits", "set", "qobuz", "40", "--extra-today", "5"]),
-        ("setting_limit", "YouTube Premium daily limit: 25 a day (was 30).", ["limits", "set", "youtube", "30"])]
+        ("setting_limit", "Qobuz extra for today: none (was 5).",
+         ["limits", "set", "qobuz", "50", "--extra-today", "5"]),
+        ("setting_limit", "Qobuz daily limit: 45 a day (was 50). Qobuz extra for today: 7 (was none).",
+         ["limits", "set", "qobuz", "50", "--extra-today", "0"]),
+        ("setting_limit", "YouTube Premium daily limit: 25 a day (was 30).",
+         ["limits", "set", "youtube", "30"])]
     assert {line["group"] for line in lines(root)} == {"settings"} and {line["version"] for line in lines(root)} == {None}
+
+
+def test_no_extra_given_keeps_todays_extra_through_the_api(root):
+    api, rec = make_api(root)
+    assert wait_job(api, rec, api.save_limits("qobuz", 40, 5)).ok
+    saved = wait_job(api, rec, api.save_limits("qobuz", 50, None))
+    assert saved.ok and saved.result == {"service": "qobuz", "limit": 50, "extra_today": 5}
+    assert load_settings(root.settings_file).extra_of("qobuz", api._today()) == 5
+    assert api.limits_what_if("qobuz", 50)["extra_today"] == 5  # a dry run says it too
+    assert api.limits_what_if("qobuz", 50, 0)["extra_today"] == 0
+    assert wait_job(api, rec, api.save_limits("qobuz", 50, 0)).result["extra_today"] == 0
+    assert api.save_limits("qobuz", 50, 999)["kind"] == "refused"  # a number out of range is still refused
 
 
 def test_an_extra_of_another_day_is_not_the_old_extra(root):
