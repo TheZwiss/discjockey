@@ -146,6 +146,37 @@ def test_an_extra_of_today_is_in_the_line_and_its_undo_keeps_it(lib, capsys):
     assert (s.daily_qobuz_limit, s.extra_date, s.extra_amount) == (40, TODAY.isoformat(), 5)
 
 
+def test_an_omitted_extra_keeps_todays_and_a_zero_clears_it(lib, capsys):
+    assert run_json(["limits", "set", "qobuz", "40", "--extra-today", "5"], capsys)[0] == OK
+    code, env = run_json(["limits", "set", "qobuz", "50"], capsys)
+    assert code == OK and env["data"]["extra_today"] == 5, env
+    assert env["message"] == words.LIMIT_SAVED_EXTRA.format(service="Qobuz", limit=50, extra=5)
+    s = load_settings(lib.settings_file)
+    assert (s.daily_qobuz_limit, s.extra_date, s.extra_amount) == (50, TODAY.isoformat(), 5)
+    code, env = run_json(["limits", "set", "qobuz", "50", "--extra-today", "0"], capsys)
+    assert code == OK and env["data"]["extra_today"] == 0 and env["message"] == words.LIMIT_SAVED.format(service="Qobuz", limit=50)
+    assert load_settings(lib.settings_file).extra_amount == 0
+    assert settings_lines(capsys)[0]["text"] == words.SETTING_LOGGED["extra"].format(service="Qobuz", extra="none", old=5)
+
+
+def test_a_dry_run_with_the_extra_omitted_answers_with_the_stored_one(lib, capsys):
+    assert run_json(["limits", "set", "qobuz", "40", "--extra-today", "5"], capsys)[0] == OK
+    code, env = run_json(["limits", "set", "qobuz", "40", "--dry-run"], capsys)
+    assert code == OK and env["data"]["extra_today"] == 5
+    code, env = run_json(["limits", "set", "qobuz", "40", "--extra-today", "0", "--dry-run"], capsys)
+    assert code == OK and env["data"]["extra_today"] == 0
+    assert load_settings(lib.settings_file).extra_amount == 5  # a dry run writes nothing
+
+
+def test_the_undo_of_a_change_that_added_an_extra_clears_it(lib, capsys):
+    assert run_json(["limits", "set", "qobuz", "60", "--extra-today", "5"], capsys)[0] == OK
+    newest = settings_lines(capsys)[0]
+    assert newest["undo"] == "limits set qobuz 60 --extra-today 0"
+    assert run_json(shlex.split(newest["undo"]), capsys)[0] == OK
+    s = load_settings(lib.settings_file)
+    assert (s.daily_qobuz_limit, s.extra_amount) == (60, 0)
+
+
 def test_the_same_limit_again_is_a_success_and_no_new_line(lib, capsys):
     assert run_json(["limits", "set", "qobuz", "40"], capsys)[0] == OK
     code, env = run_json(["limits", "set", "qobuz", "40"], capsys)
@@ -281,7 +312,7 @@ def test_yes_chooses_the_folder_and_says_to_reopen_only_where_a_window_shows_ano
     code, env = run_json(["setup", "music", str(folder), "--yes"], capsys)
     assert (code, env["outcome"]) == (OK, "ok"), env
     assert env["message"] == words.MUSIC_FOLDER_SET.format(path=str(folder.resolve()))
-    assert (env["data"]["restart"], env["data"]["music"]["path"], env["person_steps"]) == (True, str(folder.resolve()), [])
+    assert (env["data"]["restart"], env["data"]["music"]["path"], env["person_steps"]) == (False, str(folder.resolve()), [])  # no window
     assert library.read_music_folder(lib.support) == folder.resolve() and folder.is_dir()
     assert run_json(["setup", "status"], capsys)[1]["data"]["music"]["path"] == str(folder.resolve())
     assert not jobs_folder(lib).exists()  # an answer at once: no job, no worker
@@ -292,9 +323,10 @@ def test_a_window_that_shows_another_library_gets_a_person_step_to_reopen(lib, t
     try:
         code, env = run_json(["setup", "music", str(elsewhere(tmp_path)), "--yes"], capsys)
         assert code == OK and env["person_steps"][0]["id"] == outcomes.person_step("reopen_window")["id"], env
+        assert env["data"]["restart"] is True
         assert env["person_steps"][0]["say"] == outcomes.STEPS["reopen_window"].say
         code, env = run_json(["setup", "music", str(lib.root), "--yes"], capsys)  # back to the folder the window shows
-        assert (code, env["person_steps"]) == (OK, [])
+        assert (code, env["person_steps"], env["data"]["restart"]) == (OK, [], False)
     finally:
         window.close()
     assert library.read_music_folder(lib.support) == lib.root

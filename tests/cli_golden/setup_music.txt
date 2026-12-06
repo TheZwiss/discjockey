@@ -1,6 +1,6 @@
 Your music folder is <tmp>/Elsewhere/Discjockey now.
 
-Restart  yes
+Restart  no
 
 Music
 State      ok

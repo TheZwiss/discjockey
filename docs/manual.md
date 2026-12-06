@@ -497,7 +497,7 @@ those tracks are tried again next time.
 
 **In the Terminal:** `discjockey limits show [<service>]` prints what the **Download limits** page shows (what is used,
 the days, the signals, the zones, the suggestion), and `limits set <service> <n> [--extra-today <n>] --dry-run` says what
-another limit would do, and the same line without `--dry-run` saves it (the extra counts for today only). `limits seen
+another limit would do, and the same line without `--dry-run` saves it (the extra counts for today only; leave `--extra-today` out to keep today's extra, `--extra-today 0` clears it). `limits seen
 <service>` is the **Got it** button of the warning signs. `settings set read-liked-music on|off` is the **Read my Liked
 music** switch. Each change of a setting is a line of `history` with the command that undoes it. `playlist list` lists your playlists;
 `playlist check <link>` reads a link the way **Add to the list** does, and shows the playlist it found, without adding it

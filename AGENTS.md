@@ -328,7 +328,7 @@ The sync reads the playlists, plans downloads, runs them and ends with the Auto-
 | **W** Run the sync: the downloads the plan ticks, the checks, the conversions and, at the end, the upgrades | `sync run --plan plan:ID [--how-many 5\|10\|25\|50\|fits\|all\|N]`, or `sync run act:ID… --plan plan:ID` |
 | **W** Only the sync's upgrade phase: Same track for the upgrades that need no decision. Reads no playlists, downloads nothing, but moves files and writes rekordbox | `sync run --auto-upgrade-only --dry-run`, then `--plan plan:ID` |
 | What is used today and the daily limits; what another limit would do | `limits show [SERVICE]`, `limits set SERVICE N [--extra-today N] --dry-run` |
-| **W** Save a daily limit (and, for today only, an extra); only when the person names it. A change is a line of `history` with its undo | `limits set SERVICE N [--extra-today N]` |
+| **W** Save a daily limit (and, for today only, an extra; an omitted `--extra-today` keeps today's extra, `--extra-today 0` clears it); only when the person names it. A change is a line of `history` with its undo | `limits set SERVICE N [--extra-today N]` |
 | **W** "Got it" on a service's warning signs: they stay listed for 14 days, no longer new. No dry run, no undo | `limits seen SERVICE` |
 
 `sync run` needs a read: with none it is `refused` / `not_set_up` with `sync read` as its `next`, and no job starts

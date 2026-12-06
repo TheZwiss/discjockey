@@ -212,15 +212,18 @@ def test_a_music_folder_says_where_it_is_and_asks_to_reopen_only_for_a_window_on
     api, _ = make_api(root, api_class=CliApi)
     new = tmp_path / "New"
     result = {"music": {"state": "ok", "path": str(new), "suggested": "x"}, "restart": True}
-    assert said(api, "set_music_folder", result) == {"message": f"Your music folder is {new} now."}  # no window open
+    no_window = {"message": f"Your music folder is {new} now.", "data": {"restart": False}}  # no window open
+    assert said(api, "set_music_folder", result) == no_window
     window = windows.register(root.support, root.root)
     try:
-        assert said(api, "set_music_folder", result)["person_steps"] == [outcomes.person_step("reopen_window")]
+        asked = said(api, "set_music_folder", result)
+        assert asked["person_steps"] == [outcomes.person_step("reopen_window")] and asked["data"] == {"restart": True}
         on_new = {"music": {"state": "ok", "path": str(root.root), "suggested": "x"}, "restart": False}
-        assert "person_steps" not in said(api, "set_music_folder", on_new)  # the open window shows this one
+        shown = said(api, "set_music_folder", on_new)  # the open window shows this one
+        assert "person_steps" not in shown and shown["data"] == {"restart": False}
     finally:
         window.close()
-    assert "person_steps" not in said(api, "set_music_folder", result)
+    assert said(api, "set_music_folder", result) == no_window
 
 
 def test_the_folder_check_says_why_not_what_the_folder_holds_or_nothing(root, tmp_path):

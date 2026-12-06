@@ -101,8 +101,9 @@ CONFIRM: dict[str, str] = {
     "folder remove": "Stop watching this folder? Discjockey forgets its files; the files stay where they are.",
     "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.",
     "missing remove": f"Remove these songs from your library? {missing_rule.REMOVE_CONFIRM_BODY}",
-    "setup music": "Use this folder as your music folder? Your music stays where it is: to move it, move the folder in "
-                   "Finder first, then name the moved folder.",
+    "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
+                   "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
+                   "folder.",
     "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
                          "since is dropped. Your library as it is now is saved first.",
 }

@@ -371,9 +371,22 @@ LIKED_MUSIC_SET = {
 SETTING_LOGGED = {"auto_upgrade": "Upgrade automatically when I sync: turned {state}.",
                   "read_liked_music": "Read my Liked music: turned {state}.",
                   "limit": "{service} daily limit: {limit} a day (was {old}).",
-                  "limit_extra": "{service} daily limit: {limit} a day (was {old}), and {extra} extra today.",
+                  "extra": "{service} extra for today: {extra} (was {old}).",
                   "scope_off": "Left out of the sync: {names}.", "scope_on": "Back in the sync: {names}."}
 # The Download limits page's writes (`limits set`, `limits seen`) and Setup's (`setup music`, `setup skip-import`)
+
+
+def limit_logged(service: str, limit: int, old_limit: int, extra: int, old_extra: int) -> str:
+    """The history line of a saved limit: a sentence for what changed, the limit and/or today's extra ("none" for 0),
+    joined with a space. Empty when neither changed."""
+    parts = []
+    if limit != old_limit:
+        parts.append(SETTING_LOGGED["limit"].format(service=service, limit=limit, old=old_limit))
+    if extra != old_extra:
+        parts.append(SETTING_LOGGED["extra"].format(service=service, extra=extra or "none", old=old_extra or "none"))
+    return " ".join(parts)
+
+
 LIMIT_SAVED = "{service} daily limit saved: {limit} a day."
 LIMIT_SAVED_EXTRA = "{service} daily limit saved: {limit} a day, and {extra} extra today."
 WARNINGS_SEEN = "The warning signs of {service} are marked as seen. `limits show {key}` still lists them for 14 days."
