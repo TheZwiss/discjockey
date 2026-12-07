@@ -193,7 +193,7 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
    `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `library favourites …`,
    `folder crates …`, `tools update`, `tools rollback`, `sync read`, `import run`,
-   `playlist add-liked`, `batch resume`) is for a request that names it.
+   `playlist add-liked`, `batch resume`, `login check`, `login sign-out`, `login skip`) is for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
    after 3 failed requests in a row), and Qobuz's terms do not allow downloading with streamrip, so the person carries
@@ -426,6 +426,9 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | Files of the person's that are the same song, in groups | `duplicate list` |
 | **W** Keep one file of a group (the other files go to `Superseded/`, with no undo) / keep every file | `duplicate keep dup:IDS file:N --dry-run`, then without `--dry-run` / `duplicate keep dup:IDS --all` |
 | Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
+| **W** Check the saved Qobuz login again (one search; Qobuz's daily limit is not used) | `login check qobuz` |
+| **W** Sign out: Discjockey forgets the login, the browser stays signed in (needs `--yes`) | `login sign-out youtube\|soundcloud\|spotify --yes` |
+| **W** Leave Qobuz or Spotify out, as Setup's "I don't have Qobuz" and "I don't use Spotify" | `login skip qobuz\|spotify` |
 | The programs Discjockey needs (ffmpeg, ffprobe, deno, yt-dlp) | `tools status` |
 | **W** Get the newest yt-dlp (it comes from the internet, goes into the support folder only, and the next command uses it; `next` names the undo) / go back to the yt-dlp from before the last update (needs `--yes`; refused when there is none) | `tools update` / `tools rollback --yes` |
 | What Setup still needs; whether a folder can be the music folder | `setup status`, `setup music PATH --dry-run` |
@@ -535,8 +538,8 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
 touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
 
-- **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube. `login list` and `setup status`
-  only read.
+- **Logins:** signing in to Qobuz, Spotify, SoundCloud and YouTube. `login list`, `login find` and `setup status`
+  read; `login check qobuz`, `login sign-out` and `login skip` have commands.
 - **Playing a track** in the window's player.
 - **Setup in the Terminal** is the old command line `discjockey setup`: it asks Setup's questions in the Terminal, the
   music folder first (it needs a real Terminal window), and ends with the line that lets you type just `discjockey`.
