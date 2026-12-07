@@ -4,7 +4,8 @@ puts it on sys.path at the next start, when it is newer than the built-in copy).
 
 A new folder is used only after both wheels matched PyPI's SHA-256 and the folder passed `--check-tools` in a
 process of its own; until then `current` is untouched and a half-made folder (.partial-<version>) is removed. The
-folder used before stays for one step back (rollback). The folder this process imported yt-dlp from is never
+folder used before stays for one step back (rollback): `tools/previous` names it (or the built-in copy), and a
+rollback goes back only, so after one nothing is earlier. The folder this process imported yt-dlp from is never
 deleted: yt-dlp imports its extractors lazily. streamrip only changes with app releases. Nothing here touches the
 source checkout: uv.lock is a developer's to bump."""
 from __future__ import annotations
@@ -302,6 +303,14 @@ def _remove(folder: Path, running: Path | None) -> None:
     tools.remove_unless_in_use(folder)
 
 
+def _remove_unused(support: Path, keep: set, running: Path | None) -> None:
+    """Deletes every update folder but `keep` (also a broken one left from before, and one a rollback stepped away
+    from while a process still ran it), unless this process or another one is using it."""
+    for folder in _named_folders(support):
+        if folder not in keep:
+            _remove(folder, running)
+
+
 def _clear_leftovers(support: Path) -> None:
     """Half-made folders and links of an update that was stopped, crashed or lost power."""
     root = tools.tools_root(support)
@@ -318,21 +327,38 @@ def _next_version(support: Path, builtin_version: str | None) -> str | None:
     return version if tools.newer(version, builtin_version) else builtin_version
 
 
-def _other_folder(support: Path, current: Path) -> Path | None:
-    """The newest kept update folder besides `current`: where a step back goes."""
-    others = [p for p in _version_folders(support) if p != current]
-    return max(others, key=lambda p: tools.parse_version(p.name), default=None)
+def _write_previous(support: Path, folder: Path | None) -> None:
+    """What the last update replaced, as a fact of the tools folder: the folder's name, or the built-in copy (None).
+    Swapped in with one rename, like `current`."""
+    link = tools.tools_root(support) / tools.PREVIOUS
+    temp = link.with_name(f".{tools.PREVIOUS}-{os.getpid()}")
+    temp.write_text(folder.name if folder else tools.BUILT_IN, encoding="utf-8")
+    os.replace(temp, link)
+
+
+def _read_previous(support: Path) -> tuple[bool, Path | None]:
+    """(there is a version to go back to, its update folder or None for the built-in copy). Nothing earlier: no
+    `previous` file (never updated, or a rollback just used it), or it names a folder that is gone or unusable."""
+    try:
+        name = (tools.tools_root(support) / tools.PREVIOUS).read_text(encoding="utf-8").strip()
+    except OSError:
+        return False, None
+    if name == tools.BUILT_IN:
+        return True, None
+    folder = next((p for p in _version_folders(support) if p.name == name), None)
+    return folder is not None, folder
 
 
 def _after_rollback(support: Path, builtin_version: str | None) -> str | None:
     """The version the next start would use after rollback(); None when there is no update to step back from or
     stepping back would change nothing."""
-    current = tools.current_folder(support)
-    if current is None:
+    if tools.current_folder(support) is None:
         return None
-    other = _other_folder(support, current)
-    other_version = tools.folder_version(other) if other else None
-    back = other_version if tools.newer(other_version, builtin_version) else builtin_version
+    exists, folder = _read_previous(support)
+    if not exists:
+        return None
+    version = tools.folder_version(folder) if folder else None
+    back = version if tools.newer(version, builtin_version) else builtin_version
     return None if tools.same_version(back, _next_version(support, builtin_version)) else back
 
 
@@ -423,24 +449,24 @@ def _install(support: Path, latest: str, ejs_version: str, yt_data: bytes, ejs_d
             tools.remove_unless_in_use(final)
         if not final.exists():
             os.rename(partial, final)
+        _write_previous(support, previous)  # first: a stop in between leaves `current` and a still-true older fact
         _point_current(support, final)
         _sync_folder(root)
     except OSError as e:
         raise _disk_error(e) from None
     finally:
         shutil.rmtree(partial, ignore_errors=True)
-    keep = {final.resolve(), previous}
-    for folder in _named_folders(support):  # also a broken one left from before
-        if folder not in keep:
-            _remove(folder, running)
+    _remove_unused(support, keep={final.resolve(), previous}, running=running)
     after = {"yt-dlp": _next_version(support, builtin_version)}
     return before, after, not tools.same_version(after["yt-dlp"], running_version)
 
 
 def rollback(support: Path, *, running: Path | None = None,
              builtin: Path | None = None) -> tuple[dict, dict, bool]:
-    """One step back: `current` -> the folder kept from before, or no `current` (the built-in yt-dlp) when there is
-    none. The folder stepped back from is deleted unless this process runs it. Same answer as update();
+    """One step back: `current` -> the folder the last update replaced (`previous`), or no `current` (the built-in
+    yt-dlp) when that was the built-in copy; then nothing is earlier (a second rollback is refused, `tools update` is
+    the way forward). The folder stepped back from is deleted unless a process runs it (the next update or rollback
+    removes it then). Same answer as update();
     ToolsError(NOTHING_TO_UNDO, kind "refused") when stepping back would change nothing. Holds the support lock for
     the whole step (library.SupportBusy when another process holds it)."""
     with library.support_lock(support):
@@ -452,14 +478,15 @@ def _rollback(support: Path, *, running: Path | None, builtin: Path | None) -> t
     builtin_version = _version_of(builtin)
     if _after_rollback(support, builtin_version) is None:
         raise ToolsError(NOTHING_TO_UNDO, "refused")
-    current = tools.current_folder(support)
     before = {"yt-dlp": _next_version(support, builtin_version)}
+    _, target = _read_previous(support)
     try:
-        _point_current(support, _other_folder(support, current))
+        _point_current(support, target)  # no `current` when the step goes back to the built-in copy
+        (tools.tools_root(support) / tools.PREVIOUS).unlink(missing_ok=True)  # a rollback goes back only
         _sync_folder(tools.tools_root(support))
     except OSError as e:
         raise _disk_error(e) from None
-    _remove(current, running)
+    _remove_unused(support, keep={target} if target else set(), running=running)
     after = {"yt-dlp": _next_version(support, builtin_version)}
     return before, after, not tools.same_version(after["yt-dlp"], _version_of(running))
 
