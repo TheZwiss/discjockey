@@ -410,6 +410,10 @@ def test_a_planned_match_is_not_built_yet():
 def test_matching_is_case_blind_and_a_word_of_the_row_without_match_is_taken(monkeypatch):
     from discjockey.cli import parser
     assert parser.parse(["login", "sign-out", "YouTube", "--yes"]).args == {"service": "youtube"}
+    # a login command without `match` rows takes the word case-blind too; `--browser` is left as typed
+    use = parser.parse(["login", "use", "YouTube", "--browser", "Chrome"]).args
+    assert (use["service"], use["browser"]) == ("youtube", "Chrome")
+    assert parser.parse(["login", "find", "SoundCloud"]).args["service"] == "soundcloud"
     assert catalog.match_row(("login", "sign-out"), "soundcloud").method == "setup_forget_account"
     assert catalog.match_row(("login", "sign-out"), "qobuz") is None
     assert catalog.match_row(("sync", "run"), "qobuz") is None  # a command with no `match` row picks nothing
