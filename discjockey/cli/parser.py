@@ -504,6 +504,8 @@ def parse(argv: list[str]) -> Parsed:
         # a login command's service word picks the row whose words the line must have (`login sign-in spotify` asks for no `--browser`)
         ns[key] = str(ns[key]).strip().lower()
         primary = matched_entry(command, ns[key])
+    elif command[0] == "login" and ns.get("service") is not None:  # the rows without `match` (`login use`, `login find`) take the word as case-blind
+        ns["service"] = str(ns["service"]).strip().lower()
     signature = signature_of(primary.method)
     missing: UsageError | None = None
     for name, arg in words_of_entry(primary, entries).items():

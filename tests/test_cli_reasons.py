@@ -54,10 +54,21 @@ PINNED = {
 READS_DAMAGED = {"library.db": {"login list"},
                  "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on",
                                    "settings set read-liked-music", "setup skip-import", "login skip", "login sign-out"}}
-PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs it with a saved "
-                                              "login and a damaged settings.json")
+PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs both rows with a "
+                                              "saved login and a damaged settings.json (test_login_check_qobuz_with_a_damaged_settings_file_is_config_invalid, "
+                                              "test_login_check_youtube_with_a_damaged_settings_file_is_config_invalid)")
 PINNED.update({(command, "config_invalid"): "its example reads this Mac's browsers (`NOT_RUN`); tests/test_cli_logins.py runs it "
                                             "with a damaged settings.json" for command in ("login use", "login sign-in")})
+# the three words of `_login_words`, which `login use`, `login check` and `login sign-in` share: a check that finds the login
+# unusable says what only the person can do. The tests run them through `login use` and `login check` (the check is the same)
+LOGIN_WORDS_TESTS = {"browser_sign_in": "test_login_use_without_a_login_in_the_browser_is_needs_person_with_the_sign_in_next",
+                     "keychain": "test_an_unreadable_login_says_what_only_the_person_can_do",
+                     "full_disk_access": "test_an_unreadable_login_says_what_only_the_person_can_do"}
+PINNED.update({(command, reason): f"api._login_words; tests/test_cli_logins.py {test}"
+               for command in ("login use", "login check", "login sign-in") for reason, test in LOGIN_WORDS_TESTS.items()})
+PINNED[("login check", "browser_sign_in")] += " and test_login_check_youtube_uses_the_saved_browser_and_profile"
+PINNED[("login check", "refused")] = ("tests/test_cli_logins.py test_login_check_refuses_a_saved_browser_that_is_not_installed "
+                                      "(the saved login's browser is gone)")
 PINNED.update({(command, "config_invalid"): "the damaged-file test at the end of this file"
                for commands in READS_DAMAGED.values() for command in commands})
 

@@ -21,13 +21,13 @@ import pytest
 
 from discjockey import browsers, library, qobuz, words
 from discjockey.cli import bind, follow, parser
-from discjockey.hub import api as api_mod, catalog
+from discjockey.hub import api as api_mod, catalog, registry
 from discjockey.settings import Account, Settings, load_settings, save_settings
 from hub_helpers import choose_music, music_root
 from test_cli_golden import GOLDEN, check_golden, golden_page
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
 
-OK, BAD_ARGS, REFUSED, FAILED = 0, 2, 7, 1
+OK, BAD_ARGS, REFUSED, FAILED, BUSY = 0, 2, 7, 1, 3
 SECRET = "planted-secret-4f2a"
 NEEDS_PERSON, STOPPED = 4, 5
 NEW = {("login", "skip"), ("login", "sign-out"), ("login", "check"), ("login", "use"), ("login", "sign-in")}
@@ -216,15 +216,20 @@ def test_a_sign_out_of_a_service_it_does_not_know_is_bad_args_before_yes(lib, ca
 
 
 def test_login_sign_out_youtube_forgets_the_saved_browser(lib, capsys):
-    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30), "soundcloud": Account("safari", 20)}))
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30), "soundcloud": Account("safari", 20)},
+                                              read_liked_music=True))
     before = operations(capsys)
+    youtube = f"{words.LOGIN_FORGOTTEN.format(service='YouTube Premium')} {words.LIKED_MUSIC_OFF_AFTER_SIGN_OUT}"
     code, env = run_json(["login", "sign-out", "youtube", "--yes"], capsys)
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.LOGIN_FORGOTTEN.format(service="YouTube Premium")), env
-    assert env["message"] == "Discjockey no longer uses a YouTube Premium login. Your browser stays signed in."
-    assert sorted(load_settings(lib.settings_file).accounts) == ["soundcloud"]
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", youtube), env
+    assert env["message"] == ("Discjockey no longer uses a YouTube Premium login. Your browser stays signed in. Reading your "
+                              "Liked music is off now. Signing in again does not turn it back on: `settings set read-liked-music on`.")
+    assert any(" ".join(e.command) == "settings set read-liked-music" for e in catalog.ENTRIES)  # the command the words name exists
+    saved = load_settings(lib.settings_file)
+    assert sorted(saved.accounts) == ["soundcloud"] and saved.read_liked_music is False
     code, env = run_json(["login", "sign-out", "youtube", "--yes"], capsys)  # none saved any more: the same words
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.LOGIN_FORGOTTEN.format(service="YouTube Premium")), env
-    code, env = run_json(["login", "sign-out", "soundcloud", "--yes"], capsys)
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", youtube), env
+    code, env = run_json(["login", "sign-out", "soundcloud", "--yes"], capsys)  # SoundCloud changes no other setting: no Liked music words
     assert env["message"] == words.LOGIN_FORGOTTEN.format(service="SoundCloud Go+") and not load_settings(lib.settings_file).accounts
     assert operations(capsys) == before
 
@@ -327,6 +332,26 @@ def test_a_login_job_never_claims_the_library(lib, capsys, fake_browser):
     assert seen == [False] and job_record_of_last(lib)["library_lock"] is False
 
 
+def test_a_waiting_sign_in_of_another_process_blocks_no_writer_a_library_job_does(lib, capsys):
+    """A sign-in waiting in another terminal is a running record with `library_lock: false`: the writers go on. The same
+    record with `library_lock: true` (a library job) makes the same two commands `busy` on `library_lock`."""
+    def another_process(library_lock: bool):
+        files = registry.Registry(lib.support).create("account_sign_in", "login sign-in youtube --browser chrome", {}, "terminal",
+                                                      {"music": str(lib.root), "support": str(lib.support)})
+        files.update(status="running", kind="account_sign_in", method="account_sign_in", library_lock=library_lock)
+        return files
+
+    with another_process(False).alive():
+        code, env = run_json(["login", "skip", "qobuz"], capsys)
+        assert (code, env["outcome"]) == (OK, "ok"), env
+        code, env = run_json(["settings", "set", "auto-upgrade", "off"], capsys)
+        assert (code, env["outcome"]) == (OK, "ok"), env
+    with another_process(True).alive():
+        for argv in (["login", "skip", "qobuz"], ["settings", "set", "auto-upgrade", "off"]):
+            code, env = run_json(argv, capsys)
+            assert (code, env["outcome"], env["reason"]) == (BUSY, "busy", "library_lock"), (argv, env)
+
+
 def job_record_of_last(paths) -> dict:
     states = [json.loads(p.read_text()) for p in jobs_folder(paths).glob("*/state.json")]
     return max(states, key=lambda state: state["started"])
@@ -412,6 +437,22 @@ def test_login_check_youtube_uses_the_saved_browser_and_profile(lib, capsys, fak
     assert (code, env["reason"]) == (NEEDS_PERSON, "browser_sign_in")
     assert nexts(env)[0]["run"] == "login sign-in youtube --browser chrome --profile 'Profile 2'"
     assert load_settings(lib.settings_file).accounts["youtube"].last_check["ok"] is False
+
+
+def test_login_check_youtube_with_a_damaged_settings_file_is_config_invalid(lib, capsys, fake_browser):
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    lib.settings_file.write_bytes(b"this is not json" * 20)  # the saved login cannot be read: not "none saved"
+    code, env = run_json(["login", "check", "youtube"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "config_invalid"), env
+    assert fake_browser.checked == []
+
+
+def test_login_check_refuses_a_saved_browser_that_is_not_installed(lib, capsys, fake_browser):
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("brave", 30)}))  # fake_browser has no Brave
+    code, env = run_json(["login", "check", "youtube"], capsys)
+    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", "Brave isn't installed on this Mac."), env
+    assert env["job"] is None and not jobs_folder(lib).exists() and fake_browser.checked == []
+    assert [n["run"] for n in nexts(env)] == ["login find youtube"]
 
 
 def test_login_check_with_no_saved_login_is_refused_not_set_up_with_login_find_next_and_no_job(lib, capsys, fake_browser):
