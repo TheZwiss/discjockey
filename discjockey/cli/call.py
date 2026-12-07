@@ -492,10 +492,11 @@ def _checks_first(entry: Entry) -> bool:
 
 
 def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> tuple[dict | None, bool]:
-    """`(the refusal, asks)` of a write that the engine decides before it starts (design §6.3): a method
+    """`(the answer, asks)` of a write that the engine decides before it starts (design §6.3): a method
     `prejob_<method>` on the api (`CliApi.prejob_start_sync`) answers what the method would refuse, changing nothing, and a
     refusal is the command's answer at once: no job record, no worker, no plan (the window's refusal starts no job
-    either). The refusal is None when the entry has no check, or its check passes: the job then starts, and the worker
+    either), and so is a `nothing` (the write would change nothing: `ok` with the check's words, `login sign-out` of a
+    login that is not saved). The answer is None when the entry has no check, or its check passes: the job then starts, and the worker
     asks the method itself. `asks`: whether the window would ask the person before it (`setup music`: the check's
     `asks`); true when the check says nothing of it or there is none, so `needs_yes` alone decides."""
     check = getattr(api, f"prejob_{entry.method}", None)
@@ -504,6 +505,8 @@ def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> tuple[dict | No
     answer = check(**{k: v for k, v in kwargs.items() if k in parameters_of(entry.method)})
     if not answer.get("ok"):
         return envelope.from_answer(command, answer), True
+    if nothing := answer.get("nothing"):  # a write that would change nothing is `ok` at once: no question, no job record
+        return envelope.envelope(command, "ok", message=nothing["message"], data=nothing.get("data") or {}), False
     return None, answer.get("asks", True)
 
 

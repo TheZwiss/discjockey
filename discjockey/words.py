@@ -401,6 +401,8 @@ LOGIN_FORGOTTEN = "Discjockey no longer uses a {service} login. Your browser sta
 # said after forgetting the YouTube login (`Settings.with_account` switches Liked music off with it); true whether or not it was on
 LIKED_MUSIC_OFF_AFTER_SIGN_OUT = ("Reading your Liked music is off now. Signing in again does not turn it back on: "
                                   "`settings set read-liked-music on`.")
+# said at once, with no job, when `login sign-out` finds no login saved: nothing is changed, so nothing is recorded
+SIGN_OUT_NOTHING = "No {service} login was saved: nothing to sign out of."
 SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spotify playlists until you connect again. "
                       "Your Client ID stays, so that takes one step.")
 # `login qobuz` (the password is never in a word of this file: it is typed at a hidden prompt or sent on stdin)
