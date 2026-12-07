@@ -527,7 +527,14 @@ superseded ones.
   answer stays path-less: one AGENTS.md sentence, docs pass). test_login_stage.py: 1.1 s with -n0; the 13 s was xdist
   start-up, no change. pytest 8213 passed. Merged into feat/cli-4b-writes ad874794, CI 47936490419 running.
   Wave B ~11,478k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B close):** CI 47936490419 (ad874794) → the wave B docs pass (Sonnet:
-  AGENTS.md, README agent part, docs/manual.md, llms.txt, CLAUDE.md rows (legacy.py/setup_cmd gone), docs/issues.md
-  (42 done?), B-5's AGENTS.md sentence) → `npm run verify` → CI → merge feat/cli-4b-writes into main. Release only on
-  the user's word. Rules 12 + 14.
+- 2026-12-07: Sonnet docs pass part 1 (AGENTS.md, CLAUDE.md, CONTRIBUTING.md; split from wave A's 304k one-agent
+  record): 190.2k logged (exp. ~170k), 49 calls, cache reads 6.8M, fresh 176k, out 31k, advisor 0k. 2b338045,
+  590bc675, e48cac14; doc/link tests 25 passed. Merged into feat cd84b326. Found: (1) `question list` / `duplicate
+  list` (maybe `missing list`) with nothing say "Everything is lossless." (`words.TODO_EMPTY` reused: V4.5's, no owner);
+  (2) `login sign-out` of nothing still starts a job record (rule "a write that chooses nothing = no job"); (3)
+  `retry_music_folder` WINDOW_ONLY (`binds_folder`, by design; `setup music PATH` is the way). (1)+(2) → fix round S.
+  Wave B ~11,668k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B close):** CI 47936490419 (ad874794) + the run for cd84b326 → Sonnet fix
+  round S (exp. ~120k; WT cli4b-fx11, fix/cli-4b-s from feat): docs part 1's (1) empty-list words, (2) sign-out of
+  nothing = no job → merge + CI → docs part 2 (README, docs/manual.md, llms.txt; exp. ~165k; part 1's notes in its
+  log record) → `npm run verify` → CI → merge feat/cli-4b-writes into main. Release only on the user's word.
