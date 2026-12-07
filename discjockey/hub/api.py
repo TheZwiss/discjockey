@@ -5952,10 +5952,11 @@ class CliApi(HubApi):
     def _resolve_saved_browser(self, text: str) -> dict:
         """`login check <service>`: the browser and profile the saved login of YouTube Premium or SoundCloud Go+ uses, as
         `{service, browser, profile}` (`service` as the method takes it: lower case). Nothing saved is `not_set_up`, and
-        `login find` says which browsers could be used."""
+        `login find` says which browsers could be used. Read strictly (`_settings` would take defaults for a file it can't
+        read, and a saved login would answer "none saved"): a damaged settings.json is `config_invalid`."""
         service = text.strip().lower()
         self._account(service)
-        account = self._settings().accounts.get(service)
+        account = load_settings(self._support.settings_file).accounts.get(service)
         if account is None:
             raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES[service]), "not_set_up",
                             next=[self._login_find_next(service)])

@@ -419,6 +419,14 @@ def test_login_check_youtube_uses_the_saved_browser_and_profile(lib, capsys, fak
     assert load_settings(lib.settings_file).accounts["youtube"].last_check["ok"] is False
 
 
+def test_login_check_youtube_with_a_damaged_settings_file_is_config_invalid(lib, capsys, fake_browser):
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    lib.settings_file.write_bytes(b"this is not json" * 20)  # the saved login cannot be read: not "none saved"
+    code, env = run_json(["login", "check", "youtube"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "config_invalid"), env
+    assert fake_browser.checked == []
+
+
 def test_login_check_with_no_saved_login_is_refused_not_set_up_with_login_find_next_and_no_job(lib, capsys, fake_browser):
     code, env = run_json(["login", "check", "soundcloud"], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "not_set_up"), env

@@ -54,8 +54,9 @@ PINNED = {
 READS_DAMAGED = {"library.db": {"login list"},
                  "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on",
                                    "settings set read-liked-music", "setup skip-import", "login skip", "login sign-out"}}
-PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs it with a saved "
-                                              "login and a damaged settings.json")
+PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs both rows with a "
+                                              "saved login and a damaged settings.json (test_login_check_qobuz_with_a_damaged_settings_file_is_config_invalid, "
+                                              "test_login_check_youtube_with_a_damaged_settings_file_is_config_invalid)")
 PINNED.update({(command, "config_invalid"): "its example reads this Mac's browsers (`NOT_RUN`); tests/test_cli_logins.py runs it "
                                             "with a damaged settings.json" for command in ("login use", "login sign-in")})
 PINNED.update({(command, "config_invalid"): "the damaged-file test at the end of this file"
