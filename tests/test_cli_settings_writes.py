@@ -413,7 +413,8 @@ def test_help_of_setup_music_has_yes_and_dry_run_and_requires_no_flag(capsys):
     assert code == OK and {"--yes", "--dry-run"} <= set(data["flags"]) and data["required_flags"] == []
     assert data["dry_run"] is True and data["dry_run_method"] == "check_music_folder" and data["needs_yes"] is True
     (limits,) = run_json(["help", "limits", "set"], capsys)[1]["data"]["commands"]
-    assert limits["dry_run_method"] == "limits_what_if" and limits["required_flags"] == [] and "[--extra-today EXTRA_TODAY]" in limits["usage"]
+    assert limits["dry_run_method"] == "limits_what_if" and limits["required_flags"] == [] and "[--extra-today N]" in limits["usage"]
+    assert limits["flag_values"]["--extra-today"] == "N"  # a count is N, as `--limit N` (the catalog's `Arg.word`)
 
 
 def test_call_runs_the_dry_run_reads_as_reads_and_the_write_with_its_dry_run(lib, tmp_path, capsys):

@@ -49,7 +49,8 @@ class Arg:
     `HubApi.resolve` kind that turns what the user typed (a path, `last`, `folder:<path>`) into the method's argument;
     the command line never looks anything up itself. A `secret` is refused inside `call --args`. `required` is "a flag
     the command cannot do without" (`--to`, `--file`): a plain flag is generated from a parameter with a default, so
-    only an entry can say it (see `required()`)."""
+    only an entry can say it (see `required()`). `word` is what `help` and the usage errors print for the value when
+    the parameter's name is not what a person types (a count is `N`, as in `--limit N`)."""
     flag: str | None = None
     positional: bool = False
     type: str = "str"
@@ -57,6 +58,7 @@ class Arg:
     resolve: str | None = None
     secret: bool = False
     required: bool = False
+    word: str | None = None
 
 
 @dataclass(frozen=True)
@@ -409,7 +411,8 @@ ENTRIES: tuple[Entry, ...] = (
     _e("limits_what_if", "", "R", params={
         "service": _positional(), "limit": _positional(type="int")}, built=True, answers=("refused",)),  # `limits set --dry-run`
     _e("save_limits", "limits set", "J", "limits set qobuz 40 --dry-run", params={
-        "service": _positional(), "limit": _positional(type="int")}, dry_run="limits_what_if", built=True,
+        "service": _positional(), "limit": _positional(type="int"),
+        "extra_today": Arg("--extra-today", type="int", word="N")}, dry_run="limits_what_if", built=True,
        locks={"library", "support"}, answers=("refused",)),
     _e("mark_warnings_seen", "limits seen", "J", "limits seen qobuz", params={"service": _positional()}, built=True,
        locks={"library", "support"}, answers=("refused",)),

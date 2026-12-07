@@ -238,10 +238,12 @@ SYNC_RUN_FORMS = {"selected": "action", "how_many": "how_many"}  # parameter -> 
 
 def form_of(name: str, arg: catalog.Arg, command: tuple[str, ...] = ()) -> str:
     """What a person types for this argument (or for a flag's value), as `help` and the usage errors write it: the
-    `--way` words, the id kind's form (`ids.FORMS`), `plan:ID` for a plan, `on|off` for a switch word, else the
-    parameter's name. The positional of a command that dispatches by id kind (`catalog.BY_ID_KIND`) takes every form
+    `--way` words, the id kind's form (`ids.FORMS`), `plan:ID` for a plan, `on|off` for a switch word, the word the
+    catalog gave it (`Arg.word`: `N` for a count), else the parameter's name. The positional of a command that dispatches by id kind (`catalog.BY_ID_KIND`) takes every form
     the command has (`aiff:N|moves:N`), not the one of the entry that happens to be its primary. A key of a dict
     parameter (`op.playlist`) is read as its key (`PLAYLIST`)."""
+    if arg.word:
+        return arg.word
     name = catalog.key_of(name)
     if (by_kind := catalog.BY_ID_KIND.get(" ".join(command))) and by_kind[0] == name:
         return ids.FORMS[by_kind[1]]
