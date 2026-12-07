@@ -193,7 +193,7 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
    `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `library favourites …`,
    `folder crates …`, `tools update`, `tools rollback`, `sync read`, `import run`,
-   `playlist add-liked`, `batch resume`, `login check`, `login sign-out`, `login skip`, `login use`, `login sign-in`) is
+   `playlist add-liked`, `batch resume`, `login check`, `login sign-out`, `login skip`, `login use`, `login sign-in`, `login qobuz`, `login spotify`) is
    for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
