@@ -357,7 +357,13 @@ superseded ones.
   L263-290, comments, CLAUDE.md L63, fake offline update → `offline`, so half 2 rebuilds the UI), 5 Minor (M1 dry run
   of install-command answers `failed` for an unwritable folder). All 8 planner deviations kept; no history lines also
   because these saves must not take the library lock. Halves re-sized: 1 ~210k, 2 ~230k. Wave B ~6 722k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b half 1):** Sonnet half 1 (favourites + crates, exp. ~210k) in WT
-  cli4b-8b on feat/cli-4b-favourites from feat/cli-4b-writes 3e5092ca; then handoff-V4.8b-1.md (mine) from its report,
-  Sonnet half 2 (~230k, rebuilds the UI), merge into feat/cli-4b-writes + CI, review, fix, rehearsal. Then V4.7a,
-  V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: Sonnet V4.8b half 1 (a26a4bc6) **219k** (exp. 210k; 78 calls, cache 10.9M, fresh 217k, out 58k, advisor
+  0k), WT cli4b-8b on feat/cli-4b-favourites: bdf99275 engine (`CliApi.edit_favourites`, `views.crate_defaults`,
+  `db.set_crates_shown` one writer, resolvers `favourite`/`crate`), 62f09a1c contract doc, 8c990fce commands + goldens;
+  pytest 7996 passed; no static change; PLANNED_CEILING 13. For the review: favourite `folder:` relative to the music
+  folder vs crate relative to the caller; generic page of favourites writes noisy ("Place none"). handoff-V4.8b-1.md
+  (mine). Wave B ~6 941k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b half 2):** Sonnet half 2 (tools update/rollback, legacy `update`
+  deleted, `app install-command`; exp. ~230k, rebuilds the UI) in WT cli4b-8b on feat/cli-4b-favourites after half 1
+  8c990fce, reads handoff-V4.8b-1.md; then merge into feat/cli-4b-writes + CI, Sonnet review (its 2 notes), fix,
+  rehearsal. Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
