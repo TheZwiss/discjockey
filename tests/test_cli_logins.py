@@ -254,6 +254,31 @@ def test_login_sign_out_without_yes_asks_with_the_windows_question_and_makes_no_
     assert not jobs_folder(lib).exists()
 
 
+def test_a_sign_out_of_a_login_that_is_not_saved_asks_nothing_and_says_what_yes_says(lib, capsys):
+    """B-2 of the V4.7b rehearsal: no question about nothing. Signing out of a login that is not saved is the same `ok` with
+    or without `--yes` (the existing idempotent answer), and the check comes before the confirmation. A saved login is
+    still asked about."""
+    for service, said in (("youtube", f"{words.LOGIN_FORGOTTEN.format(service='YouTube Premium')} "
+                                     f"{words.LIKED_MUSIC_OFF_AFTER_SIGN_OUT}"),
+                          ("soundcloud", words.LOGIN_FORGOTTEN.format(service="SoundCloud Go+")),
+                          ("spotify", words.SPOTIFY_SIGNED_OUT)):
+        code, env = run_json(["login", "sign-out", service], capsys)
+        assert (code, env["outcome"], env["message"]) == (OK, "ok", said), (service, env)
+        code, with_yes = run_json(["login", "sign-out", service, "--yes"], capsys)
+        assert (code, with_yes["outcome"], with_yes["message"]) == (OK, "ok", said), (service, with_yes)
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    code, env = run_json(["login", "sign-out", "soundcloud"], capsys)  # another service saved: still nothing to ask about
+    assert (code, env["outcome"]) == (OK, "ok"), env
+    code, env = run_json(["login", "sign-out", "youtube"], capsys)
+    assert (code, env["reason"]) == (REFUSED, "needs_yes") and "youtube" in load_settings(lib.settings_file).accounts, env
+
+
+def test_a_sign_out_with_a_damaged_settings_file_is_config_invalid_before_any_question(lib, capsys):
+    lib.settings_file.write_bytes(b"this is not json" * 20)
+    code, env = run_json(["login", "sign-out", "youtube"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "config_invalid"), env
+
+
 def test_a_refused_sign_out_names_the_line_that_does_it(lib, capsys):
     """Design §4.3: every refusal carries `next`; a `needs_yes` one says the typed line with `--yes` (not the output flags)."""
     save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))

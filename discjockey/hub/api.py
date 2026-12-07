@@ -5437,6 +5437,19 @@ class CliApi(HubApi):
         return {}
 
     @_answering
+    def prejob_setup_forget_account(self, service: str) -> dict:
+        """`setup_forget_account` asks nothing about a login that is not saved: signing out of nothing is the same `ok` with
+        or without `--yes` (the answer is true either way), so there is no question to put first. Read strictly: a damaged
+        settings.json is `config_invalid` before any question."""
+        self._account(service)
+        return {"asks": load_settings(self._support.settings_file).accounts.get(service) is not None}
+
+    @_answering
+    def prejob_spotify_sign_out(self) -> dict:
+        """`spotify_sign_out` asks nothing when no Spotify login is saved (as `prejob_setup_forget_account`)."""
+        return {"asks": spotify_files(self._support)[1]}
+
+    @_answering
     def prejob_qobuz_check_login(self) -> dict:
         """`qobuz_check_login`'s refusal (no Qobuz login was ever saved) answered before the job: no job record is made
         for a check that has nothing to check. A running sync is the method's own `busy` (`--wait-busy` asks again)."""
