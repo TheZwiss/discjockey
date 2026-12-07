@@ -3991,9 +3991,10 @@ class HubApi:
         return {"job_id": self._settings_job("setup_qobuz_login", work).id}
 
     @staticmethod
-    def _qobuz_login_next() -> dict:
-        """The way in to Qobuz: what `login check qobuz` and a refused login name to run (`<e-mail>` is the person's)."""
-        return {"run": "login qobuz --email '<e-mail>' --password-stdin", "why": engine_words.QOBUZ_LOGIN_WHY}
+    def _qobuz_login_next(email: str | None = None) -> dict:
+        """The way in to Qobuz: what `login check qobuz` and a refused login name to run. `email`: the address the person
+        typed, kept in the line; else `<e-mail>` stands for it. One shell word either way."""
+        return {"run": f"login qobuz --email {shlex.quote(email or '<e-mail>')} --password-stdin", "why": engine_words.QOBUZ_LOGIN_WHY}
 
     def _check_record(self, check: dict) -> dict:
         """A login check as settings.json keeps it (Settings shows "checked today" without checking again)."""
@@ -5460,12 +5461,16 @@ class CliApi(HubApi):
 
     @_answering
     def prejob_setup_qobuz_login(self, email: str, password: str | None = None) -> dict:
-        """`setup_qobuz_login`'s refusal (no e-mail address, no password) answered before the job, changing nothing: no job
+        """`setup_qobuz_login`'s refusal (no e-mail address, or one without an `@`; no password) answered before the job,
+        in words that say which half is wrong, with the line that runs it (the address kept once it is one). Changes nothing: no job
         record, no worker, and the password goes no further. Qobuz itself is asked by the job. With `password` None
         (the command line asks before it reads the password) only the e-mail address is checked."""
         load_settings(self._support.settings_file)  # a damaged settings.json is found now, not after the login is saved
-        if "@" not in (email or "").strip() or (password is not None and not password):
-            raise OpProblem(engine_words.QOBUZ_LOGIN_NEEDS, "refused")
+        email = (email or "").strip()
+        if "@" not in email:
+            raise OpProblem(engine_words.QOBUZ_EMAIL_NEEDED, "refused", next=[self._qobuz_login_next()])
+        if password is not None and not password:
+            raise OpProblem(engine_words.QOBUZ_PASSWORD_NEEDED, "refused", next=[self._qobuz_login_next(email)])
         return {}
 
     @_answering

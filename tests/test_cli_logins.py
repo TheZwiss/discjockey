@@ -937,7 +937,7 @@ def test_no_login_command_of_this_file_needs_a_music_folder(tmp_path, monkeypatc
 # the first mistakes with a password: a flag that does not exist, a bare word, a value for the flag that takes none
 TYPED_SECRET_LINES = (f"login qobuz --email dj@example.com --password-stdin --password {SECRET}",
                       f"login qobuz {SECRET}", f"login qobuz --email dj@example.com --password-stdin={SECRET}",
-                      f"call setup_qobuz_login --password {SECRET}")
+                      f"login qobuz --email=dj@example.com --password-stdin={SECRET}", f"call setup_qobuz_login --password {SECRET}")
 
 
 @pytest.mark.parametrize("line", TYPED_SECRET_LINES)
@@ -951,6 +951,12 @@ def test_a_password_typed_on_the_line_is_never_echoed_in_a_usage_error(line, fla
     if flag:
         env = json.loads(out)
         assert (env["outcome"], env["reason"], env["message"]) == ("bad_args", "usage", message), env
+        # B-3 of the V4.7b rehearsal: the line that runs what was meant (the typed address kept, the placeholder one shell word)
+        if command == "login qobuz":
+            email = "dj@example.com" if "dj@example.com" in line else "'<e-mail>'"
+            assert nexts(env) == [{"run": f"login qobuz --email {email} --password-stdin", "why": words.QOBUZ_LOGIN_WHY}], env
+        else:
+            assert env["next"] == []  # `call` has no line of its own
     else:
         assert message in out + err
 
@@ -1003,11 +1009,19 @@ def test_login_qobuz_saves_through_the_method_says_it_and_keeps_the_password_out
 
 
 def test_login_qobuz_refuses_an_empty_password_and_an_email_without_at_before_any_job(lib, capsys, monkeypatch, qobuz_logins):
-    for text, line in (("", ["--email", "dj@example.com"]), ("\n", ["--email", "dj@example.com"]),
-                       (SECRET, ["--email", "dj.example.com"]), (SECRET, ["--email", "  "])):
+    """B-4 of the V4.7b rehearsal: each half has its own words, and the refusal carries the line that runs it (the address
+    kept only once it is one)."""
+    quoted = {"run": "login qobuz --email dj@example.com --password-stdin", "why": words.QOBUZ_LOGIN_WHY}
+    placeholder = {"run": "login qobuz --email '<e-mail>' --password-stdin", "why": words.QOBUZ_LOGIN_WHY}
+    for text, line, message, next_line in (
+            ("", ["--email", "dj@example.com"], words.QOBUZ_PASSWORD_NEEDED, quoted),
+            ("\n", ["--email", "dj@example.com"], words.QOBUZ_PASSWORD_NEEDED, quoted),
+            (SECRET, ["--email", "dj.example.com"], words.QOBUZ_EMAIL_NEEDED, placeholder),
+            (SECRET, ["--email", "  "], words.QOBUZ_EMAIL_NEEDED, placeholder)):
         give_stdin(monkeypatch, text)
         code, env = run_json(["login", "qobuz", *line, "--password-stdin"], capsys)
-        assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.QOBUZ_LOGIN_NEEDS), env
+        assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", message), env
+        assert nexts(env) == [next_line], env
     assert not jobs_folder(lib).exists() and qobuz_logins == [] and not lib.settings_file.exists()
     code, env = run_json(["login", "qobuz", "--email", "dj@example.com"], capsys)  # the flag that sends the password
     assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "--password-stdin is missing.")
@@ -1086,7 +1100,7 @@ def test_a_terminal_asks_for_the_password_without_echo_and_a_stop_or_an_end_of_i
         code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)  # one object, `--json`
         assert (code, env["outcome"], env["reason"]) == expected, env
         if expected[1] == "refused":
-            assert env["message"] == words.QOBUZ_LOGIN_NEEDS
+            assert env["message"] == words.QOBUZ_PASSWORD_NEEDED
         assert job_count(lib) == before and len(qobuz_logins) == 1  # no job for either
 
 
@@ -1094,7 +1108,7 @@ def test_no_standard_input_is_no_password(lib, capsys, monkeypatch, qobuz_logins
     monkeypatch.setattr(sys, "stdin", None)  # `--password-stdin <&-`
     assert call.read_secret() == ""
     code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)
-    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.QOBUZ_LOGIN_NEEDS), env
+    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.QOBUZ_PASSWORD_NEEDED), env
     assert not jobs_folder(lib).exists() and qobuz_logins == []
 
 
@@ -1104,7 +1118,7 @@ def test_a_refusal_that_needs_no_password_comes_before_the_hidden_prompt(lib, ca
     monkeypatch.setattr(getpass, "getpass", never_asked)
     give_stdin(monkeypatch, "", tty=True)
     code, env = run_json(["login", "qobuz", "--email", "nonsense", "--password-stdin"], capsys)
-    assert (code, env["reason"], env["message"]) == (REFUSED, "refused", words.QOBUZ_LOGIN_NEEDS), env
+    assert (code, env["reason"], env["message"]) == (REFUSED, "refused", words.QOBUZ_EMAIL_NEEDED), env
     code, env = run_json(["call", "media_url", "--password-stdin"], capsys)
     assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "media_url is not offered: the command line does not have it."), env
     code, env = run_json(["call", "no_such_method", "--password-stdin"], capsys)
