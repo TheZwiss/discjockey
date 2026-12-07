@@ -400,7 +400,14 @@ superseded ones.
   Safari early refusal stays `failed` + Full Disk Access step; sign-out of an unsaved login answers ok. Bugs: a job's
   registry record claims the library for its whole run when the library is in its locks (V4.8a settings jobs too); a
   job ok with an empty result answers no message. Conftest guard against real cookie reads. Wave B ~8 135k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a brief check):** fresh Opus check of phase4b/V4.7a.md (exp. ~305k
-  on ~45k) → check-V4.7a.md + fixes; then two Sonnet halves (WT cli4b-7a on feat/cli-4b-logins from feat/cli-4b-writes
-  27af048e; handoff-V4.7a-1.md mine), review, fix, rehearsal (refusals, skip, sign-out only; no live sign-in). Then
-  V4.7b (also `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: Opus check V4.7a (a6e20af6) **262k** (exp. 305k on 45k; 96 calls, cache 15.8M, fresh 248k, out 91k,
+  advisor 0k) → check-V4.7a.md + fixes in V4.7a.md + plan c8.5. 2 Critical (C1 `login sign-out qobuz` → `refused`
+  not `bad_args`: the service word now checked at row match, `catalog.match_row`/`parser.matched_entry`, `MATCH_WORDS`;
+  C2 `login sign-in spotify` hit the YouTube row's required `--browser`: parse checks only the matched row), 3
+  Important (I1 sign-out confirm = the window's words; I2 test_hub_doctor:93 + doctor change into commit 4; I3 cookie
+  guard records and fails at teardown, `check_account` swallowed it), 7 Minor. Halves: 1 ~215k (18.1k), 2 ~225k
+  (~17k). Wave B ~8 397k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a half 1):** Sonnet half 1 (service dispatch at row match, `login
+  skip`, `sign-out --yes`, `check qobuz`; exp. ~215k) in WT cli4b-7a on feat/cli-4b-logins from 27af048e; then
+  handoff-V4.7a-1.md (mine), half 2 (~225k), merge + CI, review, fix, rehearsal (refusals, skip, sign-out). Then V4.7b
+  (also `setup <unknown> --json`, its own `login sign-in spotify` row match). Rules 12 + 14.
