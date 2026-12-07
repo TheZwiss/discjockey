@@ -152,7 +152,7 @@ const fake: PageFake = {
     update_tools: (ctx, base) => async () => toolsHeld.has(ctx.s)
       ? ctx.startJob('update_tools', null, () => undefined)
       : updateFails.has(ctx.s)
-      ? ctx.startJob('update_tools', null, (finish) => setTimeout(() => finish(false, null, 'failed',
+      ? ctx.startJob('update_tools', null, (finish) => setTimeout(() => finish(false, null, 'offline',
         "Couldn't reach the download server. Check your internet connection and try again. Nothing was changed."),
       800 / ctx.speed))
       : base(),
