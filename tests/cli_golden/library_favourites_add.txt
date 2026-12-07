@@ -1,0 +1,8 @@
+Added to your favourites: House. Already in your favourites: Hard_Bounce.
+
+Op          add
+Favourites  playlist:3DiscjockeyExampleList, playlist:0DiscjockeyExampleList, folder:<tmp>/Crate/House
+Changed     folder:<tmp>/Crate/House
+Unchanged   playlist:0DiscjockeyExampleList
+Place       none
+Total       3

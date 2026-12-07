@@ -14,14 +14,14 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 22
+PLANNED_CEILING = 13
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
 CLI_FIRST = {"freshness", "resolve", "find_tracks", "rekordbox_preview", "batches", "batch_detail", "history", "doctor", "status_view", "rekordbox_match", "library_superseded", "select_listing",
              "upgrade_preview", "undo_upgrade_preview", "batch_undo_preview", "result_words", "fill_facts", "facts_preview", "auto_upgrade_preview", "auto_upgrade_run", "settings_view",
              "rekordbox_backups", "rekordbox_restore", "rekordbox_restore_preview", "keep_preview",
-             "add_file_preview", "reject_preview", "use_preview"}
+             "add_file_preview", "reject_preview", "use_preview", "edit_favourites"}
 
 
 def bridge_methods() -> dict[str, inspect.Signature]:

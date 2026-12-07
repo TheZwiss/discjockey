@@ -7,6 +7,8 @@ remove removes). The tests of the engine (`CliApi.edit_favourites`, its resolver
 end to end after them. The window's own saves are pinned by tests/test_hub_api_write.py."""
 from __future__ import annotations
 
+import json
+import shlex
 import sqlite3
 
 import pytest
@@ -16,6 +18,7 @@ from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtu
 from discjockey import db
 from discjockey import playlists_file as pf
 from discjockey import words as engine_words
+from discjockey.cli import parser
 from discjockey.hub.api import CliApi
 
 OK, BAD_ARGS, BUSY, REFUSED = 0, 2, 3, 7
@@ -268,3 +271,141 @@ def test_a_crate_switch_says_the_state_asked_for(lib, api, tmp_path):
     assert said(api, "set_crates_shown", api.set_crates_shown([house, techno], None)) == (
         "2 folders are back to their folder's default: shown, unless the folder holds more than 25 folders with music.")
     assert said(api, "set_crates_shown", api.set_crates_shown([house, techno], True)) == "2 folders show in the sidebar now."
+
+
+# --- the commands, end to end ---
+
+NEW = {("library", "favourites", "add"), ("library", "favourites", "remove"), ("library", "favourites", "move"),
+       ("folder", "crates", "show"), ("folder", "crates", "hide"), ("folder", "crates", "default")}
+
+
+def history_of(capsys):
+    code, env = run_json(["history"], capsys)
+    assert code == OK, env
+    return env["data"]
+
+
+def test_the_new_commands_are_built_and_their_examples_are_made_for_this_fixture(lib):
+    rows = [e for e in parser.built() if e.command in NEW]
+    assert {e.command for e in rows} == NEW and all(e.example for e in rows)
+    for e in rows:
+        assert parser.parse(shlex.split(e.example)).command == e.command
+
+
+@pytest.mark.parametrize("command", sorted(NEW))
+def test_every_example_runs_on_this_fixture(lib, capsys, command):
+    for e in (e for e in parser.built() if e.command == command):
+        code, env = run_json(shlex.split(e.example), capsys)
+        assert (code, env["outcome"]) == (OK, "ok"), (e.example, env)
+
+
+def test_favourites_are_edited_from_the_command_line_in_the_engines_words(lib, capsys):
+    paths, rows = lib
+    house = f"folder:{paths.root.parent}/Crate/House"  # a favourite folder is typed in full: it is no path of the music folder
+    code, env = run_json(["library", "favourites", "add", "playlist:Hard_Bounce", house], capsys)
+    assert (code, env["outcome"], env["message"]) == (
+        OK, "ok", "Added to your favourites: House. Already in your favourites: Hard_Bounce.")
+    assert stored(paths) == [rows["Powertrance"], rows["Hard_Bounce"], f"folder:{paths.root.parent}/Crate/House"]
+    code, env = run_json(["library", "favourites", "move", house, "--to", "1"], capsys)
+    assert (code, env["message"], env["data"]["place"], env["data"]["total"]) == (OK, "House is now favourite 1 of 3.", 1, 3)
+    code, env = run_json(["library", "favourites", "move", house, "--to", "1"], capsys)
+    assert (code, env["message"]) == (OK, "House is favourite 1 of 3 already. Nothing was changed.")
+    code, env = run_json(["library", "favourites", "remove", "House", "Powertrance"], capsys)
+    assert code == BAD_ARGS and env["reason"] == "unknown_id"  # a bare word is a playlist's name, never a folder's
+    code, env = run_json(["library", "favourites", "remove", house, "playlist:powertrance"], capsys)
+    assert (code, env["message"]) == (OK, "Removed from your favourites: House, Powertrance.")
+    assert stored(paths) == [rows["Hard_Bounce"]]
+
+
+def test_the_refusals_of_the_favourites_commands_are_bad_args_with_their_words(lib, capsys):
+    paths, rows = lib
+    house = f"folder:{paths.root.parent}/Crate/House"
+    before = stored(paths)
+    for argv, reason, words in (
+            (["add", "all"], "usage", engine_words.FAVOURITE_WORDS),
+            (["add", "folder:Library/Hard_Bounce"], "unknown_id",
+             engine_words.FAVOURITE_NOT_A_PLACE.format(name="Hard_Bounce")),
+            (["move", "playlist:Hard_Bounce", "playlist:Powertrance", "--to", "1"], "usage", engine_words.FAVOURITE_MOVE_ONE),
+            (["move", "playlist:Hard_Bounce", "--to", "0"], "usage", engine_words.FAVOURITE_TO),
+            (["move", house, "--to", "1"], "unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name="House"))):
+        code, env = run_json(["library", "favourites", *argv], capsys)
+        assert (code, env["outcome"], env["reason"], env["message"]) == (BAD_ARGS, "bad_args", reason, words), argv
+        assert stored(paths) == before
+    code, _, err = run(["library", "favourites", "move", "playlist:Hard_Bounce"], capsys)
+    assert code == BAD_ARGS and "--to" in err  # `move` needs its place
+
+
+def test_a_gone_favourite_can_be_removed_from_the_command_line_but_not_moved(lib, capsys):
+    paths, rows = lib
+    gone = "folder:/Volumes/Away/Crates/Old"
+    stored(paths, [rows["Powertrance"], gone])
+    code, env = run_json(["library", "favourites", "move", gone, "--to", "1"], capsys)
+    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", engine_words.FAVOURITE_AWAY.format(name="Old"))
+    code, env = run_json(["library", "favourites", "remove", gone], capsys)
+    assert (code, env["message"]) == (OK, "Removed from your favourites: Old.")
+
+
+def test_a_favourites_command_with_no_records_is_refused_not_saved(lib, capsys):
+    paths, _ = lib
+    paths.db_file.unlink()
+    code, env = run_json(["library", "favourites", "add", "playlist:Hard_Bounce"], capsys)
+    assert (code, env["outcome"], env["message"]) == (
+        REFUSED, "refused", "Discjockey has no records of your library yet, so it can't save that. Quit and open Discjockey again.")
+
+
+def test_crates_store_only_the_difference_from_the_default(lib, capsys, tmp_path):
+    paths, _ = lib
+    house, techno = str(tmp_path / "Crate" / "House"), str(tmp_path / "Crate" / "Techno")
+    code, env = run_json(["folder", "crates", "show", "Crate/House"], capsys)
+    assert (code, env["message"], overrides(paths)) == (OK, "House shows in the sidebar now.", {})
+    code, env = run_json(["folder", "crates", "hide", "Crate/House", "folder:Crate/Techno"], capsys)
+    assert (code, env["message"], overrides(paths)) == (OK, engine_words.CRATES_HIDDEN.format(n=2), {house: False, techno: False})
+    code, env = run_json(["folder", "crates", "hide", "Crate/House"], capsys)
+    assert (code, env["message"]) == (OK, engine_words.CRATES_HIDDEN_ONE.format(name="House"))
+    code, env = run_json(["folder", "crates", "default", "Crate/House", "Crate/Techno"], capsys)
+    assert (code, env["message"], overrides(paths)) == (OK, engine_words.CRATES_DEFAULT.format(n=2, limit=25), {})
+    _, listed = run_json(["folder", "list"], capsys)
+    assert {c["name"]: c["hidden"] for f in listed["data"]["folders"] for c in f["crates"]} == {"House": False, "Techno": False}
+
+
+def test_a_folder_that_is_no_crate_is_bad_args(lib, capsys, tmp_path):
+    paths, _ = lib
+    for word in ("Crate", "Crate/Nope", str(paths.root / "Library")):
+        code, env = run_json(["folder", "crates", "hide", word], capsys)
+        assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "unknown_id"), word
+        assert env["message"] == engine_words.NOT_A_CRATE.format(path=word)
+    assert overrides(paths) == {}
+
+
+def test_call_set_favourites_says_the_list_in_order_and_nothing_here_enters_the_history(lib, capsys):
+    paths, rows = lib
+    before = history_of(capsys)
+    code, env = run_json(["call", "set_favourites", "--args", json.dumps({"keys": [rows["Hard_Bounce"]]})], capsys)
+    assert (code, env["message"]) == (OK, "Your favourites, in order: Hard_Bounce.")
+    code, env = run_json(["call", "set_favourites", "--args", json.dumps({"keys": []})], capsys)
+    assert (code, env["message"]) == (OK, engine_words.FAVOURITES_NONE)
+    run_json(["library", "favourites", "add", "playlist:Powertrance"], capsys)
+    run_json(["folder", "crates", "hide", "Crate/House"], capsys)
+    assert history_of(capsys) == before
+
+
+def test_help_names_the_favourites_and_crates_commands_with_their_flags(capsys):
+    code, env = run_json(["help", "library", "favourites", "move"], capsys)
+    assert code == OK
+    [row] = [c for c in env["data"]["commands"] if c["command"] == "library favourites move"]
+    assert row["writes"] is True and row["dry_run"] is False and row["flag_values"] == {"--to": "N"}
+    assert "playlist:NAME|folder:PATH" in json.dumps(row)
+
+
+# --- the text pages ---
+
+def test_golden_the_pages_of_the_favourites_and_crates_writes(lib, tmp_path, capsys):
+    from test_cli_golden import WRITES, check_golden, golden_page
+    house = f"folder:{tmp_path}/Crate/House"
+    assert {"library_favourites_add", "library_favourites_move", "folder_crates_hide"} <= set(WRITES)
+    for name, line in (("library_favourites_add", ["library", "favourites", "add", "playlist:Hard_Bounce", house]),
+                       ("library_favourites_move", ["library", "favourites", "move", house, "--to", "1"]),
+                       ("folder_crates_hide", ["folder", "crates", "hide", "Crate/House"])):
+        code, page, _, _ = golden_page(line, tmp_path, capsys)
+        assert code == OK
+        check_golden(name, page)

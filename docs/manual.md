@@ -571,6 +571,8 @@ your own and bought files, show no second line.
   sidebar lists your favourites too, without counts; a click opens Library at that one. An empty Favourites section
   says **Drag a playlist or folder here**. Discjockey saves the order at once, and puts it back and tells you if it
   couldn't.
+  In the Terminal: `library favourites add playlist:NAME` (or `folder:PATH`), `library favourites remove …`, and
+  `library favourites move … --to N` for the place in the list `library collections` shows.
 - **Watched folders and their crates.** Each folder you watch (see [Your existing music](#your-existing-music))
   gets a place in the column, and the folders with music inside it, its **crates**, sit below it. Open or fold a
   watched folder with its arrow. A folder that is offline shows a **!**; its tooltip says to connect the drive.
@@ -578,6 +580,8 @@ your own and bought files, show no second line.
   hidden crates and offers **Show in sidebar**. To bring crates back, or to choose which ones to show, go to **Settings → Watched folders**: each
   folder has an **In the sidebar** group with a switch per crate and a search field for folders with many crates.
   A folder with too many crates for the sidebar says so: switch on the ones you want, or search and then press **All**. Its **Show some in the sidebar…** link opens Settings → Watched folders on that folder.
+  In the Terminal: `folder crates hide PATH`, `folder crates show PATH`, and `folder crates default PATH` (back to what the
+  folder would do by itself).
 - **A right-click menu on every row.** **Open**, **Play**, **Add to favourites** or **Remove from favourites**,
   **Hide from sidebar** (crates only) and **Show in Finder** (where the folder is one Discjockey can open).
 - **A playlist's view.** The line under its name says how many songs you have: **13 of 18 downloaded** means five

@@ -356,6 +356,20 @@ def _watched_id(api, rec) -> int:
     return next(r["id"] for r in api.watched_folders()["folders"] if r["kind"] == "import")
 
 
+def _crate(api, rec) -> str:
+    """The path of a crate of a watched folder, made before the call that is measured: `outside/Crates/House` holds a
+    file, `outside/Crates` is watched (`_watch`'s folder holds no crate: its files lie in the watched folder itself)."""
+    import hub_helpers
+    from pathlib import Path
+    root = Path(api._paths.root)
+    crate = hub_helpers.import_folder(root.parent, 1, name="Crates/House")
+    assert wait_job(api, rec, api.add_watched_folder(str(crate.parent))).ok
+    rec_words = getattr(api, "lock_recorder", None)
+    if rec_words is not None:
+        rec_words.words.clear()  # `folder add`'s locks are not the call's
+    return str(crate)
+
+
 def _kept_group(api, rec) -> dict:
     """The import's duplicate group (formed by `hub_helpers.own_questions`; the import it runs takes locks that are not the
     call's, so the recorder is cleared)."""
@@ -637,6 +651,10 @@ DRIVERS = {
     "removal_preview": lambda api, rec: api.removal_preview(_watched_id(api, rec)),
     "missing_files": lambda api, rec: wait_job(api, rec, api.missing_files(["t3"], "download_again")),  # a skipped song: the job still takes its lock
     "missing_files_preview": lambda api, rec: api.missing_files_preview(["t2"], "download_again"),
+    "edit_favourites": lambda api, rec: api.edit_favourites("add", [sorted(api._sidebar_targets()[0])[0]]),  # a brief save: no lock
+    "set_favourites": lambda api, rec: api.set_favourites([sorted(api._sidebar_targets()[0])[0]]),
+    "set_crates_shown": lambda api, rec: api.set_crates_shown([_crate(api, rec)], False),
+    "set_crate_shown": lambda api, rec: api.set_crate_shown(_crate(api, rec), False),
     "remove_watched_folder": lambda api, rec: wait_job(api, rec, api.remove_watched_folder(_watched_id(api, rec))),
     "tidy_up": _tidied,  # `tidy run --all`: the library lock for the whole job, no rekordbox
     "undo_moves": _tidy_undone,  # `batch undo moves:<n> --yes`

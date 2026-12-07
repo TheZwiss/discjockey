@@ -170,9 +170,6 @@ DISPATCH: dict[str, str] = {
     "batch undo": "the id kind of the first word: `aiff:N` runs batch_undo, `moves:N` runs undo_moves",
     "version use": "`--link URL` runs use_link, else a candidate runs use_candidate",
     "duplicate keep": "`--all` runs keep_duplicates (SWITCHES), else keep_file with the file id; --dry-run runs keep_preview",
-    "folder crates show": "several folders run set_crates_shown, one runs set_crate_shown",
-    "folder crates hide": "several folders run set_crates_shown, one runs set_crate_shown",
-    "folder crates default": "several folders run set_crates_shown, one runs set_crate_shown",
     "login check": "the service word: qobuz runs qobuz_check_login, any other runs setup_account with the saved browser",
     "login sign-in": "the service word: spotify runs setup_spotify_login, any other runs account_sign_in",
     "login sign-out": "the service word: spotify runs spotify_sign_out, any other runs setup_forget_account",
@@ -322,19 +319,31 @@ def _playlist_edits() -> list[Entry]:
 
 
 def _crate_entries() -> list[Entry]:
-    out = []
-    for word, shown in (("show", True), ("hide", False), ("default", None)):
-        out.append(_e("set_crates_shown", f"folder crates {word}", "B", params={"paths": _positional("folder", many=True)},
-                      fixed={"shown": shown}, planned="phase 4: V4.8"))
-        out.append(_e("set_crate_shown", f"folder crates {word}", "B", params={"path": _positional("folder")},
-                      fixed={"shown": shown}, planned="phase 4: V4.8"))
+    """`folder crates show|hide|default`: one method for one folder or several (`set_crates_shown`: one transaction),
+    the engine stores the override only where it differs from the folder's default (D24). `set_crate_shown` is the
+    window's one-folder save, kept for `call`."""
+    out = [_e("set_crates_shown", f"folder crates {word}", "B", f"folder crates {word} Crate/House",
+              params={"paths": _positional("crate", many=True)}, fixed={"shown": shown}, built=True,
+              answers=("refused", "library_lock"))
+           for word, shown in (("show", True), ("hide", False), ("default", None))]
+    out.append(_e("set_crate_shown", "", "B", built=True, answers=("refused", "library_lock")))
     return out
 
 
 def _favourite_entries() -> list[Entry]:
-    return [_e("set_favourites", f"library favourites {op}", "B", params={"keys": _positional(f"favourites:{op}", many=True)},
-               planned="phase 4: V4.8")
-            for op in ("add", "remove", "move")]
+    """`library favourites add|remove|move`: the engine applies the edit to the list (`edit_favourites`, D26); the
+    window's whole-list save `set_favourites` keeps a commandless row (`call set_favourites`)."""
+    examples = {"add": "library favourites add playlist:Hard_Bounce",
+                "remove": "library favourites remove playlist:Hard_Bounce",
+                "move": "library favourites move playlist:Hard_Bounce --to 1"}
+    out = [_e("edit_favourites", f"library favourites {op}", "B", example,
+              params={"keys": _positional("favourite", many=True),
+                      **({"to": Arg("--to", type="int", required=True, word="N")} if op == "move" else {})},
+              fixed={"op": op}, without=() if op == "move" else ("to",), cli_first=True, built=True,
+              answers=("refused", "library_lock"))
+           for op, example in examples.items()]
+    out.append(_e("set_favourites", "", "B", built=True, answers=("refused", "library_lock")))
+    return out
 
 
 ENTRIES: tuple[Entry, ...] = (
