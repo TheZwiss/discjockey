@@ -473,8 +473,14 @@ superseded ones.
   `views.spotify_view`, `needs_yes` `next` via `call.yes_next`; the contract commit); no static commit (build
   identical); pytest 8227 passed, npm check 0 errors, bridge vitest 318. Deviation: leftover apply before the
   `Jobs.start` mutex (lock order). Addendum in handoff-V4.7b-1.md. Wave B ~10 360k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b half 2b building):** Sonnet V4.7b half 2b (brief commits 4 + 6:
-  legacy deleted, "discjockey setup" words, docs, `FINISHED_PHASES = 4`; exp. ~200k) in WT cli4b-7b on
-  feat/cli-4b-accounts (on 0b1c8d2f); then merge into feat/cli-4b-writes + CI → review → fix → rehearsal (no network,
-  no secrets, made-up password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only
-  on the user's word. Rules 12 + 14.
+- 2026-12-07: Sonnet V4.7b half 2b (a657ce0e) **164k** (exp. 200k on 23k; 54 calls, cache 6.5M, fresh 149k, out 30k,
+  advisor 0k): ec0ac506 (the old command line gone: setup_cmd.py, cli/legacy.py, test_cli_legacy.py, `parser.route`,
+  `interactive_login`, `get_prompter`; `MOVED[("setup",)]` next `setup status`, `_check_words` keeps `setup
+  status|music|skip-import`; every "Run: discjockey setup" word replaced), 98c3ca59 (docs, `FINISHED_PHASES = 4`);
+  pytest 8182 passed. **V4.7b built; phase 4 built.** Merged into feat/cli-4b-writes 28579c35, CI 47904788490 running.
+  Diff 68.7k tokens (code 37.6k) → review in two Sonnet parts: A half 1 (d6836c47..19484702, ~27k), B half 2
+  (19484702..98c3ca59, ~41k); review-V4.7b.md written. Wave B ~10 524k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b review part A):** Sonnet review V4.7b part A (exp. ~180k) →
+  findings-V4.7bA.md; then part B → findings-V4.7bB.md; then one fix round (fresh Sonnet, WT from feat/cli-4b-writes)
+  → merge + CI → rehearsal (no network, no secrets, made-up password via stdin only) → wave B docs pass, `npm run
+  verify`, CI, merge into main. Release only on the user's word. Rules 12 + 14. Check CI 47904788490 (28579c35).
