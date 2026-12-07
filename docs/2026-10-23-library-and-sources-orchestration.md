@@ -542,6 +542,10 @@ superseded ones.
   `todo.page` (`HAND_PAGES`): PLANNED V3.4 (hand pages, end of phase 6), into docs/issues.md issue 39 by docs part 2;
   `setup_forget_account` called directly for nothing saved still makes a job (window offers it only when saved).
   Wave B ~11,791k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B close):** CI 47939528429 (5cd92bad) → Sonnet docs part 2 (README,
-  docs/manual.md, llms.txt, + the issue 39 note on `question list`/`duplicate list` hand pages; exp. ~165k; part 1's
-  notes in its record) → `npm run verify` → CI → merge feat/cli-4b-writes into main. Release only on the user's word.
+- 2026-12-07: Sonnet docs part 2 (README, docs/manual.md, llms.txt, issue 39 hand-page note): 88.6k logged (exp.
+  ~165k), 21 calls, cache reads 1.5M, fresh 75k, out 10k, advisor 0k. Two commits; doc/link tests 65 passed; no code
+  mismatch found. Merged into feat 709a40ff (CI 47940020469; it supersedes 47939528429). `npm run verify` started in
+  the background on 709a40ff. Wave B ~11,880k.
+- **RESUME HERE (LATEST, 2026-12-08, wave B close):** `npm run verify` (log scratchpad/verify-waveB.log) + CI
+  47940020469 (709a40ff) green → merge feat/cli-4b-writes into main (`Merge feat/cli-4b-writes: …`), push, CI on main.
+  Then tell the user wave B is on main. Release only on the user's word. Optional: remove finished worktrees.
