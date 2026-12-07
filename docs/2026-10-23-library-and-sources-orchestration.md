@@ -425,7 +425,17 @@ superseded ones.
   0k), WT cli4b-fx8 on fix/cli-4b-logins: 33c0b216 (sign-out says Liked music off), 3371e3f3 (strict settings →
   `config_invalid`), 607d05c3 (reasons + pins), 0874fb48 (service word any case), e7322474 (waiting sign-in blocks no
   writer pinned); pytest 8155 passed. Merged into feat/cli-4b-writes d6836c47, CI 47767942560. Wave B ~9 165k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a rehearsal):** CI 47767942560 on d6836c47 → Sonnet rehearsal
-  (rehearse-V4.7a.md, exp. ~120k) on an APFS clone at d6836c47, no network, no browser → rehearsal-V4.7a.md; FAILs → a
-  fix round. Then V4.7b (Opus brief, check, build(s), review, fix, rehearsal; also `setup <unknown> --json`). Rules
-  12 + 14.
+- 2026-12-07: Sonnet rehearsal V4.7a (af2663f4) **111k** (exp. 130k; 31 calls, cache 2.4M, fresh 110k, out 30k,
+  advisor 0k) at d6836c47 → rehearsal-V4.7a.md: 9 PASS, 0 FAIL, 0 SKIPPED, G1/B1/B2 PASS (real logins identical by
+  hash; no browser, Keychain or service reached; made-up YouTube/SoundCloud stand-ins in the clone only). **V4.7a done.**
+  Rough edges folded into V4.7b (same code): B-1 `login list` has no Spotify state; B-2 `login use qobuz` without
+  `--browser` says "--browser is missing" before the unknown service; B-3 refusals without `next` (sign-in without
+  `--browser`, unknown browser, `needs_yes`); B-5 job record `args {}` for matched rows (the service word dropped).
+  PLANNED V6.x: B-4 "Youtube"/"Soundcloud" headings on the generic page. Mine: rehearse-V4.5 schema query (`meta`
+  table), V4.7a step 2/9 wording. groups-V4.7b.json + sizing-V4.7b.md (117.7k by ranges, 89.5k tests). Wave B
+  ~9 276k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b brief):** Opus brief V4.7b (exp. ~250k on ~37k: plan c1/c4/c8 +
+  rows, sizing, code/window by ranges, contract by hit windows, tests by names, V4.7a "For V4.7b", issue 42; plus
+  V4.7a rehearsal B-1/B-2/B-3/B-5 and `setup <unknown> --json`) → phase4b/V4.7b.md; then check, build(s), review,
+  fix, rehearsal; then the wave B docs pass, `npm run verify`, CI, merge into main. Release only on the user's word.
+  Rules 12 + 14.
