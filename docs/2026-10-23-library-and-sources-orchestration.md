@@ -489,8 +489,17 @@ superseded ones.
   `config_invalid`; `current_user` failure after a saved token answers failed → `SPOTIFY_CONNECTED_NO_NAME`; Client ID
   changed during the sign-in written back → `SPOTIFY_ID_CHANGED` refusal; prompt words into `words.py`; one-hold test;
   AGENTS.md rule 1 + contract doc rows. No secret path to argv/job files/events/logs/goldens found. Wave B ~10 768k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b review part B):** Sonnet review V4.7b part B (exp. ~240k on ~34k
-  without deleted files) → findings-V4.7bB.md; then one fix round (fresh Sonnet, findings A + B, WT from
-  feat/cli-4b-writes 28579c35; split by kind if over ~250k) → merge + CI → rehearsal (no network, no secrets, made-up
-  password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only on the user's word.
-  Rules 12 + 14.
+- 2026-12-07: Sonnet review V4.7b part B (a8518e18) **220k** (exp. 240k on 37k; 59 calls, cache 7.6M, fresh 201k, out
+  61k, advisor 0k) → findings-V4.7bB.md (write refused; saved by me): 1 Important, 6 Minor, verdict needs fixes. I1
+  `login_stage._apply_held`: a failing Qobuz part blocks the Spotify token and the folder stays for ever (run each part
+  alone, Spotify first). Minors: staging end races a save (`try_stage` under `_GUARD`); a second process applying the
+  same leftover logs a false failure; a busy support lock costs a window start 2 s per leftover; `--args=-` not seen as
+  stdin; tests (every `needs_yes` next parses back; a refused start applies leftovers) and docs (AGENTS needs_yes next
+  + `login list` Spotify, registry `logins/` row). PLANNED V6.x: window `spotifyState` copy, Settings' `setup_status`
+  Spotify fields. Wave B ~10 988k. Fix round split by kind (17 items, one would be ~300k): fix A (findings A, CLI /
+  secret / api) then fix B (findings B, login_stage / jobs), one after the other in WT cli4b-fx9 on fix/cli-4b-accounts
+  from 28579c35.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b fix A):** Sonnet fix-round A (findings-V4.7bA.md, exp. ~190k) in
+  WT cli4b-fx9 on fix/cli-4b-accounts (from 28579c35); then fix-round B (findings-V4.7bB.md, same WT) → merge into
+  feat/cli-4b-writes + CI → rehearsal V4.7b (no network, no secrets, made-up password via stdin only) → wave B docs
+  pass, `npm run verify`, CI, merge into main. Release only on the user's word. Rules 12 + 14.
