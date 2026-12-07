@@ -183,9 +183,11 @@ def test_an_already_written_script_off_the_path_still_carries_the_step(tmp_path)
     assert done.data["state"] == "already" and [s["id"] for s in done.person_steps] == ["step:add_to_path"]
 
 
-def test_a_dry_run_off_the_path_names_the_step_too(tmp_path):
+def test_a_dry_run_off_the_path_says_so_in_its_message_and_gives_no_person_step(tmp_path):
     done = install(tmp_path, dry_run=True, path_env="/usr/bin")
-    assert [s["id"] for s in done.person_steps] == ["step:add_to_path"] and done.data["on_path"] is False
+    assert done.person_steps == [] and done.data["on_path"] is False and done.data["state"] == "would_write"
+    assert done.message == (words.SHORT_NAME_DRY.format(file=tmp_path / "discjockey", runs=TARGET)
+                            + words.SHORT_NAME_DRY_OFF_PATH)
 
 
 def test_the_exported_line_escapes_what_a_double_quoted_shell_word_reads(tmp_path):

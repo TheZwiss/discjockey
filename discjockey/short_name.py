@@ -116,7 +116,7 @@ def install(folder: Path, target: str, *, dry_run: bool, path_env: str) -> Insta
             return answer("failed", "failed", words.SHORT_NAME_FAILED.format(
                 file=file, reason=tool_updates.disk_reason(PermissionError(13, "not writable"))), None)
         message = words.SHORT_NAME_DRY.format(file=file, runs=target) + (words.SHORT_NAME_DRY_OFF_PATH if off_path else "")
-        return answer("ok", None, message, "would_write", steps)
+        return answer("ok", None, message, "would_write")  # a dry run asks nothing of the person yet
     try:
         _write(folder, file, text)
     except OSError as e:
