@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 11
+PLANNED_CEILING = 6
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -366,6 +366,53 @@ def test_a_login_row_names_its_service_in_match_not_in_its_command():
         "setup_spotify_login": {"service": "spotify"}, "spotify_sign_out": {"service": "spotify"},
         "setup_skip_spotify": {"service": "spotify"}}
     assert all(len(e.command) == 2 for e in rows.values())
+
+
+def test_a_service_word_is_a_positional_of_its_command():
+    """`login skip` has no parameter of its own, so the service word is made a required positional listing the values
+    its rows name; a command whose primary entry takes the word itself (`login sign-out`) or has no rows with `match`
+    gets none."""
+    from discjockey.cli import parser
+    entries = parser.commands()[("login", "skip")]
+    words = catalog.match_params(entries, parser.signature_of(catalog.primary(entries).method))
+    assert list(words) == ["service"] and words["service"] == Arg(positional=True, required=True, word="qobuz|spotify")
+    for command in (("login", "sign-out"), ("sync", "run")):
+        entries = parser.commands()[command]
+        assert catalog.match_params(entries, parser.signature_of(catalog.primary(entries).method)) == {}, command
+    assert catalog.match_words(("login", "sign-out")) == ["youtube", "soundcloud", "spotify"]
+    assert catalog.match_words(("login", "skip")) == ["qobuz", "spotify"]
+
+
+def test_the_service_word_picks_the_entry():
+    from discjockey.cli import call, parser
+    flags = parser.Flags()
+    for line, method in (("login check qobuz", "qobuz_check_login"), ("login sign-out spotify", "spotify_sign_out"),
+                         ("login sign-out youtube", "setup_forget_account"), ("login skip spotify", "setup_skip_spotify")):
+        words = line.split()
+        entries = parser.commands()[tuple(words[:2])]
+        assert call.choose(entries, flags, {"service": words[2]}).method == method, line
+    with pytest.raises(parser.UsageError, match="login skip takes qobuz or spotify, not youtube."):
+        call.choose(parser.commands()[("login", "skip")], flags, {"service": "youtube"})
+    with pytest.raises(parser.UsageError, match="login sign-out takes youtube, soundcloud or spotify, not qobuz."):
+        call.choose(parser.commands()[("login", "sign-out")], flags, {"service": "qobuz"})
+
+
+def test_a_planned_match_is_not_built_yet():
+    """A word whose row is planned says so, before any flag of another row is asked for: `login sign-in` takes
+    `--browser`, which `login sign-in spotify` must not be asked for."""
+    from discjockey.cli import parser
+    with pytest.raises(parser.UsageError, match=r"^login check youtube is not built yet\.$"):
+        parser.parse(["login", "check", "youtube"])
+    with pytest.raises(parser.UsageError, match=r"^login check takes qobuz, youtube or soundcloud, not spotify\.$"):
+        parser.parse(["login", "check", "spotify"])
+
+
+def test_matching_is_case_blind_and_a_word_of_the_row_without_match_is_taken(monkeypatch):
+    from discjockey.cli import parser
+    assert parser.parse(["login", "sign-out", "YouTube", "--yes"]).args == {"service": "youtube"}
+    assert catalog.match_row(("login", "sign-out"), "soundcloud").method == "setup_forget_account"
+    assert catalog.match_row(("login", "sign-out"), "qobuz") is None
+    assert catalog.match_row(("sync", "run"), "qobuz") is None  # a command with no `match` row picks nothing
 
 
 def test_secret_arguments_never_reach_a_job_record():

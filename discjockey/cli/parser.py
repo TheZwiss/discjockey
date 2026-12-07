@@ -318,14 +318,39 @@ def _switch(text: str) -> bool:
     return word == "on"
 
 
+NOT_BUILT = "{command} is not built yet."
+MATCH_WORDS = "{command} takes {values}, not {given}."
+
+
+def matched_entry(command: tuple[str, ...], given: str) -> Entry:
+    """The row of a `login` command that the service word `given` picks (`catalog.match_row`): `login skip qobuz` runs
+    `setup_skip_qobuz`. A word the command does not take is `UsageError` with the words it takes; a row that is not
+    built yet is "<command> <word> is not built yet." (before any flag of another row is asked for)."""
+    row = catalog.match_row(command, given)
+    name = " ".join(command)
+    if row is None:
+        words = catalog.match_words(command)
+        values = f"{', '.join(words[:-1])} or {words[-1]}" if len(words) > 1 else words[0]
+        raise UsageError(MATCH_WORDS.format(command=name, values=values, given=given))
+    if row.planned:
+        raise UsageError(NOT_BUILT.format(command=f"{name} {given}"))
+    return row
+
+
+def words_of_entry(row: Entry, entries: list[Entry]) -> dict[str, catalog.Arg]:
+    """The words a line for `row` (one entry of a command whose entries are `entries`) has: the row's own, and the service
+    word of a command whose `match` rows have none of their own (`catalog.match_params`; its `login skip` takes `service`)."""
+    return {**catalog.effective_params(row, signature_of(row.method)),
+            **catalog.match_params(entries, signature_of(catalog.primary(entries).method))}
+
+
 def _add_arguments(leaf: argparse.ArgumentParser, entries: list[Entry]) -> None:
-    """Adds the words of one command's entry (the primary's) to its parser. A switch (`catalog.SWITCHES`) is a bare flag
+    """Adds the words of one command's entry (the primary's, and the service word of a command that has `match` rows) to its parser. A switch (`catalog.SWITCHES`) is a bare flag
     (`dest="_switch"`), except where its flag is also a flag of its entry's parameters (`version use --link URL`):
     then it takes that parameter's value (`catalog.switch_value`)."""
     primary = catalog.primary(entries)
-    signature = signature_of(primary.method)
     taken = set()
-    for name, arg in catalog.effective_params(primary, signature).items():
+    for name, arg in words_of_entry(primary, entries).items():
         if arg.positional:  # never an argparse-required positional: `parse` says what is missing, in the command line's words
             leaf.add_argument(name, nargs="*" if arg.many else "?", metavar=catalog.key_of(name).upper(),
                               default=argparse.SUPPRESS, **({"type": _switch} if arg.type == "bool" else {}))
@@ -475,9 +500,13 @@ def parse(argv: list[str]) -> Parsed:
     primary = catalog.primary(entries)
     if flags.switch:  # the entry the switch runs takes the words: `duplicate keep dup:3-5 --all` needs no file
         primary = next(e for e in entries if e.method == catalog.SWITCHES[" ".join(command)][1])
+    if (key := catalog.match_key(command)) is not None and ns.get(key) is not None:
+        # a login command's service word picks the row whose words the line must have (`login sign-in spotify` asks for no `--browser`)
+        ns[key] = str(ns[key]).strip().lower()
+        primary = matched_entry(command, ns[key])
     signature = signature_of(primary.method)
     missing: UsageError | None = None
-    for name, arg in catalog.effective_params(primary, signature).items():
+    for name, arg in words_of_entry(primary, entries).items():
         if flags.dry_run and arg.flag in GUARD_FLAGS and name in ns:
             raise UsageError(GUARD_FLAGS[arg.flag], "conflicting_flags")
         if arg.positional and arg.many:

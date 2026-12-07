@@ -396,13 +396,23 @@ def _import_folders(paths: Paths | None) -> int:
         return 0
 
 
+def qobuz_login_saved(support: SupportPaths) -> bool:
+    """Whether a Qobuz login (an email or user id and a password or token) is saved in the support folder's streamrip
+    config: the fact Setup's status and `login check qobuz` both go by. It does not ask Qobuz."""
+    try:
+        q = tomllib.loads(config_file(support).read_text(encoding="utf-8")).get("qobuz", {})
+    except (OSError, ValueError):
+        return False
+    return bool(q.get("email_or_userid")) and bool(q.get("password_or_token"))
+
+
 def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which: Callable[[str], str | None],
                  home: Path | None = None) -> dict:
     """What is set up (spec 6.9; the music folder first, spec public-release §4). Never returns any secret, only
     whether it is there. `paths`: the bound library (None: no music folder yet, so no playlists); `music`:
     HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read)."""
     tools = {tool: which(tool) is not None for tool in TOOL_HINTS}
-    spotify_app = spotify_login = qobuz_ok = playlists_ok = False
+    spotify_app = spotify_login = playlists_ok = False
     spotify_user = None
     try:
         app = json.loads(support.spotify_app.read_text(encoding="utf-8"))
@@ -414,11 +424,7 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
         spotify_login = bool(json.loads(support.spotify_token.read_text(encoding="utf-8")).get("refresh_token"))
     except (OSError, ValueError, AttributeError):
         pass
-    try:
-        q = tomllib.loads(config_file(support).read_text(encoding="utf-8")).get("qobuz", {})
-        qobuz_ok = bool(q.get("email_or_userid")) and bool(q.get("password_or_token"))
-    except (OSError, ValueError):
-        pass
+    qobuz_ok = qobuz_login_saved(support)
     if paths is not None:
         try:
             playlists_ok = bool(config.load_playlists(paths.playlists_file))
@@ -4152,15 +4158,18 @@ class HubApi:
             try:
                 source = self._svc.open_qobuz(self._support)
                 found = bool(source.search("Daft Punk One More Time", limit=1))
+            except QobuzNotSetUp:  # no login was ever saved: nothing was asked of Qobuz, nothing is recorded
+                raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up") from None
             except QobuzLoginRejected as e:  # Qobuz said no to the saved login: Settings shows it as signed out
                 self._update_settings(lambda s: s.with_check("qobuz", self._check_record(
                     {"ok": False, "problem": "login_failed", "kbps": None})))
-                raise OpProblem(login_problem(e), "failed") from None
+                raise OpProblem(login_problem(e), "failed", reason="qobuz_login_failed") from None
             except Exception as e:  # noqa: BLE001 - offline, a Qobuz error, a failed search: says nothing about the
                 # login, so no check is recorded (the last one stays). login_problem words streamrip's errors plainly
-                raise OpProblem(login_problem(e) if isinstance(e, QobuzError) else
-                                "Couldn't reach Qobuz to check the login. Check the internet connection and try "
-                                "again.", "failed") from None
+                if isinstance(e, QobuzError):
+                    raise OpProblem(login_problem(e), "failed") from None
+                raise OpProblem("Couldn't reach Qobuz to check the login. Check the internet connection and try "
+                                "again.", "failed", reason="offline") from None
             finally:
                 if source is not None and hasattr(source, "close"):
                     source.close()
@@ -4227,7 +4236,7 @@ class HubApi:
         done = job.finished or {}
         result = done.get("result") or {}
         try:
-            words = self._result_words(method, result) if method and result else {}
+            words = self._result_words(method, result) if method and (result or done.get("ok")) else {}
         except Exception:  # noqa: BLE001  words are an extra: a failure to find them leaves the answer as it is
             log.warning("the words of %s could not be found", method, exc_info=True)
             words = {}
@@ -4412,6 +4421,16 @@ class HubApi:
                                                                  key=result["service"])}
         if method == "setup_skip_import":
             return {"message": engine_words.IMPORT_SKIPPED}  # its result is `{}`: the method says it
+        if method == "setup_skip_qobuz":
+            return {"message": engine_words.QOBUZ_SKIPPED}  # the login writes end with `{}` too (or a service name): the method says it
+        if method == "setup_skip_spotify":
+            return {"message": engine_words.SPOTIFY_SKIPPED}
+        if method == "setup_forget_account" and result.get("service") in SERVICE_NAMES:
+            return {"message": engine_words.LOGIN_FORGOTTEN.format(service=SERVICE_NAMES[result["service"]])}
+        if method == "spotify_sign_out":
+            return {"message": engine_words.SPOTIFY_SIGNED_OUT}
+        if method == "qobuz_check_login":
+            return {"message": engine_words.QOBUZ_LOGIN_WORKS}
         if method == "set_music_folder" and isinstance(result.get("music"), dict) and result["music"].get("path"):
             path = result["music"]["path"]
             out: dict = {"message": engine_words.MUSIC_FOLDER_SET.format(path=path)}
@@ -5242,6 +5261,14 @@ class CliApi(HubApi):
         self._support_job_checked()
         if tool_updates.current_status(self._support.support)["yt-dlp"]["previous"] is None:
             raise OpProblem(tool_updates.NOTHING_TO_UNDO, "refused")
+        return {}
+
+    @_answering
+    def prejob_qobuz_check_login(self) -> dict:
+        """`qobuz_check_login`'s refusal (no Qobuz login was ever saved) answered before the job: no job record is made
+        for a check that has nothing to check. A running sync is the method's own `busy` (`--wait-busy` asks again)."""
+        if not qobuz_login_saved(self._support):
+            raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up")
         return {}
 
     @cli_first

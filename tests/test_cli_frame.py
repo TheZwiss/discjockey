@@ -557,7 +557,7 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "pick_folder"], "dialog"),
     (["call", "retry_music_folder"], "starts watching it"),
     (["call", "media_url"], "not offered"),
-    (["call", "setup_skip_qobuz"], "not built yet"),  # a write of a later group (V4.7)
+    (["call", "setup_save_client_id"], "not built yet"),  # a write of a later group (V4.7b)
     (["call", "no_such_method"], "no method"),
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),

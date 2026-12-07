@@ -53,7 +53,9 @@ PINNED = {
 # themselves, so `answers` lists it and the damaged-file test below pins it
 READS_DAMAGED = {"library.db": {"login list"},
                  "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on",
-                                   "settings set read-liked-music", "setup skip-import"}}
+                                   "settings set read-liked-music", "setup skip-import", "login skip", "login sign-out"}}
+PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs it with a saved "
+                                              "login and a damaged settings.json")
 PINNED.update({(command, "config_invalid"): "the damaged-file test at the end of this file"
                for commands in READS_DAMAGED.values() for command in commands})
 

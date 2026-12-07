@@ -107,6 +107,9 @@ CONFIRM: dict[str, str] = {
                    "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
                    "folder.",
     "tools rollback": "Go back to the yt-dlp from before the last update? Use this when downloads got worse after it.",
+    "login sign-out": "Sign out? Discjockey forgets which browser holds the login. Downloads use the free streams until "
+                      "you sign in again; your browser stays signed in.",
+    "login sign-out spotify": "Sign out of Spotify? Discjockey stops reading your playlists until you connect again.",
     "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
                          "since is dropped. Your library as it is now is saved first.",
 }
@@ -171,10 +174,10 @@ DISPATCH: dict[str, str] = {
     "batch undo": "the id kind of the first word: `aiff:N` runs batch_undo, `moves:N` runs undo_moves",
     "version use": "`--link URL` runs use_link, else a candidate runs use_candidate",
     "duplicate keep": "`--all` runs keep_duplicates (SWITCHES), else keep_file with the file id; --dry-run runs keep_preview",
-    "login check": "the service word: qobuz runs qobuz_check_login, any other runs setup_account with the saved browser",
-    "login sign-in": "the service word: spotify runs setup_spotify_login, any other runs account_sign_in",
-    "login sign-out": "the service word: spotify runs spotify_sign_out, any other runs setup_forget_account",
-    "login skip": "the service word: qobuz runs setup_skip_qobuz, spotify runs setup_skip_spotify",
+    "login check": "the service word (`match_row`): qobuz runs qobuz_check_login, youtube or soundcloud run setup_account with the saved browser; another word is bad_args",
+    "login sign-in": "the service word (`match_row`): spotify runs setup_spotify_login, youtube or soundcloud run account_sign_in; another word is bad_args",
+    "login sign-out": "the service word (`match_row`): spotify runs spotify_sign_out, youtube or soundcloud run setup_forget_account; another word is bad_args",
+    "login skip": "the service word (`match_row`): qobuz runs setup_skip_qobuz, spotify runs setup_skip_spotify; another word is bad_args",
 }
 
 # The commands whose entry is picked by the id kind of one positional (`call.choose` reads the typed id's kind): `<command> ->
@@ -186,9 +189,11 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 # fact `help --json` lists as the `no_library` reason. tests/test_cli_housekeeping.py runs every built read with none
 # chosen to pin it (the writes among them, `set_auto_upgrade`, `set_sync_scope`, `set_read_liked_music`, `set_music_folder`
 # and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen; the tools
-# jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py).
+# jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py; the login writes `setup_skip_qobuz`,
+# `setup_skip_spotify`, `setup_forget_account`, `spotify_sign_out` and `qobuz_check_login`, by tests/test_cli_logins.py).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
-                              "set_read_liked_music", "set_music_folder", "setup_skip_import", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
+                              "set_read_liked_music", "set_music_folder", "setup_skip_import", "setup_skip_qobuz", "setup_skip_spotify",
+                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
                               "open_external", "open_licenses", "open_privacy_settings", "doctor",
                               "update_tools", "rollback_tools"))  # Settings works before a folder is chosen
 
@@ -254,8 +259,67 @@ def dry_pages(entry: "Entry") -> "Entry | None":
 
 
 def confirm_words(entry: "Entry") -> str | None:
-    """The window's question for `entry`'s command, or None when no row names it (the reason's own words say it)."""
-    return CONFIRM.get(" ".join(entry.command) or entry.method)
+    """The window's question for `entry`'s command, or None when no row names it (the reason's own words say it). A row
+    that names its service (`login sign-out spotify`) has its own question first, else the command's."""
+    command = " ".join(entry.command) or entry.method
+    if entry.match and (own := CONFIRM.get(f"{command} {' '.join(entry.match.values())}")):
+        return own
+    return CONFIRM.get(command)
+
+
+# --- the service word of a `login` command (`Entry.match`): which of the command's rows a typed word picks ---
+
+def _rows_of(command: tuple[str, ...]) -> list[Entry]:
+    """Every row of the catalogue (built or planned) whose command is `command`."""
+    return [e for e in ENTRIES if e.command == command]
+
+
+def match_key(command: tuple[str, ...]) -> str | None:
+    """The name of the argument a command's `match` rows pick by (`service`), or None for a command whose rows name none.
+    Every row of a command names the same key."""
+    return next((key for e in _rows_of(command) for key in e.match), None)
+
+
+def _plain_words(command: tuple[str, ...], key: str) -> list[str] | None:
+    """The row of `command` without `match` takes the words of its `key` positional (its `word`'s `|` parts), or any word
+    when the positional names none; None when the command has no such row."""
+    row = next((e for e in _rows_of(command) if not e.match), None)
+    if row is None:
+        return None
+    word = row.params[key].word if key in row.params else None
+    return word.split("|") if word else []
+
+
+def match_row(command: tuple[str, ...], given: str) -> Entry | None:
+    """The row of `command` (built or planned) that the typed service word `given` picks: (1) the row whose `match` value
+    it is; (2) else the row without `match` when its positional names no words or `given` is one of them; (3) else None.
+    The parser and `call` both pick by this."""
+    key = match_key(command)
+    if key is None:
+        return None
+    rows = _rows_of(command)
+    if (row := next((e for e in rows if e.match.get(key) == given), None)) is not None:
+        return row
+    plain = _plain_words(command, key)
+    return next(e for e in rows if not e.match) if plain is not None and (not plain or given in plain) else None
+
+
+def match_words(command: tuple[str, ...]) -> list[str]:
+    """Every word a command's service positional takes: the words of its row without `match`, then the `match` values not
+    listed yet (in the catalogue's order)."""
+    key = match_key(command)
+    words = list(_plain_words(command, key) or [])
+    return words + [v for e in _rows_of(command) if (v := e.match.get(key)) is not None and v not in words]
+
+
+def match_params(entries: "list[Entry]", signature: inspect.Signature) -> dict[str, Arg]:
+    """The positional a command's `match` words stand for when the command it runs has none of its own: for each key of
+    the built entries' `match` that `effective_params(primary(entries), signature)` lacks, a required positional whose
+    word lists the values (`login skip` takes `service`, `qobuz|spotify`). Empty for every other command."""
+    have = effective_params(primary(entries), signature)
+    keys = dict.fromkeys(key for e in entries for key in e.match if key not in have)
+    return {key: Arg(positional=True, required=True,
+                     word="|".join(dict.fromkeys(e.match[key] for e in entries if key in e.match))) for key in keys}
 
 
 def _e(method: str, command: str, kind: Kind, example: str = "", *, params: Mapping[str, Arg] | None = None,
@@ -446,20 +510,28 @@ ENTRIES: tuple[Entry, ...] = (
     _e("downloads_view", "login list", "R", "login list", built=True, answers=("config_invalid",)),
     _e("find_logins", "login find", "R", "login find soundcloud", params={"service": _positional()}, built=True),
     _e("setup_account", "login use", "J", params={"service": _positional(), "browser": Arg("--browser")}, planned="phase 4: V4.7"),
-    _e("setup_account", "login check", "J", params={"service": _positional(), "browser": _derived("saved_browser")}, planned="phase 4: V4.7"),
-    _e("account_sign_in", "login sign-in", "J", params={"service": _positional(), "browser": Arg("--browser")}, planned="phase 4: V4.7"),
+    _e("setup_account", "login check", "J", params={"service": Arg(positional=True, word="qobuz|youtube|soundcloud"),
+                                                    "browser": _derived("saved_browser")}, planned="phase 4: V4.7"),
+    _e("account_sign_in", "login sign-in", "J", params={"service": Arg(positional=True, word="youtube|soundcloud"),
+                                                        "browser": Arg("--browser")}, planned="phase 4: V4.7"),
     _e("open_privacy_settings", "open privacy-settings", "R", "open privacy-settings --print", params={"print_only": Arg("--print", type="bool")},
        built=True),
     _e("setup_check_account", "", "dropped"),
-    _e("setup_forget_account", "login sign-out", "J", params={"service": _positional()}, needs_yes=True, planned="phase 4: V4.7"),
-    _e("qobuz_check_login", "login check", "J", match={"service": "qobuz"}, planned="phase 4: V4.7"),
+    _e("setup_forget_account", "login sign-out", "J", "login sign-out youtube --yes",
+       params={"service": Arg(positional=True, word="youtube|soundcloud|spotify")}, needs_yes=True, built=True,
+       locks={"library", "support"}, answers=("config_invalid",)),
+    _e("qobuz_check_login", "login check", "J", "login check qobuz", match={"service": "qobuz"}, built=True,
+       locks={"library", "support"}, answers=("config_invalid", "not_set_up", "qobuz_login_failed", "offline", "sync_running")),
     _e("setup_qobuz_login", "login qobuz", "J", params={
-        "email": Arg("--email"), "password": Arg("--password-stdin", type="bool", resolve="stdin", secret=True)}, planned="phase 4: V4.7"),
-    _e("setup_skip_qobuz", "login skip", "J", match={"service": "qobuz"}, planned="phase 4: V4.7"),
-    _e("setup_save_client_id", "login spotify", "J", params={"client_id": Arg("--client-id")}, planned="phase 4: V4.7"),
-    _e("setup_spotify_login", "login sign-in", "J", match={"service": "spotify"}, planned="phase 4: V4.7"),
-    _e("spotify_sign_out", "login sign-out", "J", needs_yes=True, match={"service": "spotify"}, planned="phase 4: V4.7"),
-    _e("setup_skip_spotify", "login skip", "J", match={"service": "spotify"}, planned="phase 4: V4.7"),
+        "email": Arg("--email"), "password": Arg("--password-stdin", type="bool", resolve="stdin", secret=True)}, planned="phase 4: V4.7b"),
+    _e("setup_skip_qobuz", "login skip", "J", "login skip qobuz", match={"service": "qobuz"}, built=True, locks={"library", "support"},
+       answers=("config_invalid",)),
+    _e("setup_save_client_id", "login spotify", "J", params={"client_id": Arg("--client-id")}, planned="phase 4: V4.7b"),
+    _e("setup_spotify_login", "login sign-in", "J", match={"service": "spotify"}, planned="phase 4: V4.7b"),
+    _e("spotify_sign_out", "login sign-out", "J", "login sign-out spotify --yes", needs_yes=True, match={"service": "spotify"},
+       built=True, locks={"support"}),
+    _e("setup_skip_spotify", "login skip", "J", "login skip spotify", match={"service": "spotify"}, built=True,
+       locks={"library", "support"}, answers=("config_invalid",)),
     _e("set_auto_upgrade", "settings set auto-upgrade", "J", "settings set auto-upgrade off",
        params={"on": _positional(type="bool")}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("sync_scope", "sync scope show", "R", "sync scope show", built=True),
