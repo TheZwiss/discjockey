@@ -310,9 +310,9 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
         return envelope.usage(command, PAGING_ON_RUN)  # a count word on a write reads as "do this many": the paging is the dry run's list (or the refusal that shows it)
     if not flags.dry_run and entry.kind not in ("R", "B", "J", "RJ"):
         return envelope.usage(command, NOT_BUILT.format(command=command))
-    if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run:
+    if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run and not _checks_first(entry):
         # nothing to show: refused before anything is looked up. A prejob check needs the resolved arguments, so a
-        # command with one must have a dry run (test_cli_sync: every prejob entry that needs `--yes` has one)
+        # command with one must have a dry run, unless it takes none (test_cli_sync: `_checks_first`)
         return _needs_yes(entry, command)
     api = api or bind.default()
     if (refused := _plan_checked(entry, command, args, api)) is not None:  # first: whatever the selection is
@@ -417,6 +417,13 @@ def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None
     flag = catalog.switch_of(entry)
     answer = api.plan_checked(plan_id, f"{command} {flag}" if flag else command)
     return None if answer.get("ok") else envelope.from_answer(command, answer)
+
+
+def _checks_first(entry: Entry) -> bool:
+    """Whether the engine's check before the job (`prejob_<method>`) has nothing to resolve first, so it answers before
+    the confirmation even for a write with no dry run: `tools rollback` with nothing to go back to is refused before
+    `--yes` is asked."""
+    return entry.kind in ("J", "RJ", "B") and hasattr(bind.CliApi, f"prejob_{entry.method}") and not parameters_of(entry.method)
 
 
 def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> tuple[dict | None, bool]:

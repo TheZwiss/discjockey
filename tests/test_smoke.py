@@ -6,10 +6,9 @@ import pytest
 from discjockey.cli import parse_args
 
 
-def test_parse_args_keeps_setup_and_update_and_needs_one():
+def test_parse_args_keeps_setup_and_needs_one():
     assert parse_args(["setup"]).command == "setup"
-    assert parse_args(["update"]).command == "update"
-    for argv in ([], ["--dry-run"], ["update", "--yes"]):  # the sync's flags went with the bare sync
+    for argv in ([], ["--dry-run"], ["update"], ["setup", "--yes"]):  # the sync's flags went with the bare sync
         with pytest.raises(SystemExit):
             parse_args(argv)
 

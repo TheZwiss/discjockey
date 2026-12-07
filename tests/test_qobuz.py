@@ -305,7 +305,7 @@ def test_login_message_never_contains_streamrip_text(tmp_path, monkeypatch, retr
         QobuzSource.open(Paths(tmp_path, support=tmp_path / ".support"))
     text = str(excinfo.value)
     assert "5f4dcc3b" not in text and "dj@example.com" not in text and "params" not in text
-    assert "discjockey update" in text
+    assert "discjockey tools update" in text
 
 
 @pytest.mark.parametrize("error, rejected", [("AuthenticationError", True), ("MissingCredentialsError", True),

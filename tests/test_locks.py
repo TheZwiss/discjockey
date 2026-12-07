@@ -205,6 +205,7 @@ WRITE_SITES = {
     "rekordbox/write.py": (1, "master.db's own write: under rekordbox's writer lock"),
     "settings.py": (3, "save_settings itself, and update_settings: the support lock around read-change-write"),
     "setup_cmd.py": (1, ".spotify_app.json: inside support_lock"),
+    "short_name.py": (1, "`discjockey` in the folder a person names (`app install-command`): a user's own folder, not the support folder; temp file then rename"),
     "sources/spotify.py": (1, "the Spotify token: _save_token takes the support lock"),
     "tool_updates.py": (1, "_point_current: only called from update / rollback, under the support lock"),
 }
@@ -335,7 +336,7 @@ def test_tools_update_is_busy_while_a_registry_write_job_runs_and_takes_no_libra
     answer = api.update_tools()  # the job is over (its claim let go): not refused any more
     assert answer["ok"], answer
     finished = wait_job(api, rec, answer)
-    assert finished.problem == "failed"  # no network in tests: it got as far as asking
+    assert finished.problem == "offline"  # no network in tests: it got as far as asking
     assert taken == []  # a support-only job never takes the library lock
 
 

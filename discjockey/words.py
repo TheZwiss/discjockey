@@ -60,9 +60,9 @@ NOUN_WORDS = {
     "limits": "The daily download limits: what is used, what another limit would do.",
     "playlist": "Your playlists: list them, check a link, and add, remove, rename, move or switch one on or off.",
     "login": "The download logins: their state, the browsers that hold one.",
-    "tools": "The programs Discjockey needs: are they there.",
+    "tools": "The programs Discjockey needs: are they there, get the newest yt-dlp, or go back to the one before.",
     "setup": "Setup: what it still needs, whether a folder can be your music folder.",
-    "app": "This app: open its window, its version and whether a newer one is out.",
+    "app": "This app: open its window, its version, whether a newer one is out, and the short name `discjockey` for the Terminal.",
     "open": "Show a song, a folder or a report in the Finder, or open a web page.",
     "history": "What changed, newest first, and how to undo it.",
     "doctor": "Everything that is wrong, and what to do about it.",
@@ -414,6 +414,26 @@ FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
 FAVOURITES_SAVED = "Your favourites, in order: {names}."  # `call set_favourites`: the window's whole-list save
 FAVOURITES_NONE = "You have no favourites now."
 NOTHING_CHANGED = "Nothing was changed."
+# `tools update` and `tools rollback` (yt-dlp in the support folder; `tool_updates` holds the errors' words)
+TOOLS_JOB_RUNNING = "Another Discjockey job is already updating the tools. Wait until it has finished."
+TOOLS_NEWEST = "yt-dlp {now} is already the newest. Nothing was changed."
+TOOLS_UPDATED = "Updated yt-dlp from {was} to {now}. Discjockey's next command uses it."
+TOOLS_GOT = "Got yt-dlp {now}. Discjockey's next command uses it."
+TOOLS_BACK = ("Went back from yt-dlp {was} to {now}, the version before the last update. Discjockey's next command "
+              "uses it.")
+TOOLS_BACK_WHY = "goes back to yt-dlp {was} if downloads got worse"
+# `app install-command` (the short name `discjockey`: a two-line script in a folder on the PATH)
+SHORT_NAME_WRITTEN = "Wrote {file}: typing `discjockey` in a new Terminal tab now runs Discjockey."
+SHORT_NAME_OFF_PATH = ("Wrote {file}. Its folder is not on your PATH yet, so `discjockey` works once you have done the "
+                       "step below.")
+SHORT_NAME_SAME = "{file} already runs this Discjockey. Nothing was changed."
+SHORT_NAME_SAME_OFF_PATH = " Its folder is not on your PATH yet: see the step below."
+SHORT_NAME_DRY = "Would write {file}, a two-line script that runs {runs}."
+SHORT_NAME_DRY_OFF_PATH = " Its folder is not on your PATH yet."
+SHORT_NAME_NOT_OURS = ("{file} is there already and Discjockey did not write it, so it stays as it is. Name another "
+                       "folder with --dir.")
+SHORT_NAME_NOT_A_FOLDER = "--dir names {folder}, which is not a folder."
+SHORT_NAME_FAILED = "Discjockey couldn't write {file} ({reason}). Nothing was changed."
 # `folder crates show|hide|default` (which of a watched folder's folders the sidebar lists as crates)
 CRATE_WORDS = "Say a folder with music inside a watched folder, as a path or folder:<path>."
 NOT_A_CRATE = "{path} is not a folder with music inside a watched folder. `folder list` lists them."

@@ -191,7 +191,7 @@ def test_t2_the_switch_picks_its_entry_and_the_whole_run_is_the_other():
 
 @pytest.mark.parametrize("argv,where", [
     ([], "new"), (["--dry-run"], "new"), (["--json"], "new"), (["--limit", "3"], "new"), (["--yes", "update"], "new"),
-    (["update"], "legacy"), (["--verbose"], "new"),
+    (["update"], "new"), (["--verbose"], "new"),
     (["setup"], "legacy"), (["upgrade", "list", "--json"], "new"), (["--json", "upgrade", "list"], "new"),
     (["upgrade", "apply", "--all"], "new"), (["upgrade", "discard", "t1"], "new"),
     (["upgrade", "undo", "t1"], "new"), (["rekordbox", "checked", "t1"], "new"), (["upgrades"], "new"), (["track", "undo", "t1"], "new"),
@@ -557,7 +557,7 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "pick_folder"], "dialog"),
     (["call", "retry_music_folder"], "starts watching it"),
     (["call", "media_url"], "not offered"),
-    (["call", "update_tools"], "not built yet"),  # a write of a later group (V4.8b)
+    (["call", "setup_skip_qobuz"], "not built yet"),  # a write of a later group (V4.7)
     (["call", "no_such_method"], "no method"),
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),
@@ -620,9 +620,12 @@ def test_a_dry_run_runs_the_entrys_dry_run_method(tmp_path, monkeypatch):
 
 # --- the old commands keep their words ---
 
-def test_update_goes_to_the_old_parser_unchanged(capsys):
-    code, out, err = run(["update"], capsys)
-    assert code == 2 and "doesn't know your music folder yet" in out and err == ""  # plain words, no envelope
+@pytest.mark.parametrize("argv", [["update"], ["update", "--yes"]])
+def test_update_is_gone_and_says_where_it_went(argv, capsys):
+    """The old word is no command: `bad_args` (exit 2) with the words of its replacement, and nothing is looked at."""
+    code, env = run_json([*argv, "--json"], capsys)
+    assert code == 2 and (env["outcome"], env["reason"]) == ("bad_args", "usage"), env
+    assert env["message"] == parser.MOVED[("update",)] and "tools update" in env["message"]
 
 
 def test_the_support_folder_of_a_test_is_a_scratch_folder():

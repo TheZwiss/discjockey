@@ -149,6 +149,7 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
                                  "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
                                  "prejob_mark_warnings_seen", "edit_favourites"))  # `settings_view` needs none
+TOOL_JOBS = ("update_tools", "rollback_tools")  # the support-only jobs of `HubApi._support_job`: one at a time per support folder
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
@@ -4251,15 +4252,59 @@ class HubApi:
         `console`."""
         return self._jobs.start(kind, work, hold_library=False)
 
-    def _support_job(self, kind: str, work) -> Job:
-        """A support-only job (design §6.1: `tools update`, `tools rollback`): refused `busy` while a write job of this
-        support folder runs, in this process (`Jobs.start`) or another (the registry); it takes no library lock, only the
-        support lock inside its work."""
+    def _tools_job_elsewhere(self) -> dict | None:
+        """A tools update or rollback of another process of this support folder, from the registry (`TOOL_JOBS`, by the
+        job's `kind` or, for an older record, its `method`). `{job, via, command}`, or None. Own jobs never count, as in
+        `_library_job_elsewhere`: a job of this process answers `busy` in `Jobs.start`."""
+        own = self._jobs.own_ids
+        for state in registry.Registry(self._support.support).list(all=True):
+            if state.get("status") not in registry.ACTIVE or state.get("id") in own:
+                continue
+            if (state.get("kind") or state.get("method")) in TOOL_JOBS:
+                return {"job": state["id"], "via": state.get("via"), "command": state.get("command")}
+        return None
+
+    def _support_job_checked(self) -> None:
+        """What `_support_job` refuses, changing nothing: `busy` while a write job of this support folder holds the
+        library (`library_lock`), and `busy` while a tools update or rollback of it runs in another process
+        (`support_lock`: they hold the support lock only once their download is in memory, so the lock alone would not
+        stop a second one from downloading too)."""
         holder = self._library_job_elsewhere()
         if holder is not None:
             raise Busy("Another Discjockey job is working on your music folder. Wait until it has finished.", "busy",
                        reason="library_lock", data={"holder": holder})
+        holder = self._tools_job_elsewhere()
+        if holder is not None:
+            raise Busy(engine_words.TOOLS_JOB_RUNNING, "busy", reason="support_lock", data={"holder": holder})
+
+    def _support_job(self, kind: str, work) -> Job:
+        """A support-only job (design §6.1: `tools update`, `tools rollback`): refused `busy` while a write job of this
+        support folder runs, in this process (`Jobs.start`) or another (the registry), and while another tools job of it
+        runs (`_support_job_checked`); it takes no library lock, only the support lock inside its work."""
+        self._support_job_checked()
         return self._jobs.start(kind, work, hold_library=False)
+
+    def _tools_words(self, method: str, result: dict) -> dict:
+        """What `tools update` and `tools rollback` say (design §8.3): the versions before and after, and that the next
+        command uses the new one. A tools update that changed something offers its undo. `data.restart` is the window's
+        word: true only while a window is open (it runs the old yt-dlp until it is opened again), with the step to say so."""
+        was, now = result["before"].get("yt-dlp"), result["after"].get("yt-dlp")
+        out: dict = {}
+        if tools.same_version(was, now):
+            out["message"] = engine_words.TOOLS_NEWEST.format(now=now)
+        elif method == "rollback_tools":
+            out["message"] = engine_words.TOOLS_BACK.format(was=was, now=now)
+        elif was is None:
+            out["message"] = engine_words.TOOLS_GOT.format(now=now)
+        else:
+            out["message"] = engine_words.TOOLS_UPDATED.format(was=was, now=now)
+        if method == "update_tools" and was is not None and not tools.same_version(was, now):
+            out["next"] = [{"run": "tools rollback --yes", "why": engine_words.TOOLS_BACK_WHY.format(was=was)}]
+        restart = bool(result.get("restart")) and windows.count_open(self._support.support) > 0
+        out["data"] = {"restart": restart}
+        if restart:
+            out["person_steps"] = [outcomes.person_step("reopen_window")]
+        return out
 
     def _favourites_words(self, result: dict) -> str:
         """What `library favourites add|remove|move` says (design §8.3): the keys changed, then the ones that were so
@@ -4369,6 +4414,8 @@ class HubApi:
             if elsewhere:
                 out["person_steps"] = [outcomes.person_step("reopen_window")]
             return out
+        if method in TOOL_JOBS and isinstance(result.get("before"), dict):
+            return self._tools_words(method, result)
         if method == "check_music_folder":
             if result.get("message"):  # a folder that cannot be the music folder says why
                 return {"message": result["message"]}
@@ -5173,6 +5220,22 @@ class CliApi(HubApi):
     def prejob_add_liked_music(self) -> dict:
         """`add_liked_music`' refusals (`setting_off`, `exists`) answered before the job."""
         self._liked_music_checked()
+        return {}
+
+    @_answering
+    def prejob_update_tools(self) -> dict:
+        """`update_tools`' refusals (a write job on the music folder, another tools job) answered before the job: no job
+        record is made for a command that would only be refused."""
+        self._support_job_checked()
+        return {}
+
+    @_answering
+    def prejob_rollback_tools(self) -> dict:
+        """`rollback_tools`' refusals (a write job on the music folder, another tools job, no earlier yt-dlp to go back
+        to) answered before the job, so `tools rollback` says so before `--yes` is asked and makes no job record."""
+        self._support_job_checked()
+        if tool_updates.current_status(self._support.support)["yt-dlp"]["previous"] is None:
+            raise OpProblem(tool_updates.NOTHING_TO_UNDO, "refused")
         return {}
 
     @cli_first

@@ -473,7 +473,7 @@ def test_open_without_a_login_says_qobuz_is_not_set_up(support, monkeypatch):
 @pytest.mark.parametrize("error", [
     qobuz.QobuzLoginRejected("Qobuz did not accept your login. Run: discjockey setup"),
     qobuz.QobuzError("Could not log in to Qobuz (ClientConnectorError). Check the internet connection; "
-                     "if it keeps happening, run: discjockey update, then discjockey setup"),
+                     "if it keeps happening, run: discjockey tools update, then discjockey setup"),
     RuntimeError("email=dj@example.com password=5f4dcc3b5aa765d61d8327deb882cf99"),
 ])
 def test_a_login_that_fails_is_a_qobuz_login_problem_in_plain_words(support, monkeypatch, error):

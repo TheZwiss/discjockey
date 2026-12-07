@@ -89,7 +89,7 @@ def test_a_failed_download_changes_nothing(env, pypi, message):
     old = install_update(env.support, "2026.10.24")
     with pytest.raises(tu.ToolsError) as e:
         update(env, pypi)
-    assert str(e.value) == message and e.value.kind == "failed"
+    assert str(e.value) == message and e.value.kind == ("offline" if message == tu.OFFLINE else "failed")
     assert tools.current_folder(env.support) == old and names(env) == ["2026.10.24", "current"]
 
 
@@ -312,11 +312,14 @@ def test_current_status_reads_this_process(tmp_path):
     assert s == {"version": yt_dlp.version.__version__, "source": "built_in", "waiting": None, "previous": None}
 
 
-def test_update_lines():
-    assert tu.update_line({"yt-dlp": "2026.10.21"}, {"yt-dlp": "2026.10.28"}) == "yt-dlp 2026.10.21 -> 2026.10.28"
-    assert tu.update_line({"yt-dlp": "2026.10.21"}, {"yt-dlp": "2026.10.21"}) == \
-        "yt-dlp 2026.10.21 is already the newest."
-    assert tu.update_line({"yt-dlp": None}, {"yt-dlp": "2026.10.28"}) == "yt-dlp updated to 2026.10.28"
+def test_disk_reason_is_one_table_for_every_disk_error():
+    import errno
+    assert tu.disk_reason(OSError(errno.ENOSPC, "x")) == "the disk is full"
+    assert tu.disk_reason(OSError(errno.EDQUOT, "x")) == "the disk is full"
+    for code in (errno.EACCES, errno.EPERM, errno.EROFS):
+        assert tu.disk_reason(OSError(code, "x")) == "Discjockey isn't allowed to write there"
+    assert tu.disk_reason(OSError(errno.EIO, "x")) == "the disk refused"
+    assert tu.DISK.format(reason=tu.disk_reason(OSError(errno.ENOSPC, "x"))) in str(tu._disk_error(OSError(errno.ENOSPC, "x")))
 
 
 # --- damaged downloads, disk problems, Stop ---

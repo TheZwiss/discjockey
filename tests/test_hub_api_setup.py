@@ -207,7 +207,7 @@ def test_update_tools(root):
     assert f.ok and f.result["before"] == f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
     offline, rec2 = make_api(root)  # the default fetch: no network in tests
     f = wait_job(offline, rec2, offline.update_tools())
-    assert (f.ok, f.problem, f.message) == (False, "failed", tool_updates.OFFLINE)
+    assert (f.ok, f.problem, f.message) == (False, "offline", tool_updates.OFFLINE)
 
 
 def test_update_tools_when_already_the_newest(root):
@@ -308,20 +308,6 @@ def test_check_tools_survives_a_failing_download_tools_read(root, monkeypatch, c
     assert t["missing"] == ["deno"] and t["download_tools"] is None
     assert t["download_tools_problem"] == api_mod.DOWNLOAD_TOOLS_UNREADABLE and "secret" not in t["download_tools_problem"]
     assert "secret detail" in caplog.text
-
-
-def test_console_update(root, monkeypatch, capsys):
-    monkeypatch.setattr(tool_updates, "update", lambda support: ({"yt-dlp": "2026.10.21"},
-                                                                 {"yt-dlp": "2026.10.28"}, True))
-    assert setup_cmd.run_update(root.support) == 0
-    out = capsys.readouterr().out
-    assert "yt-dlp 2026.10.21 -> 2026.10.28" in out and "Start Discjockey again" in out
-
-    def offline(support):
-        raise tool_updates.ToolsError(tool_updates.OFFLINE)
-    monkeypatch.setattr(tool_updates, "update", offline)
-    assert setup_cmd.run_update(root.support) == 2
-    assert tool_updates.OFFLINE in capsys.readouterr().out
 
 
 def test_the_whole_contract_is_there(root):
