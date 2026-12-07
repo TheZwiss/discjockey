@@ -499,7 +499,12 @@ superseded ones.
   Spotify fields. Wave B ~10 988k. Fix round split by kind (17 items, one would be ~300k): fix A (findings A, CLI /
   secret / api) then fix B (findings B, login_stage / jobs), one after the other in WT cli4b-fx9 on fix/cli-4b-accounts
   from 28579c35.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b fix A):** Sonnet fix-round A (findings-V4.7bA.md, exp. ~190k) in
-  WT cli4b-fx9 on fix/cli-4b-accounts (from 28579c35); then fix-round B (findings-V4.7bB.md, same WT) → merge into
-  feat/cli-4b-writes + CI → rehearsal V4.7b (no network, no secrets, made-up password via stdin only) → wave B docs
-  pass, `npm run verify`, CI, merge into main. Release only on the user's word. Rules 12 + 14.
+- 2026-12-07: Sonnet fix-round A V4.7b (a79f0607) **123k** (exp. 190k on 25k; 41 calls, cache 3.4M, fresh 109k, out
+  25k, advisor 0k), WT cli4b-fx9 on fix/cli-4b-accounts: 30077321 (docs, A10), f72fe1e9 (A1-A9: `SECRET_NOT_ON_LINE`,
+  stdin None / tty worker, e-mail prejob and `call` method check before the secret, quoted placeholders, prejob
+  `config_invalid`, name-read failure still connected, `SPOTIFY_ID_CHANGED` refusal (name read before the lock), prompt
+  words in words.py, one-hold test); pytest 8198 passed. Wave B ~11 111k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b fix B):** Sonnet fix-round B (findings-V4.7bB.md, exp. ~150k) in
+  WT cli4b-fx9 on fix/cli-4b-accounts (on f72fe1e9) → merge into feat/cli-4b-writes + CI → rehearsal V4.7b (no network,
+  no secrets, made-up password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only
+  on the user's word. Rules 12 + 14.
