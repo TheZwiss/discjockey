@@ -119,11 +119,18 @@ def _file_refresh_token(support: Path) -> str | None:
 def stage_spotify_token(support: Path, token: dict) -> bool:
     """A refreshed token while a job holds the library. False: nothing is being staged, the caller writes the file
     itself. True: handled; with no readable token file the login was removed during the run and there is nothing to
-    keep, so nothing is written."""
-    replaces = _file_refresh_token(support)
-    if replaces is None:
-        return folder(support) is not None
-    return try_stage(support, SPOTIFY_TOKEN, {"replaces": replaces, "token": token})
+    keep, so nothing is written. Whether a job is staging, the token file's refresh token and the write all happen
+    under the one guard `staging` ends under, so the staging cannot end between the decision and the write (a caller
+    told True never needs to write, one told False never sees a staging that ended after its answer was counted)."""
+    with _GUARD:
+        job_dir = _ACTIVE.get(_key(support))
+        if job_dir is None:
+            return False
+        replaces = _file_refresh_token(support)
+        if replaces is None:
+            return True
+        _write(job_dir / LOGINS / SPOTIFY_TOKEN, {"replaces": replaces, "token": token})
+    return True
 
 
 def _current_token(data: dict | None, refresh_token: str | None) -> dict | None:
