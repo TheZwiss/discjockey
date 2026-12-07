@@ -504,7 +504,14 @@ superseded ones.
   stdin None / tty worker, e-mail prejob and `call` method check before the secret, quoted placeholders, prejob
   `config_invalid`, name-read failure still connected, `SPOTIFY_ID_CHANGED` refusal (name read before the lock), prompt
   words in words.py, one-hold test); pytest 8198 passed. Wave B ~11 111k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b fix B):** Sonnet fix-round B (findings-V4.7bB.md, exp. ~150k) in
-  WT cli4b-fx9 on fix/cli-4b-accounts (on f72fe1e9) → merge into feat/cli-4b-writes + CI → rehearsal V4.7b (no network,
-  no secrets, made-up password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only
-  on the user's word. Rules 12 + 14.
+- 2026-12-07: Sonnet fix-round B V4.7b (abc5e024) **90k** (exp. 150k on 18k; 26 calls, cache 1.7M, fresh 74k, out 16k,
+  advisor 0k): 4c240954 (login saves applied part by part, Spotify first; `try_stage` under `_GUARD`; a folder applied
+  by another process is no failure; one wait per start), a2198f4e (`--args=-` no next; every `needs_yes` next parses
+  back, 10 commands; `_usage_words` keeps `--limit 5`), fca67c26 (docs); pytest 8207 passed. Left by the stated fix: a
+  tiny race in `stage_spotify_token`'s "no token file" branch (staging ends between lookup and the caller's write);
+  `test_login_stage.py` takes ~13 s. Merged into feat/cli-4b-writes fa3c5fc6, CI 47912196910 running. rehearse-V4.7b.md
+  written (9 steps; refusal-only login lines, made-up password, no browser/network). Wave B ~11 201k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b rehearsal):** Sonnet rehearsal V4.7b (exp. ~140k) at fa3c5fc6 →
+  rehearsal-V4.7b.md; a FAIL → small fix round first (with the `stage_spotify_token` race and the slow test file).
+  Then the wave B docs pass, `npm run verify`, CI, merge feat/cli-4b-writes into main. Release only on the user's word.
+  Rules 12 + 14. Check CI 47912196910.
