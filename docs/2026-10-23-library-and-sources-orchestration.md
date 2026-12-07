@@ -411,7 +411,11 @@ superseded ones.
   0k), WT cli4b-7a on feat/cli-4b-logins: 0b4462fd engine + rows (row match `catalog.match_row`/`parser.matched_entry`,
   `login skip`, `sign-out`, `check qobuz`), 3d9ecf31 tests/goldens/docs; pytest 8103 passed; PLANNED_CEILING 6.
   handoff-V4.7a-1.md (mine). Wave B ~8 628k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a half 2):** Sonnet half 2 (`login use`, `check
-  youtube|soundcloud`, `sign-in` inline person job, live steps, job record `library_lock`, doctor's next; exp. ~225k)
-  in WT cli4b-7a after 3d9ecf31, reads handoff-V4.7a-1.md; then merge + CI, review, fix, rehearsal (refusals, skip,
-  sign-out). Then V4.7b (also `setup <unknown> --json`, its own `login sign-in spotify` row). Rules 12 + 14.
+- 2026-12-07: Sonnet V4.7a half 2 (a8018ba1) **245k** (exp. 225k; 88 calls, cache 13.8M, fresh 230k, out 69k, advisor
+  0k): 19473e62 engine (`JobContext.set_person_steps`, sign-in inline, `library_lock` only while held, steps
+  `sign_in`/`keychain`/`full_disk_access`, `saved_browser` resolver, conftest cookie guard), bd89d010 commands (doctor's
+  next, tests 46 in test_cli_logins, goldens); pytest 8152 passed; PLANNED_CEILING 3. Merged into feat/cli-4b-writes
+  d80b977f, CI 47764880390. Review brief review-V4.7a.md (mine; diff 35k with tests, 18k without). Wave B ~8 873k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a review):** CI 47764880390 on d80b977f → Sonnet review
+  (review-V4.7a.md, exp. ~150k) → findings-V4.7a.md → fix round → rehearsal (refusals, skip, sign-out; no live
+  sign-in). Then V4.7b (also `setup <unknown> --json`; its "For V4.7b" list in V4.7a.md + half 2's report). Rules 12 + 14.
