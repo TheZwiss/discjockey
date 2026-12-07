@@ -385,7 +385,13 @@ superseded ones.
   open-scope); (2) install-command dry run carries `add_to_path`; (3) `_collection_folder` refuses an absolute
   Library path; (4-7) words. My table errors: step 2 `--to 99` is last place by the brief; step 4/7 need fixtures.
   Fix brief phase4b/fix-V4.8b-R.md (mine). Wave B ~7 631k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b rehearsal fix round):** Sonnet fix round R-A..R-D
-  (fix-V4.8b-R.md, exp. ~130k) in WT cli4b-fx7 on fix/cli-4b-tools-2 from 6efd0e4c → merge + CI → V4.8b done. Then
-  V4.7a, V4.7b (Opus brief each, check, Sonnet build(s), review, fix, rehearsal; V4.7b also: `setup <unknown>
-  --json`). Rules 12 + 14.
+- 2026-12-07: Sonnet rehearsal fix round V4.8b (a294d8f8) **161k** (exp. 130k; 68 calls, cache 7.3M, fresh 148k, out
+  40k, advisor 0k), WT cli4b-fx7 on fix/cli-4b-tools-2: e5de577f R-A (`tools/previous` file: rollback goes back only,
+  `_other_folder` gone), f761a8ec R-B, e9e28268 R-C (`_collection_folder` absolute = relative), 8e311ec5 R-D (words;
+  `MOVED` entries `Moved(text, run, why)`, `update` gets `next`), a9998455 lock-site count; pytest 8060 passed. Merged
+  into feat/cli-4b-writes 27af048e, CI 47756168336 green. **V4.8b done.** groups-V4.7a.json + sizing-V4.7a.md (136k
+  by ranges, 114.5k tests; ~21k code/window/contract). Wave B ~7 792k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a brief):** Opus brief V4.7a (exp. ~260k on ~42k: plan 7.2k,
+  sizing 3.6k, code/window/contract ~21k by ranges, tests by `def test` names, design §7.5 + §10.1 + login rows,
+  V4.8b.md by headings only) → phase4b/V4.7a.md; then a fresh Opus check, Sonnet build(s), review, fix, rehearsal. Then
+  V4.7b (also `setup <unknown> --json`). Rules 12 + 14.
