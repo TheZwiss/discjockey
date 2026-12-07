@@ -391,7 +391,16 @@ superseded ones.
   `MOVED` entries `Moved(text, run, why)`, `update` gets `next`), a9998455 lock-site count; pytest 8060 passed. Merged
   into feat/cli-4b-writes 27af048e, CI 47756168336 green. **V4.8b done.** groups-V4.7a.json + sizing-V4.7a.md (136k
   by ranges, 114.5k tests; ~21k code/window/contract). Wave B ~7 792k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a brief):** Opus brief V4.7a (exp. ~260k on ~42k: plan 7.2k,
-  sizing 3.6k, code/window/contract ~21k by ranges, tests by `def test` names, design §7.5 + §10.1 + login rows,
-  V4.8b.md by headings only) → phase4b/V4.7a.md; then a fresh Opus check, Sonnet build(s), review, fix, rehearsal. Then
+- 2026-12-07: Opus brief V4.7a (a8ad4247) **343k** (exp. 270k on 39k: 1.27x; 123 calls, cache 25.1M, fresh 342k, out
+  117k, advisor 0k) → phase4b/V4.7a.md 45.5k chars (~11.4k): two Sonnet halves by command, half 1 (service dispatch,
+  `login skip`, `sign-out --yes`, `check qobuz`) ~215k, half 2 (`login use`, `check youtube|soundcloud`, `sign-in`
+  inline person job, live `step:sign_in`/`step:keychain` via `JobContext.set_person_steps`, job record
+  `library_lock` fix, doctor's next) ~220k. Deviations: `--browser` stays required (default browser V6.11); `check
+  qobuz` without login → `refused`/`not_set_up`; `use` refuses a browser not installed; an unsaved check never `ok`;
+  Safari early refusal stays `failed` + Full Disk Access step; sign-out of an unsaved login answers ok. Bugs: a job's
+  registry record claims the library for its whole run when the library is in its locks (V4.8a settings jobs too); a
+  job ok with an empty result answers no message. Conftest guard against real cookie reads. Wave B ~8 135k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a brief check):** fresh Opus check of phase4b/V4.7a.md (exp. ~305k
+  on ~45k) → check-V4.7a.md + fixes; then two Sonnet halves (WT cli4b-7a on feat/cli-4b-logins from feat/cli-4b-writes
+  27af048e; handoff-V4.7a-1.md mine), review, fix, rehearsal (refusals, skip, sign-out only; no live sign-in). Then
   V4.7b (also `setup <unknown> --json`). Rules 12 + 14.
