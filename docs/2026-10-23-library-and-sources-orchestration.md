@@ -342,7 +342,15 @@ superseded ones.
   after (file 63 passed; CI runs the full suite). Merged into feat/cli-4b-writes 3e5092ca (CI 47721914913).
   groups-V4.8b.json + sizing-V4.8b.md (183k by ranges, 138.6k of it tests; brief reads tests by name: ~35k).
   Wave B ~6 121k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b brief):** CI 47721914913 on 3e5092ca, then Opus V4.8b brief
-  (tools update/rollback, legacy `update` + `setup_cmd.run_update` deleted, `library favourites`, `folder crates`,
-  `app install-command`; exp. 250k on ~35k) → phase4b/V4.8b.md; then its Opus check, Sonnet build, review, fix,
-  rehearsal. Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: CI 47721914913 on 3e5092ca green. V4.8b brief (Opus, exp. 250k on ~35k): **297k** (1.2x), 101 calls,
+  cache read 16.5M, fresh in 296k, out 101k, advisor 0k. V4.8b.md 41.6k chars (~10.4k): two Sonnet halves by noun
+  (favourites + crates 21.9k → ~205k | tools update/rollback, legacy `update` deleted, app install-command 23.9k +
+  handoff → ~220k). Deviations: measured 46k (plan 33k); favourites/crates/tools write no history (c8.3 + R26);
+  `folder crates` always set_crates_shown; CLI-only `edit_favourites`; engine decides the crate override (D24);
+  `tools update` offline → reason `offline`; second-tools-job guard into the engine; `discjockey/short_name.py`
+  (T3). Bugs: contract L719 (path not checked against crates), L635 (support lock whole run). Half 2 edits
+  CLAUDE.md (legacy `update` lines). PLANNED_CEILING 13 → 11. Wave B ~6 418k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b brief check):** fresh Opus check of phase4b/V4.8b.md (exp. 290k on
+  ~45k) → check-V4.8b.md + fixes; then two Sonnet halves (WT cli4b-8b on feat/cli-4b-favourites from 3e5092ca;
+  handoff-V4.8b-1.md mine), review, fix, rehearsal. Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`).
+  Rules 12 + 14.
