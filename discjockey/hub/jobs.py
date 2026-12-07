@@ -737,13 +737,16 @@ class Jobs:
 
     def _apply_leftover_logins(self) -> None:
         """Applies the login saves a job left in its folder when it died before it could (`login_stage`, issue 42): at
-        every start of a write job, in the window and in a worker alike. Waits briefly for the support lock; never
-        raises, a failure never stops the start."""
+        every start of a write job, in the window and in a worker alike. Waits briefly for the support lock, for the
+        first folder only: once one stayed busy the rest only try once, so a held lock costs a start one wait, not one
+        per folder. Never raises, a failure never stops the start."""
         if self.registry is None:
             return
         try:
+            wait = library.SUPPORT_WAIT_S
             for files in self.registry.unapplied_logins():
-                login_stage.apply(files.support, files.dir, library.SUPPORT_WAIT_S)
+                if not login_stage.apply(files.support, files.dir, wait):
+                    wait = 0
         except Exception:  # noqa: BLE001
             log.warning("login saves a job left behind could not be applied", exc_info=True)
 

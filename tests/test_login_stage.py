@@ -351,3 +351,102 @@ def test_an_unreadable_staged_file_is_skipped_and_no_secret_reaches_the_log(env,
     (files.dir / "logins" / login_stage.QOBUZ_APP).write_text("not json")  # unreadable: dropped, not fatal
     assert login_stage.apply(paths.support, files.dir, 1.0)
     assert SECRET not in caplog.text
+
+
+def test_a_qobuz_part_that_fails_does_not_stop_the_spotify_part(env, monkeypatch):
+    paths, js, reg = env
+    put_token(paths.support)
+    qobuz.write_config(SupportPaths(support=paths.support))
+
+    def broken(*args, **kwargs):
+        raise OSError("config.toml is not writable")
+
+    monkeypatch.setattr(qobuz, "_merge_secrets", broken)
+    files = leftover(reg, paths, token_data={"replaces": "r0", "token": token("r1", 2000.0)},
+                     app={"app_id": "777", "secrets": ["x"]})
+    assert login_stage.apply(paths.support, files.dir, 1.0) is False
+    assert file_token(paths.support)["refresh_token"] == "r1"  # Spotify's token went in
+    assert (files.dir / login_stage.LOGINS).is_dir()  # the folder stays: the next start tries Qobuz again
+
+
+def test_a_spotify_part_that_fails_does_not_stop_the_qobuz_part(env, monkeypatch):
+    paths, js, reg = env
+    put_token(paths.support)
+    support = SupportPaths(support=paths.support)
+    qobuz.write_config(support)
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(spotify, "_write_token_file", broken)
+    files = leftover(reg, paths, token_data={"replaces": "r0", "token": token("r1", 2000.0)},
+                     app={"app_id": "777", "secrets": ["x"]})
+    assert login_stage.apply(paths.support, files.dir, 1.0) is False
+    assert qobuz._load_config(qobuz.config_file(support)).file.qobuz.app_id == "777"
+    assert (files.dir / login_stage.LOGINS).is_dir()
+
+
+def test_a_save_after_the_staging_ended_is_written_at_once(tmp_path):
+    assert login_stage.try_stage(tmp_path, login_stage.QOBUZ_APP, {"app_id": "1"}) is False  # nothing is staging
+    with login_stage.staging(tmp_path, tmp_path / "jobs" / "a"):
+        assert login_stage.try_stage(tmp_path, login_stage.QOBUZ_APP, {"app_id": "1"}) is True
+        assert (tmp_path / "jobs" / "a" / "logins" / login_stage.QOBUZ_APP).is_file()
+    assert login_stage.folder(tmp_path) is None
+    assert login_stage.try_stage(tmp_path, login_stage.QOBUZ_APP, {"app_id": "2"}) is False
+    assert json.loads((tmp_path / "jobs" / "a" / "logins" / login_stage.QOBUZ_APP).read_text()) == {"app_id": "1"}
+
+
+def test_a_folder_that_another_process_applied_meanwhile_is_not_a_failure(env, monkeypatch, caplog):
+    paths, js, reg = env
+    put_token(paths.support)
+    files = leftover(reg, paths, token_data={"replaces": "r0", "token": token("r1", 2000.0)})
+    real = library.support_lock
+
+    @contextmanager
+    def lock(*args, **kwargs):
+        with real(*args, **kwargs):
+            import shutil
+            shutil.rmtree(files.dir / login_stage.LOGINS)  # the other process got there first
+            yield
+
+    monkeypatch.setattr(library, "support_lock", lock)
+    assert login_stage.apply(paths.support, files.dir, 1.0) is True
+    assert "could not be applied" not in caplog.text
+
+
+def test_a_busy_support_lock_costs_a_start_one_wait_not_one_per_leftover(env, monkeypatch):
+    import time
+    paths, js, reg = env
+    monkeypatch.setattr(library, "SUPPORT_WAIT_S", 0.3)
+    put_token(paths.support)
+    folders = [leftover(reg, paths, token_data={"replaces": "r0", "token": token("r1", 2000.0)}) for _ in range(2)]
+    with library.support_lock(paths.support):
+        began = time.monotonic()
+        job = js.start("hide", lambda ctx: {})
+        took = time.monotonic() - began
+        assert job.done.wait(10)
+    assert took < 0.6  # two folders at 0.3 s each would be 0.6 s or more
+    assert all((f.dir / login_stage.LOGINS).is_dir() for f in folders)
+
+
+def test_a_refused_start_still_applies_a_dead_jobs_leftover(env):
+    from discjockey.hub.jobs import Busy
+    paths, js, reg = env
+    put_token(paths.support)
+    started, release = threading.Event(), threading.Event()
+
+    def hold(ctx):
+        started.set()
+        assert release.wait(10)
+        return {}
+
+    running = js.start("hide", hold)
+    assert started.wait(10)
+    dead = leftover(reg, paths, token_data={"replaces": "r0", "token": token("r1", 2000.0)})
+    try:
+        with pytest.raises(Busy):
+            js.start("hide", lambda ctx: {})
+        assert not (dead.dir / login_stage.LOGINS).exists() and file_token(paths.support)["refresh_token"] == "r1"
+    finally:
+        release.set()
+        assert running.done.wait(10)

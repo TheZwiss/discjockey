@@ -88,9 +88,7 @@ def _save_secrets(paths: SupportPaths, cfg: Config) -> None:
     and written once it has let go of it (`login_stage`, issue 42: no support lock inside the library lock); a save
     outside a job writes them at once (`_save_secrets_now`)."""
     q = cfg.file.qobuz
-    if login_stage.folder(paths.support) is not None:
-        login_stage.stage(paths.support, login_stage.QOBUZ_APP, {"app_id": q.app_id, "secrets": list(q.secrets)})
-    else:
+    if not login_stage.try_stage(paths.support, login_stage.QOBUZ_APP, {"app_id": q.app_id, "secrets": list(q.secrets)}):
         _save_secrets_now(paths, cfg)
 
 
