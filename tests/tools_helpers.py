@@ -62,12 +62,17 @@ def write_tools_folder(folder: Path, yt: str = "2026.10.28", ejs: str = "0.8.1")
     return folder
 
 
-def install_update(support: Path, version: str, ejs: str = "0.8.1") -> Path:
-    """<support>/tools/<version>/ with `current` pointing at it, as a finished update leaves it."""
+def install_update(support: Path, version: str, ejs: str = "0.8.1", previous: str | None = None) -> Path:
+    """<support>/tools/<version>/ with `current` pointing at it, as a finished update leaves it; `previous` is
+    what it replaced (a folder name, tools.BUILT_IN for the built-in copy, None for "nothing earlier")."""
     folder = write_tools_folder(tools.tools_root(support) / version, yt=version, ejs=ejs)
     link = tools.tools_root(support) / tools.CURRENT
     link.unlink(missing_ok=True)
     link.symlink_to(version)
+    mark = tools.tools_root(support) / tools.PREVIOUS
+    mark.unlink(missing_ok=True)
+    if previous is not None:
+        mark.write_text(previous, encoding="utf-8")
     return folder.resolve()
 
 

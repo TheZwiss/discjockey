@@ -4,7 +4,7 @@ message, outcome, reason, next, person_steps, data}`) into it, so the command li
 says."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from ..hub import shapes
 from ..hub.outcomes import EXIT, NO_AS_OF, REASONS, VERSION, envelope  # noqa: F401  (the envelope itself lives with the table of outcomes: the window's jobs write it too)
@@ -33,9 +33,9 @@ def problem(command: str, outcome: str, reason: str, message: str | None = None,
     return envelope(command, outcome, reason=reason, message=message or REASONS[reason].text, **fields)
 
 
-def usage(command: str, message: str, reason: str = "usage") -> dict:
-    """`bad_args` (exit 2): the line was not right, nothing was looked at."""
-    return problem(command, "bad_args", reason, message)
+def usage(command: str, message: str, reason: str = "usage", next: Sequence[Mapping] = ()) -> dict:
+    """`bad_args` (exit 2): the line was not right, nothing was looked at. `next`: the lines to say instead, if any."""
+    return problem(command, "bad_args", reason, message, next=list(next))
 
 
 def crashed(command: str) -> dict:

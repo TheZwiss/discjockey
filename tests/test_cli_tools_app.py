@@ -214,6 +214,18 @@ def test_tools_rollback_with_yes_goes_back_one_step(box, capsys):
     assert current(box.support) == OLD
 
 
+def test_a_second_tools_rollback_is_refused_before_yes_with_no_job_and_no_change(box, capsys):
+    run_json(["tools", "update"], capsys)
+    assert run_json(["tools", "rollback", "--yes"], capsys)[0] == OK
+    jobs = len(jobs_of(box.support))
+    for flags in ([], ["--yes"]):
+        code, env = run_json(["tools", "rollback", *flags], capsys)
+        assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "refused"), env
+        assert env["message"] == tool_updates.NOTHING_TO_UNDO and env["job"] is None
+    assert current(box.support) == OLD and len(jobs_of(box.support)) == jobs
+    assert run_json(["tools", "status"], capsys)[1]["data"]["download_tools"]["yt-dlp"]["previous"] is None
+
+
 @pytest.mark.parametrize("flags", [[], ["--yes"]])
 def test_tools_rollback_with_nothing_to_go_back_to_is_refused_before_yes_is_asked_and_makes_no_job(tmp_path, monkeypatch, pypi,
                                                                                                     capsys, flags):

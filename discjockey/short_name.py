@@ -97,7 +97,9 @@ def install(folder: Path, target: str, *, dry_run: bool, path_env: str) -> Insta
 
     nearest = _nearest(folder)
     if not nearest.is_dir():  # `folder` is a file, or a missing folder lies below one
-        return answer("bad_args", "usage", words.SHORT_NAME_NOT_A_FOLDER.format(folder=nearest), None)
+        said = (words.SHORT_NAME_NOT_A_FOLDER.format(folder=folder) if nearest == folder
+                else words.SHORT_NAME_BELOW_A_FILE.format(typed=folder, file=nearest))
+        return answer("bad_args", "usage", said, None)
     if file.is_symlink() or (file.exists() and not file.is_file()):
         return answer("refused", "exists", words.SHORT_NAME_NOT_OURS.format(file=file), None)
     text = script_text(target)
@@ -116,7 +118,7 @@ def install(folder: Path, target: str, *, dry_run: bool, path_env: str) -> Insta
             return answer("failed", "failed", words.SHORT_NAME_FAILED.format(
                 file=file, reason=tool_updates.disk_reason(PermissionError(13, "not writable"))), None)
         message = words.SHORT_NAME_DRY.format(file=file, runs=target) + (words.SHORT_NAME_DRY_OFF_PATH if off_path else "")
-        return answer("ok", None, message, "would_write", steps)
+        return answer("ok", None, message, "would_write")  # a dry run asks nothing of the person yet
     try:
         _write(folder, file, text)
     except OSError as e:

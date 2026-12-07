@@ -108,6 +108,17 @@ def test_open_folder_takes_all_a_playlist_a_folder_and_a_path(lib, capsys):
         assert code == 0 and env["data"] == {"target": want, "opened": False, "text": words.NOT_OPENED.format(target=want)}, place
 
 
+def test_open_folder_takes_an_absolute_library_folder_as_it_takes_the_relative_one(lib, capsys):
+    (lib.root / "Library" / "Empty").mkdir()  # a Library folder no playlist or song lists
+    for place, target in (("folder:Library/Empty", "Empty"), (f"folder:{lib.root}/Library/Empty", "Empty"),
+                          (f"folder:{lib.root}/Library/Hard_Bounce", "Hard_Bounce")):
+        code, env = run(["open", "folder", place, "--print", "--json"], capsys)
+        assert code == 0 and env["data"]["target"] == str(lib.root / "Library" / target), place
+    answers = [run(["open", "folder", f"folder:{where}Library/Nope", "--print", "--json"], capsys) for where in (f"{lib.root}/", "")]
+    assert [a[0] for a in answers] == [2, 2] and all(a[1]["reason"] == "unknown_id" for a in answers)
+    assert opened_nothing(lib)
+
+
 def test_a_bare_word_is_a_path_not_a_playlist(lib, capsys):
     """`Powertrance` is a playlist of the fixture; `open folder Powertrance` means the folder of that name in the music
     folder, which is not there: refused, and never the playlist's folder."""

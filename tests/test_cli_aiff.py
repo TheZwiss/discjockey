@@ -305,6 +305,18 @@ def test_a_folder_inside_the_music_folder_resolves_whether_typed_absolute_or_not
         assert lib.resolve("collection", [f"folder:{typed}"])["resolved"] == [{"view": "folder", "key": "Library/Hard_Bounce"}]
 
 
+def test_an_empty_library_folder_resolves_absolute_as_it_does_relative_and_a_missing_one_is_refused_alike(lib, tmp_path):
+    (tmp_path / "Library" / "Empty").mkdir()  # no song, no playlists.txt line: the sidebar has not listed it yet
+    for typed in (str(tmp_path / "Library" / "Empty"), "Library/Empty", str(tmp_path / "Library" / "Empty") + "/"):
+        assert lib.resolve("collection", [f"folder:{typed}"])["resolved"] == [{"view": "folder", "key": "Library/Empty"}]
+    for typed in (str(tmp_path / "Library" / "Nope"), "Library/Nope"):  # the same refusal, in the words of what was typed
+        answer = lib.resolve("collection", [f"folder:{typed}"])
+        assert (answer["reason"], answer["message"]) == ("unknown_id", f"No folder at {typed}.")
+    for typed in (str(tmp_path / "Superseded"), str(tmp_path.parent / "Elsewhere")):  # outside Library/: as before
+        (tmp_path / "Superseded").mkdir(exist_ok=True)
+        assert lib.resolve("collection", [f"folder:{typed}"])["reason"] == "unknown_id"
+
+
 def test_an_unknown_playlist_or_folder_is_bad_args_unknown_id_in_the_old_words(lib):
     for text, words in (("playlist:Nope", "No playlist called “Nope”."), ("Nope", "No playlist called “Nope”."),
                         ("folder:Library/Nope", "No folder at Library/Nope.")):

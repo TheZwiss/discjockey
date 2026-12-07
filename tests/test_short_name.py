@@ -102,7 +102,8 @@ def test_a_dir_below_a_regular_file_is_a_usage_error_naming_the_file_on_a_dry_ru
     for dry in (True, False):
         done = install(tmp_path / "afile" / "sub", dry_run=dry)
         assert (done.outcome, done.reason) == ("bad_args", "usage")
-        assert done.message == words.SHORT_NAME_NOT_A_FOLDER.format(folder=tmp_path / "afile")
+        assert done.message == words.SHORT_NAME_BELOW_A_FILE.format(typed=tmp_path / "afile" / "sub", file=tmp_path / "afile")
+        assert done.message == f"--dir names {tmp_path / 'afile' / 'sub'}, but {tmp_path / 'afile'} is a file, not a folder."
     assert os.listdir(tmp_path) == ["afile"] and (tmp_path / "afile").read_text() == "x"
 
 
@@ -183,9 +184,11 @@ def test_an_already_written_script_off_the_path_still_carries_the_step(tmp_path)
     assert done.data["state"] == "already" and [s["id"] for s in done.person_steps] == ["step:add_to_path"]
 
 
-def test_a_dry_run_off_the_path_names_the_step_too(tmp_path):
+def test_a_dry_run_off_the_path_says_so_in_its_message_and_gives_no_person_step(tmp_path):
     done = install(tmp_path, dry_run=True, path_env="/usr/bin")
-    assert [s["id"] for s in done.person_steps] == ["step:add_to_path"] and done.data["on_path"] is False
+    assert done.person_steps == [] and done.data["on_path"] is False and done.data["state"] == "would_write"
+    assert done.message == (words.SHORT_NAME_DRY.format(file=tmp_path / "discjockey", runs=TARGET)
+                            + words.SHORT_NAME_DRY_OFF_PATH)
 
 
 def test_the_exported_line_escapes_what_a_double_quoted_shell_word_reads(tmp_path):

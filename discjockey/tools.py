@@ -31,6 +31,8 @@ from . import REPO, library
 CHECK_FLAG = "--check-tools"
 TOOLS_DIR = "tools"
 CURRENT = "current"
+PREVIOUS = "previous"  # a small file: what the last update replaced (a version folder name, or BUILT_IN)
+BUILT_IN = "built-in"
 PARTIAL_PREFIX = ".partial-"
 YT_DLP = "yt_dlp"
 EJS = "yt_dlp_ejs"
