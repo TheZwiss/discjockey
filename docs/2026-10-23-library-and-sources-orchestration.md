@@ -350,7 +350,14 @@ superseded ones.
   `tools update` offline → reason `offline`; second-tools-job guard into the engine; `discjockey/short_name.py`
   (T3). Bugs: contract L719 (path not checked against crates), L635 (support lock whole run). Half 2 edits
   CLAUDE.md (legacy `update` lines). PLANNED_CEILING 13 → 11. Wave B ~6 418k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b brief check):** fresh Opus check of phase4b/V4.8b.md (exp. 290k on
-  ~45k) → check-V4.8b.md + fixes; then two Sonnet halves (WT cli4b-8b on feat/cli-4b-favourites from 3e5092ca;
-  handoff-V4.8b-1.md mine), review, fix, rehearsal. Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`).
-  Rules 12 + 14.
+- 2026-12-07: Opus check V4.8b (ade6d747) **304k** (exp. 290k on ~45k; 113 calls, cache 21.7M, fresh 290k, out 95k,
+  advisor 0k) → phase4b/check-V4.8b.md + fixes in V4.8b.md + phase4-plan row. 0 Critical, 5 Important (I1 crate lock
+  helper measured the setup's lock; I2 test_cli_housekeeping L373 pins `folder` text; I3 exact reason lists + explicit
+  entries for `offline`/`refused`; I4 `move` example needs two favourites; I5 half 2 lists: legacy tests L104-112 +
+  L263-290, comments, CLAUDE.md L63, fake offline update → `offline`, so half 2 rebuilds the UI), 5 Minor (M1 dry run
+  of install-command answers `failed` for an unwritable folder). All 8 planner deviations kept; no history lines also
+  because these saves must not take the library lock. Halves re-sized: 1 ~210k, 2 ~230k. Wave B ~6 722k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b half 1):** Sonnet half 1 (favourites + crates, exp. ~210k) in WT
+  cli4b-8b on feat/cli-4b-favourites from feat/cli-4b-writes 3e5092ca; then handoff-V4.8b-1.md (mine) from its report,
+  Sonnet half 2 (~230k, rebuilds the UI), merge into feat/cli-4b-writes + CI, review, fix, rehearsal. Then V4.7a,
+  V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
