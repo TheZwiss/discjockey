@@ -130,7 +130,7 @@ def column_reasons(e: Entry) -> set[str]:
     music folder and the records read in it, the locks it takes, what a job answers and what a plan does."""
     found: set[str] = set()
     signature = parser.signature_of(e.method)
-    if any(a.resolve for a in catalog.effective_params(e, signature).values()):
+    if any(a.resolve not in (None, *call.CLIENT_RESOLVES) for a in catalog.effective_params(e, signature).values()):
         found |= {"unknown_id", "bad_id_kind"}
     if e.needs_yes:
         found.add("needs_yes")
@@ -188,7 +188,8 @@ def _args_of(entries: list[Entry]) -> list[dict]:
         out.append({"name": name, "word": parser.form_of(name, arg, primary.command) if arg.positional else arg.flag,
                     "positional": arg.positional, "many": arg.many,
                     "required": required and not (selecting and name == "track_ids"),  # `-`, `--all`, `--rows` stand in
-                    "type": "str" if arg.resolve else arg.type, "id": kind if kind in ids.FORMS else None})
+                    "type": "str" if arg.resolve not in (None, *call.CLIENT_RESOLVES) else arg.type,
+                    "id": kind if kind in ids.FORMS else None})
     return out
 
 
@@ -418,7 +419,10 @@ def run_call(parsed: Parsed) -> dict:
             args = json.loads(sys.stdin.read() if text == "-" else text)
         except ValueError as e:
             return envelope.usage("call", f"--args is not JSON: {e}.")
-    password = sys.stdin.read().rstrip("\r\n") if password_stdin else None
+    try:
+        password = call.read_secret(call.SECRET_PROMPTS.get(method, call.SECRET_PROMPT)) if password_stdin else None
+    except call.SecretStopped:
+        return envelope.problem("call", "stopped", "stop")
     return call.run_method(method, args, parsed.flags, password=password)
 
 

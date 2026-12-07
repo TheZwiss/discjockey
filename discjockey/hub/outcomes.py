@@ -153,6 +153,14 @@ STEPS: dict[str, Step] = {
     "reopen_window": Step("Quit Discjockey and open it again.", None),
     "sign_in": Step("Sign in to {site} in the {browser} window that just opened. I'll notice when you're done.",
                     "job wait {job}"),
+    # the window's numbered setup words; the URLs are written here (this module imports no source: tests pin them against
+    # `sources.spotify.REDIRECT_URI`)
+    "qobuz_password": Step("If you sign in to Qobuz with Google, Apple or Facebook, give your Qobuz account a password once: "
+                           "open https://www.qobuz.com/signin/forget-password, enter your e-mail address, and choose a "
+                           "password in the e-mail Qobuz sends you.", "login qobuz --email {email} --password-stdin"),
+    "spotify_app": Step("Make a free Spotify app once: open https://developer.spotify.com/dashboard and log in, click "
+                        "Create app (any name), add the Redirect URI http://127.0.0.1:8888/callback, tick Web API and "
+                        "save. Then copy the Client ID from the app's Settings.", "login spotify --client-id <Client ID>"),
     "keychain": Step("When macOS asks about “{browser} Safe Storage”, click Always Allow.", None),
     "full_disk_access": Step("Turn on {app} in System Settings › Privacy & Security › Full Disk Access.", None),
     "add_to_path": Step('Add this line to ~/.zprofile, then open a new Terminal tab: `export PATH="{folder}:$PATH"`.',

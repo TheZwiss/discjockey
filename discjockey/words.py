@@ -394,15 +394,26 @@ IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a fo
                   "add <folder>`.")
 # The login commands' words (`login skip`, `login sign-out`, `login check`): what a finished write says beside its empty result
 QOBUZ_SKIPPED = ("Qobuz left out. Syncs now start with the artists' own files on SoundCloud, then your download "
-                 "accounts. Sign in to Qobuz any time to use it again.")
+                 "accounts. Sign in to Qobuz any time to use it again: `login qobuz --email <e-mail> --password-stdin`.")
 SPOTIFY_SKIPPED = ("Spotify left out. Your playlists come from your Qobuz, SoundCloud and YouTube Music links. Connect "
-                   "Spotify any time to read its playlists too.")
+                   "Spotify any time to read its playlists too: `login sign-in spotify`.")
 LOGIN_FORGOTTEN = "Discjockey no longer uses a {service} login. Your browser stays signed in."  # true whether or not one was saved
 # said after forgetting the YouTube login (`Settings.with_account` switches Liked music off with it); true whether or not it was on
 LIKED_MUSIC_OFF_AFTER_SIGN_OUT = ("Reading your Liked music is off now. Signing in again does not turn it back on: "
                                   "`settings set read-liked-music on`.")
 SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spotify playlists until you connect again. "
                       "Your Client ID stays, so that takes one step.")
+# `login qobuz` (the password is never in a word of this file: it is typed at a hidden prompt or sent on stdin)
+QOBUZ_LOGIN_NEEDS = ("Give your Qobuz e-mail address with --email and send your Qobuz password on stdin with "
+                     "--password-stdin.")
+QOBUZ_LOGIN_SAVED = "✓ Qobuz works: your login is saved and a test search found music."
+QOBUZ_LOGIN_WHY = "signs in to Qobuz; the password is typed at a hidden prompt or sent on stdin, never put on the line"
+SECRET_LOST = "The password did not reach the job. Run the command again."  # a worker started by hand
+# `login spotify --client-id` (the Client ID is no secret: it is in every sign-in link; the app has no Client secret here)
+CLIENT_ID_BAD = "That does not look like a Client ID (32 letters and digits)."
+SPOTIFY_APP_KEPT = "Spotify Client ID saved. Spotify stays connected."
+SPOTIFY_APP_SAVED = "Spotify Client ID saved."
+SPOTIFY_SIGN_IN_WHY = "opens Spotify's sign-in page in your browser and waits until you have signed in"
 QOBUZ_LOGIN_WORKS = "✓ Qobuz works: the saved login signed in and a test search found music."  # the form of `accounts.check_message`
 LOGIN_NOT_SAVED = "No {service} login is saved yet, so there is nothing to check."
 LOGIN_FIND_WHY = "the browsers on this Mac that are signed in to {site}"  # the next of a check with no saved login

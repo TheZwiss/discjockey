@@ -7,6 +7,7 @@ picks the entry the method's arguments name and runs it through `run`, so `call`
 refusals (`needs_yes`, `--dry-run`, the locks)."""
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import subprocess
@@ -40,6 +41,35 @@ WINDOW_WORDS = {"native_dialog": "it opens a macOS dialog, which only the window
 
 def command_of(entry: Entry) -> str:
     return " ".join(entry.command) or entry.method
+
+
+# The `resolve` kinds the command line answers itself (never sent to `HubApi.resolve`, tests/test_hub_catalog.py): `stdin`
+# is a secret read from standard input (`login qobuz --password-stdin`).
+CLIENT_RESOLVES = frozenset({"stdin"})
+SECRET_PROMPT = "Password (not shown): "
+SECRET_PROMPTS = {"setup_qobuz_login": "Qobuz password (not shown): "}  # method -> the prompt a person at a terminal sees
+
+
+class SecretStopped(Exception):
+    """Ctrl-C at the hidden prompt of a secret: the command is stopped, nothing was started."""
+
+
+def read_secret(prompt: str = SECRET_PROMPT) -> str:
+    """A secret (a password) from the person or the caller, never from the line or the environment: at a terminal a hidden
+    prompt on stderr (nothing is echoed, nothing lands in the shell's history), else all of standard input without its
+    last line break (an agent pipes it). Ctrl-C at the prompt raises `SecretStopped`; end of input at it is an empty secret,
+    which the command's own check refuses."""
+    if not sys.stdin.isatty():
+        try:
+            return sys.stdin.read().rstrip("\r\n")
+        except (OSError, ValueError):  # no standard input at all (closed, or a caller that gave none): nothing was sent
+            return ""
+    try:
+        return getpass.getpass(prompt, stream=sys.stderr)
+    except EOFError:
+        return ""
+    except KeyboardInterrupt:
+        raise SecretStopped from None
 
 
 class StdinProblem(Exception):
@@ -90,10 +120,16 @@ def _arguments(entry: Entry, args: Mapping, command: str, api, exact: bool,
     kwargs = dict(args)
     if not exact:
         params = catalog.effective_params(entry, signature_of(entry.method))
+        for name, arg in params.items():
+            if arg.resolve in CLIENT_RESOLVES and kwargs.get(name) is True:  # the flag said "read it": from the person or stdin
+                try:
+                    kwargs[name] = read_secret(SECRET_PROMPTS.get(entry.method, SECRET_PROMPT))
+                except SecretStopped:
+                    return {}, envelope.problem(command, "stopped", "stop")
         spread_done: set[str] = set()  # made from another argument's value: not resolved again
         typed_song = next((str(kwargs[n]) for n, a in params.items() if a.resolve == "track" and isinstance(kwargs.get(n), str)), None)
         for name, arg in params.items():
-            if arg.resolve and name in kwargs and name not in chosen and name not in spread_done:
+            if arg.resolve and arg.resolve not in CLIENT_RESOLVES and name in kwargs and name not in chosen and name not in spread_done:
                 value, failed = _resolved(api, command, arg, kwargs[name], typed_song if arg.resolve == "candidate" else None)
                 if failed is not None:
                     return {}, failed
@@ -295,7 +331,7 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
     `missing`: what the line leaves out (`Parsed.missing`, only held back for a line with `--plan`): said once the plan
     is known to be this command's."""
     command = command_of(entry)
-    args = {k: v for k, v in args.items() if k not in entry.match}  # the words that picked the entry are not the method's
+    args = catalog.method_args(entry, args)  # the words that picked the entry are not the method's
     if entry.kind in ("W", "dropped"):
         return envelope.usage(command, f"{entry.method} is not a command of the command line.")
     if entry.planned:
@@ -451,18 +487,29 @@ def worker_argv(job_id: str) -> list[str]:
     return [sys.executable, "-m", "discjockey", "job", "_worker", job_id]
 
 
-def spawn_worker(files: registry.JobFiles, argv: list[str] | None = None) -> subprocess.Popen:
+def spawn_worker(files: registry.JobFiles, argv: list[str] | None = None,
+                 secrets: Mapping[str, str] | None = None) -> subprocess.Popen:
     """Starts the worker of a created job, detached: a new session (nothing the client's terminal does reaches it),
-    stdin and stdout to /dev/null, stderr to the job's `log.txt`. The worker gets the descriptor of the creator's
-    `alive` claim, so the job is never without the lock (the registry's handoff), and finds the registry through
+    stdout to /dev/null, stderr to the job's `log.txt`. Its stdin is /dev/null, or, for a job with `secrets` (the password
+    of `login qobuz`), a pipe that gets them as one JSON object and is closed: the only way a secret reaches a worker (never
+    its argv, its environment or a file). The worker gets the descriptor of the creator's `alive` claim, so the job is never without the lock (the registry's handoff), and finds the registry through
     `DISCJOCKEY_SUPPORT`, which the spawner sets to the folder the job lives in (everything else it reads from
     `state.json`). The caller lets go of its own claim afterwards (`files.release_claim()`)."""
     fd = files.claim()
     env = {**os.environ, worker.ALIVE_FD_ENV: str(fd), bind.SUPPORT_ENV: str(files.dir.parent.parent)}
     with open(files.dir / "log.txt", "ab") as log:
-        process = subprocess.Popen(argv or worker_argv(files.id), start_new_session=True, stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(argv or worker_argv(files.id), start_new_session=True,
+                                   stdin=subprocess.PIPE if secrets else subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=log, pass_fds=(fd,), env=env,
                                    cwd=None if tools.is_frozen() else str(tools.program_dir()))
+    if secrets:
+        try:
+            process.stdin.write(json.dumps(secrets).encode("utf-8"))
+            process.stdin.close()
+        except OSError:  # the worker is gone before it read them: the caller's "could not be started" branch
+            process.kill()
+            process.wait()
+            raise
     _children[:] = [c for c in _children if c.poll() is None]
     _children.append(process)
     return process
@@ -492,12 +539,13 @@ def start_job(entry: Entry, kwargs: Mapping, command: str, flags: Flags, *,
              "rekordbox_share": str(place.share) if place is not None else None, "sandbox": None}
     reg = registry.Registry(here.support)
     reg.prune(datetime.now())
-    files = reg.create(entry.method, command, dict(kwargs), "terminal", roots)
+    secrets = {name: kwargs[name] for name in catalog.SECRET_PARAMS.get(entry.method, ()) if name in kwargs}
+    files = reg.create(entry.method, command, catalog.public_args(entry.method, {**entry.match, **kwargs}), "terminal", roots)
     files.update(method=entry.method, wait_busy=flags.wait_busy, library_lock=False)  # queued: it holds nothing; `Jobs._work` says so once it holds the library
     files.flush()
     print(follow.first_line(files.id), file=sys.stderr, flush=True)  # before anything else: a killed call keeps the id
     try:
-        process = spawn_worker(files, argv(files.id) if argv else None)
+        process = spawn_worker(files, argv(files.id) if argv else None, secrets or None)
     except OSError as e:
         files.write_result(envelope.problem(command, "failed", "crashed", f"The job could not be started: {e}.",
                                             job=files.id))

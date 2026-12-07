@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import re
 import copy
+import io
 import json
 import os
 import signal
+import sys
 import types
 from contextlib import contextmanager
 
@@ -57,9 +59,14 @@ def inline_workers(monkeypatch):
             api._jobs.inline_token.cancel()
         return api
 
-    def spawn(files, argv=None):
+    def spawn(files, argv=None, secrets=None):
         files.release_claim()  # the worker takes its own claim
-        worker.main([files.id])
+        # what a real worker reads on its stdin: the secrets the spawner sent (`call.spawn_worker`), else nothing
+        client_stdin, sys.stdin = sys.stdin, io.StringIO(json.dumps(secrets) if secrets else "")
+        try:
+            worker.main([files.id])
+        finally:
+            sys.stdin = client_stdin
         return types.SimpleNamespace(wait=lambda timeout=None: 0, poll=lambda: 0)
 
     class NoCaffeinate:

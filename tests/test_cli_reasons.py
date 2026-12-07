@@ -48,12 +48,15 @@ PINNED = {
     ("playlist add-liked", "exists"): "_liked_music_checked; tests/test_cli_playlists.py",
     ("tools update", "offline"): "tool_updates._get; tests/test_cli_tools_app.py",
     ("tools rollback", "refused"): "tool_updates.rollback and CliApi.prejob_rollback_tools; tests/test_cli_tools_app.py",
+    ("login qobuz", "refused"): "CliApi.prejob_setup_qobuz_login (no e-mail address, no password); tests/test_cli_logins.py",
 }
 # the commands that need no music folder and still answer `config_invalid`, by the file that is damaged: they read it
 # themselves, so `answers` lists it and the damaged-file test below pins it
 READS_DAMAGED = {"library.db": {"login list"},
                  "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on",
                                    "settings set read-liked-music", "setup skip-import", "login skip", "login sign-out"}}
+PINNED[("login qobuz", "config_invalid")] = ("its example is refused first (the damaged-file test sends no password); tests/test_cli_logins.py "
+                                              "test_login_qobuz_with_a_damaged_settings_file_is_config_invalid")
 PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs both rows with a "
                                               "saved login and a damaged settings.json (test_login_check_qobuz_with_a_damaged_settings_file_is_config_invalid, "
                                               "test_login_check_youtube_with_a_damaged_settings_file_is_config_invalid)")

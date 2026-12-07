@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 3
+PLANNED_CEILING = 1
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -479,3 +479,18 @@ def test_a_command_that_dispatches_by_id_kind_names_a_positional_and_a_rule():
         rows = [e for e in catalog.ENTRIES if " ".join(e.command) == command and name in e.params]
         assert len(rows) >= 2 and forms in ids.FORMS
         assert {e.params[name].resolve for e in rows if e.kind in ("J", "B")} == set(ids.FORMS[forms].replace(":N", "").split("|"))
+
+
+def test_every_resolve_kind_of_a_typed_word_is_one_the_api_makes_or_one_the_command_line_answers_itself():
+    """What a person types (a flag or a positional) is turned into the method's argument by `HubApi.resolve`
+    (`CliApi.RESOLVERS`) or, for a secret read from standard input (`stdin`), by the client (`call.CLIENT_RESOLVES`): a
+    kind is one or the other, never both. (An argument with no word of its own, `aiff_scope`, is made by the engine of the
+    command from other words: no resolver.)"""
+    from discjockey.cli import call
+    assert not set(CliApi.RESOLVERS) & call.CLIENT_RESOLVES
+    for entry in catalog.ENTRIES:
+        for name, arg in entry.params.items():
+            if arg.resolve is None or not (arg.flag or arg.positional):
+                continue
+            assert arg.resolve.split(":")[0] in CliApi.RESOLVERS or arg.resolve in call.CLIENT_RESOLVES, (entry.method, name)
+            assert arg.secret == (arg.resolve in call.CLIENT_RESOLVES), (entry.method, name)  # a secret is read, never looked up

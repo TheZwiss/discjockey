@@ -671,6 +671,8 @@ DRIVERS = {
     "spotify_sign_out": lambda api, rec: _spotify_signed_out(api, rec),  # `login sign-out spotify`: the support lock only (it never calls `_update_settings`)
     "qobuz_check_login": lambda api, rec: _qobuz_checked(api, rec),  # `login check qobuz`
     "setup_account": lambda api, rec: _account_checked(api, rec),  # `login use` and `login check youtube`: the check (a fake) then the save
+    "setup_qobuz_login": lambda api, rec: _qobuz_signed_in(api, rec),  # `login qobuz`: the real `_save_login` (a fake Qobuz client): the support lock, then the settings write
+    "setup_save_client_id": lambda api, rec: wait_job(api, rec, api.setup_save_client_id("a" * 32)),  # `login spotify`: the support lock only
     "account_sign_in": lambda api, rec: _signed_in(api, rec),  # `login sign-in`: it waits with no lock, its save takes the support and the library lock
     "add_watched_folder": lambda api, rec: _watch(api, rec),
     "removal_preview": lambda api, rec: api.removal_preview(_watched_id(api, rec)),
@@ -835,6 +837,25 @@ def _qobuz_checked(api, rec):
     assert wait_job(api, rec, api.qobuz_check_login()).ok
 
 
+def _qobuz_signed_in(api, rec):
+    """`login qobuz`: the real `qobuz.password_login` -> `_save_login`, which takes its support lock; only Qobuz is a fake (a
+    client whose login does nothing, a test search that finds music). The settings write after it is the job's."""
+    from unittest import mock
+
+    from discjockey import qobuz
+
+    class Client:
+        def __init__(self, cfg):
+            pass
+
+        async def login(self):
+            pass
+
+    api.lock_recorder.words.clear()
+    with mock.patch.object(qobuz, "QobuzClient", Client), mock.patch.object(qobuz, "_test_search", lambda client, runner: None):
+        assert wait_job(api, rec, api.setup_qobuz_login("dj@example.com", "a password")).ok
+
+
 def _account_checked(api, rec):
     """`login use` / `login check youtube|soundcloud`: the check reads no browser (a fake fallback); the save is the call's."""
     from types import SimpleNamespace
@@ -872,6 +893,7 @@ SETTINGS_WRITES = {  # every settings write of the hub that takes both the suppo
     "setup_skip_qobuz": lambda api, rec: wait_job(api, rec, api.setup_skip_qobuz()),
     "setup_skip_spotify": lambda api, rec: wait_job(api, rec, api.setup_skip_spotify()),
     "setup_forget_account": lambda api, rec: wait_job(api, rec, api.setup_forget_account("youtube")),
+    "setup_qobuz_login": _qobuz_signed_in,
     "setup_skip_import (brief save, no job)": lambda api, rec: api.setup_skip_import(),
     "set_music_folder (setup music)": _music_elsewhere,
 }
@@ -883,7 +905,7 @@ def test_a_settings_write_takes_the_support_lock_first_then_the_library_lock_bri
     read-change-write and the library lock inside it, in a job and outside one, on the command line's path and the
     window's."""
     words = order_of(box, SETTINGS_WRITES[name])
-    assert words == ["support", "library"], words
+    assert [w for i, w in enumerate(words) if i == 0 or w != words[i - 1]] == ["support", "library"], words  # a login's own saves take the support lock first, more than once
     ranks = [LOCK_ORDER.index(w) for w in words]
     assert ranks == sorted(ranks)
 

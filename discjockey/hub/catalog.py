@@ -190,11 +190,11 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 # chosen to pin it (the writes among them, `set_auto_upgrade`, `set_sync_scope`, `set_read_liked_music`, `set_music_folder`
 # and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen; the tools
 # jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py; the login writes `setup_skip_qobuz`,
-# `setup_skip_spotify`, `setup_forget_account`, `spotify_sign_out`, `qobuz_check_login`, `setup_account` and `account_sign_in`,
-# by tests/test_cli_logins.py).
+# `setup_skip_spotify`, `setup_forget_account`, `spotify_sign_out`, `qobuz_check_login`, `setup_account`, `account_sign_in`,
+# `setup_qobuz_login` and `setup_save_client_id`, by tests/test_cli_logins.py).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
                               "set_read_liked_music", "set_music_folder", "setup_skip_import", "setup_skip_qobuz", "setup_skip_spotify",
-                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "setup_account", "account_sign_in", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
+                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "setup_account", "account_sign_in", "setup_qobuz_login", "setup_save_client_id", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
                               "open_external", "open_licenses", "open_privacy_settings", "doctor",
                               "update_tools", "rollback_tools"))  # Settings works before a folder is chosen
 
@@ -244,6 +244,12 @@ NO_SCAN_HINT = frozenset(("limits_what_if", "check_music_folder"))
 def entry_of(method: str, command: str) -> "Entry | None":
     """The entry of `method` whose command is `command` (a method that serves several commands has several entries)."""
     return next((e for e in by_method(method) if " ".join(e.command) == command), None)
+
+
+def method_args(entry: "Entry", args: Mapping[str, object]) -> dict:
+    """`args` without the words that picked `entry` (`entry.match`: `login skip qobuz`'s `service`): what the method gets.
+    A job's record keeps them (`call.start_job`), the call and the worker both strip them here."""
+    return {name: value for name, value in args.items() if name not in entry.match}
 
 
 # The other lists of a dry run's answer that hold the same files as the paged one, `method -> their paths`: a page of the
@@ -530,11 +536,13 @@ ENTRIES: tuple[Entry, ...] = (
        locks={"library", "support"}, answers=("config_invalid",)),
     _e("qobuz_check_login", "login check", "J", "login check qobuz", match={"service": "qobuz"}, built=True,
        locks={"library", "support"}, answers=("config_invalid", "not_set_up", "qobuz_login_failed", "offline", "sync_running")),
-    _e("setup_qobuz_login", "login qobuz", "J", params={
-        "email": Arg("--email"), "password": Arg("--password-stdin", type="bool", resolve="stdin", secret=True)}, planned="phase 4: V4.7b"),
+    _e("setup_qobuz_login", "login qobuz", "J", "login qobuz --email dj@example.com --password-stdin", params={
+        "email": Arg("--email"), "password": Arg("--password-stdin", type="bool", resolve="stdin", secret=True)}, built=True,
+       locks={"library", "support"}, answers=("refused", "qobuz_login_failed", "config_invalid")),
     _e("setup_skip_qobuz", "login skip", "J", "login skip qobuz", match={"service": "qobuz"}, built=True, locks={"library", "support"},
        answers=("config_invalid",)),
-    _e("setup_save_client_id", "login spotify", "J", params={"client_id": Arg("--client-id")}, planned="phase 4: V4.7b"),
+    _e("setup_save_client_id", "login spotify", "J", "login spotify --client-id 0123456789abcdef0123456789abcdef",
+       params={"client_id": Arg("--client-id")}, built=True, locks={"support"}, answers=("refused",)),
     _e("setup_spotify_login", "login sign-in", "J", match={"service": "spotify"}, planned="phase 4: V4.7b"),
     _e("spotify_sign_out", "login sign-out", "J", "login sign-out spotify --yes", needs_yes=True, match={"service": "spotify"},
        built=True, locks={"support"}),
