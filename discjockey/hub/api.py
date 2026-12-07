@@ -406,24 +406,31 @@ def qobuz_login_saved(support: SupportPaths) -> bool:
     return bool(q.get("email_or_userid")) and bool(q.get("password_or_token"))
 
 
+def spotify_files(support: SupportPaths) -> tuple[bool, bool, str | None]:
+    """(a Client ID is saved, a login is saved, the account's saved name) from the two Spotify files; never a secret."""
+    app = login = False
+    user = None
+    try:
+        data = json.loads(support.spotify_app.read_text(encoding="utf-8"))
+        app = bool(data.get("client_id"))
+        user = data.get("user") if isinstance(data.get("user"), str) else None
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        login = bool(json.loads(support.spotify_token.read_text(encoding="utf-8")).get("refresh_token"))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return app, login, user
+
+
 def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which: Callable[[str], str | None],
                  home: Path | None = None) -> dict:
     """What is set up (spec 6.9; the music folder first, spec public-release §4). Never returns any secret, only
     whether it is there. `paths`: the bound library (None: no music folder yet, so no playlists); `music`:
     HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read)."""
     tools = {tool: which(tool) is not None for tool in TOOL_HINTS}
-    spotify_app = spotify_login = playlists_ok = False
-    spotify_user = None
-    try:
-        app = json.loads(support.spotify_app.read_text(encoding="utf-8"))
-        spotify_app = bool(app.get("client_id"))
-        spotify_user = app.get("user") if isinstance(app.get("user"), str) else None
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
-        spotify_login = bool(json.loads(support.spotify_token.read_text(encoding="utf-8")).get("refresh_token"))
-    except (OSError, ValueError, AttributeError):
-        pass
+    spotify_app, spotify_login, spotify_user = spotify_files(support)
+    playlists_ok = False
     qobuz_ok = qobuz_login_saved(support)
     if paths is not None:
         try:
@@ -1765,8 +1772,11 @@ class HubApi:
     @bridge
     def downloads_view(self) -> dict:
         """The source ladder and the account panels (Settings, Setup): each source's state and the library by rung.
-        Without a music folder the library counts are zero."""
-        return {"downloads": self._downloads()}
+        Without a music folder the library counts are zero. `spotify`: Spotify's state, which is no rung (`login list`)."""
+        app, login, user = spotify_files(self._support)
+        used = any(service == "spotify" for service, _ in self._logins())
+        return {"downloads": self._downloads(),
+                "spotify": views.spotify_view(app, login, user, self._settings().spotify_skipped, used)}
 
     def _downloads(self, records: bool = True) -> dict:
         """`views.downloads` for the settings as they are now (`downloads_view`'s answer and `doctor`'s read).

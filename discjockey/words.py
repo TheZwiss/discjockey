@@ -419,6 +419,16 @@ SPOTIFY_APP_MISSING = ("Spotify needs a Client ID first: Discjockey reads your p
                        "own.")
 SPOTIFY_CONNECTED = "✓ Spotify is connected as {user}. Discjockey reads your Spotify playlists from now on."
 SPOTIFY_CONNECTED_NO_NAME = "✓ Spotify is connected. Discjockey reads your Spotify playlists from now on."
+# `login list`'s Spotify line (`downloads_view().spotify.text`), by the state `views.spotify_view` finds
+SPOTIFY_STATE = {
+    "connected": "Connected as {user}.",
+    "left_out": "Left out: your playlists come from your Qobuz, SoundCloud and YouTube Music links.",
+    "not_connected": "Not connected. The Client ID is saved, so `login sign-in spotify` connects in one step.",
+    "not_set_up": "Not set up: it needs the Client ID of a free Spotify app of your own "
+                  "(`login spotify --client-id <ID>`).",
+}
+SPOTIFY_STATE_NO_NAME = "Connected."  # `connected` when the account's name is not known
+YES_WHY = "does it: run it once the question above has been answered yes"  # the next of a `needs_yes` refusal
 BROWSER_UNKNOWN = "{browser} is not a browser Discjockey knows. Say one of: {keys}."  # `login use|sign-in --browser`
 QOBUZ_LOGIN_WORKS = "✓ Qobuz works: the saved login signed in and a test search found music."  # the form of `accounts.check_message`
 LOGIN_NOT_SAVED = "No {service} login is saved yet, so there is nothing to check."

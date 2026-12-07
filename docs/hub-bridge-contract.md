@@ -661,9 +661,12 @@ A sync may start while it waits; the check then doesn't run. Every settings writ
 carries `profile`. A failed check of the saved login (same browser and profile) is recorded on it, so Settings shows
 "not signed in" instead of a stale ✓.
 
-`downloads_view()` (immediate; answers `{downloads}`) — the source ladder and the account panels of Settings and Setup
+`downloads_view()` (immediate; answers `{downloads, spotify}`) — the source ladder and the account panels of Settings and Setup
 (spec settings-setup §4, §6.4): each download source's state and the library counted by rung. A login without Premium
-(YouTube) is used only to read Liked music, never for a download. Without a music folder the library counts are zero.
+(YouTube) is used only to read Liked music, never for a download. Without a music folder the library counts are zero. `spotify` (`DownloadsViewSpotify`: `state`, `user`, `text`) is Spotify's state, which is no rung
+of the ladder (`views.spotify_view`: `connected`, else `left_out` when skipped and no switched-on playlist line is Spotify's, else
+`not_connected` when a Client ID is saved, else `not_set_up`); `login list` prints it, and the window ignores it (Settings'
+own row computes the same from `setup_status`).
 Shape: `DownloadsViewAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 

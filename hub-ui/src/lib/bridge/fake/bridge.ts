@@ -25,7 +25,7 @@ import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
-import { downloads } from './downloads';
+import { downloads, spotifyView } from './downloads';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -1014,10 +1014,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async downloads_view() {
       const d = downloads(s);
-      if (s.setup.music.state === 'ok') return ok({ downloads: d });
+      const spotify = spotifyView(s);
+      if (s.setup.music.state === 'ok') return ok({ downloads: d, spotify });
       // no music folder: the engine counts an empty library
       return ok({ downloads: { ...d, qobuz: { ...d.qobuz, tracks: 0 }, youtube: { ...d.youtube, tracks: 0 },
-        soundcloud: { ...d.soundcloud, tracks: 0 }, library: { lossless: 0, account: 0, free: 0 } } });
+        soundcloud: { ...d.soundcloud, tracks: 0 }, library: { lossless: 0, account: 0, free: 0 } }, spotify });
     },
     async find_logins(service: 'youtube' | 'soundcloud') {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
@@ -1673,7 +1674,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async setup_account(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null = null) {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
-      if (!(browser in BROWSER_NAMES)) return fail('refused', 'browser must be one of safari, chrome, firefox, brave, edge');
+      if (!(browser in BROWSER_NAMES)) return fail('refused', `${browser} is not a browser Discjockey knows. Say one of: ${Object.keys(BROWSER_NAMES).join(', ')}.`);
       return startJob('setup_account', null, (finish) => setTimeout(() => {
         finish(true, accountResult(service, browser, profile, accountCheck(service, browser)));
       }, 600 / speed));

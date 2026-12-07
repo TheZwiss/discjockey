@@ -25,3 +25,8 @@ Downloads › Library
 Lossless  1
 Account   0
 Free      1
+
+Spotify
+State  not_set_up
+User   none
+Text   Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).

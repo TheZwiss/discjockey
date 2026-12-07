@@ -3190,10 +3190,27 @@ export type DownloadsView = {
   /** The library counted by rung. */
   library: DownloadsViewLibrary;
 };
+/**
+ * Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from
+ * `setup_status`).
+ */
+export type DownloadsViewSpotify = {
+  /**
+   * `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's);
+   * `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).
+   */
+  state: 'connected' | 'left_out' | 'not_connected' | 'not_set_up';
+  /** The account's name while connected, else null. */
+  user: string | null;
+  /** The sentence for the state (words.SPOTIFY_STATE). */
+  text: string;
+};
 /** The answer of `downloads_view()`. */
 export type DownloadsViewAnswer = {
   /** The ladder and the panels. */
   downloads: DownloadsView;
+  /** Spotify, which is no rung of the ladder: playlists only, never audio. */
+  spotify: DownloadsViewSpotify;
 };
 /** A login checked again. */
 export type AccountCheck = {

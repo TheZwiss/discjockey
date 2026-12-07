@@ -94,7 +94,7 @@ def _run(argv: list[str]) -> int:
         if flags.verbose:
             traceback.print_exc()
         env = envelope.crashed(command)
-    return emit(env, flags)
+    return emit(call.yes_next(argv, env), flags)
 
 
 WORKER = ["job", "_worker"]  # the hidden command a job's worker process runs (cli/worker.py); not in `help`, not parsed

@@ -254,6 +254,71 @@ def test_login_sign_out_without_yes_asks_with_the_windows_question_and_makes_no_
     assert not jobs_folder(lib).exists()
 
 
+def test_a_refused_sign_out_names_the_line_that_does_it(lib, capsys):
+    """Design §4.3: every refusal carries `next`; a `needs_yes` one says the typed line with `--yes` (not the output flags)."""
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    code, env = run_json(["login", "sign-out", "youtube"], capsys)
+    assert (code, env["reason"]) == (REFUSED, "needs_yes")
+    assert nexts(env) == [{"run": "login sign-out youtube --yes", "why": words.YES_WHY}]
+    code, out, _ = run(["login", "sign-out", "youtube", "--no-color", "--verbose", "--json"], capsys)
+    assert nexts(json.loads(out)) == nexts(env)  # the output flags never reach the line
+    assert not jobs_folder(lib).exists()
+
+
+@pytest.mark.parametrize("argv, line", [
+    (["batch", "undo", "moves:1", "--limit", "5", "--json"], "batch undo moves:1 --yes"),  # `undo_preview` pages with these
+    (["batch", "undo", "moves:1", "--offset=20", "--limit=5"], "batch undo moves:1 --yes"),
+    (["--json", "login", "sign-out", "my account"], "login sign-out 'my account' --yes"),  # quoted for a shell
+    (["call", "setup_forget_account", "--args", "-"], None),  # reads stdin: not runnable as it stands
+    (["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], None),
+    (["track", "undo", "-"], None),
+])
+def test_yes_next_is_the_typed_line_without_paging_and_output_flags_and_none_for_stdin(argv, line):
+    refusal = {"outcome": "refused", "reason": "needs_yes", "next": []}
+    env = call.yes_next(argv, dict(refusal))
+    assert env["next"] == ([] if line is None else [{"run": line, "why": words.YES_WHY}])
+
+
+def test_yes_next_leaves_every_other_answer_and_a_next_that_is_there_alone():
+    named = {"outcome": "refused", "reason": "needs_yes", "next": [{"run": "x", "why": "y"}]}
+    assert call.yes_next(["batch", "undo", "moves:1"], named) == named
+    other = {"outcome": "refused", "reason": "no_library", "next": []}
+    assert call.yes_next(["batch", "undo", "moves:1"], other) == other
+    assert call.yes_next(["login", "list"], {"outcome": "ok", "reason": None, "next": []})["next"] == []
+
+
+# --- login list shows Spotify ----------------------------------------------------------------------------------------
+
+def spotify_of(capsys) -> dict:
+    code, env = run_json(["login", "list"], capsys)
+    assert (code, env["outcome"]) == (OK, "ok"), env
+    return env["data"]["spotify"]
+
+
+def test_login_list_says_how_spotify_stands(lib, capsys):
+    """B-1 (design §4.3): the command line shows what Settings shows. The states follow the window's rule."""
+    lib.playlists_file.write_text("")  # no playlist line is Spotify's
+    assert spotify_of(capsys) == {"state": "not_set_up", "user": None, "text": words.SPOTIFY_STATE["not_set_up"]}
+    (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": "a" * 32}))
+    assert spotify_of(capsys) == {"state": "not_connected", "user": None, "text": words.SPOTIFY_STATE["not_connected"]}
+    save_settings(lib.settings_file, Settings(spotify_skipped=True))
+    assert spotify_of(capsys)["state"] == "left_out"  # chosen not to use it, and no line needs it
+    lib.playlists_file.write_text("Hard Bounce = https://open.spotify.com/playlist/0DiscjockeyExampleList\n")
+    assert spotify_of(capsys)["state"] == "not_connected"  # a switched-on Spotify line makes the missing login a problem again
+    save_spotify(lib.support)
+    assert spotify_of(capsys) == {"state": "connected", "user": "DJ One", "text": "Connected as DJ One."}
+    (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": "a" * 32}))  # a login whose account has no saved name
+    assert spotify_of(capsys) == {"state": "connected", "user": None, "text": words.SPOTIFY_STATE_NO_NAME}
+
+
+def test_login_list_prints_spotify_and_no_secret(lib, capsys):
+    save_spotify(lib.support)
+    code, out, _ = run(["login", "list"], capsys)
+    assert code == OK and "Connected as DJ One." in out and SECRET not in out
+    code, out, _ = run(["login", "list", "--json"], capsys)
+    assert SECRET not in out
+
+
 def test_a_sign_out_of_a_service_it_does_not_know_is_bad_args_before_yes(lib, capsys):
     save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
     code, env = run_json(["login", "sign-out", "qobuz"], capsys)  # no --yes: the word is refused first
