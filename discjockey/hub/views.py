@@ -29,7 +29,8 @@ from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, out_of_place, tidy_rows
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import Settings
-from ..words import AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, TODO_EMPTY, person_steps, plural, short_day
+from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME,
+                     TODO_EMPTY, person_steps, plural, short_day)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -448,6 +449,22 @@ def _card_state(card: dict) -> str | None:
     if card["allowance"] and card["used"] >= card["allowance"]:
         return "used_up"
     return None
+
+
+def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: bool) -> dict:
+    """Spotify's state for Settings and `login list`: `connected` (a token with a refresh token), else `left_out`
+    ("I don't use Spotify" was chosen, and no switched-on playlists.txt line is Spotify's: then the missing login is the
+    problem it is), else `not_connected` (a Client ID is saved), else `not_set_up`. `used`: a switched-on Spotify line.
+    `user`: the saved account name, only shown while connected."""
+    if login:
+        state = "connected"
+    elif skipped and not used:
+        state = "left_out"
+    else:
+        state = "not_connected" if app else "not_set_up"
+    name = user if login else None
+    text = (SPOTIFY_STATE["connected"].format(user=name) if name else SPOTIFY_STATE_NO_NAME) if login else SPOTIFY_STATE[state]
+    return {"state": state, "user": name, "text": text}
 
 
 def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_names: dict, today: date) -> dict:

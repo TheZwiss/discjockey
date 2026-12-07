@@ -357,7 +357,7 @@ def test_sync_read_of_a_spotify_playlist_without_a_spotify_login_says_to_set_it_
     from discjockey.sources import spotify
 
     def no_session(paths):
-        raise spotify.SpotifyError("Spotify is not set up yet. Run: discjockey setup")
+        raise spotify.SpotifyError("Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify --client-id <ID>`, then `discjockey login sign-in spotify`.")
     synced(["mp3", "aiff"])
     monkeypatch.setattr(spotify, "load_session", no_session)
     code, env = run_json(["sync", "read"], capsys)

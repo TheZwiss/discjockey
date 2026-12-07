@@ -4906,10 +4906,16 @@
           "$ref": "#/$defs/DownloadsView",
           "description": "The ladder and the panels.",
           "x-shown": true
+        },
+        "spotify": {
+          "$ref": "#/$defs/DownloadsViewSpotify",
+          "description": "Spotify, which is no rung of the ladder: playlists only, never audio.",
+          "x-shown": true
         }
       },
       "required": [
-        "downloads"
+        "downloads",
+        "spotify"
       ],
       "type": "object"
     },
@@ -4977,6 +4983,45 @@
         "state",
         "last_check",
         "tracks"
+      ],
+      "type": "object"
+    },
+    "DownloadsViewSpotify": {
+      "additionalProperties": false,
+      "description": "Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`).",
+      "properties": {
+        "state": {
+          "description": "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).",
+          "enum": [
+            "connected",
+            "left_out",
+            "not_connected",
+            "not_set_up"
+          ],
+          "x-shown": true
+        },
+        "text": {
+          "description": "The sentence for the state (words.SPOTIFY_STATE).",
+          "type": "string",
+          "x-shown": true
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's name while connected, else null.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "state",
+        "user",
+        "text"
       ],
       "type": "object"
     },

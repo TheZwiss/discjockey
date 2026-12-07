@@ -37,16 +37,6 @@ vitest data of `ChangePreviewTidy` change in one commit. Until then `U1` holds t
 Engine half done (issue 39 V4.2a): `ChangePreviewTidy` carries `rekordbox` and `undo_note`, with shape, fake, contract and
 the vitest data. The panel showing them and `R1`/`R2`/`U1` going: phase 6.
 
-## 42. The sync's own login-file saves take the support lock inside the library lock (V1.14 review, 2026-11-16)
-
-Lock order is support, library, `rekordbox.lock` (CLAUDE.md). Every settings write follows it now (`_settings_job`,
-`_update_settings`, `set_music_folder`; pinned by `test_cli_locks`). Not yet: the saves a sync or download job makes
-while it holds the library lock for the whole run: Qobuz's `config.toml` (`qobuz._write_config`, `_save_login`,
-`_save_secrets`) and Spotify's token (`sources/spotify._save_token`). They take the support lock inside the library
-lock. No deadlock is possible (the support lock is a leaf, waited for 2 s, then `busy`), but the order is the other
-way. Fix: take the support lock before the library lock for a run that logs in, or move the saves out of the run.
-The in-run saves wait up to 60 s (phase 1 review S-7), so a tools install no longer loses a refreshed token.
-
 ## 41. To-do multi-select for the other groups' actions (Hide, Find a version, …) (2026-11-08)
 
 Issue 33's stage B gives To-do a selection model and a selection panel for the Upgrade ready group (Replace, Discard)

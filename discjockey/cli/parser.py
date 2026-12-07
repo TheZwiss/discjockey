@@ -1,8 +1,8 @@
 """The parser, generated from the catalogue (issue 39, design §2.2): one command per built entry of
 `discjockey.hub.catalog.ENTRIES`, its flags made from the `HubApi` method's signature (`catalog.effective_params`),
 plus `call`. Global flags stand anywhere on the line and are read once (`split_globals`); a flag a command does not
-take is a usage error, never ignored. `route` decides whether a line belongs to the new commands or to the one old
-word in `legacy.py` (`setup`), which keeps its own until its replacement is built. The command line's own words (`help`,
+take is a usage error, never ignored. Every line is read here: the old command line (`setup`) is gone, `MOVED` says where
+its words went. The command line's own words (`help`,
 `where`, `app open`, `app install-command`, `call`) are parsed here too but run no entry.
 
 `--sandbox` is not offered; `--if-version` (the playlist writes') and `--if-rev` (the single-song writes') are the
@@ -17,12 +17,13 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from .. import words as engine_words
+from ..accounts import SITE_NAMES
 from ..hub import catalog, ids
 from ..hub.api import RESOLVE_WORDS, CliApi
 from ..hub.catalog import HOUSEKEEPING, Entry
 from .render.generic import DEFAULT_LIMIT
 
-LEGACY_WORDS = frozenset(("setup",))
 # What a line with flags and no command word says (it was the bare sync: `--dry-run`, `--yes`, `--limit N`, `--extra N`,
 # `--verbose`): the sync is a command now. `--extra N` was today's extra downloads: `limits set` takes them now
 SYNC_MOVED_WORDS = ("The sync is a command now: say `sync run` (`sync run --dry-run` to look first, `--how-many N` for "
@@ -49,6 +50,9 @@ MOVED = {
                                         "auto-upgrade on|off` (`settings show` says which it is now)."),
     ("update",): Moved("`update` is not a command any more: say `tools update` (`tools status` says which yt-dlp you "
                        "have; `tools rollback --yes` goes back one step).", "tools update", "what `update` was"),
+    ("setup",): Moved("`setup` is not a command any more: `setup status` says what is set up and what is left, `login …` "
+                      "signs in (`login list` shows every login), and `setup music <folder>` chooses the music folder.",
+                      "setup status", "what is set up and what is left"),
     ("rename",): Moved("`rename` is not a command any more: say `aiff rename …` (`--all [--in <collection>]` is every "
                        "clean AIFF whose name isn't clean)."),
 }
@@ -189,15 +193,6 @@ def words_of(argv: list[str]) -> list[str]:
     return words
 
 
-def route(argv: list[str]) -> str:
-    """`legacy` for a line whose command word is one the old parser still owns (`LEGACY_WORDS`), else `new`: a line with
-    no command word is `new` too (`parse` says where the bare sync went). The line goes to the old parser unchanged."""
-    words = words_of(argv)
-    if not words or tuple(words[:1]) == CALL or any(cmd[:2] == tuple(words[:2]) for cmd in commands() if len(words) > 1):
-        return "new"
-    return "legacy" if words[0] in LEGACY_WORDS else "new"
-
-
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str):
         raise UsageError(message)
@@ -230,6 +225,12 @@ MISSING_WORDS = {
     ("version use", "candidate"): "Say which version: an id version search lists (cand:SOURCE:ID), or --link with a link to it.",
     ("version preview", "candidate"): "Say which version: an id version search lists (cand:SOURCE:ID).",
 }
+# The command a missing word of a `login` command is answered with: (command, parameter) -> the line to run, `{service}` the
+# typed service word (its `why` is `words.LOGIN_FIND_WHY` with the site's name)
+MISSING_NEXT = {
+    ("login use", "browser"): "login find {service}",
+    ("login sign-in", "browser"): "login find {service}",
+}
 SYNC_DRY_RUN_WORDS = ("sync run --dry-run shows the whole plan, as sync plan does; its presets say what each --how-many "
                       "would run. Say it without action ids, --plan or --how-many.")
 
@@ -257,7 +258,10 @@ def form_of(name: str, arg: catalog.Arg, command: tuple[str, ...] = ()) -> str:
     `--way` words, the id kind's form (`ids.FORMS`), `plan:ID` for a plan, `on|off` for a switch word, the word the
     catalog gave it (`Arg.word`: `N` for a count), else the parameter's name. The positional of a command that dispatches by id kind (`catalog.BY_ID_KIND`) takes every form
     the command has (`aiff:N|moves:N`), not the one of the entry that happens to be its primary. A key of a dict
-    parameter (`op.playlist`) is read as its key (`PLAYLIST`)."""
+    parameter (`op.playlist`) is read as its key (`PLAYLIST`). The service word of a command whose rows name their service
+    (`catalog.Entry.match`) takes every word its rows pick by (`login sign-in`: `youtube|soundcloud|spotify`)."""
+    if command and name == catalog.match_key(command):
+        return "|".join(catalog.match_words(command))
     if arg.word:
         return arg.word
     name = catalog.key_of(name)
@@ -320,6 +324,12 @@ def _switch(text: str) -> bool:
 
 NOT_BUILT = "{command} is not built yet."
 MATCH_WORDS = "{command} takes {values}, not {given}."
+NOT_TAKEN = "{command} {word} does not take {flag}. `help {command}` lists what each service takes."
+
+
+def _said(words: Sequence[str]) -> str:
+    """`youtube, soundcloud or spotify`: a list of words as a sentence says it."""
+    return f"{', '.join(words[:-1])} or {words[-1]}" if len(words) > 1 else words[0]
 
 
 def matched_entry(command: tuple[str, ...], given: str) -> Entry:
@@ -329,9 +339,7 @@ def matched_entry(command: tuple[str, ...], given: str) -> Entry:
     row = catalog.match_row(command, given)
     name = " ".join(command)
     if row is None:
-        words = catalog.match_words(command)
-        values = f"{', '.join(words[:-1])} or {words[-1]}" if len(words) > 1 else words[0]
-        raise UsageError(MATCH_WORDS.format(command=name, values=values, given=given))
+        raise UsageError(MATCH_WORDS.format(command=name, values=_said(catalog.match_words(command)), given=given))
     if row.planned:
         raise UsageError(NOT_BUILT.format(command=f"{name} {given}"))
     return row
@@ -423,10 +431,11 @@ def build() -> _Parser:
 
 def _check_words(words: list[str]) -> None:
     """A friendly usage error for a word that is not a command (argparse's own would list its internals)."""
-    for old, moved in MOVED.items():
-        if tuple(words[:len(old)]) == old:
-            raise UsageError(moved.text, next_lines=[(moved.run, moved.why)] if moved.run else ())
     known = [*commands(), *HOUSEKEEPING]
+    if not any(tuple(words[:len(c)]) == c for c in known):  # a built command (`setup status`) never meets a moved word (`setup`)
+        for old, moved in MOVED.items():
+            if tuple(words[:len(old)]) == old:
+                raise UsageError(moved.text, next_lines=[(moved.run, moved.why)] if moved.run else ())
     nouns = sorted({c[0] for c in known})
     if words[0] not in nouns:
         raise UsageError(f"{words[0]} is not a command. The commands so far: {', '.join(nouns)}.")
@@ -457,6 +466,16 @@ def _usage_words(words: list[str], e: UsageError) -> UsageError:
     elif m := re.fullmatch(r"argument (\S+): invalid \w+ value: '(.*)'", text):
         text = f"{m.group(1)} takes a number, not {m.group(2)}."
     return UsageError(text, e.reason, e.next_lines)
+
+
+def _missing_next(command: tuple[str, ...], name: str, ns: dict) -> list[tuple[str, str]]:
+    """What to run instead of the word a line leaves out (`MISSING_NEXT`): `login find <service>` for a missing `--browser`
+    of `login use` and `login sign-in`, the service being the one typed."""
+    line = MISSING_NEXT.get((" ".join(command), name))
+    service = ns.get("service")
+    if line is None or service not in SITE_NAMES:
+        return []
+    return [(line.format(service=service), engine_words.LOGIN_FIND_WHY.format(site=SITE_NAMES[service]))]
 
 
 def parse(argv: list[str]) -> Parsed:
@@ -504,8 +523,15 @@ def parse(argv: list[str]) -> Parsed:
         # a login command's service word picks the row whose words the line must have (`login sign-in spotify` asks for no `--browser`)
         ns[key] = str(ns[key]).strip().lower()
         primary = matched_entry(command, ns[key])
+        row_words = words_of_entry(primary, entries)
+        if extra := next((name for name in ns if name != key and name not in row_words), None):  # a flag is never ignored
+            flag = words_of_entry(catalog.primary(entries), entries)[extra].flag  # a flag, or None for a positional
+            raise UsageError(NOT_TAKEN.format(command=" ".join(command), word=ns[key], flag=flag or extra.upper()))
     elif command[0] == "login" and ns.get("service") is not None:  # the rows without `match` (`login use`, `login find`) take the word as case-blind
         ns["service"] = str(ns["service"]).strip().lower()
+        word = primary.params["service"].word if "service" in primary.params else None
+        if word and "|" in word and ns["service"] not in word.split("|"):  # the words its positional lists are all it takes
+            raise UsageError(MATCH_WORDS.format(command=" ".join(command), values=_said(word.split("|")), given=ns["service"]))
     signature = signature_of(primary.method)
     missing: UsageError | None = None
     for name, arg in words_of_entry(primary, entries).items():
@@ -521,7 +547,7 @@ def parse(argv: list[str]) -> Parsed:
                                             else MISSING_WORDS[(" ".join(command), name)] if (" ".join(command), name) in MISSING_WORDS
                                             else "Say on or off." if arg.type == "bool" else f"Say which {_what(name)}: {form_of(name, arg, command)}.")
         if arg.flag and name not in ns and needed and not flags.all:  # a flag the method cannot do without; the verb's own --all has its meaning without it
-            missing = missing or UsageError(f"{arg.flag} is missing.")
+            missing = missing or UsageError(f"{arg.flag} is missing.", next_lines=_missing_next(command, name, ns))
     if missing is not None and ns.get("plan_id") is None:
         raise missing
     return Parsed(command, entries, ns, flags, words, missing)

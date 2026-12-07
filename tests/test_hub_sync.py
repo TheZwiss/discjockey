@@ -463,7 +463,7 @@ def test_stop_ends_a_read_stuck_in_one_slow_request_and_its_late_result_is_dropp
 
 
 QOBUZ_PLAYLISTS = "Hard_Bounce = https://open.qobuz.com/playlist/900000001\n"
-CONSOLE_TEXT = "Your playlists include a Qobuz playlist, but Qobuz isn't set up yet. Run: discjockey setup"
+CONSOLE_TEXT = "Your playlists include a Qobuz playlist, but Qobuz isn't set up yet. Sign in to Qobuz in Settings, or with `discjockey login qobuz --email <e-mail> --password-stdin`."
 
 
 def test_a_missing_login_reads_as_connect_first_and_names_its_service(env, monkeypatch):

@@ -340,6 +340,26 @@ describe('fake backend', () => {
     expect(d.library.lossless + d.library.account + d.library.free).toBeGreaterThan(0);
     expect(d.qobuz.tracks).toBeGreaterThan(0);
   });
+  it('downloads_view carries Spotify as the engine does: connected; left out when skipped and no line uses it; else by the Client ID', async () => {
+    const spotify = async (f: ReturnType<typeof createFakeBridge>) => {
+      const r = await f.downloads_view();
+      if (!r.ok) throw new Error();
+      return r.spotify;
+    };
+    expect(await spotify(createFakeBridge('normal', { speed: 50 }))).toEqual({
+      state: 'connected', user: 'DJ One', text: 'Connected as DJ One.' });
+    const first = createFakeBridge('first_run', { speed: 50 });
+    expect(await spotify(first)).toMatchObject({ state: 'not_connected', user: null });
+    const start = await first.setup_skip_spotify();
+    if (!start.ok) throw new Error();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await spotify(first)).toMatchObject({ state: 'left_out', text: expect.stringContaining('Left out:') });
+  });
+  it('setup_account names an unknown browser with the words of the command line', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    expect(await f.setup_account('youtube', 'netscape' as never)).toMatchObject({ ok: false, kind: 'refused',
+      message: 'netscape is not a browser Discjockey knows. Say one of: safari, chrome, firefox, brave, edge.' });
+  });
   it('update_tools then rollback_tools change download_tools as the engine does', async () => {
     const evs: HubEvent[] = [];
     const f = createFakeBridge('normal', { speed: 50, emit: (e) => evs.push(e) });

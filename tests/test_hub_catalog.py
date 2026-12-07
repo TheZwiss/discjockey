@@ -8,15 +8,14 @@ from dataclasses import replace
 import pytest
 
 from discjockey.hub import catalog, shapes
-from discjockey.hub.api import CliApi, HubApi
+from discjockey.hub.api import NO_PLAN_COMMANDS, CliApi, HubApi
 from discjockey.hub.catalog import Arg, Entry
 
-# The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
-# the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
-# phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 3
+# The ceiling of entries that may still be `planned` (their command not built). Nothing may raise it. Phase 4 is
+# finished: no row is planned.
+PLANNED_CEILING = 0
 # The phases that are finished: no row may be planned for one of them.
-FINISHED_PHASES = 3
+FINISHED_PHASES = 4
 
 CLI_FIRST = {"freshness", "resolve", "find_tracks", "rekordbox_preview", "batches", "batch_detail", "history", "doctor", "status_view", "rekordbox_match", "library_superseded", "select_listing",
              "upgrade_preview", "undo_upgrade_preview", "batch_undo_preview", "result_words", "fill_facts", "facts_preview", "auto_upgrade_preview", "auto_upgrade_run", "settings_view",
@@ -397,12 +396,15 @@ def test_the_service_word_picks_the_entry():
         call.choose(parser.commands()[("login", "sign-out")], flags, {"service": "qobuz"})
 
 
-def test_a_planned_match_is_not_built_yet():
+def test_a_planned_match_is_not_built_yet(monkeypatch):
     """A word whose row is planned says so, before any flag of another row is asked for: `login sign-in` takes
-    `--browser`, which `login sign-in spotify` must not be asked for."""
+    `--browser`, which `login sign-in spotify` must not be asked for. (Phase 4 plans no row now: the Spotify row is made
+    planned here.)"""
     from discjockey.cli import parser
+    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned="phase 9: test") if e.method == "setup_spotify_login" else e
+                                                  for e in catalog.ENTRIES))
     with pytest.raises(parser.UsageError, match=r"^login sign-in spotify is not built yet\.$"):
-        parser.parse(["login", "sign-in", "spotify"])  # V4.7b builds it; until then it asks for no --browser
+        parser.parse(["login", "sign-in", "spotify"])
     with pytest.raises(parser.UsageError, match=r"^login check takes qobuz, youtube or soundcloud, not spotify\.$"):
         parser.parse(["login", "check", "spotify"])
 
@@ -479,3 +481,27 @@ def test_a_command_that_dispatches_by_id_kind_names_a_positional_and_a_rule():
         rows = [e for e in catalog.ENTRIES if " ".join(e.command) == command and name in e.params]
         assert len(rows) >= 2 and forms in ids.FORMS
         assert {e.params[name].resolve for e in rows if e.kind in ("J", "B")} == set(ids.FORMS[forms].replace(":N", "").split("|"))
+
+
+def test_every_resolve_kind_of_a_typed_word_is_one_the_api_makes_or_one_the_command_line_answers_itself():
+    """What a person types (a flag or a positional) is turned into the method's argument by `HubApi.resolve`
+    (`CliApi.RESOLVERS`) or, for a secret read from standard input (`stdin`), by the client (`call.CLIENT_RESOLVES`): a
+    kind is one or the other, never both. (An argument with no word of its own, `aiff_scope`, is made by the engine of the
+    command from other words: no resolver.)"""
+    from discjockey.cli import call
+    assert not set(CliApi.RESOLVERS) & call.CLIENT_RESOLVES
+    for entry in catalog.ENTRIES:
+        for name, arg in entry.params.items():
+            if arg.resolve is None or not (arg.flag or arg.positional):
+                continue
+            assert arg.resolve.split(":")[0] in CliApi.RESOLVERS or arg.resolve in call.CLIENT_RESOLVES, (entry.method, name)
+            assert arg.secret == (arg.resolve in call.CLIENT_RESOLVES), (entry.method, name)  # a secret is read, never looked up
+
+
+def test_no_needs_yes_dry_run_stores_a_plan_so_its_next_needs_no_plan_flag():
+    """`yes_next` adds `--yes` and nothing else: a `needs_yes` entry whose dry run stored a plan would need `--plan <id>`
+    on the line too. Today none does (the 12 rows' dry runs are `check_music_folder`, a what-if, or in
+    `NO_PLAN_COMMANDS`); a new one fails here and adds its `--plan` to `yes_next`."""
+    stores = [" ".join(e.command) for e in catalog.ENTRIES if not e.planned and e.needs_yes and e.dry_run
+              and e.dry_run != "check_music_folder" and " ".join(e.command) not in NO_PLAN_COMMANDS]
+    assert stores == []

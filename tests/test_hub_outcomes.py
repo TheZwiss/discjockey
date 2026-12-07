@@ -105,7 +105,7 @@ def test_a_step_with_no_command_of_its_own_has_a_null_then():
     assert outcomes.person_step("install_tools", hint="brew install ffmpeg")["then"] == "tools status"
     assert outcomes.person_step("add_to_path", folder="/x/bin")["then"] == "where"
     assert outcomes.person_step("sign_in", site="YouTube", browser="Chrome", job="j1")["then"] == "job wait j1"
-    assert all(step.then is None or step.then.startswith(("check done", "tools status", "where", "job wait"))
+    assert all(step.then is None or step.then.startswith(("check done", "tools status", "where", "job wait", "login qobuz", "login spotify"))
                for step in outcomes.STEPS.values())
 
 
@@ -119,7 +119,7 @@ def test_person_step_fills_its_words():
         "id": "step:reopen_window", "say": "Quit Discjockey and open it again.", "then": None}
     assert set(outcomes.STEPS) == {"quit_rekordbox", "relocate_new", "reload_tag", "look", "folder_access", "connect_drive",
                                    "folder_gone", "install_tools", "reopen_window", "add_to_path", "sign_in", "keychain",
-                                   "full_disk_access"}
+                                   "full_disk_access", "qobuz_password", "spotify_app"}
 
 
 class Fake:

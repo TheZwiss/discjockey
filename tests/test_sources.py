@@ -151,7 +151,7 @@ def test_spotify_source_interface():
 
 def test_spotify_login_state_is_a_local_file_check(support):
     state = spotify.login_state(support)
-    assert state.state == "missing" and state.message == "Spotify is not set up yet. Run: discjockey setup"
+    assert state.state == "missing" and state.message == "Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify --client-id <ID>`, then `discjockey login sign-in spotify`."
     support.support.mkdir(parents=True, exist_ok=True)
     support.spotify_app.write_text(json.dumps({"client_id": "cid"}))
     assert spotify.login_state(support).state == "missing"  # the token is still missing

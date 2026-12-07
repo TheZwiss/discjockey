@@ -119,7 +119,6 @@ def test_a_planned_command_is_in_no_help_and_answers_usage(capsys):
     loop: it passes, with nothing to loop over, once phase 4 has built everything."""
     built = {" ".join(e.command) for e in parser.built()}
     planned = sorted({" ".join(e.command) for e in catalog.ENTRIES if e.planned and e.command} - built)
-    planned = [c for c in planned if parser.route(c.split()) == "new"]  # `setup ...` is still the old parser's (V4.7b)
     code, env = run_json(["help"], capsys)
     listed = {row["command"] for row in env["data"]["commands"]}
     assert code == 0 and not listed & set(planned)
@@ -390,6 +389,15 @@ def test_a_noun_or_a_command_with_help_shows_its_rows(capsys):
     assert code == 0 and [c["command"] for c in env["data"]["commands"]] == ["upgrade apply"]
     code, env = run_json(["upgrade", "apply", "local:1", "-h"], capsys)
     assert code == 0 and [c["command"] for c in env["data"]["commands"]] == ["upgrade apply"]
+
+
+def test_every_built_command_and_the_word_setup_answer_help(capsys):
+    """No line goes to an old parser any more (`setup --help` was its own): each command's `--help` is its help page."""
+    for command in sorted({" ".join(e.command) for e in parser.built()}):
+        code, env = run_json([*command.split(), "--help", "--json"], capsys)
+        assert code == 0 and command in {c["command"] for c in env["data"]["commands"]}, command
+    code, env = run_json(["setup", "--help", "--json"], capsys)
+    assert code == 0 and {c["command"] for c in env["data"]["commands"]} == {"setup status", "setup music", "setup skip-import"}
 
 
 def test_help_of_a_word_that_does_not_exist_is_still_bad_args(capsys):

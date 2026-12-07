@@ -36,7 +36,7 @@ from urllib.parse import quote
 
 from .. import __version__, align, browsers, candidates, config, db, library, ops, planner, playlists_file as pf, qobuz
 from .. import aiff_plan as plans, audio, cdj, missing, models, quality
-from .. import app_update as update_check, setup_cmd, tool_updates, tools
+from .. import app_update as update_check, tool_updates, tools
 from .. import folders as folders_mod, importer, scanner, sources, tidy
 from ..sources import soundcloud, spotify, youtube_music
 from ..sources.soundcloud import YOU as SOUNDCLOUD_YOU  # the module imports yt-dlp only inside functions
@@ -60,9 +60,9 @@ from ..qobuz import QobuzError, QobuzLoginRejected, QobuzNotSetUp, QobuzSource, 
 from .. import settings as settings_mod
 from ..settings import (MAX_DAILY_LIMIT, MAX_EXTRA, SCOPE_KINDS, Settings, SettingsError, extra_json, is_scope_target,
                         load_settings, update_settings_held)
-from ..setup_cmd import TOOL_HINTS
 from ..words import MISSING, NOT_CHOSEN  # the gate's words (`doctor` says them too)
-from ..sources.spotify import REDIRECT_URI
+from ..sources.spotify import REDIRECT_URI, SpotifyError
+from ..tools import TOOL_HINTS
 
 if TYPE_CHECKING:
     from .shapes.setup import PlaylistOp, SaveFiles
@@ -406,24 +406,31 @@ def qobuz_login_saved(support: SupportPaths) -> bool:
     return bool(q.get("email_or_userid")) and bool(q.get("password_or_token"))
 
 
+def spotify_files(support: SupportPaths) -> tuple[bool, bool, str | None]:
+    """(a Client ID is saved, a login is saved, the account's saved name) from the two Spotify files; never a secret."""
+    app = login = False
+    user = None
+    try:
+        data = json.loads(support.spotify_app.read_text(encoding="utf-8"))
+        app = bool(data.get("client_id"))
+        user = data.get("user") if isinstance(data.get("user"), str) else None
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        login = bool(json.loads(support.spotify_token.read_text(encoding="utf-8")).get("refresh_token"))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return app, login, user
+
+
 def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which: Callable[[str], str | None],
                  home: Path | None = None) -> dict:
     """What is set up (spec 6.9; the music folder first, spec public-release §4). Never returns any secret, only
     whether it is there. `paths`: the bound library (None: no music folder yet, so no playlists); `music`:
     HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read)."""
     tools = {tool: which(tool) is not None for tool in TOOL_HINTS}
-    spotify_app = spotify_login = playlists_ok = False
-    spotify_user = None
-    try:
-        app = json.loads(support.spotify_app.read_text(encoding="utf-8"))
-        spotify_app = bool(app.get("client_id"))
-        spotify_user = app.get("user") if isinstance(app.get("user"), str) else None
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
-        spotify_login = bool(json.loads(support.spotify_token.read_text(encoding="utf-8")).get("refresh_token"))
-    except (OSError, ValueError, AttributeError):
-        pass
+    spotify_app, spotify_login, spotify_user = spotify_files(support)
+    playlists_ok = False
     qobuz_ok = qobuz_login_saved(support)
     if paths is not None:
         try:
@@ -1765,8 +1772,11 @@ class HubApi:
     @bridge
     def downloads_view(self) -> dict:
         """The source ladder and the account panels (Settings, Setup): each source's state and the library by rung.
-        Without a music folder the library counts are zero."""
-        return {"downloads": self._downloads()}
+        Without a music folder the library counts are zero. `spotify`: Spotify's state, which is no rung (`login list`)."""
+        app, login, user = spotify_files(self._support)
+        used = any(service == "spotify" for service, _ in self._logins())
+        return {"downloads": self._downloads(),
+                "spotify": views.spotify_view(app, login, user, self._settings().spotify_skipped, used)}
 
     def _downloads(self, records: bool = True) -> dict:
         """`views.downloads` for the settings as they are now (`downloads_view`'s answer and `doctor`'s read).
@@ -3689,21 +3699,50 @@ class HubApi:
 
     @bridge
     def setup_save_client_id(self, client_id: str) -> dict:
-        value = (client_id or "").strip()
-        if not CLIENT_ID.fullmatch(value):
-            raise ValueError("That does not look like a Client ID (32 letters and digits).")
+        value = self._client_id_checked(client_id)
 
         def work(ctx) -> dict:
-            self._save_spotify_app(value, None)
+            self._save_client_id(value)
             return {}
 
         return {"job_id": self._settings_job("setup_save_client_id", work).id}
 
+    @staticmethod
+    def _client_id_checked(client_id: str | None) -> str:
+        """The Client ID as `.spotify_app.json` keeps it (stripped), or `refused` with the steps that make a Spotify app.
+        `setup_save_client_id` and its check before the job (`prejob_setup_save_client_id`) both ask this."""
+        value = (client_id or "").strip()
+        if not CLIENT_ID.fullmatch(value):
+            raise OpProblem(engine_words.CLIENT_ID_BAD, "refused", person_steps=[outcomes.person_step("spotify_app")])
+        return value
+
+    def _save_client_id(self, client_id: str) -> None:
+        """Saves the Client ID the person pasted. The same ID again changes nothing about the login (the account's name
+        and the token stay); another ID is another Spotify app, whose login the old token is not: it goes with the name,
+        in the same hold of the support lock."""
+        with library.support_lock(self._support.support):
+            saved = self._saved_client_id()
+            if saved == client_id:
+                return
+            self._support.spotify_token.unlink(missing_ok=True)
+            self._write_spotify_app(client_id, None)
+
+    def _saved_client_id(self) -> str | None:
+        """The Client ID in `.spotify_app.json`, or None (no file, or one that does not hold one)."""
+        try:
+            return json.loads(self._support.spotify_app.read_text(encoding="utf-8"))["client_id"] or None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
     def _save_spotify_app(self, client_id: str, user: str | None) -> None:
         """.spotify_app.json: the Client ID and, after a login, the account's display name (Settings: "connected as")."""
-        data = {"client_id": client_id, **({"user": user} if user else {})}
         with library.support_lock(self._support.support):
-            library.write_json_atomic(self._support.spotify_app, data, parents=True)  # the support folder may be new
+            self._write_spotify_app(client_id, user)
+
+    def _write_spotify_app(self, client_id: str, user: str | None) -> None:
+        """The write of `.spotify_app.json`; the caller holds the support lock."""
+        data = {"client_id": client_id, **({"user": user} if user else {})}
+        library.write_json_atomic(self._support.spotify_app, data, parents=True)  # the support folder may be new
 
     @bridge
     def spotify_sign_out(self) -> dict:
@@ -3723,13 +3762,24 @@ class HubApi:
     @bridge
     def setup_spotify_login(self) -> dict:
         """Opens the system browser for the Spotify login; the job ends by itself when the login comes back, after
-        5 minutes, or with stop()."""
+        5 minutes, or with stop(). While it waits its record says what only the person can do (`step:sign_in`)."""
         def work(ctx) -> dict:
+            client_id = self._saved_client_id()
+            if client_id is None:
+                raise OpProblem("Paste the Client ID first.")
+
+            def browser_opens(url: str) -> None:
+                default = browsers.default_browser(self._svc.home)
+                ctx.set_person_steps([outcomes.person_step("sign_in", site="Spotify", job=ctx.job_id,
+                                                           browser=BROWSERS[default] if default in BROWSERS else "web browser")])
+
             try:
-                client_id = json.loads(self._support.spotify_app.read_text(encoding="utf-8"))["client_id"]
-            except (OSError, ValueError, KeyError):
-                raise OpProblem("Paste the Client ID first.") from None
-            spotify.login(client_id, self._support.spotify_token, open_browser=self._svc.open_url, token=ctx.token)
+                spotify.login(client_id, self._support.spotify_token, open_browser=self._svc.open_url, on_url=browser_opens,
+                              token=ctx.token)
+            except SpotifyError as e:  # the same kind and words for the window; the command line also learns what to run
+                raise OpProblem(str(e), e.kind, next=[self._spotify_sign_in_next()]) from None
+            finally:
+                ctx.set_person_steps([])  # a stop, a refusal or a timeout leaves no step behind
             _, name = spotify.current_user(spotify.load_session(self._support))
             self._save_spotify_app(client_id, name)
             self._update_settings(lambda s: replace(s, spotify_skipped=False))
@@ -3737,6 +3787,10 @@ class HubApi:
             return {"user": name}
 
         return {"job_id": self._settings_job("setup_spotify_login", work).id}
+
+    @staticmethod
+    def _spotify_sign_in_next() -> dict:
+        return {"run": "login sign-in spotify", "why": engine_words.SPOTIFY_SIGN_IN_WHY}
 
     @bridge
     def setup_skip_spotify(self) -> dict:
@@ -3914,16 +3968,25 @@ class HubApi:
         def work(ctx) -> dict:
             try:
                 qobuz.password_login(self._support, email or "", password or "")
-            except QobuzLoginRejected:  # Qobuz refused it; offline or a Qobuz hiccup records nothing
+            except QobuzLoginRejected as e:  # Qobuz refused it; offline or a Qobuz hiccup records nothing
                 self._update_settings(lambda s: s.with_check("qobuz", self._check_record(
                     {"ok": False, "problem": "login_failed", "kbps": None})))
-                raise
+                raise OpProblem(login_problem(e), "failed", reason="qobuz_login_failed", next=[self._qobuz_login_next()],
+                                person_steps=[outcomes.person_step("qobuz_password", email=shlex.quote((email or "").strip()))]
+                                ) from None
+            except QobuzError as e:  # offline or a Qobuz hiccup: said in words, nothing recorded
+                raise OpProblem(login_problem(e), "failed") from None
             self._update_settings(lambda s: replace(s, qobuz_skipped=False).with_check(
                 "qobuz", self._check_record({"ok": True, "problem": None, "kbps": None})))
             self._clear_read_problem("qobuz")  # a read problem about Qobuz's login is out of date now
             return {}
 
         return {"job_id": self._settings_job("setup_qobuz_login", work).id}
+
+    @staticmethod
+    def _qobuz_login_next() -> dict:
+        """The way in to Qobuz: what `login check qobuz` and a refused login name to run (`<e-mail>` is the person's)."""
+        return {"run": "login qobuz --email <e-mail> --password-stdin", "why": engine_words.QOBUZ_LOGIN_WHY}
 
     def _check_record(self, check: dict) -> dict:
         """A login check as settings.json keeps it (Settings shows "checked today" without checking again)."""
@@ -3934,7 +3997,8 @@ class HubApi:
         if service not in ACCOUNTS:
             raise ValueError(f"service must be one of {', '.join(ACCOUNTS)}")
         if browser is not None and browser not in BROWSERS:
-            raise ValueError(f"browser must be one of {', '.join(BROWSERS)}")
+            raise OpProblem(engine_words.BROWSER_UNKNOWN.format(browser=browser, keys=", ".join(BROWSERS)), "refused",
+                            next=[self._login_find_next(service)])
 
     def _sign_in_checked(self, service: str, browser: str) -> None:
         """`account_sign_in`'s refusals: a service or browser it does not know, a browser that is not installed (the
@@ -4204,11 +4268,13 @@ class HubApi:
                 source = self._svc.open_qobuz(self._support)
                 found = bool(source.search("Daft Punk One More Time", limit=1))
             except QobuzNotSetUp:  # no login was ever saved: nothing was asked of Qobuz, nothing is recorded
-                raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up") from None
+                raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up",
+                                next=[self._qobuz_login_next()]) from None
             except QobuzLoginRejected as e:  # Qobuz said no to the saved login: Settings shows it as signed out
                 self._update_settings(lambda s: s.with_check("qobuz", self._check_record(
                     {"ok": False, "problem": "login_failed", "kbps": None})))
-                raise OpProblem(login_problem(e), "failed", reason="qobuz_login_failed") from None
+                raise OpProblem(login_problem(e), "failed", reason="qobuz_login_failed",
+                                next=[self._qobuz_login_next()]) from None
             except Exception as e:  # noqa: BLE001 - offline, a Qobuz error, a failed search: says nothing about the
                 # login, so no check is recorded (the last one stays). login_problem words streamrip's errors plainly
                 if isinstance(e, QobuzError):
@@ -4505,6 +4571,17 @@ class HubApi:
             return {"message": engine_words.SPOTIFY_SIGNED_OUT}
         if method == "qobuz_check_login":
             return {"message": engine_words.QOBUZ_LOGIN_WORKS}
+        if method == "setup_qobuz_login":
+            return {"message": engine_words.QOBUZ_LOGIN_SAVED}
+        if method == "setup_spotify_login":
+            if user := result.get("user"):
+                return {"message": engine_words.SPOTIFY_CONNECTED.format(user=user)}
+            return {"message": engine_words.SPOTIFY_CONNECTED_NO_NAME}
+        if method == "setup_save_client_id":  # its result is `{}`: what the saved ID did to the login is read from the files
+            if self._support.spotify_token.exists():
+                return {"message": engine_words.SPOTIFY_APP_KEPT}
+            return {"message": engine_words.SPOTIFY_APP_SAVED,
+                    "next": [self._spotify_sign_in_next()]}
         if method == "set_music_folder" and isinstance(result.get("music"), dict) and result["music"].get("path"):
             path = result["music"]["path"]
             out: dict = {"message": engine_words.MUSIC_FOLDER_SET.format(path=path)}
@@ -5357,7 +5434,30 @@ class CliApi(HubApi):
         """`qobuz_check_login`'s refusal (no Qobuz login was ever saved) answered before the job: no job record is made
         for a check that has nothing to check. A running sync is the method's own `busy` (`--wait-busy` asks again)."""
         if not qobuz_login_saved(self._support):
-            raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up")
+            raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up",
+                            next=[self._qobuz_login_next()])
+        return {}
+
+    @_answering
+    def prejob_setup_qobuz_login(self, email: str, password: str) -> dict:
+        """`setup_qobuz_login`'s refusal (no e-mail address, no password) answered before the job, changing nothing: no job
+        record, no worker, and the password goes no further. Qobuz itself is asked by the job."""
+        if "@" not in (email or "").strip() or not password:
+            raise OpProblem(engine_words.QOBUZ_LOGIN_NEEDS, "refused")
+        return {}
+
+    @_answering
+    def prejob_setup_save_client_id(self, client_id: str) -> dict:
+        """`setup_save_client_id`'s refusal (not a Client ID) answered before the job: the check the method makes."""
+        self._client_id_checked(client_id)
+        return {}
+
+    @_answering
+    def prejob_setup_spotify_login(self) -> dict:
+        """`setup_spotify_login`'s refusal (no Client ID saved) answered before the job: no job record, no browser opened.
+        The method keeps its own check for the window."""
+        if self._saved_client_id() is None:
+            raise OpProblem(engine_words.SPOTIFY_APP_MISSING, "not_set_up", person_steps=[outcomes.person_step("spotify_app")])
         return {}
 
     @cli_first

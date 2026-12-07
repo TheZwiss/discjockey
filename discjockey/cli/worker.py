@@ -22,6 +22,7 @@ What it does, in this order:
 the window's jobs use it too): written at every status change and at most once a second otherwise (`JobFiles.update`)."""
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -32,6 +33,7 @@ import traceback
 from datetime import datetime
 
 from .. import events as ev
+from .. import words as engine_words
 from ..events import CTRL_C_REPEAT_S
 from ..hub import catalog, jobs, outcomes, registry
 from . import bind, envelope
@@ -186,17 +188,34 @@ def _stopped_reason(env: dict, signals: StopSignals) -> dict:
     return env
 
 
+def _secrets() -> dict:
+    """What the spawner sent on stdin for a job with a secret argument: one JSON object (`call.spawn_worker`); empty when
+    nothing came (a worker started by hand) or it is not one."""
+    try:
+        got = json.loads(sys.stdin.read() or "{}")
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
 def _call(api, method: str, args: dict) -> dict:
     return getattr(api, method)(**args)
 
 
 def _work(files: registry.JobFiles, record: dict, sink: Sink, api, signals: StopSignals) -> dict:
     """Asks the method to start the job until it ran or the wait for the library is over; the envelope of the end."""
-    command, method, args = record["command"], record["method"], record.get("args") or {}
+    command, method = record["command"], record["method"]
+    entry = catalog.entry_of(method, command)
+    args = catalog.method_args(entry, record.get("args") or {}) if entry is not None else record.get("args") or {}
     roots = record.get("roots") or {}
     deadline = time.monotonic() + float(record.get("wait_busy") or 0)
     token = bind.job_token(api)
     entries = catalog.by_method(method)
+    if (needed := catalog.SECRET_PARAMS.get(method)):  # the password came on stdin (`call.spawn_worker`), never from a file
+        secrets = _secrets()
+        if not needed <= secrets.keys():
+            return envelope.problem(command, "failed", "crashed", engine_words.SECRET_LOST, job=files.id)
+        args = {**args, **{name: secrets[name] for name in needed}}
     try:
         if entries and entries[0].kind == "RJ":  # a read that takes long: no library lock, no `Jobs` job
             return _stopped_reason(_read_job(files, command, method, args, api, deadline, token), signals)

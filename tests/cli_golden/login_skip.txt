@@ -1,1 +1,1 @@
-Qobuz left out. Syncs now start with the artists' own files on SoundCloud, then your download accounts. Sign in to Qobuz any time to use it again.
+Qobuz left out. Syncs now start with the artists' own files on SoundCloud, then your download accounts. Sign in to Qobuz any time to use it again: `login qobuz --email <e-mail> --password-stdin`.

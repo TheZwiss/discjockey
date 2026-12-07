@@ -1,7 +1,8 @@
-"""Group V4.7a (issue 39 phase 4, wave B): the login commands that need no password and no OAuth: `login skip
-qobuz|spotify`, `login sign-out youtube|soundcloud|spotify --yes`, `login check qobuz|youtube|soundcloud`, `login use
-youtube|soundcloud --browser B` and `login sign-in youtube|soundcloud --browser B`. The service word picks the entry
-(`catalog.match_row`, `parser.matched_entry`: tests/test_hub_catalog.py has the engine's own cases).
+"""Groups V4.7a and V4.7b (issue 39 phase 4, wave B): the login commands. V4.7a: those that need no password and no
+OAuth: `login skip qobuz|spotify`, `login sign-out youtube|soundcloud|spotify --yes`, `login check
+qobuz|youtube|soundcloud`, `login use youtube|soundcloud --browser B` and `login sign-in youtube|soundcloud --browser B`.
+V4.7b: `login qobuz --email E --password-stdin` and `login spotify --client-id ID` (and `login sign-in spotify`). The service
+word picks the entry (`catalog.match_row`, `parser.matched_entry`: tests/test_hub_catalog.py has the engine's own cases).
 
 Nothing reaches a service or a real browser: Qobuz and the browsers are fakes the test sets on the api's services (the
 client's and the worker's alike: `Browser` here, `browsers.installed` / `browsers.logins` patched, and conftest's guard
@@ -12,16 +13,22 @@ methods are T10's (`test_cli_locks.DRIVERS`); the pages are `tests/cli_golden/{l
 login_check_qobuz}.txt`."""
 from __future__ import annotations
 
+import getpass
+import io
 import json
+import os
 import shlex
+import shutil
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from discjockey import browsers, library, qobuz, words
-from discjockey.cli import bind, follow, parser
-from discjockey.hub import api as api_mod, catalog, registry
+from discjockey.cli import bind, call, follow, parser
+from discjockey.hub import api as api_mod, catalog, outcomes, registry
+from discjockey.sources import spotify
 from discjockey.settings import Account, Settings, load_settings, save_settings
 from hub_helpers import choose_music, music_root
 from test_cli_golden import GOLDEN, check_golden, golden_page
@@ -30,9 +37,10 @@ from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtu
 OK, BAD_ARGS, REFUSED, FAILED, BUSY = 0, 2, 7, 1, 3
 SECRET = "planted-secret-4f2a"
 NEEDS_PERSON, STOPPED = 4, 5
-NEW = {("login", "skip"), ("login", "sign-out"), ("login", "check"), ("login", "use"), ("login", "sign-in")}
+NEW = {("login", "skip"), ("login", "sign-out"), ("login", "check"), ("login", "use"), ("login", "sign-in"),
+       ("login", "qobuz"), ("login", "spotify")}
 METHODS = ("setup_skip_qobuz", "setup_skip_spotify", "setup_forget_account", "spotify_sign_out", "qobuz_check_login",
-           "setup_account", "account_sign_in")
+           "setup_account", "account_sign_in", "setup_qobuz_login", "setup_save_client_id", "setup_spotify_login")
 NO_LOGIN = {"readable": True, "problem": None, "profiles": []}
 
 
@@ -163,6 +171,33 @@ def operations(capsys) -> list[dict]:
     return [e for e in run_json(["history"], capsys)[1]["data"]["entries"] if e["kind"] == "operation"]
 
 
+class Stdin(io.StringIO):
+    """A standard input with a say on whether it is a terminal (pytest replaces `sys.stdin`)."""
+
+    def __init__(self, text: str = "", tty: bool = False):
+        super().__init__(text)
+        self.tty = tty
+
+    def isatty(self) -> bool:
+        return self.tty
+
+
+def give_stdin(monkeypatch, text: str = "", tty: bool = False) -> None:
+    monkeypatch.setattr(sys, "stdin", Stdin(text, tty))
+
+
+@pytest.fixture
+def qobuz_logins(monkeypatch):
+    """`qobuz.password_login` as a fake that records `(email, password)` and saves nothing (no Qobuz is asked)."""
+    made: list[tuple[str, str]] = []
+    monkeypatch.setattr(qobuz, "password_login", lambda paths, email, password: made.append((email, password)))
+    return made
+
+
+def saved_check(lib) -> dict | None:
+    return load_settings(lib.settings_file).qobuz_last_check
+
+
 # --- login skip -----------------------------------------------------------------------------------------------------
 
 def test_login_skip_qobuz_and_spotify_save_the_choice_say_it_and_log_nothing(lib, capsys):
@@ -174,6 +209,21 @@ def test_login_skip_qobuz_and_spotify_save_the_choice_say_it_and_log_nothing(lib
         assert (code, env["outcome"], env["command"], env["message"]) == (OK, "ok", "login skip", message), env
         assert getattr(load_settings(lib.settings_file), key) is True
     assert operations(capsys) == before  # c8.3: a login logs nothing
+
+
+def test_a_job_record_keeps_the_service_word_and_the_method_still_gets_none(lib, capsys, monkeypatch):
+    """B-5: `args {}` said nothing of which service `login skip qobuz` was about; the worker strips the word again."""
+    save_spotify(lib.support)
+    assert run_json(["login", "skip", "qobuz"], capsys)[0] == OK
+    assert job_record(lib)["args"] == {"service": "qobuz"}
+    for path in jobs_folder(lib).glob("*"):
+        shutil.rmtree(path)
+    assert run_json(["login", "sign-out", "spotify", "--yes"], capsys)[0] == OK
+    assert job_record(lib)["args"] == {"service": "spotify"}
+    for path in jobs_folder(lib).glob("*"):
+        shutil.rmtree(path)
+    code, env = run_json(["call", "setup_skip_spotify"], capsys)  # `call` picks the row by the method: the same record
+    assert (code, env["outcome"]) == (OK, "ok") and job_record(lib)["args"] == {"service": "spotify"}
 
 
 def test_login_skip_names_the_services_it_takes(lib, capsys):
@@ -202,6 +252,71 @@ def test_login_sign_out_without_yes_asks_with_the_windows_question_and_makes_no_
         assert env["message"] == catalog.CONFIRM[key] and env["job"] is None
     assert lib.settings_file.read_bytes() == settings and (lib.support / ".spotify_token.json").read_bytes() == token
     assert not jobs_folder(lib).exists()
+
+
+def test_a_refused_sign_out_names_the_line_that_does_it(lib, capsys):
+    """Design §4.3: every refusal carries `next`; a `needs_yes` one says the typed line with `--yes` (not the output flags)."""
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    code, env = run_json(["login", "sign-out", "youtube"], capsys)
+    assert (code, env["reason"]) == (REFUSED, "needs_yes")
+    assert nexts(env) == [{"run": "login sign-out youtube --yes", "why": words.YES_WHY}]
+    code, out, _ = run(["login", "sign-out", "youtube", "--no-color", "--verbose", "--json"], capsys)
+    assert nexts(json.loads(out)) == nexts(env)  # the output flags never reach the line
+    assert not jobs_folder(lib).exists()
+
+
+@pytest.mark.parametrize("argv, line", [
+    (["batch", "undo", "moves:1", "--limit", "5", "--json"], "batch undo moves:1 --yes"),  # `undo_preview` pages with these
+    (["batch", "undo", "moves:1", "--offset=20", "--limit=5"], "batch undo moves:1 --yes"),
+    (["--json", "login", "sign-out", "my account"], "login sign-out 'my account' --yes"),  # quoted for a shell
+    (["call", "setup_forget_account", "--args", "-"], None),  # reads stdin: not runnable as it stands
+    (["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], None),
+    (["track", "undo", "-"], None),
+])
+def test_yes_next_is_the_typed_line_without_paging_and_output_flags_and_none_for_stdin(argv, line):
+    refusal = {"outcome": "refused", "reason": "needs_yes", "next": []}
+    env = call.yes_next(argv, dict(refusal))
+    assert env["next"] == ([] if line is None else [{"run": line, "why": words.YES_WHY}])
+
+
+def test_yes_next_leaves_every_other_answer_and_a_next_that_is_there_alone():
+    named = {"outcome": "refused", "reason": "needs_yes", "next": [{"run": "x", "why": "y"}]}
+    assert call.yes_next(["batch", "undo", "moves:1"], named) == named
+    other = {"outcome": "refused", "reason": "no_library", "next": []}
+    assert call.yes_next(["batch", "undo", "moves:1"], other) == other
+    assert call.yes_next(["login", "list"], {"outcome": "ok", "reason": None, "next": []})["next"] == []
+
+
+# --- login list shows Spotify ----------------------------------------------------------------------------------------
+
+def spotify_of(capsys) -> dict:
+    code, env = run_json(["login", "list"], capsys)
+    assert (code, env["outcome"]) == (OK, "ok"), env
+    return env["data"]["spotify"]
+
+
+def test_login_list_says_how_spotify_stands(lib, capsys):
+    """B-1 (design §4.3): the command line shows what Settings shows. The states follow the window's rule."""
+    lib.playlists_file.write_text("")  # no playlist line is Spotify's
+    assert spotify_of(capsys) == {"state": "not_set_up", "user": None, "text": words.SPOTIFY_STATE["not_set_up"]}
+    (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": "a" * 32}))
+    assert spotify_of(capsys) == {"state": "not_connected", "user": None, "text": words.SPOTIFY_STATE["not_connected"]}
+    save_settings(lib.settings_file, Settings(spotify_skipped=True))
+    assert spotify_of(capsys)["state"] == "left_out"  # chosen not to use it, and no line needs it
+    lib.playlists_file.write_text("Hard Bounce = https://open.spotify.com/playlist/0DiscjockeyExampleList\n")
+    assert spotify_of(capsys)["state"] == "not_connected"  # a switched-on Spotify line makes the missing login a problem again
+    save_spotify(lib.support)
+    assert spotify_of(capsys) == {"state": "connected", "user": "DJ One", "text": "Connected as DJ One."}
+    (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": "a" * 32}))  # a login whose account has no saved name
+    assert spotify_of(capsys) == {"state": "connected", "user": None, "text": words.SPOTIFY_STATE_NO_NAME}
+
+
+def test_login_list_prints_spotify_and_no_secret(lib, capsys):
+    save_spotify(lib.support)
+    code, out, _ = run(["login", "list"], capsys)
+    assert code == OK and "Connected as DJ One." in out and SECRET not in out
+    code, out, _ = run(["login", "list", "--json"], capsys)
+    assert SECRET not in out
 
 
 def test_a_sign_out_of_a_service_it_does_not_know_is_bad_args_before_yes(lib, capsys):
@@ -406,16 +521,39 @@ def test_login_use_shows_the_keychain_step_while_a_chrome_login_is_read(lib, cap
 
 def test_login_use_refuses_a_browser_it_does_not_know_or_that_is_not_installed_before_any_job(lib, capsys, fake_browser):
     code, env = run_json(["login", "use", "youtube", "--browser", "netscape"], capsys)
-    assert (code, env["outcome"]) == (REFUSED, "refused") and "browser must be one of" in env["message"], env
-    code, env = run_json(["login", "use", "qobuz", "--browser", "chrome"], capsys)
-    assert (code, env["outcome"]) == (REFUSED, "refused") and "service must be one of" in env["message"], env
+    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", words.BROWSER_UNKNOWN.format(
+        browser="netscape", keys="safari, chrome, firefox, brave, edge")), env
+    assert env["message"] == "netscape is not a browser Discjockey knows. Say one of: safari, chrome, firefox, brave, edge."
+    assert nexts(env) == [{"run": "login find youtube", "why": "the browsers on this Mac that are signed in to YouTube"}]
     code, env = run_json(["login", "use", "youtube", "--browser", "brave"], capsys)  # known, not installed
     assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", "Brave isn't installed on this Mac."), env
     assert nexts(env) == [{"run": "login find youtube", "why": "the browsers on this Mac that are signed in to YouTube"}]
     assert parser.parse(shlex.split(nexts(env)[0]["run"])).command == ("login", "find")
     assert not jobs_folder(lib).exists() and fake_browser.checked == []
-    code, env = run_json(["login", "use", "youtube"], capsys)
-    assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "--browser is missing.")
+
+
+def test_a_service_word_outside_the_words_of_the_command_is_bad_args_before_any_missing_flag(lib, capsys):
+    """B-2 (V4.7b deviation 3): `login use qobuz` names the words `login use` takes, with or without `--browser`."""
+    for line in (["login", "use", "qobuz"], ["login", "use", "qobuz", "--browser", "brave"], ["login", "use", "Spotify"]):
+        code, env = run_json(line, capsys)
+        assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "usage"), env
+        assert env["message"] == f"login use takes youtube or soundcloud, not {line[2].lower()}."
+    assert run_json(["login", "find", "qobuz"], capsys)[1]["message"] != ""  # `login find` lists no words: not this check's
+    assert not jobs_folder(lib).exists()
+
+
+def test_a_missing_browser_names_login_find_for_the_service_typed(lib, capsys):
+    """B-3: `login use` and `login sign-in` without `--browser` say how to find the browsers that are signed in."""
+    for line in (["login", "use", "youtube"], ["login", "sign-in", "soundcloud"]):
+        code, env = run_json(line, capsys)
+        assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "--browser is missing."), env
+        service = line[2]
+        assert nexts(env) == [{"run": f"login find {service}", "why": words.LOGIN_FIND_WHY.format(
+            site={"youtube": "YouTube", "soundcloud": "SoundCloud"}[service])}]
+        assert parser.parse(shlex.split(nexts(env)[0]["run"])).command == ("login", "find")
+    code, env = run_json(["login", "use", "youtube", "--profile", "x"], capsys)
+    assert (code, env["message"]) == (BAD_ARGS, "--browser is missing.")
+    assert not jobs_folder(lib).exists()
 
 
 def test_login_use_with_a_damaged_settings_file_is_config_invalid(lib, capsys):
@@ -543,12 +681,22 @@ def test_login_sign_in_refuses_before_any_job_what_it_cannot_do(lib, capsys, fak
     assert not jobs_folder(lib).exists() and fake_browser.opened == []
 
 
-def test_login_sign_in_spotify_is_not_built_yet_and_an_unknown_word_is_bad_args(lib, capsys):
-    code, env = run_json(["login", "sign-in", "spotify"], capsys)  # no --browser typed: the Spotify row asks for none
-    assert (code, env["outcome"], env["reason"], env["message"]) == (
-        BAD_ARGS, "bad_args", "usage", "login sign-in spotify is not built yet."), env
+def test_help_shows_the_service_words_of_a_command_whose_rows_name_their_service(capsys):
+    code, env = run_json(["help", "login", "sign-in"], capsys)
+    [command] = env["data"]["commands"]
+    [service] = [a for a in command["args"] if a["name"] == "service"]
+    assert service["word"] == "youtube|soundcloud|spotify" and "--browser" in [a["word"] for a in command["args"]]
+    code, out, _ = run(["help", "login", "sign-in"], capsys)
+    assert "youtube|soundcloud|spotify" in out and "youtube|soundcloud " not in out.replace("youtube|soundcloud|spotify", "")
+
+
+def test_login_sign_in_names_the_services_it_takes_and_refuses_a_flag_its_service_does_not_take(lib, capsys):
     code, env = run_json(["login", "sign-in", "qobuz", "--browser", "chrome"], capsys)
     assert (code, env["message"]) == (BAD_ARGS, "login sign-in takes youtube, soundcloud or spotify, not qobuz.")
+    code, env = run_json(["login", "sign-in", "spotify", "--browser", "chrome"], capsys)  # B-4 of V4.7a: never ignored
+    assert (code, env["outcome"], env["reason"], env["message"]) == (
+        BAD_ARGS, "bad_args", "usage", "login sign-in spotify does not take --browser. `help login sign-in` lists what each "
+                                       "service takes."), env
     assert not jobs_folder(lib).exists()
 
 
@@ -559,11 +707,131 @@ def test_a_sign_in_with_a_damaged_settings_file_is_config_invalid(lib, capsys, f
     assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "config_invalid"), env
 
 
+# --- login sign-in spotify ------------------------------------------------------------------------------------------
+
+class SpotifyLogin:
+    """`spotify.login` as the test makes it: told the link first (`on_url`, as the real one is just before the browser
+    opens), then `during()` runs in the worker (it reads the job's record or presses Stop), then the login either raises
+    `raises` or saves a token (holding `SECRET`) through `spotify._save_token`, as the real one does."""
+
+    def __init__(self):
+        self.calls, self.steps, self.raises, self.during = [], [], None, None
+        self.worker_api = None
+
+    def login(self, client_id, token_path, open_browser=None, on_url=None, token=None):
+        self.calls.append(client_id)
+        if on_url:
+            on_url("https://accounts.spotify.com/authorize?client_id=" + client_id)
+        if self.during:
+            self.during(token)
+        if self.raises:
+            raise self.raises
+        spotify._save_token(token_path, {"access_token": "access", "refresh_token": SECRET, "expires_at": 4102444800})
+
+
+@pytest.fixture
+def fake_spotify(lib, monkeypatch):
+    fake = SpotifyLogin()
+    fake.during = lambda token: fake.steps.append(job_record_of_last(lib)["person_steps"])
+    monkeypatch.setattr(spotify, "login", fake.login)
+    monkeypatch.setattr(spotify, "current_user", lambda session: ("dj1", "DJ One"))
+    return fake
+
+
+def save_client_id(support: Path, user: str | None = None) -> None:
+    (support / ".spotify_app.json").write_text(json.dumps({"client_id": CLIENT_ID, **({"user": user} if user else {})}))
+
+
+def test_login_sign_in_spotify_waits_with_a_sign_in_step_then_connects_and_clears_it(lib, capsys, fake_spotify):
+    save_client_id(lib.support)
+    save_settings(lib.settings_file, Settings(spotify_skipped=True))
+    before = operations(capsys)
+    code, env = run_json(["login", "sign-in", "spotify"], capsys)
+    assert (code, env["outcome"], env["command"], env["message"]) == (
+        OK, "ok", "login sign-in", words.SPOTIFY_CONNECTED.format(user="DJ One")), env
+    [[step]] = fake_spotify.steps  # what `job show` printed while the login waited
+    record = job_record(lib)
+    assert (step["id"], step["then"]) == ("step:sign_in", f"job wait {record['id']}")
+    assert step["say"] == "Sign in to Spotify in the web browser window that just opened. I'll notice when you're done."
+    assert record["person_steps"] == [] and record["args"] == {"service": "spotify"} and record["library_lock"] is False
+    assert load_settings(lib.settings_file).spotify_skipped is False
+    assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": CLIENT_ID, "user": "DJ One"}
+    assert json.loads((lib.support / ".spotify_token.json").read_text())["refresh_token"] == SECRET
+    assert operations(capsys) == before and fake_spotify.calls == [CLIENT_ID]
+
+
+def test_the_sign_in_step_names_the_default_browser(lib, capsys, fake_spotify):
+    save_client_id(lib.support)
+    plist = lib.support.parent.parent / "home" / browsers.LAUNCH_SERVICES
+    handlers = {"LSHandlers": [{"LSHandlerURLScheme": "https", "LSHandlerRoleAll": "com.google.chrome"}]}
+    import plistlib
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(plistlib.dumps(handlers))
+    assert run_json(["login", "sign-in", "spotify"], capsys)[0] == OK
+    [[step]] = fake_spotify.steps
+    assert step["say"] == "Sign in to Spotify in the Chrome window that just opened. I'll notice when you're done."
+
+
+def test_a_connected_spotify_without_a_name_says_so_without_one(lib, capsys, fake_spotify, monkeypatch):
+    save_client_id(lib.support)
+    monkeypatch.setattr(spotify, "current_user", lambda session: ("", ""))
+    code, env = run_json(["login", "sign-in", "spotify"], capsys)
+    assert (code, env["message"]) == (OK, words.SPOTIFY_CONNECTED_NO_NAME)
+    assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": CLIENT_ID}
+
+
+def test_login_sign_in_spotify_without_a_client_id_is_refused_with_the_app_steps_and_no_job(lib, capsys, fake_spotify):
+    code, env = run_json(["login", "sign-in", "spotify"], capsys)
+    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "not_set_up", words.SPOTIFY_APP_MISSING), env
+    [step] = env["person_steps"]
+    assert step["id"] == "step:spotify_app" and spotify.REDIRECT_URI in step["say"]
+    assert not jobs_folder(lib).exists() and fake_spotify.calls == []
+
+
+def test_a_spotify_sign_in_that_fails_says_what_to_run_again_and_clears_the_step(lib, capsys, fake_spotify):
+    save_client_id(lib.support)
+    fake_spotify.raises = spotify.SpotifyError("Spotify's sign-in was not finished within 5 minutes. Connect Spotify again.",
+                                              "login_failed")
+    code, env = run_json(["login", "sign-in", "spotify"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "login_failed"), env
+    assert env["message"] == "Spotify's sign-in was not finished within 5 minutes. Connect Spotify again."
+    assert nexts(env) == [{"run": "login sign-in spotify", "why": words.SPOTIFY_SIGN_IN_WHY}]
+    assert job_record(lib)["person_steps"] == [] and not (lib.support / ".spotify_token.json").exists()
+    fake_spotify.raises = spotify.SpotifyError("Cannot reach Spotify.", "offline")
+    code, env = run_json(["login", "sign-in", "spotify"], capsys)
+    assert (code, env["reason"]) == (FAILED, "offline")
+
+
+def test_a_spotify_sign_in_stopped_while_it_waits_saves_nothing(lib, capsys, fake_spotify):
+    save_client_id(lib.support)
+    fake_spotify.during = lambda token: (fake_browser_stop(lib, token))
+    code, env = run_json(["login", "sign-in", "spotify"], capsys)
+    assert (code, env["outcome"]) == (STOPPED, "stopped"), env
+    assert not (lib.support / ".spotify_token.json").exists() and job_record(lib)["person_steps"] == []
+    assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": CLIENT_ID}
+    assert not lib.settings_file.exists()
+
+
+def fake_browser_stop(lib, token) -> None:
+    """Stop (`job stop`, Ctrl-C) while the login waits: the job's own token is cancelled, the next check raises."""
+    token.cancel()
+    token.check()
+
+
+def test_the_spotify_words_of_the_old_setup_say_connect_again():
+    source = Path(spotify.__file__).read_text()
+    assert "run setup again" not in source.lower()
+    assert "Connect Spotify again." in source and "Close the program that uses it" in source
+
+
 # --- no music folder, no secret -------------------------------------------------------------------------------------
 
 def test_no_login_command_of_this_file_needs_a_music_folder(tmp_path, monkeypatch, capsys, inline_workers, fake_qobuz,
-                                                            fake_browser):
+                                                            fake_browser, qobuz_logins):
     """Setup works before a folder is chosen: each command answers as it does with one (`catalog.NEEDS_NO_LIBRARY`)."""
+    monkeypatch.setattr(spotify, "login", lambda client_id, token_path, **kw: spotify._save_token(
+        token_path, {"access_token": "a", "refresh_token": SECRET, "expires_at": 4102444800}))
+    monkeypatch.setattr(spotify, "current_user", lambda session: ("dj1", "DJ One"))
     assert set(METHODS) <= catalog.NEEDS_NO_LIBRARY
     support = tmp_path / "support"
     monkeypatch.setenv(library.SUPPORT_ENV, str(support))
@@ -579,13 +847,16 @@ def test_no_login_command_of_this_file_needs_a_music_folder(tmp_path, monkeypatc
     fake_browser.scans = [found("Default")]
     for line in ("login skip qobuz", "login skip spotify", "login use youtube --browser chrome", "login check youtube",
                  "login sign-in soundcloud --browser chrome", "login sign-out youtube --yes", "login sign-out spotify --yes",
-                 "login check qobuz"):
+                 "login check qobuz", "login qobuz --email dj@example.com --password-stdin",
+                 f"login spotify --client-id {CLIENT_ID}", "login sign-in spotify"):
+        give_stdin(monkeypatch, SECRET)
         code, env = run_json(shlex.split(line), capsys)
         assert (code, env["outcome"]) == (OK, "ok"), (line, env)
-    assert not (tmp_path / "music").exists()
+    assert qobuz_logins == [("dj@example.com", SECRET)] and not (tmp_path / "music").exists()
 
 
-def test_no_secret_reaches_an_answer_or_a_job_file(lib, capsys, fake_qobuz, fake_browser):
+def test_no_secret_reaches_an_answer_or_a_job_file(lib, capsys, fake_qobuz, fake_browser, monkeypatch, qobuz_logins,
+                                                   fake_spotify):
     fake_browser.scans = [found("Default")]
     save_qobuz_login(lib.support)
     save_spotify(lib.support)
@@ -594,16 +865,228 @@ def test_no_secret_reaches_an_answer_or_a_job_file(lib, capsys, fake_qobuz, fake
     for line in ("login check qobuz", "login skip qobuz", "login skip spotify", "login sign-out youtube", "login sign-out qobuz",
                  "login sign-out youtube --yes", "login sign-out spotify --yes", "login skip youtube", "help login check",
                  "login use youtube --browser chrome", "login check youtube", "login sign-in soundcloud --browser chrome",
-                 "help login use", "help login sign-in"):
+                 "help login use", "help login sign-in", "login qobuz --email dj@example.com --password-stdin",
+                 f"login spotify --client-id {CLIENT_ID}", "login spotify --client-id nope", "help login qobuz", "help login spotify",
+                 "login sign-in spotify", "help login sign-in spotify"):
         for flag in (["--json"], []):
+            give_stdin(monkeypatch, SECRET)  # `login qobuz`'s password, a different answer for each
             _, out, err = run([*shlex.split(line), *flag], capsys)
             seen += [out, err]
     fake_qobuz.opening = qobuz.QobuzLoginRejected("Qobuz did not accept your login.")
     seen += run(["login", "check", "qobuz", "--json"], capsys)[1:]
+    monkeypatch.setattr(qobuz, "password_login", lambda *a: (_ for _ in ()).throw(qobuz.QobuzLoginRejected("Qobuz said no.")))
+    give_stdin(monkeypatch, SECRET)
+    seen += run(["login", "qobuz", "--email", "dj@example.com", "--password-stdin", "--json"], capsys)[1:]
+    give_stdin(monkeypatch, SECRET)
+    seen += run(["call", "setup_qobuz_login", "--args", '{"email": "dj@example.com"}', "--password-stdin"], capsys)[1:]
+    assert qobuz_logins and all(password == SECRET for _, password in qobuz_logins)  # the fake did get it
     assert not [text for text in seen if SECRET in text]
     files = [p for p in jobs_folder(lib).rglob("*") if p.is_file()]
     assert files and not [p for p in files if SECRET in p.read_text(errors="replace")]
     assert not [p for p in GOLDEN.glob("*.txt") if SECRET in p.read_text()]
+
+
+# --- login qobuz ----------------------------------------------------------------------------------------------------
+
+def test_login_qobuz_saves_through_the_method_says_it_and_keeps_the_password_out_of_the_record(lib, capsys, monkeypatch,
+                                                                                               qobuz_logins):
+    save_settings(lib.settings_file, Settings(qobuz_skipped=True))
+    before = operations(capsys)
+    give_stdin(monkeypatch, SECRET + "\n")
+    code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)
+    assert (code, env["outcome"], env["command"], env["message"]) == (OK, "ok", "login qobuz", words.QOBUZ_LOGIN_SAVED), env
+    assert qobuz_logins == [("dj@example.com", SECRET)]  # the line break of the pipe is not part of the password
+    settings = load_settings(lib.settings_file)
+    assert settings.qobuz_skipped is False and settings.qobuz_last_check["ok"] is True
+    assert job_record(lib)["args"] == {"email": "dj@example.com"}
+    assert operations(capsys) == before  # c8.3: a login logs nothing
+
+
+def test_login_qobuz_refuses_an_empty_password_and_an_email_without_at_before_any_job(lib, capsys, monkeypatch, qobuz_logins):
+    for text, line in (("", ["--email", "dj@example.com"]), ("\n", ["--email", "dj@example.com"]),
+                       (SECRET, ["--email", "dj.example.com"]), (SECRET, ["--email", "  "])):
+        give_stdin(monkeypatch, text)
+        code, env = run_json(["login", "qobuz", *line, "--password-stdin"], capsys)
+        assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.QOBUZ_LOGIN_NEEDS), env
+    assert not jobs_folder(lib).exists() and qobuz_logins == [] and not lib.settings_file.exists()
+    code, env = run_json(["login", "qobuz", "--email", "dj@example.com"], capsys)  # the flag that sends the password
+    assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "--password-stdin is missing.")
+    code, env = run_json(["login", "qobuz", "--password-stdin"], capsys)
+    assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "--email is missing.")
+    assert not jobs_folder(lib).exists()
+
+
+def test_a_login_qobuz_that_qobuz_rejects_is_failed_names_the_password_page_and_records_the_check(lib, capsys, monkeypatch):
+    def rejected(paths, email, password):
+        raise qobuz.QobuzLoginRejected(qobuz.login_problem(qobuz.AuthenticationError()))
+    monkeypatch.setattr(qobuz, "password_login", rejected)
+    email = "o'brien+dj@example.com"
+    give_stdin(monkeypatch, SECRET)
+    code, env = run_json(["login", "qobuz", "--email", email, "--password-stdin"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "qobuz_login_failed"), env
+    assert env["message"].startswith("Qobuz did not accept your login.") and SECRET not in json.dumps(env)
+    [step] = env["person_steps"]
+    assert step["id"] == "step:qobuz_password" and "https://www.qobuz.com/signin/forget-password" in step["say"]
+    prefix = follow.command_path() + " "
+    assert shlex.split(step["then"].removeprefix(prefix)) == ["login", "qobuz", "--email", email, "--password-stdin"]
+    assert parser.parse(shlex.split(step["then"].removeprefix(prefix))).command == ("login", "qobuz")
+    assert nexts(env) == [{"run": "login qobuz --email <e-mail> --password-stdin", "why": words.QOBUZ_LOGIN_WHY}]
+    assert saved_check(lib)["ok"] is False and saved_check(lib)["problem"] == "login_failed"
+    assert operations(capsys) == []
+
+
+def test_login_qobuz_with_a_damaged_settings_file_is_config_invalid(lib, capsys, monkeypatch, qobuz_logins):
+    lib.settings_file.write_bytes(b"this is not json" * 20)
+    give_stdin(monkeypatch, SECRET)
+    code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "config_invalid"), env
+
+
+def test_a_login_qobuz_that_cannot_reach_qobuz_is_failed_and_records_nothing(lib, capsys, monkeypatch):
+    def offline(paths, email, password):
+        raise qobuz.QobuzError("Could not log in to Qobuz (ConnectionError). Check the internet connection.")
+    monkeypatch.setattr(qobuz, "password_login", offline)
+    give_stdin(monkeypatch, SECRET)
+    code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)
+    assert (code, env["outcome"], env["reason"], env["person_steps"]) == (FAILED, "failed", "failed", []), env
+    assert "Could not log in to Qobuz" in env["message"] and saved_check(lib) is None
+
+
+def test_login_check_qobuz_and_the_skipped_words_name_the_way_in(lib, capsys, fake_qobuz):
+    code, env = run_json(["login", "check", "qobuz"], capsys)  # no login saved
+    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "not_set_up"), env
+    way = [{"run": "login qobuz --email <e-mail> --password-stdin", "why": words.QOBUZ_LOGIN_WHY}]
+    assert nexts(env) == way and not jobs_folder(lib).exists()
+    save_qobuz_login(lib.support)
+    fake_qobuz.opening = qobuz.QobuzLoginRejected("Qobuz did not accept your login.")
+    code, env = run_json(["login", "check", "qobuz"], capsys)
+    assert (code, env["reason"]) == (FAILED, "qobuz_login_failed") and nexts(env) == way
+    assert words.QOBUZ_SKIPPED.endswith("`login qobuz --email <e-mail> --password-stdin`.")
+    assert words.SPOTIFY_SKIPPED.endswith("`login sign-in spotify`.")
+
+
+def test_a_terminal_asks_for_the_password_without_echo_and_a_stop_or_an_end_of_input_starts_nothing(lib, capsys, monkeypatch,
+                                                                                                    qobuz_logins):
+    asked = []
+
+    def hidden(prompt, stream=None):
+        asked.append((prompt, stream))
+        return SECRET
+    monkeypatch.setattr(getpass, "getpass", hidden)
+    give_stdin(monkeypatch, "", tty=True)
+    code, out, err = run(["login", "qobuz", "--email", "dj@example.com", "--password-stdin", "--json"], capsys)
+    assert code == OK and asked == [("Qobuz password (not shown): ", sys.stderr)] and qobuz_logins == [("dj@example.com", SECRET)]
+    assert SECRET not in out and SECRET not in err
+    for raised, expected in ((KeyboardInterrupt(), (STOPPED, "stopped", "stop")), (EOFError(), (REFUSED, "refused", "refused"))):
+        def broken(prompt, stream=None, raised=raised):
+            raise raised
+        monkeypatch.setattr(getpass, "getpass", broken)
+        before = job_count(lib)
+        code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)  # one object, `--json`
+        assert (code, env["outcome"], env["reason"]) == expected, env
+        if expected[1] == "refused":
+            assert env["message"] == words.QOBUZ_LOGIN_NEEDS
+        assert job_count(lib) == before and len(qobuz_logins) == 1  # no job for either
+
+
+def job_count(paths) -> int:
+    return len(list(jobs_folder(paths).glob("*/state.json")))
+
+
+def test_call_setup_qobuz_login_with_the_password_on_stdin_runs_the_same_job(lib, capsys, monkeypatch, qobuz_logins):
+    give_stdin(monkeypatch, SECRET + "\n")
+    code, env = run_json(["call", "setup_qobuz_login", "--args", json.dumps({"email": "dj@example.com"}), "--password-stdin"],
+                         capsys)
+    assert (code, env["outcome"], env["command"], env["message"]) == (OK, "ok", "login qobuz", words.QOBUZ_LOGIN_SAVED), env
+    assert qobuz_logins == [("dj@example.com", SECRET)] and job_record(lib)["args"] == {"email": "dj@example.com"}
+    give_stdin(monkeypatch, "", tty=True)  # a terminal: the hidden prompt, here a Ctrl-C
+    monkeypatch.setattr(getpass, "getpass", lambda prompt, stream=None: (_ for _ in ()).throw(KeyboardInterrupt()))
+    code, env = run_json(["call", "setup_qobuz_login", "--args", json.dumps({"email": "dj@example.com"}), "--password-stdin"],
+                         capsys)
+    assert (code, env["outcome"], env["command"]) == (STOPPED, "stopped", "call"), env
+
+
+def test_a_worker_started_by_hand_without_the_password_says_so(lib, capsys, monkeypatch, qobuz_logins):
+    real = call.spawn_worker
+    monkeypatch.setattr(call, "spawn_worker", lambda files, argv=None, secrets=None: real_spawn(files))  # nothing comes on its stdin
+
+    def real_spawn(files):
+        from discjockey.cli import worker
+        files.release_claim()
+        monkeypatch.setattr(sys, "stdin", Stdin(""))
+        worker.main([files.id])
+        return type("P", (), {"wait": lambda self, timeout=None: 0, "poll": lambda self: 0})()
+    give_stdin(monkeypatch, SECRET)
+    code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)
+    assert (code, env["outcome"], env["reason"], env["message"]) == (FAILED, "failed", "crashed", words.SECRET_LOST), env
+    assert qobuz_logins == [] and real is not None
+
+
+def test_the_password_reaches_a_worker_only_through_its_stdin(tmp_path):
+    """`call.spawn_worker` with secrets: the child reads them as one JSON object on its stdin; its argv and environment
+    hold none, and without secrets its stdin is /dev/null. (No `lib`: the real spawner, not the inline one.)"""
+    reg = registry.Registry(tmp_path / "support")
+    marker = tmp_path / "read"
+    argv = [sys.executable, "-c", "import sys\nopen(sys.argv[1], 'w').write(sys.stdin.read())", str(marker)]
+    files = reg.create("setup_qobuz_login", "login qobuz", {}, "terminal", {"support": str(tmp_path / "support")})
+    process = call.spawn_worker(files, argv, {"password": SECRET})
+    files.release_claim()
+    assert process.wait(30) == 0 and json.loads(marker.read_text()) == {"password": SECRET}
+    assert SECRET not in " ".join(argv) and SECRET not in json.dumps(dict(os.environ))
+    other = reg.create("setup_qobuz_login", "login qobuz", {}, "terminal", {"support": str(tmp_path / "support")})
+    process = call.spawn_worker(other, argv)
+    other.release_claim()
+    assert process.wait(30) == 0 and marker.read_text() == ""
+    assert SECRET not in "".join(p.read_text(errors="replace") for p in (tmp_path / "support").rglob("*") if p.is_file())
+
+
+# --- login spotify --------------------------------------------------------------------------------------------------
+
+CLIENT_ID = "0123456789abcdef0123456789abcdef"
+OTHER_ID = "f" * 32
+
+
+def test_login_spotify_saves_the_client_id_and_names_the_sign_in(lib, capsys):
+    before = operations(capsys)
+    code, env = run_json(["login", "spotify", "--client-id", f" {CLIENT_ID} "], capsys)
+    assert (code, env["outcome"], env["command"], env["message"]) == (OK, "ok", "login spotify", words.SPOTIFY_APP_SAVED), env
+    assert nexts(env) == [{"run": "login sign-in spotify", "why": words.SPOTIFY_SIGN_IN_WHY}]
+    assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": CLIENT_ID}
+    assert operations(capsys) == before
+
+
+def test_the_same_client_id_keeps_the_token_and_the_name_and_a_new_one_removes_both(lib, capsys):
+    save_spotify(lib.support)
+    (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": CLIENT_ID, "user": "DJ One"}))
+    code, env = run_json(["login", "spotify", "--client-id", CLIENT_ID], capsys)
+    assert (code, env["message"], env["next"]) == (OK, words.SPOTIFY_APP_KEPT, []), env
+    assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": CLIENT_ID, "user": "DJ One"}
+    assert json.loads((lib.support / ".spotify_token.json").read_text()) == {"refresh_token": SECRET}
+    code, env = run_json(["login", "spotify", "--client-id", OTHER_ID], capsys)  # another app: its login is not the old token
+    assert (code, env["message"]) == (OK, words.SPOTIFY_APP_SAVED) and nexts(env)[0]["run"] == "login sign-in spotify"
+    assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": OTHER_ID}
+    assert not (lib.support / ".spotify_token.json").exists()
+
+
+def test_a_client_id_that_is_none_is_refused_with_the_steps_that_make_the_app_and_no_job(lib, capsys):
+    for bad in ("abc", "g" * 32, "a" * 31, ""):
+        code, env = run_json(["login", "spotify", "--client-id", bad], capsys)
+        assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.CLIENT_ID_BAD), env
+        [step] = env["person_steps"]
+        assert step["id"] == "step:spotify_app" and spotify.REDIRECT_URI in step["say"]
+        assert "https://developer.spotify.com/dashboard" in step["say"]
+    assert not jobs_folder(lib).exists() and not (lib.support / ".spotify_app.json").exists()
+    assert catalog.entry_of("setup_save_client_id", "login spotify").example in ("login spotify --client-id " + CLIENT_ID,)
+    code, env = run_json(["login", "spotify"], capsys)
+    assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "--client-id is missing.")
+
+
+def test_the_spotify_app_step_and_the_qobuz_password_step_say_their_urls(lib):
+    assert spotify.REDIRECT_URI in outcomes.person_step("spotify_app")["say"]
+    assert outcomes.person_step("spotify_app")["then"] == "login spotify --client-id <Client ID>"
+    step = outcomes.person_step("qobuz_password", email="dj@example.com")
+    assert "https://www.qobuz.com/signin/forget-password" in step["say"]
+    assert step["then"] == "login qobuz --email dj@example.com --password-stdin"
 
 
 # --- the catalogue's rows -------------------------------------------------------------------------------------------
@@ -617,7 +1100,8 @@ def test_the_new_commands_are_built_and_their_examples_are_made_for_this_fixture
 
 
 @pytest.mark.parametrize("command", sorted(NEW))
-def test_every_example_runs_on_this_fixture(lib, capsys, command, fake_browser):
+def test_every_example_runs_on_this_fixture(lib, capsys, command, fake_browser, monkeypatch, qobuz_logins, fake_spotify):
+    give_stdin(monkeypatch, SECRET)  # `login qobuz`'s password; `qobuz_logins` is its fake
     save_qobuz_login(lib.support)
     save_spotify(lib.support)
     save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))  # `login check youtube`'s saved login
@@ -636,15 +1120,20 @@ GOLDEN_LINES = {
     "login_use": ["login", "use", "youtube", "--browser", "chrome"],
     "login_use_not_signed_in": ["login", "use", "youtube", "--browser", "chrome", "--profile", "Profile 2"],
     "login_sign_in": ["login", "sign-in", "soundcloud", "--browser", "chrome"],
+    "login_qobuz": ["login", "qobuz", "--email", "dj@example.com", "--password-stdin"],
+    "login_spotify": ["login", "spotify", "--client-id", CLIENT_ID],
+    "login_sign_in_spotify": ["login", "sign-in", "spotify"],
 }
 
 
 @pytest.mark.parametrize("name", sorted(GOLDEN_LINES))
-def test_the_page_is_the_golden_text(name, lib, tmp_path, capsys, fake_browser):
+def test_the_page_is_the_golden_text(name, lib, tmp_path, capsys, fake_browser, monkeypatch, qobuz_logins, fake_spotify):
+    give_stdin(monkeypatch, SECRET)  # `login qobuz`'s password
     if name == "login_use_not_signed_in":
         fake_browser.answer = {"ok": False, "problem": "not_logged_in", "kbps": None, "detail": ""}
     fake_browser.scans = [found("Default")]
     save_qobuz_login(lib.support)
+    save_client_id(lib.support)  # `login sign-in spotify`'s Spotify app
     save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
     code, page, _, _ = golden_page(GOLDEN_LINES[name], tmp_path, capsys)
     assert code == (NEEDS_PERSON if name == "login_use_not_signed_in" else OK)

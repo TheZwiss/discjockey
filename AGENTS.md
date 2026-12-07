@@ -236,9 +236,11 @@ closed, takes a backup first, can be undone, and takes the library lock like the
 7. **One writer at a time.** If a command answers `busy`, `job list` shows what holds the library; wait for it or use
    `--wait-busy S`. Do not start a second write command next to a running job. A job the window runs holds the library lock too.
 8. **No secrets through you.** Passwords, API keys and the macOS keychain are the person's. Logins are the person's: `login sign-in`
-   opens the page in their browser and waits for them, and Qobuz and Spotify are signed in in the window; a
-   `needs_person` with `keychain`, `folder_access`, `full_disk_access` or `browser_sign_in` is a question only they can
-   answer. `call` refuses secret arguments.
+   opens the page in their browser and waits for them. The person signs in to Qobuz in the window, or runs `login qobuz
+   --email E --password-stdin` in their own Terminal and types the password at its hidden prompt; you never ask for the
+   password and never write it anywhere (not in a file, not on a command line, not in your answer). `login sign-in
+   spotify` opens their browser too. A `needs_person` with `keychain`, `folder_access`, `full_disk_access` or
+   `browser_sign_in` is a question only they can answer. `call` refuses secret arguments.
 9. **Undo and backups.** Every batch can be undone (`history` and `batch list` name the undo; run its `--dry-run`
    first). `rekordbox restore <backup>` puts the whole rekordbox library back as one of the backups holds it and drops
    every change the person made in rekordbox since: only with their go, after `--dry-run`, and say so. Discjockey
@@ -430,6 +432,9 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
 | **W** Use the login a browser holds for YouTube Premium or SoundCloud Go+: Discjockey checks one song (macOS may ask the person about the browser's "Safe Storage") | `login use youtube\|soundcloud --browser B [--profile P]` |
 | **W** Open the sign-in page in the person's browser and wait up to 10 minutes until they have signed in: tell them the `step:sign_in` words, then `job wait` | `login sign-in youtube\|soundcloud --browser B [--profile P]` |
+| **W** Sign in to Qobuz with an e-mail address and a password: the person types the password at the hidden prompt of their own Terminal (a pipe sends it on stdin; never put it on the line or in a file) | `login qobuz --email E --password-stdin` |
+| **W** Save the Client ID of the person's free Spotify app (`step:spotify_app` says how to make one); a Client ID that is already saved keeps the Spotify login, a new one removes it | `login spotify --client-id ID` |
+| **W** Connect Spotify: opens the sign-in page in the person's browser and waits up to 5 minutes (tell them the `step:sign_in` words, then `job wait`) | `login sign-in spotify` |
 | **W** Check a saved login again (Qobuz: one search, its daily limit is not used) | `login check qobuz\|youtube\|soundcloud` |
 | **W** Sign out: Discjockey forgets the login, the browser stays signed in (needs `--yes`) | `login sign-out youtube\|soundcloud\|spotify --yes` |
 | **W** Leave Qobuz or Spotify out, as Setup's "I don't have Qobuz" and "I don't use Spotify" | `login skip qobuz\|spotify` |
@@ -539,23 +544,14 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 
 ## What still needs the window (version 1.5.0)
 
-These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
-touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
-
-- **Logins:** signing in to Qobuz and Spotify.
-- **Playing a track** in the window's player.
-- **Setup in the Terminal** is the old command line `discjockey setup`: it asks Setup's questions in the Terminal, the
-  music folder first (it needs a real Terminal window), and ends with the line that lets you type just `discjockey`.
-  It is not for agents.
-
-`setup` is the one word left of the old command line. It takes no `--json`. Exit codes: 0 done, 2 setup problem or no
-music folder, 3 another run holds the library or the support lock, 130 stopped. `discjockey setup --help` prints its
-flags; it leaves the old command line when its replacement is built.
+Only one thing is left that is in the window and has no command: **playing a track** in the window's player. Say so and
+offer `discjockey app open`; do not work around it by touching files or records. More commands may arrive in later
+releases, so check `help --json` again after an update.
 
 The old words are gone and answer `bad_args` with what to say instead: `upgrades` (say `upgrade …`), `upgrade undo`
 (say `track undo`), `rekordbox checked` (say `check done`), `convert` and `rename` (say `aiff convert …` and
 `aiff rename …`), `settings auto-upgrade` (say `settings set auto-upgrade on|off`; `settings show` reads), `update` (say
-`tools update`).
+`tools update`), `setup` alone (say `setup status`, `login …` or `setup music`; those three stay commands).
 
 ## If you work on Discjockey's code
 

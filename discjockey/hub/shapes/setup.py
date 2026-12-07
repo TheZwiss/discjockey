@@ -270,9 +270,20 @@ class DownloadsView(TypedDict):
 
 
 @shape
+class DownloadsViewSpotify(TypedDict):
+    """Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`)."""
+    state: Annotated[Literal["connected", "left_out", "not_connected", "not_set_up"], F(
+        "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); "
+        "`not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).")]
+    user: Annotated[str | None, F("The account's name while connected, else null.")]
+    text: Annotated[str, F("The sentence for the state (words.SPOTIFY_STATE).")]
+
+
+@shape
 class DownloadsViewAnswer(TypedDict):
     """The answer of `downloads_view()`."""
     downloads: Annotated[DownloadsView, F("The ladder and the panels.")]
+    spotify: Annotated[DownloadsViewSpotify, F("Spotify, which is no rung of the ladder: playlists only, never audio.")]
 
 
 @shape

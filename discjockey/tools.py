@@ -29,6 +29,8 @@ from pathlib import Path
 from . import REPO, library
 
 CHECK_FLAG = "--check-tools"
+# The programs Discjockey needs from the machine, and how to get each (the window's Setup and `setup status` say it)
+TOOL_HINTS = {"ffmpeg": "brew install ffmpeg", "ffprobe": "brew install ffmpeg", "deno": "brew install deno"}
 TOOLS_DIR = "tools"
 CURRENT = "current"
 PREVIOUS = "previous"  # a small file: what the last update replaced (a version folder name, or BUILT_IN)
