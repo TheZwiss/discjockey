@@ -467,8 +467,14 @@ superseded ones.
   **Half 2 split** (mine, by the user's "every dispatch under ~250k, else split first": half 1 ran 24% over, so ~240k
   → ~300k): 2a = brief commits 3 + 5 (issue 42, `needs_yes` next, `login list` Spotify, contract + static), 2b =
   commits 4 + 6 (legacy deleted, "discjockey setup" words, docs, phase closed). handoff-V4.7b-1.md written.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b half 2a building):** Sonnet V4.7b half 2a (brief commits 3 + 5,
-  exp. ~200k) in WT cli4b-7b on feat/cli-4b-accounts (on 19484702); then a 2a addendum in handoff-V4.7b-1.md → half 2b
-  (commits 4 + 6) → merge into feat/cli-4b-writes + CI → review → fix → rehearsal (no network, no secrets, made-up
-  password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only on the user's word.
-  Rules 12 + 14.
+- 2026-12-07: Sonnet V4.7b half 2a (a41d162e) **236k** (exp. 200k on 27k; 80 calls, cache 13.3M, fresh 219k, out 66k,
+  advisor 0k): 919936e3 (issue 42: `login_stage.py`, staged saves applied in `Jobs._work`'s finally + leftovers at
+  `Jobs.start`, C1 `replaces` rule; issue 42 closed), 0b1c8d2f (`login list` Spotify via `downloads_view.spotify` /
+  `views.spotify_view`, `needs_yes` `next` via `call.yes_next`; the contract commit); no static commit (build
+  identical); pytest 8227 passed, npm check 0 errors, bridge vitest 318. Deviation: leftover apply before the
+  `Jobs.start` mutex (lock order). Addendum in handoff-V4.7b-1.md. Wave B ~10 360k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b half 2b building):** Sonnet V4.7b half 2b (brief commits 4 + 6:
+  legacy deleted, "discjockey setup" words, docs, `FINISHED_PHASES = 4`; exp. ~200k) in WT cli4b-7b on
+  feat/cli-4b-accounts (on 0b1c8d2f); then merge into feat/cli-4b-writes + CI → review → fix → rehearsal (no network,
+  no secrets, made-up password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only
+  on the user's word. Rules 12 + 14.
