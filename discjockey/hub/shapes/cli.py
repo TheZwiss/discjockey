@@ -641,11 +641,29 @@ class Opened(TypedDict):
                            "opened nothing.")]
 
 
+# --- library favourites add|remove|move ---
+
+@shape
+class FavouritesEdited(TypedDict):
+    """What `library favourites add|remove|move` (`edit_favourites`) answer: a brief save that starts no job."""
+    op: Annotated[Literal["add", "remove", "move"], F("What was asked.", shown=False)]
+    favourites: Annotated[list[str], F("The keys now stored, in order (`playlist:<ref>`, `folder:<path>`; a favourite "
+                                       "whose playlist or folder is away right now is in it, in its place).",
+                                       shown=False)]
+    changed: Annotated[list[str], F("The keys this call added, removed or moved; none when the list was as asked "
+                                    "already.", shown=False)]
+    unchanged: Annotated[list[str], F("The keys it named that were so already: already favourites (add), no favourites "
+                                      "(remove), or already in the asked place (move).", shown=False)]
+    place: Annotated[int | None, F("`move`: the key's place among the favourites `library collections` lists, after the "
+                                   "call; null for add and remove.")]
+    total: Annotated[int, F("How many favourites `library collections` lists after the call.")]
+
+
 ANSWERS: dict[str, str] = {
     "settings_view": "SettingsView", "rekordbox_backups": "RekordboxBackups",
     "rekordbox_restore_preview": "RestorePreview", "batches": "Batches", "batch_detail": "BatchDetail",
     "history": "History", "doctor": "Doctor", "status_view": "StatusView", "rekordbox_match": "RekordboxMatch",
-    "library_superseded": "Superseded",
+    "library_superseded": "Superseded", "edit_favourites": "FavouritesEdited",
     "batch_undo_preview": "BatchUndoPreview", "facts_preview": "FactsPreview", "keep_preview": "KeepPreview",
     "add_file_preview": "AddFilePreview", "reject_preview": "RejectPreview", "use_preview": "UsePreview",
     "show_in_finder": "Opened", "reveal": "Opened", "open_report": "Opened", "open_licenses": "Opened",

@@ -2043,14 +2043,20 @@ export type FavouritesSaved = {
 export type CrateSaved = {
   /** The crate's path. */
   path: string;
-  /** The user's switch now; null: back to the default. */
+  /**
+   * The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that
+   * differs from the default is stored.
+   */
   shown: boolean | null;
 };
 /** What `set_crates_shown` answers: a brief save that starts no job. */
 export type CratesSaved = {
   /** The crates' paths (a path given twice counts once). */
   paths: string[];
-  /** The user's switch now; null: back to the default. */
+  /**
+   * The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that
+   * differs from the default is stored.
+   */
   shown: boolean | null;
 };
 export type PreviewAction = {
@@ -4876,4 +4882,28 @@ export type Opened = {
    * What was done, in words: "Opened <target>.", or with `--print` that it would open it and opened nothing.
    */
   text: string;
+};
+/** What `library favourites add|remove|move` (`edit_favourites`) answer: a brief save that starts no job. */
+export type FavouritesEdited = {
+  /** What was asked. */
+  op: 'add' | 'remove' | 'move';
+  /**
+   * The keys now stored, in order (`playlist:<ref>`, `folder:<path>`; a favourite whose playlist or folder is
+   * away right now is in it, in its place).
+   */
+  favourites: string[];
+  /** The keys this call added, removed or moved; none when the list was as asked already. */
+  changed: string[];
+  /**
+   * The keys it named that were so already: already favourites (add), no favourites (remove), or already in
+   * the asked place (move).
+   */
+  unchanged: string[];
+  /**
+   * `move`: the key's place among the favourites `library collections` lists, after the call; null for add and
+   * remove.
+   */
+  place: number | null;
+  /** How many favourites `library collections` lists after the call. */
+  total: number;
 };

@@ -394,6 +394,40 @@ IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a fo
                   "add <folder>`.")
 MUSIC_FOLDER_SET = "Your music folder is {path} now."
 MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
+# `library favourites add|remove|move` (the Favourites of the Library's sidebar; a favourite's name is its playlist's
+# folder name, else the last part of its folder's path)
+FAVOURITE_WORDS = "Say a playlist (playlist:<name>) or a folder (folder:<path>): favourites hold those."
+FAVOURITE_NOT_A_PLACE = ("{name} can't be a favourite: a favourite is a playlist, a Library folder that no playlist uses, "
+                         "a watched folder or a folder inside one.")
+FAVOURITE_MOVE_ONE = "Move one favourite at a time: name one playlist or folder, and --to N."
+FAVOURITE_TO = "--to counts from 1, the first favourite."
+FAVOURITE_NOT_STORED = "{name} is not one of your favourites."
+FAVOURITE_AWAY = ("{name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is "
+                  "away), so it has no place to move to. `library favourites remove` takes it out.")
+FAVOURITE_OP = "Say add, remove or move; only move takes a place (--to N)."
+FAVOURITES_ADDED = "Added to your favourites: {names}."
+FAVOURITES_ALREADY = "Already in your favourites: {names}."
+FAVOURITES_REMOVED = "Removed from your favourites: {names}."
+FAVOURITES_NOT_THERE = "Not in your favourites: {names}."
+FAVOURITE_MOVED = "{name} is now favourite {place} of {total}."
+FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
+FAVOURITES_SAVED = "Your favourites, in order: {names}."  # `call set_favourites`: the window's whole-list save
+FAVOURITES_NONE = "You have no favourites now."
+NOTHING_CHANGED = "Nothing was changed."
+# `folder crates show|hide|default` (which of a watched folder's folders the sidebar lists as crates)
+CRATE_WORDS = "Say a folder with music inside a watched folder, as a path or folder:<path>."
+NOT_A_CRATE = "{path} is not a folder with music inside a watched folder. `folder list` lists them."
+CRATES_SHOWN_ONE = "{name} shows in the sidebar now."
+CRATES_SHOWN = "{n} folders show in the sidebar now."
+CRATES_HIDDEN_ONE = ("{name} is hidden from the sidebar now. Library's filter still finds it; `folder crates show` "
+                     "brings it back.")
+CRATES_HIDDEN = ("{n} folders are hidden from the sidebar now. Library's filter still finds them; `folder crates show` "
+                 "brings them back.")
+CRATES_DEFAULT_ONE = ("{name} is back to its folder's default: shown, unless the folder holds more than {limit} folders "
+                      "with music.")
+CRATES_DEFAULT = ("{n} folders are back to their folder's default: shown, unless the folder holds more than {limit} "
+                  "folders with music.")
+
 # `sync scope on|off` takes a playlist or folder by its name (`CliApi._resolve_scope_item`)
 SCOPE_ITEM_WORDS = "Say a playlist (playlist:<name>), a folder (folder:<path>) or a weekly kind (kind:retry, kind:weekly)."
 SCOPE_UNCHANGED = "The Sync scope is as you asked already: nothing to change."  # `sync scope on|off` that changed nothing
