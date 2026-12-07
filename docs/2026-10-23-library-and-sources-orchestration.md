@@ -534,7 +534,14 @@ superseded ones.
   (2) `login sign-out` of nothing still starts a job record (rule "a write that chooses nothing = no job"); (3)
   `retry_music_folder` WINDOW_ONLY (`binds_folder`, by design; `setup music PATH` is the way). (1)+(2) → fix round S.
   Wave B ~11,668k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B close):** CI 47936490419 (ad874794) + the run for cd84b326 → Sonnet fix
-  round S (exp. ~120k; WT cli4b-fx11, fix/cli-4b-s from feat): docs part 1's (1) empty-list words, (2) sign-out of
-  nothing = no job → merge + CI → docs part 2 (README, docs/manual.md, llms.txt; exp. ~165k; part 1's notes in its
-  log record) → `npm run verify` → CI → merge feat/cli-4b-writes into main. Release only on the user's word.
+- 2026-12-07: CI 47937726851 (cd84b326) green (47936490419 cancelled by the newer push). Sonnet fix round S: 122.7k
+  logged (exp. ~120k), 64 calls, cache reads 5.2M, fresh 109k, out 28k, advisor 0k. 43434f43 (`views._todo_empty_text`,
+  `words.TODO_GROUP_EMPTY`: a one-group listing says its own empty words; shapes/fake/contract doc), 71fcf602
+  (`words.SIGN_OUT_NOTHING`; the prejob answers `ok` at once, no job, with or without `--yes`). pytest 8219 passed.
+  Merged into feat 5cd92bad, CI 47939528429. Seen: `question list` / `duplicate list` print the generic page, not
+  `todo.page` (`HAND_PAGES`): PLANNED V3.4 (hand pages, end of phase 6), into docs/issues.md issue 39 by docs part 2;
+  `setup_forget_account` called directly for nothing saved still makes a job (window offers it only when saved).
+  Wave B ~11,791k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B close):** CI 47939528429 (5cd92bad) → Sonnet docs part 2 (README,
+  docs/manual.md, llms.txt, + the issue 39 note on `question list`/`duplicate list` hand pages; exp. ~165k; part 1's
+  notes in its record) → `npm run verify` → CI → merge feat/cli-4b-writes into main. Release only on the user's word.
