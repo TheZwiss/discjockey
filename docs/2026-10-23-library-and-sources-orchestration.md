@@ -448,8 +448,17 @@ superseded ones.
   `setup status|music|skip-import`. For the check: getpass vs "password only from stdin"; `needs_yes` `next` reach
   beyond logins; `playlist add` creates a missing playlists.txt. Wave B ~9 567k. User: "pause after the agent is
   done" → PAUSED, nothing dispatched.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: PAUSED before the V4.7b brief check):** the user said "pause after the
-  agent is done": dispatch NOTHING until the user says go on. Then: fresh Opus check of phase4b/V4.7b.md (keep it at
-  ~250k: cut its reading), WT cli4b-7b from feat/cli-4b-writes d6836c47, Sonnet halves 1 + 2 (handoff-V4.7b-1.md by
-  me), merge + CI, review, fix, rehearsal (no network, no secrets, made-up password via stdin only); then the wave B
-  docs pass, `npm run verify`, CI, merge into main. Release only on the user's word. Rules 12 + 14.
+- 2026-12-07: user "continue" (pause ended). Opus check V4.7b (acc8a45c) **254k** (exp. 250k on 33k, reading cut;
+  97 calls, cache 15.5M, fresh 253k, out 93k, advisor 0k) → check-V4.7b.md, fixes in V4.7b.md (~13.3k): 1 Critical,
+  9 Important, 11 Minor, nothing handed back. C1 issue 42 staging would undo a Spotify sign-out / new Client ID (a
+  staged token now names the saved token it replaces, counts only while that still matches). I1 a new login saves
+  directly (not staged); I2 where staged saves are applied, never failing a job; I3 `needs_yes` `next` drops `--plan`
+  (no case); I4 the `--yes` line drops `--limit`/`--offset`; I5 V4.7a hand-off items added; I6 unknown-browser words
+  unreachable (`_account` refuses first); I7 Ctrl-C at getpass; I8 AGENTS.md rule 8; I9 Qobuz password step KeyError.
+  Settled: `playlist add` creates a missing playlists.txt; getpass stays (an agent's stdin is never a terminal).
+  Halves: 1 ~245k (26.6k), 2 ~240k (17.9k). Branch feat/cli-4b-accounts, WT cli4b-7b. Word tables: check §6.
+  Wave B ~9 821k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b half 1 building):** Sonnet V4.7b half 1 (exp. ~245k on ~40k)
+  in WT cli4b-7b on feat/cli-4b-accounts (from d6836c47); then handoff-V4.7b-1.md (me) → half 2 → merge + CI → review
+  → fix → rehearsal (no network, no secrets, made-up password via stdin only) → wave B docs pass, `npm run verify`, CI,
+  merge into main. Release only on the user's word. Rules 12 + 14.
