@@ -505,3 +505,25 @@ def test_no_needs_yes_dry_run_stores_a_plan_so_its_next_needs_no_plan_flag():
     stores = [" ".join(e.command) for e in catalog.ENTRIES if not e.planned and e.needs_yes and e.dry_run
               and e.dry_run != "check_music_folder" and " ".join(e.command) not in NO_PLAN_COMMANDS]
     assert stores == []
+
+
+def test_every_needs_yes_command_names_a_line_that_parses_back():
+    """The `next` of a `needs_yes` refusal is the typed line plus `--yes`: for every built `needs_yes` command, the line
+    its example gives must come back as that same command with `--yes` on (a line the person can paste and run)."""
+    import shlex
+
+    from discjockey.cli import call, parser
+    checked = 0
+    for entry in catalog.ENTRIES:
+        if entry.planned or not entry.needs_yes or not entry.example:
+            continue
+        argv = [w for w in shlex.split(entry.example) if w not in ("--yes", "--dry-run")]
+        env = call.yes_next(argv, {"outcome": "refused", "reason": "needs_yes", "next": []})
+        if any(w in call.YES_STDIN or w.endswith("=-") for w in argv):
+            assert env["next"] == [], entry.command  # a line that reads stdin names no next
+            continue
+        assert len(env["next"]) == 1, entry.command
+        parsed = parser.parse(shlex.split(env["next"][0]["run"]))
+        assert parsed.flags.yes and " ".join(parsed.command) == " ".join(entry.command), entry.command
+        checked += 1
+    assert checked >= 10

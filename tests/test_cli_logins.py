@@ -270,6 +270,7 @@ def test_a_refused_sign_out_names_the_line_that_does_it(lib, capsys):
     (["batch", "undo", "moves:1", "--offset=20", "--limit=5"], "batch undo moves:1 --yes"),
     (["--json", "login", "sign-out", "my account"], "login sign-out 'my account' --yes"),  # quoted for a shell
     (["call", "setup_forget_account", "--args", "-"], None),  # reads stdin: not runnable as it stands
+    (["call", "setup_forget_account", "--args=-"], None),
     (["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], None),
     (["track", "undo", "-"], None),
 ])

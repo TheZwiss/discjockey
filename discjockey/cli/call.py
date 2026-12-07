@@ -321,7 +321,7 @@ YES_STDIN = ("-", "--password-stdin")  # a line that reads stdin is not runnable
 def yes_next(argv: list[str], env: dict) -> dict:
     """A `needs_yes` refusal that names no next step gets the line that does it: the typed line without the paging and
     output flags, with `--yes` (design §4.3: every refusal carries `next`). No line for one that reads stdin (a `-`
-    word, `--args -`, `--password-stdin`): the person has to supply that again. No `--plan`: no `needs_yes` entry's dry
+    word, `--args -`, `--args=-`, `--password-stdin`): the person has to supply that again. No `--plan`: no `needs_yes` entry's dry
     run stores a plan (a catalog test keeps it so), so the line needs none."""
     if env.get("outcome") != "refused" or env.get("reason") != "needs_yes" or env.get("next"):
         return env
@@ -333,7 +333,7 @@ def yes_next(argv: list[str], env: dict) -> dict:
             skip = True
         elif word not in YES_DROPPED and not word.startswith(tuple(f"{flag}=" for flag in YES_PAGING)):
             line.append(word)
-    if any(word in YES_STDIN for word in line):
+    if any(word in YES_STDIN or word.endswith("=-") for word in line):
         return env
     return {**env, "next": [{"run": shlex.join([*line, "--yes"]), "why": words.YES_WHY}]}
 
