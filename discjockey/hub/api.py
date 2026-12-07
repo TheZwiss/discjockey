@@ -42,7 +42,7 @@ from ..sources import soundcloud, spotify, youtube_music
 from ..sources.soundcloud import YOU as SOUNDCLOUD_YOU  # the module imports yt-dlp only inside functions
 from .. import auto_upgrade, batches, convert, rekordbox, report as rep, run, upgrades
 from ..rekordbox import backup as rb_backup, lock as rb_lock, match as rb_match, preview as rb_preview, process as rb_process
-from ..accounts import ACCOUNT_OF, ACCOUNTS, BROWSERS, SERVICE_NAMES, SERVICES, check_message
+from ..accounts import ACCOUNT_OF, ACCOUNTS, BROWSERS, SERVICE_NAMES, SERVICES, SITE_NAMES, check_message
 from ..acquire import make_ready
 from ..candidates import current_key
 from ..fallback import FallbackSource, stream_url
@@ -3936,6 +3936,37 @@ class HubApi:
         if browser is not None and browser not in BROWSERS:
             raise ValueError(f"browser must be one of {', '.join(BROWSERS)}")
 
+    def _sign_in_checked(self, service: str, browser: str) -> None:
+        """`account_sign_in`'s refusals: a service or browser it does not know, a browser that is not installed (the
+        next says how to find the ones that are). Changes nothing."""
+        self._account(service, browser)
+        if browser not in browsers.installed(self._svc.home, self._svc.applications):
+            raise OpProblem(engine_words.BROWSER_MISSING.format(browser=BROWSERS[browser]), "refused",
+                            next=[self._login_find_next(service)])
+
+    def _app_name(self) -> str:
+        """The app a person gives access to (Full Disk Access): the Terminal a command runs in (a worker inherits its
+        environment), else Discjockey itself."""
+        return engine_words.running_app(os.environ) if self._via == "terminal" else "Discjockey"
+
+    @staticmethod
+    def _login_find_next(service: str) -> dict:
+        return {"run": f"login find {service}", "why": engine_words.LOGIN_FIND_WHY.format(site=SITE_NAMES[service])}
+
+    @contextlib.contextmanager
+    def _keychain_step(self, ctx, browser: str):
+        """While a Chrome, Brave or Edge login is read, macOS may ask the person about "<browser> Safe Storage": the job's
+        record says so (`step:keychain`, then `job wait`) and clears it after, also when the read fails. Safari and Firefox
+        read without that question."""
+        if browser not in browsers.CHROMIUM:
+            yield
+            return
+        ctx.set_person_steps([{**outcomes.person_step("keychain", browser=BROWSERS[browser]), "then": f"job wait {ctx.job_id}"}])
+        try:
+            yield
+        finally:
+            ctx.set_person_steps([])
+
     def _update_settings(self, change: Callable[[Settings], Settings],
                          log: Callable[[Settings, Settings], list[SettingLine]] | None = None) -> Settings:
         """The file as it is now, changed, saved: every settings write in the hub goes through here. One writer at a
@@ -4039,8 +4070,9 @@ class HubApi:
         self._account(service, browser)
 
         def work(ctx) -> dict:
-            check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
-                service, browser, profile, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
+            with self._keychain_step(ctx, browser):
+                check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
+                    service, browser, profile, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
             return self._account_result(service, browser, profile, check)
 
         return {"job_id": self._settings_job("setup_account", work).id}
@@ -4088,25 +4120,36 @@ class HubApi:
         own window and only its login counts; other browsers open their default profile, so a login in any of their
         profiles counts (the chosen one first). Runs beside the write jobs: waiting changes nothing, and a sync may
         start meanwhile; then no check runs and the job ends sync_running (spec settings-setup §13)."""
-        self._account(service, browser)
+        self._sign_in_checked(service, browser)
         self._no_sync_running()
-        if browser not in browsers.installed(self._svc.home, self._svc.applications):
-            raise OpProblem(f"{BROWSERS[browser]} isn't installed on this Mac.", "refused")
         name = BROWSERS[browser]
 
+        def unreadable() -> OpProblem:  # Safari's cookies need Full Disk Access: only the person can give it
+            steps = next_ = ()
+            if browser == "safari":
+                steps = [outcomes.person_step("full_disk_access", app=self._app_name())]
+                next_ = [{"run": "open privacy-settings", "why": engine_words.PRIVACY_WHY}]
+            return OpProblem(check_message(service, browser, {"ok": False, "problem": "cookies_unreadable"}), "failed",
+                             next=next_, person_steps=steps)
+
         def work(ctx) -> dict:
+            try:
+                return waiting(ctx)
+            finally:
+                ctx.set_person_steps([])  # a stop, a refusal or a timeout leaves no step behind
+
+        def waiting(ctx) -> dict:
             first = browsers.logins(service, browser, self._svc.home)
             if first["problem"] == "no_access":
-                raise OpProblem(check_message(service, browser, {"ok": False, "problem": "cookies_unreadable"}),
-                                "failed")
+                raise unreadable()
             self._svc.open_in(browser, _SIGN_IN_URLS[service], profile)
             ctx.emit(SignInPhase(service, "waiting", browser, name))
+            ctx.set_person_steps([outcomes.person_step("sign_in", site=SITE_NAMES[service], browser=name, job=ctx.job_id)])
             start = time.monotonic()
             while True:
                 scan = browsers.logins(service, browser, self._svc.home)
                 if scan["problem"] == "no_access":
-                    raise OpProblem(check_message(service, browser, {"ok": False, "problem": "cookies_unreadable"}),
-                                    "failed")
+                    raise unreadable()
                 hits = [p for p in scan["profiles"] if profile is None or p == profile
                         or browser not in browsers.CHROMIUM]
                 if hits:
@@ -4121,8 +4164,10 @@ class HubApi:
                 raise OpProblem("A sync started while you signed in. Check again after the sync.",
                                 "sync_running") from None
             ctx.emit(SignInPhase(service, "checking", browser, name))
-            check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
-                service, browser, found, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
+            ctx.set_person_steps([])  # the person has signed in
+            with self._keychain_step(ctx, browser):
+                check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
+                    service, browser, found, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
             try:
                 return self._account_result(service, browser, found, check)
             except Busy as e:  # a write job or the console holds the lock: the save would race it
@@ -4244,7 +4289,8 @@ class HubApi:
         if done.get("ok"):
             rows = (words.get("data") or {}).get("results", result.get("results"))  # the words' rows carry `state` where the engine's do not
             outcome = words.get("outcome") or outcomes.run_outcome(rows, entry.partial if entry else ())  # words may say `ok`: nothing to do is no partial
-            return outcomes.envelope(command, outcome, message=done.get("message") or words.get("message") or None,
+            return outcomes.envelope(command, outcome, reason=words.get("reason"),
+                                     message=done.get("message") or words.get("message") or None,
                                      data={**result, **(words.get("data") or {})}, next=words.get("next") or (),
                                      person_steps=words.get("person_steps") or (), job=job_id)
         fields = outcomes.problem_fields(done.get("problem") or "crashed", job.error)
@@ -4292,6 +4338,29 @@ class HubApi:
         runs (`_support_job_checked`); it takes no library lock, only the support lock inside its work."""
         self._support_job_checked()
         return self._jobs.start(kind, work, hold_library=False)
+
+    def _login_words(self, result: dict) -> dict:
+        """What `login use`, `login check` and `login sign-in` say beside a finished check (design §4.3, §8.3): the check's
+        message always. A login that was saved (also one without Premium or Go+) is `ok`. One that was not is never `ok`
+        (the job ended ok for the window, which shows the message): `needs_person` with what only the person can do (sign
+        in in the browser, answer macOS's Keychain question, give Full Disk Access), else `failed`."""
+        service, browser, profile, check = result["service"], result["browser"], result["profile"], result["check"]
+        words: dict = {"message": check["message"]}
+        if result["saved"]:
+            return words
+        problem = check["problem"]
+        if problem == "not_logged_in":
+            sign_in = shlex.join(["login", "sign-in", service, "--browser", browser, *(["--profile", profile] if profile else [])])
+            why = engine_words.SIGN_IN_WHY.format(site=SITE_NAMES[service], browser=BROWSERS[browser])
+            return {**words, "outcome": "needs_person", "reason": "browser_sign_in", "next": [{"run": sign_in, "why": why}]}
+        if problem == "cookies_unreadable" and browser in browsers.CHROMIUM:
+            return {**words, "outcome": "needs_person", "reason": "keychain",
+                    "person_steps": [outcomes.person_step("keychain", browser=BROWSERS[browser])]}
+        if problem == "cookies_unreadable" and browser == "safari":
+            return {**words, "outcome": "needs_person", "reason": "full_disk_access",
+                    "person_steps": [outcomes.person_step("full_disk_access", app=self._app_name())],
+                    "next": [{"run": "open privacy-settings", "why": engine_words.PRIVACY_WHY}]}
+        return {**words, "outcome": "failed", "reason": "failed"}
 
     def _tools_words(self, method: str, result: dict) -> dict:
         """What `tools update` and `tools rollback` say (design §8.3): the versions before and after, and that the next
@@ -4419,6 +4488,8 @@ class HubApi:
         if method == "mark_warnings_seen" and "seen_until" in result:
             return {"message": engine_words.WARNINGS_SEEN.format(service=SERVICE_NAMES[result["service"]],
                                                                  key=result["service"])}
+        if method in ("setup_account", "account_sign_in") and isinstance(result.get("check"), dict):
+            return self._login_words(result)
         if method == "setup_skip_import":
             return {"message": engine_words.IMPORT_SKIPPED}  # its result is `{}`: the method says it
         if method == "setup_skip_qobuz":
@@ -5032,7 +5103,7 @@ class CliApi(HubApi):
                  "duplicate": "_resolve_duplicate", "file": "_resolve_file",
                  "same_answer": "_resolve_same_answer", "candidate": "_resolve_candidate",
                  "scope_item": "_resolve_scope_item", "favourite": "_resolve_favourite",
-                 "crate": "_resolve_crate"}  # kind -> the method that makes it (grows per group)
+                 "crate": "_resolve_crate", "saved_browser": "_resolve_saved_browser"}  # kind -> the method that makes it (grows per group)
     _resume_first = True
     _skipped_check_is_ok = True
     _via = "terminal"
@@ -5261,6 +5332,21 @@ class CliApi(HubApi):
         self._support_job_checked()
         if tool_updates.current_status(self._support.support)["yt-dlp"]["previous"] is None:
             raise OpProblem(tool_updates.NOTHING_TO_UNDO, "refused")
+        return {}
+
+    @_answering
+    def prejob_setup_account(self, service: str, browser: str, profile: str | None = None) -> dict:
+        """`setup_account`'s refusals answered before the job: a service or browser it does not know, and (a typed command
+        can name any browser) one that is not installed. The window lists installed browsers, so the method itself keeps
+        no such check."""
+        self._sign_in_checked(service, browser)
+        return {}
+
+    @_answering
+    def prejob_account_sign_in(self, service: str, browser: str, profile: str | None = None) -> dict:
+        """`account_sign_in`'s refusals (a service or browser it does not know, a browser that is not installed) answered
+        before the job. A running sync is the method's own `busy` (`--wait-busy` asks again)."""
+        self._sign_in_checked(service, browser)
         return {}
 
     @_answering
@@ -5859,6 +5945,18 @@ class CliApi(HubApi):
         """`--since`: today, yesterday, `<n>d`, `<n>h`, a date or a time (`since.parse`) as an ISO time with its zone,
         to the second. Anything else is `bad_args`, `usage`, in the words `BAD_SINCE`."""
         return since_mod.parse(text, self._svc.now()).isoformat(timespec="seconds")
+
+    def _resolve_saved_browser(self, text: str) -> dict:
+        """`login check <service>`: the browser and profile the saved login of YouTube Premium or SoundCloud Go+ uses, as
+        `{service, browser, profile}` (`service` as the method takes it: lower case). Nothing saved is `not_set_up`, and
+        `login find` says which browsers could be used."""
+        service = text.strip().lower()
+        self._account(service)
+        account = self._settings().accounts.get(service)
+        if account is None:
+            raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES[service]), "not_set_up",
+                            next=[self._login_find_next(service)])
+        return {"service": service, "browser": account.browser, "profile": account.profile}
 
     def _resolve_upgrade_way(self, text: str) -> str:
         """`--way`: `same-track` or `new-track` (the snake_case spellings too) as the bridge's mode."""

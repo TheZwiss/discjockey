@@ -151,6 +151,10 @@ STEPS: dict[str, Step] = {
     "folder_gone": Step("Put the folder {folder} back, or choose another folder.", None),
     "install_tools": Step("Paste `{hint}` into the Terminal.", "tools status"),
     "reopen_window": Step("Quit Discjockey and open it again.", None),
+    "sign_in": Step("Sign in to {site} in the {browser} window that just opened. I'll notice when you're done.",
+                    "job wait {job}"),
+    "keychain": Step("When macOS asks about “{browser} Safe Storage”, click Always Allow.", None),
+    "full_disk_access": Step("Turn on {app} in System Settings › Privacy & Security › Full Disk Access.", None),
     "add_to_path": Step('Add this line to ~/.zprofile, then open a new Terminal tab: `export PATH="{folder}:$PATH"`.',
                         "where"),
 }

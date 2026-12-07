@@ -402,6 +402,10 @@ SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spot
                       "Your Client ID stays, so that takes one step.")
 QOBUZ_LOGIN_WORKS = "✓ Qobuz works: the saved login signed in and a test search found music."  # the form of `accounts.check_message`
 LOGIN_NOT_SAVED = "No {service} login is saved yet, so there is nothing to check."
+LOGIN_FIND_WHY = "the browsers on this Mac that are signed in to {site}"  # the next of a check with no saved login
+BROWSER_MISSING = "{browser} isn't installed on this Mac."
+SIGN_IN_WHY = "opens the {site} sign-in page in {browser} and waits until you have signed in"
+PRIVACY_WHY = "opens System Settings at Full Disk Access"
 MUSIC_FOLDER_SET = "Your music folder is {path} now."
 MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
 # `library favourites add|remove|move` (the Favourites of the Library's sidebar; a favourite's name is its playlist's
@@ -662,6 +666,7 @@ DOCTOR_WHY_CDJ = "the files and why"
 DOCTOR_WHY_MISSING = "the songs and what can be done"
 DOCTOR_WHY_SYNC_PLAN = "what the next sync downloads"
 DOCTOR_WHY_UPGRADES = "the versions waiting"
+DOCTOR_WHY_LOGIN_CHECK = "checks the saved login again"
 DOCTOR_WHY_RECORDS = "where Discjockey keeps its records"
 DOCTOR_WHY_NOT_COMPARED = "whether rekordbox can be read now"
 # what each check of `doctor` looks at (keyed like `hub/doctor.py`'s `CHECKS`)

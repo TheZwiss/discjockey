@@ -35,6 +35,25 @@ def _no_real_yt_dlp(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_browser_cookies(monkeypatch):
+    """No test reads a real browser's cookies: for Chrome, Brave and Edge that asks macOS for the Keychain and hangs a test
+    run on the developer's Mac. yt-dlp's reader is a stub that records the call and raises; `Fallback.check_account`
+    catches every exception around the read (it would answer `cookies_unreadable` and hide the call), so the test
+    fails at teardown when a call was recorded. A test this fails has a real gap: stub its fallback
+    (`Fallback._browser_cookies`), never loosen the guard."""
+    calls = []
+
+    def refuse(browser, *a, **k):
+        calls.append(browser)
+        raise OSError("no browser cookies in tests: stub Fallback._browser_cookies")
+
+    monkeypatch.setattr(yt_dlp.cookies, "extract_cookies_from_browser", refuse)
+    yield
+    if calls:
+        pytest.fail("a test tried to read a real browser's cookies: stub fallback.check_account", pytrace=False)
+
+
+@pytest.fixture(autouse=True)
 def _scratch_support(tmp_path_factory, monkeypatch):
     """No test reads or writes the real ~/Library/Application Support/Discjockey (or a config.json there)."""
     monkeypatch.setenv("DISCJOCKEY_SUPPORT", str(tmp_path_factory.mktemp("support")))

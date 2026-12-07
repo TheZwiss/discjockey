@@ -9,7 +9,7 @@ from hub_helpers import make_api, make_root, make_unbound_api, wait_job
 from tools_helpers import CheckRun, FakePyPI
 
 import discjockey
-from discjockey import qobuz, setup_cmd, tool_updates, tools
+from discjockey import qobuz, setup_cmd, tool_updates, tools, words
 from discjockey.sources import soundcloud, spotify
 from discjockey.library import run_lock
 from discjockey.settings import Account, Settings, load_settings, save_settings
@@ -866,3 +866,113 @@ def test_skipping_the_existing_music_step_waits_for_a_running_job(root):
         gate.set()
         api._jobs.wait(5)
     assert api.setup_skip_import() == {"ok": True}
+
+
+# --- the person's steps of a login check and a sign-in (issue 39 V4.7a) ---
+
+def recorded_steps(api):
+    """Every `ctx.set_person_steps` call of the jobs this api runs, in order (the registry shows only the last)."""
+    calls = []
+    api._jobs._person_steps_of = lambda job: lambda steps: calls.append([s["id"] for s in steps])
+    return calls
+
+
+def test_a_sign_in_says_sign_in_while_it_waits_then_the_keychain_step_for_a_chromium_check(root, chrome_home, monkeypatch):
+    seen = switchable_logins(monkeypatch)
+    api, rec = make_api(root, home=chrome_home, fallback=CheckingFallback)
+    calls = recorded_steps(api)
+    start = api.account_sign_in("youtube", "chrome")
+    wait_for(lambda: waiting_phase(rec) and ["step:sign_in"] in calls)
+    seen["profiles"] = ["Profile 2"]
+    assert wait_sign_in(api, rec, start).ok
+    assert calls == [["step:sign_in"], [], ["step:keychain"], [], []]  # waiting, signed in, the read, read done, the end
+
+
+def test_a_sign_in_to_safari_asks_for_no_keychain_step(root, chrome_home, monkeypatch):
+    seen = switchable_logins(monkeypatch)
+    seen["profiles"] = ["Default"]
+    api, rec = make_api(root, home=chrome_home, fallback=CheckingFallback)
+    calls = recorded_steps(api)
+    assert wait_sign_in(api, rec, api.account_sign_in("youtube", "safari")).ok
+    assert calls == [["step:sign_in"], [], []]
+
+
+def test_a_chromium_check_says_keychain_while_it_reads_and_nothing_after(root):
+    api, rec = make_api(root)
+    calls = recorded_steps(api)
+    during = []
+    api._svc.fallback = lambda **kw: SimpleNamespace(check_account=lambda *a, **k: during.append(list(calls)) or
+                                                    dict(CheckingFallback.answer))
+    for browser in ("chrome", "brave", "edge", "safari", "firefox"):
+        calls.clear(), during.clear()
+        assert wait_job(api, rec, api.setup_account("youtube", browser)).ok
+        if browser in browsers.CHROMIUM:
+            assert (during, calls) == ([[["step:keychain"]]], [["step:keychain"], []])
+        else:
+            assert (during, calls) == ([[]], [])  # Safari and Firefox read with no macOS question
+
+
+def test_a_check_that_raises_still_clears_the_keychain_step(root):
+    api, rec = make_api(root)
+    calls = recorded_steps(api)
+
+    def broken(**kw):
+        raise RuntimeError("boom")
+    api._svc.fallback = broken
+    assert not wait_job(api, rec, api.setup_account("youtube", "chrome")).ok
+    assert calls == [["step:keychain"], []]
+
+
+def test_the_safari_refusal_of_a_sign_in_carries_the_step_and_the_next(root, chrome_home, monkeypatch):
+    monkeypatch.setattr(browsers, "logins", lambda s, b, h: {"readable": False, "problem": "no_access", "profiles": []})
+    api, rec = make_api(root, home=chrome_home)
+    done = wait_sign_in(api, rec, api.account_sign_in("youtube", "safari"))
+    error = api._jobs.sign_in.error
+    assert done.problem == "failed" and error.next == [{"run": "open privacy-settings", "why": words.PRIVACY_WHY}]
+    assert [s["id"] for s in error.person_steps] == ["step:full_disk_access"]
+    assert "Discjockey" in error.person_steps[0]["say"]  # the window's own app
+
+
+CHECKED = {"service": "youtube", "browser": "chrome", "profile": "Profile 2"}
+
+
+def checked(saved, problem=None, kbps=256, **where):
+    return {**CHECKED, **where, "saved": saved, "check": {"ok": saved and problem is None, "problem": problem, "kbps": kbps,
+                                                             "message": "the check's own words"}}
+
+
+@pytest.mark.parametrize("result", (checked(True), checked(True, "no_premium", 128)))
+def test_a_saved_login_says_its_message_and_nothing_more(root, result):
+    api, _ = make_api(root)
+    assert api._result_words("setup_account", result) == {"message": "the check's own words"}
+
+
+def test_a_login_that_is_not_there_says_how_to_sign_in_with_the_profile_quoted(root):
+    api, _ = make_api(root)
+    said = api._result_words("setup_account", checked(False, "not_logged_in"))
+    assert (said["outcome"], said["reason"]) == ("needs_person", "browser_sign_in")
+    assert said["next"] == [{"run": "login sign-in youtube --browser chrome --profile 'Profile 2'",
+                             "why": "opens the YouTube sign-in page in Chrome and waits until you have signed in"}]
+    plain = api._result_words("account_sign_in", checked(False, "not_logged_in", profile=None, service="soundcloud",
+                                                         browser="firefox"))
+    assert plain["next"][0]["run"] == "login sign-in soundcloud --browser firefox"
+
+
+def test_an_unreadable_login_says_what_only_the_person_can_do(root):
+    api, _ = make_api(root)
+    chrome = api._result_words("setup_account", checked(False, "cookies_unreadable"))
+    assert (chrome["outcome"], chrome["reason"], [s["id"] for s in chrome["person_steps"]]) == (
+        "needs_person", "keychain", ["step:keychain"])
+    assert chrome["person_steps"][0]["then"] is None and "Chrome Safe Storage" in chrome["person_steps"][0]["say"]
+    safari = api._result_words("setup_account", checked(False, "cookies_unreadable", browser="safari"))
+    assert (safari["outcome"], safari["reason"], [s["id"] for s in safari["person_steps"]]) == (
+        "needs_person", "full_disk_access", ["step:full_disk_access"])
+    assert safari["next"] == [{"run": "open privacy-settings", "why": words.PRIVACY_WHY}]
+
+
+@pytest.mark.parametrize("result", (checked(False, "cookies_unreadable", browser="firefox"),
+                                    checked(False, "search_failed"), checked(False, "no_stream")))
+def test_any_other_unsaved_check_is_failed(root, result):
+    api, _ = make_api(root)
+    said = api._result_words("setup_account", result)
+    assert (said["outcome"], said["reason"]) == ("failed", "failed") and said["message"] == "the check's own words"

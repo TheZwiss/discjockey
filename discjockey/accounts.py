@@ -6,6 +6,7 @@ from __future__ import annotations
 SERVICES = ("qobuz", "youtube", "soundcloud")  # in quality order; Qobuz logs in through streamrip
 ACCOUNTS = ("youtube", "soundcloud")  # logged in through the colleague's browser (yt-dlp reads its cookies)
 SERVICE_NAMES = {"qobuz": "Qobuz", "youtube": "YouTube Premium", "soundcloud": "SoundCloud Go+"}
+SITE_NAMES = {"youtube": "YouTube", "soundcloud": "SoundCloud"}  # the sites a browser login is for (the sign-in page's name)
 ACCOUNT_OF = {"youtube_music": "youtube", "soundcloud": "soundcloud"}  # a fallback source -> the account it uses
 DEFAULT_LIMITS = {"qobuz": 60, "youtube": 30, "soundcloud": 60}
 MAX_LIMIT = 500
@@ -91,7 +92,7 @@ def signal_of(error: object) -> str | None:
 def check_message(service: str, browser: str, check: dict) -> str:
     """What setup's "Check" found, in plain words (check: {"ok", "problem", "kbps", "detail"})."""
     name, where = SERVICE_NAMES[service], BROWSERS[browser]
-    site = "YouTube" if service == "youtube" else "SoundCloud"
+    site = SITE_NAMES[service]
     if check["ok"]:
         return f"✓ {name} works ({check['kbps']} kbps)."
     problem = check["problem"]

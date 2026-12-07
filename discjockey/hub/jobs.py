@@ -334,6 +334,9 @@ class JobContext:
     emit: Emit  # records into the snapshot and sends to the window
     failed_result: dict | None = None  # JobFinished.result if the work raises (a crashed sync: its report)
     message: str = ""  # JobFinished.message if the work returns (the import's "Imported 3 files."); else empty
+    # the steps only a person can do, while the job waits for them (`outcomes.person_step`s; `[]` once it moves on): the
+    # registered job's record shows them live (`job show`, `job wait`); a job with no record (the window's) drops them
+    set_person_steps: Callable[[list[dict]], None] = lambda steps: None
 
 
 @dataclass
@@ -662,13 +665,18 @@ class Jobs:
     def start_sign_in(self, kind: str, work: Callable[[JobContext], dict | None]) -> Job:
         """A sign-in through the browser (spec settings-setup §13): it waits up to minutes for the user, so it runs
         beside the write jobs, without the engine lock and without keeping the Mac awake. One at a time; its settings
-        save takes the lock for a moment (lock_briefly)."""
+        save takes the lock for a moment (lock_briefly). Adopted by a worker process (`adopt`): the same refusal, then the
+        work runs here, on the calling thread, and the job is finished when this returns (a person job of the command
+        line: its record shows `step:sign_in` while it waits). It is `sign_in`, never `current`."""
         with self._mutex:
             if self.sign_in is not None and not self.sign_in.done.is_set():
                 raise Busy("A sign-in is already waiting for the browser.", "busy")
             job = self.sign_in = self._new(kind, None)
-            threading.Thread(target=self._run, args=(job, work, False), name=f"hub-sign-in-{job.id}",
-                             daemon=True).start()
+            if self.inline is None:
+                threading.Thread(target=self._run, args=(job, work, False), name=f"hub-sign-in-{job.id}",
+                                 daemon=True).start()
+        if self.inline is not None:
+            self._run(job, work, False)  # outside the mutex: the work takes it again (lock_briefly)
         return job
 
     def stop_sign_in(self) -> bool:
@@ -747,15 +755,15 @@ class Jobs:
         emit = self._job_emit(job)
         emit(JobStarted(job.id, job.kind, job.track_id, job.batch_kind))
         ok, problem, message, result, service = True, None, "", None, None
-        ctx = JobContext(job.id, job.kind, job.token, emit)
+        ctx = JobContext(job.id, job.kind, job.token, emit, set_person_steps=self._person_steps_of(job))
         try:
             if write:
                 lock = library.run_lock(self.lock) if self.lock is not None and hold_library else nullcontext()
                 with lock, self.keep_awake("Discjockey is changing your library"):
                     self._holder.on, self._holder.job = hold_library, job
                     try:
-                        if (files := self.inline or job.files) is not None:  # it has the library: the registry says so
-                            files.update(status="running", kind=job.kind)
+                        if (files := self.inline or job.files) is not None:  # the registry says whether it has the library
+                            files.update(status="running", kind=job.kind, library_lock=hold_library and self.lock is not None)
                         if hold_library:
                             self._at_lock()
                         result = work(ctx)
@@ -763,8 +771,8 @@ class Jobs:
                         self._holder.on, self._holder.job = False, None
             else:
                 files = self.inline or job.files
-                if files is not None:  # an adopted job's record says it runs, as a write's
-                    files.update(status="running", kind=job.kind)
+                if files is not None:  # an adopted job's record says it runs, as a write's, and that it holds no library
+                    files.update(status="running", kind=job.kind, library_lock=False)  # (a refresh's scan marks it while it scans)
                 self._holder.files = files  # this thread's `scan_lock` says in that record that it holds the library
                 try:
                     result = work(ctx)
@@ -780,6 +788,21 @@ class Jobs:
             if problem == "crashed":
                 traceback.print_exc()  # for whoever looks at the terminal; the window gets the plain message
         self._finish(job, ok, problem, message, result, service)
+
+    def _person_steps_of(self, job: Job) -> Callable[[list[dict]], None]:
+        """`JobContext.set_person_steps` for `job`: its registry record's, when it has one. A record that cannot be written
+        never fails the job: the steps only inform."""
+        files = self.inline or job.files
+
+        def set_steps(steps: list[dict]) -> None:
+            if files is None:
+                return
+            try:
+                files.set_person_steps(steps)
+                files.flush()
+            except Exception:  # noqa: BLE001  the registry only informs
+                log.warning("the registry could not say what the person has to do", exc_info=True)
+        return set_steps
 
     def _finish(self, job: Job, ok: bool, problem: str | None, message: str, result: dict | None,
                 service: str | None = None) -> bool:
