@@ -174,7 +174,7 @@ DISPATCH: dict[str, str] = {
     "batch undo": "the id kind of the first word: `aiff:N` runs batch_undo, `moves:N` runs undo_moves",
     "version use": "`--link URL` runs use_link, else a candidate runs use_candidate",
     "duplicate keep": "`--all` runs keep_duplicates (SWITCHES), else keep_file with the file id; --dry-run runs keep_preview",
-    "login check": "the service word (`match_row`): qobuz runs qobuz_check_login, youtube or soundcloud run setup_account with the saved browser; another word is bad_args",
+    "login check": "the service word (`match_row`): qobuz runs qobuz_check_login, youtube or soundcloud run setup_account with the saved browser (`saved_browser`); another word is bad_args",
     "login sign-in": "the service word (`match_row`): spotify runs setup_spotify_login, youtube or soundcloud run account_sign_in; another word is bad_args",
     "login sign-out": "the service word (`match_row`): spotify runs spotify_sign_out, youtube or soundcloud run setup_forget_account; another word is bad_args",
     "login skip": "the service word (`match_row`): qobuz runs setup_skip_qobuz, spotify runs setup_skip_spotify; another word is bad_args",
@@ -190,10 +190,11 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 # chosen to pin it (the writes among them, `set_auto_upgrade`, `set_sync_scope`, `set_read_liked_music`, `set_music_folder`
 # and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen; the tools
 # jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py; the login writes `setup_skip_qobuz`,
-# `setup_skip_spotify`, `setup_forget_account`, `spotify_sign_out` and `qobuz_check_login`, by tests/test_cli_logins.py).
+# `setup_skip_spotify`, `setup_forget_account`, `spotify_sign_out`, `qobuz_check_login`, `setup_account` and `account_sign_in`,
+# by tests/test_cli_logins.py).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
                               "set_read_liked_music", "set_music_folder", "setup_skip_import", "setup_skip_qobuz", "setup_skip_spotify",
-                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
+                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "setup_account", "account_sign_in", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
                               "open_external", "open_licenses", "open_privacy_settings", "doctor",
                               "update_tools", "rollback_tools"))  # Settings works before a folder is chosen
 
@@ -509,11 +510,16 @@ ENTRIES: tuple[Entry, ...] = (
     # --- logins and setup
     _e("downloads_view", "login list", "R", "login list", built=True, answers=("config_invalid",)),
     _e("find_logins", "login find", "R", "login find soundcloud", params={"service": _positional()}, built=True),
-    _e("setup_account", "login use", "J", params={"service": _positional(), "browser": Arg("--browser")}, planned="phase 4: V4.7"),
-    _e("setup_account", "login check", "J", params={"service": Arg(positional=True, word="qobuz|youtube|soundcloud"),
-                                                    "browser": _derived("saved_browser")}, planned="phase 4: V4.7"),
-    _e("account_sign_in", "login sign-in", "J", params={"service": Arg(positional=True, word="youtube|soundcloud"),
-                                                        "browser": Arg("--browser")}, planned="phase 4: V4.7"),
+    _e("setup_account", "login use", "J", "login use youtube --browser chrome",
+       params={"service": Arg(positional=True, word="youtube|soundcloud"), "browser": Arg("--browser")}, built=True,
+       locks={"library", "support"}, answers=("refused", "config_invalid")),
+    _e("setup_account", "login check", "J", "login check youtube",
+       params={"service": Arg(positional=True, resolve="saved_browser", word="qobuz|youtube|soundcloud"),
+               "browser": _derived("saved_browser"), "profile": _derived("saved_browser")}, built=True,
+       locks={"library", "support"}, answers=("not_set_up", "config_invalid")),
+    _e("account_sign_in", "login sign-in", "J", "login sign-in soundcloud --browser chrome",
+       params={"service": Arg(positional=True, word="youtube|soundcloud"), "browser": Arg("--browser")}, built=True,
+       locks={"library", "support"}, answers=("refused", "failed", "sync_running", "config_invalid")),
     _e("open_privacy_settings", "open privacy-settings", "R", "open privacy-settings --print", params={"print_only": Arg("--print", type="bool")},
        built=True),
     _e("setup_check_account", "", "dropped"),

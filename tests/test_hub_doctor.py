@@ -90,7 +90,10 @@ def test_a_login_whose_last_check_failed_is_a_problem_each():
     assert [p["text"] for p in problems] == ["Qobuz: its last login check failed.",
                                              "YouTube Premium: its last login check failed.",
                                              "SoundCloud Go+: its last login check failed."]
-    assert problems[0]["level"] == "problem" and problems[0]["next"] == [{"run": "login list", "why": "each login's state"}]
+    assert problems[0]["level"] == "problem"
+    assert [p["next"] for p in problems] == [[{"run": f"login check {service}", "why": "checks the saved login again"},
+                                              {"run": "login list", "why": "each login's state"}]
+                                             for service in ("qobuz", "youtube", "soundcloud")]
     only_check = {"youtube": {"state": "off", "last_check": LAST_CHECK_FAILED}}
     assert [p["text"] for p in run("logins", downloads=only_check)] == ["YouTube Premium: its last login check failed."]
 

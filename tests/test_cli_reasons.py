@@ -56,6 +56,8 @@ READS_DAMAGED = {"library.db": {"login list"},
                                    "settings set read-liked-music", "setup skip-import", "login skip", "login sign-out"}}
 PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs it with a saved "
                                               "login and a damaged settings.json")
+PINNED.update({(command, "config_invalid"): "its example reads this Mac's browsers (`NOT_RUN`); tests/test_cli_logins.py runs it "
+                                            "with a damaged settings.json" for command in ("login use", "login sign-in")})
 PINNED.update({(command, "config_invalid"): "the damaged-file test at the end of this file"
                for commands in READS_DAMAGED.values() for command in commands})
 
@@ -176,7 +178,7 @@ def test_the_playlist_changes_say_a_stale_version_and_a_choice_only_the_person_m
 # The commands whose own example is not run against a damaged file: they ask the internet or the browsers, which a test
 # must not (`playlist check` offline answers `offline` first, `login find` reads the browsers' logins, `app info` asks for
 # the newest version), and the window.
-NOT_RUN = {"playlist check", "login find", "app info", "app open", "folder add"}
+NOT_RUN = {"playlist check", "login find", "app info", "app open", "folder add", "login use", "login sign-in"}
 
 
 @pytest.mark.parametrize("damaged", ["library.db", "settings.json"])

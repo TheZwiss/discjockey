@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 6
+PLANNED_CEILING = 3
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -401,8 +401,8 @@ def test_a_planned_match_is_not_built_yet():
     """A word whose row is planned says so, before any flag of another row is asked for: `login sign-in` takes
     `--browser`, which `login sign-in spotify` must not be asked for."""
     from discjockey.cli import parser
-    with pytest.raises(parser.UsageError, match=r"^login check youtube is not built yet\.$"):
-        parser.parse(["login", "check", "youtube"])
+    with pytest.raises(parser.UsageError, match=r"^login sign-in spotify is not built yet\.$"):
+        parser.parse(["login", "sign-in", "spotify"])  # V4.7b builds it; until then it asks for no --browser
     with pytest.raises(parser.UsageError, match=r"^login check takes qobuz, youtube or soundcloud, not spotify\.$"):
         parser.parse(["login", "check", "spotify"])
 
