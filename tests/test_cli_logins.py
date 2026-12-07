@@ -427,6 +427,14 @@ def test_login_check_youtube_with_a_damaged_settings_file_is_config_invalid(lib,
     assert fake_browser.checked == []
 
 
+def test_login_check_refuses_a_saved_browser_that_is_not_installed(lib, capsys, fake_browser):
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("brave", 30)}))  # fake_browser has no Brave
+    code, env = run_json(["login", "check", "youtube"], capsys)
+    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", "Brave isn't installed on this Mac."), env
+    assert env["job"] is None and not jobs_folder(lib).exists() and fake_browser.checked == []
+    assert [n["run"] for n in nexts(env)] == ["login find youtube"]
+
+
 def test_login_check_with_no_saved_login_is_refused_not_set_up_with_login_find_next_and_no_job(lib, capsys, fake_browser):
     code, env = run_json(["login", "check", "soundcloud"], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "not_set_up"), env
