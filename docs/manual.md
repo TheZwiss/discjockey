@@ -231,13 +231,15 @@ line to see it on the right.
   without a tick, and the sources list shows YouTube Premium as not set up. If you get Premium later, **Check again**
   turns the login into the Premium one.
 - **Check again** tests a saved login again; **Sign out** forgets it.
-  In the Terminal: `login use <service> --browser <browser>` is **Use this login**, `login sign-in <service> --browser
-  <browser>` is **Sign in** (it waits until you have signed in), `login check <service>` is **Check again**,
-  `login sign-out <service> --yes` is **Sign out**, and `login skip qobuz` or `login skip spotify` is Setup's **I don't
-  have Qobuz** or **I don't use Spotify**. `login qobuz --email <e-mail> --password-stdin` is Qobuz's **Sign in**: it asks
-  for the password at a hidden prompt (nothing is shown or saved in your shell's history; a program can send it on
-  standard input instead). `login spotify --client-id <ID>` saves the Spotify app's Client ID, and `login sign-in
-  spotify` is **Connect** (it opens your browser and waits up to 5 minutes).
+  In the Terminal, for YouTube and SoundCloud: `login use <service> --browser <browser>` is **Use this login**, `login
+  sign-in <service> --browser <browser>` is **Sign in** (it opens the sign-in page in your browser and waits until you
+  have signed in), and `login check <service>` is **Check again**. `login sign-out <service> --yes` is **Sign out**; with
+  no login saved it answers at once that there is nothing to sign out of. `login skip qobuz` or `login skip spotify` is
+  Setup's **I don't have Qobuz** or **I don't use Spotify**. `login qobuz --email <e-mail> --password-stdin` is Qobuz's
+  **Sign in**: type the password at the hidden prompt it shows in your own Terminal (a program can send it on standard
+  input instead); the password is never part of the line, so it is not shown or saved anywhere. `login spotify
+  --client-id <ID>` saves the Spotify app's Client ID, and `login sign-in spotify` (no `--browser`) is **Connect**: it
+  opens your browser and waits up to 5 minutes. `login sign-out spotify --yes` is Spotify's **Sign out**.
 - **Spotify:** shows which account is connected, with **Connect again** and **Sign out**.
   The Spotify app's Client ID can be changed under "Spotify app (Client ID)". If you skipped Spotify in Setup,
   connect it here when you want to use Spotify playlists.
@@ -249,7 +251,8 @@ line to see it on the right.
   starts again with it; **Show in Finder** opens it), the programs Discjockey uses and its download
   tools: yt-dlp shows its version and "built in" (it came with Discjockey) or "updated". **Update
   download tools** gets the newest yt-dlp, checks it, and asks you to open Discjockey again;
-  **Go back to …** undoes the last update. In the Terminal: `tools status`, `tools update`, `tools rollback --yes`.
+  **Go back to …** undoes the last update. In the Terminal: `tools status`, `tools update` and `tools rollback --yes`
+  (it goes back to the yt-dlp from before the last update, and says so when there is none).
   **About Discjockey** shows the version and whether it is up to date;
   **Show licences** opens the licences of everything Discjockey includes. Then the reports folder.
 
@@ -923,6 +926,11 @@ time: open rekordbox once and quit it normally).
 `discjockey app install-command` makes the short name `discjockey`, so the long path above becomes just `discjockey`:
 it writes a two-line script into `~/.local/bin` (`--dry-run` shows what it would do first; `--dir` names another
 folder) and, when that folder is not on your PATH yet, says the line to add to `~/.zprofile`.
+
+A command never asks you a question while it runs. One that does something you may want to think about twice (signing
+out of a login, going back to an older yt-dlp, choosing a music folder that holds other files, undoing a batch, putting a
+rekordbox backup back) answers without `--yes` with what it would do and the same line with `--yes` added; run that line
+when you agree.
 
 ## Account risk
 
