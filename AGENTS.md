@@ -544,23 +544,14 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 
 ## What still needs the window (version 1.5.0)
 
-These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
-touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
-
-- **Logins:** signing in to Qobuz and Spotify.
-- **Playing a track** in the window's player.
-- **Setup in the Terminal** is the old command line `discjockey setup`: it asks Setup's questions in the Terminal, the
-  music folder first (it needs a real Terminal window), and ends with the line that lets you type just `discjockey`.
-  It is not for agents.
-
-`setup` is the one word left of the old command line. It takes no `--json`. Exit codes: 0 done, 2 setup problem or no
-music folder, 3 another run holds the library or the support lock, 130 stopped. `discjockey setup --help` prints its
-flags; it leaves the old command line when its replacement is built.
+Only one thing is left that is in the window and has no command: **playing a track** in the window's player. Say so and
+offer `discjockey app open`; do not work around it by touching files or records. More commands may arrive in later
+releases, so check `help --json` again after an update.
 
 The old words are gone and answer `bad_args` with what to say instead: `upgrades` (say `upgrade …`), `upgrade undo`
 (say `track undo`), `rekordbox checked` (say `check done`), `convert` and `rename` (say `aiff convert …` and
 `aiff rename …`), `settings auto-upgrade` (say `settings set auto-upgrade on|off`; `settings show` reads), `update` (say
-`tools update`).
+`tools update`), `setup` alone (say `setup status`, `login …` or `setup music`; those three stay commands).
 
 ## If you work on Discjockey's code
 
