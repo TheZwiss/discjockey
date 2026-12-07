@@ -319,6 +319,15 @@ def match_words(command: tuple[str, ...]) -> list[str]:
     return words + [v for e in _rows_of(command) if (v := e.match.get(key)) is not None and v not in words]
 
 
+def row_words(row: Entry) -> list[str]:
+    """The service words one row of a `match` command takes: its own `match` value, or for the row without `match` the words of
+    its positional (`youtube|soundcloud`; every word of the command when the positional names none)."""
+    key = match_key(row.command)
+    if key in row.match:
+        return [row.match[key]]
+    return _plain_words(row.command, key) or match_words(row.command)
+
+
 def match_params(entries: "list[Entry]", signature: inspect.Signature) -> dict[str, Arg]:
     """The positional a command's `match` words stand for when the command it runs has none of its own: for each key of
     the built entries' `match` that `effective_params(primary(entries), signature)` lacks, a required positional whose

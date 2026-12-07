@@ -687,8 +687,29 @@ def test_help_shows_the_service_words_of_a_command_whose_rows_name_their_service
     [command] = env["data"]["commands"]
     [service] = [a for a in command["args"] if a["name"] == "service"]
     assert service["word"] == "youtube|soundcloud|spotify" and "--browser" in [a["word"] for a in command["args"]]
+    assert [s for s in command["usage"].split(" or ")] == [
+        "login sign-in youtube|soundcloud --browser BROWSER [--profile PROFILE]", "login sign-in spotify"]  # the forms, not one merged row
+
+
+def test_the_usage_of_login_sign_in_shows_spotify_without_a_browser(capsys):
+    """B-1 of the V4.7b rehearsal: spotify's row takes no `--browser`, so the usage is one form per set of services that
+    take the same words, and `--browser` is required only where every form requires it."""
+    expected = "login sign-in youtube|soundcloud --browser BROWSER [--profile PROFILE] or login sign-in spotify"
+    code, env = run_json(["help", "login", "sign-in"], capsys)
+    [command] = env["data"]["commands"]
+    assert command["usage"] == expected
+    assert command["required_flags"] == [] and not any(a["required"] for a in command["args"] if not a["positional"])
     code, out, _ = run(["help", "login", "sign-in"], capsys)
-    assert "youtube|soundcloud|spotify" in out and "youtube|soundcloud " not in out.replace("youtube|soundcloud|spotify", "")
+    assert expected in out
+
+
+def test_a_command_whose_rows_take_the_same_words_has_one_usage(capsys):
+    """`login check` and `login sign-out` have rows per service that take the same words: one form, the services listed."""
+    code, env = run_json(["help", "login"], capsys)
+    usage = {c["command"]: c["usage"] for c in env["data"]["commands"]}
+    assert usage["login sign-out"] == "login sign-out youtube|soundcloud|spotify [--yes]"
+    assert usage["login check"] == "login check qobuz|youtube|soundcloud"
+    assert usage["login skip"] == "login skip qobuz|spotify"
 
 
 def test_login_sign_in_names_the_services_it_takes_and_refuses_a_flag_its_service_does_not_take(lib, capsys):
