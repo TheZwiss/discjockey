@@ -29,7 +29,9 @@ The window's engine has a command line with the same abilities (issue 39). One p
 a checkout, `/Applications/Discjockey.app/Contents/MacOS/Discjockey` in the installed app. Both run `cli.main`. In
 the app, any argument but `--check-tools`, `--self-test`, `app open` and a Finder start goes to the command line, and
 no argument from a shell prints the short help (a window never opens on a probe). `discjockey where` prints the
-absolute path of the program.
+absolute path of the program. A person who wants to type just `discjockey` runs `app install-command` (a two-line
+script in `~/.local/bin`, or `--dir`); a developer uses `bin/discjockey`, and tries it only with `--dry-run --dir <scratch
+folder>`.
 
 ### Commands for scripts and agents
 

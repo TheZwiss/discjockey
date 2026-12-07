@@ -77,7 +77,9 @@ Every command follows the same rules, so you can drive all of them the same way.
 
 - **Grammar:** `discjockey <noun> <verb> [ids] [flags]`. `--json`, `--jsonl`, `--verbose`, `--no-color`, `--wait`,
   `--detach` and `--wait-busy` stand anywhere on the line. A flag a command does not take is a usage error, never
-  ignored. A command never prompts: confirmations are flags. Always add `--json`.
+  ignored. A command never prompts: confirmations are flags. The one exception is a password: `login qobuz --email E
+  --password-stdin` asks for it at a hidden prompt (on stderr) when it runs in a person's Terminal, else reads all of
+  standard input; it is never a word of the line. Always add `--json`.
 - **`--dry-run`** shows what a command that changes things would do (`help` lists it in `flags`, and `dry_run` is
   true). `--yes` is the window's confirmation, taken only by the commands whose `needs_yes` is true
   (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing remove`, `rekordbox restore`,
@@ -87,7 +89,9 @@ Every command follows the same rules, so you can drive all of them the same way.
   other command answers `bad_args` to the flag.
 - **`discjockey call <method> [--args <json|->]`** sends a bridge method the window's own payload, through the same
   refusals as the noun-verb command. `help --json` lists the methods in `data.call_methods`. Prefer the noun-verb
-  commands; `call` is for a method that has none.
+  commands; `call` is for a method that has none. It refuses the three methods only the window can run (the folder
+  picker `pick_folder`, `quit`, `retry_music_folder`) and any secret in `--args` (`--password-stdin` is how a
+  person sends one).
 - **Choosing songs.** A command that acts on songs takes `TRACK…` (keys or file paths), `-` (keys on standard input),
   `--all` (the command's own "all" list), `--rows` (every song of the list the flags describe) or, for `check done`,
   `--batch aiff:N`. `--rows` is read from `--in COLLECTION` (`all`, `unlisted`, `playlist:<folder>`, `folder:<path>`),
@@ -113,7 +117,10 @@ Every command follows the same rules, so you can drive all of them the same way.
     as its answer is the dry run. Read until `next_offset` is null;
   - `next`: commands to run next (`{run, why}`);
   - `person_steps`: what only the person can do, `{id, say, then}`. `then` is the command to run afterwards, or `null`
-    for the same command again. Every `next[].run` and every `then` starts with this program's path;
+    for the same command again. Every `next[].run` and every `then` starts with this program's path, in the answer
+    you are given. A job's stored answer, shown inside `data.result` of `job show`, keeps its lines path-less
+    (`sync read`, `check done t1`): put the program in front yourself (the command line adds it to the top-level
+    envelope only);
   - `recovered` (always a list: what a recovery of an earlier crash put right), `job`, `as_of` (`{scanned_at,
     read_at}`: when the index was last scanned and the playlists last read, from the stored records; both `null`
     without a music folder; an answer is only as fresh as these), `sandbox` (always `null` in this version).
@@ -183,7 +190,7 @@ the songs, `[--in COLLECTION]` a flag with its value, a flag without brackets on
 whose services take different words has one form per set of services, `login sign-in youtube|soundcloud --browser BROWSER
 [--profile PROFILE] or login sign-in spotify`, and `args`/`required_flags` then call a flag required only where every form does).
 `locks` tells you what a command takes: `library`, `support`, `rekordbox_w` (it writes rekordbox's library: rekordbox
-must be closed), `rekordbox_r`, `scan` (`sync read`: the library lock for a moment, only when it is free). A command that is not built yet is not listed.
+must be closed), `rekordbox_r`, `scan` (`sync read`: the library lock for a moment, only when it is free).
 
 ## Safety rules
 
@@ -197,8 +204,9 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
    `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `library favourites …`,
    `folder crates …`, `tools update`, `tools rollback`, `sync read`, `import run`,
-   `playlist add-liked`, `batch resume`, `login check`, `login sign-out`, `login skip`, `login use`, `login sign-in`, `login qobuz`, `login spotify`) is
-   for a request that names it.
+   `playlist add-liked`, `batch resume`, `track hide`, `track unhide`, `track never`, `track download`,
+   `question answer`, `login check`, `login sign-out`, `login skip`, `login use`, `login sign-in`, `login qobuz`,
+   `login spotify`) is for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
    after 3 failed requests in a row), and Qobuz's terms do not allow downloading with streamrip, so the person carries
@@ -243,8 +251,11 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    opens the page in their browser and waits for them. The person signs in to Qobuz in the window, or runs `login qobuz
    --email E --password-stdin` in their own Terminal and types the password at its hidden prompt; you never ask for the
    password and never write it anywhere (not in a file, not on a command line, not in your answer). `login sign-in
-   spotify` opens their browser too. A `needs_person` with `keychain`, `folder_access`, `full_disk_access` or
-   `browser_sign_in` is a question only they can answer. `call` refuses secret arguments.
+   spotify` opens their browser too (it takes no `--browser`: the usage form for Spotify is `login sign-in spotify`
+   alone). A `needs_person` with `keychain`, `folder_access`, `full_disk_access` or `browser_sign_in` is a question
+   only they can answer. `call` refuses a secret in `--args`. A line that carries a password (`--password=…`) is a usage
+   error whose `next` is the same `login qobuz --email E` line with `--password-stdin`: the program never repeats a
+   word of the password.
 9. **Undo and backups.** Every batch can be undone (`history` and `batch list` name the undo; run its `--dry-run`
    first). `rekordbox restore <backup>` puts the whole rekordbox library back as one of the backups holds it and drops
    every change the person made in rekordbox since: only with their go, after `--dry-run`, and say so. Discjockey
@@ -362,7 +373,8 @@ failed, with its `text`), `batch_id` (`aiff:N`, the batch of the upgrades) and `
 for rekordbox that follow the upgrades come in `person_steps`, as after `upgrade apply`.
 
 The old sync is gone: `discjockey` with flags and no command word (`--dry-run`, `--yes`, `--limit N`, `--extra N`)
-answers `bad_args` / `usage` and names `sync run`. `discjockey` alone prints the short help.
+answers `bad_args` / `usage` and names `sync run` (`--extra N` is `limits set qobuz N --extra-today N`). `discjockey`
+alone prints the short help.
 
 ### Playlists, and the files in their places
 
@@ -429,9 +441,9 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | What watching a folder would find, before adding it | `folder check PATH` |
 | **W** Watch a folder (nothing is copied, moved, renamed or re-tagged) / stop watching one (needs `--yes`) | `folder add PATH --dry-run` / `folder remove folder:PATH --dry-run`, then `--yes` |
 | What Settings holds; the Auto-upgrade switch; reading Liked music (needs a YouTube login) | `settings show`; **W** `settings set auto-upgrade on\|off`, `settings set read-liked-music on\|off` |
-| The import's questions: is a file of the person's a song of their playlists? | `question list` |
+| The import's questions: is a file of the person's a song of their playlists? (the To-do answer for the group `same_song`: `todo list --group same_song`) | `question list` |
 | **W** Answer one (yes links the file to the playlist song, no lets the next sync download it) | `question answer same:ID yes\|no` |
-| Files of the person's that are the same song, in groups | `duplicate list` |
+| Files of the person's that are the same song, in groups (the To-do answer for the group `duplicate`) | `duplicate list` |
 | **W** Keep one file of a group (the other files go to `Superseded/`, with no undo) / keep every file | `duplicate keep dup:IDS file:N --dry-run`, then without `--dry-run` / `duplicate keep dup:IDS --all` |
 | Download sources: state of each login (YouTube, SoundCloud, Qobuz and Spotify), browsers that hold one | `login list`, `login find SERVICE` |
 | **W** Use the login a browser holds for YouTube Premium or SoundCloud Go+: Discjockey checks one song (macOS may ask the person about the browser's "Safe Storage") | `login use youtube\|soundcloud --browser B [--profile P]` |
@@ -440,12 +452,12 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | **W** Save the Client ID of the person's free Spotify app (`step:spotify_app` says how to make one); a Client ID that is already saved keeps the Spotify login, a new one removes it | `login spotify --client-id ID` |
 | **W** Connect Spotify: opens the sign-in page in the person's browser and waits up to 5 minutes (tell them the `step:sign_in` words, then `job wait`) | `login sign-in spotify` |
 | **W** Check a saved login again (Qobuz: one search, its daily limit is not used) | `login check qobuz\|youtube\|soundcloud` |
-| **W** Sign out: Discjockey forgets the login, the browser stays signed in (needs `--yes`) | `login sign-out youtube\|soundcloud\|spotify --yes` |
+| **W** Sign out: Discjockey forgets the login, the browser stays signed in (needs `--yes`; a service with no saved login answers `ok` at once and asks nothing; Qobuz has no sign-out here, `login skip qobuz` leaves it out) | `login sign-out youtube\|soundcloud\|spotify --yes` |
 | **W** Leave Qobuz or Spotify out, as Setup's "I don't have Qobuz" and "I don't use Spotify" | `login skip qobuz\|spotify` |
 | The programs Discjockey needs (ffmpeg, ffprobe, deno, yt-dlp) | `tools status` |
-| **W** Get the newest yt-dlp (it comes from the internet, goes into the support folder only, and the next command uses it; `next` names the undo) / go back to the yt-dlp from before the last update (needs `--yes`; refused when there is none) | `tools update` / `tools rollback --yes` |
+| **W** Get the newest yt-dlp (it comes from the internet, goes into the support folder only, and the next command uses it; `next` names the undo) / go back to the yt-dlp from before the last update (needs `--yes`; refused when there is none). One tools job at a time per support folder: another answers `busy` / `support_lock` | `tools update` / `tools rollback --yes` |
 | What Setup still needs; whether a folder can be the music folder | `setup status`, `setup music PATH --dry-run` |
-| **W** Choose the music folder (your music stays where it is; a relative PATH is the caller's). `--yes` is needed when the folder holds other files or replaces the one in use. An open window keeps showing the old library: the answer's person step asks to reopen it | `setup music PATH --yes` |
+| **W** Choose the music folder (your music stays where it is; a relative PATH counts from the folder you run in). `--yes` is needed when the folder holds other files or replaces the one in use. An open window keeps showing the old library: the answer's person step asks to reopen it | `setup music PATH --yes` |
 | **W** Count Setup's step "Your existing music" as done (add a folder of music later with `folder add`) | `setup skip-import` |
 | This app's version, and whether a newer one is out (`--check` asks the internet) | `app info [--check]` |
 
@@ -549,7 +561,10 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 ## What still needs the window (version 1.5.0)
 
 Only one thing is left that is in the window and has no command: **playing a track** in the window's player. Say so and
-offer `discjockey app open`; do not work around it by touching files or records. More commands may arrive in later
+offer `discjockey app open`; do not work around it by touching files or records. Besides that, three bridge methods
+stay the window's own and `call` refuses them: the macOS folder picker (`pick_folder`), `quit`, and `retry_music_folder` (it
+reconnects the music folder and starts watching it; `setup music PATH` saves a folder and, when a window is open, its
+person step asks the person to reopen it; `setup status` says how the folder stands). More commands may arrive in later
 releases, so check `help --json` again after an update.
 
 The old words are gone and answer `bad_args` with what to say instead: `upgrades` (say `upgrade …`), `upgrade undo`
