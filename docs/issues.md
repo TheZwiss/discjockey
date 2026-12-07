@@ -85,6 +85,8 @@ repointed 38 rekordbox entries for the user with throwaway scripts of its own ra
   restore`, `upgrade list | apply | discard`, `track undo`, `batch list | show | resume | undo`, `check list | done`,
   `aiff convert | rename`, `settings show | set auto-upgrade`, `sync run --auto-upgrade-only`. The whole sync is `sync read`
   then `sync run [--plan …] --json` (the bare `discjockey --yes --json` is gone, V4.1b).
+- For V3.4's hand pages (end of phase 6): `question list` and `duplicate list` print the generic page, not the To-do hand
+  page (`HAND_PAGES` in `discjockey/cli/render/__init__.py` has no entry for them, as it has for `todo list`).
 
 ## 33. Lossless AIFF for imported files, with rekordbox pointed at them (user, 2026-10-31) — stage E open (issue 40)
 

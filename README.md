@@ -106,11 +106,15 @@ More in [One-time setup](docs/manual.md#one-time-setup) and [Daily use](docs/man
 
 ## Use with an AI agent
 
-Discjockey also has a command-line interface that an AI agent (Claude, ChatGPT or another) can run for you: see what
-needs doing, read your playlists and run the sync, change the playlists, tidy up files, upgrade tracks. Every change can
-be previewed first, and the safety rules an agent must keep include waiting for your yes. Point your agent at
+Discjockey also has a command-line interface that an AI agent (Claude, ChatGPT or another) can run for you. It can do
+almost everything the window does: see what needs doing, read your playlists and run the sync, change the playlists,
+tidy up files, upgrade tracks, answer the questions about your own music, set the download limits and logins. Only
+playing a track stays in the window. Every change can be previewed first, and the safety rules an agent must keep
+include waiting for your yes; your passwords stay yours, an agent never types or sees them. Point your agent at
 [AGENTS.md](https://github.com/TheZwiss/discjockey/blob/main/AGENTS.md), and tell it to run
-`/Applications/Discjockey.app/Contents/MacOS/Discjockey help --json` to list every command.
+`/Applications/Discjockey.app/Contents/MacOS/Discjockey help --json` to list every command. If you use the Terminal
+yourself, `discjockey app install-command` lets you type just `discjockey`
+([manual](docs/manual.md#when-something-breaks)).
 
 ## Manual
 
