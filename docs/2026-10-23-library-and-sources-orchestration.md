@@ -511,7 +511,14 @@ superseded ones.
   tiny race in `stage_spotify_token`'s "no token file" branch (staging ends between lookup and the caller's write);
   `test_login_stage.py` takes ~13 s. Merged into feat/cli-4b-writes fa3c5fc6, CI 47912196910 running. rehearse-V4.7b.md
   written (9 steps; refusal-only login lines, made-up password, no browser/network). Wave B ~11 201k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b rehearsal):** Sonnet rehearsal V4.7b (exp. ~140k) at fa3c5fc6 →
-  rehearsal-V4.7b.md; a FAIL → small fix round first (with the `stage_spotify_token` race and the slow test file).
-  Then the wave B docs pass, `npm run verify`, CI, merge feat/cli-4b-writes into main. Release only on the user's word.
-  Rules 12 + 14. Check CI 47912196910.
+- 2026-12-07: Sonnet rehearsal V4.7b (resumed after the usage limit) at fa3c5fc6: 112.5k logged (exp. ~140k), 34 calls,
+  cache reads 2.4M, fresh 190k, out 28k, advisor 0k. 9 PASS, 0 FAIL; G1/B1/B2 PASS; the made-up password in no file.
+  It misread "clones never under ~/Music" as "never clone FROM ~/Music": R was empty (step 9 weak; B1 carries it; the
+  steps were login-only). Low bugs B-1 (help: `login sign-in spotify` shown with `--browser`), B-2 (sign-out with nothing
+  saved asks to confirm), B-3 (password-on-line refusal: empty `next`), B-4 (bad e-mail and empty password: one
+  sentence), B-5 (`result.json` `next.run` without the program: check design §4.4); B-6 (page titles "Youtube") is the
+  generic renderer's: PLANNED phase 6. CI 47912196910 (fa3c5fc6) green. Wave B ~11,314k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b fix R):** Sonnet fix round R (exp. ~150k) in WT cli4b-fx10 on
+  fix/cli-4b-r from fa3c5fc6: B-1..B-5 of rehearsal-V4.7b.md, the `stage_spotify_token` race, the slow
+  test_login_stage.py. Then merge into feat/cli-4b-writes + CI, the wave B docs pass, `npm run verify`, CI, merge
+  feat/cli-4b-writes into main. Release only on the user's word. Rules 12 + 14.
