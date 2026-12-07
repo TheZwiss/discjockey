@@ -207,7 +207,7 @@ WRITE_SITES = {
     "setup_cmd.py": (1, ".spotify_app.json: inside support_lock"),
     "short_name.py": (1, "`discjockey` in the folder a person names (`app install-command`): a user's own folder, not the support folder; temp file then rename"),
     "sources/spotify.py": (1, "the Spotify token: _save_token takes the support lock"),
-    "tool_updates.py": (1, "_point_current: only called from update / rollback, under the support lock"),
+    "tool_updates.py": (2, "_point_current and _write_previous (`tools/previous`): only called from update, under the support lock"),
 }
 
 
