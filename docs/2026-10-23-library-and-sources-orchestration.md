@@ -421,6 +421,11 @@ superseded ones.
   also turns Liked music off, unsaid; a damaged settings.json makes `login check youtube` say "not saved" instead of
   `config_invalid`), 3 Minor (`answers` columns miss person-step reasons; `login use YouTube` case; a waiting sign-in
   blocking no writer unpinned). No secret found. PLANNED V4.7b. Wave B ~9 079k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a fix round):** Sonnet fix round (findings-V4.7a.md, exp. ~130k) in
-  WT cli4b-fx8 on fix/cli-4b-logins from d80b977f → merge + CI → rehearsal (rehearse-V4.7a.md, mine). Then V4.7b
-  (Opus brief, check, build(s), review, fix, rehearsal; also `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: Sonnet fix round V4.7a (a25d6856) **86k** (exp. 130k; 28 calls, cache 1.8M, fresh 73k, out 13k, advisor
+  0k), WT cli4b-fx8 on fix/cli-4b-logins: 33c0b216 (sign-out says Liked music off), 3371e3f3 (strict settings →
+  `config_invalid`), 607d05c3 (reasons + pins), 0874fb48 (service word any case), e7322474 (waiting sign-in blocks no
+  writer pinned); pytest 8155 passed. Merged into feat/cli-4b-writes d6836c47, CI 47767942560. Wave B ~9 165k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a rehearsal):** CI 47767942560 on d6836c47 → Sonnet rehearsal
+  (rehearse-V4.7a.md, exp. ~120k) on an APFS clone at d6836c47, no network, no browser → rehearsal-V4.7a.md; FAILs → a
+  fix round. Then V4.7b (Opus brief, check, build(s), review, fix, rehearsal; also `setup <unknown> --json`). Rules
+  12 + 14.
