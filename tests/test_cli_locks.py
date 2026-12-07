@@ -568,7 +568,16 @@ def _previewed_move(api, rec):
     assert answer["ok"], answer
 
 
+def _updated(api, rec):
+    """A stubbed download of a newer yt-dlp: the support lock is taken once it is in memory, to change tools/."""
+    from tools_helpers import CheckRun, FakePyPI
+    api._svc.fetch, api._svc.run = FakePyPI("2099.01.01", "0.8.1"), CheckRun()
+    assert wait_job(api, rec, api.update_tools()).ok
+
+
 DRIVERS = {
+    "update_tools": _updated,  # `tools update`: the support lock only, no library lock
+    "rollback_tools": lambda api, rec: (_updated(api, rec), wait_job(api, rec, api.rollback_tools()))[1],  # after an update
     "rekordbox_preview": _preview,
     "batches": lambda api, rec: api.batches(),
     "batch_detail": lambda api, rec: api.batch_detail("moves:1"),
@@ -844,14 +853,7 @@ def test_a_brief_settings_save_outside_a_job_takes_the_library_briefly_and_the_s
 
 
 def test_a_support_only_job_takes_the_support_lock_and_no_library_lock(box):
-    from tools_helpers import CheckRun, FakePyPI
-
-    def update(api, rec):
-        # a stubbed download of a newer yt-dlp: the lock is taken once it is in memory, to change tools/
-        api._svc.fetch, api._svc.run = FakePyPI("2099.01.01", "0.8.1"), CheckRun()
-        assert wait_job(api, rec, api.update_tools()).ok
-
-    assert taken_by(box, update) == {"support"}
+    assert taken_by(box, _updated) == {"support"}
     assert taken_by(box, lambda api, rec: wait_job(api, rec, api.rollback_tools())) == {"support"}
 
 

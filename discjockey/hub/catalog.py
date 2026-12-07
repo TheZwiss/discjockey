@@ -89,8 +89,8 @@ DROPPED = frozenset(("media_url", "select", "setup_check_account"))
 
 # Commands that run no engine method of their own: the command line's own words.
 # The `job` words read the registry directly (`cli/follow.py`); the window's job methods below have no command of their own.
-HOUSEKEEPING = (("help",), ("where",), ("app", "open"), ("call",), ("job", "list"), ("job", "show"), ("job", "follow"),
-                ("job", "wait"), ("job", "stop"))
+HOUSEKEEPING = (("help",), ("where",), ("app", "open"), ("app", "install-command"), ("call",), ("job", "list"),
+                ("job", "show"), ("job", "follow"), ("job", "wait"), ("job", "stop"))
 
 # What the window asks before it does a `needs_yes` command, and says under the question: `<command> -> words`. A
 # command line that is run without `--yes` answers `refused`, `needs_yes` with these words as `message`; a command
@@ -106,6 +106,7 @@ CONFIRM: dict[str, str] = {
     "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
                    "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
                    "folder.",
+    "tools rollback": "Go back to the yt-dlp from before the last update? Use this when downloads got worse after it.",
     "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
                          "since is dropped. Your library as it is now is saved first.",
 }
@@ -184,10 +185,12 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 # The built methods that work without a bound music folder (every other one answers `refused`, `no_library` first): a
 # fact `help --json` lists as the `no_library` reason. tests/test_cli_housekeeping.py runs every built read with none
 # chosen to pin it (the writes among them, `set_auto_upgrade`, `set_sync_scope`, `set_read_liked_music`, `set_music_folder`
-# and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen).
+# and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen; the tools
+# jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
                               "set_read_liked_music", "set_music_folder", "setup_skip_import", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
-                              "open_external", "open_licenses", "open_privacy_settings", "doctor"))  # Settings works before a folder is chosen
+                              "open_external", "open_licenses", "open_privacy_settings", "doctor",
+                              "update_tools", "rollback_tools"))  # Settings works before a folder is chosen
 
 # What a run that reads the playlist services ends with besides its own refusals: the problem kinds of `run.SetupProblem`
 # and `sources.SourceError` (`jobs.problem_of` hands them on as they are; each is a row of `outcomes.KIND_OUTCOME`).
@@ -465,8 +468,10 @@ ENTRIES: tuple[Entry, ...] = (
     _e("set_sync_scope", "sync scope on", "J", "sync scope on kind:weekly", params={"on": _positional("scope_item", many=True)},
        fixed={"off": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("setup_check_tools", "tools status", "R", "tools status", built=True),
-    _e("update_tools", "tools update", "J", planned="phase 4: V4.8"),
-    _e("rollback_tools", "tools rollback", "J", needs_yes=True, planned="phase 4: V4.8"),
+    _e("update_tools", "tools update", "J", "tools update", built=True, locks={"support"},
+       answers=("library_lock", "offline")),
+    _e("rollback_tools", "tools rollback", "J", "tools rollback --yes", needs_yes=True, built=True, locks={"support"},
+       answers=("library_lock", "refused")),
     _e("open_licenses", "open licences", "R", "open licences --print", params={"print_only": Arg("--print", type="bool")}, built=True, answers=("refused",)),
     *_favourite_entries(),
     *_crate_entries(),

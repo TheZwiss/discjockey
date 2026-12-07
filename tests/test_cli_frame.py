@@ -731,7 +731,7 @@ def test_a_problem_prints_its_message_and_steps_on_stderr_and_exits_with_its_num
 def test_the_command_lines_own_constants_are_defined_once():
     from discjockey.cli.render import generic
     assert parser.HOUSEKEEPING is catalog.HOUSEKEEPING and parser.DEFAULT_LIMIT is generic.DEFAULT_LIMIT
-    for name in ("HELP", "WHERE", "APP_OPEN", "CALL", *("JOB_" + w for w in ("LIST", "SHOW", "FOLLOW", "WAIT", "STOP"))):
+    for name in ("HELP", "WHERE", "APP_OPEN", "APP_INSTALL", "CALL", *("JOB_" + w for w in ("LIST", "SHOW", "FOLLOW", "WAIT", "STOP"))):
         assert getattr(parser, name) in parser.HOUSEKEEPING, name
 
 

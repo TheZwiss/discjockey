@@ -242,7 +242,8 @@ line to see it on the right.
   starts again with it; **Show in Finder** opens it), the programs Discjockey uses and its download
   tools: yt-dlp shows its version and "built in" (it came with Discjockey) or "updated". **Update
   download tools** gets the newest yt-dlp, checks it, and asks you to open Discjockey again;
-  **Go back to …** undoes the last update. **About Discjockey** shows the version and whether it is up to date;
+  **Go back to …** undoes the last update. In the Terminal: `tools status`, `tools update`, `tools rollback --yes`.
+  **About Discjockey** shows the version and whether it is up to date;
   **Show licences** opens the licences of everything Discjockey includes. Then the reports folder.
 
 ## Where things live
@@ -911,6 +912,10 @@ time: open rekordbox once and quit it normally).
 /Applications/Discjockey.app/Contents/MacOS/Discjockey batch undo aiff:<number> --yes
 # In a checkout of the code, bin/discjockey takes the place of the long path.
 ```
+
+`discjockey app install-command` makes the short name `discjockey`, so the long path above becomes just `discjockey`:
+it writes a two-line script into `~/.local/bin` (`--dry-run` shows what it would do first; `--dir` names another
+folder) and, when that folder is not on your PATH yet, says the line to add to `~/.zprofile`.
 
 ## Account risk
 

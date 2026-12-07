@@ -1,4 +1,4 @@
-"""The command line's own words (issue 39 group 1.3; design §2.3): `help`, `where`, `app open` and `call`. They run
+"""The command line's own words (issue 39 group 1.3; design §2.3): `help`, `where`, `app open`, `app install-command` and `call`. They run
 no catalogue entry and have no `HubApi` method; `catalog.HOUSEKEEPING` lists them, and T2/T3 count them.
 
 - `help` is the way in. Without words (from a shell, also what the app binary prints for no argument) it is the short
@@ -12,23 +12,26 @@ no catalogue entry and have no `HubApi` method; `catalog.HOUSEKEEPING` lists the
   (the Discjockey windows open on this Mac, `hub/windows.py`), so an agent can check it works on the intended library
   before any write.
 - `app open` opens the window (the one thing here that is not an answer): the same as the app started from the Finder.
+- `app install-command [--dir PATH] [--dry-run]` makes the short name `discjockey` for the Terminal: a two-line script in
+  `~/.local/bin` (or `--dir`) that runs this program. `short_name.py` decides and writes; the answer is its own.
 - `call <method> [--args <json|->] [--password-stdin]` (plan v2 D4) sends the window's exact payload to a bridge method
   through the entry it names (`call.run_method`)."""
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import sys
 from pathlib import Path
 
-from .. import REPO, __version__, tools
+from .. import REPO, __version__, short_name, tools
 from .. import words as engine_words
 from ..hub import catalog, ids, registry, shapes, windows
 from ..hub.catalog import Entry
 from ..hub.outcomes import REASONS
 from ..rekordbox.locate import locate
 from . import bind, call, envelope, follow, parser
-from .parser import APP_OPEN, CALL, HELP, JOB_WORDS, WHERE, Flags, Parsed
+from .parser import APP_INSTALL, APP_OPEN, CALL, HELP, JOB_WORDS, WHERE, Flags, Parsed
 
 FIRST_LINE = "AI agents: run `{path} help --json` first."
 GLOBAL_FLAGS = [
@@ -48,6 +51,10 @@ OWN_WORDS = {
                             "type": "str", "id": None}]),
     WHERE: ("Say where Discjockey's folders and this program are, before anything is changed.", "where --json", []),
     APP_OPEN: ("Open the Discjockey window (the same as starting the app).", "app open", []),
+    APP_INSTALL: ("Make the short name `discjockey` for the Terminal: a two-line script in --dir (~/.local/bin unless "
+                  "you say another).", "app install-command --dry-run",
+                  [{"name": "dir", "word": "--dir", "positional": False, "many": False, "required": False,
+                    "type": "str", "id": None}]),
     CALL: ("Send a bridge method the window's exact payload; it changes things only as the method's own command does.", "call rekordbox_status --json",
            [{"name": "method", "word": "METHOD", "positional": True, "many": False, "required": True, "type": "str",
              "id": None},
@@ -114,6 +121,7 @@ OWN_REASONS = {
     parser.JOB_WAIT: (*LINE_REASONS, *_JOB_ID_REASONS, "still_running"),
     parser.JOB_STOP: (*LINE_REASONS, *_JOB_ID_REASONS, "window_job", "worker_lost"),
     CALL: (*LINE_REASONS, "failed", "unknown_id", "bad_id_kind", "needs_yes", "refused"),
+    APP_INSTALL: (*LINE_REASONS, "exists", "failed"),
 }
 
 
@@ -283,10 +291,11 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
 
 def own_entry(command: tuple[str, ...]) -> dict:
     says, example, args = OWN_WORDS[command]
-    flags = [] if command != CALL else ["--dry-run", "--yes"]
-    values = {"--args": "JSON|-"} if command == CALL else {}
-    return {"command": " ".join(command), "kind": "words", "writes": command in (CALL, parser.JOB_STOP), "job": False, "pages": None, "args": args,
-            "flags": flags, "needs_yes": False, "dry_run": False, "locks": [], "methods": [], "dry_run_method": None,
+    flags = {CALL: ["--dry-run", "--yes"], APP_INSTALL: ["--dry-run"]}.get(command, [])
+    values = {CALL: {"--args": "JSON|-"}, APP_INSTALL: {"--dir": "PATH"}}.get(command, {})
+    return {"command": " ".join(command), "kind": "words", "writes": command in (CALL, parser.JOB_STOP, APP_INSTALL),
+            "job": False, "pages": None, "args": args,
+            "flags": flags, "needs_yes": False, "dry_run": command == APP_INSTALL, "locks": [], "methods": [], "dry_run_method": None,
             "songs": [], "flag_values": values, "required_flags": [], "schema": None,
             "reasons": sorted(OWN_REASONS.get(command, LINE_REASONS)), "example": example,
             "usage": usage_of(command, args, flags, values), "says": says}
@@ -382,6 +391,20 @@ def open_app() -> int:
     return app.main(bind.resolved())
 
 
+# --- app install-command ---
+
+def run_install(parsed: Parsed) -> dict:
+    """`app install-command`: the folder (`--dir`, `~` expanded and relative to where the line is typed, else
+    `~/.local/bin`), this program as the target, the PATH as it is; `short_name.install` makes or tells (`--dry-run`)."""
+    given = parsed.args.get("dir")
+    folder = Path(given or short_name.DEFAULT_FOLDER).expanduser()
+    if not folder.is_absolute():
+        folder = Path.cwd() / folder
+    done = short_name.install(folder, command_path(), dry_run=parsed.flags.dry_run, path_env=os.environ.get("PATH", ""))
+    return envelope.envelope("app install-command", done.outcome, reason=done.reason, message=done.message,
+                             data=done.data, person_steps=done.person_steps)
+
+
 # --- call ---
 
 def run_call(parsed: Parsed) -> dict:
@@ -400,11 +423,11 @@ def run_call(parsed: Parsed) -> dict:
 
 
 def run(parsed: Parsed) -> dict:
-    """The answer of `help`, `where` or `call` (`app open` is `open_app`)."""
+    """The answer of `help`, `where`, `app install-command` or `call` (`app open` is `open_app`)."""
     if parsed.command in JOB_WORDS:  # `job wait` and `job follow` take --wait and --jsonl; the others answer at once
         allowed = ("--wait", "--jsonl") if parsed.command in (parser.JOB_WAIT, parser.JOB_FOLLOW) else ()
         return call.refuse_job_flags(parsed.flags, " ".join(parsed.command), allowed) or follow.run(parsed)
     if parsed.command != CALL:  # `call` runs its method's entry, which looks at the flags itself
         if (refused := call.refuse_job_flags(parsed.flags, " ".join(parsed.command))) is not None:
             return refused
-    return {HELP: run_help, WHERE: run_where, CALL: run_call}[parsed.command](parsed)
+    return {HELP: run_help, WHERE: run_where, APP_INSTALL: run_install, CALL: run_call}[parsed.command](parsed)
