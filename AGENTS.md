@@ -179,7 +179,9 @@ command cannot run without), `needs_yes`, `dry_run`, `locks`, `methods` (the bri
 names), `dry_run_method`, `reasons` (the `reason`s the command line and the catalogue know the command answers
 with; an engine rule may still answer `refused` or `failed` with a reason of its own, `facts_missing` or an
 eligibility reason, always one word of the closed list), `example` and `usage` (`(TRACK... | - | --all | --rows)` is
-the songs, `[--in COLLECTION]` a flag with its value, a flag without brackets one the command cannot run without).
+the songs, `[--in COLLECTION]` a flag with its value, a flag without brackets one the command cannot run without; a command
+whose services take different words has one form per set of services, `login sign-in youtube|soundcloud --browser BROWSER
+[--profile PROFILE] or login sign-in spotify`, and `args`/`required_flags` then call a flag required only where every form does).
 `locks` tells you what a command takes: `library`, `support`, `rekordbox_w` (it writes rekordbox's library: rekordbox
 must be closed), `rekordbox_r`, `scan` (`sync read`: the library lock for a moment, only when it is free). A command that is not built yet is not listed.
 

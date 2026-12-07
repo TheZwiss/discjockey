@@ -16,6 +16,7 @@ import discjockey.cli as cli
 from discjockey import library, words
 from discjockey.cli import bind, call, envelope, parser
 from discjockey.hub import catalog
+from discjockey.settings import Account, Settings, save_settings
 from discjockey.hub.outcomes import EXIT
 
 CLI_DIR = Path(cli.__file__).parent
@@ -609,7 +610,8 @@ def test_call_refuses_a_secret_inside_args(capsys):
 
 
 def test_call_and_noun_verb_refuse_without_yes(monkeypatch):
-    entry = replace(catalog.by_method("setup_forget_account")[0], planned=None, kind="B")  # needs --yes, no dry run
+    save_settings(library.SupportPaths(support=library.support_dir()).settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    entry = replace(catalog.by_method("setup_forget_account")[0], planned=None, kind="B")  # needs --yes, no dry run; a login to forget
     env = call.run(entry, {"service": "youtube"}, parser.Flags())
     assert (env["outcome"], env["reason"]) == ("refused", "needs_yes") and env["command"] == "login sign-out"
     monkeypatch.setattr(catalog, "ENTRIES", (entry,))

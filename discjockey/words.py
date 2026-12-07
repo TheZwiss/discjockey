@@ -404,8 +404,9 @@ LIKED_MUSIC_OFF_AFTER_SIGN_OUT = ("Reading your Liked music is off now. Signing 
 SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spotify playlists until you connect again. "
                       "Your Client ID stays, so that takes one step.")
 # `login qobuz` (the password is never in a word of this file: it is typed at a hidden prompt or sent on stdin)
-QOBUZ_LOGIN_NEEDS = ("Give your Qobuz e-mail address with --email and send your Qobuz password on stdin with "
-                     "--password-stdin.")
+QOBUZ_EMAIL_NEEDED = "--email needs your Qobuz e-mail address, with an @ in it."  # none given, or one without an @
+QOBUZ_PASSWORD_NEEDED = ("No password came in. Send your Qobuz password on stdin with --password-stdin: it asks at a hidden "
+                         "prompt, or reads standard input.")
 QOBUZ_LOGIN_SAVED = "✓ Qobuz works: your login is saved and a test search found music."
 QOBUZ_LOGIN_WHY = "signs in to Qobuz; the password is typed at a hidden prompt or sent on stdin, never put on the line"
 SECRET_LOST = "The password did not reach the job. Run the command again."  # a worker started by hand

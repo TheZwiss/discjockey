@@ -254,6 +254,31 @@ def test_login_sign_out_without_yes_asks_with_the_windows_question_and_makes_no_
     assert not jobs_folder(lib).exists()
 
 
+def test_a_sign_out_of_a_login_that_is_not_saved_asks_nothing_and_says_what_yes_says(lib, capsys):
+    """B-2 of the V4.7b rehearsal: no question about nothing. Signing out of a login that is not saved is the same `ok` with
+    or without `--yes` (the existing idempotent answer), and the check comes before the confirmation. A saved login is
+    still asked about."""
+    for service, said in (("youtube", f"{words.LOGIN_FORGOTTEN.format(service='YouTube Premium')} "
+                                     f"{words.LIKED_MUSIC_OFF_AFTER_SIGN_OUT}"),
+                          ("soundcloud", words.LOGIN_FORGOTTEN.format(service="SoundCloud Go+")),
+                          ("spotify", words.SPOTIFY_SIGNED_OUT)):
+        code, env = run_json(["login", "sign-out", service], capsys)
+        assert (code, env["outcome"], env["message"]) == (OK, "ok", said), (service, env)
+        code, with_yes = run_json(["login", "sign-out", service, "--yes"], capsys)
+        assert (code, with_yes["outcome"], with_yes["message"]) == (OK, "ok", said), (service, with_yes)
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    code, env = run_json(["login", "sign-out", "soundcloud"], capsys)  # another service saved: still nothing to ask about
+    assert (code, env["outcome"]) == (OK, "ok"), env
+    code, env = run_json(["login", "sign-out", "youtube"], capsys)
+    assert (code, env["reason"]) == (REFUSED, "needs_yes") and "youtube" in load_settings(lib.settings_file).accounts, env
+
+
+def test_a_sign_out_with_a_damaged_settings_file_is_config_invalid_before_any_question(lib, capsys):
+    lib.settings_file.write_bytes(b"this is not json" * 20)
+    code, env = run_json(["login", "sign-out", "youtube"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (FAILED, "failed", "config_invalid"), env
+
+
 def test_a_refused_sign_out_names_the_line_that_does_it(lib, capsys):
     """Design §4.3: every refusal carries `next`; a `needs_yes` one says the typed line with `--yes` (not the output flags)."""
     save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
@@ -687,8 +712,29 @@ def test_help_shows_the_service_words_of_a_command_whose_rows_name_their_service
     [command] = env["data"]["commands"]
     [service] = [a for a in command["args"] if a["name"] == "service"]
     assert service["word"] == "youtube|soundcloud|spotify" and "--browser" in [a["word"] for a in command["args"]]
+    assert [s for s in command["usage"].split(" or ")] == [
+        "login sign-in youtube|soundcloud --browser BROWSER [--profile PROFILE]", "login sign-in spotify"]  # the forms, not one merged row
+
+
+def test_the_usage_of_login_sign_in_shows_spotify_without_a_browser(capsys):
+    """B-1 of the V4.7b rehearsal: spotify's row takes no `--browser`, so the usage is one form per set of services that
+    take the same words, and `--browser` is required only where every form requires it."""
+    expected = "login sign-in youtube|soundcloud --browser BROWSER [--profile PROFILE] or login sign-in spotify"
+    code, env = run_json(["help", "login", "sign-in"], capsys)
+    [command] = env["data"]["commands"]
+    assert command["usage"] == expected
+    assert command["required_flags"] == [] and not any(a["required"] for a in command["args"] if not a["positional"])
     code, out, _ = run(["help", "login", "sign-in"], capsys)
-    assert "youtube|soundcloud|spotify" in out and "youtube|soundcloud " not in out.replace("youtube|soundcloud|spotify", "")
+    assert expected in out
+
+
+def test_a_command_whose_rows_take_the_same_words_has_one_usage(capsys):
+    """`login check` and `login sign-out` have rows per service that take the same words: one form, the services listed."""
+    code, env = run_json(["help", "login"], capsys)
+    usage = {c["command"]: c["usage"] for c in env["data"]["commands"]}
+    assert usage["login sign-out"] == "login sign-out youtube|soundcloud|spotify [--yes]"
+    assert usage["login check"] == "login check qobuz|youtube|soundcloud"
+    assert usage["login skip"] == "login skip qobuz|spotify"
 
 
 def test_login_sign_in_names_the_services_it_takes_and_refuses_a_flag_its_service_does_not_take(lib, capsys):
@@ -891,7 +937,7 @@ def test_no_login_command_of_this_file_needs_a_music_folder(tmp_path, monkeypatc
 # the first mistakes with a password: a flag that does not exist, a bare word, a value for the flag that takes none
 TYPED_SECRET_LINES = (f"login qobuz --email dj@example.com --password-stdin --password {SECRET}",
                       f"login qobuz {SECRET}", f"login qobuz --email dj@example.com --password-stdin={SECRET}",
-                      f"call setup_qobuz_login --password {SECRET}")
+                      f"login qobuz --email=dj@example.com --password-stdin={SECRET}", f"call setup_qobuz_login --password {SECRET}")
 
 
 @pytest.mark.parametrize("line", TYPED_SECRET_LINES)
@@ -905,6 +951,12 @@ def test_a_password_typed_on_the_line_is_never_echoed_in_a_usage_error(line, fla
     if flag:
         env = json.loads(out)
         assert (env["outcome"], env["reason"], env["message"]) == ("bad_args", "usage", message), env
+        # B-3 of the V4.7b rehearsal: the line that runs what was meant (the typed address kept, the placeholder one shell word)
+        if command == "login qobuz":
+            email = "dj@example.com" if "dj@example.com" in line else "'<e-mail>'"
+            assert nexts(env) == [{"run": f"login qobuz --email {email} --password-stdin", "why": words.QOBUZ_LOGIN_WHY}], env
+        else:
+            assert env["next"] == []  # `call` has no line of its own
     else:
         assert message in out + err
 
@@ -957,11 +1009,19 @@ def test_login_qobuz_saves_through_the_method_says_it_and_keeps_the_password_out
 
 
 def test_login_qobuz_refuses_an_empty_password_and_an_email_without_at_before_any_job(lib, capsys, monkeypatch, qobuz_logins):
-    for text, line in (("", ["--email", "dj@example.com"]), ("\n", ["--email", "dj@example.com"]),
-                       (SECRET, ["--email", "dj.example.com"]), (SECRET, ["--email", "  "])):
+    """B-4 of the V4.7b rehearsal: each half has its own words, and the refusal carries the line that runs it (the address
+    kept only once it is one)."""
+    quoted = {"run": "login qobuz --email dj@example.com --password-stdin", "why": words.QOBUZ_LOGIN_WHY}
+    placeholder = {"run": "login qobuz --email '<e-mail>' --password-stdin", "why": words.QOBUZ_LOGIN_WHY}
+    for text, line, message, next_line in (
+            ("", ["--email", "dj@example.com"], words.QOBUZ_PASSWORD_NEEDED, quoted),
+            ("\n", ["--email", "dj@example.com"], words.QOBUZ_PASSWORD_NEEDED, quoted),
+            (SECRET, ["--email", "dj.example.com"], words.QOBUZ_EMAIL_NEEDED, placeholder),
+            (SECRET, ["--email", "  "], words.QOBUZ_EMAIL_NEEDED, placeholder)):
         give_stdin(monkeypatch, text)
         code, env = run_json(["login", "qobuz", *line, "--password-stdin"], capsys)
-        assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.QOBUZ_LOGIN_NEEDS), env
+        assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", message), env
+        assert nexts(env) == [next_line], env
     assert not jobs_folder(lib).exists() and qobuz_logins == [] and not lib.settings_file.exists()
     code, env = run_json(["login", "qobuz", "--email", "dj@example.com"], capsys)  # the flag that sends the password
     assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "--password-stdin is missing.")
@@ -1040,7 +1100,7 @@ def test_a_terminal_asks_for_the_password_without_echo_and_a_stop_or_an_end_of_i
         code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)  # one object, `--json`
         assert (code, env["outcome"], env["reason"]) == expected, env
         if expected[1] == "refused":
-            assert env["message"] == words.QOBUZ_LOGIN_NEEDS
+            assert env["message"] == words.QOBUZ_PASSWORD_NEEDED
         assert job_count(lib) == before and len(qobuz_logins) == 1  # no job for either
 
 
@@ -1048,7 +1108,7 @@ def test_no_standard_input_is_no_password(lib, capsys, monkeypatch, qobuz_logins
     monkeypatch.setattr(sys, "stdin", None)  # `--password-stdin <&-`
     assert call.read_secret() == ""
     code, env = run_json(["login", "qobuz", "--email", "dj@example.com", "--password-stdin"], capsys)
-    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.QOBUZ_LOGIN_NEEDS), env
+    assert (code, env["outcome"], env["reason"], env["message"]) == (REFUSED, "refused", "refused", words.QOBUZ_PASSWORD_NEEDED), env
     assert not jobs_folder(lib).exists() and qobuz_logins == []
 
 
@@ -1058,7 +1118,7 @@ def test_a_refusal_that_needs_no_password_comes_before_the_hidden_prompt(lib, ca
     monkeypatch.setattr(getpass, "getpass", never_asked)
     give_stdin(monkeypatch, "", tty=True)
     code, env = run_json(["login", "qobuz", "--email", "nonsense", "--password-stdin"], capsys)
-    assert (code, env["reason"], env["message"]) == (REFUSED, "refused", words.QOBUZ_LOGIN_NEEDS), env
+    assert (code, env["reason"], env["message"]) == (REFUSED, "refused", words.QOBUZ_EMAIL_NEEDED), env
     code, env = run_json(["call", "media_url", "--password-stdin"], capsys)
     assert (code, env["reason"], env["message"]) == (BAD_ARGS, "usage", "media_url is not offered: the command line does not have it."), env
     code, env = run_json(["call", "no_such_method", "--password-stdin"], capsys)

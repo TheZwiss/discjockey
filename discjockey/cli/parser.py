@@ -476,6 +476,25 @@ def _with_values(extras: str, rest: list[str]) -> str:
     return " ".join(out)
 
 
+def _typed_email(rest: list[str]) -> str | None:
+    """The address a line gave `--email` (`--email A` or `--email=A`), if it is one (it has an `@`): the only word of a line
+    with a password mistake that is kept. Anything else may be the password typed in the wrong place."""
+    for i, word in enumerate(rest):
+        value = word[len("--email="):] if word.startswith("--email=") else rest[i + 1] if word == "--email" and i + 1 < len(rest) else None
+        if value is not None and "@" in value.strip("@") and not value.startswith("-"):
+            return value
+    return None
+
+
+def _secret_next(command: str, rest: list[str]) -> list[tuple[str, str]]:
+    """The line that runs what a line with a password on it meant (design §4.3: every refusal carries `next`): `login qobuz`
+    with the typed address and `--password-stdin`. Never a word of the password. `call` has none."""
+    if command != "login qobuz":
+        return []
+    line = CliApi._qobuz_login_next(_typed_email(rest))
+    return [(line["run"], line["why"])]
+
+
 def _usage_words(words: list[str], e: UsageError, rest: list[str]) -> UsageError:
     """argparse's sentence as the command line's own (the root parser's `prog` names no command, so the words are made
     here, where the line's words (`words`) and the whole line (`rest`) are known). A command that takes a secret answers
@@ -483,7 +502,7 @@ def _usage_words(words: list[str], e: UsageError, rest: list[str]) -> UsageError
     command = max((" ".join(c) for c in [*commands(), *HOUSEKEEPING] if tuple(words[:len(c)]) == c), key=len, default="")
     text = e.message
     if command and _takes_secret(command) and re.fullmatch(r"unrecognized arguments: .*|argument \S+: ignored explicit argument .*", text):
-        return UsageError(engine_words.SECRET_NOT_ON_LINE.format(command=command), e.reason, e.next_lines)
+        return UsageError(engine_words.SECRET_NOT_ON_LINE.format(command=command), e.reason, _secret_next(command, rest) or e.next_lines)
     if (m := re.fullmatch(r"unrecognized arguments: (.*)", text)) and command:
         text = f"{command} does not take {_with_values(m.group(1), rest)}. `help {command}` lists what it takes."
     elif m := re.fullmatch(r"argument (\S+): expected one argument", text):

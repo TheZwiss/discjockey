@@ -265,6 +265,42 @@ def dry_run_method(entries: list[Entry]) -> str | None:
     return next((e.dry_run for e in entries if e.dry_run), None)
 
 
+def _form(entries: list[Entry]) -> tuple[list[dict], list[str], dict[str, str], list[str], list[str]]:
+    """What `usage_of` writes for the rows `entries`: their arguments, flags, the value word of each flag, the ways to say
+    which songs and the flags they cannot run without."""
+    args = _args_of(entries)
+    taken = {a["word"] for a in args if not a["positional"]}
+    flags = parser.extra_flags(entries, taken)
+    values = _flag_values(entries, args, flags)
+    return args, flags, values, _songs(entries, args, flags), [a["word"] for a in args if a["required"] and not a["positional"]]
+
+
+def _service_forms(command: tuple[str, ...], entries: list[Entry]) -> list[tuple] | None:
+    """The forms of a command whose rows name their service (`login sign-in`: youtube and soundcloud take `--browser`,
+    spotify takes none), one per set of rows that take the same words, their service words listed together
+    (`youtube|soundcloud`); `_form`'s tuples. None when the command has no such rows or all of them take the same words:
+    one usage says it."""
+    key = catalog.match_key(command)
+    if key is None or len(entries) < 2:
+        return None
+    groups: dict[str, list[tuple]] = {}
+    for row in entries:
+        form = _form([row])
+        service = next((i for i, a in enumerate(form[0]) if a["name"] == key), None)
+        if service is None:
+            return None
+        rest = json.dumps([a for i, a in enumerate(form[0]) if i != service] + [form[1], form[2]], sort_keys=True)
+        groups.setdefault(rest, []).append((row, service, form))
+    if len(groups) < 2:
+        return None
+    out = []
+    for rows in groups.values():
+        _, service, (args, *others) = rows[0]
+        words = dict.fromkeys(w for row, _, _ in rows for w in catalog.row_words(row))
+        out.append(([*args[:service], {**args[service], "word": "|".join(words)}, *args[service + 1:]], *others))
+    return out
+
+
 def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
     """One built command as `help --json` lists it. `kind` is the catalogue's (R read, RJ read that may run as a job,
     J write job, J-control stops a job, B brief save, `words` the command line's own word); `writes` is whether it
@@ -273,12 +309,15 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
     ways to say which songs; `pages` the path of the list `--json` pages (a read's own, a write: its `--dry-run`'s; null: the command's answer is never cut); `flag_values` the word of each flag's value; `required_flags` the flags it cannot run
     without (each flag argument that is `required`); `schema` the name of the shape of its data (null while none is mapped; `help <command> --json` adds it)."""
     primary = choose(entries)
-    args = _args_of(entries)
-    taken = {a["word"] for a in args if not a["positional"]}
-    flags = parser.extra_flags(entries, taken)
-    values = _flag_values(entries, args, flags)
-    songs = _songs(entries, args, flags)
-    required = [a["word"] for a in args if a["required"] and not a["positional"]]
+    form = _form(entries)
+    args, flags, values, songs, required = form
+    usage = usage_of(command, *form)
+    if (forms := _service_forms(command, entries)) is not None:  # `login sign-in`: one usage per set of services that take the same words
+        usage = " or ".join(usage_of(command, *f) for f in forms)
+        for a in args:  # a word is required only where every form requires it
+            if not a["positional"] and not all(any(b["word"] == a["word"] and b["required"] for b in f[0]) for f in forms):
+                a["required"] = False
+        required = [a["word"] for a in args if a["required"] and not a["positional"]]
     return {"command": " ".join(command), "kind": primary.kind, "writes": primary.kind in WRITES,
             "job": primary.kind in JOBS, "pages": next((shown.pages for e in entries if (shown := catalog.dry_pages(e))), None), "args": args, "flags": flags,
             "needs_yes": any(e.needs_yes for e in entries),
@@ -287,7 +326,7 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
             "dry_run_method": dry_run_method(entries), "songs": songs,
             "flag_values": values, "required_flags": required, "schema": cli_data_shape(primary, False),
             "reasons": reasons_of(entries), "example": next((e.example for e in entries if e.example), ""),
-            "usage": usage_of(command, args, flags, values, songs, required)}
+            "usage": usage}
 
 
 def own_entry(command: tuple[str, ...]) -> dict:

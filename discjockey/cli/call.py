@@ -377,8 +377,7 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
     if not flags.dry_run and entry.kind not in ("R", "B", "J", "RJ"):
         return envelope.usage(command, NOT_BUILT.format(command=command))
     if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run and not _checks_first(entry):
-        # nothing to show: refused before anything is looked up. A prejob check needs the resolved arguments, so a
-        # command with one must have a dry run, unless it takes none (test_cli_sync: `_checks_first`)
+        # nothing to show: refused before anything is looked up (a command with a prejob check resolves its arguments first)
         return _needs_yes(entry, command)
     api = api or bind.default()
     if (refused := _plan_checked(entry, command, args, api)) is not None:  # first: whatever the selection is
@@ -486,10 +485,10 @@ def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None
 
 
 def _checks_first(entry: Entry) -> bool:
-    """Whether the engine's check before the job (`prejob_<method>`) has nothing to resolve first, so it answers before
-    the confirmation even for a write with no dry run: `tools rollback` with nothing to go back to is refused before
-    `--yes` is asked."""
-    return entry.kind in ("J", "RJ", "B") and hasattr(bind.CliApi, f"prejob_{entry.method}") and not parameters_of(entry.method)
+    """Whether the engine's check before the job (`prejob_<method>`) answers before the confirmation even for a write
+    with no dry run: `tools rollback` with nothing to go back to and `login sign-out` with no login saved are refused
+    before `--yes` is asked. `run` then resolves the arguments first (the check needs them) instead of asking at once."""
+    return entry.kind in ("J", "RJ", "B") and hasattr(bind.CliApi, f"prejob_{entry.method}")
 
 
 def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> tuple[dict | None, bool]:

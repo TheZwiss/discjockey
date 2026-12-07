@@ -1,5 +1,6 @@
 """Issue 42: a job that holds the library never takes the support lock for a login save. Its saves (Spotify's refreshed
 token, Qobuz's app id and secrets) wait in `<support>/jobs/<id>/logins/` and are applied once the library is let go."""
+import contextlib
 import json
 import os
 import stat
@@ -291,6 +292,31 @@ def test_with_no_token_file_nothing_is_staged(env):
 
     run_job(js, work)
     assert seen["staged"] == [] and not (paths.support / ".spotify_token.json").exists()
+
+
+def test_the_staging_cannot_end_between_the_token_lookup_and_the_decision(tmp_path, monkeypatch):
+    """With no token file the login was removed during the run: nothing is written, by the caller either. The lookup of
+    the file is where the staging could end (another thread leaving the job), so it must happen under the staging's
+    guard: the ending thread, started inside the lookup, has to wait for the decision."""
+    ender = []
+    real_lookup = login_stage._file_refresh_token
+
+    def lookup(support):
+        stack = ender[0]
+        t = threading.Thread(target=stack.close)
+        ender.append(t)
+        t.start()
+        t.join(0.05)  # unguarded, the staging is over by now; guarded, the thread waits for the guard
+        return real_lookup(support)
+
+    stack = contextlib.ExitStack()
+    stack.enter_context(login_stage.staging(tmp_path, tmp_path / "jobs" / "a"))
+    ender.append(stack)
+    monkeypatch.setattr(login_stage, "_file_refresh_token", lookup)
+    assert login_stage.stage_spotify_token(tmp_path, token()) is True  # handled: the caller writes no file
+    ender[1].join(5)
+    assert not ender[1].is_alive() and login_stage.folder(tmp_path) is None  # the staging ended after the decision
+    assert not (tmp_path / ".spotify_token.json").exists()
 
 
 def test_a_new_login_is_never_staged(env, monkeypatch):
