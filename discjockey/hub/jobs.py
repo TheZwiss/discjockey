@@ -265,8 +265,9 @@ UNEXPECTED = "Something unexpected went wrong. Try again, and if it keeps happen
 
 
 def hub_message(kind: str, message: str, service: str | None) -> str:
-    """The words the window shows for a playlist service's problem. A missing login is worded for the console
-    ("... Run: discjockey setup") by the sources; the hub says "Connect Qobuz first." and its card routes to Settings."""
+    """The words the window shows for a playlist service's problem. A missing login is worded for the command line
+    ("... or with `discjockey login qobuz ...`") by the sources; the hub says "Connect Qobuz first." and its card routes
+    to Settings."""
     if kind == "not_set_up" and service in SERVICE_NAMES:
         return NOT_CONNECTED.format(name=SERVICE_NAMES[service])
     return message

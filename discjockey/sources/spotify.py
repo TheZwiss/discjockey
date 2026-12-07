@@ -40,6 +40,11 @@ MAX_RATE_LIMIT_WAITS = 20
 MAX_RETRY_AFTER_S = 120
 LOGIN_TIMEOUT_S = 300
 LOGIN_PORT = 8888  # must match REDIRECT_URI
+# What a source says when Spotify has no (working) login: where to connect it, in the window and on the command line
+NOT_SET_UP = ("Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify --client-id <ID>`, "
+              "then `discjockey login sign-in spotify`.")
+LOGIN_EXPIRED = "Your Spotify login has expired. Connect Spotify again in Settings, or with `discjockey login sign-in spotify`."
+LOGIN_REFUSED = "Spotify did not accept the login. Connect Spotify again in Settings, or with `discjockey login sign-in spotify`."
 LOGIN_POLL_S = 0.5  # how often the login waits look at the stop flag
 DONE_PAGE = (b'<!doctype html><meta charset="utf-8"><title>Discjockey</title>'
              b'<p style="font: 16px -apple-system, sans-serif">Spotify login done. You can close this tab.</p>')
@@ -202,7 +207,7 @@ def load_session(paths: SupportPaths) -> Session:
         token = _newest(paths.spotify_token, json.loads(paths.spotify_token.read_text(encoding="utf-8")))
         return Session(app["client_id"], paths.spotify_token, token)
     except (OSError, ValueError, KeyError):
-        raise SpotifyError("Spotify is not set up yet. Run: discjockey setup", "not_set_up") from None
+        raise SpotifyError(NOT_SET_UP, "not_set_up") from None
 
 
 def _read_json(body: bytes) -> dict | None:
@@ -292,11 +297,11 @@ def _refresh(session: Session, stale_access: str | None = None) -> None:
         except _Refused:
             disk = _token_on_disk(session.token_path)  # read once more before saying "expired"
             if not disk or disk["refresh_token"] == session.token["refresh_token"]:
-                raise SpotifyError("Your Spotify login has expired. Run: discjockey setup", "login_expired") from None
+                raise SpotifyError(LOGIN_EXPIRED, "login_expired") from None
         try:
             _refresh_with(session, disk["refresh_token"])
         except _Refused:
-            raise SpotifyError("Your Spotify login has expired. Run: discjockey setup", "login_expired") from None
+            raise SpotifyError(LOGIN_EXPIRED, "login_expired") from None
 
 
 def api_get(session: Session, url: str) -> dict:
@@ -327,7 +332,7 @@ def api_get(session: Session, url: str) -> dict:
             refreshed = True
             continue
         if status == 401:
-            raise SpotifyError("Spotify did not accept the login. Run: discjockey setup", "login_expired")
+            raise SpotifyError(LOGIN_REFUSED, "login_expired")
         if status in (403, 404):
             raise PlaylistUnavailable(status)
         if failures < len(BACKOFF):
@@ -412,7 +417,6 @@ def playlist_info(session: Session, playlist_id: str, my_id: str) -> PlaylistInf
 _ID = r"([A-Za-z0-9]{22})"
 _URL = re.compile(r"https?://open\.spotify\.com/(?:intl-[A-Za-z-]+/)?playlist/" + _ID + r"(?:[/?#].*)?")
 _URI = re.compile(r"spotify:playlist:" + _ID)
-NOT_SET_UP = "Spotify is not set up yet. Run: discjockey setup"
 
 
 def recognise(link: str) -> str | None:

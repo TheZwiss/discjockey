@@ -3,9 +3,9 @@
 through `call.run`, which calls a `HubApi` method (`bind.py`, headless) and wraps its answer in the envelope
 (`envelope.py`): with `--json` stdout holds exactly that object, also for a usage error and a crash, and the exit code
 is the outcome's (`hub/outcomes.py` `EXIT`). Without `--json` the answer is a text page (`render/`), notices and
-problems go to stderr. A line whose command word is `setup` (not rebuilt yet) goes unchanged to the old
-parser in `legacy.py`; no argument, or only `--json`, is `help`; any other line without a command word was the bare
-sync and answers where it went (`parser.SYNC_MOVED_WORDS`). Imports yt-dlp through the engine: only after
+problems go to stderr. Every line is read by that parser (the old command line, `setup` and `legacy.py`, is gone:
+`parser.MOVED` says where its words went); no argument, or only `--json`, is `help`; any other line without a command
+word was the bare sync and answers where it went (`parser.SYNC_MOVED_WORDS`). Imports yt-dlp through the engine: only after
 `tools.activate()`."""
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ import traceback
 
 from ..hub.outcomes import REASONS
 from . import call, envelope, housekeeping, parser
-from .legacy import parse_args  # noqa: F401 - the old parser's entry, for the callers that pin its words
 from .parser import APP_OPEN, HOUSEKEEPING, Flags, UsageError
 from . import render
 from .render import layout
@@ -110,9 +109,5 @@ def main(argv: list[str] | None = None) -> int:
         argv = ["help", *(a for a in argv if a == "--json")]
     elif {"--help", "-h"} & set(argv):  # `upgrade --help`, `upgrade apply -h`: the help of that word or command
         rest = [a for a in argv if a not in ("--help", "-h")]
-        if parser.route(rest) == "new":
-            argv = ["help", *parser.words_of(rest), *(["--json"] if "--json" in argv else [])]
-    if parser.route(argv) == "legacy":
-        from . import legacy
-        return legacy.main(argv)
+        argv = ["help", *parser.words_of(rest), *(["--json"] if "--json" in argv else [])]
     return _run(argv)

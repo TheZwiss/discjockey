@@ -36,7 +36,7 @@ from urllib.parse import quote
 
 from .. import __version__, align, browsers, candidates, config, db, library, ops, planner, playlists_file as pf, qobuz
 from .. import aiff_plan as plans, audio, cdj, missing, models, quality
-from .. import app_update as update_check, setup_cmd, tool_updates, tools
+from .. import app_update as update_check, tool_updates, tools
 from .. import folders as folders_mod, importer, scanner, sources, tidy
 from ..sources import soundcloud, spotify, youtube_music
 from ..sources.soundcloud import YOU as SOUNDCLOUD_YOU  # the module imports yt-dlp only inside functions
@@ -60,9 +60,9 @@ from ..qobuz import QobuzError, QobuzLoginRejected, QobuzNotSetUp, QobuzSource, 
 from .. import settings as settings_mod
 from ..settings import (MAX_DAILY_LIMIT, MAX_EXTRA, SCOPE_KINDS, Settings, SettingsError, extra_json, is_scope_target,
                         load_settings, update_settings_held)
-from ..setup_cmd import TOOL_HINTS
 from ..words import MISSING, NOT_CHOSEN  # the gate's words (`doctor` says them too)
 from ..sources.spotify import REDIRECT_URI, SpotifyError
+from ..tools import TOOL_HINTS
 
 if TYPE_CHECKING:
     from .shapes.setup import PlaylistOp, SaveFiles

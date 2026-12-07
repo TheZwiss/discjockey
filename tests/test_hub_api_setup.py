@@ -9,7 +9,7 @@ from hub_helpers import make_api, make_root, make_unbound_api, wait_job
 from tools_helpers import CheckRun, FakePyPI
 
 import discjockey
-from discjockey import qobuz, setup_cmd, tool_updates, tools, words
+from discjockey import qobuz, tool_updates, tools, words
 from discjockey.sources import soundcloud, spotify
 from discjockey.library import run_lock
 from discjockey.settings import Account, Settings, load_settings, save_settings
@@ -139,7 +139,7 @@ def test_qobuz_login_records_its_check(root, monkeypatch):
 
 def test_a_rejected_qobuz_login_is_recorded_as_failed(root, monkeypatch):
     def refuse(p, e, pw):
-        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Run: discjockey setup")
+        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
 
     monkeypatch.setattr(qobuz, "password_login", refuse)
     api, rec = make_api(root)
@@ -162,7 +162,7 @@ def test_an_offline_qobuz_login_records_no_check(root, monkeypatch):
 
 def test_qobuz_login_failure_is_plain(root, monkeypatch):
     def refuse(p, e, pw):
-        raise qobuz.QobuzError("Qobuz did not accept your login. Run: discjockey setup")
+        raise qobuz.QobuzError("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
 
     monkeypatch.setattr(qobuz, "password_login", refuse)
     api, rec = make_api(root)
@@ -316,9 +316,10 @@ def test_the_whole_contract_is_there(root):
     assert {name for name in dir(api) if not name.startswith("_")} == CONTRACT
 
 
-def test_the_qobuz_password_steps_name_the_page():
-    assert setup_cmd.QOBUZ_PASSWORD_URL == "https://www.qobuz.com/signin/forget-password"
-    assert setup_cmd.QOBUZ_PASSWORD_URL in setup_cmd.QOBUZ_PASSWORD_STEPS
+def test_the_qobuz_password_step_names_the_page():
+    from discjockey.hub.outcomes import person_step
+    step = person_step("qobuz_password", email="dj@example.com")
+    assert "https://www.qobuz.com/signin/forget-password" in step["say"]
 
 
 def test_quit_closes_the_window_but_not_during_a_change(root):
@@ -592,12 +593,12 @@ def test_qobuz_check_login_records_the_outcome(root):
     assert wait_job(api, rec, api.qobuz_check_login()).ok and stored_problem(root)[0] is None
 
     def refuse(p):
-        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Run: discjockey setup")
+        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
 
     api, rec = make_api(root, open_qobuz=refuse)
     store_failed_read(root, "not_set_up", "qobuz", "Connect Qobuz first.")
     done = wait_job(api, rec, api.qobuz_check_login())
-    assert not done.ok and done.message == "Qobuz did not accept your login. Run: discjockey setup"
+    assert not done.ok and done.message == "Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password."
     assert load_settings(root.settings_file).qobuz_last_check["problem"] == "login_failed"
     assert stored_problem(root)[0] == "not_set_up"  # ...a refused one doesn't
 

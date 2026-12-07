@@ -1,8 +1,8 @@
 """The parser, generated from the catalogue (issue 39, design §2.2): one command per built entry of
 `discjockey.hub.catalog.ENTRIES`, its flags made from the `HubApi` method's signature (`catalog.effective_params`),
 plus `call`. Global flags stand anywhere on the line and are read once (`split_globals`); a flag a command does not
-take is a usage error, never ignored. `route` decides whether a line belongs to the new commands or to the one old
-word in `legacy.py` (`setup`), which keeps its own until its replacement is built. The command line's own words (`help`,
+take is a usage error, never ignored. Every line is read here: the old command line (`setup`) is gone, `MOVED` says where
+its words went. The command line's own words (`help`,
 `where`, `app open`, `app install-command`, `call`) are parsed here too but run no entry.
 
 `--sandbox` is not offered; `--if-version` (the playlist writes') and `--if-rev` (the single-song writes') are the
@@ -24,7 +24,6 @@ from ..hub.api import RESOLVE_WORDS, CliApi
 from ..hub.catalog import HOUSEKEEPING, Entry
 from .render.generic import DEFAULT_LIMIT
 
-LEGACY_WORDS = frozenset(("setup",))
 # What a line with flags and no command word says (it was the bare sync: `--dry-run`, `--yes`, `--limit N`, `--extra N`,
 # `--verbose`): the sync is a command now. `--extra N` was today's extra downloads: `limits set` takes them now
 SYNC_MOVED_WORDS = ("The sync is a command now: say `sync run` (`sync run --dry-run` to look first, `--how-many N` for "
@@ -51,6 +50,9 @@ MOVED = {
                                         "auto-upgrade on|off` (`settings show` says which it is now)."),
     ("update",): Moved("`update` is not a command any more: say `tools update` (`tools status` says which yt-dlp you "
                        "have; `tools rollback --yes` goes back one step).", "tools update", "what `update` was"),
+    ("setup",): Moved("`setup` is not a command any more: `setup status` says what is set up and what is left, `login …` "
+                      "signs in (`login list` shows every login), and `setup music <folder>` chooses the music folder.",
+                      "setup status", "what is set up and what is left"),
     ("rename",): Moved("`rename` is not a command any more: say `aiff rename …` (`--all [--in <collection>]` is every "
                        "clean AIFF whose name isn't clean)."),
 }
@@ -189,15 +191,6 @@ def words_of(argv: list[str]) -> list[str]:
             words.append(token)
             i += 1
     return words
-
-
-def route(argv: list[str]) -> str:
-    """`legacy` for a line whose command word is one the old parser still owns (`LEGACY_WORDS`), else `new`: a line with
-    no command word is `new` too (`parse` says where the bare sync went). The line goes to the old parser unchanged."""
-    words = words_of(argv)
-    if not words or tuple(words[:1]) == CALL or any(cmd[:2] == tuple(words[:2]) for cmd in commands() if len(words) > 1):
-        return "new"
-    return "legacy" if words[0] in LEGACY_WORDS else "new"
 
 
 class _Parser(argparse.ArgumentParser):
@@ -438,10 +431,11 @@ def build() -> _Parser:
 
 def _check_words(words: list[str]) -> None:
     """A friendly usage error for a word that is not a command (argparse's own would list its internals)."""
-    for old, moved in MOVED.items():
-        if tuple(words[:len(old)]) == old:
-            raise UsageError(moved.text, next_lines=[(moved.run, moved.why)] if moved.run else ())
     known = [*commands(), *HOUSEKEEPING]
+    if not any(tuple(words[:len(c)]) == c for c in known):  # a built command (`setup status`) never meets a moved word (`setup`)
+        for old, moved in MOVED.items():
+            if tuple(words[:len(old)]) == old:
+                raise UsageError(moved.text, next_lines=[(moved.run, moved.why)] if moved.run else ())
     nouns = sorted({c[0] for c in known})
     if words[0] not in nouns:
         raise UsageError(f"{words[0]} is not a command. The commands so far: {', '.join(nouns)}.")

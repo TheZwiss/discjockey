@@ -75,8 +75,10 @@ def test_no_active_lines():
 
 
 def test_load_missing_file(tmp_path):
-    with pytest.raises(ConfigError, match="setup"):
+    with pytest.raises(ConfigError) as excinfo:
         load_playlists(tmp_path / "playlists.txt")
+    assert str(excinfo.value) == (f"{tmp_path / 'playlists.txt'} does not exist yet. Add a playlist on the Playlists page, "
+                                  "or with `discjockey playlist add <link>`.")
 
 
 def test_error_kinds(tmp_path):

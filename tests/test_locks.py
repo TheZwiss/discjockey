@@ -206,7 +206,6 @@ WRITE_SITES = {
     "rekordbox/backup.py": (1, "a backup copy of master.db: under rekordbox's writer lock"),
     "rekordbox/write.py": (1, "master.db's own write: under rekordbox's writer lock"),
     "settings.py": (3, "save_settings itself, and update_settings: the support lock around read-change-write"),
-    "setup_cmd.py": (1, ".spotify_app.json: inside support_lock"),
     "short_name.py": (1, "`discjockey` in the folder a person names (`app install-command`): a user's own folder, not the support folder; temp file then rename"),
     "sources/spotify.py": (1, "the Spotify token: _write_token_file, under the support lock of its caller (_save_token, login, login_stage.apply)"),
     "tool_updates.py": (2, "_point_current and _write_previous (`tools/previous`): only called from update, under the support lock"),

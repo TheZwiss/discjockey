@@ -73,5 +73,6 @@ def load_playlists(path: Path) -> list[PlaylistLine]:
     try:
         text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
-        raise ConfigError(f"{path} does not exist. Run: discjockey setup", "not_set_up") from None
+        raise ConfigError(f"{path} does not exist yet. Add a playlist on the Playlists page, or with `discjockey playlist add <link>`.",
+                          "not_set_up") from None
     return parse_playlists(text)
