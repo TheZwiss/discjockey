@@ -407,7 +407,11 @@ superseded ones.
   Important (I1 sign-out confirm = the window's words; I2 test_hub_doctor:93 + doctor change into commit 4; I3 cookie
   guard records and fails at teardown, `check_account` swallowed it), 7 Minor. Halves: 1 ~215k (18.1k), 2 ~225k
   (~17k). Wave B ~8 397k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a half 1):** Sonnet half 1 (service dispatch at row match, `login
-  skip`, `sign-out --yes`, `check qobuz`; exp. ~215k) in WT cli4b-7a on feat/cli-4b-logins from 27af048e; then
-  handoff-V4.7a-1.md (mine), half 2 (~225k), merge + CI, review, fix, rehearsal (refusals, skip, sign-out). Then V4.7b
-  (also `setup <unknown> --json`, its own `login sign-in spotify` row match). Rules 12 + 14.
+- 2026-12-07: Sonnet V4.7a half 1 (a9a32d26) **231k** (exp. 215k; 68 calls, cache 10.0M, fresh 229k, out 54k, advisor
+  0k), WT cli4b-7a on feat/cli-4b-logins: 0b4462fd engine + rows (row match `catalog.match_row`/`parser.matched_entry`,
+  `login skip`, `sign-out`, `check qobuz`), 3d9ecf31 tests/goldens/docs; pytest 8103 passed; PLANNED_CEILING 6.
+  handoff-V4.7a-1.md (mine). Wave B ~8 628k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a half 2):** Sonnet half 2 (`login use`, `check
+  youtube|soundcloud`, `sign-in` inline person job, live steps, job record `library_lock`, doctor's next; exp. ~225k)
+  in WT cli4b-7a after 3d9ecf31, reads handoff-V4.7a-1.md; then merge + CI, review, fix, rehearsal (refusals, skip,
+  sign-out). Then V4.7b (also `setup <unknown> --json`, its own `login sign-in spotify` row). Rules 12 + 14.
