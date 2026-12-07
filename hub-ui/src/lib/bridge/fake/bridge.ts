@@ -1761,6 +1761,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const chips = Object.fromEntries(['all', ...order].map((k) => [k, 0])) as Record<TodoFilter, number>;
     const counted = new Set<string>();
     let hidden_count = 0;
+    const hiddenIn: Record<string, number> = {};
     const open = new Map<number, FakeTrack[]>();
     for (const t of s.tracks) if (t.rekordbox_check?.batch) open.set(t.rekordbox_check.batch, [...(open.get(t.rekordbox_check.batch) ?? []), t]);
     const checkItem = (t: FakeTrack, size = 1): TodoItem => ({ ...trackRow(t), group: 'rekordbox_check',
@@ -1796,7 +1797,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }
       const g = t.in_playlists || t.missing ? todoGroup(t) : null;
       if (!g) continue;
-      if (t.hidden) hidden_count++;
+      if (t.hidden) { hidden_count++; hiddenIn[g] = (hiddenIn[g] ?? 0) + 1; }
       else { chips[g]++; counted.add(t.track_id); }
       if (!t.hidden || show_hidden) items[g].push({ ...trackRow(t), group: g, detail: g === 'missing_file' ? itemDetail(s, t)
         : todoDetail(t, g, g === 'upgrade_ready' ? (plain) => autoDetail(s, t, sameTrackReason(t), plain) : undefined), free: todoFree(t, g),
@@ -1809,7 +1810,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     for (const t of s.tracks) {
       const problem = members.get(t.track_id);
       if (!problem) continue;
-      if (t.hidden) hidden_count++;
+      if (t.hidden) { hidden_count++; hiddenIn.cdj = (hiddenIn.cdj ?? 0) + 1; }
       else { chips.cdj++; counted.add(t.track_id); }
       if (!t.hidden || show_hidden) items.cdj.push({ ...trackRow(t), group: 'cdj', detail: problem.short, free: false,
         file_state: todoFileState(t), cdj: problem, aiff: why.get(t.track_id) ?? null });
@@ -1823,11 +1824,17 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         ...(k === 'missing_file' ? missingAll(items[k]) : {}) })) as Todo['groups'];
     const TODO_EMPTY: Record<string, string | undefined> = { all_lossless: 'Everything is lossless.',
       all_hidden: 'Only hidden tracks are left.', nothing_here: 'Nothing here.' };  // words.TODO_EMPTY
+    const TODO_GROUP_EMPTY: Record<string, string> = { rekordbox_check: 'No checks are open in rekordbox.',
+      missing_file: 'No files are missing.', same_song: 'No questions are waiting.', duplicate: 'No duplicates to look at.',
+      upgrade_ready: 'No upgrades are ready.', cdj: 'No files that CDJs play badly.', not_found: 'No songs are without a version.',
+      weak: 'No weak tracks.', good_lossy: 'No good lossy tracks.', fake: 'No fake lossless tracks.',
+      other: 'Nothing else is in the way.' };  // words.TODO_GROUP_EMPTY: a listing of one group with nothing in it
     const empty = groups.length ? null : !s.tracks.length ? 'empty_library' as const : !everything
       ? 'nothing_here' as const : hidden_count ? 'all_hidden' as const : 'all_lossless' as const;
     const check_tracks = s.tracks.filter((t) => t.rekordbox_check).length;
     return { chips, check_tracks, sub: todoSub(chips, check_tracks), hidden_count, show_hidden, groups, empty,
-      empty_text: empty ? TODO_EMPTY[empty] ?? null : null };
+      empty_text: !groups.length && wanted.length === 1 && TODO_GROUP_EMPTY[wanted[0]]
+        ? (hiddenIn[wanted[0]] ? TODO_EMPTY.all_hidden! : TODO_GROUP_EMPTY[wanted[0]]) : empty ? TODO_EMPTY[empty] ?? null : null };
   }
 
   function linesProblem(lines: PlaylistLine[]): string | null {

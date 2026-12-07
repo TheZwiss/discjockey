@@ -595,6 +595,22 @@ def person_steps(track_id: str, check: dict | None, new_path: str | None = None)
 # (hub-ui copy.ts `EMPTY`) until phase 6
 TODO_EMPTY = {"all_lossless": "Everything is lossless.", "all_hidden": "Only hidden tracks are left.",
               "nothing_here": "Nothing here."}
+# What a listing of ONE To-do group (`question list`, `duplicate list`, `missing list`, `upgrade list`, `check list`,
+# `todo list --group G`) says when that group has nothing: the page's sentence ("Everything is lossless.") would be
+# wrong for it, other groups may hold items. A group whose items are all hidden says `TODO_EMPTY["all_hidden"]`.
+TODO_GROUP_EMPTY = {
+    "rekordbox_check": "No checks are open in rekordbox.",
+    "missing_file": "No files are missing.",
+    "same_song": "No questions are waiting.",
+    "duplicate": "No duplicates to look at.",
+    "upgrade_ready": "No upgrades are ready.",
+    "cdj": "No files that CDJs play badly.",
+    "not_found": "No songs are without a version.",
+    "weak": "No weak tracks.",
+    "good_lossy": "No good lossy tracks.",
+    "fake": "No fake lossless tracks.",
+    "other": "Nothing else is in the way.",
+}
 
 
 TIMING_WORDS = {

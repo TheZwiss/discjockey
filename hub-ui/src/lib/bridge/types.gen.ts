@@ -977,8 +977,9 @@ export type Todo = {
   /** Why the page has nothing to show, or null. */
   empty: EmptyKind | null;
   /**
-   * `empty`'s words for the command line ("Everything is lossless."), null for no state or one the engine has
-   * no words for.
+   * `empty`'s words for the command line ("Everything is lossless."); for a listing of one group with nothing
+   * in it, that group's own ("No questions are waiting."); null for no state or one the engine has no words
+   * for.
    */
   empty_text: string | null;
 };

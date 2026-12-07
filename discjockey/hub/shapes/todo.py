@@ -513,8 +513,9 @@ class Todo(TypedDict):
                                 "none).")]
     groups: Annotated[list[TodoGroup], F("The groups with items, in order.")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show, or null.")]
-    empty_text: Annotated[str | None, F("`empty`'s words for the command line (\"Everything is lossless.\"), null for "
-                                        "no state or one the engine has no words for.")]
+    empty_text: Annotated[str | None, F("`empty`'s words for the command line (\"Everything is lossless.\"); for a "
+                                        "listing of one group with nothing in it, that group's own (\"No questions are "
+                                        "waiting.\"); null for no state or one the engine has no words for.")]
 
 
 # --- Missing files ---

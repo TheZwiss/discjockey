@@ -792,11 +792,32 @@ def test_todo_empty_states():
     assert views.todo(state(a=e()), None, False, {}, TODAY)["empty"] == "all_lossless"
     assert views.todo(state(a=e("missing", hidden=True)), None, False, {}, TODAY)["empty"] == "all_hidden"
     assert views.todo(state(a=e("missing")), ("fake",), False, {}, TODAY)["empty"] == "nothing_here"
-    for filt, tracks in ((None, state(a=e())), (None, state(a=e("missing", hidden=True))), (("fake",), state(a=e("missing")))):
+    for filt, tracks in ((None, state(a=e())), (None, state(a=e("missing", hidden=True))), (("fake", "weak"), state(a=e("missing")))):
         out = views.todo(tracks, filt, False, {}, TODAY)
         assert out["empty_text"] == {"all_lossless": "Everything is lossless.", "all_hidden": "Only hidden tracks are left.",
                                      "nothing_here": "Nothing here."}[out["empty"]]
     assert views.todo(state(a=e("missing")), None, False, {}, TODAY)["empty_text"] is None
+
+
+def test_a_listing_of_one_group_says_its_own_empty_words():
+    """`question list`, `duplicate list`, `missing list`... name one group: "Everything is lossless." is wrong for
+    them (issue 39 wave B); several groups or the whole page keep the page's words."""
+    from discjockey.words import TODO_GROUP_EMPTY
+    assert set(TODO_GROUP_EMPTY) == set(views.TODO_GROUP_KEYS)
+    words = {"same_song": "No questions are waiting.", "duplicate": "No duplicates to look at.",
+             "missing_file": "No files are missing."}
+    for key, say in words.items():
+        for tracks in (state(), state(a=e("missing"))):  # nothing at all, and a song in another group
+            out = views.todo(tracks, (key,), False, {}, TODAY)
+            assert out["groups"] == [] and out["empty_text"] == say
+    assert views.todo(state(), ("weak", "fake"), False, {}, TODAY)["empty_text"] == "Everything is lossless."
+    assert views.todo(state(a=e("missing")), ("weak", "fake"), False, {}, TODAY)["empty_text"] == "Nothing here."
+    assert views.todo(state(), None, False, {}, TODAY)["empty_text"] == "Everything is lossless."
+    # a group whose items are all hidden: the hidden words, and with them shown the group is listed (no empty words)
+    hidden = state(a=e("missing", hidden=True))
+    assert views.todo(hidden, ("not_found",), False, {}, TODAY)["empty_text"] == "Only hidden tracks are left."
+    assert views.todo(hidden, ("not_found",), True, {}, TODAY)["empty_text"] is None
+    assert views.todo(hidden, ("weak",), False, {}, TODAY)["empty_text"] == "No weak tracks."
 
 
 def test_todo_others_from_the_last_run_and_the_preview():
