@@ -416,6 +416,11 @@ superseded ones.
   `sign_in`/`keychain`/`full_disk_access`, `saved_browser` resolver, conftest cookie guard), bd89d010 commands (doctor's
   next, tests 46 in test_cli_logins, goldens); pytest 8152 passed; PLANNED_CEILING 3. Merged into feat/cli-4b-writes
   d80b977f, CI 47764880390. Review brief review-V4.7a.md (mine; diff 35k with tests, 18k without). Wave B ~8 873k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a review):** CI 47764880390 on d80b977f → Sonnet review
-  (review-V4.7a.md, exp. ~150k) → findings-V4.7a.md → fix round → rehearsal (refusals, skip, sign-out; no live
-  sign-in). Then V4.7b (also `setup <unknown> --json`; its "For V4.7b" list in V4.7a.md + half 2's report). Rules 12 + 14.
+- 2026-12-07: CI 47764880390 on d80b977f green. Sonnet review V4.7a (abcb29da) **206k** (exp. 150k on 35k diff; 57
+  calls, cache 7.5M, fresh 205k, out 56k, advisor 0k) → findings-V4.7a.md: 0 Critical, 2 Important (sign-out youtube
+  also turns Liked music off, unsaid; a damaged settings.json makes `login check youtube` say "not saved" instead of
+  `config_invalid`), 3 Minor (`answers` columns miss person-step reasons; `login use YouTube` case; a waiting sign-in
+  blocking no writer unpinned). No secret found. PLANNED V4.7b. Wave B ~9 079k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7a fix round):** Sonnet fix round (findings-V4.7a.md, exp. ~130k) in
+  WT cli4b-fx8 on fix/cli-4b-logins from d80b977f → merge + CI → rehearsal (rehearse-V4.7a.md, mine). Then V4.7b
+  (Opus brief, check, build(s), review, fix, rehearsal; also `setup <unknown> --json`). Rules 12 + 14.
