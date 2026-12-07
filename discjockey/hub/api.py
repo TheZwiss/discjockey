@@ -5731,10 +5731,12 @@ class CliApi(HubApi):
         raise BadId("unknown_id", engine_words.NOT_A_CRATE.format(path=word))
 
     def _collection_folder(self, name: str) -> str:
-        """The key of the folder view for a typed path (see `_resolve_collection`); BadId when no folder is there."""
+        """The key of the folder view for a typed path (see `_resolve_collection`); BadId when no folder is there. A path
+        inside the music folder is the same answer absolute as relative to it."""
         typed = Path(os.path.expanduser(name))
         root = self._paths.root
-        if typed.is_absolute() and typed.is_relative_to(root):
+        relative = not typed.is_absolute() or typed.is_relative_to(root)  # the key is relative to the music folder
+        if typed.is_absolute() and relative:
             key = typed.relative_to(root).as_posix()
         else:
             key = typed.as_posix()
@@ -5744,7 +5746,7 @@ class CliApi(HubApi):
         lines, _, watched = plans.view_inputs(self._paths, "folder", None, None, None)
         library = root.resolve() / "Library"  # a folder the sidebar has not listed yet (empty): only below Library/
         if views.view_known(self._state(), "folder", key, lines=lines, watched=watched) or (
-                not typed.is_absolute() and (root / key).is_dir() and (root / key).resolve().is_relative_to(library)):
+                relative and (root / key).is_dir() and (root / key).resolve().is_relative_to(library)):
             return key
         raise BadId("unknown_id", engine_words.NO_FOLDER.format(path=name))
 

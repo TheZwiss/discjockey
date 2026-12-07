@@ -181,6 +181,32 @@ def resolved(api, kind, *words):
     return answer["resolved"] if answer["ok"] else (answer["reason"], answer["message"])
 
 
+def test_a_library_folder_is_the_same_favourite_absolute_or_relative(lib, api):
+    paths, _ = lib
+    (paths.root / "Library" / "Empty").mkdir()  # a folder of the Library no playlist uses
+    absolute, relative = (f"folder:{paths.root}/Library/Empty", "folder:Library/Empty")
+    assert resolved(api, "favourite", absolute, relative) == ["folder:Library/Empty"] * 2
+    for typed in (f"folder:{paths.root}/Library/Nope", "folder:Library/Nope"):
+        assert resolved(api, "favourite", typed) == ("unknown_id", engine_words.NO_FOLDER.format(path=typed[7:]))
+    assert (resolved(api, "favourite", f"folder:{paths.root}/Library/Hard_Bounce")
+            == resolved(api, "favourite", "folder:Library/Hard_Bounce") == ["folder:Library/Hard_Bounce"])
+
+
+def test_favourites_add_answers_an_absolute_library_folder_as_it_answers_the_relative_one(lib, capsys):
+    """An empty Library folder is no place the Library lists, a playlist's folder is a playlist's: the same refusal
+    either way it is typed (it used to be "No folder at ..." when absolute)."""
+    paths, _ = lib
+    (paths.root / "Library" / "Empty").mkdir()
+    before = stored(paths)
+    for name in ("Empty", "Hard_Bounce"):
+        answers = [run_json(["library", "favourites", "add", f"folder:{where}Library/{name}"], capsys)
+                   for where in (f"{paths.root}/", "")]
+        assert answers[0][0] == answers[1][0] == BAD_ARGS
+        assert answers[0][1]["reason"] == answers[1][1]["reason"] == "unknown_id"
+        assert answers[0][1]["message"] == answers[1][1]["message"], name
+    assert stored(paths) == before
+
+
 def test_a_favourite_is_a_playlist_by_name_in_any_case_or_a_folder(lib, api):
     paths, rows = lib
     power, bounce = rows["Powertrance"], rows["Hard_Bounce"]
