@@ -458,7 +458,17 @@ superseded ones.
   Settled: `playlist add` creates a missing playlists.txt; getpass stays (an agent's stdin is never a terminal).
   Halves: 1 ~245k (26.6k), 2 ~240k (17.9k). Branch feat/cli-4b-accounts, WT cli4b-7b. Word tables: check §6.
   Wave B ~9 821k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b half 1 building):** Sonnet V4.7b half 1 (exp. ~245k on ~40k)
-  in WT cli4b-7b on feat/cli-4b-accounts (from d6836c47); then handoff-V4.7b-1.md (me) → half 2 → merge + CI → review
-  → fix → rehearsal (no network, no secrets, made-up password via stdin only) → wave B docs pass, `npm run verify`, CI,
-  merge into main. Release only on the user's word. Rules 12 + 14.
+- 2026-12-07: Sonnet V4.7b half 1 (a2f52db0) **303k** (exp. 245k on 40k: over by ~24%; 111 calls, cache 22.3M, fresh
+  298k, out 93k, advisor 0k), WT cli4b-7b on feat/cli-4b-accounts: 69a97bcd (`login qobuz --password-stdin`, `login
+  spotify`), 19484702 (`login sign-in spotify`, login refusals name the next step); pytest 8198 passed. Secret pipe:
+  `call.read_secret` → `spawn_worker(secrets=)` → worker stdin, `public_args` record (no password in a job file).
+  `PLANNED_CEILING` 0. Notes for the review: `<Client ID>` placeholder not pasteable; password prompt before the
+  e-mail check; `call --password-stdin` reads before the method check. Wave B ~10 124k.
+  **Half 2 split** (mine, by the user's "every dispatch under ~250k, else split first": half 1 ran 24% over, so ~240k
+  → ~300k): 2a = brief commits 3 + 5 (issue 42, `needs_yes` next, `login list` Spotify, contract + static), 2b =
+  commits 4 + 6 (legacy deleted, "discjockey setup" words, docs, phase closed). handoff-V4.7b-1.md written.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b half 2a building):** Sonnet V4.7b half 2a (brief commits 3 + 5,
+  exp. ~200k) in WT cli4b-7b on feat/cli-4b-accounts (on 19484702); then a 2a addendum in handoff-V4.7b-1.md → half 2b
+  (commits 4 + 6) → merge into feat/cli-4b-writes + CI → review → fix → rehearsal (no network, no secrets, made-up
+  password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only on the user's word.
+  Rules 12 + 14.
