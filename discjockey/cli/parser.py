@@ -17,6 +17,8 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from .. import words as engine_words
+from ..accounts import SITE_NAMES
 from ..hub import catalog, ids
 from ..hub.api import RESOLVE_WORDS, CliApi
 from ..hub.catalog import HOUSEKEEPING, Entry
@@ -230,6 +232,12 @@ MISSING_WORDS = {
     ("version use", "candidate"): "Say which version: an id version search lists (cand:SOURCE:ID), or --link with a link to it.",
     ("version preview", "candidate"): "Say which version: an id version search lists (cand:SOURCE:ID).",
 }
+# The command a missing word of a `login` command is answered with: (command, parameter) -> the line to run, `{service}` the
+# typed service word (its `why` is `words.LOGIN_FIND_WHY` with the site's name)
+MISSING_NEXT = {
+    ("login use", "browser"): "login find {service}",
+    ("login sign-in", "browser"): "login find {service}",
+}
 SYNC_DRY_RUN_WORDS = ("sync run --dry-run shows the whole plan, as sync plan does; its presets say what each --how-many "
                       "would run. Say it without action ids, --plan or --how-many.")
 
@@ -257,7 +265,10 @@ def form_of(name: str, arg: catalog.Arg, command: tuple[str, ...] = ()) -> str:
     `--way` words, the id kind's form (`ids.FORMS`), `plan:ID` for a plan, `on|off` for a switch word, the word the
     catalog gave it (`Arg.word`: `N` for a count), else the parameter's name. The positional of a command that dispatches by id kind (`catalog.BY_ID_KIND`) takes every form
     the command has (`aiff:N|moves:N`), not the one of the entry that happens to be its primary. A key of a dict
-    parameter (`op.playlist`) is read as its key (`PLAYLIST`)."""
+    parameter (`op.playlist`) is read as its key (`PLAYLIST`). The service word of a command whose rows name their service
+    (`catalog.Entry.match`) takes every word its rows pick by (`login sign-in`: `youtube|soundcloud|spotify`)."""
+    if command and name == catalog.match_key(command):
+        return "|".join(catalog.match_words(command))
     if arg.word:
         return arg.word
     name = catalog.key_of(name)
@@ -320,6 +331,12 @@ def _switch(text: str) -> bool:
 
 NOT_BUILT = "{command} is not built yet."
 MATCH_WORDS = "{command} takes {values}, not {given}."
+NOT_TAKEN = "{command} {word} does not take {flag}. `help {command}` lists what each service takes."
+
+
+def _said(words: Sequence[str]) -> str:
+    """`youtube, soundcloud or spotify`: a list of words as a sentence says it."""
+    return f"{', '.join(words[:-1])} or {words[-1]}" if len(words) > 1 else words[0]
 
 
 def matched_entry(command: tuple[str, ...], given: str) -> Entry:
@@ -329,9 +346,7 @@ def matched_entry(command: tuple[str, ...], given: str) -> Entry:
     row = catalog.match_row(command, given)
     name = " ".join(command)
     if row is None:
-        words = catalog.match_words(command)
-        values = f"{', '.join(words[:-1])} or {words[-1]}" if len(words) > 1 else words[0]
-        raise UsageError(MATCH_WORDS.format(command=name, values=values, given=given))
+        raise UsageError(MATCH_WORDS.format(command=name, values=_said(catalog.match_words(command)), given=given))
     if row.planned:
         raise UsageError(NOT_BUILT.format(command=f"{name} {given}"))
     return row
@@ -459,6 +474,16 @@ def _usage_words(words: list[str], e: UsageError) -> UsageError:
     return UsageError(text, e.reason, e.next_lines)
 
 
+def _missing_next(command: tuple[str, ...], name: str, ns: dict) -> list[tuple[str, str]]:
+    """What to run instead of the word a line leaves out (`MISSING_NEXT`): `login find <service>` for a missing `--browser`
+    of `login use` and `login sign-in`, the service being the one typed."""
+    line = MISSING_NEXT.get((" ".join(command), name))
+    service = ns.get("service")
+    if line is None or service not in SITE_NAMES:
+        return []
+    return [(line.format(service=service), engine_words.LOGIN_FIND_WHY.format(site=SITE_NAMES[service]))]
+
+
 def parse(argv: list[str]) -> Parsed:
     """Reads one line of the new commands. Raises `UsageError`."""
     flags, rest = split_globals(argv)
@@ -504,8 +529,15 @@ def parse(argv: list[str]) -> Parsed:
         # a login command's service word picks the row whose words the line must have (`login sign-in spotify` asks for no `--browser`)
         ns[key] = str(ns[key]).strip().lower()
         primary = matched_entry(command, ns[key])
+        row_words = words_of_entry(primary, entries)
+        if extra := next((name for name in ns if name != key and name not in row_words), None):  # a flag is never ignored
+            flag = words_of_entry(catalog.primary(entries), entries)[extra].flag  # a flag, or None for a positional
+            raise UsageError(NOT_TAKEN.format(command=" ".join(command), word=ns[key], flag=flag or extra.upper()))
     elif command[0] == "login" and ns.get("service") is not None:  # the rows without `match` (`login use`, `login find`) take the word as case-blind
         ns["service"] = str(ns["service"]).strip().lower()
+        word = primary.params["service"].word if "service" in primary.params else None
+        if word and "|" in word and ns["service"] not in word.split("|"):  # the words its positional lists are all it takes
+            raise UsageError(MATCH_WORDS.format(command=" ".join(command), values=_said(word.split("|")), given=ns["service"]))
     signature = signature_of(primary.method)
     missing: UsageError | None = None
     for name, arg in words_of_entry(primary, entries).items():
@@ -521,7 +553,7 @@ def parse(argv: list[str]) -> Parsed:
                                             else MISSING_WORDS[(" ".join(command), name)] if (" ".join(command), name) in MISSING_WORDS
                                             else "Say on or off." if arg.type == "bool" else f"Say which {_what(name)}: {form_of(name, arg, command)}.")
         if arg.flag and name not in ns and needed and not flags.all:  # a flag the method cannot do without; the verb's own --all has its meaning without it
-            missing = missing or UsageError(f"{arg.flag} is missing.")
+            missing = missing or UsageError(f"{arg.flag} is missing.", next_lines=_missing_next(command, name, ns))
     if missing is not None and ns.get("plan_id") is None:
         raise missing
     return Parsed(command, entries, ns, flags, words, missing)

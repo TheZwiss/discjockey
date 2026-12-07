@@ -44,7 +44,7 @@ def test_spotify_login_opens_the_system_browser(root, monkeypatch):
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
     seen = {}
 
-    def fake_login(client_id, token_path, open_browser, token):
+    def fake_login(client_id, token_path, open_browser, token, on_url=None):
         seen.update(client_id=client_id, token_path=token_path)
         open_browser("https://accounts.spotify.com/authorize?x")
         token_path.write_text("{}")
@@ -61,7 +61,7 @@ def test_spotify_login_opens_the_system_browser(root, monkeypatch):
 
 def test_connecting_a_service_clears_its_stored_read_problem(root, monkeypatch):
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
-    monkeypatch.setattr(spotify, "login", lambda client_id, token_path, open_browser, token: None)
+    monkeypatch.setattr(spotify, "login", lambda client_id, token_path, open_browser, token, on_url=None: None)
     monkeypatch.setattr(spotify, "load_session", lambda p: object())
     monkeypatch.setattr(spotify, "current_user", lambda s: ("dj1", "DJ One"))
     monkeypatch.setattr(qobuz, "password_login", lambda p, e, pw: None)
@@ -95,7 +95,7 @@ def stored_problem(paths):
 def test_spotify_login_can_be_cancelled(root, monkeypatch):
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
 
-    def waiting(client_id, token_path, open_browser, token):
+    def waiting(client_id, token_path, open_browser, token, on_url=None):
         while True:
             token.check()
             time.sleep(0.01)

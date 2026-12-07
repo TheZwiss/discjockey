@@ -673,6 +673,7 @@ DRIVERS = {
     "setup_account": lambda api, rec: _account_checked(api, rec),  # `login use` and `login check youtube`: the check (a fake) then the save
     "setup_qobuz_login": lambda api, rec: _qobuz_signed_in(api, rec),  # `login qobuz`: the real `_save_login` (a fake Qobuz client): the support lock, then the settings write
     "setup_save_client_id": lambda api, rec: wait_job(api, rec, api.setup_save_client_id("a" * 32)),  # `login spotify`: the support lock only
+    "setup_spotify_login": lambda api, rec: _spotify_signed_in(api, rec),  # `login sign-in spotify`: it waits with no lock, its saves take the support and the library lock
     "account_sign_in": lambda api, rec: _signed_in(api, rec),  # `login sign-in`: it waits with no lock, its save takes the support and the library lock
     "add_watched_folder": lambda api, rec: _watch(api, rec),
     "removal_preview": lambda api, rec: api.removal_preview(_watched_id(api, rec)),
@@ -856,6 +857,20 @@ def _qobuz_signed_in(api, rec):
         assert wait_job(api, rec, api.setup_qobuz_login("dj@example.com", "a password")).ok
 
 
+def _spotify_signed_in(api, rec):
+    """`login sign-in spotify`: a saved Client ID first (the set-up's locks are not the call's); the browser part is a fake
+    `spotify.login` that writes the token through `spotify._save_token`, as the real one does, and a fake account."""
+    from unittest import mock
+
+    from discjockey.sources import spotify
+    api._save_spotify_app("a" * 32, None)
+    api.lock_recorder.words.clear()
+    with mock.patch.object(spotify, "login", lambda client_id, token_path, **kw: spotify._save_token(
+            token_path, {"access_token": "a", "refresh_token": "r", "expires_at": 4102444800})), \
+            mock.patch.object(spotify, "current_user", lambda session: ("dj1", "DJ One")):
+        assert wait_job(api, rec, api.setup_spotify_login()).ok
+
+
 def _account_checked(api, rec):
     """`login use` / `login check youtube|soundcloud`: the check reads no browser (a fake fallback); the save is the call's."""
     from types import SimpleNamespace
@@ -894,6 +909,7 @@ SETTINGS_WRITES = {  # every settings write of the hub that takes both the suppo
     "setup_skip_spotify": lambda api, rec: wait_job(api, rec, api.setup_skip_spotify()),
     "setup_forget_account": lambda api, rec: wait_job(api, rec, api.setup_forget_account("youtube")),
     "setup_qobuz_login": _qobuz_signed_in,
+    "setup_spotify_login": _spotify_signed_in,
     "setup_skip_import (brief save, no job)": lambda api, rec: api.setup_skip_import(),
     "set_music_folder (setup music)": _music_elsewhere,
 }

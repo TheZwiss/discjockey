@@ -191,10 +191,10 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 # and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen; the tools
 # jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py; the login writes `setup_skip_qobuz`,
 # `setup_skip_spotify`, `setup_forget_account`, `spotify_sign_out`, `qobuz_check_login`, `setup_account`, `account_sign_in`,
-# `setup_qobuz_login` and `setup_save_client_id`, by tests/test_cli_logins.py).
+# `setup_qobuz_login`, `setup_save_client_id` and `setup_spotify_login`, by tests/test_cli_logins.py).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
                               "set_read_liked_music", "set_music_folder", "setup_skip_import", "setup_skip_qobuz", "setup_skip_spotify",
-                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "setup_account", "account_sign_in", "setup_qobuz_login", "setup_save_client_id", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
+                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "setup_account", "account_sign_in", "setup_qobuz_login", "setup_save_client_id", "setup_spotify_login", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
                               "open_external", "open_licenses", "open_privacy_settings", "doctor",
                               "update_tools", "rollback_tools"))  # Settings works before a folder is chosen
 
@@ -543,7 +543,8 @@ ENTRIES: tuple[Entry, ...] = (
        answers=("config_invalid",)),
     _e("setup_save_client_id", "login spotify", "J", "login spotify --client-id 0123456789abcdef0123456789abcdef",
        params={"client_id": Arg("--client-id")}, built=True, locks={"support"}, answers=("refused",)),
-    _e("setup_spotify_login", "login sign-in", "J", match={"service": "spotify"}, planned="phase 4: V4.7b"),
+    _e("setup_spotify_login", "login sign-in", "J", "login sign-in spotify", match={"service": "spotify"}, built=True,
+       locks={"library", "support"}, answers=("not_set_up", "login_failed", "offline")),
     _e("spotify_sign_out", "login sign-out", "J", "login sign-out spotify --yes", needs_yes=True, match={"service": "spotify"},
        built=True, locks={"support"}),
     _e("setup_skip_spotify", "login skip", "J", "login skip spotify", match={"service": "spotify"}, built=True,

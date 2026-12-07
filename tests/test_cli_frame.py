@@ -557,7 +557,6 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "pick_folder"], "dialog"),
     (["call", "retry_music_folder"], "starts watching it"),
     (["call", "media_url"], "not offered"),
-    (["call", "setup_spotify_login"], "not built yet"),  # a write of a later group (V4.7b)
     (["call", "no_such_method"], "no method"),
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),
@@ -581,6 +580,14 @@ def test_call_names_the_entry_its_arguments_pick(capsys):
     assert env["command"] == "upgrade discard"
     code, env = run_json(["call", "todo", "--args", "{\"filter\": \"upgrade_ready\"}", "--json"], capsys)
     assert env["command"] == "upgrade list"
+
+
+def test_call_of_a_method_whose_row_is_planned_is_bad_args(monkeypatch, capsys):
+    """Phase 4 plans no row now: one is made planned here."""
+    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned="phase 9: test") if e.method == "setup_spotify_login" else e
+                                                  for e in catalog.ENTRIES))
+    code, env = run_json(["call", "setup_spotify_login", "--json"], capsys)
+    assert code == 2 and (env["outcome"], env["reason"]) == ("bad_args", "usage") and "not built yet" in env["message"], env
 
 
 def test_call_refuses_a_secret_inside_args(capsys):

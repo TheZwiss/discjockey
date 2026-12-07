@@ -140,7 +140,7 @@ def _wait_for_redirect(url: str, open_browser, on_url=None, token=None) -> dict:
     try:
         server = HTTPServer(("127.0.0.1", LOGIN_PORT), Handler)
     except OSError:
-        raise SpotifyError("Port 8888 is busy. Close the program using it and run setup again.",
+        raise SpotifyError("Port 8888 is busy. Close the program that uses it, then connect Spotify again.",
                            "login_failed") from None
     with server:
         server.timeout = LOGIN_POLL_S
@@ -153,7 +153,7 @@ def _wait_for_redirect(url: str, open_browser, on_url=None, token=None) -> dict:
                 token.check()
             server.handle_request()
     if not result:
-        raise SpotifyError("Timed out waiting for the Spotify login. Run setup again.", "login_failed")
+        raise SpotifyError("Spotify's sign-in was not finished within 5 minutes. Connect Spotify again.", "login_failed")
     return result
 
 
@@ -170,7 +170,7 @@ def login(client_id: str, token_path: Path, open_browser=webbrowser.open, on_url
     if "error" in params:
         raise SpotifyError(f"Spotify login was not completed: {params['error']}", "login_failed")
     if params.get("state") != state or "code" not in params:
-        raise SpotifyError("Spotify login failed (unexpected answer). Run setup again.", "login_failed")
+        raise SpotifyError("Spotify's sign-in failed (an unexpected answer). Connect Spotify again.", "login_failed")
     status, _, body = _http("POST", TOKEN_URL, {"Content-Type": "application/x-www-form-urlencoded"}, {
         "grant_type": "authorization_code", "code": params["code"], "redirect_uri": REDIRECT_URI,
         "client_id": client_id, "code_verifier": verifier,
@@ -180,7 +180,7 @@ def login(client_id: str, token_path: Path, open_browser=webbrowser.open, on_url
                            "login_failed")
     token = _read_token(body)
     if token is None:
-        raise SpotifyError("Spotify login failed (the answer was cut off or unreadable). Run setup again.",
+        raise SpotifyError("Spotify's sign-in failed (the answer was cut off or unreadable). Connect Spotify again.",
                            "login_failed")
     _save_token(token_path, token)
 

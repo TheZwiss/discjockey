@@ -414,6 +414,12 @@ CLIENT_ID_BAD = "That does not look like a Client ID (32 letters and digits)."
 SPOTIFY_APP_KEPT = "Spotify Client ID saved. Spotify stays connected."
 SPOTIFY_APP_SAVED = "Spotify Client ID saved."
 SPOTIFY_SIGN_IN_WHY = "opens Spotify's sign-in page in your browser and waits until you have signed in"
+# `login sign-in spotify`
+SPOTIFY_APP_MISSING = ("Spotify needs a Client ID first: Discjockey reads your playlists through a free Spotify app of your "
+                       "own.")
+SPOTIFY_CONNECTED = "✓ Spotify is connected as {user}. Discjockey reads your Spotify playlists from now on."
+SPOTIFY_CONNECTED_NO_NAME = "✓ Spotify is connected. Discjockey reads your Spotify playlists from now on."
+BROWSER_UNKNOWN = "{browser} is not a browser Discjockey knows. Say one of: {keys}."  # `login use|sign-in --browser`
 QOBUZ_LOGIN_WORKS = "✓ Qobuz works: the saved login signed in and a test search found music."  # the form of `accounts.check_message`
 LOGIN_NOT_SAVED = "No {service} login is saved yet, so there is nothing to check."
 LOGIN_FIND_WHY = "the browsers on this Mac that are signed in to {site}"  # the next of a check with no saved login

@@ -14,7 +14,7 @@ from discjockey.hub.catalog import Arg, Entry
 # The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
 # the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
 # phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 1
+PLANNED_CEILING = 0
 # The phases that are finished: no row may be planned for one of them.
 FINISHED_PHASES = 3
 
@@ -397,12 +397,15 @@ def test_the_service_word_picks_the_entry():
         call.choose(parser.commands()[("login", "sign-out")], flags, {"service": "qobuz"})
 
 
-def test_a_planned_match_is_not_built_yet():
+def test_a_planned_match_is_not_built_yet(monkeypatch):
     """A word whose row is planned says so, before any flag of another row is asked for: `login sign-in` takes
-    `--browser`, which `login sign-in spotify` must not be asked for."""
+    `--browser`, which `login sign-in spotify` must not be asked for. (Phase 4 plans no row now: the Spotify row is made
+    planned here.)"""
     from discjockey.cli import parser
+    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned="phase 9: test") if e.method == "setup_spotify_login" else e
+                                                  for e in catalog.ENTRIES))
     with pytest.raises(parser.UsageError, match=r"^login sign-in spotify is not built yet\.$"):
-        parser.parse(["login", "sign-in", "spotify"])  # V4.7b builds it; until then it asks for no --browser
+        parser.parse(["login", "sign-in", "spotify"])
     with pytest.raises(parser.UsageError, match=r"^login check takes qobuz, youtube or soundcloud, not spotify\.$"):
         parser.parse(["login", "check", "spotify"])
 

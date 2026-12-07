@@ -189,7 +189,7 @@ WRITE_SITES = {
     "app_update.py": (1, "app_update.json: one owner, one whole-file atomic write"),
     "candidates.py": (3, "the cache folder's own files (protected sources, remembered versions, previews): whole-file atomic writes, no support lock"),
     "db.py": (4, "library.db's own files and backups: the library lock, not the support folder"),
-    "hub/api.py": (1, "_save_spotify_app: inside support_lock"),
+    "hub/api.py": (1, "_write_spotify_app: its callers (_save_spotify_app, _save_client_id) hold support_lock"),
     "hub/media.py": (1, "the media cache: one owner, whole-file atomic write"),
     "hub/plan_store.py": (1, "<support>/plans/: one owner per plan file, whole-file atomic write (a dry run's one write)"),
     "hub/registry.py": (6, "the job registry's files: one owner per job, whole-file atomic writes"),

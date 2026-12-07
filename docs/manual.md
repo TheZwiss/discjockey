@@ -234,7 +234,10 @@ line to see it on the right.
   In the Terminal: `login use <service> --browser <browser>` is **Use this login**, `login sign-in <service> --browser
   <browser>` is **Sign in** (it waits until you have signed in), `login check <service>` is **Check again**,
   `login sign-out <service> --yes` is **Sign out**, and `login skip qobuz` or `login skip spotify` is Setup's **I don't
-  have Qobuz** or **I don't use Spotify**.
+  have Qobuz** or **I don't use Spotify**. `login qobuz --email <e-mail> --password-stdin` is Qobuz's **Sign in**: it asks
+  for the password at a hidden prompt (nothing is shown or saved in your shell's history; a program can send it on
+  standard input instead). `login spotify --client-id <ID>` saves the Spotify app's Client ID, and `login sign-in
+  spotify` is **Connect** (it opens your browser and waits up to 5 minutes).
 - **Spotify:** shows which account is connected, with **Connect again** and **Sign out**.
   The Spotify app's Client ID can be changed under "Spotify app (Client ID)". If you skipped Spotify in Setup,
   connect it here when you want to use Spotify playlists.
