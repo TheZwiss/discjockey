@@ -374,6 +374,10 @@ superseded ones.
   findings-V4.8b.md saved by me. 0 Critical, 1 Important (F1 install-command dry run `ok` where the write fails when a
   parent of `--dir` is a file), 2 Minor (F2 T10 rollback driver also measures the update's lock; F3 `tools rollback`
   with no music folder unpinned). Deviations (a)-(i) fine; PLANNED V6.1/V6.2 + V6.x hand pages. Wave B ~7 412k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b fix round):** Sonnet fix round F1-F3 (findings-V4.8b.md, exp.
-  ~120k) in WT cli4b-fx6 on fix/cli-4b-tools from feat/cli-4b-writes af65d473 → merge + CI → rehearsal
-  (rehearse-V4.8b.md, mine) on an APFS clone. Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: Sonnet fix round V4.8b (a94d4693) **57k** (exp. 120k; 11 calls, cache 0.5M, fresh 45k, out 5k, advisor
+  0k), WT cli4b-fx6 on fix/cli-4b-tools: F1 ddb27f5c (`_nearest`, dry run = write under a file), F2 7c96d437
+  (`_rolled_back` driver), F3 9e57b7cf (rollback with no music folder pinned; no engine change); pytest 8048 passed.
+  Merged into feat/cli-4b-writes 6efd0e4c, CI 47752766398. Wave B ~7 469k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b rehearsal):** CI 47752766398 on 6efd0e4c → Sonnet rehearsal
+  (rehearse-V4.8b.md, exp. ~120k) on an APFS clone at 6efd0e4c, WT cli4b-w → rehearsal-V4.8b.md; FAILs → a fix round.
+  Then V4.7a, V4.7b (Opus brief each, check, two halves if needed; V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
