@@ -509,7 +509,7 @@ another limit would do, and the same line without `--dry-run` saves it (the extr
 <service>` is the **Got it** button of the warning signs. `settings set read-liked-music on|off` is the **Read my Liked
 music** switch. Each change of a setting is a line of `history` with the command that undoes it; run the undos one after the other, newest first, to unwind several. `playlist list` lists your playlists;
 `playlist check <link>` reads a link the way **Add to the list** does, and shows the playlist it found, without adding it
-to `playlists.txt`. The commands that change your playlists are in [playlists.txt](#playliststxt). `login list` shows each download source's state, `login find <service>` the browsers that hold a login for it,
+to `playlists.txt`. The commands that change your playlists are in [playlists.txt](#playliststxt). `login list` shows each download source's state (Spotify's too: not set up, not connected, connected or left out), `login find <service>` the browsers that hold a login for it,
 `tools status` whether the programs Discjockey needs are there, `setup status` what Setup still needs, and
 `setup music <folder> --dry-run` whether a folder can be your music folder; `setup music <folder> --yes` chooses it
 (`--yes` is needed when the folder holds other files or replaces the one in use; a window that is open keeps showing

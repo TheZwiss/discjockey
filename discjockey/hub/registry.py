@@ -13,6 +13,7 @@ the registry must not vanish with an unplugged drive, and a sandbox clone must n
 | `result.json` | the final envelope |
 | `log.txt` | warnings and tracebacks of that job |
 | `stop` | present once someone asked the job to stop |
+| `logins/` | a running job's staged login saves (mode 0700; Spotify's refreshed token, Qobuz's app secrets), written into the support folder once the job has let go of the library and then removed (`login_stage`) |
 
 A job is `lost` when its `state.json` says `queued`, `running` or `stopping` and its `alive` lock is free: never decided
 by the pid (pids are reused after a crash or a reboot). The reader that finds it lost rewrites `status: lost`. A worker
