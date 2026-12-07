@@ -124,7 +124,7 @@ def test_the_scope_logs_each_direction_with_the_names_and_the_opposite_command(r
     assert wait_job(api, rec, api.set_sync_scope([BOUNCE], [])).ok
     assert logged(root) == [
         ("sync_scope_off", "Left out of the sync: Hard_Bounce, Crate, Weekly checks.",
-         ["sync", "scope", "on", BOUNCE, "folder:/Volumes/Away/Crate", "kind:weekly"]),
+         ["sync", "scope", "on", *sorted([BOUNCE, "folder:/Volumes/Away/Crate", "kind:weekly"])]),  # the items sorted
         ("sync_scope_on", "Back in the sync: Hard_Bounce.", ["sync", "scope", "off", BOUNCE])]
 
 
@@ -134,7 +134,7 @@ def test_a_mixed_scope_change_logs_two_lines_off_first(root):
     assert wait_job(api, rec, api.set_sync_scope([TRANCE, "kind:retry"], [BOUNCE])).ok
     assert [(o, m) for o, m, _ in logged(root)[1:]] == [("sync_scope_off", "Left out of the sync: Hard_Bounce."),
                                                         ("sync_scope_on", "Back in the sync: Powertrance, Not found last time.")]
-    assert logged(root)[2][2] == ["sync", "scope", "off", TRANCE, "kind:retry"]
+    assert logged(root)[2][2] == ["sync", "scope", "off", "kind:retry", TRANCE]
 
 
 def test_with_no_music_folder_the_change_is_saved_and_no_log_is_made(tmp_path):
@@ -187,7 +187,7 @@ def test_a_log_that_cannot_be_written_never_fails_the_saved_change(root, monkeyp
 def test_a_change_that_raises_writes_no_line(root, monkeypatch):
     api, _ = make_api(root)
     with pytest.raises(RuntimeError):
-        api._update_settings(lambda s: (_ for _ in ()).throw(RuntimeError("no")), log=lambda b, a: [("x", "y", None)])
+        api._update_settings(lambda s: (_ for _ in ()).throw(RuntimeError("no")), log=lambda b, a: [("x", "y", None, None)])
     assert lines(root) == []
 
 
@@ -224,3 +224,27 @@ def test_the_liked_music_undo_is_offered_as_its_command(root):
     (entry,) = [e for e in api.history()["entries"] if e["text"].startswith("Read my Liked music")]
     assert (entry["undo"], entry["cant_text"]) == ("settings set read-liked-music off", None)
 
+
+
+def test_every_settings_line_carries_the_command_that_made_it(root):
+    api, rec = make_api(root)
+    for limit in (50, 40):
+        assert wait_job(api, rec, api.save_limits("qobuz", limit)).ok
+    assert wait_job(api, rec, api.set_auto_upgrade(False)).ok
+    assert wait_job(api, rec, api.set_sync_scope([], ["kind:weekly", BOUNCE])).ok
+    assert [line["did"] for line in lines(root)] == [
+        ["limits", "set", "qobuz", "50"], ["limits", "set", "qobuz", "40"], ["settings", "set", "auto-upgrade", "off"],
+        ["sync", "scope", "off", *sorted([BOUNCE, "kind:weekly"])]]
+    assert lines(root)[1]["undo"] == lines(root)[0]["did"]  # the undo of one change is the command that made the one before
+
+
+def test_history_closes_the_pair_when_an_undo_is_run_and_offers_the_older_change(root):
+    api, rec = make_api(root, api_class=CliApi)
+    for limit in (50, 40):
+        assert wait_job(api, rec, api.save_limits("qobuz", limit)).ok
+    assert wait_job(api, rec, api.save_limits("qobuz", 50)).ok  # the undo of the newest, run as history typed it
+    by_text = {e["text"]: e for e in api.history()["entries"]}
+    reversed_ = by_text["Qobuz daily limit: 40 a day (was 50)."]
+    assert (reversed_["undo"], reversed_["cant_text"]) == (None, words.UNDONE)
+    assert by_text["Qobuz daily limit: 50 a day (was 40)."]["undo"] == "limits set qobuz 40"  # the undo: a redo
+    assert by_text["Qobuz daily limit: 50 a day (was 60)."]["undo"] == "limits set qobuz 60"  # the older change

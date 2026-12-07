@@ -10,15 +10,19 @@ An undo is offered as a command only when the catalogue has built it (`built`): 
 (`words.UNDO_NOT_YET`), so a later phase's verb appears in `history` by itself when it lands.
 
 A line of the operations log with a `group` (`ops.log_change`: a change to playlists.txt, or to the settings) is a step
-of its own: its text is its message, its undo the words the line holds. Only the newest done line of its group offers the
-undo, and a line with a `version` (playlists) only while the group's file is as that line left it (`current`), and the
-offered command carries the version it was offered for (`GUARD`), so a change made in between is never overwritten. A
-`settings` line has no version: it skips both, and says the value wanted (the last write wins)."""
+of its own: its text is its message, its undo the words the line holds. A line whose `did` (the command that made it)
+is the undo of the newest open line of its group is that line's undo: the pair is closed (the reversed line says it
+is undone, and neither blocks an older line), so the undos of several changes can be run one after the other, newest
+first. Only the newest open line of a group offers the undo, and so does the newest line of the group when it is an
+undo (a redo); a line with a `version` (playlists) only while the group's file is as that line left it (`current`),
+and the offered command carries the version it was offered for (`GUARD`), so a change made in between is never
+overwritten. A `settings` line has no version: it skips both, and says the value wanted (the last write wins)."""
 from __future__ import annotations
 
 import shlex
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
+from typing import NamedTuple
 
 from .. import batches as batch_rule, folders, playlists_file as pf, report, settings, words
 from ..upgrades import can_undo
@@ -74,10 +78,10 @@ def entries(runs: Sequence[Mapping], batches: Sequence[Mapping], operations: Seq
     out += [_batch(b, built, batch_actions.get(b["batch"], ()), move_undoable) for b in batches
             if since_mod.after(b["started"], since)]
     spans = _spans(batches, batch_tracks, now)
-    undone, latest_switch, latest_change = _undone_steps(operations), _latest_switches(operations), _latest_changes(operations)
+    undone, latest_switch, changes = _undone_steps(operations), _latest_switches(operations), _changes(operations)
     for n, op in sorted(operations, key=lambda numbered: numbered[0], reverse=True):
         if op.get("result") == "done" and since_mod.after(op.get("time"), since) and not _folded(op, spans):
-            out.append(_step(n, op, tracks, finished_order, built, undone, latest_switch, latest_change, current or {}))
+            out.append(_step(n, op, tracks, finished_order, built, undone, latest_switch, changes, current or {}))
     return sorted(out, key=lambda e: _moment(e["at"]), reverse=True)
 
 
@@ -116,11 +120,33 @@ def _latest_switches(operations: Sequence[tuple[int, Mapping]]) -> dict[tuple[st
     return latest
 
 
-def _latest_changes(operations: Sequence[tuple[int, Mapping]]) -> dict[str, int]:
-    """`group -> line` of the latest done line of each group of changes (`ops.log_change`), whatever `since` says: a
-    line before it is no longer the one to undo."""
-    return {op["group"]: n for n, op in sorted(operations, key=lambda numbered: numbered[0])
-            if op.get("result") == "done" and op.get("group")}
+class Changes(NamedTuple):
+    """Which lines of the groups of changes (`ops.log_change`) can still be undone, from the whole log (whatever `since`
+    says): a line before them is no longer the one to undo."""
+    open: Mapping[str, int]  # group -> the newest line no undo has closed: the one whose undo is offered
+    newest: Mapping[str, int]  # group -> the newest line, an undo or not: an undo there is offered too (a redo)
+    closed: Collection[int]  # the lines an undo reversed
+
+
+def _changes(operations: Sequence[tuple[int, Mapping]]) -> Changes:
+    """Walks each group's lines oldest first with a stack of the open ones: a line whose `did` is the `undo` of the
+    stack's top reverses it (it is popped and closed, the undo line itself is no open line); any other line is a new
+    open one. An undo of an undo is such another line: it is a change like any, and the line the first undo closed
+    stays closed."""
+    stacks: dict[str, list[tuple[int, Mapping]]] = {}
+    newest: dict[str, int] = {}
+    closed: set[int] = set()
+    for n, op in sorted(operations, key=lambda numbered: numbered[0]):
+        group = op.get("group")
+        if op.get("result") != "done" or not group:
+            continue
+        newest[group] = n
+        stack = stacks.setdefault(group, [])
+        if op.get("did") and stack and stack[-1][1].get("undo") == op["did"]:
+            closed.add(stack.pop()[0])
+        else:
+            stack.append((n, op))
+    return Changes({group: stack[-1][0] for group, stack in stacks.items() if stack}, newest, closed)
 
 
 def _moment(at: str | None) -> datetime:
@@ -203,14 +229,14 @@ def _folded(op: Mapping, spans: Sequence[tuple[datetime, datetime, Collection[st
 
 def _step(n: int, op: Mapping, tracks: Mapping[str, Mapping], finished_order: Mapping[str, int],
           built: Built, undone: Collection[int], latest_switch: Mapping[tuple[str, str], int],
-          latest_change: Mapping[str, int], current: Mapping[str, str]) -> dict:
+          changes: Changes, current: Mapping[str, str]) -> dict:
     name = _step_name(op)
     artist, title = op.get("artist"), op.get("title")
     said = words.OPERATION_WORDS.get(name, name)
     track_id = op.get("track_id") or None
     if op.get("group"):
         text = op.get("message") or said
-        undo, cant = _change_undo(n, op, built, latest_change, current)
+        undo, cant = _change_undo(n, op, built, changes, current)
         return _entry("operation", None, op.get("time") or "", text, undo, cant)
     text = f"{artist} - {title}: {said}" if artist and title else said
     undo, cant = _step_undo(name, n, track_id, tracks, finished_order, built, undone, latest_switch)
@@ -241,7 +267,7 @@ def _step_undo(name: str, n: int, track_id: str | None, tracks: Mapping[str, Map
     return None, _CANT.get(name, words.UNKNOWN_CANT)
 
 
-def _change_undo(n: int, op: Mapping, built: Built, latest_change: Mapping[str, int],
+def _change_undo(n: int, op: Mapping, built: Built, changes: Changes,
                  current: Mapping[str, str]) -> tuple[str | None, str | None]:
     """The undo of a line of a group of changes, or why it has none: the checks run in this order, the first that fails
     answers."""
@@ -249,7 +275,9 @@ def _change_undo(n: int, op: Mapping, built: Built, latest_change: Mapping[str, 
     if (not undo or not isinstance(undo, list) or group not in words.LATER_CHANGE
             or not all(isinstance(word, str) for word in undo)):
         return None, words.UNKNOWN_CANT
-    if latest_change.get(group) != n:
+    if n in changes.closed:
+        return None, words.UNDONE
+    if n not in (changes.open.get(group), changes.newest.get(group)):
         return None, words.LATER_CHANGE[group]
     if version is not None and version != current.get(group):
         return None, words.CHANGED_SINCE[group]

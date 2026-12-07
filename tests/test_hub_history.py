@@ -473,3 +473,83 @@ def test_the_groups_do_not_cross_settings_does_not_end_a_playlists_undo():
     by_time = {e["at"]: e for e in lists}
     assert by_time["2026-11-12T09:00:00"]["undo"] == "playlist add L --folder X --if-version v1"
     assert by_time["2026-11-12T10:00:00"]["undo"] == "settings set auto-upgrade on"
+
+
+# --- an undo closes the line it reverses (the undos of several changes run one after the other) ---------------------
+
+LIMITS_BUILT = SETTINGS_BUILT | {(None, "limits set")}
+
+
+def limit_line(was, now, minute):
+    """The settings line of a limit changed from `was` to `now`: `did` is the command that made it, `undo` the one that
+    restores (`HubApi._limit_lines`)."""
+    def words_(limit):
+        return ["limits", "set", "qobuz", str(limit)]
+    return {**setting(undo=words_(was), time=f"2026-11-12T10:{minute:02d}:00"), "did": words_(now)}
+
+
+def limit_chain(*undone):
+    """Three limit changes 60 -> 50 -> 40 -> 30 (the lines 01-03), then the undos of the changes numbered in `undone`,
+    each as the line the command of the earlier line's `undo` makes."""
+    lines = [limit_line(60, 50, 1), limit_line(50, 40, 2), limit_line(40, 30, 3)]
+    for which in undone:
+        lines.append(limit_line(*{3: (30, 40), 2: (40, 50), 1: (50, 60)}[which], len(lines) + 1))
+    return lines
+
+
+def offers(lines):
+    """`minute of the line -> (undo, cant_text)` of the listing."""
+    return {e["at"][-5:-3]: (e["undo"], e["cant_text"]) for e in make(operations=lines, built=LIMITS_BUILT)}
+
+
+def test_after_an_undo_the_reversed_line_is_undone_and_the_next_older_one_is_offered():
+    listed = offers(limit_chain(3))
+    assert listed["03"] == (None, words.UNDONE)  # the line the undo reversed
+    assert listed["04"] == ("limits set qobuz 30", None)  # the undo itself, the newest: a redo
+    assert listed["02"] == ("limits set qobuz 50", None)  # the older line is offered, the undone one is not
+    assert listed["01"] == (None, words.LATER_CHANGE["settings"])
+
+
+def test_the_undos_run_newest_first_unwind_every_line_and_each_step_offers_the_next():
+    assert offers(limit_chain()) == {"01": (None, words.LATER_CHANGE["settings"]), "02": (None, words.LATER_CHANGE["settings"]),
+                                     "03": ("limits set qobuz 40", None)}
+    two = offers(limit_chain(3, 2))
+    assert (two["02"], two["03"]) == ((None, words.UNDONE), (None, words.UNDONE))
+    assert two["01"][0] == "limits set qobuz 60"
+    assert two["05"][0] == "limits set qobuz 40"  # the newest undo is a redo
+    assert two["04"] == (None, words.LATER_CHANGE["settings"])  # an older undo is not: a later change comes first
+    three = offers(limit_chain(3, 2, 1))
+    assert [three[k][1] for k in ("01", "02", "03")] == [words.UNDONE] * 3
+    assert three["06"][0] == "limits set qobuz 50"
+
+
+def test_the_redo_of_the_newest_undo_is_an_ordinary_change_the_closed_line_stays_closed():
+    listed = offers([*limit_chain(3), limit_line(40, 30, 5)])  # the redo: its `did` is the undo's `undo`
+    assert listed["03"] == (None, words.UNDONE)
+    assert listed["04"] == (None, words.LATER_CHANGE["settings"])
+    assert listed["05"] == ("limits set qobuz 40", None)  # newest again: undoing the redo
+    assert listed["02"] == (None, words.LATER_CHANGE["settings"])
+    assert offers([*limit_chain(3), limit_line(40, 30, 5), limit_line(30, 40, 6)])["05"] == (None, words.UNDONE)
+
+
+def test_a_line_that_was_not_made_by_the_undo_closes_nothing():
+    listed = offers([*limit_chain(), limit_line(30, 45, 4)])
+    assert listed["03"] == (None, words.LATER_CHANGE["settings"]) and listed["04"][0] == "limits set qobuz 30"
+    old = [{k: v for k, v in line.items() if k != "did"} for line in limit_chain(3)]  # lines from before `did`
+    assert offers(old)["02"] == (None, words.LATER_CHANGE["settings"])
+
+
+def test_an_undo_closes_a_playlists_line_too_and_the_version_check_still_guards_the_older_one():
+    first = {**change(operation="playlist_add", undo=["playlist", "remove", "playlist:Y"], version="v1", time="2026-11-12T08:00:00"),
+             "did": ["playlist", "add", "M", "--folder", "Y"]}
+    second = {**change(operation="playlist_add", undo=["playlist", "remove", "playlist:X"], version="v2", time="2026-11-12T09:00:00"),
+              "did": ["playlist", "add", "L", "--folder", "X"]}
+    undo = {**change(undo=["playlist", "add", "L", "--folder", "X"], version="v1", time="2026-11-12T10:00:00"),
+            "did": ["playlist", "remove", "playlist:X"]}  # the file is as the first line left it
+    by_time = {e["at"]: e for e in make(operations=[first, second, undo], built=PLAYLISTS_BUILT, current={"playlists": "v1"})}
+    assert by_time["2026-11-12T09:00:00"]["cant_text"] == words.UNDONE
+    assert by_time["2026-11-12T10:00:00"]["undo"] == "playlist add L --folder X --if-version v1"  # the newest: a redo
+    assert by_time["2026-11-12T08:00:00"]["undo"] == "playlist remove playlist:Y --if-version v1"  # the older one is offered
+    changed = {e["at"]: e["cant_text"] for e in make(operations=[first, second, undo], built=PLAYLISTS_BUILT,
+                                                     current={"playlists": "elsewhere"})}
+    assert changed["2026-11-12T08:00:00"] == words.CHANGED_SINCE["playlists"]  # a file that is not as it left it: no undo

@@ -251,6 +251,60 @@ def test_a_later_settings_change_ends_the_offer_of_an_earlier_undo(lib, capsys):
     assert (older["undo"], older["cant_text"]) == (None, words.LATER_CHANGE["settings"])
 
 
+def offered(capsys):
+    """The undo commands history offers, newest first."""
+    return [e["undo"] for e in settings_lines(capsys) if e["undo"]]
+
+
+def current_limit(lib) -> int:
+    return load_settings(lib.settings_file).limit_of("qobuz")
+
+
+def test_three_limit_changes_are_undone_newest_first_through_historys_own_undo_lines(lib, capsys):
+    first = current_limit(lib)
+    for limit in (50, 40, 30):
+        assert run_json(["limits", "set", "qobuz", str(limit)], capsys)[0] == OK
+    assert offered(capsys) == ["limits set qobuz 40"]  # only the newest change
+    for back in (40, 50, first):
+        undo = offered(capsys)[-1]  # the oldest offered: the next change to unwind (the newest offered is a redo)
+        assert undo == f"limits set qobuz {back}"
+        assert run_json(shlex.split(undo), capsys)[0] == OK and current_limit(lib) == back
+    done = [(e["undo"], e["cant_text"]) for e in settings_lines(capsys)]
+    assert [cant for _, cant in done[-3:]] == [words.UNDONE] * 3  # the three changes, all undone
+    assert offered(capsys) == ["limits set qobuz 50"]  # what is left is the newest undo (a redo of the first change)
+
+
+def test_after_one_undo_the_older_change_is_offered_and_the_undone_one_is_not(lib, capsys):
+    for limit in (50, 40):
+        assert run_json(["limits", "set", "qobuz", str(limit)], capsys)[0] == OK
+    assert run_json(shlex.split(offered(capsys)[0]), capsys)[0] == OK  # 40 -> 50
+    lines = settings_lines(capsys)
+    undone = next(e for e in lines if e["text"].startswith("Qobuz daily limit: 40"))
+    older = next(e for e in lines if "(was 60)" in e["text"])
+    assert (undone["undo"], undone["cant_text"]) == (None, words.UNDONE)
+    assert (older["undo"], older["cant_text"]) == ("limits set qobuz 60", None)
+
+
+def test_the_redo_of_the_newest_undo_works_and_the_change_it_redoes_stays_undone(lib, capsys):
+    assert run_json(["limits", "set", "qobuz", "40"], capsys)[0] == OK
+    assert run_json(shlex.split(offered(capsys)[0]), capsys)[0] == OK  # the undo: back to 60
+    redo = offered(capsys)[0]
+    assert redo == "limits set qobuz 40"
+    assert run_json(shlex.split(redo), capsys)[0] == OK and current_limit(lib) == 40
+    lines = settings_lines(capsys)
+    assert [e["cant_text"] for e in lines][1:] == [words.LATER_CHANGE["settings"], words.UNDONE]  # redo is newest, undo is under it
+    assert lines[0]["undo"] == "limits set qobuz 60"
+
+
+def test_a_scope_change_and_a_switch_unwind_the_same_way(lib, capsys):
+    assert run_json(["settings", "set", "auto-upgrade", "off"], capsys)[0] == OK
+    assert run_json(["sync", "scope", "off", "kind:weekly"], capsys)[0] == OK
+    assert run_json(shlex.split(offered(capsys)[0]), capsys)[0] == OK  # the scope comes back
+    older = offered(capsys)[-1]
+    assert older == "settings set auto-upgrade on"
+    assert run_json(shlex.split(older), capsys)[0] == OK and load_settings(lib.settings_file).auto_upgrade is True
+
+
 # --- setup music ----------------------------------------------------------------------------------------------------
 
 def check(argv, capsys):

@@ -303,7 +303,7 @@ rekordbox (Discjockey says so after a batch and never writes to sticks).
 | What sits in `Superseded/`, with its size and whether rekordbox still points at it | `library superseded` |
 | Read the library's files again (after files moved outside Discjockey) | **W** `library scan` |
 | Read the facts of the person's own files (needed before big AIFF plans) | **W** `library facts [--dry-run]` |
-| What changed, newest first (changes to `playlists.txt` too), and the command that undoes each (of the playlist changes only the newest offers one, and only while the file is as that change left it) | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |
+| What changed, newest first (changes to `playlists.txt` too), and the command that undoes each (of the playlist changes only the newest one not yet undone offers one, and only while the file is as that change left it; running an undo closes that change, so the undos can be run newest first, one after the other) | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |
 | Past syncs: list, show one | `report list [--since …]`, `report show report:STAMP\|last` |
 | Batches: list, show, carry on a stopped one, undo one | `batch list [--kind K]`, `batch show aiff:N\|moves:N`, **W** `batch resume aiff:N`, **W** `batch undo aiff:N\|moves:N --dry-run`, then `--yes` |
 | **W** Undo what the last step did to a song | `track undo TRACK… --dry-run`, then `--yes` |
@@ -429,7 +429,8 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 `settings set auto-upgrade` changes whether every sync also moves files and writes rekordbox at its end: it is the
 person's choice, never yours to flip for convenience. Every change of a setting that changes a value (the two
 switches, a limit, `sync scope`) is a line of `history` (group `settings`) with the command that undoes it; only the
-newest line of the group offers its undo, and it needs no `--if-version`.
+newest line of the group that is not undone yet offers its undo (and the undo you just ran, to redo it), and it needs
+no `--if-version`: run the offered undos one after the other, newest first, to unwind several.
 
 `question answer` and `duplicate keep` are the person's decisions too: ask, never pick for them (`recommended` and
 `recommended_why` in a group of `duplicate list` are the window's hint, to show them). The ids are the ones the lists
