@@ -401,6 +401,8 @@ LOGIN_FORGOTTEN = "Discjockey no longer uses a {service} login. Your browser sta
 # said after forgetting the YouTube login (`Settings.with_account` switches Liked music off with it); true whether or not it was on
 LIKED_MUSIC_OFF_AFTER_SIGN_OUT = ("Reading your Liked music is off now. Signing in again does not turn it back on: "
                                   "`settings set read-liked-music on`.")
+# said at once, with no job, when `login sign-out` finds no login saved: nothing is changed, so nothing is recorded
+SIGN_OUT_NOTHING = "No {service} login was saved: nothing to sign out of."
 SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spotify playlists until you connect again. "
                       "Your Client ID stays, so that takes one step.")
 # `login qobuz` (the password is never in a word of this file: it is typed at a hidden prompt or sent on stdin)
@@ -595,6 +597,22 @@ def person_steps(track_id: str, check: dict | None, new_path: str | None = None)
 # (hub-ui copy.ts `EMPTY`) until phase 6
 TODO_EMPTY = {"all_lossless": "Everything is lossless.", "all_hidden": "Only hidden tracks are left.",
               "nothing_here": "Nothing here."}
+# What a listing of ONE To-do group (`question list`, `duplicate list`, `missing list`, `upgrade list`, `check list`,
+# `todo list --group G`) says when that group has nothing: the page's sentence ("Everything is lossless.") would be
+# wrong for it, other groups may hold items. A group whose items are all hidden says `TODO_EMPTY["all_hidden"]`.
+TODO_GROUP_EMPTY = {
+    "rekordbox_check": "No checks are open in rekordbox.",
+    "missing_file": "No files are missing.",
+    "same_song": "No questions are waiting.",
+    "duplicate": "No duplicates to look at.",
+    "upgrade_ready": "No upgrades are ready.",
+    "cdj": "No files that CDJs play badly.",
+    "not_found": "No songs are without a version.",
+    "weak": "No weak tracks.",
+    "good_lossy": "No good lossy tracks.",
+    "fake": "No fake lossless tracks.",
+    "other": "Nothing else is in the way.",
+}
 
 
 TIMING_WORDS = {

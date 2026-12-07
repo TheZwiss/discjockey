@@ -323,7 +323,10 @@ your files", "1 track to check in rekordbox", "1 file won't play well on CDJs", 
 when its number is above 0; `["Nothing to do"]` when none. The page shows the parts and drops whole ones where they don't
 fit; the command line prints them joined by " · " on a "Summary" row of `todo list`.
 `empty_text` is `empty`'s words for the command line (`all_lossless` "Everything is lossless.", `all_hidden` "Only hidden
-tracks are left.", `nothing_here` "Nothing here."), null when `empty` is null; the window keeps its own copy until phase 6.
+tracks are left.", `nothing_here` "Nothing here."), null when `empty` is null; a listing of ONE group with nothing in it
+(`question list`, `duplicate list`, `missing list`, `todo list --group G`) says that group's own words instead
+(`words.TODO_GROUP_EMPTY`: "No questions are waiting.", "No duplicates to look at.", "No files are missing."), or
+"Only hidden tracks are left." when only hidden items hold it; the window keeps its own copy until phase 6.
 Shape: `Todo` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 `playlists()` — rows top = highest priority.

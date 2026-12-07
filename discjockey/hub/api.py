@@ -5439,16 +5439,23 @@ class CliApi(HubApi):
 
     @_answering
     def prejob_setup_forget_account(self, service: str) -> dict:
-        """`setup_forget_account` asks nothing about a login that is not saved: signing out of nothing is the same `ok` with
-        or without `--yes` (the answer is true either way), so there is no question to put first. Read strictly: a damaged
-        settings.json is `config_invalid` before any question."""
+        """`setup_forget_account` of a login that is not saved changes nothing, so it makes no job: the answer is the
+        `nothing` (words and data of the finished write) at once, with or without `--yes`, and no question comes first.
+        A saved login asks. Read strictly: a damaged settings.json is `config_invalid` before any question."""
         self._account(service)
-        return {"asks": load_settings(self._support.settings_file).accounts.get(service) is not None}
+        if load_settings(self._support.settings_file).accounts.get(service) is None:
+            return {"asks": False, "nothing": {"message": engine_words.SIGN_OUT_NOTHING.format(service=SERVICE_NAMES[service]),
+                                               "data": {"service": service}}}
+        return {"asks": True}
 
     @_answering
     def prejob_spotify_sign_out(self) -> dict:
-        """`spotify_sign_out` asks nothing when no Spotify login is saved (as `prejob_setup_forget_account`)."""
-        return {"asks": spotify_files(self._support)[1]}
+        """`spotify_sign_out` of a Spotify login that is not saved (no token, no saved name) is the same `nothing`, as
+        `prejob_setup_forget_account`."""
+        _, login, user = spotify_files(self._support)
+        if not login and user is None:
+            return {"asks": False, "nothing": {"message": engine_words.SIGN_OUT_NOTHING.format(service="Spotify"), "data": {}}}
+        return {"asks": True}
 
     @_answering
     def prejob_qobuz_check_login(self) -> dict:

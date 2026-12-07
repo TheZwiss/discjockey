@@ -227,6 +227,18 @@ def test_the_todo_page_says_an_empty_list_in_the_windows_words_not_an_engine_key
     assert "all_lossless" in todo_text(payload, verbose=True)  # --verbose prints the key and its words
 
 
+@pytest.mark.parametrize("argv, say", [(["question", "list"], "No questions are waiting."),
+                                       (["duplicate", "list"], "No duplicates to look at."),
+                                       (["missing", "list"], "No files are missing."),
+                                       (["todo", "list", "--group", "same_song"], "No questions are waiting.")])
+def test_a_listing_of_one_empty_group_says_so_of_that_group(rich, capsys, argv, say):
+    """The library has other to-dos, so "Everything is lossless." (the whole page's empty sentence) would be false."""
+    code, env = data_of(argv, capsys)
+    assert code == 0 and env["data"]["groups"] == [] and env["data"]["empty_text"] == say
+    code, out, _ = run(argv, capsys)
+    assert code == 0 and say in out and "Everything is lossless" not in out
+
+
 def test_limit_and_offset_on_a_read_without_pages_leave_json_whole_and_page_the_text(rich, capsys):
     """`todo` has no `pages`: `--limit` / `--offset` are no usage error with `--json`, the answer is whole and `page` null."""
     for flag in (["--limit", "1"], ["--offset", "1"]):

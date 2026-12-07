@@ -254,23 +254,32 @@ def test_login_sign_out_without_yes_asks_with_the_windows_question_and_makes_no_
     assert not jobs_folder(lib).exists()
 
 
-def test_a_sign_out_of_a_login_that_is_not_saved_asks_nothing_and_says_what_yes_says(lib, capsys):
-    """B-2 of the V4.7b rehearsal: no question about nothing. Signing out of a login that is not saved is the same `ok` with
-    or without `--yes` (the existing idempotent answer), and the check comes before the confirmation. A saved login is
-    still asked about."""
-    for service, said in (("youtube", f"{words.LOGIN_FORGOTTEN.format(service='YouTube Premium')} "
-                                     f"{words.LIKED_MUSIC_OFF_AFTER_SIGN_OUT}"),
-                          ("soundcloud", words.LOGIN_FORGOTTEN.format(service="SoundCloud Go+")),
-                          ("spotify", words.SPOTIFY_SIGNED_OUT)):
-        code, env = run_json(["login", "sign-out", service], capsys)
-        assert (code, env["outcome"], env["message"]) == (OK, "ok", said), (service, env)
-        code, with_yes = run_json(["login", "sign-out", service, "--yes"], capsys)
-        assert (code, with_yes["outcome"], with_yes["message"]) == (OK, "ok", said), (service, with_yes)
+def test_a_sign_out_of_a_login_that_is_not_saved_is_ok_at_once_and_makes_no_job(lib, capsys):
+    """B-2 of the V4.7b rehearsal, and the wave A rule (a write that chooses nothing changes nothing and makes no job):
+    signing out of a login that is not saved is the same `ok` with or without `--yes`, says nothing was saved, and the
+    check comes before the confirmation. A saved login is still asked about."""
+    for service, name in (("youtube", "YouTube Premium"), ("soundcloud", "SoundCloud Go+"), ("spotify", "Spotify")):
+        said = words.SIGN_OUT_NOTHING.format(service=name)
+        assert said == f"No {name} login was saved: nothing to sign out of."
+        for extra in ([], ["--yes"], ["--yes"]):  # the repeat of an agent succeeds too
+            code, env = run_json(["login", "sign-out", service, *extra], capsys)
+            assert (code, env["outcome"], env["message"]) == (OK, "ok", said), (service, env)
+    assert not jobs_folder(lib).exists() and not lib.settings_file.exists()  # no job record, nothing written
     save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
     code, env = run_json(["login", "sign-out", "soundcloud"], capsys)  # another service saved: still nothing to ask about
-    assert (code, env["outcome"]) == (OK, "ok"), env
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.SIGN_OUT_NOTHING.format(service="SoundCloud Go+")), env
     code, env = run_json(["login", "sign-out", "youtube"], capsys)
     assert (code, env["reason"]) == (REFUSED, "needs_yes") and "youtube" in load_settings(lib.settings_file).accounts, env
+    assert not jobs_folder(lib).exists()
+
+
+def test_a_saved_spotify_name_without_a_token_is_still_signed_out(lib, capsys):
+    (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": "a" * 32, "user": "DJ One"}))
+    code, env = run_json(["login", "sign-out", "spotify"], capsys)
+    assert (code, env["reason"]) == (REFUSED, "needs_yes")
+    code, env = run_json(["login", "sign-out", "spotify", "--yes"], capsys)
+    assert (code, env["message"]) == (OK, words.SPOTIFY_SIGNED_OUT)
+    assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": "a" * 32}
 
 
 def test_a_sign_out_with_a_damaged_settings_file_is_config_invalid_before_any_question(lib, capsys):
@@ -368,8 +377,10 @@ def test_login_sign_out_youtube_forgets_the_saved_browser(lib, capsys):
     assert any(" ".join(e.command) == "settings set read-liked-music" for e in catalog.ENTRIES)  # the command the words name exists
     saved = load_settings(lib.settings_file)
     assert sorted(saved.accounts) == ["soundcloud"] and saved.read_liked_music is False
-    code, env = run_json(["login", "sign-out", "youtube", "--yes"], capsys)  # none saved any more: the same words
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", youtube), env
+    jobs = len(list(jobs_folder(lib).glob("*")))
+    code, env = run_json(["login", "sign-out", "youtube", "--yes"], capsys)  # none saved any more: ok, says so, no job
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.SIGN_OUT_NOTHING.format(service="YouTube Premium")), env
+    assert len(list(jobs_folder(lib).glob("*"))) == jobs
     code, env = run_json(["login", "sign-out", "soundcloud", "--yes"], capsys)  # SoundCloud changes no other setting: no Liked music words
     assert env["message"] == words.LOGIN_FORGOTTEN.format(service="SoundCloud Go+") and not load_settings(lib.settings_file).accounts
     assert operations(capsys) == before
@@ -381,8 +392,10 @@ def test_login_sign_out_spotify_forgets_the_token_and_keeps_the_client_id(lib, c
     assert (code, env["outcome"], env["message"]) == (OK, "ok", words.SPOTIFY_SIGNED_OUT), env
     assert not (lib.support / ".spotify_token.json").exists()
     assert json.loads((lib.support / ".spotify_app.json").read_text()) == {"client_id": "a" * 32}  # the name goes with the login
-    code, env = run_json(["login", "sign-out", "spotify", "--yes"], capsys)  # nothing left to forget: ok, the same words
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.SPOTIFY_SIGNED_OUT)
+    jobs = len(list(jobs_folder(lib).glob("*")))
+    code, env = run_json(["login", "sign-out", "spotify", "--yes"], capsys)  # nothing left to forget: ok, says so, no job
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.SIGN_OUT_NOTHING.format(service="Spotify"))
+    assert len(list(jobs_folder(lib).glob("*"))) == jobs
 
 
 # --- login check qobuz ----------------------------------------------------------------------------------------------

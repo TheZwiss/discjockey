@@ -156,7 +156,9 @@ describe('fake backend', () => {
     const full = await f.todo('all', false);
     expect(full).toMatchObject({ ok: true, empty: null, empty_text: null });
     const cdj = await f.todo('cdj', false);  // no file of the scenario is hard on CDJs
-    expect(cdj).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'Nothing here.' });
+    expect(cdj).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'No files that CDJs play badly.' });  // one group: its own words
+    const two = await f.todo(['cdj', 'missing_file'], false);
+    expect(two).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'Nothing here.' });
     const first = await createFakeBridge('first_run').todo('all', false);  // the window's own state: the engine has no words for it
     expect(first).toMatchObject({ ok: true, empty: 'empty_library', empty_text: null });
   });

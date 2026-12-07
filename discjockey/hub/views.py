@@ -30,7 +30,7 @@ from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME,
-                     TODO_EMPTY, person_steps, plural, short_day)
+                     TODO_EMPTY, TODO_GROUP_EMPTY, person_steps, plural, short_day)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -2114,6 +2114,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     batched = {b: ks for b, ks in batch_checks.items() if len(ks) > 1}
     never = state.get("never") or {}  # "never download": not a to-do
     hidden = 0
+    hidden_in: dict[str, int] = {}  # group -> how many hidden items it holds (a one-group listing's empty words)
     listed: set[str] = set()
     held: set[str] = set()  # playlist songs waiting for an answer: not Not found meanwhile
     for q in questions:
@@ -2156,6 +2157,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         if k in members:  # an own file CDJs play badly: this group only (hidden as any item)
             if e.get("hidden"):
                 hidden += 1
+                hidden_in["cdj"] = hidden_in.get("cdj", 0) + 1
                 if not show_hidden:
                     continue
             items["cdj"].append(_cdj_item(k, e, members[k], cover, away, rb, present, cdj_waits))
@@ -2168,6 +2170,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
             continue
         if e.get("hidden"):
             hidden += 1
+            hidden_in[group] = hidden_in.get(group, 0) + 1
             if not show_hidden:
                 continue
         state_of = row_file_state(e, away)
@@ -2202,7 +2205,17 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     # the page header's count of checks is tracks (a batch is one item in `chips` but holds `size` tracks)
     check_tracks = sum(1 for e in state["tracks"].values() if e.get("rekordbox_check"))
     return {"chips": chips, "check_tracks": check_tracks, "sub": todo_sub(chips, check_tracks),
-            "hidden_count": hidden, "show_hidden": show_hidden, "groups": groups, "empty": empty, "empty_text": TODO_EMPTY.get(empty)}
+            "hidden_count": hidden, "show_hidden": show_hidden, "groups": groups, "empty": empty,
+            "empty_text": _todo_empty_text(empty, filt, hidden_in, groups)}
+
+
+def _todo_empty_text(empty: str | None, filt: Collection[str] | None, hidden_in: Mapping[str, int], groups: Sequence) -> str | None:
+    """`empty`'s words for the command line. A listing of one group that holds nothing says so of that group: the
+    page's "Everything is lossless." would be false for `question list` while songs wait to be upgraded. A group with
+    only hidden items says what the page says of hidden ones. Every other state keeps the page's words."""
+    if not groups and filt is not None and len(filt) == 1 and (group := next(iter(filt))) in TODO_GROUP_EMPTY:
+        return TODO_EMPTY["all_hidden"] if hidden_in.get(group) else TODO_GROUP_EMPTY[group]
+    return TODO_EMPTY.get(empty)
 
 
 def todo_others(prep, last_report: dict | None) -> dict[str, str]:
