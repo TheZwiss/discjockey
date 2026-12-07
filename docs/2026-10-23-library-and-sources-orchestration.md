@@ -378,6 +378,14 @@ superseded ones.
   0k), WT cli4b-fx6 on fix/cli-4b-tools: F1 ddb27f5c (`_nearest`, dry run = write under a file), F2 7c96d437
   (`_rolled_back` driver), F3 9e57b7cf (rollback with no music folder pinned; no engine change); pytest 8048 passed.
   Merged into feat/cli-4b-writes 6efd0e4c, CI 47752766398. Wave B ~7 469k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b rehearsal):** CI 47752766398 on 6efd0e4c → Sonnet rehearsal
-  (rehearse-V4.8b.md, exp. ~120k) on an APFS clone at 6efd0e4c, WT cli4b-w → rehearsal-V4.8b.md; FAILs → a fix round.
-  Then V4.7a, V4.7b (Opus brief each, check, two halves if needed; V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: Sonnet rehearsal V4.8b (afc6dab1) **162k** (exp. 120k; 47 calls, cache 4.5M, fresh 161k, out 40k, advisor
+  0k) at 6efd0e4c → rehearsal-V4.8b.md: 10 PASS, 0 FAIL, step 8 SKIPPED (no `tools update --dry-run`), G1/B1/B2 PASS
+  (real tools/ and ~/.local/bin/discjockey absent before and after). It made its own crate and previous-yt-dlp fixtures
+  in $W. Bugs: (1) a second `tools rollback` goes forward with "went back" words (decided: rollback goes back only,
+  open-scope); (2) install-command dry run carries `add_to_path`; (3) `_collection_folder` refuses an absolute
+  Library path; (4-7) words. My table errors: step 2 `--to 99` is last place by the brief; step 4/7 need fixtures.
+  Fix brief phase4b/fix-V4.8b-R.md (mine). Wave B ~7 631k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b rehearsal fix round):** Sonnet fix round R-A..R-D
+  (fix-V4.8b-R.md, exp. ~130k) in WT cli4b-fx7 on fix/cli-4b-tools-2 from 6efd0e4c → merge + CI → V4.8b done. Then
+  V4.7a, V4.7b (Opus brief each, check, Sonnet build(s), review, fix, rehearsal; V4.7b also: `setup <unknown>
+  --json`). Rules 12 + 14.
