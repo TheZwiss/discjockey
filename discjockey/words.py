@@ -293,8 +293,8 @@ DOWNLOAD_CANT = "A download is not undone: Discjockey never deletes music."
 REMOVED_CANT = "A removed song comes back when its file is added again."
 NEW_VERSION_CANT = "A new version stays: Discjockey never deletes music."
 UNKNOWN_CANT = "Discjockey can't undo this step."
-# a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest change, or than a change
-# made to its file since, is not offered
+# a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest open change (one no undo
+# has reversed), or than a change made to its file since, is not offered
 LATER_CHANGE = {"playlists": "A later change to your playlists comes first: undo that one.",
                 "settings": "A later change to your settings comes first: undo that one."}
 # (a settings line has no version, so no `CHANGED_SINCE`: nothing can have changed "since" for it)
@@ -396,6 +396,7 @@ MUSIC_FOLDER_SET = "Your music folder is {path} now."
 MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
 # `sync scope on|off` takes a playlist or folder by its name (`CliApi._resolve_scope_item`)
 SCOPE_ITEM_WORDS = "Say a playlist (playlist:<name>), a folder (folder:<path>) or a weekly kind (kind:retry, kind:weekly)."
+SCOPE_UNCHANGED = "The Sync scope is as you asked already: nothing to change."  # `sync scope on|off` that changed nothing
 
 # The Sync scope's weekly kinds (`sync scope show|on|off`; the Sync page's two weekly switches)
 SCOPE_KIND_LABELS = {"retry": "Not found last time", "weekly": "Weekly checks"}

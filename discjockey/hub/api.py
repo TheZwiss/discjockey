@@ -218,8 +218,9 @@ _DRIVES_TICK = 2.0  # s: the drives watch looks at the watched folders this ofte
 _SIGN_IN_TIMEOUT = 600.0
 DOWNLOAD_TOOLS_UNREADABLE = "Couldn't read the download tools' versions. The other checks above are still correct."
 log = logging.getLogger(__name__)
-# One line of `history` that a settings change makes: `(operation, message, undo words)` (`HubApi._update_settings`)
-SettingLine = tuple[str, str, list[str]]
+# One line of `history` that a settings change makes: `(operation, message, undo words, the words that made the
+# change)` (`HubApi._update_settings`; `ops.log_change` says what the last two are for)
+SettingLine = tuple[str, str, list[str], list[str]]
 _PRIVACY_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 
@@ -2347,7 +2348,8 @@ class HubApi:
                 raise
             if version != before.version:
                 operation, message, undo = pf.change_log(before.rows, ask.filled, copy)
-                ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version)
+                did = None if ask.filled is None else pf.op_words(ask.filled)
+                ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version, did=did)
                 if copy is not None:
                     self._prune_copies(Path(copy))
             elif copy is not None:  # nothing changed: nothing to undo
@@ -3810,9 +3812,9 @@ class HubApi:
         """Switches collections and weekly kinds in or out of the Sync scope (the browser column's and the Sync panel's
         switches, `sync scope on|off`): `off` leaves each item out, `on` takes it back in; an item is a playlist or
         folder target (`playlist:<ref>`, `folder:<path>`) or `kind:retry` / `kind:weekly`. A settings job (kind
-        `set_sync_scope`, no library lock for its run; the result is the `SyncScope` as saved). The order of what is
-        left out is kept, a new item goes last, none twice. A switch says the value wanted, so there is no `expect`:
-        the last write wins. Anything else, or an item in both lists, is `refused` before a job starts."""
+        `set_sync_scope`, no library lock for its run; the result is the `SyncScope` as saved, its message what changed in
+        the words of the `history` lines it made). The order of what is left out is kept, a new item goes last, none
+        twice. A switch says the value wanted, so there is no `expect`: the last write wins. Anything else, or an item in both lists, is `refused` before a job starts."""
         ons, offs = self._scope_items(on, "on"), self._scope_items(off, "off")
         both = next((i for i in ons if i in offs), None)
         if both is not None:
@@ -3826,7 +3828,15 @@ class HubApi:
                                weekly_off=tuple(dict.fromkeys([*(k for k in s.weekly_off if f"kind:{k}" not in ons),
                                                                *kinds])))
 
-            return self._scope_view(self._update_settings(change, log=self._scope_lines))
+            said: list[SettingLine] = []
+
+            def log(before: Settings, after: Settings) -> list[SettingLine]:
+                said.extend(self._scope_lines(before, after))
+                return said
+
+            saved = self._update_settings(change, log=log)
+            ctx.message = " ".join(message for _, message, _, _ in said) or engine_words.SCOPE_UNCHANGED  # the history lines' words
+            return self._scope_view(saved)
 
         return {"job_id": self._settings_job("set_sync_scope", work).id}
 
@@ -3865,8 +3875,10 @@ class HubApi:
                 folder = f"{youtube_music.LIKED_MUSIC_FOLDER}_{n}"
             link = youtube_music.canonical_link(youtube_music.LIKED_MUSIC)
             version = pf.save(self._paths.playlists_file, [*loaded.rows, pf.Row(folder, link)], loaded.version)
-            operation, message, undo = pf.change_log(loaded.rows, {"op": "add", "url": link, "folder": folder}, None)
-            ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version)
+            added = {"op": "add", "url": link, "folder": folder}
+            operation, message, undo = pf.change_log(loaded.rows, added, None)
+            ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version,
+                           did=pf.op_words(added))
             return {"folder": folder}
 
         return {"job_id": self._jobs.start("add_liked_music", work).id}
@@ -3927,49 +3939,53 @@ class HubApi:
         if not lines or bound is None or not bound.root.is_dir():
             return
         try:
-            for operation, message, undo in lines:
-                ops.log_change(bound, self._svc.now(), "settings", operation, message, undo)
+            for operation, message, undo, did in lines:
+                ops.log_change(bound, self._svc.now(), "settings", operation, message, undo, did=did)
         except OSError:
             log.warning("logging a settings change failed", exc_info=True)
 
     @staticmethod
     def _switch_lines(key: str, old: bool, new: bool) -> list[SettingLine]:
-        """The line of a switch (`settings.LOGGED[key]`: `auto_upgrade`, `read_liked_music`) that changed: its words and
-        the command that sets the old value again. Nothing when the value is the same."""
+        """The line of a switch (`settings.LOGGED[key]`: `auto_upgrade`, `read_liked_music`) that changed: its words, the
+        command that sets the old value again and the one that set the new. Nothing when the value is the same."""
         if old == new:
             return []
         word = key.replace("_", "-")
         return [(settings_mod.LOGGED[key], engine_words.SETTING_LOGGED[key].format(state=engine_words.ON_OFF[new]),
-                 ["settings", "set", word, engine_words.ON_OFF[old]])]
+                 ["settings", "set", word, engine_words.ON_OFF[old]], ["settings", "set", word, engine_words.ON_OFF[new]])]
 
     def _limit_lines(self, service: str, today: date, before: Settings, after: Settings) -> list[SettingLine]:
         """The line of a saved limit: `limits set <service> <old limit>` is its undo, with `--extra-today <old extra>`
-        whenever either extra is not 0 (an omitted flag keeps the extra, so an undo of a newly added one must say 0).
-        Nothing when neither the limit nor today's extra changed."""
+        whenever either extra is not 0 (an omitted flag keeps the extra, so an undo of a newly added one must say 0);
+        the same words with the new values are what made it (so an undo run as typed is the pair of the line it
+        reverses). Nothing when neither the limit nor today's extra changed."""
         old_limit, old_extra = before.limit_of(service), before.extra_of(service, today)
         limit, extra = after.limit_of(service), after.extra_of(service, today)
         if (old_limit, old_extra) == (limit, extra):
             return []
         message = engine_words.limit_logged(SERVICE_NAMES[service], limit, old_limit, extra, old_extra)
-        undo = ["limits", "set", service, str(old_limit), *(["--extra-today", str(old_extra)] if old_extra or extra else [])]
-        return [(settings_mod.LOGGED["limit"], message, undo)]
+        flag = bool(old_extra or extra)
+        undo = ["limits", "set", service, str(old_limit), *(["--extra-today", str(old_extra)] if flag else [])]
+        did = ["limits", "set", service, str(limit), *(["--extra-today", str(extra)] if flag else [])]
+        return [(settings_mod.LOGGED["limit"], message, undo, did)]
 
     def _scope_lines(self, before: Settings, after: Settings) -> list[SettingLine]:
         """The lines of a changed Sync scope, `off` first: what was switched off, what was switched back on, each
-        with the command that does the opposite for those items. Nothing for what stayed as it was."""
+        with the command that does the opposite for those items (and the one that did it; the items sorted, so the
+        two read the same whichever order they were switched in). Nothing for what stayed as it was."""
         def items(s: Settings) -> list[str]:
             return [*s.scope_off, *(f"kind:{k}" for k in s.weekly_off)]
 
         was, now = items(before), items(after)
         name = self._scope_namer()
         lines: list[SettingLine] = []
-        for key, which, changed in (("scope_off", "on", [i for i in now if i not in was]),
-                                    ("scope_on", "off", [i for i in was if i not in now])):
+        for key, which, done, changed in (("scope_off", "on", "off", [i for i in now if i not in was]),
+                                          ("scope_on", "off", "on", [i for i in was if i not in now])):
             if changed:
                 names = ", ".join(engine_words.SCOPE_KIND_LABELS[i[len("kind:"):]] if i.startswith("kind:") else name(i)
                                   for i in changed)
                 lines.append((settings_mod.LOGGED[key], engine_words.SETTING_LOGGED[key].format(names=names),
-                              ["sync", "scope", which, *changed]))
+                              ["sync", "scope", which, *sorted(changed)], ["sync", "scope", done, *sorted(changed)]))
         return lines
 
     @bridge

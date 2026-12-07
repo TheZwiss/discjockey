@@ -1,3 +1,5 @@
+Left out of the sync: Powertrance, Hard_Bounce, Weekly checks.
+
 Off
 Target                           Name
 playlist:3DiscjockeyExampleList  Powertrance

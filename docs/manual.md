@@ -336,8 +336,8 @@ Mixes = https://music.youtube.com/playlist?list=...
     leave them where they are; without either, nothing is done. To choose one by one, the dry run lists each folder rename
     and file move with its id: `--rename <old>=<new>` or `--no-rename` choose the folder renames, `--move <file>` or
     `--no-move <file>` the files (each with `--files move`), and `--plan <id>` makes only what that dry run showed.
-  - **Undo:** `history` lists each change, and the newest one, while `playlists.txt` is as it left it, with the command
-    that undoes it. A batch of file moves has its own undo: see [Tidying up files](#tidying-up-files).
+  - **Undo:** `history` lists each change, and the newest one not yet undone, while `playlists.txt` is as it left it, with the command
+    that undoes it; run it, and the change before comes next. A batch of file moves has its own undo: see [Tidying up files](#tidying-up-files).
 
 ## Your existing music
 
@@ -499,7 +499,7 @@ those tracks are tried again next time.
 the days, the signals, the zones, the suggestion), and `limits set <service> <n> [--extra-today <n>] --dry-run` says what
 another limit would do, and the same line without `--dry-run` saves it (the extra counts for today only; leave `--extra-today` out to keep today's extra, `--extra-today 0` clears it). `limits seen
 <service>` is the **Got it** button of the warning signs. `settings set read-liked-music on|off` is the **Read my Liked
-music** switch. Each change of a setting is a line of `history` with the command that undoes it. `playlist list` lists your playlists;
+music** switch. Each change of a setting is a line of `history` with the command that undoes it; run the undos one after the other, newest first, to unwind several. `playlist list` lists your playlists;
 `playlist check <link>` reads a link the way **Add to the list** does, and shows the playlist it found, without adding it
 to `playlists.txt`. The commands that change your playlists are in [playlists.txt](#playliststxt). `login list` shows each download source's state, `login find <service>` the browsers that hold a login for it,
 `tools status` whether the programs Discjockey needs are there, `setup status` what Setup still needs, and

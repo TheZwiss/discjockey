@@ -778,13 +778,15 @@ def test_a_version_used_lands_next_to_a_file_kept_elsewhere(paths):
 def test_log_change_writes_a_line_that_belongs_to_no_song(tmp_path):
     paths = Paths(tmp_path, support=tmp_path / ".support")
     ops.log_change(paths, NOW, "playlists", "playlist_add", "Added the playlist Q at place 1.",
-                   ["playlist", "remove", "playlist:Q"], version="abc")
+                   ["playlist", "remove", "playlist:Q"], version="abc",
+                   did=["playlist", "add", "L", "--folder", "Q"])
     ops.log_change(paths, NOW, "playlists", "playlist_edit", "Replaced.", None)
     first, second = (json.loads(line) for line in paths.operations_log.read_text(encoding="utf-8").splitlines())
     assert first == {"time": "2026-10-20T12:00:00", "track_id": "", "artist": None, "title": None,
                      "operation": "playlist_add", "result": "done", "message": "Added the playlist Q at place 1.",
-                     "group": "playlists", "undo": ["playlist", "remove", "playlist:Q"], "version": "abc"}
-    assert (second["undo"], second["version"], second["group"]) == (None, None, "playlists")
+                     "group": "playlists", "undo": ["playlist", "remove", "playlist:Q"], "version": "abc",
+                     "did": ["playlist", "add", "L", "--folder", "Q"]}
+    assert (second["undo"], second["version"], second["did"], second["group"]) == (None, None, None, "playlists")
 
 
 def test_log_change_refuses_an_unknown_group(tmp_path):
