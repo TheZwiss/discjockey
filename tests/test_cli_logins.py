@@ -21,13 +21,13 @@ import pytest
 
 from discjockey import browsers, library, qobuz, words
 from discjockey.cli import bind, follow, parser
-from discjockey.hub import api as api_mod, catalog
+from discjockey.hub import api as api_mod, catalog, registry
 from discjockey.settings import Account, Settings, load_settings, save_settings
 from hub_helpers import choose_music, music_root
 from test_cli_golden import GOLDEN, check_golden, golden_page
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
 
-OK, BAD_ARGS, REFUSED, FAILED = 0, 2, 7, 1
+OK, BAD_ARGS, REFUSED, FAILED, BUSY = 0, 2, 7, 1, 3
 SECRET = "planted-secret-4f2a"
 NEEDS_PERSON, STOPPED = 4, 5
 NEW = {("login", "skip"), ("login", "sign-out"), ("login", "check"), ("login", "use"), ("login", "sign-in")}
@@ -330,6 +330,26 @@ def test_a_login_job_never_claims_the_library(lib, capsys, fake_browser):
     run_json(["login", "use", "youtube", "--browser", "chrome"], capsys)
     run_json(["login", "skip", "qobuz"], capsys)
     assert seen == [False] and job_record_of_last(lib)["library_lock"] is False
+
+
+def test_a_waiting_sign_in_of_another_process_blocks_no_writer_a_library_job_does(lib, capsys):
+    """A sign-in waiting in another terminal is a running record with `library_lock: false`: the writers go on. The same
+    record with `library_lock: true` (a library job) makes the same two commands `busy` on `library_lock`."""
+    def another_process(library_lock: bool):
+        files = registry.Registry(lib.support).create("account_sign_in", "login sign-in youtube --browser chrome", {}, "terminal",
+                                                      {"music": str(lib.root), "support": str(lib.support)})
+        files.update(status="running", kind="account_sign_in", method="account_sign_in", library_lock=library_lock)
+        return files
+
+    with another_process(False).alive():
+        code, env = run_json(["login", "skip", "qobuz"], capsys)
+        assert (code, env["outcome"]) == (OK, "ok"), env
+        code, env = run_json(["settings", "set", "auto-upgrade", "off"], capsys)
+        assert (code, env["outcome"]) == (OK, "ok"), env
+    with another_process(True).alive():
+        for argv in (["login", "skip", "qobuz"], ["settings", "set", "auto-upgrade", "off"]):
+            code, env = run_json(argv, capsys)
+            assert (code, env["outcome"], env["reason"]) == (BUSY, "busy", "library_lock"), (argv, env)
 
 
 def job_record_of_last(paths) -> dict:
