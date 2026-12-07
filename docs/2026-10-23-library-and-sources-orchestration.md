@@ -434,8 +434,22 @@ superseded ones.
   PLANNED V6.x: B-4 "Youtube"/"Soundcloud" headings on the generic page. Mine: rehearse-V4.5 schema query (`meta`
   table), V4.7a step 2/9 wording. groups-V4.7b.json + sizing-V4.7b.md (117.7k by ranges, 89.5k tests). Wave B
   ~9 276k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b brief):** Opus brief V4.7b (exp. ~250k on ~37k: plan c1/c4/c8 +
-  rows, sizing, code/window by ranges, contract by hit windows, tests by names, V4.7a "For V4.7b", issue 42; plus
-  V4.7a rehearsal B-1/B-2/B-3/B-5 and `setup <unknown> --json`) → phase4b/V4.7b.md; then check, build(s), review,
-  fix, rehearsal; then the wave B docs pass, `npm run verify`, CI, merge into main. Release only on the user's word.
-  Rules 12 + 14.
+- 2026-12-07: Opus brief V4.7b (aae1a337) **291k** (exp. ~250k on ~37k; 102 calls, cache 16.5M, fresh 290k, out
+  100k, advisor 0k) → phase4b/V4.7b.md (~11.5k, "Open: none"). Two Sonnet halves by noun: half 1 `login qobuz`
+  (`--password-stdin`), `login spotify`, `login sign-in spotify`, B-2, B-3 (login part), B-5 (material 26k, exp.
+  ~235k, no contract change); half 2 issue 42 (staged saves in the job folder), legacy `setup`/`setup_cmd.py`/
+  `cli/legacy.py` deleted with every "Run: discjockey setup" word, B-1, `needs_yes` `next`, phase 4 closed (material
+  ~17k, exp. ~230k, the one contract commit + `npm run build`, reads handoff-V4.7b-1.md). Deviations: two in-run saves
+  (not four); readers take the newest of token file and staged copies; staged files 0600, removed once applied;
+  `login use qobuz` → `bad_args` (overrides V4.7a dev. 11); every `needs_yes` carries `next` (line + `--yes`, `--plan`
+  when saved); `downloads_view.spotify`; `getpass` on a terminal stdin; failed Spotify sign-in → `OpProblem`,
+  `JobFinished.service` null. Bugs found: `call.start_job` writes the password into state.json (fix: secret via the
+  worker's stdin); Client ID save drops the account name and keeps the old app's token; `MOVED[("setup",)]` would hide
+  `setup status|music|skip-import`. For the check: getpass vs "password only from stdin"; `needs_yes` `next` reach
+  beyond logins; `playlist add` creates a missing playlists.txt. Wave B ~9 567k. User: "pause after the agent is
+  done" → PAUSED, nothing dispatched.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: PAUSED before the V4.7b brief check):** the user said "pause after the
+  agent is done": dispatch NOTHING until the user says go on. Then: fresh Opus check of phase4b/V4.7b.md (keep it at
+  ~250k: cut its reading), WT cli4b-7b from feat/cli-4b-writes d6836c47, Sonnet halves 1 + 2 (handoff-V4.7b-1.md by
+  me), merge + CI, review, fix, rehearsal (no network, no secrets, made-up password via stdin only); then the wave B
+  docs pass, `npm run verify`, CI, merge into main. Release only on the user's word. Rules 12 + 14.
