@@ -859,14 +859,18 @@ def _qobuz_signed_in(api, rec):
 
 def _spotify_signed_in(api, rec):
     """`login sign-in spotify`: a saved Client ID first (the set-up's locks are not the call's); the browser part is a fake
-    `spotify.login` that writes the token through `spotify._save_token`, as the real one does, and a fake account."""
+    `spotify.login` that writes the token file under the support lock, as the real one does (a new login is never
+    staged, issue 42), and a fake account."""
     from unittest import mock
 
     from discjockey.sources import spotify
     api._save_spotify_app("a" * 32, None)
     api.lock_recorder.words.clear()
-    with mock.patch.object(spotify, "login", lambda client_id, token_path, **kw: spotify._save_token(
-            token_path, {"access_token": "a", "refresh_token": "r", "expires_at": 4102444800})), \
+    def fake_login(client_id, token_path, **kw):
+        with library.support_lock(token_path.parent):
+            spotify._write_token_file(token_path, {"access_token": "a", "refresh_token": "r", "expires_at": 4102444800})
+
+    with mock.patch.object(spotify, "login", fake_login), \
             mock.patch.object(spotify, "current_user", lambda session: ("dj1", "DJ One")):
         assert wait_job(api, rec, api.setup_spotify_login()).ok
 

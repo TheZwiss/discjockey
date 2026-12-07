@@ -197,16 +197,18 @@ WRITE_SITES = {
     "hub/windows.py": (1, "<support>/windows/<pid>.json: one owner per window, whole-file atomic write"),
     "library.py": (4, "write_json_atomic itself, the library's state file (library lock), write_music_folder "
                       "(takes the support lock inside)"),
+    "login_stage.py": (1, "a running job's staged login saves: its own folder (<support>/jobs/<id>/logins/), one owner, no lock; "
+                          "applied under the support lock once the library is let go (issue 42)"),
     "pacing.py": (1, "pace.json: under its own pace.lock (an flock held only to read and write), whole-file atomic write"),
     "pending_signs.py": (1, "the music folder's sign file: library lock"),
     "playlists_file.py": (1, "a playlist file in the music folder: library lock"),
-    "qobuz.py": (3, "config.toml: _write_config and _save_login run inside support_lock, _save_secrets takes it"),
+    "qobuz.py": (3, "config.toml: _write_config and _save_login run inside support_lock, _merge_secrets under the support lock of its caller"),
     "rekordbox/backup.py": (1, "a backup copy of master.db: under rekordbox's writer lock"),
     "rekordbox/write.py": (1, "master.db's own write: under rekordbox's writer lock"),
     "settings.py": (3, "save_settings itself, and update_settings: the support lock around read-change-write"),
     "setup_cmd.py": (1, ".spotify_app.json: inside support_lock"),
     "short_name.py": (1, "`discjockey` in the folder a person names (`app install-command`): a user's own folder, not the support folder; temp file then rename"),
-    "sources/spotify.py": (1, "the Spotify token: _save_token takes the support lock"),
+    "sources/spotify.py": (1, "the Spotify token: _write_token_file, under the support lock of its caller (_save_token, login, login_stage.apply)"),
     "tool_updates.py": (2, "_point_current and _write_previous (`tools/previous`): only called from update, under the support lock"),
 }
 

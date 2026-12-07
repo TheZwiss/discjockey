@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..events import CancelToken
-from .. import library
+from .. import library, login_stage
 from ..library import SupportPaths
 from ..models import FetchedPlaylist, PlaylistInfo, PlaylistLine, SourceTrack
 from .base import LoginState, SourceError
@@ -100,21 +100,31 @@ def _token_record(resp: dict, old_refresh: str | None = None) -> dict:
 
 
 def _save_token(path: Path, token: dict) -> None:
-    """Written next to the old file and swapped in, so a crash never leaves a half-written (lost) login."""
+    """A refreshed token (`_refresh_with`). While a job holds the library it is staged in the job's folder and written
+    once the job has let go of it (`login_stage`, issue 42: no support lock inside the library lock); otherwise it is
+    written at once under the support lock."""
+    if login_stage.stage_spotify_token(path.parent, token):
+        return
+    with library.support_lock(path.parent, wait_s=library.SUPPORT_LOGIN_WAIT_S):  # a login file: one writer at a time
+        _write_token_file(path, token)
+
+
+def _write_token_file(path: Path, token: dict) -> None:
+    """Written next to the old file and swapped in, so a crash never leaves a half-written (lost) login. The caller
+    holds the support lock."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    with library.support_lock(path.parent, wait_s=library.SUPPORT_LOGIN_WAIT_S):  # a login file: one writer at a time
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(token, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-            os.chmod(tmp, 0o600)  # also if an old .tmp file had other permissions
-            os.replace(tmp, path)
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(token, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)  # also if an old .tmp file had other permissions
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _wait_for_redirect(url: str, open_browser, on_url=None, token=None) -> dict:
@@ -182,13 +192,14 @@ def login(client_id: str, token_path: Path, open_browser=webbrowser.open, on_url
     if token is None:
         raise SpotifyError("Spotify's sign-in failed (the answer was cut off or unreadable). Connect Spotify again.",
                            "login_failed")
-    _save_token(token_path, token)
+    with library.support_lock(token_path.parent, wait_s=library.SUPPORT_LOGIN_WAIT_S):  # a new login is never staged
+        _write_token_file(token_path, token)
 
 
 def load_session(paths: SupportPaths) -> Session:
     try:
         app = json.loads(paths.spotify_app.read_text(encoding="utf-8"))
-        token = json.loads(paths.spotify_token.read_text(encoding="utf-8"))
+        token = _newest(paths.spotify_token, json.loads(paths.spotify_token.read_text(encoding="utf-8")))
         return Session(app["client_id"], paths.spotify_token, token)
     except (OSError, ValueError, KeyError):
         raise SpotifyError("Spotify is not set up yet. Run: discjockey setup", "not_set_up") from None
@@ -224,12 +235,24 @@ def _refresh_lock(token_path: Path) -> threading.Lock:
         return _REFRESH_LOCKS.setdefault(str(Path(token_path).absolute()), threading.Lock())
 
 
+def _newest(path: Path, token: dict | None) -> dict | None:
+    """`token` (what the file holds), or a staged copy of a running job that is newer and still replaces the file's
+    token (`login_stage`). The file stays the shared truth: another process never refreshes with a refresh token
+    Spotify has already replaced."""
+    for staged in login_stage.current_spotify_tokens(path.parent):
+        if token is None or staged.get("expires_at", 0) > token.get("expires_at", 0):
+            token = staged
+    return token
+
+
 def _token_on_disk(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) and data.get("access_token") and data.get("refresh_token") else None
+        data = None
+    if not (isinstance(data, dict) and data.get("access_token") and data.get("refresh_token")):
+        data = None
+    return _newest(path, data)
 
 
 def _refresh_with(session: Session, refresh_token: str) -> None:

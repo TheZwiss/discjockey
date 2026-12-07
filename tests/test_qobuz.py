@@ -273,7 +273,7 @@ def fake_open(tmp_path, monkeypatch, *login_errors):
     monkeypatch.setattr(qobuz, "_load_config", lambda p: cfg)
     monkeypatch.setattr(qobuz, "QobuzClient", LoginClient)
     monkeypatch.setattr(qobuz, "_clear_app_secrets", lambda paths, c: cleared.append(c))
-    monkeypatch.setattr(qobuz, "_save_secrets", lambda paths, c, credentials=False: c.save_file())
+    monkeypatch.setattr(qobuz, "_save_secrets", lambda paths, c: c.save_file())
     return cfg, clients, cleared
 
 
