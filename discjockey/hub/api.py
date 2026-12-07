@@ -3812,9 +3812,9 @@ class HubApi:
         """Switches collections and weekly kinds in or out of the Sync scope (the browser column's and the Sync panel's
         switches, `sync scope on|off`): `off` leaves each item out, `on` takes it back in; an item is a playlist or
         folder target (`playlist:<ref>`, `folder:<path>`) or `kind:retry` / `kind:weekly`. A settings job (kind
-        `set_sync_scope`, no library lock for its run; the result is the `SyncScope` as saved). The order of what is
-        left out is kept, a new item goes last, none twice. A switch says the value wanted, so there is no `expect`:
-        the last write wins. Anything else, or an item in both lists, is `refused` before a job starts."""
+        `set_sync_scope`, no library lock for its run; the result is the `SyncScope` as saved, its message what changed in
+        the words of the `history` lines it made). The order of what is left out is kept, a new item goes last, none
+        twice. A switch says the value wanted, so there is no `expect`: the last write wins. Anything else, or an item in both lists, is `refused` before a job starts."""
         ons, offs = self._scope_items(on, "on"), self._scope_items(off, "off")
         both = next((i for i in ons if i in offs), None)
         if both is not None:
@@ -3828,7 +3828,15 @@ class HubApi:
                                weekly_off=tuple(dict.fromkeys([*(k for k in s.weekly_off if f"kind:{k}" not in ons),
                                                                *kinds])))
 
-            return self._scope_view(self._update_settings(change, log=self._scope_lines))
+            said: list[SettingLine] = []
+
+            def log(before: Settings, after: Settings) -> list[SettingLine]:
+                said.extend(self._scope_lines(before, after))
+                return said
+
+            saved = self._update_settings(change, log=log)
+            ctx.message = " ".join(message for _, message, _, _ in said) or engine_words.SCOPE_UNCHANGED  # the history lines' words
+            return self._scope_view(saved)
 
         return {"job_id": self._settings_job("set_sync_scope", work).id}
 

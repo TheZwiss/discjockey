@@ -468,6 +468,25 @@ def test_a_playlist_is_left_out_and_taken_back_by_its_folder_name_in_any_case(li
     assert (code, env["data"]["off"]) == (OK, [])
 
 
+def test_sync_scope_on_and_off_say_what_changed_in_the_words_of_the_history_line(lib, capsys):
+    off_playlist = words.SETTING_LOGGED["scope_off"].format(names="Hard_Bounce")
+    code, env = run_json(["sync", "scope", "off", "playlist:hard_BOUNCE"], capsys)
+    assert (code, env["message"]) == (OK, off_playlist)
+    assert env["message"] in [e["text"] for e in settings_lines(capsys)]  # the history line's own sentence
+    code, env = run_json(["sync", "scope", "off", "folder:Library/Hard_Bounce", "kind:weekly"], capsys)
+    assert env["message"] == words.SETTING_LOGGED["scope_off"].format(names="Hard_Bounce, Weekly checks")
+    code, env = run_json(["sync", "scope", "on", "playlist:Hard_Bounce"], capsys)
+    assert (code, env["message"]) == (OK, words.SETTING_LOGGED["scope_on"].format(names="Hard_Bounce"))
+    code, env = run_json(["sync", "scope", "on", "folder:Library/Hard_Bounce", "kind:weekly"], capsys)
+    assert env["message"] == words.SETTING_LOGGED["scope_on"].format(names="Hard_Bounce, Weekly checks")
+
+
+def test_sync_scope_that_changes_nothing_says_so(lib, capsys):
+    code, env = run_json(["sync", "scope", "on", "playlist:Hard_Bounce"], capsys)  # nothing is left out
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.SCOPE_UNCHANGED)
+    assert settings_lines(capsys) == []
+
+
 def test_a_folder_is_left_out_by_its_path_as_the_collections_take_it(lib, capsys):
     code, env = run_json(["sync", "scope", "off", "folder:Library/Hard_Bounce"], capsys)
     assert code == OK and env["data"]["off"] == [{"target": "folder:Library/Hard_Bounce", "name": "Hard_Bounce"}], env
