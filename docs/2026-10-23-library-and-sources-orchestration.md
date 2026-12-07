@@ -518,7 +518,16 @@ superseded ones.
   saved asks to confirm), B-3 (password-on-line refusal: empty `next`), B-4 (bad e-mail and empty password: one
   sentence), B-5 (`result.json` `next.run` without the program: check design §4.4); B-6 (page titles "Youtube") is the
   generic renderer's: PLANNED phase 6. CI 47912196910 (fa3c5fc6) green. Wave B ~11,314k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b fix R):** Sonnet fix round R (exp. ~150k) in WT cli4b-fx10 on
-  fix/cli-4b-r from fa3c5fc6: B-1..B-5 of rehearsal-V4.7b.md, the `stage_spotify_token` race, the slow
-  test_login_stage.py. Then merge into feat/cli-4b-writes + CI, the wave B docs pass, `npm run verify`, CI, merge
-  feat/cli-4b-writes into main. Release only on the user's word. Rules 12 + 14.
+- 2026-12-07: Sonnet fix round R (V4.7b rehearsal): 164.2k logged (exp. ~150k), 86 calls, cache reads 9.0M, fresh
+  150k, out 50k, advisor 0k. b34e89c6 (token refresh decides + writes under the staging hold), a0c7437a (B-1: usage per
+  set of services; `--browser` no longer in `required_flags` of `login sign-in`), 35192e9f + caf03e10 (B-2, decided by
+  the agent: sign-out stays idempotent `ok`; the pre-job check answers before `needs_yes` when nothing is saved;
+  `call._checks_first` for any entry with a check), 2694540a (B-3 runnable `next`; B-4 `QOBUZ_EMAIL_NEEDED` /
+  `QOBUZ_PASSWORD_NEEDED`). B-5 = design (`cli.runnable` adds the program to the top level only; `job show`'s stored
+  answer stays path-less: one AGENTS.md sentence, docs pass). test_login_stage.py: 1.1 s with -n0; the 13 s was xdist
+  start-up, no change. pytest 8213 passed. Merged into feat/cli-4b-writes ad874794, CI 47936490419 running.
+  Wave B ~11,478k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B close):** CI 47936490419 (ad874794) → the wave B docs pass (Sonnet:
+  AGENTS.md, README agent part, docs/manual.md, llms.txt, CLAUDE.md rows (legacy.py/setup_cmd gone), docs/issues.md
+  (42 done?), B-5's AGENTS.md sentence) → `npm run verify` → CI → merge feat/cli-4b-writes into main. Release only on
+  the user's word. Rules 12 + 14.
