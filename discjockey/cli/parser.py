@@ -13,8 +13,9 @@ from __future__ import annotations
 import argparse
 import inspect
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from ..hub import catalog, ids
 from ..hub.api import RESOLVE_WORDS, CliApi
@@ -26,19 +27,31 @@ LEGACY_WORDS = frozenset(("setup",))
 # `--verbose`): the sync is a command now. `--extra N` was today's extra downloads: `limits set` takes them now
 SYNC_MOVED_WORDS = ("The sync is a command now: say `sync run` (`sync run --dry-run` to look first, `--how-many N` for "
                     "at most N downloads). `--extra N` is now `limits set qobuz <n> --extra-today N`.")
-# Old words that are gone: what the usage error tells a person (or an agent) who still types one (design §12)
-MOVED = {("upgrades",): "`upgrades` is not a command any more: say `upgrade …` (`upgrade list`, `upgrade apply`, "
-                        "`upgrade discard`).",
-         ("upgrade", "undo"): "`upgrade undo` is not a command any more: say `track undo`.",
-         ("rekordbox", "checked"): "`rekordbox checked` is not a command any more: say `check done`.",
-         ("convert",): "`convert` is not a command any more: say `aiff convert …` (`--all --in <collection>` is Make all "
-                       "lossless files AIFF, `--all --todo cdj` is Convert all).",
-         ("settings", "auto-upgrade"): "`settings auto-upgrade` is not a command any more: say `settings set auto-upgrade "
-                                       "on|off` (`settings show` says which it is now).",
-         ("update",): "`update` is not a command any more: say `tools update` (`tools status` says which yt-dlp you have; "
-                      "`tools rollback --yes` goes back one step).",
-         ("rename",): "`rename` is not a command any more: say `aiff rename …` (`--all [--in <collection>]` is every "
-                      "clean AIFF whose name isn't clean)."}
+# Old words that are gone: what the usage error tells a person (or an agent) who still types one
+
+class Moved(NamedTuple):
+    """A word that is gone: `text` says where it went (design §12). `run` is the one command line (the words after the
+    program's path) that replaces it when it runs as it stands, with `why`: the answer's `next` carries it. A word
+    whose replacement needs an argument or says several ways has none."""
+    text: str
+    run: str | None = None
+    why: str = ""
+
+
+MOVED = {
+    ("upgrades",): Moved("`upgrades` is not a command any more: say `upgrade …` (`upgrade list`, `upgrade apply`, "
+                         "`upgrade discard`)."),
+    ("upgrade", "undo"): Moved("`upgrade undo` is not a command any more: say `track undo`."),
+    ("rekordbox", "checked"): Moved("`rekordbox checked` is not a command any more: say `check done`."),
+    ("convert",): Moved("`convert` is not a command any more: say `aiff convert …` (`--all --in <collection>` is Make "
+                        "all lossless files AIFF, `--all --todo cdj` is Convert all)."),
+    ("settings", "auto-upgrade"): Moved("`settings auto-upgrade` is not a command any more: say `settings set "
+                                        "auto-upgrade on|off` (`settings show` says which it is now)."),
+    ("update",): Moved("`update` is not a command any more: say `tools update` (`tools status` says which yt-dlp you "
+                       "have; `tools rollback --yes` goes back one step).", "tools update", "what `update` was"),
+    ("rename",): Moved("`rename` is not a command any more: say `aiff rename …` (`--all [--in <collection>]` is every "
+                       "clean AIFF whose name isn't clean)."),
+}
 GLOBAL_BOOL = {"--json": "json", "--jsonl": "jsonl", "--detach": "detach", "--verbose": "verbose",
                "--no-color": "no_color"}
 GLOBAL_VALUE = {"--wait": "wait", "--wait-busy": "wait_busy"}
@@ -67,10 +80,11 @@ def _selection_words(batchable: bool) -> str:
 class UsageError(Exception):
     """The line is not right (`bad_args`, exit 2): `reason` is `usage` or `conflicting_flags`."""
 
-    def __init__(self, message: str, reason: str = "usage"):
+    def __init__(self, message: str, reason: str = "usage", next_lines: Sequence[tuple[str, str]] = ()):
         super().__init__(message)
         self.message = message
         self.reason = reason
+        self.next_lines = list(next_lines)  # (the command words after the program's path, why): the answer's `next`
 
 
 @dataclass
@@ -384,9 +398,9 @@ def build() -> _Parser:
 
 def _check_words(words: list[str]) -> None:
     """A friendly usage error for a word that is not a command (argparse's own would list its internals)."""
-    for old, text in MOVED.items():
+    for old, moved in MOVED.items():
         if tuple(words[:len(old)]) == old:
-            raise UsageError(text)
+            raise UsageError(moved.text, next_lines=[(moved.run, moved.why)] if moved.run else ())
     known = [*commands(), *HOUSEKEEPING]
     nouns = sorted({c[0] for c in known})
     if words[0] not in nouns:
@@ -417,7 +431,7 @@ def _usage_words(words: list[str], e: UsageError) -> UsageError:
         text = f"{m.group(1)} needs a value."
     elif m := re.fullmatch(r"argument (\S+): invalid \w+ value: '(.*)'", text):
         text = f"{m.group(1)} takes a number, not {m.group(2)}."
-    return UsageError(text, e.reason)
+    return UsageError(text, e.reason, e.next_lines)
 
 
 def parse(argv: list[str]) -> Parsed:

@@ -88,7 +88,8 @@ def _run(argv: list[str]) -> int:
         else:
             env = call.run(call.choose(parsed.entries, flags, parsed.args), parsed.args, flags, missing=parsed.missing)
     except UsageError as e:
-        env = envelope.usage(command, e.message, e.reason)
+        path = shlex.quote(housekeeping.command_path())  # a line a shell can take
+        env = envelope.usage(command, e.message, e.reason, [{"run": f"{path} {line}", "why": why} for line, why in e.next_lines])
     except Exception:  # noqa: BLE001 - `--json` always ends with one object; a bug is a failed answer
         if flags.verbose:
             traceback.print_exc()

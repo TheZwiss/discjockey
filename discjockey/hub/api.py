@@ -4330,14 +4330,20 @@ class HubApi:
         return " ".join(sentences)
 
     @staticmethod
-    def _crates_words(paths: list[str], shown: bool | None) -> str:
-        """What `folder crates show|hide|default` says: the state asked for, of one folder (by name) or several."""
-        one, many = {True: (engine_words.CRATES_SHOWN_ONE, engine_words.CRATES_SHOWN),
-                     False: (engine_words.CRATES_HIDDEN_ONE, engine_words.CRATES_HIDDEN),
-                     None: (engine_words.CRATES_DEFAULT_ONE, engine_words.CRATES_DEFAULT)}[shown]
-        if len(paths) == 1:
-            return one.format(name=PurePosixPath(paths[0]).name, limit=views.CRATE_LIMIT)
-        return many.format(n=len(paths), limit=views.CRATE_LIMIT)
+    def _crates_words(paths: list[str], shown: bool | None, defaults: Mapping[str, bool]) -> str:
+        """What `folder crates show|hide|default` says: the state asked for, of one folder (by name) or several. Going
+        back to the default says which default applies to each (`defaults`: `views.crate_defaults`)."""
+        if shown is None:
+            hidden = sum(1 for p in paths if not defaults.get(p, True))
+            if len(paths) == 1:
+                one = engine_words.CRATES_DEFAULT_ONE_HIDDEN if hidden else engine_words.CRATES_DEFAULT_ONE_SHOWN
+                return one.format(name=PurePosixPath(paths[0]).name, limit=views.CRATE_LIMIT)
+            many = (engine_words.CRATES_DEFAULT_SHOWN if not hidden else engine_words.CRATES_DEFAULT_HIDDEN
+                    if hidden == len(paths) else engine_words.CRATES_DEFAULT_MIXED)
+            return many.format(n=len(paths), shown=len(paths) - hidden, hidden=hidden, limit=views.CRATE_LIMIT)
+        one, many = ((engine_words.CRATES_SHOWN_ONE, engine_words.CRATES_SHOWN) if shown
+                     else (engine_words.CRATES_HIDDEN_ONE, engine_words.CRATES_HIDDEN))
+        return one.format(name=PurePosixPath(paths[0]).name) if len(paths) == 1 else many.format(n=len(paths))
 
     def _result_words(self, method: str, result: dict) -> dict:
         """What the command line says beside a finished write's `result` (design §4.4, §8.3): `{message, data, next,
@@ -4392,7 +4398,7 @@ class HubApi:
             return {"message": engine_words.FAVOURITES_SAVED.format(names=names) if names else engine_words.FAVOURITES_NONE}
         if method in ("set_crate_shown", "set_crates_shown") and "shown" in result:
             paths = result["paths"] if method == "set_crates_shown" else [result["path"]]
-            return {"message": self._crates_words(paths, result["shown"])}
+            return {"message": self._crates_words(paths, result["shown"], self._crate_defaults())}
         if method == "set_read_liked_music" and isinstance(result.get("read_liked_music"), bool):
             return {"message": engine_words.LIKED_MUSIC_SET[result["read_liked_music"]]}
         if method == "save_limits" and "limit" in result:
@@ -5350,12 +5356,17 @@ class CliApi(HubApi):
             raise OpProblem(NO_RECORDS, "refused")
         resolving = self._sidebar_targets()[0]
         name = self._scope_namer()
+        rows = [r for r in self._listed_rows() if r.ref]
+
+        def playlist_of(key: str) -> str | None:
+            """The playlist whose folder `key` is (a favourite is that playlist, never its folder)."""
+            return next((r.folder for r in rows if fold(key) == fold(f"folder:Library/{r.folder}")), None)
         answer: dict = {}
 
         def save(conn):
             stored = db.favourites(conn)
             new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
-                                                                    resolving, name)
+                                                                    resolving, name, playlist_of)
             if new != stored:
                 db.set_favourites(conn, new)
             answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
@@ -5366,7 +5377,8 @@ class CliApi(HubApi):
 
     @staticmethod
     def _favourites_edited(op: str, stored: list[str], keys: list[str], to: int | None, resolving: Collection[str],
-                           name: Callable[[str], str]) -> tuple[list[str], list[str], list[str], int | None]:
+                           name: Callable[[str], str], playlist_of: Callable[[str], str | None],
+                           ) -> tuple[list[str], list[str], list[str], int | None]:
         """`edit_favourites`' list operations on the `stored` list (`keys` without repeats): `(the new list, the keys
         changed, the keys that were so already, the moved key's place among the listed favourites)`; raises the
         refusals of `edit_favourites`, before anything is written."""
@@ -5374,7 +5386,10 @@ class CliApi(HubApi):
             fresh = [k for k in keys if k not in stored]
             for key in fresh:
                 if key not in resolving:
-                    raise BadId("unknown_id", engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key)))
+                    words = engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key))
+                    if (playlist := playlist_of(key)) is not None:
+                        words += engine_words.FAVOURITE_SAY_PLAYLIST.format(playlist=playlist)
+                    raise BadId("unknown_id", words)
             return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
         if op == "remove":
             taken = [k for k in keys if k in stored]

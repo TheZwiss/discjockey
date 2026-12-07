@@ -102,7 +102,8 @@ def test_a_dir_below_a_regular_file_is_a_usage_error_naming_the_file_on_a_dry_ru
     for dry in (True, False):
         done = install(tmp_path / "afile" / "sub", dry_run=dry)
         assert (done.outcome, done.reason) == ("bad_args", "usage")
-        assert done.message == words.SHORT_NAME_NOT_A_FOLDER.format(folder=tmp_path / "afile")
+        assert done.message == words.SHORT_NAME_BELOW_A_FILE.format(typed=tmp_path / "afile" / "sub", file=tmp_path / "afile")
+        assert done.message == f"--dir names {tmp_path / 'afile' / 'sub'}, but {tmp_path / 'afile'} is a file, not a folder."
     assert os.listdir(tmp_path) == ["afile"] and (tmp_path / "afile").read_text() == "x"
 
 

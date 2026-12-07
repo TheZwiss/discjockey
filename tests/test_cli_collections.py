@@ -204,6 +204,9 @@ def test_favourites_add_answers_an_absolute_library_folder_as_it_answers_the_rel
         assert answers[0][0] == answers[1][0] == BAD_ARGS
         assert answers[0][1]["reason"] == answers[1][1]["reason"] == "unknown_id"
         assert answers[0][1]["message"] == answers[1][1]["message"], name
+        said = answers[0][1]["message"]
+        assert said.startswith(engine_words.FAVOURITE_NOT_A_PLACE.format(name=name))
+        assert said.endswith(" Say playlist:Hard_Bounce for it.") == (name == "Hard_Bounce")  # only a playlist's own folder
     assert stored(paths) == before
 
 
@@ -295,7 +298,7 @@ def test_a_crate_switch_says_the_state_asked_for(lib, api, tmp_path):
     assert said(api, "set_crate_shown", api.set_crate_shown(house, False)) == (
         "House is hidden from the sidebar now. Library's filter still finds it; `folder crates show` brings it back.")
     assert said(api, "set_crates_shown", api.set_crates_shown([house, techno], None)) == (
-        "2 folders are back to their folder's default: shown, unless the folder holds more than 25 folders with music.")
+        "2 folders are back to their folder's default: shown.")
     assert said(api, "set_crates_shown", api.set_crates_shown([house, techno], True)) == "2 folders show in the sidebar now."
 
 
@@ -350,7 +353,8 @@ def test_the_refusals_of_the_favourites_commands_are_bad_args_with_their_words(l
     for argv, reason, words in (
             (["add", "all"], "usage", engine_words.FAVOURITE_WORDS),
             (["add", "folder:Library/Hard_Bounce"], "unknown_id",
-             engine_words.FAVOURITE_NOT_A_PLACE.format(name="Hard_Bounce")),
+             engine_words.FAVOURITE_NOT_A_PLACE.format(name="Hard_Bounce")
+             + " Say playlist:Hard_Bounce for it."),
             (["move", "playlist:Hard_Bounce", "playlist:Powertrance", "--to", "1"], "usage", engine_words.FAVOURITE_MOVE_ONE),
             (["move", "playlist:Hard_Bounce", "--to", "0"], "usage", engine_words.FAVOURITE_TO),
             (["move", house, "--to", "1"], "unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name="House"))):
@@ -379,6 +383,19 @@ def test_a_favourites_command_with_no_records_is_refused_not_saved(lib, capsys):
         REFUSED, "refused", "Discjockey has no records of your library yet, so it can't save that. Quit and open Discjockey again.")
 
 
+def test_going_back_to_the_default_says_which_default_applies_to_each_folder():
+    defaults = {"/w/big/A": False, "/w/big/B": False, "/w/small/C": True}
+    words = lambda paths: CliApi._crates_words(paths, None, defaults)  # noqa: E731
+    assert words(["/w/small/C"]) == "C is back to its folder's default: shown."
+    assert words(["/w/big/A"]) == ("A is back to its folder's default: hidden, because its folder holds more than 25 "
+                                   "folders with music.")
+    assert words(["/w/small/C", "/w/small/C"]) == "2 folders are back to their folder's default: shown."
+    assert words(["/w/big/A", "/w/big/B"]) == ("2 folders are back to their folder's default: hidden, because their "
+                                              "folders hold more than 25 folders with music.")
+    assert words(["/w/big/A", "/w/small/C"]) == ("2 folders are back to their folder's default: 1 shown, 1 hidden "
+                                                "because their folders hold more than 25 folders with music.")
+
+
 def test_crates_store_only_the_difference_from_the_default(lib, capsys, tmp_path):
     paths, _ = lib
     house, techno = str(tmp_path / "Crate" / "House"), str(tmp_path / "Crate" / "Techno")
@@ -389,7 +406,7 @@ def test_crates_store_only_the_difference_from_the_default(lib, capsys, tmp_path
     code, env = run_json(["folder", "crates", "hide", "Crate/House"], capsys)
     assert (code, env["message"]) == (OK, engine_words.CRATES_HIDDEN_ONE.format(name="House"))
     code, env = run_json(["folder", "crates", "default", "Crate/House", "Crate/Techno"], capsys)
-    assert (code, env["message"], overrides(paths)) == (OK, engine_words.CRATES_DEFAULT.format(n=2, limit=25), {})
+    assert (code, env["message"], overrides(paths)) == (OK, engine_words.CRATES_DEFAULT_SHOWN.format(n=2), {})
     _, listed = run_json(["folder", "list"], capsys)
     assert {c["name"]: c["hidden"] for f in listed["data"]["folders"] for c in f["crates"]} == {"House": False, "Techno": False}
 

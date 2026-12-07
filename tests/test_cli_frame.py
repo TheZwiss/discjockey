@@ -625,7 +625,13 @@ def test_update_is_gone_and_says_where_it_went(argv, capsys):
     """The old word is no command: `bad_args` (exit 2) with the words of its replacement, and nothing is looked at."""
     code, env = run_json([*argv, "--json"], capsys)
     assert code == 2 and (env["outcome"], env["reason"]) == ("bad_args", "usage"), env
-    assert env["message"] == parser.MOVED[("update",)] and "tools update" in env["message"]
+    assert env["message"] == parser.MOVED[("update",)].text and "tools update" in env["message"]
+    assert env["next"] == [{"run": cmd("tools update"), "why": "what `update` was"}]
+
+
+def test_a_removed_word_whose_replacement_needs_more_has_no_next_line():
+    """Only a word that is replaced by one line that runs as it stands carries it as `next`."""
+    assert {words: moved.run for words, moved in parser.MOVED.items() if moved.run} == {("update",): "tools update"}
 
 
 def test_the_support_folder_of_a_test_is_a_scratch_folder():

@@ -399,6 +399,7 @@ MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders n
 FAVOURITE_WORDS = "Say a playlist (playlist:<name>) or a folder (folder:<path>): favourites hold those."
 FAVOURITE_NOT_A_PLACE = ("{name} can't be a favourite: a favourite is a playlist, a Library folder that no playlist uses, "
                          "a watched folder or a folder inside one.")
+FAVOURITE_SAY_PLAYLIST = " Say playlist:{playlist} for it."  # after FAVOURITE_NOT_A_PLACE, for a playlist's own folder
 FAVOURITE_MOVE_ONE = "Move one favourite at a time: name one playlist or folder, and --to N."
 FAVOURITE_TO = "--to counts from 1, the first favourite."
 FAVOURITE_NOT_STORED = "{name} is not one of your favourites."
@@ -433,6 +434,7 @@ SHORT_NAME_DRY_OFF_PATH = " Its folder is not on your PATH yet."
 SHORT_NAME_NOT_OURS = ("{file} is there already and Discjockey did not write it, so it stays as it is. Name another "
                        "folder with --dir.")
 SHORT_NAME_NOT_A_FOLDER = "--dir names {folder}, which is not a folder."
+SHORT_NAME_BELOW_A_FILE = "--dir names {typed}, but {file} is a file, not a folder."  # --dir lies below a file
 SHORT_NAME_FAILED = "Discjockey couldn't write {file} ({reason}). Nothing was changed."
 # `folder crates show|hide|default` (which of a watched folder's folders the sidebar lists as crates)
 CRATE_WORDS = "Say a folder with music inside a watched folder, as a path or folder:<path>."
@@ -443,10 +445,15 @@ CRATES_HIDDEN_ONE = ("{name} is hidden from the sidebar now. Library's filter st
                      "brings it back.")
 CRATES_HIDDEN = ("{n} folders are hidden from the sidebar now. Library's filter still finds them; `folder crates show` "
                  "brings them back.")
-CRATES_DEFAULT_ONE = ("{name} is back to its folder's default: shown, unless the folder holds more than {limit} folders "
-                      "with music.")
-CRATES_DEFAULT = ("{n} folders are back to their folder's default: shown, unless the folder holds more than {limit} "
-                  "folders with music.")
+# `crates default`: which default each folder goes back to (shown, or hidden under a folder with more than {limit} crates)
+CRATES_DEFAULT_ONE_SHOWN = "{name} is back to its folder's default: shown."
+CRATES_DEFAULT_ONE_HIDDEN = ("{name} is back to its folder's default: hidden, because its folder holds more than {limit} "
+                             "folders with music.")
+CRATES_DEFAULT_SHOWN = "{n} folders are back to their folder's default: shown."
+CRATES_DEFAULT_HIDDEN = ("{n} folders are back to their folder's default: hidden, because their folders hold more than "
+                         "{limit} folders with music.")
+CRATES_DEFAULT_MIXED = ("{n} folders are back to their folder's default: {shown} shown, {hidden} hidden because their "
+                        "folders hold more than {limit} folders with music.")
 
 # `sync scope on|off` takes a playlist or folder by its name (`CliApi._resolve_scope_item`)
 SCOPE_ITEM_WORDS = "Say a playlist (playlist:<name>), a folder (folder:<path>) or a weekly kind (kind:retry, kind:weekly)."

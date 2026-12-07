@@ -97,7 +97,9 @@ def install(folder: Path, target: str, *, dry_run: bool, path_env: str) -> Insta
 
     nearest = _nearest(folder)
     if not nearest.is_dir():  # `folder` is a file, or a missing folder lies below one
-        return answer("bad_args", "usage", words.SHORT_NAME_NOT_A_FOLDER.format(folder=nearest), None)
+        said = (words.SHORT_NAME_NOT_A_FOLDER.format(folder=folder) if nearest == folder
+                else words.SHORT_NAME_BELOW_A_FILE.format(typed=folder, file=nearest))
+        return answer("bad_args", "usage", said, None)
     if file.is_symlink() or (file.exists() and not file.is_file()):
         return answer("refused", "exists", words.SHORT_NAME_NOT_OURS.format(file=file), None)
     text = script_text(target)
