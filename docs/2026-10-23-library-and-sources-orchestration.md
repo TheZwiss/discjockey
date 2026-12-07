@@ -546,6 +546,9 @@ superseded ones.
   ~165k), 21 calls, cache reads 1.5M, fresh 75k, out 10k, advisor 0k. Two commits; doc/link tests 65 passed; no code
   mismatch found. Merged into feat 709a40ff (CI 47940020469; it supersedes 47939528429). `npm run verify` started in
   the background on 709a40ff. Wave B ~11,880k.
-- **RESUME HERE (LATEST, 2026-12-08, wave B close):** `npm run verify` (log scratchpad/verify-waveB.log) + CI
-  47940020469 (709a40ff) green → merge feat/cli-4b-writes into main (`Merge feat/cli-4b-writes: …`), push, CI on main.
-  Then tell the user wave B is on main. Release only on the user's word. Optional: remove finished worktrees.
+- 2026-12-08: `npm run verify` on 709a40ff green (1270 shots, 0 problems; the first try failed at once: cli4b-w had no
+  node_modules link). CI 47940020469 (709a40ff) green. **Phase 4 wave B MERGED into main 2c9fb412**, CI 47942088524
+  running. Wave B total ~11,880k (agents logged). Not released: release only on the user's word.
+- **RESUME HERE (LATEST, 2026-12-08, phase 4 done on main):** check CI 47942088524 (main 2c9fb412). Wave B is on main,
+  unreleased (its own release on the user's word, e.g. v1.6.0). Next per plan v2: phase 5 (its detailing run), only on
+  the user's go. Optional: remove finished worktrees (cli4b-*).
