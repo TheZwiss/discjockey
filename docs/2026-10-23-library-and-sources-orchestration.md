@@ -369,7 +369,11 @@ superseded ones.
   + fake offline, cb7e775d commands + goldens; pytest 8046 passed, vitest settings 56, no static change;
   PLANNED_CEILING 11. Fixed: qobuz.py told users to run `discjockey update`. Merged into feat/cli-4b-writes af65d473,
   CI 47729273087. Review brief phase4b/review-V4.8b.md (mine; diff 52k with tests, 30k without). Wave B ~7 202k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b review):** CI 47729273087 on af65d473 → Sonnet review of V4.8b
-  (review-V4.8b.md, exp. ~150k) → findings-V4.8b.md → Sonnet fix round → rehearsal (rehearse-V4.8b.md mine: tools
-  rollback refusals, old `update` word, `app install-command --dir <scratch>`, favourites + crates on the clone; no
-  PyPI). Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: Sonnet review V4.8b (a4248bdd) **210k** (exp. 160k on 52k diff; cut by the 5-hour usage limit, resumed
+  after the reset: 55 calls, cache 7.3M, fresh 403k (cold cache on resume), out 44k, advisor 0k). Write refused →
+  findings-V4.8b.md saved by me. 0 Critical, 1 Important (F1 install-command dry run `ok` where the write fails when a
+  parent of `--dir` is a file), 2 Minor (F2 T10 rollback driver also measures the update's lock; F3 `tools rollback`
+  with no music folder unpinned). Deviations (a)-(i) fine; PLANNED V6.1/V6.2 + V6.x hand pages. Wave B ~7 412k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b fix round):** Sonnet fix round F1-F3 (findings-V4.8b.md, exp.
+  ~120k) in WT cli4b-fx6 on fix/cli-4b-tools from feat/cli-4b-writes af65d473 → merge + CI → rehearsal
+  (rehearse-V4.8b.md, mine) on an APFS clone. Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
