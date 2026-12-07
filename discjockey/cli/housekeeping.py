@@ -419,10 +419,7 @@ def run_call(parsed: Parsed) -> dict:
             args = json.loads(sys.stdin.read() if text == "-" else text)
         except ValueError as e:
             return envelope.usage("call", f"--args is not JSON: {e}.")
-    try:
-        password = call.read_secret(call.SECRET_PROMPTS.get(method, call.SECRET_PROMPT)) if password_stdin else None
-    except call.SecretStopped:
-        return envelope.problem("call", "stopped", "stop")
+    password = (lambda: call.read_secret(call.SECRET_PROMPTS.get(method, engine_words.SECRET_PROMPT))) if password_stdin else None
     return call.run_method(method, args, parsed.flags, password=password)
 
 

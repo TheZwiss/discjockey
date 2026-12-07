@@ -3780,8 +3780,15 @@ class HubApi:
                 raise OpProblem(str(e), e.kind, next=[self._spotify_sign_in_next()]) from None
             finally:
                 ctx.set_person_steps([])  # a stop, a refusal or a timeout leaves no step behind
-            _, name = spotify.current_user(spotify.load_session(self._support))
-            self._save_spotify_app(client_id, name)
+            try:
+                _, name = spotify.current_user(spotify.load_session(self._support))
+            except SpotifyError:  # the token is saved, so Spotify is connected; only the name is missing (a dropped connection)
+                name = ""
+            with library.support_lock(self._support.support):  # one hold: the ID is the one the sign-in used, or the token goes
+                if self._saved_client_id() != client_id:  # another `login spotify --client-id` ran while the sign-in waited
+                    self._support.spotify_token.unlink(missing_ok=True)
+                    raise OpProblem(engine_words.SPOTIFY_ID_CHANGED, "refused", next=[self._spotify_sign_in_next()])
+                self._write_spotify_app(client_id, name)
             self._update_settings(lambda s: replace(s, spotify_skipped=False))
             self._clear_read_problem("spotify")  # a read problem about Spotify's login is out of date now
             return {"user": name}
@@ -3986,7 +3993,7 @@ class HubApi:
     @staticmethod
     def _qobuz_login_next() -> dict:
         """The way in to Qobuz: what `login check qobuz` and a refused login name to run (`<e-mail>` is the person's)."""
-        return {"run": "login qobuz --email <e-mail> --password-stdin", "why": engine_words.QOBUZ_LOGIN_WHY}
+        return {"run": "login qobuz --email '<e-mail>' --password-stdin", "why": engine_words.QOBUZ_LOGIN_WHY}
 
     def _check_record(self, check: dict) -> dict:
         """A login check as settings.json keeps it (Settings shows "checked today" without checking again)."""
@@ -5439,10 +5446,12 @@ class CliApi(HubApi):
         return {}
 
     @_answering
-    def prejob_setup_qobuz_login(self, email: str, password: str) -> dict:
+    def prejob_setup_qobuz_login(self, email: str, password: str | None = None) -> dict:
         """`setup_qobuz_login`'s refusal (no e-mail address, no password) answered before the job, changing nothing: no job
-        record, no worker, and the password goes no further. Qobuz itself is asked by the job."""
-        if "@" not in (email or "").strip() or not password:
+        record, no worker, and the password goes no further. Qobuz itself is asked by the job. With `password` None
+        (the command line asks before it reads the password) only the e-mail address is checked."""
+        load_settings(self._support.settings_file)  # a damaged settings.json is found now, not after the login is saved
+        if "@" not in (email or "").strip() or (password is not None and not password):
             raise OpProblem(engine_words.QOBUZ_LOGIN_NEEDS, "refused")
         return {}
 
@@ -5456,6 +5465,7 @@ class CliApi(HubApi):
     def prejob_setup_spotify_login(self) -> dict:
         """`setup_spotify_login`'s refusal (no Client ID saved) answered before the job: no job record, no browser opened.
         The method keeps its own check for the window."""
+        load_settings(self._support.settings_file)  # a damaged settings.json is found now, not after the browser sign-in
         if self._saved_client_id() is None:
             raise OpProblem(engine_words.SPOTIFY_APP_MISSING, "not_set_up", person_steps=[outcomes.person_step("spotify_app")])
         return {}

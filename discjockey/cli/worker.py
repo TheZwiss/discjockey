@@ -190,7 +190,9 @@ def _stopped_reason(env: dict, signals: StopSignals) -> dict:
 
 def _secrets() -> dict:
     """What the spawner sent on stdin for a job with a secret argument: one JSON object (`call.spawn_worker`); empty when
-    nothing came (a worker started by hand) or it is not one."""
+    nothing came (a worker started by hand, at a terminal or with no standard input) or it is not one."""
+    if sys.stdin is None or sys.stdin.isatty():  # a worker started by hand would wait here for a Ctrl-D
+        return {}
     try:
         got = json.loads(sys.stdin.read() or "{}")
     except (OSError, ValueError):

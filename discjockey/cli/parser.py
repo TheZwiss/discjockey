@@ -454,11 +454,22 @@ def _what(name: str) -> str:
     return name.replace("_", " ")
 
 
+def _takes_secret(command: str) -> bool:
+    """Whether `command` is `call` or an entry whose method has a secret argument (a password): its usage errors never
+    repeat what was typed, which may be that secret."""
+    if command == "call":
+        return True
+    return any(e.method in catalog.SECRET_PARAMS for e in commands().get(tuple(command.split()), ()))
+
+
 def _usage_words(words: list[str], e: UsageError) -> UsageError:
     """argparse's sentence as the command line's own (the root parser's `prog` names no command, so the words are made
-    here, where the line's words are known). Any other message stays as it is."""
+    here, where the line's words are known). A command that takes a secret answers a word it did not take, or a value
+    given to a flag with none, in words that do not repeat the text (`SECRET_NOT_ON_LINE`). Any other message stays as it is."""
     command = max((" ".join(c) for c in [*commands(), *HOUSEKEEPING] if tuple(words[:len(c)]) == c), key=len, default="")
     text = e.message
+    if command and _takes_secret(command) and re.fullmatch(r"unrecognized arguments: .*|argument \S+: ignored explicit argument .*", text):
+        return UsageError(engine_words.SECRET_NOT_ON_LINE.format(command=command), e.reason, e.next_lines)
     if (m := re.fullmatch(r"unrecognized arguments: (.*)", text)) and command:
         text = f"{command} does not take {m.group(1)}. `help {command}` lists what it takes."
     elif m := re.fullmatch(r"argument (\S+): expected one argument", text):
