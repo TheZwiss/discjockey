@@ -392,6 +392,20 @@ LIMIT_SAVED_EXTRA = "{service} daily limit saved: {limit} a day, and {extra} ext
 WARNINGS_SEEN = "The warning signs of {service} are marked as seen. `limits show {key}` still lists them for 14 days."
 IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a folder of your music any time: `folder "
                   "add <folder>`.")
+# The login commands' words (`login skip`, `login sign-out`, `login check`): what a finished write says beside its empty result
+QOBUZ_SKIPPED = ("Qobuz left out. Syncs now start with the artists' own files on SoundCloud, then your download "
+                 "accounts. Sign in to Qobuz any time to use it again.")
+SPOTIFY_SKIPPED = ("Spotify left out. Your playlists come from your Qobuz, SoundCloud and YouTube Music links. Connect "
+                   "Spotify any time to read its playlists too.")
+LOGIN_FORGOTTEN = "Discjockey no longer uses a {service} login. Your browser stays signed in."  # true whether or not one was saved
+SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spotify playlists until you connect again. "
+                      "Your Client ID stays, so that takes one step.")
+QOBUZ_LOGIN_WORKS = "✓ Qobuz works: the saved login signed in and a test search found music."  # the form of `accounts.check_message`
+LOGIN_NOT_SAVED = "No {service} login is saved yet, so there is nothing to check."
+LOGIN_FIND_WHY = "the browsers on this Mac that are signed in to {site}"  # the next of a check with no saved login
+BROWSER_MISSING = "{browser} isn't installed on this Mac."
+SIGN_IN_WHY = "opens the {site} sign-in page in {browser} and waits until you have signed in"
+PRIVACY_WHY = "opens System Settings at Full Disk Access"
 MUSIC_FOLDER_SET = "Your music folder is {path} now."
 MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
 # `library favourites add|remove|move` (the Favourites of the Library's sidebar; a favourite's name is its playlist's
@@ -652,6 +666,7 @@ DOCTOR_WHY_CDJ = "the files and why"
 DOCTOR_WHY_MISSING = "the songs and what can be done"
 DOCTOR_WHY_SYNC_PLAN = "what the next sync downloads"
 DOCTOR_WHY_UPGRADES = "the versions waiting"
+DOCTOR_WHY_LOGIN_CHECK = "checks the saved login again"
 DOCTOR_WHY_RECORDS = "where Discjockey keeps its records"
 DOCTOR_WHY_NOT_COMPARED = "whether rekordbox can be read now"
 # what each check of `doctor` looks at (keyed like `hub/doctor.py`'s `CHECKS`)

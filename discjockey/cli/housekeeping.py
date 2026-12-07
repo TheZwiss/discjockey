@@ -169,7 +169,7 @@ def _args_of(entries: list[Entry]) -> list[dict]:
     primary = choose(entries)
     signature = parser.signature_of(primary.method)
     selecting = parser.selects(primary)
-    params = catalog.effective_params(primary, signature)
+    params = parser.words_of_entry(primary, entries)  # the primary's own words and the service word of a `login` command
     all_stands_in = "--all" in parser.extra_flags(entries, {a.flag for a in params.values() if a.flag})
     switch = catalog.SWITCHES.get(" ".join(primary.command))  # the entry the command's switch runs: a word it doesn't take is not required
     switch_params = ({n for n in catalog.effective_params(e, parser.signature_of(e.method))}

@@ -293,7 +293,7 @@ def test_an_adopted_refresh_runs_on_the_callers_thread_as_refresh_never_current_
     assert job.done.is_set() and job.id == files.id  # returned after JobFinished, under the adopted id
     assert js.refresh is job and js.current is None
     assert seen["thread"] is threading.main_thread() and seen["status"] == "running"
-    assert (seen["before"], seen["held"], seen["marked"], seen["after"]) == (None, True, True, False)
+    assert (seen["before"], seen["held"], seen["marked"], seen["after"]) == (False, True, True, False)  # it says false from its start
     assert seen["others_see"] is None  # this process's own scan is no foreign holder
     assert files.state()["kind"] == "refresh" and rec.of(jobs.JobFinished)[-1].result == {"actions": 1, "read_id": "read:1"}
 
@@ -1210,3 +1210,74 @@ def test_close_ends_the_registry_watch(watched):
 def shutil_rmtree(path):
     import shutil
     shutil.rmtree(path)
+
+
+def adopted(paths, rec, kind="account_sign_in"):
+    """A `Jobs` adopted by a worker: the registry record of the job it will run, as `cli.worker` makes it."""
+    reg = registry.Registry(paths.support)
+    files = reg.create(kind, "login sign-in", {}, "terminal", {"music": str(paths.root), "support": str(paths.support)})
+    return Jobs(paths.lock, rec.emit, inline=files, registry=reg), files
+
+
+@pytest.mark.shapes_unchecked  # a stub's result under a real job kind
+def test_an_adopted_sign_in_runs_on_the_callers_thread_as_sign_in(env):
+    paths, _, rec, _ = env
+    js, files = adopted(paths, rec)
+    seen = {}
+
+    def work(ctx):
+        seen["thread"] = threading.current_thread()
+        seen["status"] = files.state()["status"]
+        ctx.set_person_steps([{"id": "step:sign_in", "say": "Sign in.", "then": f"job wait {ctx.job_id}"}])
+        seen["steps"] = files.state()["person_steps"]
+        ctx.set_person_steps([])
+        return {"saved": True}
+
+    with files.alive():
+        job = js.start_sign_in("account_sign_in", work)
+    assert job.done.is_set() and job.id == files.id and js.sign_in is job and js.current is None
+    assert seen["thread"] is threading.main_thread() and seen["status"] == "running"
+    assert seen["steps"] == [{"id": "step:sign_in", "say": "Sign in.", "then": f"job wait {files.id}"}]
+    assert files.state()["person_steps"] == [] and files.state()["kind"] == "account_sign_in"
+    assert rec.of(jobs.JobFinished)[-1].result == {"saved": True}
+
+
+@pytest.mark.shapes_unchecked  # a stub's result under a real job kind
+def test_a_second_adopted_sign_in_while_one_waits_is_busy(env):
+    paths, _, rec, _ = env
+    js, files = adopted(paths, rec)
+
+    def work(ctx):
+        with pytest.raises(jobs.Busy):
+            js.start_sign_in("account_sign_in", lambda c: {})
+        return {}
+
+    with files.alive():
+        js.start_sign_in("account_sign_in", work)
+
+
+@pytest.mark.shapes_unchecked  # a stub's result under a real job kind
+def test_a_job_record_says_library_lock_only_for_a_job_that_holds_the_library(env):
+    paths, _, rec, _ = env
+    seen = {}
+    for name, start in (("settings", lambda js, work: js.start("setup_account", work, hold_library=False)),
+                        ("sign_in", lambda js, work: js.start_sign_in("account_sign_in", work)),
+                        ("write", lambda js, work: js.start("tidy_up", work, hold_library=True))):
+        js, files = adopted(paths, rec)
+        with files.alive():
+            start(js, lambda ctx, files=files, name=name: seen.update({name: files.state()["library_lock"]}) or {})
+    assert seen == {"settings": False, "sign_in": False, "write": True}
+
+
+@pytest.mark.shapes_unchecked  # a stub's result under a real job kind
+def test_a_record_that_cannot_be_written_never_fails_the_job_that_sets_steps(env):
+    paths, _, rec, _ = env
+    js, files = adopted(paths, rec)
+
+    def broken(steps):
+        raise OSError("disk full")
+
+    files.set_person_steps = broken
+    with files.alive():
+        js.start_sign_in("account_sign_in", lambda ctx: ctx.set_person_steps([{"id": "step:x"}]) or {"ok": 1})
+    assert rec.of(jobs.JobFinished)[-1].ok

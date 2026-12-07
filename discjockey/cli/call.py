@@ -21,11 +21,10 @@ from ..hub.catalog import Entry
 from ..rekordbox import lock as rb_lock
 from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
-from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, PAGING_ON_RUN,
+from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, NOT_BUILT, PAGING_ON_RUN,
                      PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
-                     parameters_of, selects, signature_of)
+                     matched_entry, parameters_of, selects, signature_of)
 
-NOT_BUILT = "{command} is not built yet."
 FIXED_NEEDS_WORDS = "{method} needs {keys} with one of the values it takes."
 FIXED_GIVEN_WORDS = "{method} takes {key} {takes} here, not {given}."
 FIXED_HINTS = {("preview_playlist_change", "read_unread"):  # a fixed value that leaves something out says what to do instead
@@ -296,6 +295,7 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
     `missing`: what the line leaves out (`Parsed.missing`, only held back for a line with `--plan`): said once the plan
     is known to be this command's."""
     command = command_of(entry)
+    args = {k: v for k, v in args.items() if k not in entry.match}  # the words that picked the entry are not the method's
     if entry.kind in ("W", "dropped"):
         return envelope.usage(command, f"{entry.method} is not a command of the command line.")
     if entry.planned:
@@ -493,7 +493,7 @@ def start_job(entry: Entry, kwargs: Mapping, command: str, flags: Flags, *,
     reg = registry.Registry(here.support)
     reg.prune(datetime.now())
     files = reg.create(entry.method, command, dict(kwargs), "terminal", roots)
-    files.update(method=entry.method, wait_busy=flags.wait_busy, library_lock="library" in entry.locks)
+    files.update(method=entry.method, wait_busy=flags.wait_busy, library_lock=False)  # queued: it holds nothing; `Jobs._work` says so once it holds the library
     files.flush()
     print(follow.first_line(files.id), file=sys.stderr, flush=True)  # before anything else: a killed call keeps the id
     try:
@@ -516,12 +516,15 @@ def choose(entries: list[Entry], flags: Flags, args: Mapping | None = None) -> E
     """The entry of a noun-verb command that runs: the write when there is one (its `--dry-run` runs the entry's
     `dry_run` method), else the read. A command that dispatches by id kind (`catalog.BY_ID_KIND`: `batch undo`) runs the
     entry of the typed id's kind. A command with a switch (`catalog.SWITCHES`) runs the switch's entry with its flag, else
-    the command's other write. Raises `UsageError`."""
+    the command's other write. A command whose rows name their service (`Entry.match`: `login skip`) runs the row the typed
+    service word picks (`parser.matched_entry`). Raises `UsageError`."""
     command = " ".join(entries[0].command)
     if command in catalog.SWITCHES:
         return _by_switch(entries, command, flags, args or {})
     if command in catalog.BY_ID_KIND and args:
         return _by_id_kind(entries, command, args)
+    if (key := catalog.match_key(entries[0].command)) is not None and args and args.get(key) is not None:
+        return matched_entry(entries[0].command, str(args[key]))  # the service word picks the row (`login skip qobuz`)
     return catalog.primary(entries)
 
 

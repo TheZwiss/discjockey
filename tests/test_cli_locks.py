@@ -665,6 +665,13 @@ DRIVERS = {
     "set_music_folder": lambda api, rec: _music_elsewhere(api, rec),  # `setup music`: a brief save, no job
     "sync_scope": lambda api, rec: api.sync_scope(),  # a read of the support folder's file: no lock
     "set_sync_scope": lambda api, rec: wait_job(api, rec, api.set_sync_scope([], ["kind:weekly"])),  # `sync scope on|off`
+    "setup_skip_qobuz": lambda api, rec: wait_job(api, rec, api.setup_skip_qobuz()),  # `login skip qobuz`
+    "setup_skip_spotify": lambda api, rec: wait_job(api, rec, api.setup_skip_spotify()),  # `login skip spotify`
+    "setup_forget_account": lambda api, rec: wait_job(api, rec, api.setup_forget_account("youtube")),  # `login sign-out youtube`
+    "spotify_sign_out": lambda api, rec: _spotify_signed_out(api, rec),  # `login sign-out spotify`: the support lock only (it never calls `_update_settings`)
+    "qobuz_check_login": lambda api, rec: _qobuz_checked(api, rec),  # `login check qobuz`
+    "setup_account": lambda api, rec: _account_checked(api, rec),  # `login use` and `login check youtube`: the check (a fake) then the save
+    "account_sign_in": lambda api, rec: _signed_in(api, rec),  # `login sign-in`: it waits with no lock, its save takes the support and the library lock
     "add_watched_folder": lambda api, rec: _watch(api, rec),
     "removal_preview": lambda api, rec: api.removal_preview(_watched_id(api, rec)),
     "missing_files": lambda api, rec: wait_job(api, rec, api.missing_files(["t3"], "download_again")),  # a skipped song: the job still takes its lock
@@ -810,6 +817,46 @@ def test_the_order_check_fails_when_the_library_is_taken_while_the_reader_hold_i
         with rb_lock.reader_lock(support):
             pass
     assert disorder_of(rec.events) is None
+
+
+def _spotify_signed_out(api, rec):
+    """`login sign-out spotify`: a saved Client ID and token first (the set-up's locks are not the call's)."""
+    api._save_spotify_app("a" * 32, "DJ One")
+    api._support.spotify_token.write_text('{"refresh_token": "r"}')
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.spotify_sign_out()).ok
+
+
+def _qobuz_checked(api, rec):
+    """`login check qobuz` on a fake Qobuz that finds music: it asks no service. The pacer's slot is the support folder's."""
+    from types import SimpleNamespace
+    api._svc.open_qobuz = lambda support: SimpleNamespace(search=lambda query, limit=10: ["hit"], close=lambda: None)
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.qobuz_check_login()).ok
+
+
+def _account_checked(api, rec):
+    """`login use` / `login check youtube|soundcloud`: the check reads no browser (a fake fallback); the save is the call's."""
+    from types import SimpleNamespace
+    api._svc.fallback = lambda **kw: SimpleNamespace(
+        check_account=lambda *a, **k: {"ok": True, "problem": None, "kbps": 256, "detail": ""})
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.setup_account("youtube", "chrome")).ok
+
+
+def _signed_in(api, rec):
+    """`login sign-in`: a browser that is there and already shows a login, a fake check; no page opens (the services' opener
+    records). The set-up's locks are not the call's."""
+    from types import SimpleNamespace
+    from unittest import mock
+
+    from discjockey import browsers
+    api._svc.fallback = lambda **kw: SimpleNamespace(
+        check_account=lambda *a, **k: {"ok": True, "problem": None, "kbps": 256, "detail": ""})
+    api.lock_recorder.words.clear()
+    with mock.patch.object(browsers, "installed", lambda home, apps=None: ["chrome"]), \
+            mock.patch.object(browsers, "logins", lambda s, b, h: {"readable": True, "problem": None, "profiles": ["Default"]}):
+        assert wait_job(api, rec, api.account_sign_in("youtube", "chrome")).ok
 
 
 def _music_elsewhere(api, rec):

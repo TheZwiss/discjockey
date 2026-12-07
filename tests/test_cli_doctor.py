@@ -234,7 +234,7 @@ def test_every_command_a_problem_says_to_run_is_one_the_command_line_has(capsys)
     assert {"problem", "note"} <= {c["state"] for c in answer["checks"]}
     runs = {n["run"] for p in answer["problems"] for n in p["next"]} | {
         s["then"] for p in answer["problems"] for s in p["person_steps"] if s["then"]}
-    assert {"setup status", "login list", "rekordbox status", "rekordbox backups", "job list --all", "library scan",
+    assert {"setup status", "login list", "login check qobuz", "login check youtube", "rekordbox status", "rekordbox backups", "job list --all", "library scan",
             "job show job:0a1b2c3d", "limits show qobuz", "limits show soundcloud", "tools status"} <= runs
     for run in runs:
         assert parser.parse(shlex.split(run)).command, run

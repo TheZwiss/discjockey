@@ -231,6 +231,10 @@ line to see it on the right.
   without a tick, and the sources list shows YouTube Premium as not set up. If you get Premium later, **Check again**
   turns the login into the Premium one.
 - **Check again** tests a saved login again; **Sign out** forgets it.
+  In the Terminal: `login use <service> --browser <browser>` is **Use this login**, `login sign-in <service> --browser
+  <browser>` is **Sign in** (it waits until you have signed in), `login check <service>` is **Check again**,
+  `login sign-out <service> --yes` is **Sign out**, and `login skip qobuz` or `login skip spotify` is Setup's **I don't
+  have Qobuz** or **I don't use Spotify**.
 - **Spotify:** shows which account is connected, with **Connect again** and **Sign out**.
   The Spotify app's Client ID can be changed under "Spotify app (Client ID)". If you skipped Spotify in Setup,
   connect it here when you want to use Spotify playlists.

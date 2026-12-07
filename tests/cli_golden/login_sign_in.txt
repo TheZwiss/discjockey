@@ -1,0 +1,12 @@
+✓ SoundCloud Go+ works (256 kbps).
+
+Service  soundcloud
+Browser  chrome
+Profile  Default
+Saved    yes
+
+Check
+Ok       yes
+Problem  none
+Kbps     256
+Message  ✓ SoundCloud Go+ works (256 kbps).

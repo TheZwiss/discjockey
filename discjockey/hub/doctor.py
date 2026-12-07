@@ -140,9 +140,9 @@ def _tools(i: Inputs) -> list[dict]:
 
 
 def _logins(i: Inputs) -> list[dict]:
-    # V4.7 makes the next `login check <service>`
     return [_problem(words.DOCTOR_LOGIN.format(service=SERVICE_NAMES[service]),
-                     next=[_next("login list", words.DOCTOR_WHY_LOGINS)]) for service in failed_logins(i.downloads)]
+                     next=[_next(f"login check {service}", words.DOCTOR_WHY_LOGIN_CHECK),
+                           _next("login list", words.DOCTOR_WHY_LOGINS)]) for service in failed_logins(i.downloads)]
 
 
 def _folder_access(i: Inputs) -> list[dict]:
