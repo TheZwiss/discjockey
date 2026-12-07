@@ -89,8 +89,8 @@ DROPPED = frozenset(("media_url", "select", "setup_check_account"))
 
 # Commands that run no engine method of their own: the command line's own words.
 # The `job` words read the registry directly (`cli/follow.py`); the window's job methods below have no command of their own.
-HOUSEKEEPING = (("help",), ("where",), ("app", "open"), ("call",), ("job", "list"), ("job", "show"), ("job", "follow"),
-                ("job", "wait"), ("job", "stop"))
+HOUSEKEEPING = (("help",), ("where",), ("app", "open"), ("app", "install-command"), ("call",), ("job", "list"),
+                ("job", "show"), ("job", "follow"), ("job", "wait"), ("job", "stop"))
 
 # What the window asks before it does a `needs_yes` command, and says under the question: `<command> -> words`. A
 # command line that is run without `--yes` answers `refused`, `needs_yes` with these words as `message`; a command
@@ -106,6 +106,7 @@ CONFIRM: dict[str, str] = {
     "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
                    "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
                    "folder.",
+    "tools rollback": "Go back to the yt-dlp from before the last update? Use this when downloads got worse after it.",
     "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
                          "since is dropped. Your library as it is now is saved first.",
 }
@@ -170,9 +171,6 @@ DISPATCH: dict[str, str] = {
     "batch undo": "the id kind of the first word: `aiff:N` runs batch_undo, `moves:N` runs undo_moves",
     "version use": "`--link URL` runs use_link, else a candidate runs use_candidate",
     "duplicate keep": "`--all` runs keep_duplicates (SWITCHES), else keep_file with the file id; --dry-run runs keep_preview",
-    "folder crates show": "several folders run set_crates_shown, one runs set_crate_shown",
-    "folder crates hide": "several folders run set_crates_shown, one runs set_crate_shown",
-    "folder crates default": "several folders run set_crates_shown, one runs set_crate_shown",
     "login check": "the service word: qobuz runs qobuz_check_login, any other runs setup_account with the saved browser",
     "login sign-in": "the service word: spotify runs setup_spotify_login, any other runs account_sign_in",
     "login sign-out": "the service word: spotify runs spotify_sign_out, any other runs setup_forget_account",
@@ -187,10 +185,12 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 # The built methods that work without a bound music folder (every other one answers `refused`, `no_library` first): a
 # fact `help --json` lists as the `no_library` reason. tests/test_cli_housekeeping.py runs every built read with none
 # chosen to pin it (the writes among them, `set_auto_upgrade`, `set_sync_scope`, `set_read_liked_music`, `set_music_folder`
-# and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen).
+# and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen; the tools
+# jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
                               "set_read_liked_music", "set_music_folder", "setup_skip_import", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
-                              "open_external", "open_licenses", "open_privacy_settings", "doctor"))  # Settings works before a folder is chosen
+                              "open_external", "open_licenses", "open_privacy_settings", "doctor",
+                              "update_tools", "rollback_tools"))  # Settings works before a folder is chosen
 
 # What a run that reads the playlist services ends with besides its own refusals: the problem kinds of `run.SetupProblem`
 # and `sources.SourceError` (`jobs.problem_of` hands them on as they are; each is a row of `outcomes.KIND_OUTCOME`).
@@ -322,19 +322,31 @@ def _playlist_edits() -> list[Entry]:
 
 
 def _crate_entries() -> list[Entry]:
-    out = []
-    for word, shown in (("show", True), ("hide", False), ("default", None)):
-        out.append(_e("set_crates_shown", f"folder crates {word}", "B", params={"paths": _positional("folder", many=True)},
-                      fixed={"shown": shown}, planned="phase 4: V4.8"))
-        out.append(_e("set_crate_shown", f"folder crates {word}", "B", params={"path": _positional("folder")},
-                      fixed={"shown": shown}, planned="phase 4: V4.8"))
+    """`folder crates show|hide|default`: one method for one folder or several (`set_crates_shown`: one transaction),
+    the engine stores the override only where it differs from the folder's default (D24). `set_crate_shown` is the
+    window's one-folder save, kept for `call`."""
+    out = [_e("set_crates_shown", f"folder crates {word}", "B", f"folder crates {word} Crate/House",
+              params={"paths": _positional("crate", many=True)}, fixed={"shown": shown}, built=True,
+              answers=("refused", "library_lock"))
+           for word, shown in (("show", True), ("hide", False), ("default", None))]
+    out.append(_e("set_crate_shown", "", "B", built=True, answers=("refused", "library_lock")))
     return out
 
 
 def _favourite_entries() -> list[Entry]:
-    return [_e("set_favourites", f"library favourites {op}", "B", params={"keys": _positional(f"favourites:{op}", many=True)},
-               planned="phase 4: V4.8")
-            for op in ("add", "remove", "move")]
+    """`library favourites add|remove|move`: the engine applies the edit to the list (`edit_favourites`, D26); the
+    window's whole-list save `set_favourites` keeps a commandless row (`call set_favourites`)."""
+    examples = {"add": "library favourites add playlist:Hard_Bounce",
+                "remove": "library favourites remove playlist:Hard_Bounce",
+                "move": "library favourites move playlist:Hard_Bounce --to 1"}
+    out = [_e("edit_favourites", f"library favourites {op}", "B", example,
+              params={"keys": _positional("favourite", many=True),
+                      **({"to": Arg("--to", type="int", required=True, word="N")} if op == "move" else {})},
+              fixed={"op": op}, without=() if op == "move" else ("to",), cli_first=True, built=True,
+              answers=("refused", "library_lock"))
+           for op, example in examples.items()]
+    out.append(_e("set_favourites", "", "B", built=True, answers=("refused", "library_lock")))
+    return out
 
 
 ENTRIES: tuple[Entry, ...] = (
@@ -456,8 +468,10 @@ ENTRIES: tuple[Entry, ...] = (
     _e("set_sync_scope", "sync scope on", "J", "sync scope on kind:weekly", params={"on": _positional("scope_item", many=True)},
        fixed={"off": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("setup_check_tools", "tools status", "R", "tools status", built=True),
-    _e("update_tools", "tools update", "J", planned="phase 4: V4.8"),
-    _e("rollback_tools", "tools rollback", "J", needs_yes=True, planned="phase 4: V4.8"),
+    _e("update_tools", "tools update", "J", "tools update", built=True, locks={"support"},
+       answers=("library_lock", "offline")),
+    _e("rollback_tools", "tools rollback", "J", "tools rollback --yes", needs_yes=True, built=True, locks={"support"},
+       answers=("library_lock", "refused")),
     _e("open_licenses", "open licences", "R", "open licences --print", params={"print_only": Arg("--print", type="bool")}, built=True, answers=("refused",)),
     *_favourite_entries(),
     *_crate_entries(),

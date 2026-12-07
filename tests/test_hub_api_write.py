@@ -22,7 +22,7 @@ from discjockey.sources import spotify
 from discjockey.acquire import AcquireResult, Ready
 from discjockey.align import Alignment
 from discjockey.events import ImportProgress, Result, SourceChosen, Waiting
-from discjockey.hub import ids, jobs, plan_store, registry
+from discjockey.hub import ids, jobs, plan_store, registry, views
 from discjockey.library import load_state, run_lock, save_state
 from discjockey.models import Candidate, ScanSummary, WatchedFolder
 from discjockey.pacing import Budget, NoPacer, SharedPacer
@@ -2188,6 +2188,47 @@ def test_set_crate_shown_hides_and_shows_and_none_goes_back_to_the_default(tmp_p
     assert api.set_crate_shown(3, True)["kind"] == "refused"
 
 
+def test_a_crate_switch_stores_only_a_state_that_differs_from_the_folders_default(tmp_path, monkeypatch):
+    """D24: the engine decides what override to store; the window and the command line ask for the state they want."""
+    api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
+    house, hard = str(folder / "House"), str(folder / "Hard")
+
+    def stored():
+        with db.connect(paths.db_file, read_only=True) as conn:
+            return db.crate_overrides(conn)
+
+    assert api.set_crate_shown(house, True)["shown"] is True and stored() == {}  # shown is this folder's default
+    assert api.set_crate_shown(house, False)["shown"] is False and stored() == {house: False}
+    assert api.set_crate_shown(house, True)["shown"] is True and stored() == {}  # back to the default state: no row
+    api.set_crate_shown(house, False)
+    assert api.set_crates_shown([house, hard], True)["shown"] is True and stored() == {}
+    assert api.set_crates_shown([house, hard], False)["shown"] is False and stored() == {house: False, hard: False}
+    assert api.set_crates_shown([house, hard], None)["shown"] is None and stored() == {}
+
+
+def test_a_crate_switch_stores_a_shown_state_under_a_folder_with_more_crates_than_the_limit(tmp_path, monkeypatch):
+    fake_spotify(monkeypatch)
+    paths = music_root(tmp_path, upgrade=True)
+    folder = import_folder(tmp_path, 1)
+    for i in range(views.CRATE_LIMIT + 1):
+        (folder / f"Crate {i:02d}").mkdir()
+        (folder / f"Crate {i:02d}" / f"Example Artist - Crate {i}.aiff").write_bytes(f"crate{i}".encode() * 50)
+    fake_import(monkeypatch)
+    api, rec = make_api(paths)
+    wait_job(api, rec, api.add_watched_folder(str(folder)))
+    crate = str(folder / "Crate 00")
+    assert api._crate_defaults()[crate] is False and len(api._crate_defaults()) == views.CRATE_LIMIT + 1
+
+    def stored():
+        with db.connect(paths.db_file, read_only=True) as conn:
+            return db.crate_overrides(conn)
+
+    assert api.set_crate_shown(crate, False)["shown"] is False and stored() == {}  # hidden is the default here
+    assert api.set_crate_shown(crate, True)["shown"] is True and stored() == {crate: True}
+    assert [c["hidden"] for c in api.sidebar()["watched"][0]["crates"]].count(False) == 1
+    assert api.set_crates_shown([crate], None)["shown"] is None and stored() == {}
+
+
 def test_set_crate_shown_refuses_a_path_that_is_no_crate_of_a_watched_folder(tmp_path, monkeypatch):
     """Leftovers C2 (issue 29): only the type of `path` was checked, so any string became a stored switch."""
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
@@ -2383,8 +2424,8 @@ def test_a_save_that_fails_for_any_other_reason_than_a_lock_does_not_say_try_aga
         assert (answer["ok"], answer["kind"]) == (False, "config_invalid"), error
         assert "Try again" not in answer["message"]
     locked = sqlite3.OperationalError("database is locked")
-    monkeypatch.setattr(db, "set_crate_shown", lambda conn, path, shown: (_ for _ in ()).throw(locked))
-    assert api.set_crate_shown(str(folder / "House"), True)["kind"] == "busy"
+    monkeypatch.setattr(db, "set_crates_shown", lambda conn, shown_by_path: (_ for _ in ()).throw(locked))
+    assert api.set_crate_shown(str(folder / "House"), False)["kind"] == "busy"
 
 
 def test_a_save_without_library_db_is_refused_and_says_what_to_do(tmp_path, monkeypatch):

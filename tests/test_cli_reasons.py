@@ -46,6 +46,8 @@ PINNED = {
     ("sync read", "sync_running"): "jobs.start_refresh raises it; tests/test_cli_sync.py (a read while a sync runs)",
     ("sync read", "library_lock"): "jobs.start_refresh: the read runs already",
     ("playlist add-liked", "exists"): "_liked_music_checked; tests/test_cli_playlists.py",
+    ("tools update", "offline"): "tool_updates._get; tests/test_cli_tools_app.py",
+    ("tools rollback", "refused"): "tool_updates.rollback and CliApi.prejob_rollback_tools; tests/test_cli_tools_app.py",
 }
 # the commands that need no music folder and still answer `config_invalid`, by the file that is damaged: they read it
 # themselves, so `answers` lists it and the damaged-file test below pins it

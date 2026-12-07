@@ -3,7 +3,7 @@
 through `call.run`, which calls a `HubApi` method (`bind.py`, headless) and wraps its answer in the envelope
 (`envelope.py`): with `--json` stdout holds exactly that object, also for a usage error and a crash, and the exit code
 is the outcome's (`hub/outcomes.py` `EXIT`). Without `--json` the answer is a text page (`render/`), notices and
-problems go to stderr. A line whose command word is `setup` or `update` (not rebuilt yet) goes unchanged to the old
+problems go to stderr. A line whose command word is `setup` (not rebuilt yet) goes unchanged to the old
 parser in `legacy.py`; no argument, or only `--json`, is `help`; any other line without a command word was the bare
 sync and answers where it went (`parser.SYNC_MOVED_WORDS`). Imports yt-dlp through the engine: only after
 `tools.activate()`."""

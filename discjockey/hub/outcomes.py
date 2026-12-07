@@ -151,6 +151,8 @@ STEPS: dict[str, Step] = {
     "folder_gone": Step("Put the folder {folder} back, or choose another folder.", None),
     "install_tools": Step("Paste `{hint}` into the Terminal.", "tools status"),
     "reopen_window": Step("Quit Discjockey and open it again.", None),
+    "add_to_path": Step('Add this line to ~/.zprofile, then open a new Terminal tab: `export PATH="{folder}:$PATH"`.',
+                        "where"),
 }
 
 

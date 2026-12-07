@@ -1,4 +1,4 @@
-"""discjockey setup (one-time logins) and discjockey update (the newest yt-dlp, tool_updates)."""
+"""discjockey setup (one-time logins)."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
-from . import REPO, library, qobuz, tool_updates, tools
+from . import REPO, library, qobuz, tools
 from .sources import spotify
 from .library import Paths
 from .settings import SettingsError, update_settings
@@ -135,20 +135,6 @@ def _qobuz_login(paths: Paths) -> None:
         print(QOBUZ_PASSWORD_STEPS)
         input("Press Enter when your Qobuz account has a password. ")
     qobuz.interactive_login(paths)
-
-
-def run_update(support: Path) -> int:
-    """discjockey update: the newest yt-dlp into the support folder (tool_updates); streamrip comes with Discjockey
-    and is updated with it."""
-    try:
-        before, after, restart = tool_updates.update(support)
-    except tool_updates.ToolsError as e:
-        print(e)
-        return 2
-    print(tool_updates.update_line(before, after))
-    if restart:
-        print("Start Discjockey again to use it.")
-    return 0
 
 
 MUSIC_FOLDER_INTRO = """\

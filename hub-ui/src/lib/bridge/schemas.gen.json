@@ -4114,7 +4114,7 @@
               "type": "null"
             }
           ],
-          "description": "The user's switch now; null: back to the default.",
+          "description": "The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that differs from the default is stored.",
           "x-shown": true
         }
       },
@@ -4145,7 +4145,7 @@
               "type": "null"
             }
           ],
-          "description": "The user's switch now; null: back to the default.",
+          "description": "The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that differs from the default is stored.",
           "x-shown": true
         }
       },
@@ -5809,6 +5809,71 @@
         "count",
         "path",
         "state"
+      ],
+      "type": "object"
+    },
+    "FavouritesEdited": {
+      "additionalProperties": false,
+      "description": "What `library favourites add|remove|move` (`edit_favourites`) answer: a brief save that starts no job.",
+      "properties": {
+        "changed": {
+          "description": "The keys this call added, removed or moved; none when the list was as asked already.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "favourites": {
+          "description": "The keys now stored, in order (`playlist:<ref>`, `folder:<path>`; a favourite whose playlist or folder is away right now is in it, in its place).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "op": {
+          "description": "What was asked.",
+          "enum": [
+            "add",
+            "remove",
+            "move"
+          ],
+          "x-shown": false
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`move`: the key's place among the favourites `library collections` lists, after the call; null for add and remove.",
+          "x-shown": true
+        },
+        "total": {
+          "description": "How many favourites `library collections` lists after the call.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "unchanged": {
+          "description": "The keys it named that were so already: already favourites (add), no favourites (remove), or already in the asked place (move).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "op",
+        "favourites",
+        "changed",
+        "unchanged",
+        "place",
+        "total"
       ],
       "type": "object"
     },
@@ -19184,6 +19249,7 @@
     "dashboard": "Dashboard",
     "doctor": "Doctor",
     "downloads_view": "DownloadsViewAnswer",
+    "edit_favourites": "FavouritesEdited",
     "facts_preview": "FactsPreview",
     "fill_facts": "FactsResult",
     "find_logins": "FindLogins",

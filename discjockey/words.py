@@ -42,8 +42,8 @@ NOUN_WORDS = {
     "aiff": "Make files AIFF and give them clean names.",
     "batch": "The batches Discjockey made: list, show, carry on or undo one.",
     "check": "The checks to do in rekordbox after a file changed.",
-    "folder": "The folders Discjockey watches for your own files.",
-    "library": "Your library: list it, its collections, what is in Superseded/, read it again, read file facts.",
+    "folder": "The folders Discjockey watches for your own files, and which of their folders the sidebar shows.",
+    "library": "Your library: list it, its collections, your favourites, what is in Superseded/, read it again, read file facts.",
     "missing": "Songs whose file is missing: list them, download again or remove from your library.",
     "rekordbox": "rekordbox's library: its state, whether it matches your files, what a change would do, its backups.",
     "report": "The reports of past syncs: list them, show one.",
@@ -60,9 +60,9 @@ NOUN_WORDS = {
     "limits": "The daily download limits: what is used, what another limit would do.",
     "playlist": "Your playlists: list them, check a link, and add, remove, rename, move or switch one on or off.",
     "login": "The download logins: their state, the browsers that hold one.",
-    "tools": "The programs Discjockey needs: are they there.",
+    "tools": "The programs Discjockey needs: are they there, get the newest yt-dlp, or go back to the one before.",
     "setup": "Setup: what it still needs, whether a folder can be your music folder.",
-    "app": "This app: open its window, its version and whether a newer one is out.",
+    "app": "This app: open its window, its version, whether a newer one is out, and the short name `discjockey` for the Terminal.",
     "open": "Show a song, a folder or a report in the Finder, or open a web page.",
     "history": "What changed, newest first, and how to undo it.",
     "doctor": "Everything that is wrong, and what to do about it.",
@@ -394,6 +394,60 @@ IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a fo
                   "add <folder>`.")
 MUSIC_FOLDER_SET = "Your music folder is {path} now."
 MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
+# `library favourites add|remove|move` (the Favourites of the Library's sidebar; a favourite's name is its playlist's
+# folder name, else the last part of its folder's path)
+FAVOURITE_WORDS = "Say a playlist (playlist:<name>) or a folder (folder:<path>): favourites hold those."
+FAVOURITE_NOT_A_PLACE = ("{name} can't be a favourite: a favourite is a playlist, a Library folder that no playlist uses, "
+                         "a watched folder or a folder inside one.")
+FAVOURITE_MOVE_ONE = "Move one favourite at a time: name one playlist or folder, and --to N."
+FAVOURITE_TO = "--to counts from 1, the first favourite."
+FAVOURITE_NOT_STORED = "{name} is not one of your favourites."
+FAVOURITE_AWAY = ("{name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is "
+                  "away), so it has no place to move to. `library favourites remove` takes it out.")
+FAVOURITE_OP = "Say add, remove or move; only move takes a place (--to N)."
+FAVOURITES_ADDED = "Added to your favourites: {names}."
+FAVOURITES_ALREADY = "Already in your favourites: {names}."
+FAVOURITES_REMOVED = "Removed from your favourites: {names}."
+FAVOURITES_NOT_THERE = "Not in your favourites: {names}."
+FAVOURITE_MOVED = "{name} is now favourite {place} of {total}."
+FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
+FAVOURITES_SAVED = "Your favourites, in order: {names}."  # `call set_favourites`: the window's whole-list save
+FAVOURITES_NONE = "You have no favourites now."
+NOTHING_CHANGED = "Nothing was changed."
+# `tools update` and `tools rollback` (yt-dlp in the support folder; `tool_updates` holds the errors' words)
+TOOLS_JOB_RUNNING = "Another Discjockey job is already updating the tools. Wait until it has finished."
+TOOLS_NEWEST = "yt-dlp {now} is already the newest. Nothing was changed."
+TOOLS_UPDATED = "Updated yt-dlp from {was} to {now}. Discjockey's next command uses it."
+TOOLS_GOT = "Got yt-dlp {now}. Discjockey's next command uses it."
+TOOLS_BACK = ("Went back from yt-dlp {was} to {now}, the version before the last update. Discjockey's next command "
+              "uses it.")
+TOOLS_BACK_WHY = "goes back to yt-dlp {was} if downloads got worse"
+# `app install-command` (the short name `discjockey`: a two-line script in a folder on the PATH)
+SHORT_NAME_WRITTEN = "Wrote {file}: typing `discjockey` in a new Terminal tab now runs Discjockey."
+SHORT_NAME_OFF_PATH = ("Wrote {file}. Its folder is not on your PATH yet, so `discjockey` works once you have done the "
+                       "step below.")
+SHORT_NAME_SAME = "{file} already runs this Discjockey. Nothing was changed."
+SHORT_NAME_SAME_OFF_PATH = " Its folder is not on your PATH yet: see the step below."
+SHORT_NAME_DRY = "Would write {file}, a two-line script that runs {runs}."
+SHORT_NAME_DRY_OFF_PATH = " Its folder is not on your PATH yet."
+SHORT_NAME_NOT_OURS = ("{file} is there already and Discjockey did not write it, so it stays as it is. Name another "
+                       "folder with --dir.")
+SHORT_NAME_NOT_A_FOLDER = "--dir names {folder}, which is not a folder."
+SHORT_NAME_FAILED = "Discjockey couldn't write {file} ({reason}). Nothing was changed."
+# `folder crates show|hide|default` (which of a watched folder's folders the sidebar lists as crates)
+CRATE_WORDS = "Say a folder with music inside a watched folder, as a path or folder:<path>."
+NOT_A_CRATE = "{path} is not a folder with music inside a watched folder. `folder list` lists them."
+CRATES_SHOWN_ONE = "{name} shows in the sidebar now."
+CRATES_SHOWN = "{n} folders show in the sidebar now."
+CRATES_HIDDEN_ONE = ("{name} is hidden from the sidebar now. Library's filter still finds it; `folder crates show` "
+                     "brings it back.")
+CRATES_HIDDEN = ("{n} folders are hidden from the sidebar now. Library's filter still finds them; `folder crates show` "
+                 "brings them back.")
+CRATES_DEFAULT_ONE = ("{name} is back to its folder's default: shown, unless the folder holds more than {limit} folders "
+                      "with music.")
+CRATES_DEFAULT = ("{n} folders are back to their folder's default: shown, unless the folder holds more than {limit} "
+                  "folders with music.")
+
 # `sync scope on|off` takes a playlist or folder by its name (`CliApi._resolve_scope_item`)
 SCOPE_ITEM_WORDS = "Say a playlist (playlist:<name>), a folder (folder:<path>) or a weekly kind (kind:retry, kind:weekly)."
 SCOPE_UNCHANGED = "The Sync scope is as you asked already: nothing to change."  # `sync scope on|off` that changed nothing

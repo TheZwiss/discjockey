@@ -1551,6 +1551,16 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
             "playlists": playlists, "watched": entries, "library_folders": library_folders}
 
 
+def crate_defaults(state: dict, watched: Iterable[WatchedFolder]) -> dict[str, bool]:
+    """Every crate of the watched import folders (any depth, whatever the user's switch says) -> whether it shows in the
+    sidebar by default: yes, unless its folder holds more than CRATE_LIMIT crates (the one definition of the default:
+    `crates` hides by it, `sidebar_targets` and the crate switches' checks take their paths from it). `watched`:
+    db.watched_folders."""
+    imports = [str(f.path) for f in watched if f.kind == "import"]
+    found = crates([e["path"] for e in tracks_with_file(state)], imports, {})
+    return {c["path"]: not w["too_many"] for w in found.values() for c in w["crates"]}
+
+
 def sidebar_targets(state: dict, lines: Sequence[pf.Row], watched: Iterable[WatchedFolder]) -> tuple[set[str], set[str]]:
     """What the sidebar can list right now, without building it (the keys a save checks): the Favourites keys that
     resolve (`playlist:<ref>`, `folder:<path>` of a Library folder, a watched import folder or a crate) and the paths
@@ -1561,8 +1571,7 @@ def sidebar_targets(state: dict, lines: Sequence[pf.Row], watched: Iterable[Watc
     used = {fold(r.folder) for r in lines}
     names = {n for e in with_file if (n := site.library_folder(e["path"])) is not None and fold(n) not in used}
     imports = [str(f.path) for f in watched if f.kind == "import"]
-    found = crates([e["path"] for e in with_file], imports, {})
-    crate_paths = {c["path"] for w in found.values() for c in w["crates"]}
+    crate_paths = set(crate_defaults(state, watched))
     keys = {f"playlist:{r.ref}" for r in lines} | {f"folder:Library/{n}" for n in names}
     keys |= {f"folder:{w}" for w in imports} | {f"folder:{c}" for c in crate_paths}
     return keys, crate_paths

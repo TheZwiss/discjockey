@@ -1,0 +1,8 @@
+House is now favourite 1 of 3.
+
+Op          move
+Favourites  folder:<tmp>/Crate/House, playlist:3DiscjockeyExampleList, playlist:0DiscjockeyExampleList
+Changed     folder:<tmp>/Crate/House
+Unchanged   none
+Place       1
+Total       3

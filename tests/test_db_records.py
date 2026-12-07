@@ -177,25 +177,27 @@ def test_a_crate_switch_is_kept_until_it_is_removed(path):
     old, new = "/Volumes/Example/Crates/Old", "/Volumes/Example/Crates/New"
     with db.connect(path) as conn:
         assert db.crate_overrides(conn) == {}
-        db.set_crate_shown(conn, old, False)
-        db.set_crate_shown(conn, new, True)
+        db.set_crates_shown(conn, {old: False})
+        db.set_crates_shown(conn, {new: True})
         assert db.crate_overrides(conn) == {old: False, new: True}
-        db.set_crate_shown(conn, old, True)
+        db.set_crates_shown(conn, {old: True})
         assert db.crate_overrides(conn) == {old: True, new: True}
-        db.set_crate_shown(conn, new, None)  # back to the default
-        db.set_crate_shown(conn, "/Volumes/Example/Crates/Never", None)  # nothing to remove: no change
+        db.set_crates_shown(conn, {new: None})  # back to the default
+        db.set_crates_shown(conn, {"/Volumes/Example/Crates/Never": None})  # nothing to remove: no change
         assert db.crate_overrides(conn) == {old: True}
 
 
 def test_several_crate_switches_are_saved_all_or_none(path):
     one, two = "/Volumes/Example/Crates/One", "/Volumes/Example/Crates/Two"
     with db.connect(path) as conn:
-        db.set_crates_shown(conn, [one, two], False)
+        db.set_crates_shown(conn, {one: False, two: False})
         assert db.crate_overrides(conn) == {one: False, two: False}
         with pytest.raises(sqlite3.Error):
-            db.set_crates_shown(conn, [one, object()], True)  # the second can't be stored: the first is not kept either
+            db.set_crates_shown(conn, {one: True, object(): True})  # the second can't be stored: the first is not kept either
         assert db.crate_overrides(conn) == {one: False, two: False}
-        db.set_crates_shown(conn, [one, two], None)
+        db.set_crates_shown(conn, {one: True, two: None})  # one call can set and remove
+        assert db.crate_overrides(conn) == {one: True}
+        db.set_crates_shown(conn, {one: None})
         assert db.crate_overrides(conn) == {}
 
 
@@ -205,7 +207,7 @@ def every_write(conn, now=NOW):
     db.store_read(conn, sync_read([spotify_read(track("t1", "First Song"))], now), [BOUNCE], now=now)
     db.store_infos(conn, {BOUNCE: info("First Name")}, now)
     db.set_favourites(conn, [f"playlist:{BOUNCE}"])
-    db.set_crate_shown(conn, "/Volumes/Example/Crates/Old", False)
+    db.set_crates_shown(conn, {"/Volumes/Example/Crates/Old": False})
 
 
 def written(path):
@@ -217,7 +219,7 @@ def test_no_write_bumps_the_generation_or_shows_in_the_snapshot(path):
     before = generation_and_snapshot(path)
     with db.connect(path) as conn:
         every_write(conn)
-        db.set_crate_shown(conn, "/Volumes/Example/Crates/Old", None)
+        db.set_crates_shown(conn, {"/Volumes/Example/Crates/Old": None})
     assert generation_and_snapshot(path) == before
 
 
@@ -226,7 +228,7 @@ WRITES = {
                                              [BOUNCE], now=LATER),
     "store_infos": lambda conn: db.store_infos(conn, {BOUNCE: info("Second Name")}, LATER),
     "set_favourites": lambda conn: db.set_favourites(conn, ["folder:Library/Old_Hardstyle"]),
-    "set_crate_shown": lambda conn: db.set_crate_shown(conn, "/Volumes/Example/Crates/Old", True),
+    "set_crate_shown": lambda conn: db.set_crates_shown(conn, {"/Volumes/Example/Crates/Old": True}),
 }
 
 

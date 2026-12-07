@@ -66,10 +66,10 @@ def login_problem(e: BaseException) -> str:
         return "This Qobuz account is not allowed to download tracks."
     if isinstance(e, (InvalidAppIdError, InvalidAppSecretError)):
         return ("Qobuz did not accept Discjockey's app key, even after fetching a new one. Qobuz probably changed "
-                "its web player: run discjockey update, then discjockey setup")
+                "its web player: run discjockey tools update, then discjockey setup")
     # streamrip raises plain exceptions when Qobuz changes its web player
     return (f"Could not log in to Qobuz ({type(e).__name__}). Check the internet connection; "
-            "if it keeps happening, run: discjockey update, then discjockey setup")
+            "if it keeps happening, run: discjockey tools update, then discjockey setup")
 
 
 def _clear_app_secrets(paths: SupportPaths, cfg: Config) -> None:

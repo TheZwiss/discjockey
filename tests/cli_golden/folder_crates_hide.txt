@@ -1,0 +1,4 @@
+House is hidden from the sidebar now. Library's filter still finds it; `folder crates show` brings it back.
+
+Paths  <tmp>/Crate/House
+Shown  no

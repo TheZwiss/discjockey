@@ -1,5 +1,4 @@
-"""`setup` and `update`, the two words of the old command line that are left (`cli/legacy.py`; V4.8b and V4.7b remove
-them). The sync that used to run beside them is `sync run`: tests/test_cli_sync.py, test_cli_sync_phase.py."""
+"""`setup`, the one word of the old command line that is left (`cli/legacy.py`; V4.7b removes it). The sync that used to run beside them is `sync run`: tests/test_cli_sync.py, test_cli_sync_phase.py."""
 import pytest
 
 import discjockey.cli.legacy as cli
@@ -43,17 +42,15 @@ def test_setup_never_prints_streamrip_login_text(root, monkeypatch, capsys):
     assert "Qobuz login failed" in out and "5f4dcc3b" not in out and "dj@example.com" not in out
 
 
-@pytest.mark.parametrize("command", ["setup", "update"])
-def test_setup_and_update_wait_for_a_running_sync(root, monkeypatch, capsys, command):
+def test_setup_waits_for_a_running_sync(root, monkeypatch, capsys):
     from discjockey import setup_cmd
-    monkeypatch.setattr(setup_cmd, f"run_{command}", lambda *a: pytest.fail("must not run during a sync"))
+    monkeypatch.setattr(setup_cmd, "run_setup", lambda *a: pytest.fail("must not run during a sync"))
     with run_lock(Paths(root, support=root / ".support").lock):
-        assert cli.main([command]) == 3
+        assert cli.main(["setup"]) == 3
     assert "still going" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", ["setup", "update"])
-def test_setup_and_update_hold_the_lock(root, monkeypatch, command):
+def test_setup_holds_the_lock(root, monkeypatch):
     from discjockey import setup_cmd
 
     def body(*a):  # a sync started meanwhile would have to wait
@@ -62,8 +59,8 @@ def test_setup_and_update_hold_the_lock(root, monkeypatch, command):
                 pass
         return 0
 
-    monkeypatch.setattr(setup_cmd, f"run_{command}", body)
-    assert cli.main([command]) == 0
+    monkeypatch.setattr(setup_cmd, "run_setup", body)
+    assert cli.main(["setup"]) == 0
 
 
 def test_no_keyboard_input_gives_a_plain_message(root, monkeypatch, capsys):
@@ -94,20 +91,12 @@ def test_setup_with_a_google_qobuz_account_shows_the_password_steps(root, monkey
     assert "alias discjockey=" in out and str(REPO / "bin" / "discjockey") in out and "bin/discjockey" in out
 
 
-def test_without_a_music_folder_update_says_where_to_choose_it(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("DISCJOCKEY_SUPPORT", str(tmp_path / "support"))
-    assert cli.main(["update"]) == 2
-    assert cli.NOT_CHOSEN_TEXT in capsys.readouterr().out
-    assert not (tmp_path / "support" / "config.json").exists()
-
-
 def test_a_missing_music_folder_changes_nothing(tmp_path, monkeypatch, capsys):
     from discjockey import library
     monkeypatch.setenv("DISCJOCKEY_SUPPORT", str(tmp_path / "support"))
     library.write_music_folder(tmp_path / "support", tmp_path / "unplugged")
-    for command in (["update"], ["setup"]):
-        assert cli.main(command) == 2
-        assert "isn't there: " + str(tmp_path / "unplugged") in capsys.readouterr().out
+    assert cli.main(["setup"]) == 2
+    assert "isn't there: " + str(tmp_path / "unplugged") in capsys.readouterr().out
     assert not (tmp_path / "unplugged").exists()
 
 
@@ -195,16 +184,15 @@ def test_setup_with_a_broken_settings_file_says_so(root, monkeypatch, capsys):
 # command line's: tests/test_cli_frame.py, test_cli_rekordbox.py, test_cli_batches.py) ---
 
 
-def test_the_legacy_words_still_parse():
-    for argv in (["setup"], ["update"]):
-        assert cli.parse_args(argv).command == argv[0]
+def test_the_legacy_word_still_parses():
+    assert cli.parse_args(["setup"]).command == "setup"
     with pytest.raises(SystemExit):  # `convert` and `rename` are `aiff convert` and `aiff rename` of the new line
         cli.parse_args(["convert", "--all", "lossless"])
 
 
 def test_the_sync_flags_went_with_the_bare_sync_and_one_word_is_needed(capsys):
-    for argv in ([], ["--dry-run"], ["--yes", "update"], ["update", "--yes"], ["--limit", "3", "setup"],
-                 ["--json", "setup"], ["update", "--json"]):
+    for argv in ([], ["--dry-run"], ["--yes", "setup"], ["setup", "--yes"], ["--limit", "3", "setup"],
+                 ["--json", "setup"], ["setup", "--json"], ["update"]):  # `update` is `tools update` of the new line
         with pytest.raises(SystemExit) as e:
             cli.parse_args(argv)
         assert e.value.code == 2, argv
@@ -225,66 +213,3 @@ def test_hub_is_no_legacy_word_any_more(capsys):
         cli.parse_args(["hub"])
     import discjockey.cli as the_command_line
     assert the_command_line.main(["hub"]) == 2 and "hub is not a command" in capsys.readouterr().err
-
-
-def test_a_busy_support_lock_in_the_terminals_update_is_a_busy_answer_not_a_traceback(root, capsys, monkeypatch):
-    """The legacy `update` prints the busy words (exit 3), no traceback."""
-    from discjockey import tool_updates
-
-    def busy(support):
-        raise library.SupportBusy()
-
-    monkeypatch.setattr(tool_updates, "update", busy)
-    assert cli.main(["update"]) == 3  # the terminal's update: busy words, no traceback
-    out = capsys.readouterr()
-    assert "Another Discjockey process" in out.out and "Traceback" not in out.out + out.err
-
-
-@pytest.mark.parametrize("method", ["update_tools", "rollback_tools"])
-def test_the_terminals_update_is_busy_while_a_tools_job_runs_in_the_registry(root, monkeypatch, capsys, method):
-    """`tools update` is not built yet, so the legacy `update` is the terminal's only way to it: it goes through the
-    same refusal `HubApi._support_job` gives (a tools job of this support folder already running, in any process)."""
-    from discjockey import setup_cmd
-    from discjockey.hub import registry
-    monkeypatch.setattr(setup_cmd, "run_update", lambda *a: pytest.fail("must not run beside a tools job"))
-    files = registry.Registry(root / ".support").create(method, "x", {}, "terminal", {})
-    files.update(status="running")
-    files.flush()
-    try:
-        assert cli.main(["update"]) == 3
-    finally:
-        files.update(status="done")
-        files.flush()
-        files.release_claim()
-    out = capsys.readouterr().out
-    assert "updating the tools" in out and "Traceback" not in out
-    monkeypatch.setattr(setup_cmd, "run_update", lambda *a: 0)
-    assert cli.main(["update"]) == 0  # the job is over: not refused any more
-
-
-@pytest.mark.shapes_unchecked  # the tools update is a stub under its real kind
-def test_the_terminals_update_is_busy_while_the_windows_own_update_tools_job_runs(root, monkeypatch, capsys):
-    """S8: a tools update the window started is in the registry (`via: window`) like a terminal's: the legacy `update`
-    refuses beside it (`TOOLS_JOB_RUNNING`), and runs once it has ended."""
-    import threading
-    from hub_helpers import make_unbound_api
-    from discjockey import setup_cmd, tool_updates
-    running, release = threading.Event(), threading.Event()
-
-    def update(support, **kw):
-        running.set()
-        release.wait(20)
-        return "1", "2", False
-
-    monkeypatch.setattr(tool_updates, "update", update)
-    monkeypatch.setattr(setup_cmd, "run_update", lambda *a: pytest.fail("must not run beside a tools job"))
-    api, _ = make_unbound_api(root / ".support")
-    assert api.update_tools()["ok"] and running.wait(10)
-    try:
-        assert cli.main(["update"]) == 3
-    finally:
-        release.set()
-        assert api._jobs.wait(10)
-    assert cli.TOOLS_JOB_RUNNING in capsys.readouterr().out
-    monkeypatch.setattr(setup_cmd, "run_update", lambda *a: 0)
-    assert cli.main(["update"]) == 0  # the job is over: not refused any more

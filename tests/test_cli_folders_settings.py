@@ -338,7 +338,8 @@ def test_no_engine_sentence_points_at_a_command_that_is_not_built_yet():
     for name, span in named:
         first = span.split()[0]
         if first in nouns and len(span.split()) > 1 and not span.split()[1].startswith(("-", "<")):
-            assert " ".join(span.split()[:2]) in runnable, (name, span)
+            said = span.split()  # a command is two words, or three (`library favourites remove`, `folder crates show`)
+            assert any(said[:len(c.split())] == c.split() for c in runnable), (name, span)
 
 
 # --- sync scope (issue 39 V2.5b) ---

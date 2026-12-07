@@ -68,6 +68,9 @@ says which folders this process works on: `data.music.path`, `data.support`, `da
 of `data`, with a meaning for each field) and its `dry_run_schema`. `<noun> --help` is the same as `help <noun>`.
 `discjockey app open` opens the window on the person's screen; do it only when the person wants the window.
 
+A person who wants to type just `discjockey` runs `discjockey app install-command` (`--dry-run` first; `--dir` for
+another folder than `~/.local/bin`). Agents never need it: use the full path.
+
 ## The contract
 
 Every command follows the same rules, so you can drive all of them the same way.
@@ -188,7 +191,8 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    first, tell the person in plain words what it would do (counts, the songs, what goes to `Superseded/`, whether
    rekordbox must be closed), and run it only when they said yes to that. Then run the same line with `--plan <id>`.
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
-   `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `sync read`, `import run`,
+   `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `library favourites …`,
+   `folder crates …`, `tools update`, `tools rollback`, `sync read`, `import run`,
    `playlist add-liked`, `batch resume`) is for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
@@ -301,6 +305,7 @@ rekordbox (Discjockey says so after a batch and never writes to sticks).
 | Everything about one song (the detail view the window shows) | `track show TRACK` |
 | A file's spectrum (the measurement behind the quality verdict); `--which current\|upgrade` | `track spectrum TRACK` |
 | What sits in `Superseded/`, with its size and whether rekordbox still points at it | `library superseded` |
+| **W** Favourites: add, remove, or move one to place N (the order `library collections` lists) | `library favourites add\|remove C…`, `library favourites move C --to N` |
 | Read the library's files again (after files moved outside Discjockey) | **W** `library scan` |
 | Read the facts of the person's own files (needed before big AIFF plans) | **W** `library facts [--dry-run]` |
 | What changed, newest first (changes to `playlists.txt` too), and the command that undoes each (of the playlist changes only the newest one not yet undone offers one, and only while the file is as that change left it; running an undo closes that change, so the undos can be run newest first, one after the other) | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |
@@ -412,6 +417,7 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | To do | Run |
 |---|---|
 | The folders Discjockey watches for the person's own music | `folder list` |
+| **W** Which of a watched folder's folders the sidebar shows: show, hide, or back to the folder's default | `folder crates show\|hide\|default PATH…` |
 | What watching a folder would find, before adding it | `folder check PATH` |
 | **W** Watch a folder (nothing is copied, moved, renamed or re-tagged) / stop watching one (needs `--yes`) | `folder add PATH --dry-run` / `folder remove folder:PATH --dry-run`, then `--yes` |
 | What Settings holds; the Auto-upgrade switch; reading Liked music (needs a YouTube login) | `settings show`; **W** `settings set auto-upgrade on\|off`, `settings set read-liked-music on\|off` |
@@ -421,6 +427,7 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | **W** Keep one file of a group (the other files go to `Superseded/`, with no undo) / keep every file | `duplicate keep dup:IDS file:N --dry-run`, then without `--dry-run` / `duplicate keep dup:IDS --all` |
 | Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
 | The programs Discjockey needs (ffmpeg, ffprobe, deno, yt-dlp) | `tools status` |
+| **W** Get the newest yt-dlp (it comes from the internet, goes into the support folder only, and the next command uses it; `next` names the undo) / go back to the yt-dlp from before the last update (needs `--yes`; refused when there is none) | `tools update` / `tools rollback --yes` |
 | What Setup still needs; whether a folder can be the music folder | `setup status`, `setup music PATH --dry-run` |
 | **W** Choose the music folder (your music stays where it is; a relative PATH is the caller's). `--yes` is needed when the folder holds other files or replaces the one in use. An open window keeps showing the old library: the answer's person step asks to reopen it | `setup music PATH --yes` |
 | **W** Count Setup's step "Your existing music" as done (add a folder of music later with `folder add`) | `setup skip-import` |
@@ -530,21 +537,19 @@ touching files or records. More commands arrive in later releases, so check `hel
 
 - **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube. `login list` and `setup status`
   only read.
-- **Tools:** updating or rolling back the download tools (`update` in the old command line does update yt-dlp).
-- **Library organisation:** favourites and the crates shown in the browser.
 - **Playing a track** in the window's player.
 - **Setup in the Terminal** is the old command line `discjockey setup`: it asks Setup's questions in the Terminal, the
   music folder first (it needs a real Terminal window), and ends with the line that lets you type just `discjockey`.
   It is not for agents.
 
-`setup` and `update` are the two words left of the old command line. They take no `--json`. Exit codes: 0 done, 2 setup
-problem or no music folder, 3 another run holds the library or the support lock (for `update` also a tools update that
-already runs), 130 stopped. `discjockey setup --help` and `discjockey update --help` print their flags; each leaves the
-old command line when its replacement is built.
+`setup` is the one word left of the old command line. It takes no `--json`. Exit codes: 0 done, 2 setup problem or no
+music folder, 3 another run holds the library or the support lock, 130 stopped. `discjockey setup --help` prints its
+flags; it leaves the old command line when its replacement is built.
 
 The old words are gone and answer `bad_args` with what to say instead: `upgrades` (say `upgrade …`), `upgrade undo`
 (say `track undo`), `rekordbox checked` (say `check done`), `convert` and `rename` (say `aiff convert …` and
-`aiff rename …`), `settings auto-upgrade` (say `settings set auto-upgrade on|off`; `settings show` reads).
+`aiff rename …`), `settings auto-upgrade` (say `settings set auto-upgrade on|off`; `settings show` reads), `update` (say
+`tools update`).
 
 ## If you work on Discjockey's code
 

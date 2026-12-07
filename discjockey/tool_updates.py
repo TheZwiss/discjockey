@@ -80,8 +80,8 @@ def http_get(url: str) -> bytes:
 # --- PyPI ---
 
 def _get(fetch: Callable[[str], bytes], url: str) -> bytes:
-    """One download. ToolsError: OFFLINE when the server can't be reached, SERVER_ERROR when it answered with an
-    error status. The detail goes to the log."""
+    """One download. ToolsError: OFFLINE (kind `offline`) when the server can't be reached, SERVER_ERROR when it
+    answered with an error status. The detail goes to the log."""
     try:
         return fetch(url)
     except HttpStatus as e:
@@ -89,19 +89,22 @@ def _get(fetch: Callable[[str], bytes], url: str) -> bytes:
         raise ToolsError(SERVER_ERROR) from None
     except Exception as e:  # requests' connection errors and timeouts
         log.warning("download tools: %s: %s", type(e).__name__, e)
-        raise ToolsError(OFFLINE) from None
+        raise ToolsError(OFFLINE, "offline") from None
+
+
+def disk_reason(e: OSError) -> str:
+    """A disk problem in plain words (the one table: the tools folder and `short_name` say it alike)."""
+    if e.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "the disk is full"
+    if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "Discjockey isn't allowed to write there"
+    return "the disk refused"
 
 
 def _disk_error(e: OSError) -> ToolsError:
     """A disk problem in plain words; the OS's own text only goes to the log."""
     log.warning("download tools: disk error: %s", e)
-    if e.errno in (errno.ENOSPC, errno.EDQUOT):
-        reason = "the disk is full"
-    elif e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
-        reason = "Discjockey isn't allowed to write there"
-    else:
-        reason = "the disk refused"
-    return ToolsError(DISK.format(reason=reason))
+    return ToolsError(DISK.format(reason=disk_reason(e)))
 
 
 def _fetch_json(fetch: Callable[[str], bytes], url: str) -> dict:
@@ -486,11 +489,3 @@ def current_status(support: Path) -> dict:
     """status() of this process."""
     running, builtin = _defaults(support, None, None)
     return status(support, running=running, builtin=builtin)
-
-
-def update_line(before: dict, after: dict) -> str:
-    """The console's line for update() or rollback()."""
-    was, now = before.get("yt-dlp"), after.get("yt-dlp")
-    if tools.same_version(was, now):
-        return f"yt-dlp {now} is already the newest."
-    return f"yt-dlp {was} -> {now}" if was else f"yt-dlp updated to {now}"

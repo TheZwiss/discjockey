@@ -114,6 +114,7 @@ NEEDS_FULL_PATH = "Give the full path of the file: it starts with /. {path} is n
 NO_PATH = "A bought file needs the path of the file."
 CLIENT_ID = re.compile(r"[0-9a-fA-F]{32}")
 NO_FOLDER = "That folder isn't one of the watched folders."
+FAVOURITE_OPS = ("add", "remove", "move")  # `CliApi.edit_favourites`
 FAVOURITE_KEYS = ("playlist:", "folder:")  # what a Favourite's key starts with (plan library stage 5, D3)
 ONE_READ_SERVICES = ("soundcloud", "youtube_music")  # a pasted link: their fetch also gives the page facts (want_info)
 BAD_FAVOURITES = "That list of favourites isn't one Discjockey can keep."
@@ -147,13 +148,15 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
                                  "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
                                  "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
-                                 "prejob_mark_warnings_seen"))  # `settings_view` needs none
+                                 "prejob_mark_warnings_seen", "edit_favourites"))  # `settings_view` needs none
+TOOL_JOBS = ("update_tools", "rollback_tools")  # the support-only jobs of `HubApi._support_job`: one at a time per support folder
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
                  "local_path": "PATH", "playlist_version": "VERSION", "files_choice": "move|leave",
                  "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK", "same_answer": "yes|no",
-                 "plan_track": "TRACK", "scope_item": "playlist:NAME|folder:PATH|kind:retry|kind:weekly"}
+                 "plan_track": "TRACK", "scope_item": "playlist:NAME|folder:PATH|kind:retry|kind:weekly",
+                 "favourite": "playlist:NAME|folder:PATH", "crate": "PATH|folder:PATH"}
 
 
 @dataclass(frozen=True)
@@ -329,6 +332,12 @@ def cli_first(fn):
     call = _answering(fn)
     call.is_cli_first = True
     return call
+
+
+def _crate_switch(shown: bool | None, default: bool) -> bool | None:
+    """What a crate's switch stores for the state asked for: nothing (None) for the default state or for "back to the
+    default", else the state (D24: an override is stored only where it differs from the folder's default)."""
+    return None if shown is None or shown == default else shown
 
 
 def _lock_error(e: sqlite3.Error) -> bool:
@@ -1605,17 +1614,28 @@ class HubApi:
             watched = db.watched_folders(conn)
         return views.sidebar_targets(self._state(), pf.load(self._paths.playlists_file).rows, watched)
 
+    def _crate_defaults(self) -> dict[str, bool]:
+        """`views.crate_defaults` for the library as it is: every crate of the watched import folders (whatever the
+        user's switch says) -> whether it shows by default. A library with no records yet has none."""
+        if not self._paths.db_file.exists():
+            return {}
+        with self._move_log() as conn:
+            watched = db.watched_folders(conn)
+        return views.crate_defaults(self._state(), watched)
+
     @bridge
     def set_crate_shown(self, path: str, shown: bool | None) -> dict:
         """Shows or hides the crate at snapshot path `path` in the sidebar (Settings' switch; None goes back to the
-        default, D8): a brief save, not a job. `path` must be a crate of a watched folder right now."""
+        default, D8): a brief save, not a job. `path` must be a crate of a watched folder right now. `shown` is the
+        state asked for; only one that differs from the crate's default is stored (D24)."""
         if not isinstance(path, str) or not path or not (shown is None or isinstance(shown, bool)):
             raise ValueError(BAD_CRATE)
         if not self._paths.db_file.exists():
             raise OpProblem(NO_RECORDS, "refused")
-        if path not in self._sidebar_targets()[1]:
+        defaults = self._crate_defaults()
+        if path not in defaults:
             raise ValueError(BAD_CRATE)
-        self._brief_write(lambda conn: db.set_crate_shown(conn, path, shown))
+        self._brief_write(lambda conn: db.set_crates_shown(conn, {path: _crate_switch(shown, defaults[path])}))
         return {"path": path, "shown": shown}
 
     @bridge
@@ -1628,11 +1648,11 @@ class HubApi:
         if not self._paths.db_file.exists():
             raise OpProblem(NO_RECORDS, "refused")
         wanted = list(dict.fromkeys(paths))
-        known = self._sidebar_targets()[1]
-        if not all(p in known for p in wanted):
+        defaults = self._crate_defaults()
+        if not all(p in defaults for p in wanted):
             raise ValueError(BAD_CRATE)
-
-        self._brief_write(lambda conn: db.set_crates_shown(conn, wanted, shown))
+        self._brief_write(lambda conn: db.set_crates_shown(
+            conn, {p: _crate_switch(shown, defaults[p]) for p in wanted}))
         return {"paths": wanted, "shown": shown}
 
     @bridge
@@ -4232,15 +4252,92 @@ class HubApi:
         `console`."""
         return self._jobs.start(kind, work, hold_library=False)
 
-    def _support_job(self, kind: str, work) -> Job:
-        """A support-only job (design §6.1: `tools update`, `tools rollback`): refused `busy` while a write job of this
-        support folder runs, in this process (`Jobs.start`) or another (the registry); it takes no library lock, only the
-        support lock inside its work."""
+    def _tools_job_elsewhere(self) -> dict | None:
+        """A tools update or rollback of another process of this support folder, from the registry (`TOOL_JOBS`, by the
+        job's `kind` or, for an older record, its `method`). `{job, via, command}`, or None. Own jobs never count, as in
+        `_library_job_elsewhere`: a job of this process answers `busy` in `Jobs.start`."""
+        own = self._jobs.own_ids
+        for state in registry.Registry(self._support.support).list(all=True):
+            if state.get("status") not in registry.ACTIVE or state.get("id") in own:
+                continue
+            if (state.get("kind") or state.get("method")) in TOOL_JOBS:
+                return {"job": state["id"], "via": state.get("via"), "command": state.get("command")}
+        return None
+
+    def _support_job_checked(self) -> None:
+        """What `_support_job` refuses, changing nothing: `busy` while a write job of this support folder holds the
+        library (`library_lock`), and `busy` while a tools update or rollback of it runs in another process
+        (`support_lock`: they hold the support lock only once their download is in memory, so the lock alone would not
+        stop a second one from downloading too)."""
         holder = self._library_job_elsewhere()
         if holder is not None:
             raise Busy("Another Discjockey job is working on your music folder. Wait until it has finished.", "busy",
                        reason="library_lock", data={"holder": holder})
+        holder = self._tools_job_elsewhere()
+        if holder is not None:
+            raise Busy(engine_words.TOOLS_JOB_RUNNING, "busy", reason="support_lock", data={"holder": holder})
+
+    def _support_job(self, kind: str, work) -> Job:
+        """A support-only job (design §6.1: `tools update`, `tools rollback`): refused `busy` while a write job of this
+        support folder runs, in this process (`Jobs.start`) or another (the registry), and while another tools job of it
+        runs (`_support_job_checked`); it takes no library lock, only the support lock inside its work."""
+        self._support_job_checked()
         return self._jobs.start(kind, work, hold_library=False)
+
+    def _tools_words(self, method: str, result: dict) -> dict:
+        """What `tools update` and `tools rollback` say (design §8.3): the versions before and after, and that the next
+        command uses the new one. A tools update that changed something offers its undo. `data.restart` is the window's
+        word: true only while a window is open (it runs the old yt-dlp until it is opened again), with the step to say so."""
+        was, now = result["before"].get("yt-dlp"), result["after"].get("yt-dlp")
+        out: dict = {}
+        if tools.same_version(was, now):
+            out["message"] = engine_words.TOOLS_NEWEST.format(now=now)
+        elif method == "rollback_tools":
+            out["message"] = engine_words.TOOLS_BACK.format(was=was, now=now)
+        elif was is None:
+            out["message"] = engine_words.TOOLS_GOT.format(now=now)
+        else:
+            out["message"] = engine_words.TOOLS_UPDATED.format(was=was, now=now)
+        if method == "update_tools" and was is not None and not tools.same_version(was, now):
+            out["next"] = [{"run": "tools rollback --yes", "why": engine_words.TOOLS_BACK_WHY.format(was=was)}]
+        restart = bool(result.get("restart")) and windows.count_open(self._support.support) > 0
+        out["data"] = {"restart": restart}
+        if restart:
+            out["person_steps"] = [outcomes.person_step("reopen_window")]
+        return out
+
+    def _favourites_words(self, result: dict) -> str:
+        """What `library favourites add|remove|move` says (design §8.3): the keys changed, then the ones that were so
+        already, `NOTHING_CHANGED` last when none changed."""
+        name = self._scope_namer()
+        changed, unchanged = ([", ".join(name(k) for k in result[part]) for part in ("changed", "unchanged")])
+        sentences = []
+        if result["op"] == "move":
+            if result["changed"]:
+                sentences.append(engine_words.FAVOURITE_MOVED.format(name=changed, place=result["place"], total=result["total"]))
+            if result["unchanged"]:
+                sentences.append(engine_words.FAVOURITE_IN_PLACE.format(name=unchanged, place=result["place"], total=result["total"]))
+        else:
+            said = engine_words.FAVOURITES_ADDED, engine_words.FAVOURITES_ALREADY
+            if result["op"] == "remove":
+                said = engine_words.FAVOURITES_REMOVED, engine_words.FAVOURITES_NOT_THERE
+            if result["changed"]:
+                sentences.append(said[0].format(names=changed))
+            if result["unchanged"]:
+                sentences.append(said[1].format(names=unchanged))
+        if not result["changed"]:
+            sentences.append(engine_words.NOTHING_CHANGED)
+        return " ".join(sentences)
+
+    @staticmethod
+    def _crates_words(paths: list[str], shown: bool | None) -> str:
+        """What `folder crates show|hide|default` says: the state asked for, of one folder (by name) or several."""
+        one, many = {True: (engine_words.CRATES_SHOWN_ONE, engine_words.CRATES_SHOWN),
+                     False: (engine_words.CRATES_HIDDEN_ONE, engine_words.CRATES_HIDDEN),
+                     None: (engine_words.CRATES_DEFAULT_ONE, engine_words.CRATES_DEFAULT)}[shown]
+        if len(paths) == 1:
+            return one.format(name=PurePosixPath(paths[0]).name, limit=views.CRATE_LIMIT)
+        return many.format(n=len(paths), limit=views.CRATE_LIMIT)
 
     def _result_words(self, method: str, result: dict) -> dict:
         """What the command line says beside a finished write's `result` (design §4.4, §8.3): `{message, data, next,
@@ -4287,6 +4384,15 @@ class HubApi:
             return {"message": engine_words.AUTO_UPGRADE_OFF} if result["auto_upgrade"] is None else {}
         if method == "set_auto_upgrade" and isinstance(result.get("auto_upgrade"), bool):
             return {"message": engine_words.AUTO_UPGRADE_SET[result["auto_upgrade"]]}
+        if method == "edit_favourites" and "op" in result:
+            return {"message": self._favourites_words(result)}
+        if method == "set_favourites" and isinstance(result.get("favourites"), list):
+            name = self._scope_namer()
+            names = ", ".join(name(k) for k in result["favourites"])
+            return {"message": engine_words.FAVOURITES_SAVED.format(names=names) if names else engine_words.FAVOURITES_NONE}
+        if method in ("set_crate_shown", "set_crates_shown") and "shown" in result:
+            paths = result["paths"] if method == "set_crates_shown" else [result["path"]]
+            return {"message": self._crates_words(paths, result["shown"])}
         if method == "set_read_liked_music" and isinstance(result.get("read_liked_music"), bool):
             return {"message": engine_words.LIKED_MUSIC_SET[result["read_liked_music"]]}
         if method == "save_limits" and "limit" in result:
@@ -4308,6 +4414,8 @@ class HubApi:
             if elsewhere:
                 out["person_steps"] = [outcomes.person_step("reopen_window")]
             return out
+        if method in TOOL_JOBS and isinstance(result.get("before"), dict):
+            return self._tools_words(method, result)
         if method == "check_music_folder":
             if result.get("message"):  # a folder that cannot be the music folder says why
                 return {"message": result["message"]}
@@ -4898,7 +5006,8 @@ class CliApi(HubApi):
                  "file_move": "_resolve_file_move", "question": "_resolve_question",
                  "duplicate": "_resolve_duplicate", "file": "_resolve_file",
                  "same_answer": "_resolve_same_answer", "candidate": "_resolve_candidate",
-                 "scope_item": "_resolve_scope_item"}  # kind -> the method that makes it (grows per group)
+                 "scope_item": "_resolve_scope_item", "favourite": "_resolve_favourite",
+                 "crate": "_resolve_crate"}  # kind -> the method that makes it (grows per group)
     _resume_first = True
     _skipped_check_is_ok = True
     _via = "terminal"
@@ -5113,6 +5222,22 @@ class CliApi(HubApi):
         self._liked_music_checked()
         return {}
 
+    @_answering
+    def prejob_update_tools(self) -> dict:
+        """`update_tools`' refusals (a write job on the music folder, another tools job) answered before the job: no job
+        record is made for a command that would only be refused."""
+        self._support_job_checked()
+        return {}
+
+    @_answering
+    def prejob_rollback_tools(self) -> dict:
+        """`rollback_tools`' refusals (a write job on the music folder, another tools job, no earlier yt-dlp to go back
+        to) answered before the job, so `tools rollback` says so before `--yes` is asked and makes no job record."""
+        self._support_job_checked()
+        if tool_updates.current_status(self._support.support)["yt-dlp"]["previous"] is None:
+            raise OpProblem(tool_updates.NOTHING_TO_UNDO, "refused")
+        return {}
+
     @cli_first
     def result_words(self, method: str, result: dict) -> dict:
         """What the command line says beside a finished write's `result` (design §4.4, §8.3): `{message, data, next,
@@ -5204,6 +5329,70 @@ class CliApi(HubApi):
         return []
 
     @cli_first
+    def edit_favourites(self, op: str, keys: list[str], to: int | None = None) -> dict:
+        """`library favourites add|remove|move`: edits the Favourites list itself (the engine's list operations, D26;
+        the window's `set_favourites` replaces the whole list). A brief save, not a job: the list is read and written in
+        one save. `add` appends the keys not stored yet (one that is stored already, even one whose place is gone right
+        now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args` and nothing is saved),
+        `remove` takes the stored ones out (a gone one too), `move` puts one stored key at place `to`, counted among the
+        favourites the Library lists (stored and there right now), past the end being the last place; the keys that are
+        gone keep their places. A list that comes out as it was is not written. Answers `FavouritesEdited`."""
+        if op not in FAVOURITE_OPS or (to is not None and op != "move"):
+            raise BadId("usage", engine_words.FAVOURITE_OP)
+        if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
+            raise ValueError(BAD_FAVOURITES)
+        if op == "move":
+            if len(keys) != 1:
+                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE)
+            if isinstance(to, bool) or not isinstance(to, int) or to < 1:
+                raise BadId("usage", engine_words.FAVOURITE_TO)
+        if not self._paths.db_file.exists():
+            raise OpProblem(NO_RECORDS, "refused")
+        resolving = self._sidebar_targets()[0]
+        name = self._scope_namer()
+        answer: dict = {}
+
+        def save(conn):
+            stored = db.favourites(conn)
+            new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
+                                                                    resolving, name)
+            if new != stored:
+                db.set_favourites(conn, new)
+            answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
+                           "total": sum(1 for k in new if k in resolving)})
+
+        self._brief_write(save)
+        return answer
+
+    @staticmethod
+    def _favourites_edited(op: str, stored: list[str], keys: list[str], to: int | None, resolving: Collection[str],
+                           name: Callable[[str], str]) -> tuple[list[str], list[str], list[str], int | None]:
+        """`edit_favourites`' list operations on the `stored` list (`keys` without repeats): `(the new list, the keys
+        changed, the keys that were so already, the moved key's place among the listed favourites)`; raises the
+        refusals of `edit_favourites`, before anything is written."""
+        if op == "add":
+            fresh = [k for k in keys if k not in stored]
+            for key in fresh:
+                if key not in resolving:
+                    raise BadId("unknown_id", engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key)))
+            return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
+        if op == "remove":
+            taken = [k for k in keys if k in stored]
+            return [k for k in stored if k not in taken], taken, [k for k in keys if k not in stored], None
+        key = keys[0]
+        if key not in stored:
+            raise BadId("unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name=name(key)))
+        if key not in resolving:
+            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused")
+        others = [k for k in stored if k != key]
+        listed = [k for k in others if k in resolving]  # the favourites the Library lists, without this one
+        place = min(to, len(listed) + 1)
+        if [k for k in stored if k in resolving].index(key) + 1 == place:
+            return stored, [], [key], place
+        at = others.index(listed[place - 1]) if place <= len(listed) else others.index(listed[-1]) + 1
+        return [*others[:at], key, *others[at:]], [key], [], place
+
+    @cli_first
     def resolve(self, kind: str, values: list[str], song: str | None = None) -> dict:
         """The one place that turns what a person typed into the argument a method takes (the command line never looks
         anything up itself; issue 39 design §3). `kind` is an `Arg.resolve` name of the catalogue, `values` the texts
@@ -5215,7 +5404,8 @@ class CliApi(HubApi):
         word, to the path `reveal` takes), `report_file` (`report:<stamp>`, `last` or `not-lossless`) and `candidate`
         (`cand:<source>:<id>`, to the version a search remembered; `song` is the song's id as typed, for the `next` of
         its refusals) and `scope_item` (`playlist:<name>`, `folder:<path>`, `kind:retry|weekly`, to the target the Sync
-        scope stores)."""
+        scope stores), `favourite` (`playlist:<name>` or a bare name, `folder:<path>`, to the key a favourite is stored by)
+        and `crate` (a path or `folder:<path>`, to the crate's stored path)."""
         resolver = self.RESOLVERS.get(kind)
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
@@ -5228,6 +5418,8 @@ class CliApi(HubApi):
             extra["by_file"] = self._songs_by_file(extra["state"])
         if kind == "candidate":
             extra["song"] = song  # the song as typed: the refusals of a version no search remembered say how to search it
+        if kind == "crate":
+            extra["defaults"] = self._crate_defaults()  # once for the whole call
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
 
     @cli_first
@@ -5485,6 +5677,58 @@ class CliApi(HubApi):
         if any(r.ref == name for r in rows) or word in self._settings().scope_off:
             return word
         raise BadId("unknown_id", engine_words.NO_PLAYLIST.format(name=name))
+
+    def _stored_favourites(self) -> list[str]:
+        """The Favourites' keys as stored (those whose place is gone right now too); none without records."""
+        with self._move_log() as conn:
+            return db.favourites(conn) if conn is not None else []
+
+    def _resolve_favourite(self, text: str) -> str:
+        """`library favourites add|remove|move`: a favourite as it is stored (`playlist:<ref>`, `folder:<path>`). A
+        playlist is named by its playlists.txt line's folder name (any case; `playlist:<name>` or the bare name), a
+        folder as `--in` takes it. A word that names nothing is taken as typed when it is a stored favourite's key or a
+        playlist's ref (`playlist:<ref>`), so a favourite whose place is gone can still be removed. `all`, `unlisted`
+        and anything that is no playlist or folder is `usage`. With no library bound the text is as typed (the method
+        answers `no_library`)."""
+        word = text.strip()
+        if self._bound is None:
+            return word
+        kind, colon, name = word.partition(":")
+        name = name.strip() if colon else word
+        if word in ("all", "unlisted") or (colon and kind not in ("playlist", "folder")) or not name:
+            raise BadId("usage", engine_words.FAVOURITE_WORDS)
+        if kind == "folder" and colon:
+            try:
+                return "folder:" + self._collection_folder(name)
+            except BadId:
+                if word in self._stored_favourites():
+                    return word
+                raise
+        rows = [r for r in self._listed_rows() if r.ref]
+        listed = next((r for r in rows if fold(r.folder) == fold(name)), None)
+        if listed is not None:
+            return f"playlist:{listed.ref}"
+        if (kind == "playlist" and colon and any(r.ref == name for r in rows)) or word in self._stored_favourites():
+            return word
+        raise BadId("unknown_id", engine_words.NO_PLAYLIST.format(name=name))
+
+    def _resolve_crate(self, text: str, defaults: Mapping[str, bool]) -> str:
+        """`folder crates show|hide|default`: a crate of a watched folder (a folder with music inside it), typed as its
+        path (absolute, `~` or relative to where the command runs) or as `folder:<path>`, to the path the records know
+        it by. `defaults` is `_crate_defaults()`, the crates there are right now. A folder that is no crate is
+        `unknown_id` (`NOT_A_CRATE`), an empty word `usage`. With no library bound the text is as typed."""
+        word = text.strip()
+        if word.startswith("folder:"):
+            word = word[len("folder:"):].strip()
+        if not word:
+            raise BadId("usage", engine_words.CRATE_WORDS)
+        if self._bound is None:
+            return word
+        typed = {fold(os.path.abspath(os.path.expanduser(word))), fold(os.path.realpath(os.path.expanduser(word)))}
+        for path in defaults:
+            if fold(os.path.normpath(path)) in typed:
+                return path
+        raise BadId("unknown_id", engine_words.NOT_A_CRATE.format(path=word))
 
     def _collection_folder(self, name: str) -> str:
         """The key of the folder view for a typed path (see `_resolve_collection`); BadId when no folder is there."""
