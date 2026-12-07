@@ -549,6 +549,7 @@ superseded ones.
 - 2026-12-08: `npm run verify` on 709a40ff green (1270 shots, 0 problems; the first try failed at once: cli4b-w had no
   node_modules link). CI 47940020469 (709a40ff) green. **Phase 4 wave B MERGED into main 2c9fb412**, CI 47942088524
   running. Wave B total ~11,880k (agents logged). Not released: release only on the user's word.
-- **RESUME HERE (LATEST, 2026-12-08, phase 4 done on main):** check CI 47942088524 (main 2c9fb412). Wave B is on main,
-  unreleased (its own release on the user's word, e.g. v1.6.0). Next per plan v2: phase 5 (its detailing run), only on
-  the user's go. Optional: remove finished worktrees (cli4b-*).
+- 2026-12-08: CI 47942165781 on main (ba59947d, carries 2c9fb412) green (47942088524 cancelled by the log push).
+  The 21 finished cli4b-* worktrees removed (all clean and merged; branches kept).
+- **RESUME HERE (LATEST, 2026-12-08, phase 4 done on main):** wave B on main 2c9fb412, CI green, unreleased (its own
+  release on the user's word, e.g. v1.6.0). Next per plan v2: phase 5 (its detailing run), only on the user's go.
