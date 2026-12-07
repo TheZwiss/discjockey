@@ -480,7 +480,17 @@ superseded ones.
   pytest 8182 passed. **V4.7b built; phase 4 built.** Merged into feat/cli-4b-writes 28579c35, CI 47904788490 running.
   Diff 68.7k tokens (code 37.6k) → review in two Sonnet parts: A half 1 (d6836c47..19484702, ~27k), B half 2
   (19484702..98c3ca59, ~41k); review-V4.7b.md written. Wave B ~10 524k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b review part A):** Sonnet review V4.7b part A (exp. ~180k) →
-  findings-V4.7bA.md; then part B → findings-V4.7bB.md; then one fix round (fresh Sonnet, WT from feat/cli-4b-writes)
-  → merge + CI → rehearsal (no network, no secrets, made-up password via stdin only) → wave B docs pass, `npm run
-  verify`, CI, merge into main. Release only on the user's word. Rules 12 + 14. Check CI 47904788490 (28579c35).
+- 2026-12-07: CI 47904788490 (28579c35) green. Sonnet review V4.7b part A (a69035ff) **244k** (exp. 180k on 31k: over
+  ~35%; 61 calls, cache 8.4M, fresh 223k, out 80k, advisor 0k) → findings-V4.7bA.md (write refused; saved by me from
+  its final message): 1 Important, 9 Minor, verdict needs fixes. I1 a secret typed on the line (`--password X`,
+  positional, `--password-stdin=X`) echoed in the usage error → `words.SECRET_NOT_ON_LINE`. Minors: closed stdin /
+  hand-started worker on a tty; secret read before the cheap refusals (e-mail check, `call` method check); `<Client ID>`
+  / `<e-mail>` placeholders quoted in `then`/`next.run`; damaged settings found only after the login → prejob
+  `config_invalid`; `current_user` failure after a saved token answers failed → `SPOTIFY_CONNECTED_NO_NAME`; Client ID
+  changed during the sign-in written back → `SPOTIFY_ID_CHANGED` refusal; prompt words into `words.py`; one-hold test;
+  AGENTS.md rule 1 + contract doc rows. No secret path to argv/job files/events/logs/goldens found. Wave B ~10 768k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.7b review part B):** Sonnet review V4.7b part B (exp. ~240k on ~34k
+  without deleted files) → findings-V4.7bB.md; then one fix round (fresh Sonnet, findings A + B, WT from
+  feat/cli-4b-writes 28579c35; split by kind if over ~250k) → merge + CI → rehearsal (no network, no secrets, made-up
+  password via stdin only) → wave B docs pass, `npm run verify`, CI, merge into main. Release only on the user's word.
+  Rules 12 + 14.
