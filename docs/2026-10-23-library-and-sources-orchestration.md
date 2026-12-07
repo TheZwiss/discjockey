@@ -363,7 +363,13 @@ superseded ones.
   pytest 7996 passed; no static change; PLANNED_CEILING 13. For the review: favourite `folder:` relative to the music
   folder vs crate relative to the caller; generic page of favourites writes noisy ("Place none"). handoff-V4.8b-1.md
   (mine). Wave B ~6 941k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b half 2):** Sonnet half 2 (tools update/rollback, legacy `update`
-  deleted, `app install-command`; exp. ~230k, rebuilds the UI) in WT cli4b-8b on feat/cli-4b-favourites after half 1
-  8c990fce, reads handoff-V4.8b-1.md; then merge into feat/cli-4b-writes + CI, Sonnet review (its 2 notes), fix,
-  rehearsal. Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: Sonnet V4.8b half 2 (aa98c430) **261k** (exp. 230k; 94 calls, cache 16.3M, fresh 247k, out 67k, advisor
+  0k): 9fe6cb6c engine (legacy `update` + `run_update`/`update_line` deleted, `short_name.py`, `disk_reason`,
+  `add_to_path`, `offline` kind; `call._checks_first`: a no-argument prejob runs before `needs_yes`), e27e7331 contract
+  + fake offline, cb7e775d commands + goldens; pytest 8046 passed, vitest settings 56, no static change;
+  PLANNED_CEILING 11. Fixed: qobuz.py told users to run `discjockey update`. Merged into feat/cli-4b-writes af65d473,
+  CI 47729273087. Review brief phase4b/review-V4.8b.md (mine; diff 52k with tests, 30k without). Wave B ~7 202k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8b review):** CI 47729273087 on af65d473 → Sonnet review of V4.8b
+  (review-V4.8b.md, exp. ~150k) → findings-V4.8b.md → Sonnet fix round → rehearsal (rehearse-V4.8b.md mine: tools
+  rollback refusals, old `update` word, `app install-command --dir <scratch>`, favourites + crates on the clone; no
+  PyPI). Then V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
