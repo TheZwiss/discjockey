@@ -110,7 +110,7 @@ describe('the fake bridge: Same track batches', () => {
     const ids = (await group('upgrade_ready'))!.items.filter((i) => i.same_track === null).map((i) => i.track_id);
     // leave one track eligible: hide the others
     const keep = ids[0];
-    for (const id of ids.slice(1)) await run(f.hide(id, true));
+    for (const id of ids.slice(1)) await run(f.hide([id], true));
     await run(f.upgrade_all());
     const started = evs.filter((e) => e.type === 'JobStarted' && e.kind === 'upgrade_batch');
     expect(started).toMatchObject([{ track_id: null }]);

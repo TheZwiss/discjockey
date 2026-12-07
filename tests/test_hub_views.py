@@ -529,10 +529,10 @@ def test_track_detail_says_why_the_file_is_not_there():
     assert "online" not in detail(there)
     assert detail(away)["file_state"] == "offline" and detail(away)["audio_url"] is None  # the row says it was away
     assert detail(e("lossless", path="Library/A/x.wav"))["file_state"] == "here"  # no key: there
-    assert detail(e("missing", online=False))["file_state"] == "here"  # no file, nothing away
+    assert detail(e("missing", online=False))["file_state"] == "no_file"  # no file: not "here", nothing away
     gone = detail(there, exists=False)  # its folder is there, the file is not (since the last scan)
     assert gone["file_state"] == "file_missing" and gone["audio_url"] is None
-    assert detail(e("missing"), exists=False)["file_state"] == "here"  # a track without a file has nothing to miss
+    assert detail(e("missing"), exists=False)["file_state"] == "no_file"  # a track without a file has nothing to miss
 
 
 GATE = {"url": "https://hypeddit.com/a/b", "host": "hypeddit.com", "direct": False, "page": "https://sc/1",
@@ -792,11 +792,32 @@ def test_todo_empty_states():
     assert views.todo(state(a=e()), None, False, {}, TODAY)["empty"] == "all_lossless"
     assert views.todo(state(a=e("missing", hidden=True)), None, False, {}, TODAY)["empty"] == "all_hidden"
     assert views.todo(state(a=e("missing")), ("fake",), False, {}, TODAY)["empty"] == "nothing_here"
-    for filt, tracks in ((None, state(a=e())), (None, state(a=e("missing", hidden=True))), (("fake",), state(a=e("missing")))):
+    for filt, tracks in ((None, state(a=e())), (None, state(a=e("missing", hidden=True))), (("fake", "weak"), state(a=e("missing")))):
         out = views.todo(tracks, filt, False, {}, TODAY)
         assert out["empty_text"] == {"all_lossless": "Everything is lossless.", "all_hidden": "Only hidden tracks are left.",
                                      "nothing_here": "Nothing here."}[out["empty"]]
     assert views.todo(state(a=e("missing")), None, False, {}, TODAY)["empty_text"] is None
+
+
+def test_a_listing_of_one_group_says_its_own_empty_words():
+    """`question list`, `duplicate list`, `missing list`... name one group: "Everything is lossless." is wrong for
+    them (issue 39 wave B); several groups or the whole page keep the page's words."""
+    from discjockey.words import TODO_GROUP_EMPTY
+    assert set(TODO_GROUP_EMPTY) == set(views.TODO_GROUP_KEYS)
+    words = {"same_song": "No questions are waiting.", "duplicate": "No duplicates to look at.",
+             "missing_file": "No files are missing."}
+    for key, say in words.items():
+        for tracks in (state(), state(a=e("missing"))):  # nothing at all, and a song in another group
+            out = views.todo(tracks, (key,), False, {}, TODAY)
+            assert out["groups"] == [] and out["empty_text"] == say
+    assert views.todo(state(), ("weak", "fake"), False, {}, TODAY)["empty_text"] == "Everything is lossless."
+    assert views.todo(state(a=e("missing")), ("weak", "fake"), False, {}, TODAY)["empty_text"] == "Nothing here."
+    assert views.todo(state(), None, False, {}, TODAY)["empty_text"] == "Everything is lossless."
+    # a group whose items are all hidden: the hidden words, and with them shown the group is listed (no empty words)
+    hidden = state(a=e("missing", hidden=True))
+    assert views.todo(hidden, ("not_found",), False, {}, TODAY)["empty_text"] == "Only hidden tracks are left."
+    assert views.todo(hidden, ("not_found",), True, {}, TODAY)["empty_text"] is None
+    assert views.todo(hidden, ("weak",), False, {}, TODAY)["empty_text"] == "No weak tracks."
 
 
 def test_todo_others_from_the_last_run_and_the_preview():
@@ -1766,7 +1787,8 @@ def test_a_question_is_a_todo_item_with_its_pair_and_its_why_in_words(why, delta
     assert (pair["song_key"], pair["own_key"], pair["why"], pair["delta_s"]) == ("t1", "local:1", why, delta)
     assert pair["track"] == {"artist": "Example Artist", "title": "Song", "duration_s": 200.0, "folder": "A",
                              "link": "https://open.spotify.com/track/t1"}
-    assert pair["file"] == {"file_id": 7, "song_key": "local:1",
+    assert pair["id"] == "same:t1~local:1"
+    assert pair["file"] == {"file_id": 7, "id": "file:7", "song_key": "local:1",
                             "path": "/Volumes/Example/Music/Example Artist - Song.aiff",
                             "artist": "Example Artist", "title": "Song", "duration_s": 180.0, "quality": "lossless",
                             "quality_label": "LOSSLESS", "online": True, "audio_url": None, "in_playlist": False}
@@ -2041,7 +2063,7 @@ def test_a_file_in_an_import_folder_that_is_away_now_is_offline_or_in_a_folder_n
     assert file_state(mine, {}) == "here" and file_state(mine, None) == "here"
     stored = e("lossless", path="/Volumes/Elsewhere/x.wav", online=False)
     assert file_state(stored, unplugged) == "offline"  # a stored 0 stays offline
-    assert file_state(e("missing"), unplugged) == "here"  # no file, nothing away
+    assert file_state(e("missing"), unplugged) == "no_file"  # no file, nothing away
     inner = {"/Volumes/Example Drive": "unmounted", "/Volumes/Example Drive/Music": "missing"}
     assert file_state(mine, inner) == "folder_missing"  # the innermost watched folder decides
     assert file_state(mine, renamed, exists=False) == "folder_missing"  # the folder comes before the file

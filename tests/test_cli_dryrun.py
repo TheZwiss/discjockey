@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from hub_helpers import choose_music, make_root, services
 
-from discjockey import db, library, report as rep, run as run_mod, words
+from discjockey import db, library, ops, report as rep, run as run_mod, words
 from discjockey import cli
 from discjockey.cli import bind, call, parser
 from discjockey.cli.parser import Flags
@@ -298,6 +298,18 @@ def test_a_dry_run_says_when_the_last_scan_was_and_asks_for_a_scan_when_a_folder
     assert "last scan" in env["next"][0]["why"]
 
 
+def test_a_stale_scan_speaks_of_a_plan_only_where_one_is_stored(lib):
+    stamp_scan(lib, "2026-11-01T10:00:00")
+    os.utime(lib.library, (datetime(2026, 11, 2).timestamp(),) * 2)
+    planned = go(entry(), {"ids": ["a"]}, dry_run=True)  # stores a plan: the plan's words
+    assert "plan_id" in planned["data"] and planned["next"][0]["why"] == words.SCAN_OLDER
+    unplanned = go(entry(dry_run="what_if", method="change"), {}, dry_run=True)  # stores none: no word of a plan
+    assert "plan_id" not in unplanned["data"] and unplanned["next"][0]["why"] == words.SCAN_OLDER_ANSWER
+    kept = go(entry(command=("duplicate", "keep")), {"ids": ["a"]}, dry_run=True)  # lists items, but `NO_PLAN_COMMANDS`
+    assert "plan_id" not in kept["data"] and kept["next"][0]["why"] == words.SCAN_OLDER_ANSWER
+    assert "plan" not in words.SCAN_OLDER_ANSWER
+
+
 def test_a_dry_run_after_the_scan_has_no_next(lib):
     future = (datetime.now() + timedelta(days=1)).isoformat(timespec="seconds")
     stamp_scan(lib, future)
@@ -569,8 +581,12 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "library facts": [({}, {})],
     "aiff convert": [({"track_ids": "all-tracks"}, {}), ({}, {"all": True}), ({}, {"all": True, "todo": "cdj"})],
     "aiff rename": [({"track_ids": "all-tracks"}, {}), ({}, {"all": True})],
-    "sync run": [({}, {}), ({}, {"auto_upgrade_only": True})],
+    "sync run": [({}, {}), ({}, {"switch": True})],
+    "duplicate keep": [({"group_id": "a-duplicate-group", "file_id": "its-first-file"}, {}),
+                       ({"group_id": "a-duplicate-group"}, {"switch": True})],
     "folder add": [({"path": "a-folder"}, {})],
+    "limits set": [({"service": "qobuz", "limit": 40}, {}), ({"service": "qobuz", "limit": 40, "extra_today": 5}, {})],
+    "setup music": [({"path": "a-new-folder"}, {})],
     "folder remove": [({"folder_id": "a-watched-folder"}, {})],
     "playlist add": [({"op.url": SC_SET, "op.folder": "New_set"}, {})],  # (SC_SET is not listed: the file holds A and B)
     "playlist remove": [({"op.playlist": "B"}, {})],
@@ -579,7 +595,14 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "playlist enable": [({"op.playlist": "B"}, {})],
     "playlist disable": [({"op.playlist": "A"}, {})],
     "playlist edit": [({"op.file": "a-playlists-file"}, {})],
+    "version add-file": [({"track_id": "a-lossy-track", "path": "a-bought-file"}, {})],
+    "version reject": [({"track_id": "first-track"}, {})],
+    "version use": [({"track_id": "a-lossy-track", "candidate": "a-found-version"}, {}),
+                    ({"track_id": "a-lossy-track", "url": "https://music.youtube.com/watch?v=Qx2Lr0vB7sE"}, {"switch": True})],
 }
+
+
+WHAT_IFS = {"limits set", "setup music"}  # their dry run is a what-if or a check: it lists no items, so it makes no plan
 
 
 def t9_cases():
@@ -588,7 +611,7 @@ def t9_cases():
 
 @needs_ffmpeg
 @pytest.mark.parametrize("command,args,flags", t9_cases(), ids=lambda v: str(v) if isinstance(v, str) else "")
-def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inline_workers, tmp_path_factory, command, args, flags):
+def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inline_workers, tmp_path_factory, monkeypatch, command, args, flags):
     lib = upgrades
     given = Flags(dry_run=True, **flags)
     args = {k: (lib.tracks if v == "all-tracks" else v) for k, v in args.items()}
@@ -613,8 +636,32 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
         made = rb_backup.Backup.ensure(lib.paths, lib.place, dbid=dbid, batch_id=None, tracks=[])
         made.close(lib.place)
         args["backup"] = made.id
+    if args.get("group_id") == "a-duplicate-group":  # the import's duplicate group of two own files (the import's own job record is the setup's)
+        import shutil
+
+        from hub_helpers import fake_import, own_questions
+        group = own_questions(lib.paths, fake_import(monkeypatch))["group"]
+        shutil.rmtree(lib.paths.support / "jobs")
+        args["group_id"] = group["group_id"]
+        if args.get("file_id") == "its-first-file":
+            args["file_id"] = group["files"][0]["id"]
+    if args.get("track_id") in ("a-lossy-track", "first-track"):  # every `make_lib` song is a not lossless one with its file
+        args["track_id"] = lib.tracks[0]
+        assert library.load_state(lib.paths)["tracks"][lib.tracks[0]]["status"] in ops.NOT_LOSSLESS_YET
+    if args.get("candidate") == "a-found-version":  # a version a search found and remembered: named by its id
+        from discjockey import candidates
+        found = candidates.Candidate("youtube_music", "Qx2Lr0vB7sE", "Get Naughty", "Armin Hermann - Topic", 268.0,
+                                     url="https://music.youtube.com/watch?v=Qx2Lr0vB7sE")
+        candidates.remember(lib.paths, [found])
+        args["candidate"] = f"cand:{found.key}"
+    if args.get("path") == "a-bought-file":  # a WAV outside the music folder (what `version add-file` would copy in)
+        bought = tmp_path_factory.mktemp("bought") / "Bought.wav"
+        bought.write_bytes(b"RIFF bought")
+        args["path"] = str(bought)
     if args.get("path") == "a-folder":  # a folder outside the music folder, empty (what `folder add` would watch)
         args["path"] = str(tmp_path_factory.mktemp("to-watch"))
+    if args.get("path") == "a-new-folder":  # a folder that does not exist yet, outside the music folder (what `setup music` would choose)
+        args["path"] = str(tmp_path_factory.mktemp("room") / "Elsewhere" / "Discjockey")
     if args.get("folder_id") == "a-watched-folder":  # a watched import folder, typed as its path
         watched = tmp_path_factory.mktemp("watched")
         with db.connect(lib.paths.db_file) as conn:
@@ -648,7 +695,7 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
     assert after == before  # every byte and every file outside plans/, cache/ and jobs/, library.db and rekordbox included
     if not is_read_job:  # no job at all: a dry run that is not a read job leaves no record of one
         assert not (support / "jobs").exists()
-    if command in api_module.NO_PLAN_COMMANDS:  # Discard and Undo run on what is there when --yes comes: no plan, no file
+    if command in api_module.NO_PLAN_COMMANDS or command in WHAT_IFS:  # Discard and Undo run on what is there when --yes comes: no plan, no file
         assert "plan_id" not in env["data"] and not (support / "plans").exists()
     else:
         assert [p.name for p in (support / "plans").iterdir()] == [f"{env['data']['plan_id'][5:]}.json"]

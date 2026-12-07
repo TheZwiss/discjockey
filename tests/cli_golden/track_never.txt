@@ -1,0 +1,11 @@
+Switch     never
+Done       t4
+Skipped    t1
+Words      1 song is left out of every sync. 1 song is skipped.
+Recovered  none
+
+Results
+Track id  Artist   Title  State    Reason   Words
+t4        Pegassi  AEIOU  done     none     Left out of every sync: it is never downloaded.
+t1        none     none   skipped  changed  This track is not in the sync plan any more.
+2 of 2 shown

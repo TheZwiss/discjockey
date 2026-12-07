@@ -1,13 +1,16 @@
 """Other versions of a track for the hub's "Wrong song?" dialog: search with match scores, links the user pastes,
-and short previews. Nothing here downloads a whole track or changes state.json."""
+and short previews. Nothing here downloads a whole track or changes state.json. A search's versions are remembered in
+the cache so the command line can name one by its id."""
 from __future__ import annotations
 
 import json
 import os
 import re
 import shutil
+import tempfile
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -21,9 +24,13 @@ from .models import Candidate, Protected, SourceTrack
 
 LENGTH_SCALE_MS = 30_000  # a version this much longer or shorter than the playlist track gets no points for its length
 PREVIEW_S = 30
+PREVIEW_WORK_STALE_S = 3600  # a `.work-*` folder of a preview older than this belongs to one that was killed
 PREVIEW_START_S = 60  # previews start a minute in (after the intro), or at the start of short tracks
 SOURCE_RANK = {"qobuz": 0, "youtube_music": 1, "soundcloud": 2, "youtube": 3}
 FALLBACK = ("youtube_music", "soundcloud", "youtube")
+VERSIONS = "versions"  # in the cache: one file per version a search found (`remember`)
+NO_QOBUZ_PREVIEW = "Qobuz versions have no preview."
+REMEMBERED_FIELDS = ("source", "id", "title", "artist", "duration_s", "url", "isrc", "album", "label", "image_url")
 PROTECTED_FILE = "protected_sources.json"  # in .cache/: versions found to be DRM-protected, never offered again
 LINK_HELP = "Discjockey can use a link to a Qobuz track, a YouTube or YouTube Music video, or a SoundCloud track."
 
@@ -156,6 +163,20 @@ def parse_link(text: str) -> tuple[str, str]:
     raise ValueError(LINK_HELP)
 
 
+def link_key(text: str) -> str | None:
+    """`<source>:<id>` (a `Candidate.key`) of the version a pasted link names, known without a request; None for a
+    SoundCloud link (its id is known only after the lookup) and for a link `parse_link` refuses (ValueError)."""
+    try:
+        source, ref = parse_link(text)
+    except ValueError:
+        return None
+    if source == "qobuz":
+        return f"qobuz:{ref}"
+    if source in ("youtube", "youtube_music"):
+        return f"{source}:{ref.rsplit('v=', 1)[1]}"  # `ref` is the canonical `...watch?v=<11 characters>`
+    return None
+
+
 def link_candidate(text: str, qobuz, fallback) -> Candidate:
     """The version behind a pasted link, with its title and length (asked from Qobuz or yt-dlp, no download)."""
     source, ref = parse_link(text)
@@ -173,20 +194,56 @@ def _safe(text: str) -> str:
     return re.sub(r"[^\w-]", "_", text)[:80]
 
 
+def remember(paths: Paths, cands: Iterable[Candidate]) -> None:
+    """Keeps the versions a search found, one file each in the cache's `versions/` (`<SOURCE:ID>.json`: what a
+    version is, never its `secret` or `direct`), so a later command, of any process, can name one by its id. The newest
+    search's facts win. A window and a terminal may search at once: each file is written whole under its own temporary
+    name, then moved into place. Nothing is pruned (a file is under 1 KB, as the previews beside them stay)."""
+    folder = paths.cache / VERSIONS
+    folder.mkdir(parents=True, exist_ok=True)
+    for cand in cands:
+        text = json.dumps({f: getattr(cand, f) for f in REMEMBERED_FIELDS})
+        fd, tmp = tempfile.mkstemp(dir=folder, prefix=".", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, folder / f"{_safe(cand.key)}.json")
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+
+def remembered(paths: Paths, key: str) -> Candidate | None:
+    """The version `remember` kept under `key` (`SOURCE:ID`); None when there is none, the file is unreadable or it
+    holds another version."""
+    try:
+        data = json.loads((paths.cache / VERSIONS / f"{_safe(key)}.json").read_text(encoding="utf-8"))
+        cand = Candidate(**{f: data[f] for f in REMEMBERED_FIELDS})
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    return cand if cand.key == key else None
+
+
 def preview(paths: Paths, cand: Candidate, fallback) -> Path:
     """30 seconds of a YouTube Music, SoundCloud or YouTube version as AIFF (WebKit plays it) in
     .cache/previews/, reused when it exists. Qobuz versions get no preview: fetching part of a Qobuz stream is the
     same request as a download, outside the pacing."""
     if cand.source not in FALLBACK:
-        raise ValueError("Qobuz versions have no preview.")
+        raise ValueError(NO_QOBUZ_PREVIEW)
     folder = paths.cache / "previews"
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{cand.source}_{_safe(cand.id)}.aiff"
     if out.exists():
         return out
     start = PREVIEW_START_S if (cand.duration_s or 0) >= PREVIEW_START_S + PREVIEW_S + 30 else 0
-    work = folder / f".work-{cand.source}_{_safe(cand.id)}"
-    work.mkdir(exist_ok=True)
+    for old in folder.glob(".work-*"):  # a preview killed outright (SIGKILL, power loss) never ran its `finally`
+        try:
+            stale = time.time() - old.stat().st_mtime > PREVIEW_WORK_STALE_S
+        except OSError:
+            continue
+        if stale:
+            shutil.rmtree(old, ignore_errors=True)
+    work = Path(tempfile.mkdtemp(dir=folder, prefix=f".work-{cand.source}_{_safe(cand.id)}-"))  # two previews of a version never share one
     try:
         try:
             part = fallback.download(cand, work, section=(start, start + PREVIEW_S))

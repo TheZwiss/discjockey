@@ -398,6 +398,83 @@ class FactsPreview(TypedDict):
     total: Annotated[int, F("How many own files lack stored facts.")]
 
 
+# --- `duplicate keep --dry-run` ---
+
+@shape
+class KeepMove(TypedDict):
+    """One file `duplicate keep` would move to Superseded/."""
+    file_id: Annotated[int, F("The file's id.", shown=False)]
+    id: Annotated[str, F("The file's id as the command line takes it, `file:<n>`.")]
+    from_path: Annotated[str, F("Where the file is now, as the records hold it.")]
+    to: Annotated[str, F("Where it would go, relative to the music folder: its place in Superseded/ as things stand.")]
+
+
+@shape
+class KeepPreview(TypedDict):
+    """The dry run of `duplicate keep`: nothing moves, nothing is recorded."""
+    group_id: Annotated[str, F("The group, `dup:<ids>`.", shown=False)]
+    keep: Annotated[str | None, F("The file that stays, as the command line takes it (`file:<n>`); null for `--all`, "
+                                  "which keeps every file.", shown=False)]
+    moves: Annotated[list[KeepMove], F("Each other file of the group, in the order they would move; none for "
+                                       "`--all`.")]
+    words: Annotated[str, F("What would happen, in words: how many files go to Superseded/ and that it can't be "
+                            "undone, or that every file stays and the group isn't asked about again.")]
+
+
+# --- `version add-file --dry-run`, `version reject --dry-run` ---
+
+@shape
+class AddFilePreview(TypedDict):
+    """The dry run of `version add-file`: nothing is copied, converted or moved."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.", shown=False)]
+    rev: Annotated[str, F("The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on "
+                          "the song as it is now.", shown=False)]
+    file: Annotated[str, F("The file you gave, as an absolute path.")]
+    to: Annotated[str, F("Where the copy would go, relative to the music folder (an MP3 goes with the song's not "
+                         "lossless files, as it is never lossless; another file that proves not lossless does too).")]
+    to_aiff: Annotated[bool, F("Your file would be made AIFF first (a FLAC or an MP3 file is).")]
+    current: Annotated[str | None, F("The song's current file when it is on disk: it would move to Superseded/. Null "
+                                     "when there is none.")]
+    words: Annotated[str, F("What would happen, in words.")]
+
+
+@shape
+class RejectPreview(TypedDict):
+    """The dry run of `version reject` (\"None of these\"): nothing moves."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.", shown=False)]
+    rev: Annotated[str, F("The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on "
+                          "the song as it is now.", shown=False)]
+    from_path: Annotated[str, F("The current file, as the records hold it.")]
+    to: Annotated[str, F("Where it would go, relative to the music folder: its place in Superseded/ as things stand.")]
+    parked: Annotated[str | None, F("The upgrade waiting in Upgrades ready that the change deletes, else null.")]
+    words: Annotated[str, F("What would happen, in words.")]
+
+
+@shape
+class UsePreview(TypedDict):
+    """The dry run of `version use` (a version a search found, or a link): nothing is downloaded, moved or counted."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.", shown=False)]
+    rev: Annotated[str, F("The song's rev now: give it as `--if-rev` so the download acts only on the song as this dry "
+                          "run saw it.", shown=False)]
+    source: Annotated[str, F("The version's source (`qobuz`, `youtube_music`, `soundcloud`, `youtube`).", shown=False)]
+    source_name: Annotated[str, F("The source in short words.")]
+    cand_id: Annotated[str | None, F("The version's id, `cand:<source>:<id>`; null for a link.")]
+    title: Annotated[str | None, F("The version's title; null for a link (it is looked up when the job runs).")]
+    artist: Annotated[str | None, F("The version's artist; null for a link.")]
+    duration_s: Annotated[float | None, F("The version's length in seconds; null for a link or when the source gave "
+                                          "none.")]
+    link: Annotated[str | None, F("The link you gave, else null.")]
+    qobuz: Annotated[bool, F("The download comes from Qobuz and counts toward today's Qobuz downloads.")]
+    account: Annotated[str | None, F("The login the download goes through if it offers the better stream (`youtube`, "
+                                     "`soundcloud`), else null.")]
+    current: Annotated[str | None, F("The song's current file when it is on disk: it would move to `to`. Null when "
+                                     "there is none.")]
+    to: Annotated[str | None, F("Where the current file would go, relative to the music folder: its place in "
+                                "Superseded/ as things stand. Null when there is no current file.")]
+    parked: Annotated[str | None, F("The upgrade waiting in Upgrades ready that the change deletes, else null.")]
+    words: Annotated[str, F("What would happen, in words.")]
+
+
 @shape
 class FactsResult(TypedDict):
     """The result of `fill_facts` (`library facts`): the audio facts read for the files that had none (codec, rate, bit
@@ -564,12 +641,31 @@ class Opened(TypedDict):
                            "opened nothing.")]
 
 
+# --- library favourites add|remove|move ---
+
+@shape
+class FavouritesEdited(TypedDict):
+    """What `library favourites add|remove|move` (`edit_favourites`) answer: a brief save that starts no job."""
+    op: Annotated[Literal["add", "remove", "move"], F("What was asked.", shown=False)]
+    favourites: Annotated[list[str], F("The keys now stored, in order (`playlist:<ref>`, `folder:<path>`; a favourite "
+                                       "whose playlist or folder is away right now is in it, in its place).",
+                                       shown=False)]
+    changed: Annotated[list[str], F("The keys this call added, removed or moved; none when the list was as asked "
+                                    "already.", shown=False)]
+    unchanged: Annotated[list[str], F("The keys it named that were so already: already favourites (add), no favourites "
+                                      "(remove), or already in the asked place (move).", shown=False)]
+    place: Annotated[int | None, F("`move`: the key's place among the favourites `library collections` lists, after the "
+                                   "call; null for add and remove.")]
+    total: Annotated[int, F("How many favourites `library collections` lists after the call.")]
+
+
 ANSWERS: dict[str, str] = {
     "settings_view": "SettingsView", "rekordbox_backups": "RekordboxBackups",
     "rekordbox_restore_preview": "RestorePreview", "batches": "Batches", "batch_detail": "BatchDetail",
     "history": "History", "doctor": "Doctor", "status_view": "StatusView", "rekordbox_match": "RekordboxMatch",
-    "library_superseded": "Superseded",
-    "batch_undo_preview": "BatchUndoPreview", "facts_preview": "FactsPreview",
+    "library_superseded": "Superseded", "edit_favourites": "FavouritesEdited",
+    "batch_undo_preview": "BatchUndoPreview", "facts_preview": "FactsPreview", "keep_preview": "KeepPreview",
+    "add_file_preview": "AddFilePreview", "reject_preview": "RejectPreview", "use_preview": "UsePreview",
     "show_in_finder": "Opened", "reveal": "Opened", "open_report": "Opened", "open_licenses": "Opened",
     "open_external": "Opened", "open_privacy_settings": "Opened",
     # J methods: the shape of the job's result

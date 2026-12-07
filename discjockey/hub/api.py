@@ -36,38 +36,39 @@ from urllib.parse import quote
 
 from .. import __version__, align, browsers, candidates, config, db, library, ops, planner, playlists_file as pf, qobuz
 from .. import aiff_plan as plans, audio, cdj, missing, models, quality
-from .. import app_update as update_check, setup_cmd, tool_updates, tools
+from .. import app_update as update_check, tool_updates, tools
 from .. import folders as folders_mod, importer, scanner, sources, tidy
 from ..sources import soundcloud, spotify, youtube_music
 from ..sources.soundcloud import YOU as SOUNDCLOUD_YOU  # the module imports yt-dlp only inside functions
 from .. import auto_upgrade, batches, convert, rekordbox, report as rep, run, upgrades
 from ..rekordbox import backup as rb_backup, lock as rb_lock, match as rb_match, preview as rb_preview, process as rb_process
-from ..accounts import ACCOUNTS, BROWSERS, SERVICE_NAMES, SERVICES, check_message
+from ..accounts import ACCOUNT_OF, ACCOUNTS, BROWSERS, SERVICE_NAMES, SERVICES, SITE_NAMES, check_message
 from ..acquire import make_ready
 from ..candidates import current_key
-from ..fallback import FallbackSource
+from ..fallback import FallbackSource, stream_url
 from ..library import NoLibrary, Paths, Resolved, StateError, SupportPaths
 from ..events import BatchProgress, Cancelled, CancelToken, Result, no_emit
 from ..models import (SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES, AiffBatchRow, BatchResult, BatchRow, Candidate,
-                      PlaylistLine,
+                      DupFile, PlaylistLine,
                       PlaylistRecord, ReadHead, SaveChoice, SourceTrack, WatchedFolder, file_missing, token)
 from ..names import fold, search_fold
-from ..words import SCAN_OLDER, preview_words, rekordbox_words
+from ..words import SCAN_OLDER, SCAN_OLDER_ANSWER, preview_words, rekordbox_words
 from ..ops import OpProblem
 from .. import pending_signs, playlist_words, words as engine_words
 from ..pacing import Budget, SharedPacer, streak_stopped
 from ..qobuz import QobuzError, QobuzLoginRejected, QobuzNotSetUp, QobuzSource, config_file, login_problem
+from .. import settings as settings_mod
 from ..settings import (MAX_DAILY_LIMIT, MAX_EXTRA, SCOPE_KINDS, Settings, SettingsError, extra_json, is_scope_target,
                         load_settings, update_settings_held)
-from ..setup_cmd import TOOL_HINTS
 from ..words import MISSING, NOT_CHOSEN  # the gate's words (`doctor` says them too)
-from ..sources.spotify import REDIRECT_URI
+from ..sources.spotify import REDIRECT_URI, SpotifyError
+from ..tools import TOOL_HINTS
 
 if TYPE_CHECKING:
     from .shapes.setup import PlaylistOp, SaveFiles
 from . import catalog, doctor as doctor_mod, history as history_mod, media as media_mod, plan_store, registry, select, shapes, since as since_mod, spectrum as spec, views
 from .ids import BATCH_KINDS, BadId, fmt as fmt_id, parse as parse_id
-from . import outcomes
+from . import outcomes, windows
 from .outcomes import REASONS as OUTCOME_REASONS, problem_fields
 from .jobs import (NOT_CONNECTED, UNEXPECTED, AppUpdate, Busy, DrivesChanged, FileDropped, Job, Jobs, PreviewStore, SignInPhase,
                    event_dict, finished_of, import_work, problem_of, refresh_work, service_of, sync_work)
@@ -102,7 +103,7 @@ NEWER_CHECK_STEP = "This track was changed again after this batch, so its check 
 CHECK_ENDS_UNDO = " Their undo has ended: `track undo` can't put them back any more."
 BATCH_OR_TRACKS = "Name the tracks or a batch, not both."
 NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "rekordbox restore", "library facts", "folder add", "folder remove",
-                         "missing download", "missing remove"))  # run on what is there when --yes comes: no plan to run
+                         "missing download", "missing remove", "duplicate keep", "version add-file", "version reject", "version use"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file`, `version reject` and `version use`: `--if-rev`, one song)
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
@@ -113,6 +114,7 @@ NEEDS_FULL_PATH = "Give the full path of the file: it starts with /. {path} is n
 NO_PATH = "A bought file needs the path of the file."
 CLIENT_ID = re.compile(r"[0-9a-fA-F]{32}")
 NO_FOLDER = "That folder isn't one of the watched folders."
+FAVOURITE_OPS = ("add", "remove", "move")  # `CliApi.edit_favourites`
 FAVOURITE_KEYS = ("playlist:", "folder:")  # what a Favourite's key starts with (plan library stage 5, D3)
 ONE_READ_SERVICES = ("soundcloud", "youtube_music")  # a pasted link: their fetch also gives the page facts (want_info)
 BAD_FAVOURITES = "That list of favourites isn't one Discjockey can keep."
@@ -141,12 +143,20 @@ LIBRARY_METHODS = frozenset((
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
                                  "library_superseded", "status_view", "prejob_start_sync",
-                                 "prejob_save_playlists", "prejob_add_liked_music", "plan_checked"))  # `settings_view` needs none
+                                 "prejob_save_playlists", "prejob_add_liked_music", "plan_checked",
+                                 "prejob_answer_same_song", "prejob_keep_file", "prejob_keep_duplicates",
+                                 "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
+                                 "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
+                                 "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
+                                 "prejob_mark_warnings_seen", "edit_favourites"))  # `settings_view` needs none
+TOOL_JOBS = ("update_tools", "rollback_tools")  # the support-only jobs of `HubApi._support_job`: one at a time per support folder
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
                  "place": "all|playlist:NAME|folder:PATH|PATH", "report_file": "report:STAMP|last|not-lossless",
                  "local_path": "PATH", "playlist_version": "VERSION", "files_choice": "move|leave",
-                 "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK"}
+                 "folder_rename": "OLD=NEW", "file_move": "file:N|PATH|TRACK", "same_answer": "yes|no",
+                 "plan_track": "TRACK", "scope_item": "playlist:NAME|folder:PATH|kind:retry|kind:weekly",
+                 "favourite": "playlist:NAME|folder:PATH", "crate": "PATH|folder:PATH"}
 
 
 @dataclass(frozen=True)
@@ -211,6 +221,9 @@ _DRIVES_TICK = 2.0  # s: the drives watch looks at the watched folders this ofte
 _SIGN_IN_TIMEOUT = 600.0
 DOWNLOAD_TOOLS_UNREADABLE = "Couldn't read the download tools' versions. The other checks above are still correct."
 log = logging.getLogger(__name__)
+# One line of `history` that a settings change makes: `(operation, message, undo words, the words that made the
+# change)` (`HubApi._update_settings`; `ops.log_change` says what the last two are for)
+SettingLine = tuple[str, str, list[str], list[str]]
 _PRIVACY_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 
@@ -321,6 +334,12 @@ def cli_first(fn):
     return call
 
 
+def _crate_switch(shown: bool | None, default: bool) -> bool | None:
+    """What a crate's switch stores for the state asked for: nothing (None) for the default state or for "back to the
+    default", else the state (D24: an override is stored only where it differs from the folder's default)."""
+    return None if shown is None or shown == default else shown
+
+
 def _lock_error(e: sqlite3.Error) -> bool:
     """Whether SQLite refused because another connection holds the database (SQLITE_BUSY / SQLITE_LOCKED)."""
     return getattr(e, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) or any(
@@ -377,29 +396,42 @@ def _import_folders(paths: Paths | None) -> int:
         return 0
 
 
+def qobuz_login_saved(support: SupportPaths) -> bool:
+    """Whether a Qobuz login (an email or user id and a password or token) is saved in the support folder's streamrip
+    config: the fact Setup's status and `login check qobuz` both go by. It does not ask Qobuz."""
+    try:
+        q = tomllib.loads(config_file(support).read_text(encoding="utf-8")).get("qobuz", {})
+    except (OSError, ValueError):
+        return False
+    return bool(q.get("email_or_userid")) and bool(q.get("password_or_token"))
+
+
+def spotify_files(support: SupportPaths) -> tuple[bool, bool, str | None]:
+    """(a Client ID is saved, a login is saved, the account's saved name) from the two Spotify files; never a secret."""
+    app = login = False
+    user = None
+    try:
+        data = json.loads(support.spotify_app.read_text(encoding="utf-8"))
+        app = bool(data.get("client_id"))
+        user = data.get("user") if isinstance(data.get("user"), str) else None
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        login = bool(json.loads(support.spotify_token.read_text(encoding="utf-8")).get("refresh_token"))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return app, login, user
+
+
 def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which: Callable[[str], str | None],
                  home: Path | None = None) -> dict:
     """What is set up (spec 6.9; the music folder first, spec public-release §4). Never returns any secret, only
     whether it is there. `paths`: the bound library (None: no music folder yet, so no playlists); `music`:
     HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read)."""
     tools = {tool: which(tool) is not None for tool in TOOL_HINTS}
-    spotify_app = spotify_login = qobuz_ok = playlists_ok = False
-    spotify_user = None
-    try:
-        app = json.loads(support.spotify_app.read_text(encoding="utf-8"))
-        spotify_app = bool(app.get("client_id"))
-        spotify_user = app.get("user") if isinstance(app.get("user"), str) else None
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
-        spotify_login = bool(json.loads(support.spotify_token.read_text(encoding="utf-8")).get("refresh_token"))
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
-        q = tomllib.loads(config_file(support).read_text(encoding="utf-8")).get("qobuz", {})
-        qobuz_ok = bool(q.get("email_or_userid")) and bool(q.get("password_or_token"))
-    except (OSError, ValueError):
-        pass
+    spotify_app, spotify_login, spotify_user = spotify_files(support)
+    playlists_ok = False
+    qobuz_ok = qobuz_login_saved(support)
     if paths is not None:
         try:
             playlists_ok = bool(config.load_playlists(paths.playlists_file))
@@ -1595,17 +1627,28 @@ class HubApi:
             watched = db.watched_folders(conn)
         return views.sidebar_targets(self._state(), pf.load(self._paths.playlists_file).rows, watched)
 
+    def _crate_defaults(self) -> dict[str, bool]:
+        """`views.crate_defaults` for the library as it is: every crate of the watched import folders (whatever the
+        user's switch says) -> whether it shows by default. A library with no records yet has none."""
+        if not self._paths.db_file.exists():
+            return {}
+        with self._move_log() as conn:
+            watched = db.watched_folders(conn)
+        return views.crate_defaults(self._state(), watched)
+
     @bridge
     def set_crate_shown(self, path: str, shown: bool | None) -> dict:
         """Shows or hides the crate at snapshot path `path` in the sidebar (Settings' switch; None goes back to the
-        default, D8): a brief save, not a job. `path` must be a crate of a watched folder right now."""
+        default, D8): a brief save, not a job. `path` must be a crate of a watched folder right now. `shown` is the
+        state asked for; only one that differs from the crate's default is stored (D24)."""
         if not isinstance(path, str) or not path or not (shown is None or isinstance(shown, bool)):
             raise ValueError(BAD_CRATE)
         if not self._paths.db_file.exists():
             raise OpProblem(NO_RECORDS, "refused")
-        if path not in self._sidebar_targets()[1]:
+        defaults = self._crate_defaults()
+        if path not in defaults:
             raise ValueError(BAD_CRATE)
-        self._brief_write(lambda conn: db.set_crate_shown(conn, path, shown))
+        self._brief_write(lambda conn: db.set_crates_shown(conn, {path: _crate_switch(shown, defaults[path])}))
         return {"path": path, "shown": shown}
 
     @bridge
@@ -1618,11 +1661,11 @@ class HubApi:
         if not self._paths.db_file.exists():
             raise OpProblem(NO_RECORDS, "refused")
         wanted = list(dict.fromkeys(paths))
-        known = self._sidebar_targets()[1]
-        if not all(p in known for p in wanted):
+        defaults = self._crate_defaults()
+        if not all(p in defaults for p in wanted):
             raise ValueError(BAD_CRATE)
-
-        self._brief_write(lambda conn: db.set_crates_shown(conn, wanted, shown))
+        self._brief_write(lambda conn: db.set_crates_shown(
+            conn, {p: _crate_switch(shown, defaults[p]) for p in wanted}))
         return {"paths": wanted, "shown": shown}
 
     @bridge
@@ -1663,14 +1706,26 @@ class HubApi:
     def limits(self, service: str = "qobuz") -> dict:
         return views.limits(self._service(service), self._shown_state(), self._settings(), self._plan(), self._today())
 
-    @bridge
-    def limits_what_if(self, service: str, limit: int, extra_today: int = 0) -> dict:
-        service, limit, extra_today = self._service(service, set_up=True), int(limit), int(extra_today)
-        if not 1 <= limit <= MAX_DAILY_LIMIT or not 0 <= extra_today <= MAX_EXTRA:
+    def _limits_checked(self, service: str, limit: int, extra_today: int | None) -> tuple[str, int, int | None]:
+        """The arguments of `limits_what_if` and `save_limits` as they are used: the service one that is set up, the
+        numbers whole and in range (`extra_today` None is "keep today's extra", the command line's omitted flag, and is
+        not range-checked). The refusals of both (and of `prejob_save_limits`) come from here, so a dry run answers
+        what the write would."""
+        service, limit = self._service(service, set_up=True), int(limit)
+        extra_today = None if extra_today is None else int(extra_today)
+        if not 1 <= limit <= MAX_DAILY_LIMIT or not (extra_today is None or 0 <= extra_today <= MAX_EXTRA):
             raise ValueError(f"The daily limit goes from 1 to {MAX_DAILY_LIMIT}, the extra for today from 0 to "
                              f"{MAX_EXTRA}.")
+        return service, limit, extra_today
+
+    @bridge
+    def limits_what_if(self, service: str, limit: int, extra_today: int | None = None) -> dict:
+        service, limit, extra_today = self._limits_checked(service, limit, extra_today)
+        today = self._today()
+        if extra_today is None:  # the extra is left as it is
+            extra_today = self._settings().extra_of(service, today)
         return views.limits_what_if(service, limit, extra_today, self._shown_state(), self._settings(), self._plan(),
-                                    self._today())
+                                    today)
 
     @bridge
     def runs(self, since: str | None = None) -> dict:
@@ -1699,10 +1754,15 @@ class HubApi:
     def spectrum(self, track_id: str, which: str = "current") -> dict:
         e = self._entry(self._state(), track_id)
         imported = self._imported(e, which)
-        if imported is not None:
-            data = spec.spectrum_of_file(self._paths, *imported, decode=self._svc.decode)
-        else:
-            data = spec.spectrum(self._paths, self._file_of(track_id, which), decode=self._svc.decode)
+        rel = None if imported is not None else self._file_of(track_id, which)
+        try:
+            if imported is not None:
+                data = spec.spectrum_of_file(self._paths, *imported, decode=self._svc.decode)
+            else:
+                data = spec.spectrum(self._paths, rel, decode=self._svc.decode)
+        except (RuntimeError, OSError) as err:  # a file that cannot be decoded (ffprobe found no audio, ffmpeg failed): a plain `failed`, as `rekordbox preview` says it
+            name = imported[1].name if imported is not None else Path(rel).name
+            raise OpProblem(rb_preview.COULDNT_READ.format(file=name, why=err), "failed") from None
         return {"spectrum": {**data, "which": which, "cutoff_hz": e.get("cutoff_hz") if which == "current" else None}}
 
     @bridge
@@ -1712,8 +1772,11 @@ class HubApi:
     @bridge
     def downloads_view(self) -> dict:
         """The source ladder and the account panels (Settings, Setup): each source's state and the library by rung.
-        Without a music folder the library counts are zero."""
-        return {"downloads": self._downloads()}
+        Without a music folder the library counts are zero. `spotify`: Spotify's state, which is no rung (`login list`)."""
+        app, login, user = spotify_files(self._support)
+        used = any(service == "spotify" for service, _ in self._logins())
+        return {"downloads": self._downloads(),
+                "spotify": views.spotify_view(app, login, user, self._settings().spotify_skipped, used)}
 
     def _downloads(self, records: bool = True) -> dict:
         """`views.downloads` for the settings as they are now (`downloads_view`'s answer and `doctor`'s read).
@@ -2321,7 +2384,8 @@ class HubApi:
                 raise
             if version != before.version:
                 operation, message, undo = pf.change_log(before.rows, ask.filled, copy)
-                ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version)
+                did = None if ask.filled is None else pf.op_words(ask.filled)
+                ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version, did=did)
                 if copy is not None:
                     self._prune_copies(Path(copy))
             elif copy is not None:  # nothing changed: nothing to undo
@@ -2580,25 +2644,31 @@ class HubApi:
             more = [m for m in more if not m.startswith("Qobuz is not set up")]
         rows = [candidate_row(s.candidate, track, score=s.score, matches=s.matches, length_ok=s.length_ok,
                               current=s.current, rejected=s.rejected) for s in found]
+        versions = [s.candidate for s in found]
         key = current_key(e)
         if key and not any(r["current"] for r in rows):  # the version in the library, as the dialog's first row
-            source, sid = key.split(":", 1)
-            rows.insert(0, candidate_row(Candidate(source, sid, e["title"], e["artist"], None), track, score=None,
-                                         matches=False, length_ok=True, current=True,
+            source, sid = key.split(":", 1)  # its link is its id's (a Qobuz version has none, nor a preview)
+            versions.insert(0, Candidate(source, sid, e["title"], e["artist"], None, url=stream_url(source, sid)))
+            rows.insert(0, candidate_row(versions[0], track, score=None, matches=False, length_ok=True, current=True,
                                          rejected=key in (e.get("rejected_sources") or [])))
+        try:  # so a later command, of any process, can name a version by its id (`version use`)
+            candidates.remember(self._paths, versions)
+        except OSError:
+            log.warning("could not remember the versions of this search", exc_info=True)
         return {"track_id": track_id, "track_duration_s": round(track.duration_ms / 1000, 1),
                 "current_quality_label": views.quality_label(e), "candidates": rows, "notes": notes + more}
 
     @bridge
     def preview(self, track_id: str, candidate: dict) -> dict:
         self._no_sync_running()
-        self._entry(self._state(), track_id)
-        cand = to_candidate(candidate)
+        cand = self._preview_checked(track_id, candidate)
         out = candidates.preview(self._paths, cand, self._svc.fallback())
-        url = self._media.url(media_mod.cache_address(self._paths, out)) if self._media is not None else None
+        if self._media is None:  # the command line: the file itself
+            return {"url": out.as_uri(), "path": str(out)}
+        url = self._media.url(media_mod.cache_address(self._paths, out))
         if url is None:
             raise OpProblem("The preview can't be played here.", "failed")
-        return {"url": url}
+        return {"url": url, "path": str(out)}
 
     # --- write jobs (one at a time; each returns {"job_id"} at once, the outcome comes as JobFinished) ---
 
@@ -2696,17 +2766,21 @@ class HubApi:
         return {"stopped": True}
 
     @bridge
-    def save_limits(self, service: str, limit: int, extra_today: int = 0) -> dict:
-        service, limit, extra_today = self._service(service, set_up=True), int(limit), int(extra_today)
-        if not 1 <= limit <= MAX_DAILY_LIMIT or not 0 <= extra_today <= MAX_EXTRA:
-            raise ValueError(f"The daily limit goes from 1 to {MAX_DAILY_LIMIT}, the extra for today from 0 to "
-                             f"{MAX_EXTRA}.")
+    def save_limits(self, service: str, limit: int, extra_today: int | None = None) -> dict:
+        """The Download limits page's Save (`limits set`): one service's daily limit and, for today only, an extra. The
+        window always sends the extra (0 clears it); `None`, the command line's omitted `--extra-today`, keeps today's.
+        A change of either is a line of `history` (`settings` group) whose undo sets the old values again."""
+        service, limit, extra_today = self._limits_checked(service, limit, extra_today)
 
         def work(ctx) -> dict:
             today: date = self._today()
-            self._update_settings(
-                lambda s: s.with_limit(service, limit, today.isoformat() if extra_today else None, extra_today))
-            return {"service": service, "limit": limit, "extra_today": extra_today}
+
+            def change(s: Settings) -> Settings:
+                extra = s.extra_of(service, today) if extra_today is None else extra_today
+                return s.with_limit(service, limit, today.isoformat() if extra else None, extra)
+
+            saved = self._update_settings(change, log=lambda before, after: self._limit_lines(service, today, before, after))
+            return {"service": service, "limit": limit, "extra_today": saved.extra_of(service, today)}
 
         return {"job_id": self._settings_job("save_limits", work).id}
 
@@ -2724,38 +2798,136 @@ class HubApi:
         return {"job_id": self._settings_job("mark_warnings_seen", work).id}
 
     @bridge
-    def hide(self, track_id: str, hidden: bool, expect: str | None = None) -> dict:
-        return self._single("hide" if hidden else "unhide", track_id,
-                            lambda state, ctx: ops.set_hidden(self._paths, state, track_id, bool(hidden)), expect)
-
-    @bridge
-    def never_download(self, track_id: str, never: bool) -> dict:
-        """"Never download" on the Sync page (or undo it): kept in state.json → never; the planner leaves the track
-        out of every sync until undone. Nothing is downloaded or deleted. The preview moves the track at once."""
-        prep = self._plan(strict=True)  # a plan that can't be derived is not "not in the plan"
-        a = next((a for a in [*(prep.plan.actions if prep else []), *(prep.plan.never if prep else [])]
-                  if a.track_id == track_id), None)
-        if never and a is None:
-            raise OpProblem("This track is not in the sync plan any more.", "changed")
-        info = None
-        if a is not None:
-            e = prep.state["tracks"].get(track_id)
-            artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
-            info = {"artist": artist, "title": title, "folder": a.folder}
+    def hide(self, track_ids: list[str], hidden: bool, expect: str | None = None) -> dict:
+        """"Good enough, hide" (or show again) for one song or several: the to-do list leaves them out, weekly upgrade
+        checks go on. One job, one result row per song (`SwitchResult`): a song that is not in the library any more is
+        `skipped` (`changed`), one already as asked is `done` and logs nothing; every song skipped ends the job
+        `changed` with the result kept. `expect` (the command line's `--if-rev`; one song only): the song's record must
+        still have that rev."""
+        ids = self._track_list(track_ids)
+        if expect is not None and len(ids) != 1:
+            raise BadId("usage", engine_words.IF_REV_ONE)
+        what = "hide" if hidden else "unhide"  # the job's kind, each song's log line and the result's `switch`
 
         def work(ctx) -> dict:
-            state = library.open_state(self._paths)
-            if never:
-                state["never"][track_id] = {**info, "at": self._svc.now().date().isoformat()}
-            else:
-                state["never"].pop(track_id, None)
-            library.save_state(self._paths, state)
-            rep.write_not_lossless(self._paths, state)  # a "not found" track leaves (or rejoins) that list
-            what = "never download" if never else "download allowed"  # not "download again": that is a missing file's (missing.py)
-            ops.log_operation(self._paths, self._svc.now(), track_id, info, what, "done", what)
-            return {"track_id": track_id, "never": bool(never)}
+            state, recovered = self._begin()
+            if len(ids) == 1:
+                self._check_rev(state, ids[0], expect, what)
+            rows: list[dict] = []
+            moved = False
+            key = ids[0]
+            try:
+                for key in ids:
+                    e = state["tracks"].get(key)
+                    if e is None:
+                        rows.append(self._switch_row(key, None, "skipped", engine_words.SWITCH_GONE))
+                    elif bool(e.get("hidden")) == bool(hidden):
+                        rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_ALREADY[what]))
+                    else:
+                        done = ops.set_hidden(self._paths, state, key, bool(hidden))
+                        ops.log_operation(self._paths, self._svc.now(), key, e, what, "done", done.note)
+                        rows.append(self._switch_row(key, e, "done", engine_words.SWITCH_DONE[what]))
+                        moved = True
+            except Exception as err:  # the songs done before stay hidden: say which one failed, as `ops.run_single` does
+                ops.log_operation(self._paths, self._svc.now(), key, state["tracks"].get(key), what, "failed",
+                                  f"{type(err).__name__}: {err}")
+                raise
+            finally:
+                if moved:
+                    rep.write_not_lossless(self._paths, state)
+            return self._switch_body(ctx, what, rows, recovered, engine_words.NONE_IN_LIBRARY)
 
-        return {"job_id": self._jobs.start("never_download", work, track_id=track_id).id}
+        return {"job_id": self._jobs.start("hide" if hidden else "unhide", work, track_id=ids[0] if len(ids) == 1 else None).id}
+
+    @staticmethod
+    def _switch_row(track_id: str, entry: Mapping | None, state: str, words: str) -> dict:
+        """One song's row of a `SwitchResult`: `entry` is the record (or the plan's or never entry) its name comes from."""
+        return {"track_id": track_id, "artist": (entry or {}).get("artist"), "title": (entry or {}).get("title"),
+                "state": state, "reason": "changed" if state == "skipped" else None, "words": words}
+
+    @staticmethod
+    def _switch_body(ctx, switch: str, rows: list[dict], recovered: list, none_left: str) -> dict:
+        """The result of a switch job (`SwitchResult`). Every song skipped ends the job `changed` with it kept."""
+        done = [r["track_id"] for r in rows if r["state"] == "done"]
+        skipped = [r["track_id"] for r in rows if r["state"] == "skipped"]
+        words = [engine_words.plural(len(done), *engine_words.SWITCH_COUNT[switch])] if done else []
+        if skipped:
+            words.append(engine_words.plural(len(skipped), *engine_words.SWITCH_SKIPPED))
+        body = {"switch": switch, "results": rows, "done": done, "skipped": skipped, "words": " ".join(words),
+                "recovered": recovered}
+        if not done:
+            ctx.failed_result = body
+            raise OpProblem(none_left, "changed")
+        return body
+
+    def _never_checked(self, ids: list[str], never: bool) -> tuple[dict[str, dict | None], list[str]]:
+        """What `never_download` asks the sync plan before its job: per song the `{artist, title, folder}` of its action
+        or never row (None when the plan lacks it) and, with `never`, the songs the plan lacks (`left`: they cannot be
+        left out of a sync that does not plan them; a song already left out is no `left`: there is nothing to
+        change). Every song left is `changed`: this track / none of these songs is in the plan any more. A plan that can't be derived is no "not in the plan" (`strict`)."""
+        prep = self._plan(strict=True)
+        rows = {a.track_id: a for a in [*(prep.plan.actions if prep else []), *(prep.plan.never if prep else [])]}
+        info: dict[str, dict | None] = {}
+        for key in ids:
+            a = rows.get(key)
+            if a is None:
+                info[key] = None
+                continue
+            e = prep.state["tracks"].get(key)
+            artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
+            info[key] = {"artist": artist, "title": title, "folder": a.folder}
+        kept = set(prep.state.get("never", {})) if prep else set(self._state().get("never", {}))
+        left = [key for key in ids if never and info[key] is None and key not in kept]  # one already never needs no row
+        if left and len(left) == len(ids):
+            raise OpProblem(engine_words.NOT_IN_PLAN if len(ids) == 1 else engine_words.NONE_IN_PLAN, "changed")
+        return info, left
+
+    @bridge
+    def never_download(self, track_ids: list[str], never: bool) -> dict:
+        """"Never download" on the Sync page (or undo it) for one song or several: kept in state.json → never; the planner
+        leaves the track out of every sync until undone. Nothing is downloaded or deleted. The preview moves the track at
+        once. One job, one row per song (`SwitchResult`): with `never`, a song the sync plan lacks is `skipped`
+        (`changed`); one already as asked is `done` and logs nothing; every song skipped is `changed` before the job
+        when it is known then, else ends the job `changed` with the result kept."""
+        ids = self._track_list(track_ids)
+        info, left = self._never_checked(ids, bool(never))
+        switch = "never" if never else "download"
+
+        def work(ctx) -> dict:
+            state, recovered = self._begin()
+            rows: list[dict] = []
+            logs: list[tuple[str, Mapping | None, str]] = []  # written after the records are: a failed save logs nothing
+            moved = False
+            for key in ids:
+                said = info[key]
+                if never and key in left:
+                    rows.append(self._switch_row(key, None, "skipped", engine_words.NOT_IN_PLAN))
+                elif never and key in state["never"]:
+                    rows.append(self._switch_row(key, state["never"][key], "done", engine_words.SWITCH_ALREADY[switch]))
+                elif never:
+                    state["never"][key] = {**said, "at": self._svc.now().date().isoformat()}
+                    logs.append((key, said, "never download"))
+                    rows.append(self._switch_row(key, said, "done", engine_words.SWITCH_DONE[switch]))
+                    moved = True
+                elif key in state["never"]:
+                    went = state["never"].pop(key)
+                    named = said or went
+                    logs.append((key, named, "download allowed"))  # not "download again": that is a missing file's (missing.py)
+                    rows.append(self._switch_row(key, named, "done", engine_words.SWITCH_DONE[switch]))
+                    moved = True
+                else:
+                    rows.append(self._switch_row(key, said, "done", engine_words.SWITCH_ALREADY[switch]))
+            if moved:
+                library.save_state(self._paths, state)
+                rep.write_not_lossless(self._paths, state)  # a "not found" track leaves (or rejoins) that list
+            for key, named, what in logs:
+                self._log_never(key, named, what)
+            return self._switch_body(ctx, switch, rows, recovered, engine_words.NONE_IN_PLAN)
+
+        return {"job_id": self._jobs.start("never_download", work, track_id=ids[0] if len(ids) == 1 else None).id}
+
+    def _log_never(self, track_id: str, info: Mapping | None, what: str) -> None:
+        ops.log_operation(self._paths, self._svc.now(), track_id, info, what, "done", what)
 
     @bridge
     def rescan_library(self) -> dict:
@@ -2798,6 +2970,39 @@ class HubApi:
 
         return {"job_id": self._jobs.start("folders", change).id}
 
+    def _question_checked(self, song_key: str, own_key: str) -> None:
+        """What `answer_same_song` needs before it records anything, changing nothing: both keys are texts
+        (ValueError), the answer's own checks (`folders.same_song_checked`), and the question is open now: one of the
+        plan's with this song and own file that still stands (`views.question_open`), else OpProblem(changed) with
+        the questions still open in `next`. The command line asks before its job, the job asks again under the lock."""
+        if not (isinstance(song_key, str) and isinstance(own_key, str)):
+            raise ValueError(NOT_ANSWERABLE)
+        folders_mod.same_song_checked(self._paths, song_key, own_key)
+        prep = self._plan()
+        state = self._state()
+        if not any(q.song_key == song_key and q.own_key == own_key and views.question_open(q, state)
+                   for q in (prep.plan.questions if prep else ())):
+            raise OpProblem(engine_words.QUESTION_GONE, "changed",
+                            next=[{"run": "question list", "why": "lists the questions still open"}])
+
+    def _duplicate_checked(self, group_id: str, file_id: int | None, paths: list[str]) -> list[DupFile]:
+        """What `keep_file` (a `file_id`) and `keep_duplicates` (None) need before they move or record anything,
+        changing nothing and logging nothing: the argument types (ValueError), a file that is not one of the group
+        (`bad_args` `unknown_id`), and the group as the card showed it (`folders.current_files`; else OpProblem(changed)
+        with `duplicate list` in `next`). Returns the group's files as they are now."""
+        if (not isinstance(group_id, str) or not _paths_list(paths)
+                or (file_id is not None and (isinstance(file_id, bool) or not isinstance(file_id, int)))):
+            raise ValueError(NOT_ANSWERABLE)
+        ids = db.group_ids(group_id)  # ValueError for something that is no group
+        if file_id is not None and file_id not in ids:
+            raise BadId("unknown_id", engine_words.NOT_IN_GROUP.format(file=fmt_id("file", file_id), group=group_id),
+                        next=[{"run": "duplicate list", "why": "shows each group's files"}])
+        try:
+            return folders_mod.current_files(self._paths, group_id, file_id, paths)
+        except OpProblem as p:  # `changed` (folders' words, GROUP_CHANGED): the group is not what the card showed
+            raise OpProblem(str(p), "changed",
+                            next=[{"run": "duplicate list", "why": "shows the groups as they are now"}]) from None
+
     @bridge
     def answer_same_song(self, song_key: str, own_key: str, same: bool) -> dict:
         """"Is this the same song?" answered (a write job, kind "answer"): the plan is made again, so the file is
@@ -2806,7 +3011,9 @@ class HubApi:
             raise ValueError(NOT_ANSWERABLE)
 
         def change(ctx) -> dict:
+            self._question_checked(song_key, own_key)  # under the lock: a question answered in between is not answered twice
             folders_mod.answer_same_song(self._paths, song_key, own_key, same, self._svc.now())
+            ctx.message = engine_words.SAME_ANSWERED[same]
             return {}
 
         return {"job_id": self._jobs.start("answer", change).id}
@@ -2821,6 +3028,7 @@ class HubApi:
 
         def change(ctx) -> dict:
             folders_mod.keep_both(self._paths, group_id, paths, self._svc.now())
+            ctx.message = engine_words.KEPT_ALL
             return {}
 
         return {"job_id": self._jobs.start("answer", change).id}
@@ -2877,6 +3085,7 @@ class HubApi:
 
     @bridge
     def use_candidate(self, track_id: str, candidate: dict, expect: str | None = None) -> dict:
+        self._no_sync_running()  # the download is paced like a sync's
         cand = to_candidate(candidate)
 
         def find(qobuz, fallback):
@@ -2887,6 +3096,7 @@ class HubApi:
 
     @bridge
     def use_link(self, track_id: str, url: str, expect: str | None = None) -> dict:
+        self._no_sync_running()
         source, _ = candidates.parse_link(url)  # a plain message at once for links Discjockey can't use
 
         def find(qobuz, fallback):
@@ -2932,16 +3142,81 @@ class HubApi:
         return {"emit": ctx.emit, "token": ctx.token, "now": self._svc.now, "state": state,
                 "running": self._svc.rekordbox_running, "place": self._svc.rekordbox_place()}
 
-    def _check_rev(self, state: dict, track_id: str, expect: str | None, operation: str) -> None:
-        """A single-track write's precondition: the song is still there and, when `expect` (a `rev`) is given, its
-        record still has that rev; else `changed` (with its operations-log line, as `ops.run_single` writes it) and
-        nothing is done."""
+    @staticmethod
+    def _rev_checked(state: dict, track_id: str, expect: str | None) -> dict:
+        """A single-track write's precondition, as a check that logs nothing: the song is still there (else `changed`)
+        and, when `expect` (a `rev`) is given, its record still has that rev (else `rev_changed`). Returns the record."""
         e = state["tracks"].get(track_id)
-        if e is None or (expect is not None and models.rev(e) != expect):
-            ops.log_operation(self._paths, self._svc.now(), track_id, e, operation, "changed", ops.CHANGED)
-            if e is None:
-                raise OpProblem(ops.CHANGED, "changed")
+        if e is None:
+            raise OpProblem(ops.CHANGED, "changed")
+        if expect is not None and models.rev(e) != expect:
             raise ops.changed(track_id, e)
+        return e
+
+    def _check_rev(self, state: dict, track_id: str, expect: str | None, operation: str) -> None:
+        """`_rev_checked` for a job: a song that is gone or changed is `changed` with its operations-log line (as
+        `ops.run_single` writes it) and nothing is done."""
+        try:
+            self._rev_checked(state, track_id, expect)
+        except OpProblem:
+            ops.log_operation(self._paths, self._svc.now(), track_id, state["tracks"].get(track_id), operation,
+                              "changed", ops.CHANGED)
+            raise
+
+    def _bought_checked(self, track_id: str, path: str, expect: str | None) -> tuple[dict, str]:
+        """`add_bought_file`'s refusals on the file and the record, as a check that changes nothing: the file (an
+        absolute path this process can read), the song (still there, still at `expect`) and what `ops.bought_dest` asks
+        (not lossless yet, a format that can be added, the expected name free). Returns the record and where the copy
+        goes (relative to the music folder)."""
+        if (problem := _file_problem(path)) is not None:
+            raise OpProblem(problem, "refused")
+        state = self._state()
+        e = self._rev_checked(state, track_id, expect)
+        return e, ops.bought_dest(self._paths, state, track_id, Path(path))
+
+    def _reject_checked(self, track_id: str, expect: str | None) -> tuple[dict, dict]:
+        """`reject_current`'s refusals (the song gone or changed, no file to turn down, the file not where expected) as
+        a check that changes nothing. Returns the records and the song's."""
+        state = self._state()
+        e = self._rev_checked(state, track_id, expect)
+        if (problem := ops.reject_problem(self._paths, e)) is not None:
+            raise OpProblem(problem, "refused")
+        return state, e
+
+    def _preview_checked(self, track_id: str, candidate: dict) -> Candidate:
+        """`preview`'s refusals (the song gone, a row that is no version, a Qobuz version) as a check that changes
+        nothing. Returns the version."""
+        self._entry(self._state(), track_id)
+        cand = to_candidate(candidate)
+        if cand.source not in candidates.FALLBACK:
+            raise ValueError(candidates.NO_QOBUZ_PREVIEW)
+        return cand
+
+    def _use_checked(self, track_id: str, candidate: dict | None, url: str | None,
+                     expect: str | None) -> tuple[dict, dict, Candidate | None, str]:
+        """`use_candidate`'s and `use_link`'s refusals known before any request (exactly one of a version and a link,
+        the song gone or changed, the version it already has, a link nobody can use, a missing file, a Qobuz that is
+        paused or used up) as a check that changes nothing. Returns the records, the song's, the version (None for a
+        link: it is known only once the job looks it up) and its source."""
+        if (candidate is None) == (url is None):
+            raise ValueError(engine_words.NO_VERSION_GIVEN)
+        state = self._state()
+        e = self._rev_checked(state, track_id, expect)
+        if candidate is not None:
+            if isinstance(candidate, dict) and f"{candidate.get('source')}:{candidate.get('id')}" == current_key(e):
+                raise OpProblem(ops.CURRENT_VERSION)  # before `to_candidate`: a stale remembered row may lack its link
+            cand = to_candidate(candidate)
+            source = cand.source
+        else:
+            cand = None
+            source, _ = candidates.parse_link(url)  # the plain message of what a link can be
+            key = candidates.link_key(url)  # a link to the version it already has: refused before any lookup
+            if key is not None and key == current_key(e):
+                raise OpProblem(ops.CURRENT_VERSION)
+        problem = ops.refusal(self._paths, e, cand, self._budget(state), source == "qobuz")
+        if problem:
+            raise OpProblem(problem)
+        return state, e, cand, source
 
     def _batch_work(self, make: Callable[[], int] | None, resume: int | None, *, alone: bool,
                     left: Sequence[batches.ItemResult] = (), extra: Mapping | None = None,
@@ -3273,7 +3548,7 @@ class HubApi:
             raise ValueError(f"mode must be one of {', '.join(UPGRADE_MODES)}")
         ids = self._track_list(track_ids)
         if expect is not None and len(ids) != 1:
-            raise BadId("usage", "--if-rev takes one song.")
+            raise BadId("usage", engine_words.IF_REV_ONE)
         left: list[batches.ItemResult] = []
         extra: dict = {}
         if plan_id is not None:
@@ -3424,21 +3699,50 @@ class HubApi:
 
     @bridge
     def setup_save_client_id(self, client_id: str) -> dict:
-        value = (client_id or "").strip()
-        if not CLIENT_ID.fullmatch(value):
-            raise ValueError("That does not look like a Client ID (32 letters and digits).")
+        value = self._client_id_checked(client_id)
 
         def work(ctx) -> dict:
-            self._save_spotify_app(value, None)
+            self._save_client_id(value)
             return {}
 
         return {"job_id": self._settings_job("setup_save_client_id", work).id}
 
+    @staticmethod
+    def _client_id_checked(client_id: str | None) -> str:
+        """The Client ID as `.spotify_app.json` keeps it (stripped), or `refused` with the steps that make a Spotify app.
+        `setup_save_client_id` and its check before the job (`prejob_setup_save_client_id`) both ask this."""
+        value = (client_id or "").strip()
+        if not CLIENT_ID.fullmatch(value):
+            raise OpProblem(engine_words.CLIENT_ID_BAD, "refused", person_steps=[outcomes.person_step("spotify_app")])
+        return value
+
+    def _save_client_id(self, client_id: str) -> None:
+        """Saves the Client ID the person pasted. The same ID again changes nothing about the login (the account's name
+        and the token stay); another ID is another Spotify app, whose login the old token is not: it goes with the name,
+        in the same hold of the support lock."""
+        with library.support_lock(self._support.support):
+            saved = self._saved_client_id()
+            if saved == client_id:
+                return
+            self._support.spotify_token.unlink(missing_ok=True)
+            self._write_spotify_app(client_id, None)
+
+    def _saved_client_id(self) -> str | None:
+        """The Client ID in `.spotify_app.json`, or None (no file, or one that does not hold one)."""
+        try:
+            return json.loads(self._support.spotify_app.read_text(encoding="utf-8"))["client_id"] or None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
     def _save_spotify_app(self, client_id: str, user: str | None) -> None:
         """.spotify_app.json: the Client ID and, after a login, the account's display name (Settings: "connected as")."""
-        data = {"client_id": client_id, **({"user": user} if user else {})}
         with library.support_lock(self._support.support):
-            library.write_json_atomic(self._support.spotify_app, data, parents=True)  # the support folder may be new
+            self._write_spotify_app(client_id, user)
+
+    def _write_spotify_app(self, client_id: str, user: str | None) -> None:
+        """The write of `.spotify_app.json`; the caller holds the support lock."""
+        data = {"client_id": client_id, **({"user": user} if user else {})}
+        library.write_json_atomic(self._support.spotify_app, data, parents=True)  # the support folder may be new
 
     @bridge
     def spotify_sign_out(self) -> dict:
@@ -3458,20 +3762,42 @@ class HubApi:
     @bridge
     def setup_spotify_login(self) -> dict:
         """Opens the system browser for the Spotify login; the job ends by itself when the login comes back, after
-        5 minutes, or with stop()."""
+        5 minutes, or with stop(). While it waits its record says what only the person can do (`step:sign_in`)."""
         def work(ctx) -> dict:
+            client_id = self._saved_client_id()
+            if client_id is None:
+                raise OpProblem("Paste the Client ID first.")
+
+            def browser_opens(url: str) -> None:
+                default = browsers.default_browser(self._svc.home)
+                ctx.set_person_steps([outcomes.person_step("sign_in", site="Spotify", job=ctx.job_id,
+                                                           browser=BROWSERS[default] if default in BROWSERS else "web browser")])
+
             try:
-                client_id = json.loads(self._support.spotify_app.read_text(encoding="utf-8"))["client_id"]
-            except (OSError, ValueError, KeyError):
-                raise OpProblem("Paste the Client ID first.") from None
-            spotify.login(client_id, self._support.spotify_token, open_browser=self._svc.open_url, token=ctx.token)
-            _, name = spotify.current_user(spotify.load_session(self._support))
-            self._save_spotify_app(client_id, name)
+                spotify.login(client_id, self._support.spotify_token, open_browser=self._svc.open_url, on_url=browser_opens,
+                              token=ctx.token)
+            except SpotifyError as e:  # the same kind and words for the window; the command line also learns what to run
+                raise OpProblem(str(e), e.kind, next=[self._spotify_sign_in_next()]) from None
+            finally:
+                ctx.set_person_steps([])  # a stop, a refusal or a timeout leaves no step behind
+            try:
+                _, name = spotify.current_user(spotify.load_session(self._support))
+            except SpotifyError:  # the token is saved, so Spotify is connected; only the name is missing (a dropped connection)
+                name = ""
+            with library.support_lock(self._support.support):  # one hold: the ID is the one the sign-in used, or the token goes
+                if self._saved_client_id() != client_id:  # another `login spotify --client-id` ran while the sign-in waited
+                    self._support.spotify_token.unlink(missing_ok=True)
+                    raise OpProblem(engine_words.SPOTIFY_ID_CHANGED, "refused", next=[self._spotify_sign_in_next()])
+                self._write_spotify_app(client_id, name)
             self._update_settings(lambda s: replace(s, spotify_skipped=False))
             self._clear_read_problem("spotify")  # a read problem about Spotify's login is out of date now
             return {"user": name}
 
         return {"job_id": self._settings_job("setup_spotify_login", work).id}
+
+    @staticmethod
+    def _spotify_sign_in_next() -> dict:
+        return {"run": "login sign-in spotify", "why": engine_words.SPOTIFY_SIGN_IN_WHY}
 
     @bridge
     def setup_skip_spotify(self) -> dict:
@@ -3483,19 +3809,32 @@ class HubApi:
 
         return {"job_id": self._settings_job("setup_skip_spotify", work).id}
 
+    @staticmethod
+    def _on_checked(on: object) -> None:
+        """A switch's `on` must be a bool (`refused`)."""
+        if not isinstance(on, bool):
+            raise OpProblem("on must be true or false.", "refused")
+
+    def _liked_music_login_checked(self, on: bool) -> None:
+        """Turning "Read my Liked music" on needs a YouTube account (`not_set_up`); the job asks again when it runs
+        (the account can go in between)."""
+        if on and "youtube" not in self._settings().accounts:
+            raise OpProblem(LIKED_NEEDS_LOGIN, "not_set_up")
+
     @bridge
     def set_read_liked_music(self, on: bool) -> dict:
         """Settings' "Read my Liked music" (sources-round D5): whether YouTube Music's Liked music line is read, through
         the YouTube login. Turning it on without a YouTube account is refused (`not_set_up`); turning it off never
-        touches playlists.txt (a listed line then reads as off)."""
-        if not isinstance(on, bool):
-            raise OpProblem("on must be true or false.", "refused")
+        touches playlists.txt (a listed line then reads as off). A change of the choice is a line of `history` (`settings`
+        group); the result says the choice as saved (the command line's words)."""
+        self._on_checked(on)
 
         def work(ctx) -> dict:
-            if on and "youtube" not in self._settings().accounts:
-                raise OpProblem(LIKED_NEEDS_LOGIN, "not_set_up")
-            self._update_settings(lambda s: replace(s, read_liked_music=on))
-            return {}
+            self._liked_music_login_checked(on)
+            self._update_settings(lambda s: replace(s, read_liked_music=on),
+                                  log=lambda before, after: self._switch_lines(
+                                      "read_liked_music", before.read_liked_music, after.read_liked_music))
+            return {"read_liked_music": on}  # the choice as saved: the command line says it (the window ignores it)
 
         return {"job_id": self._settings_job("set_read_liked_music", work).id}
 
@@ -3503,12 +3842,14 @@ class HubApi:
     def set_auto_upgrade(self, on: bool) -> dict:
         """"Upgrade automatically when I sync" (Settings, Setup; issue 33 stage C): whether a sync ends with Same track
         for every upgrade that needs no decision, while rekordbox is closed. On by default. Turning it off never touches
-        the upgrades waiting (they wait in To-do); turning it on moves nothing until the next sync."""
-        if not isinstance(on, bool):
-            raise OpProblem("on must be true or false.", "refused")
+        the upgrades waiting (they wait in To-do); turning it on moves nothing until the next sync. A change of the switch
+        is a line of `history` (`settings` group)."""
+        self._on_checked(on)
 
         def work(ctx) -> dict:
-            self._update_settings(lambda s: replace(s, auto_upgrade=on))
+            self._update_settings(lambda s: replace(s, auto_upgrade=on),
+                                  log=lambda before, after: self._switch_lines(
+                                      "auto_upgrade", before.auto_upgrade, after.auto_upgrade))
             return {"auto_upgrade": on}  # the value as saved: the command line says it (the window ignores it)
 
         return {"job_id": self._settings_job("set_auto_upgrade", work).id}
@@ -3521,16 +3862,21 @@ class HubApi:
         the defaults. Works with no music folder (the names then are the targets)."""
         return self._scope_view(self._settings())
 
-    def _scope_view(self, settings: Settings) -> dict:
-        """A scope as `SyncScope` words it: a playlist target by its playlists.txt line's folder name, a folder target
-        by the last part of its path; one that no line or folder has any more keeps the target as its name (a folder on
-        a drive that is away comes back)."""
-        folders: dict[str, str] = {}
-        if self._bound is not None:
-            try:
-                folders = {f"playlist:{r.ref}": r.folder for r in pf.load(self._bound.playlists_file).rows if r.ref}
-            except (OSError, ValueError):  # not readable or not text (UnicodeDecodeError): the targets name themselves
-                folders = {}
+    def _listed_rows(self) -> list[pf.Row]:
+        """The lines of playlists.txt, none when no library is bound or the file can't be read (not readable, or not
+        text: UnicodeDecodeError)."""
+        if self._bound is None:
+            return []
+        try:
+            return pf.load(self._bound.playlists_file).rows
+        except (OSError, ValueError):
+            return []
+
+    def _scope_namer(self) -> Callable[[str], str]:
+        """`target -> name` for the Sync scope's collections (`sync_scope`, and the words of `history`'s lines): a
+        playlist target by its playlists.txt line's folder name, a folder target by the last part of its path, any other
+        keeps the target. Reads playlists.txt once; with none readable the targets name themselves."""
+        folders = {f"playlist:{r.ref}": r.folder for r in self._listed_rows() if r.ref}
 
         def name(target: str) -> str:
             if target in folders:
@@ -3538,6 +3884,13 @@ class HubApi:
             last = target[len("folder:"):].rstrip("/").rsplit("/", 1)[-1] if target.startswith("folder:") else ""
             return last or target
 
+        return name
+
+    def _scope_view(self, settings: Settings) -> dict:
+        """A scope as `SyncScope` words it: a playlist target by its playlists.txt line's folder name, a folder target
+        by the last part of its path; one that no line or folder has any more keeps the target as its name (a folder on
+        a drive that is away comes back)."""
+        name = self._scope_namer()
         return {"off": [{"target": t, "name": name(t)} for t in settings.scope_off],
                 "weekly_off": [{"kind": k, "label": engine_words.SCOPE_KIND_LABELS[k]} for k in settings.weekly_off]}
 
@@ -3546,9 +3899,9 @@ class HubApi:
         """Switches collections and weekly kinds in or out of the Sync scope (the browser column's and the Sync panel's
         switches, `sync scope on|off`): `off` leaves each item out, `on` takes it back in; an item is a playlist or
         folder target (`playlist:<ref>`, `folder:<path>`) or `kind:retry` / `kind:weekly`. A settings job (kind
-        `set_sync_scope`, no library lock for its run; the result is the `SyncScope` as saved). The order of what is
-        left out is kept, a new item goes last, none twice. A switch says the value wanted, so there is no `expect`:
-        the last write wins. Anything else, or an item in both lists, is `refused` before a job starts."""
+        `set_sync_scope`, no library lock for its run; the result is the `SyncScope` as saved, its message what changed in
+        the words of the `history` lines it made). The order of what is left out is kept, a new item goes last, none
+        twice. A switch says the value wanted, so there is no `expect`: the last write wins. Anything else, or an item in both lists, is `refused` before a job starts."""
         ons, offs = self._scope_items(on, "on"), self._scope_items(off, "off")
         both = next((i for i in ons if i in offs), None)
         if both is not None:
@@ -3562,7 +3915,15 @@ class HubApi:
                                weekly_off=tuple(dict.fromkeys([*(k for k in s.weekly_off if f"kind:{k}" not in ons),
                                                                *kinds])))
 
-            return self._scope_view(self._update_settings(change))
+            said: list[SettingLine] = []
+
+            def log(before: Settings, after: Settings) -> list[SettingLine]:
+                said.extend(self._scope_lines(before, after))
+                return said
+
+            saved = self._update_settings(change, log=log)
+            ctx.message = " ".join(message for _, message, _, _ in said) or engine_words.SCOPE_UNCHANGED  # the history lines' words
+            return self._scope_view(saved)
 
         return {"job_id": self._settings_job("set_sync_scope", work).id}
 
@@ -3601,8 +3962,10 @@ class HubApi:
                 folder = f"{youtube_music.LIKED_MUSIC_FOLDER}_{n}"
             link = youtube_music.canonical_link(youtube_music.LIKED_MUSIC)
             version = pf.save(self._paths.playlists_file, [*loaded.rows, pf.Row(folder, link)], loaded.version)
-            operation, message, undo = pf.change_log(loaded.rows, {"op": "add", "url": link, "folder": folder}, None)
-            ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version)
+            added = {"op": "add", "url": link, "folder": folder}
+            operation, message, undo = pf.change_log(loaded.rows, added, None)
+            ops.log_change(self._paths, self._svc.now(), "playlists", operation, message, undo, version=version,
+                           did=pf.op_words(added))
             return {"folder": folder}
 
         return {"job_id": self._jobs.start("add_liked_music", work).id}
@@ -3612,16 +3975,26 @@ class HubApi:
         def work(ctx) -> dict:
             try:
                 qobuz.password_login(self._support, email or "", password or "")
-            except QobuzLoginRejected:  # Qobuz refused it; offline or a Qobuz hiccup records nothing
+            except QobuzLoginRejected as e:  # Qobuz refused it; offline or a Qobuz hiccup records nothing
                 self._update_settings(lambda s: s.with_check("qobuz", self._check_record(
                     {"ok": False, "problem": "login_failed", "kbps": None})))
-                raise
+                raise OpProblem(login_problem(e), "failed", reason="qobuz_login_failed", next=[self._qobuz_login_next()],
+                                person_steps=[outcomes.person_step("qobuz_password", email=shlex.quote((email or "").strip()))]
+                                ) from None
+            except QobuzError as e:  # offline or a Qobuz hiccup: said in words, nothing recorded
+                raise OpProblem(login_problem(e), "failed") from None
             self._update_settings(lambda s: replace(s, qobuz_skipped=False).with_check(
                 "qobuz", self._check_record({"ok": True, "problem": None, "kbps": None})))
             self._clear_read_problem("qobuz")  # a read problem about Qobuz's login is out of date now
             return {}
 
         return {"job_id": self._settings_job("setup_qobuz_login", work).id}
+
+    @staticmethod
+    def _qobuz_login_next(email: str | None = None) -> dict:
+        """The way in to Qobuz: what `login check qobuz` and a refused login name to run. `email`: the address the person
+        typed, kept in the line; else `<e-mail>` stands for it. One shell word either way."""
+        return {"run": f"login qobuz --email {shlex.quote(email or '<e-mail>')} --password-stdin", "why": engine_words.QOBUZ_LOGIN_WHY}
 
     def _check_record(self, check: dict) -> dict:
         """A login check as settings.json keeps it (Settings shows "checked today" without checking again)."""
@@ -3632,17 +4005,117 @@ class HubApi:
         if service not in ACCOUNTS:
             raise ValueError(f"service must be one of {', '.join(ACCOUNTS)}")
         if browser is not None and browser not in BROWSERS:
-            raise ValueError(f"browser must be one of {', '.join(BROWSERS)}")
+            raise OpProblem(engine_words.BROWSER_UNKNOWN.format(browser=browser, keys=", ".join(BROWSERS)), "refused",
+                            next=[self._login_find_next(service)])
 
-    def _update_settings(self, change: Callable[[Settings], Settings]) -> Settings:
+    def _sign_in_checked(self, service: str, browser: str) -> None:
+        """`account_sign_in`'s refusals: a service or browser it does not know, a browser that is not installed (the
+        next says how to find the ones that are). Changes nothing."""
+        self._account(service, browser)
+        if browser not in browsers.installed(self._svc.home, self._svc.applications):
+            raise OpProblem(engine_words.BROWSER_MISSING.format(browser=BROWSERS[browser]), "refused",
+                            next=[self._login_find_next(service)])
+
+    def _app_name(self) -> str:
+        """The app a person gives access to (Full Disk Access): the Terminal a command runs in (a worker inherits its
+        environment), else Discjockey itself."""
+        return engine_words.running_app(os.environ) if self._via == "terminal" else "Discjockey"
+
+    @staticmethod
+    def _login_find_next(service: str) -> dict:
+        return {"run": f"login find {service}", "why": engine_words.LOGIN_FIND_WHY.format(site=SITE_NAMES[service])}
+
+    @contextlib.contextmanager
+    def _keychain_step(self, ctx, browser: str):
+        """While a Chrome, Brave or Edge login is read, macOS may ask the person about "<browser> Safe Storage": the job's
+        record says so (`step:keychain`, then `job wait`) and clears it after, also when the read fails. Safari and Firefox
+        read without that question."""
+        if browser not in browsers.CHROMIUM:
+            yield
+            return
+        ctx.set_person_steps([{**outcomes.person_step("keychain", browser=BROWSERS[browser]), "then": f"job wait {ctx.job_id}"}])
+        try:
+            yield
+        finally:
+            ctx.set_person_steps([])
+
+    def _update_settings(self, change: Callable[[Settings], Settings],
+                         log: Callable[[Settings, Settings], list[SettingLine]] | None = None) -> Settings:
         """The file as it is now, changed, saved: every settings write in the hub goes through here. One writer at a
         time (spec settings-setup §13). Lock order is support, library, rekordbox.lock: the support lock is taken
         first and keeps every other process's saves of settings.json from being lost; the library lock is taken inside
         it for the moment of the save (`lock_briefly`: a settings job holds none for its run, a sign-in's or a page
         check's save holds none at all) and raises Busy (busy / console) instead of waiting. The mutex keeps this
-        process's saves in order. Returns what it saved."""
+        process's saves in order. Returns what it saved.
+
+        `log(before, after)` makes the lines of `history` for a change that matters to the person (`settings`
+        group): `before` is what `change` was given, `after` what was saved. It is called once the file is saved, inside
+        the same locks, and its lines are written while the library lock is held. A `change` or a save that raises
+        writes none; `log` answers `[]` when the value did not change."""
         with self._settings_mutex, library.support_lock(self._support.support), self._jobs.lock_briefly():
-            return update_settings_held(self._support.settings_file, change)
+            before = load_settings(self._support.settings_file) if log is not None else None  # what `change` is given:
+            saved = update_settings_held(self._support.settings_file, change)  # the support lock keeps it so
+            if log is not None:
+                self._log_settings(log(before, saved))
+            return saved
+
+    def _log_settings(self, lines: list[SettingLine]) -> None:
+        """Writes the lines of a settings change to the operations log (`ops.log_change`, group `settings`, no version:
+        the last write wins). The log lives in the music folder: with none chosen, or the chosen one away, the change
+        stays saved and no line is made (writing would make the folder again). A log that cannot be written never
+        fails a saved change."""
+        bound = self._bound
+        if not lines or bound is None or not bound.root.is_dir():
+            return
+        try:
+            for operation, message, undo, did in lines:
+                ops.log_change(bound, self._svc.now(), "settings", operation, message, undo, did=did)
+        except OSError:
+            log.warning("logging a settings change failed", exc_info=True)
+
+    @staticmethod
+    def _switch_lines(key: str, old: bool, new: bool) -> list[SettingLine]:
+        """The line of a switch (`settings.LOGGED[key]`: `auto_upgrade`, `read_liked_music`) that changed: its words, the
+        command that sets the old value again and the one that set the new. Nothing when the value is the same."""
+        if old == new:
+            return []
+        word = key.replace("_", "-")
+        return [(settings_mod.LOGGED[key], engine_words.SETTING_LOGGED[key].format(state=engine_words.ON_OFF[new]),
+                 ["settings", "set", word, engine_words.ON_OFF[old]], ["settings", "set", word, engine_words.ON_OFF[new]])]
+
+    def _limit_lines(self, service: str, today: date, before: Settings, after: Settings) -> list[SettingLine]:
+        """The line of a saved limit: `limits set <service> <old limit>` is its undo, with `--extra-today <old extra>`
+        whenever either extra is not 0 (an omitted flag keeps the extra, so an undo of a newly added one must say 0);
+        the same words with the new values are what made it (so an undo run as typed is the pair of the line it
+        reverses). Nothing when neither the limit nor today's extra changed."""
+        old_limit, old_extra = before.limit_of(service), before.extra_of(service, today)
+        limit, extra = after.limit_of(service), after.extra_of(service, today)
+        if (old_limit, old_extra) == (limit, extra):
+            return []
+        message = engine_words.limit_logged(SERVICE_NAMES[service], limit, old_limit, extra, old_extra)
+        flag = bool(old_extra or extra)
+        undo = ["limits", "set", service, str(old_limit), *(["--extra-today", str(old_extra)] if flag else [])]
+        did = ["limits", "set", service, str(limit), *(["--extra-today", str(extra)] if flag else [])]
+        return [(settings_mod.LOGGED["limit"], message, undo, did)]
+
+    def _scope_lines(self, before: Settings, after: Settings) -> list[SettingLine]:
+        """The lines of a changed Sync scope, `off` first: what was switched off, what was switched back on, each
+        with the command that does the opposite for those items (and the one that did it; the items sorted, so the
+        two read the same whichever order they were switched in). Nothing for what stayed as it was."""
+        def items(s: Settings) -> list[str]:
+            return [*s.scope_off, *(f"kind:{k}" for k in s.weekly_off)]
+
+        was, now = items(before), items(after)
+        name = self._scope_namer()
+        lines: list[SettingLine] = []
+        for key, which, done, changed in (("scope_off", "on", "off", [i for i in now if i not in was]),
+                                          ("scope_on", "off", "on", [i for i in was if i not in now])):
+            if changed:
+                names = ", ".join(engine_words.SCOPE_KIND_LABELS[i[len("kind:"):]] if i.startswith("kind:") else name(i)
+                                  for i in changed)
+                lines.append((settings_mod.LOGGED[key], engine_words.SETTING_LOGGED[key].format(names=names),
+                              ["sync", "scope", which, *sorted(changed)], ["sync", "scope", done, *sorted(changed)]))
+        return lines
 
     @bridge
     def setup_skip_qobuz(self) -> dict:
@@ -3669,8 +4142,9 @@ class HubApi:
         self._account(service, browser)
 
         def work(ctx) -> dict:
-            check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
-                service, browser, profile, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
+            with self._keychain_step(ctx, browser):
+                check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
+                    service, browser, profile, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
             return self._account_result(service, browser, profile, check)
 
         return {"job_id": self._settings_job("setup_account", work).id}
@@ -3718,25 +4192,36 @@ class HubApi:
         own window and only its login counts; other browsers open their default profile, so a login in any of their
         profiles counts (the chosen one first). Runs beside the write jobs: waiting changes nothing, and a sync may
         start meanwhile; then no check runs and the job ends sync_running (spec settings-setup §13)."""
-        self._account(service, browser)
+        self._sign_in_checked(service, browser)
         self._no_sync_running()
-        if browser not in browsers.installed(self._svc.home, self._svc.applications):
-            raise OpProblem(f"{BROWSERS[browser]} isn't installed on this Mac.", "refused")
         name = BROWSERS[browser]
 
+        def unreadable() -> OpProblem:  # Safari's cookies need Full Disk Access: only the person can give it
+            steps = next_ = ()
+            if browser == "safari":
+                steps = [outcomes.person_step("full_disk_access", app=self._app_name())]
+                next_ = [{"run": "open privacy-settings", "why": engine_words.PRIVACY_WHY}]
+            return OpProblem(check_message(service, browser, {"ok": False, "problem": "cookies_unreadable"}), "failed",
+                             next=next_, person_steps=steps)
+
         def work(ctx) -> dict:
+            try:
+                return waiting(ctx)
+            finally:
+                ctx.set_person_steps([])  # a stop, a refusal or a timeout leaves no step behind
+
+        def waiting(ctx) -> dict:
             first = browsers.logins(service, browser, self._svc.home)
             if first["problem"] == "no_access":
-                raise OpProblem(check_message(service, browser, {"ok": False, "problem": "cookies_unreadable"}),
-                                "failed")
+                raise unreadable()
             self._svc.open_in(browser, _SIGN_IN_URLS[service], profile)
             ctx.emit(SignInPhase(service, "waiting", browser, name))
+            ctx.set_person_steps([outcomes.person_step("sign_in", site=SITE_NAMES[service], browser=name, job=ctx.job_id)])
             start = time.monotonic()
             while True:
                 scan = browsers.logins(service, browser, self._svc.home)
                 if scan["problem"] == "no_access":
-                    raise OpProblem(check_message(service, browser, {"ok": False, "problem": "cookies_unreadable"}),
-                                    "failed")
+                    raise unreadable()
                 hits = [p for p in scan["profiles"] if profile is None or p == profile
                         or browser not in browsers.CHROMIUM]
                 if hits:
@@ -3751,8 +4236,10 @@ class HubApi:
                 raise OpProblem("A sync started while you signed in. Check again after the sync.",
                                 "sync_running") from None
             ctx.emit(SignInPhase(service, "checking", browser, name))
-            check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
-                service, browser, found, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
+            ctx.set_person_steps([])  # the person has signed in
+            with self._keychain_step(ctx, browser):
+                check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
+                    service, browser, found, self._svc.pacer(self._support.support, ctx.emit, ctx.token))
             try:
                 return self._account_result(service, browser, found, check)
             except Busy as e:  # a write job or the console holds the lock: the save would race it
@@ -3788,15 +4275,20 @@ class HubApi:
             try:
                 source = self._svc.open_qobuz(self._support)
                 found = bool(source.search("Daft Punk One More Time", limit=1))
+            except QobuzNotSetUp:  # no login was ever saved: nothing was asked of Qobuz, nothing is recorded
+                raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up",
+                                next=[self._qobuz_login_next()]) from None
             except QobuzLoginRejected as e:  # Qobuz said no to the saved login: Settings shows it as signed out
                 self._update_settings(lambda s: s.with_check("qobuz", self._check_record(
                     {"ok": False, "problem": "login_failed", "kbps": None})))
-                raise OpProblem(login_problem(e), "failed") from None
+                raise OpProblem(login_problem(e), "failed", reason="qobuz_login_failed",
+                                next=[self._qobuz_login_next()]) from None
             except Exception as e:  # noqa: BLE001 - offline, a Qobuz error, a failed search: says nothing about the
                 # login, so no check is recorded (the last one stays). login_problem words streamrip's errors plainly
-                raise OpProblem(login_problem(e) if isinstance(e, QobuzError) else
-                                "Couldn't reach Qobuz to check the login. Check the internet connection and try "
-                                "again.", "failed") from None
+                if isinstance(e, QobuzError):
+                    raise OpProblem(login_problem(e), "failed") from None
+                raise OpProblem("Couldn't reach Qobuz to check the login. Check the internet connection and try "
+                                "again.", "failed", reason="offline") from None
             finally:
                 if source is not None and hasattr(source, "close"):
                     source.close()
@@ -3863,7 +4355,7 @@ class HubApi:
         done = job.finished or {}
         result = done.get("result") or {}
         try:
-            words = self._result_words(method, result) if method and result else {}
+            words = self._result_words(method, result) if method and (result or done.get("ok")) else {}
         except Exception:  # noqa: BLE001  words are an extra: a failure to find them leaves the answer as it is
             log.warning("the words of %s could not be found", method, exc_info=True)
             words = {}
@@ -3871,7 +4363,8 @@ class HubApi:
         if done.get("ok"):
             rows = (words.get("data") or {}).get("results", result.get("results"))  # the words' rows carry `state` where the engine's do not
             outcome = words.get("outcome") or outcomes.run_outcome(rows, entry.partial if entry else ())  # words may say `ok`: nothing to do is no partial
-            return outcomes.envelope(command, outcome, message=done.get("message") or words.get("message") or None,
+            return outcomes.envelope(command, outcome, reason=words.get("reason"),
+                                     message=done.get("message") or words.get("message") or None,
                                      data={**result, **(words.get("data") or {})}, next=words.get("next") or (),
                                      person_steps=words.get("person_steps") or (), job=job_id)
         fields = outcomes.problem_fields(done.get("problem") or "crashed", job.error)
@@ -3888,15 +4381,121 @@ class HubApi:
         `console`."""
         return self._jobs.start(kind, work, hold_library=False)
 
-    def _support_job(self, kind: str, work) -> Job:
-        """A support-only job (design §6.1: `tools update`, `tools rollback`): refused `busy` while a write job of this
-        support folder runs, in this process (`Jobs.start`) or another (the registry); it takes no library lock, only the
-        support lock inside its work."""
+    def _tools_job_elsewhere(self) -> dict | None:
+        """A tools update or rollback of another process of this support folder, from the registry (`TOOL_JOBS`, by the
+        job's `kind` or, for an older record, its `method`). `{job, via, command}`, or None. Own jobs never count, as in
+        `_library_job_elsewhere`: a job of this process answers `busy` in `Jobs.start`."""
+        own = self._jobs.own_ids
+        for state in registry.Registry(self._support.support).list(all=True):
+            if state.get("status") not in registry.ACTIVE or state.get("id") in own:
+                continue
+            if (state.get("kind") or state.get("method")) in TOOL_JOBS:
+                return {"job": state["id"], "via": state.get("via"), "command": state.get("command")}
+        return None
+
+    def _support_job_checked(self) -> None:
+        """What `_support_job` refuses, changing nothing: `busy` while a write job of this support folder holds the
+        library (`library_lock`), and `busy` while a tools update or rollback of it runs in another process
+        (`support_lock`: they hold the support lock only once their download is in memory, so the lock alone would not
+        stop a second one from downloading too)."""
         holder = self._library_job_elsewhere()
         if holder is not None:
             raise Busy("Another Discjockey job is working on your music folder. Wait until it has finished.", "busy",
                        reason="library_lock", data={"holder": holder})
+        holder = self._tools_job_elsewhere()
+        if holder is not None:
+            raise Busy(engine_words.TOOLS_JOB_RUNNING, "busy", reason="support_lock", data={"holder": holder})
+
+    def _support_job(self, kind: str, work) -> Job:
+        """A support-only job (design §6.1: `tools update`, `tools rollback`): refused `busy` while a write job of this
+        support folder runs, in this process (`Jobs.start`) or another (the registry), and while another tools job of it
+        runs (`_support_job_checked`); it takes no library lock, only the support lock inside its work."""
+        self._support_job_checked()
         return self._jobs.start(kind, work, hold_library=False)
+
+    def _login_words(self, result: dict) -> dict:
+        """What `login use`, `login check` and `login sign-in` say beside a finished check (design §4.3, §8.3): the check's
+        message always. A login that was saved (also one without Premium or Go+) is `ok`. One that was not is never `ok`
+        (the job ended ok for the window, which shows the message): `needs_person` with what only the person can do (sign
+        in in the browser, answer macOS's Keychain question, give Full Disk Access), else `failed`."""
+        service, browser, profile, check = result["service"], result["browser"], result["profile"], result["check"]
+        words: dict = {"message": check["message"]}
+        if result["saved"]:
+            return words
+        problem = check["problem"]
+        if problem == "not_logged_in":
+            sign_in = shlex.join(["login", "sign-in", service, "--browser", browser, *(["--profile", profile] if profile else [])])
+            why = engine_words.SIGN_IN_WHY.format(site=SITE_NAMES[service], browser=BROWSERS[browser])
+            return {**words, "outcome": "needs_person", "reason": "browser_sign_in", "next": [{"run": sign_in, "why": why}]}
+        if problem == "cookies_unreadable" and browser in browsers.CHROMIUM:
+            return {**words, "outcome": "needs_person", "reason": "keychain",
+                    "person_steps": [outcomes.person_step("keychain", browser=BROWSERS[browser])]}
+        if problem == "cookies_unreadable" and browser == "safari":
+            return {**words, "outcome": "needs_person", "reason": "full_disk_access",
+                    "person_steps": [outcomes.person_step("full_disk_access", app=self._app_name())],
+                    "next": [{"run": "open privacy-settings", "why": engine_words.PRIVACY_WHY}]}
+        return {**words, "outcome": "failed", "reason": "failed"}
+
+    def _tools_words(self, method: str, result: dict) -> dict:
+        """What `tools update` and `tools rollback` say (design §8.3): the versions before and after, and that the next
+        command uses the new one. A tools update that changed something offers its undo. `data.restart` is the window's
+        word: true only while a window is open (it runs the old yt-dlp until it is opened again), with the step to say so."""
+        was, now = result["before"].get("yt-dlp"), result["after"].get("yt-dlp")
+        out: dict = {}
+        if tools.same_version(was, now):
+            out["message"] = engine_words.TOOLS_NEWEST.format(now=now)
+        elif method == "rollback_tools":
+            out["message"] = engine_words.TOOLS_BACK.format(was=was, now=now)
+        elif was is None:
+            out["message"] = engine_words.TOOLS_GOT.format(now=now)
+        else:
+            out["message"] = engine_words.TOOLS_UPDATED.format(was=was, now=now)
+        if method == "update_tools" and was is not None and not tools.same_version(was, now):
+            out["next"] = [{"run": "tools rollback --yes", "why": engine_words.TOOLS_BACK_WHY.format(was=was)}]
+        restart = bool(result.get("restart")) and windows.count_open(self._support.support) > 0
+        out["data"] = {"restart": restart}
+        if restart:
+            out["person_steps"] = [outcomes.person_step("reopen_window")]
+        return out
+
+    def _favourites_words(self, result: dict) -> str:
+        """What `library favourites add|remove|move` says (design §8.3): the keys changed, then the ones that were so
+        already, `NOTHING_CHANGED` last when none changed."""
+        name = self._scope_namer()
+        changed, unchanged = ([", ".join(name(k) for k in result[part]) for part in ("changed", "unchanged")])
+        sentences = []
+        if result["op"] == "move":
+            if result["changed"]:
+                sentences.append(engine_words.FAVOURITE_MOVED.format(name=changed, place=result["place"], total=result["total"]))
+            if result["unchanged"]:
+                sentences.append(engine_words.FAVOURITE_IN_PLACE.format(name=unchanged, place=result["place"], total=result["total"]))
+        else:
+            said = engine_words.FAVOURITES_ADDED, engine_words.FAVOURITES_ALREADY
+            if result["op"] == "remove":
+                said = engine_words.FAVOURITES_REMOVED, engine_words.FAVOURITES_NOT_THERE
+            if result["changed"]:
+                sentences.append(said[0].format(names=changed))
+            if result["unchanged"]:
+                sentences.append(said[1].format(names=unchanged))
+        if not result["changed"]:
+            sentences.append(engine_words.NOTHING_CHANGED)
+        return " ".join(sentences)
+
+    @staticmethod
+    def _crates_words(paths: list[str], shown: bool | None, defaults: Mapping[str, bool]) -> str:
+        """What `folder crates show|hide|default` says: the state asked for, of one folder (by name) or several. Going
+        back to the default says which default applies to each (`defaults`: `views.crate_defaults`)."""
+        if shown is None:
+            hidden = sum(1 for p in paths if not defaults.get(p, True))
+            if len(paths) == 1:
+                one = engine_words.CRATES_DEFAULT_ONE_HIDDEN if hidden else engine_words.CRATES_DEFAULT_ONE_SHOWN
+                return one.format(name=PurePosixPath(paths[0]).name, limit=views.CRATE_LIMIT)
+            many = (engine_words.CRATES_DEFAULT_SHOWN if not hidden else engine_words.CRATES_DEFAULT_HIDDEN
+                    if hidden == len(paths) else engine_words.CRATES_DEFAULT_MIXED)
+            return many.format(n=len(paths), shown=len(paths) - hidden, hidden=hidden, limit=views.CRATE_LIMIT)
+        one, many = ((engine_words.CRATES_SHOWN_ONE, engine_words.CRATES_SHOWN) if shown
+                     else (engine_words.CRATES_HIDDEN_ONE, engine_words.CRATES_HIDDEN))
+        return one.format(name=PurePosixPath(paths[0]).name) if len(paths) == 1 else many.format(n=len(paths))
 
     def _result_words(self, method: str, result: dict) -> dict:
         """What the command line says beside a finished write's `result` (design §4.4, §8.3): `{message, data, next,
@@ -3920,12 +4519,19 @@ class HubApi:
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
-        if method in ("missing_files", "missing_files_preview") and isinstance(result.get("words"), str):
+        if method in ("missing_files", "missing_files_preview", "keep_preview", "hide", "never_download",
+                  "add_file_preview", "reject_preview", "use_preview") \
+                and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
         if method in ("undo_upgrade", "batch_undo") and isinstance(result.get("results"), list):
             return self._undo_words(result)
         if method == "rekordbox_checked" and isinstance(result.get("checked"), list):
             return self._checked_words(result)
+        if method in ("add_bought_file", "reject_current", "use_candidate", "use_link") \
+                and isinstance(result.get("result"), dict):
+            said = {"add_bought_file": engine_words.BOUGHT_ADDED, "reject_current": engine_words.REJECTED}.get(
+                method, engine_words.USED)
+            return {"message": said.format(path=result["result"]["path"])}  # the window toasts by the job's kind
         if method == "rekordbox_restore" and "saved_current" in result:
             return self._restore_words(result)
         if method == "auto_upgrade_run" and "auto_upgrade" in result:
@@ -3936,6 +4542,70 @@ class HubApi:
             return {"message": engine_words.AUTO_UPGRADE_OFF} if result["auto_upgrade"] is None else {}
         if method == "set_auto_upgrade" and isinstance(result.get("auto_upgrade"), bool):
             return {"message": engine_words.AUTO_UPGRADE_SET[result["auto_upgrade"]]}
+        if method == "edit_favourites" and "op" in result:
+            return {"message": self._favourites_words(result)}
+        if method == "set_favourites" and isinstance(result.get("favourites"), list):
+            name = self._scope_namer()
+            names = ", ".join(name(k) for k in result["favourites"])
+            return {"message": engine_words.FAVOURITES_SAVED.format(names=names) if names else engine_words.FAVOURITES_NONE}
+        if method in ("set_crate_shown", "set_crates_shown") and "shown" in result:
+            paths = result["paths"] if method == "set_crates_shown" else [result["path"]]
+            return {"message": self._crates_words(paths, result["shown"], self._crate_defaults())}
+        if method == "set_read_liked_music" and isinstance(result.get("read_liked_music"), bool):
+            return {"message": engine_words.LIKED_MUSIC_SET[result["read_liked_music"]]}
+        if method == "save_limits" and "limit" in result:
+            service = SERVICE_NAMES[result["service"]]
+            if result.get("extra_today"):
+                return {"message": engine_words.LIMIT_SAVED_EXTRA.format(service=service, limit=result["limit"],
+                                                                         extra=result["extra_today"])}
+            return {"message": engine_words.LIMIT_SAVED.format(service=service, limit=result["limit"])}
+        if method == "mark_warnings_seen" and "seen_until" in result:
+            return {"message": engine_words.WARNINGS_SEEN.format(service=SERVICE_NAMES[result["service"]],
+                                                                 key=result["service"])}
+        if method in ("setup_account", "account_sign_in") and isinstance(result.get("check"), dict):
+            return self._login_words(result)
+        if method == "setup_skip_import":
+            return {"message": engine_words.IMPORT_SKIPPED}  # its result is `{}`: the method says it
+        if method == "setup_skip_qobuz":
+            return {"message": engine_words.QOBUZ_SKIPPED}  # the login writes end with `{}` too (or a service name): the method says it
+        if method == "setup_skip_spotify":
+            return {"message": engine_words.SPOTIFY_SKIPPED}
+        if method == "setup_forget_account" and result.get("service") in SERVICE_NAMES:
+            message = engine_words.LOGIN_FORGOTTEN.format(service=SERVICE_NAMES[result["service"]])
+            if result["service"] == "youtube":  # forgetting it switched Liked music off (`Settings.with_account`)
+                message = f"{message} {engine_words.LIKED_MUSIC_OFF_AFTER_SIGN_OUT}"
+            return {"message": message}
+        if method == "spotify_sign_out":
+            return {"message": engine_words.SPOTIFY_SIGNED_OUT}
+        if method == "qobuz_check_login":
+            return {"message": engine_words.QOBUZ_LOGIN_WORKS}
+        if method == "setup_qobuz_login":
+            return {"message": engine_words.QOBUZ_LOGIN_SAVED}
+        if method == "setup_spotify_login":
+            if user := result.get("user"):
+                return {"message": engine_words.SPOTIFY_CONNECTED.format(user=user)}
+            return {"message": engine_words.SPOTIFY_CONNECTED_NO_NAME}
+        if method == "setup_save_client_id":  # its result is `{}`: what the saved ID did to the login is read from the files
+            if self._support.spotify_token.exists():
+                return {"message": engine_words.SPOTIFY_APP_KEPT}
+            return {"message": engine_words.SPOTIFY_APP_SAVED,
+                    "next": [self._spotify_sign_in_next()]}
+        if method == "set_music_folder" and isinstance(result.get("music"), dict) and result["music"].get("path"):
+            path = result["music"]["path"]
+            out: dict = {"message": engine_words.MUSIC_FOLDER_SET.format(path=path)}
+            elsewhere = windows.open_elsewhere(self._support.support, path) > 0  # a window that shows another library
+            out["data"] = {"restart": elsewhere}  # the window's word: on the command line the next command uses the folder
+            if elsewhere:
+                out["person_steps"] = [outcomes.person_step("reopen_window")]
+            return out
+        if method in TOOL_JOBS and isinstance(result.get("before"), dict):
+            return self._tools_words(method, result)
+        if method == "check_music_folder":
+            if result.get("message"):  # a folder that cannot be the music folder says why
+                return {"message": result["message"]}
+            if result.get("usable") and result.get("kind") == "other_files":
+                return {"message": engine_words.MUSIC_FOLDER_OTHER_FILES}
+            return {}
         if method == "removal_preview" and "files" in result:
             return {"message": engine_words.removal_words(result["files"], result["redownload"])}
         if method == "remove_watched_folder" and "files" in result:
@@ -4234,16 +4904,23 @@ class HubApi:
         return {"path": str(c.path), "exists": c.exists, "usable": c.usable, "problem": c.problem, "kind": c.kind,
                 "message": library.FOLDER_PROBLEMS.get(c.problem) if c.problem else None}
 
+    def _music_folder_checked(self, path: str) -> library.FolderCheck:
+        """`set_music_folder`'s refusal: a folder that cannot be the music folder is `refused` with the check's words.
+        Changes nothing (the folder is made only by the write)."""
+        c = self._check_folder(path)
+        if not c.usable:
+            raise OpProblem(library.FOLDER_PROBLEMS[c.problem], "refused")
+        return c
+
     @bridge
     def set_music_folder(self, path: str) -> dict:
         """Uses the folder as the music folder (the page asked first when it holds other files). Without a bound
         library (none chosen, or the chosen one missing) it is bound at once. A bound library is never swapped while
-        the window is open: the choice is saved and {"restart": true} asks the page to close Discjockey (quit()).
+        the window is open: the choice is saved and {"restart": true} asks the page to close Discjockey (quit()); `music`
+        then names the folder just saved, not the one the open window keeps until it is reopened.
         Refused while a change runs (busy) or a terminal run holds the library (console); a new folder is made."""
         with self._music_lock:
-            c = self._check_folder(path)
-            if not c.usable:
-                raise OpProblem(library.FOLDER_PROBLEMS[c.problem], "refused")
+            c = self._music_folder_checked(path)
             bound = self._bound
             if bound is not None and c.path == bound.root == library.read_music_folder(self._support.support):
                 return {"music": self._music_status(), "restart": False}
@@ -4256,7 +4933,8 @@ class HubApi:
             if bound is not None:
                 # another folder: restart on it; the open one again (config pointed elsewhere after an earlier
                 # change): config is right now, nothing to restart
-                return {"music": self._music_status(), "restart": c.path != bound.root}
+                return {"music": {**self._music_status(), "state": "ok", "path": str(c.path)},
+                        "restart": c.path != bound.root}
             self._bind(Paths(c.path, support=self._support.support))
             music = self._music_status()
         self._first_read()  # after the lock is released: it starts a job of its own
@@ -4479,8 +5157,10 @@ CANDIDATE_FIELDS = ("source", "id", "title", "artist", "duration_s", "url", "isr
 
 
 def candidate_row(c: Candidate, track: SourceTrack, **scored) -> dict:
-    """One row of the "Wrong song?" dialog. The page sends the row back as it is (use_candidate, preview)."""
-    return {**{f: getattr(c, f) for f in CANDIDATE_FIELDS}, "key": c.key, "source_name": SOURCE_NAMES[c.source],
+    """One row of the "Wrong song?" dialog. The page sends the row back as it is (use_candidate, preview). `cand_id` is
+    the id the command line names the version by."""
+    return {**{f: getattr(c, f) for f in CANDIDATE_FIELDS}, "key": c.key, "cand_id": fmt_id("candidate", c.key),
+            "source_name": SOURCE_NAMES[c.source],
             "length_diff_s": round(c.duration_s - track.duration_ms / 1000, 1) if c.duration_s else None,
             "can_preview": c.source in candidates.FALLBACK, **scored}
 
@@ -4501,16 +5181,29 @@ class CliApi(HubApi):
     pywebview exposes every public name of the object it is given, and the window sees exactly the contract
     (tests/test_hub_api.py): the window's `HubApi` has none of these."""
 
-    RESOLVERS = {"track": "_resolve_track", "upgrade_way": "_resolve_upgrade_way", "aiff": "_resolve_aiff",
+    RESOLVERS = {"track": "_resolve_track", "plan_track": "_resolve_plan_track", "upgrade_way": "_resolve_upgrade_way", "aiff": "_resolve_aiff",
                  "collection": "_resolve_collection", "folder": "_resolve_folder", "batch": "_resolve_batch",
                  "report": "_resolve_report", "since": "_resolve_since", "moves": "_resolve_moves",
                  "place": "_resolve_place", "report_file": "_resolve_report_file",
                  "local_path": "_resolve_local_path", "playlist_version": "_resolve_playlist_version",
                  "files_choice": "_resolve_files_choice", "folder_rename": "_resolve_folder_rename",
-                 "file_move": "_resolve_file_move"}  # kind -> the method that makes it (grows per group)
+                 "file_move": "_resolve_file_move", "question": "_resolve_question",
+                 "duplicate": "_resolve_duplicate", "file": "_resolve_file",
+                 "same_answer": "_resolve_same_answer", "candidate": "_resolve_candidate",
+                 "scope_item": "_resolve_scope_item", "favourite": "_resolve_favourite",
+                 "crate": "_resolve_crate", "saved_browser": "_resolve_saved_browser"}  # kind -> the method that makes it (grows per group)
     _resume_first = True
     _skipped_check_is_ok = True
     _via = "terminal"
+
+    def _bind(self, paths: Paths) -> None:
+        """A command only points at the library (as `cli.bind` does at its start): it starts no watch and no drives
+        watch, and each command resolves the folder afresh. So `set_music_folder` with no folder chosen binds in
+        place and starts nothing."""
+        self._attach(paths)
+
+    def _first_read(self) -> None:
+        """A command starts no playlists read: `sync read` is the command that reads."""
 
     # --- plans (design §7.1): the command line's call path saves a dry run's plan (`save_plan`) and says when its scan
     # was (`scan_next`); a write method that takes `plan_id` binds it (`HubApi._bind_plan`). Plain methods, not bridge
@@ -4596,9 +5289,210 @@ class CliApi(HubApi):
         return {}
 
     @_answering
+    def prejob_answer_same_song(self, song_key: str, own_key: str, same: bool) -> dict:
+        """`answer_same_song`'s refusals (not an answerable pair, an own song as the playlist song, a question that is not
+        open any more) answered before the job: `{ok: true}` when the job would record the answer."""
+        if not isinstance(same, bool):
+            raise ValueError(NOT_ANSWERABLE)
+        self._question_checked(song_key, own_key)
+        return {}
+
+    @_answering
+    def prejob_keep_file(self, group_id: str, file_id: int, paths: list[str]) -> dict:
+        """`keep_file`'s refusals (a file that is not of the group, a group that is not what `paths` showed) answered
+        before the job: `{ok: true}` when the job would move the other files."""
+        if file_id is None:
+            raise ValueError(NOT_ANSWERABLE)
+        self._duplicate_checked(group_id, file_id, paths)
+        return {}
+
+    @_answering
+    def prejob_keep_duplicates(self, group_id: str, paths: list[str]) -> dict:
+        """`keep_duplicates`' refusals (a group that is not what `paths` showed) answered before the job."""
+        self._duplicate_checked(group_id, None, paths)
+        return {}
+
+    @_answering
+    def prejob_hide(self, track_ids: list[str], hidden: bool, expect: str | None = None) -> dict:
+        """`hide`'s refusals (`--if-rev` with several songs, one song that is gone or changed, several of which none is
+        in the library) answered before the job: `{ok: true}` when the job would start. Ids are not resolved when
+        `call` runs, so a key the records lack is answered here too."""
+        ids = self._track_list(track_ids)
+        if expect is not None and len(ids) != 1:
+            raise BadId("usage", engine_words.IF_REV_ONE)
+        state = self._state()
+        if len(ids) == 1:
+            self._rev_checked(state, ids[0], expect)
+        elif not any(key in state["tracks"] for key in ids):
+            raise OpProblem(engine_words.NONE_IN_LIBRARY, "changed")
+        return {}
+
+    @_answering
+    def prejob_never_download(self, track_ids: list[str], never: bool) -> dict:
+        """`never_download`'s refusals (no song of these is in the sync plan) answered before the job."""
+        self._never_checked(self._track_list(track_ids), bool(never))
+        return {}
+
+    @_answering
+    def prejob_save_limits(self, service: str, limit: int, extra_today: int | None = None) -> dict:
+        """`save_limits`' refusals (a service that is not set up, a limit or an extra out of range) answered before the
+        job."""
+        self._limits_checked(service, limit, extra_today)
+        return {}
+
+    @_answering
+    def prejob_mark_warnings_seen(self, service: str) -> dict:
+        """`mark_warnings_seen`'s refusal (a service that is not set up) answered before the job."""
+        self._service(service, set_up=True)
+        return {}
+
+    @_answering
+    def prejob_set_read_liked_music(self, on: bool) -> dict:
+        """`set_read_liked_music`'s refusals (`on` is no bool, turning it on with no YouTube account) answered before
+        the job (the job asks the account again: it can go in between)."""
+        self._on_checked(on)
+        self._liked_music_login_checked(on)
+        return {}
+
+    @_answering
+    def prejob_set_music_folder(self, path: str) -> dict:
+        """`set_music_folder`'s refusal (a folder that cannot be the music folder) answered before the write, and `asks`:
+        whether the window would ask first (hub-ui's musicFolderFlow): the folder holds other files, or a library is
+        bound and this is another folder. A first choice of a new or empty folder, and the folder in use again, ask
+        nothing. Makes nothing: the folder is made by the write."""
+        c = self._music_folder_checked(path)
+        bound = self._bound
+        return {"asks": c.kind == "other_files" or (bound is not None and c.path != bound.root)}
+
+    @_answering
+    def prejob_add_bought_file(self, track_id: str, path: str, expect: str | None = None) -> dict:
+        """`add_bought_file`'s refusals (a file that can't be read, a song that is gone or changed, one that is lossless
+        already, a format that can't be added, a name that is taken) answered before the job: `{ok: true}` when the job
+        would start. The job asks again under the lock."""
+        if not isinstance(path, str) or not path:
+            raise ValueError(NO_PATH)
+        self._bought_checked(track_id, path, expect)
+        return {}
+
+    @_answering
+    def prejob_reject_current(self, track_id: str, expect: str | None = None) -> dict:
+        """`reject_current`'s refusals (a song that is gone or changed, no file to turn down) answered before the
+        job."""
+        self._reject_checked(track_id, expect)
+        return {}
+
+    @_answering
+    def prejob_use_candidate(self, track_id: str, candidate: dict, expect: str | None = None) -> dict:
+        """`use_candidate`'s refusals (see `_use_checked`) answered before the job. No `sync_running` here: that is a
+        `busy` answer, which `--wait-busy` asks again."""
+        self._use_checked(track_id, candidate, None, expect)
+        return {}
+
+    @_answering
+    def prejob_use_link(self, track_id: str, url: str, expect: str | None = None) -> dict:
+        """`use_link`'s refusals (see `_use_checked`) answered before the job."""
+        self._use_checked(track_id, None, url, expect)
+        return {}
+
+    @_answering
+    def prejob_preview(self, track_id: str, candidate: dict) -> dict:
+        """`preview`'s refusals (a song that is gone, a Qobuz version) answered before the job."""
+        self._preview_checked(track_id, candidate)
+        return {}
+
+    @_answering
     def prejob_add_liked_music(self) -> dict:
         """`add_liked_music`' refusals (`setting_off`, `exists`) answered before the job."""
         self._liked_music_checked()
+        return {}
+
+    @_answering
+    def prejob_update_tools(self) -> dict:
+        """`update_tools`' refusals (a write job on the music folder, another tools job) answered before the job: no job
+        record is made for a command that would only be refused."""
+        self._support_job_checked()
+        return {}
+
+    @_answering
+    def prejob_rollback_tools(self) -> dict:
+        """`rollback_tools`' refusals (a write job on the music folder, another tools job, no earlier yt-dlp to go back
+        to) answered before the job, so `tools rollback` says so before `--yes` is asked and makes no job record."""
+        self._support_job_checked()
+        if tool_updates.current_status(self._support.support)["yt-dlp"]["previous"] is None:
+            raise OpProblem(tool_updates.NOTHING_TO_UNDO, "refused")
+        return {}
+
+    @_answering
+    def prejob_setup_account(self, service: str, browser: str, profile: str | None = None) -> dict:
+        """`setup_account`'s refusals answered before the job: a service or browser it does not know, and (a typed command
+        can name any browser) one that is not installed. The window lists installed browsers, so the method itself keeps
+        no such check."""
+        self._sign_in_checked(service, browser)
+        return {}
+
+    @_answering
+    def prejob_account_sign_in(self, service: str, browser: str, profile: str | None = None) -> dict:
+        """`account_sign_in`'s refusals (a service or browser it does not know, a browser that is not installed) answered
+        before the job. A running sync is the method's own `busy` (`--wait-busy` asks again)."""
+        self._sign_in_checked(service, browser)
+        return {}
+
+    @_answering
+    def prejob_setup_forget_account(self, service: str) -> dict:
+        """`setup_forget_account` of a login that is not saved changes nothing, so it makes no job: the answer is the
+        `nothing` (words and data of the finished write) at once, with or without `--yes`, and no question comes first.
+        A saved login asks. Read strictly: a damaged settings.json is `config_invalid` before any question."""
+        self._account(service)
+        if load_settings(self._support.settings_file).accounts.get(service) is None:
+            return {"asks": False, "nothing": {"message": engine_words.SIGN_OUT_NOTHING.format(service=SERVICE_NAMES[service]),
+                                               "data": {"service": service}}}
+        return {"asks": True}
+
+    @_answering
+    def prejob_spotify_sign_out(self) -> dict:
+        """`spotify_sign_out` of a Spotify login that is not saved (no token, no saved name) is the same `nothing`, as
+        `prejob_setup_forget_account`."""
+        _, login, user = spotify_files(self._support)
+        if not login and user is None:
+            return {"asks": False, "nothing": {"message": engine_words.SIGN_OUT_NOTHING.format(service="Spotify"), "data": {}}}
+        return {"asks": True}
+
+    @_answering
+    def prejob_qobuz_check_login(self) -> dict:
+        """`qobuz_check_login`'s refusal (no Qobuz login was ever saved) answered before the job: no job record is made
+        for a check that has nothing to check. A running sync is the method's own `busy` (`--wait-busy` asks again)."""
+        if not qobuz_login_saved(self._support):
+            raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES["qobuz"]), "not_set_up",
+                            next=[self._qobuz_login_next()])
+        return {}
+
+    @_answering
+    def prejob_setup_qobuz_login(self, email: str, password: str | None = None) -> dict:
+        """`setup_qobuz_login`'s refusal (no e-mail address, or one without an `@`; no password) answered before the job,
+        in words that say which half is wrong, with the line that runs it (the address kept once it is one). Changes nothing: no job
+        record, no worker, and the password goes no further. Qobuz itself is asked by the job. With `password` None
+        (the command line asks before it reads the password) only the e-mail address is checked."""
+        load_settings(self._support.settings_file)  # a damaged settings.json is found now, not after the login is saved
+        email = (email or "").strip()
+        if "@" not in email:
+            raise OpProblem(engine_words.QOBUZ_EMAIL_NEEDED, "refused", next=[self._qobuz_login_next()])
+        if password is not None and not password:
+            raise OpProblem(engine_words.QOBUZ_PASSWORD_NEEDED, "refused", next=[self._qobuz_login_next(email)])
+        return {}
+
+    @_answering
+    def prejob_setup_save_client_id(self, client_id: str) -> dict:
+        """`setup_save_client_id`'s refusal (not a Client ID) answered before the job: the check the method makes."""
+        self._client_id_checked(client_id)
+        return {}
+
+    @_answering
+    def prejob_setup_spotify_login(self) -> dict:
+        """`setup_spotify_login`'s refusal (no Client ID saved) answered before the job: no job record, no browser opened.
+        The method keeps its own check for the window."""
+        load_settings(self._support.settings_file)  # a damaged settings.json is found now, not after the browser sign-in
+        if self._saved_client_id() is None:
+            raise OpProblem(engine_words.SPOTIFY_APP_MISSING, "not_set_up", person_steps=[outcomes.person_step("spotify_app")])
         return {}
 
     @cli_first
@@ -4668,9 +5562,10 @@ class CliApi(HubApi):
             raise OpProblem(PLAN_NOTHING, "changed")
         return set(bound.run), bound.changed, {"new_since_plan": list(bound.new)} if bound.new else {}
 
-    def scan_next(self) -> list[dict]:
-        """The `next` of a dry run that planned on the last scan: `library scan` when Library/ or a watched folder was
-        changed after that scan (or was never scanned), else nothing. Read only (the folders' modified times against the
+    def scan_next(self, planned: bool = True) -> list[dict]:
+        """The `next` of a dry run that answered on the last scan: `library scan` when Library/ or a watched folder was
+        changed after that scan (or was never scanned), else nothing. Its words speak of a plan only when the dry run
+        stored one (`planned`; a dry run of `NO_PLAN_COMMANDS` or a what-if stores none). Read only (the folders' modified times against the
         stored scan times); a library that cannot be read says nothing."""
         bound = self._bound
         if bound is None:
@@ -4687,11 +5582,84 @@ class CliApi(HubApi):
             except (OSError, ValueError):
                 continue  # a drive that is away, or a time that cannot be read: nothing to say
             if stale:
-                return [{"run": "library scan", "why": SCAN_OLDER}]
+                return [{"run": "library scan", "why": SCAN_OLDER if planned else SCAN_OLDER_ANSWER}]
         return []
 
     @cli_first
-    def resolve(self, kind: str, values: list[str]) -> dict:
+    def edit_favourites(self, op: str, keys: list[str], to: int | None = None) -> dict:
+        """`library favourites add|remove|move`: edits the Favourites list itself (the engine's list operations, D26;
+        the window's `set_favourites` replaces the whole list). A brief save, not a job: the list is read and written in
+        one save. `add` appends the keys not stored yet (one that is stored already, even one whose place is gone right
+        now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args` and nothing is saved),
+        `remove` takes the stored ones out (a gone one too), `move` puts one stored key at place `to`, counted among the
+        favourites the Library lists (stored and there right now), past the end being the last place; the keys that are
+        gone keep their places. A list that comes out as it was is not written. Answers `FavouritesEdited`."""
+        if op not in FAVOURITE_OPS or (to is not None and op != "move"):
+            raise BadId("usage", engine_words.FAVOURITE_OP)
+        if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
+            raise ValueError(BAD_FAVOURITES)
+        if op == "move":
+            if len(keys) != 1:
+                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE)
+            if isinstance(to, bool) or not isinstance(to, int) or to < 1:
+                raise BadId("usage", engine_words.FAVOURITE_TO)
+        if not self._paths.db_file.exists():
+            raise OpProblem(NO_RECORDS, "refused")
+        resolving = self._sidebar_targets()[0]
+        name = self._scope_namer()
+        rows = [r for r in self._listed_rows() if r.ref]
+
+        def playlist_of(key: str) -> str | None:
+            """The playlist whose folder `key` is (a favourite is that playlist, never its folder)."""
+            return next((r.folder for r in rows if fold(key) == fold(f"folder:Library/{r.folder}")), None)
+        answer: dict = {}
+
+        def save(conn):
+            stored = db.favourites(conn)
+            new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
+                                                                    resolving, name, playlist_of)
+            if new != stored:
+                db.set_favourites(conn, new)
+            answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
+                           "total": sum(1 for k in new if k in resolving)})
+
+        self._brief_write(save)
+        return answer
+
+    @staticmethod
+    def _favourites_edited(op: str, stored: list[str], keys: list[str], to: int | None, resolving: Collection[str],
+                           name: Callable[[str], str], playlist_of: Callable[[str], str | None],
+                           ) -> tuple[list[str], list[str], list[str], int | None]:
+        """`edit_favourites`' list operations on the `stored` list (`keys` without repeats): `(the new list, the keys
+        changed, the keys that were so already, the moved key's place among the listed favourites)`; raises the
+        refusals of `edit_favourites`, before anything is written."""
+        if op == "add":
+            fresh = [k for k in keys if k not in stored]
+            for key in fresh:
+                if key not in resolving:
+                    words = engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key))
+                    if (playlist := playlist_of(key)) is not None:
+                        words += engine_words.FAVOURITE_SAY_PLAYLIST.format(playlist=playlist)
+                    raise BadId("unknown_id", words)
+            return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
+        if op == "remove":
+            taken = [k for k in keys if k in stored]
+            return [k for k in stored if k not in taken], taken, [k for k in keys if k not in stored], None
+        key = keys[0]
+        if key not in stored:
+            raise BadId("unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name=name(key)))
+        if key not in resolving:
+            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused")
+        others = [k for k in stored if k != key]
+        listed = [k for k in others if k in resolving]  # the favourites the Library lists, without this one
+        place = min(to, len(listed) + 1)
+        if [k for k in stored if k in resolving].index(key) + 1 == place:
+            return stored, [], [key], place
+        at = others.index(listed[place - 1]) if place <= len(listed) else others.index(listed[-1]) + 1
+        return [*others[:at], key, *others[at:]], [key], [], place
+
+    @cli_first
+    def resolve(self, kind: str, values: list[str], song: str | None = None) -> dict:
         """The one place that turns what a person typed into the argument a method takes (the command line never looks
         anything up itself; issue 39 design §3). `kind` is an `Arg.resolve` name of the catalogue, `values` the texts
         in the order typed. Answers `{"kind": kind, "resolved": [...]}`: one resolved argument per value, same order,
@@ -4699,16 +5667,110 @@ class CliApi(HubApi):
         nobody resolves yet is a failure. Kinds so far: `track` (a song key as it is, or the path of a file of the
         library, absolute or relative to the music folder, to its song key) and `collection` (`all`, `unlisted`,
         `playlist:<name>`, `folder:<path>`, to `{view, key}`; an unknown one is `unknown_id`), `place` (`open folder`'s
-        word, to the path `reveal` takes) and `report_file` (`report:<stamp>`, `last` or `not-lossless`)."""
+        word, to the path `reveal` takes), `report_file` (`report:<stamp>`, `last` or `not-lossless`) and `candidate`
+        (`cand:<source>:<id>`, to the version a search remembered; `song` is the song's id as typed, for the `next` of
+        its refusals) and `scope_item` (`playlist:<name>`, `folder:<path>`, `kind:retry|weekly`, to the target the Sync
+        scope stores), `favourite` (`playlist:<name>` or a bare name, `folder:<path>`, to the key a favourite is stored by)
+        and `crate` (a path or `folder:<path>`, to the crate's stored path)."""
         resolver = self.RESOLVERS.get(kind)
         if resolver is None:
             raise OpProblem(f"Discjockey cannot turn {kind} words into an id yet.", "failed")
-        extra = {"state": self._state()} if kind in ("track", "file_move") else {}  # the records once for the whole call
+        extra = {"state": self._state()} if kind in ("track", "plan_track", "file_move") else {}  # the records once for the whole call
         if extra:  # and the file indexes once, not a scan of every song per value
             extra["by_path"] = self._songs_by_path(extra["state"])
+        if kind == "plan_track":
+            extra["known"] = self._plan_songs(extra["state"])
         if kind == "file_move":
             extra["by_file"] = self._songs_by_file(extra["state"])
+        if kind == "candidate":
+            extra["song"] = song  # the song as typed: the refusals of a version no search remembered say how to search it
+        if kind == "crate":
+            extra["defaults"] = self._crate_defaults()  # once for the whole call
         return {"kind": kind, "resolved": [getattr(self, resolver)(text, **extra) for text in values]}
+
+    @cli_first
+    def keep_preview(self, group_id: str, paths: list[str], file_id: int | None = None) -> dict:
+        """The dry run of `duplicate keep` (both entries): what keeping `file_id` of the group would move, or with no
+        file (`--all`) that nothing moves. `{group_id, keep, moves, words}`; `moves` is each other file of the group in the
+        order `keep_file` moves them, `{file_id, id, from_path, to}` with `to` where it would go in Superseded/ as
+        things stand. The refusals are `_duplicate_checked`'s. Reads only: no job, no lock, no plan (the group's id is the
+        guard)."""
+        files = self._duplicate_checked(group_id, file_id, paths)
+        if file_id is None:
+            return {"group_id": group_id, "keep": None, "moves": [], "words": engine_words.KEEP_ALL_DRY}
+        moves = [{"file_id": i, "id": fmt_id("file", i), "from_path": src, "to": dst}
+                 for i, src, dst in folders_mod.keep_targets(self._paths, files, file_id)]
+        return {"group_id": group_id, "keep": fmt_id("file", file_id), "moves": moves,
+                "words": engine_words.plural(len(moves), engine_words.KEEP_DRY_ONE, engine_words.KEEP_DRY)
+                + " " + engine_words.KEEP_NO_UNDO}
+
+    @cli_first
+    def add_file_preview(self, track_id: str, path: str) -> dict:
+        """The dry run of `version add-file`: where the job would put the file and what it would do to the current one.
+        `{track_id, rev, file, to, to_aiff, current, words}`; `rev` is the record's, the `--if-rev` that makes the real
+        run act only on the song as this dry run saw it. The refusals are `prejob_add_bought_file`'s. Reads only: no
+        job, no lock, no plan (`--if-rev` is the guard)."""
+        e, to = self._bought_checked(track_id, path, None)
+        suffix = Path(path).suffix.lower()
+        to_aiff = suffix in ops.TO_AIFF
+        if suffix == ".mp3":  # always judged lossy: the job puts it with the song's not lossless files
+            to = ops.bought_final_dest(self._paths, self._state(), track_id, Path(path))
+            words = engine_words.ADD_FILE_DRY_LOSSY.format(to=to)
+        else:
+            words = engine_words.ADD_FILE_DRY_AIFF.format(to=to) if to_aiff else engine_words.ADD_FILE_DRY.format(to=to)
+        current = e["path"] if e.get("path") and (self._paths.root / e["path"]).is_file() else None
+        if current:
+            words += " " + engine_words.ADD_FILE_DRY_CURRENT.format(current=current)
+        if suffix != ".mp3":
+            words += " " + engine_words.ADD_FILE_DRY_CHECK
+        return {"track_id": track_id, "rev": models.rev(e), "file": path, "to": to, "to_aiff": to_aiff,
+                "current": current, "words": words}
+
+    @cli_first
+    def reject_preview(self, track_id: str) -> dict:
+        """The dry run of `version reject` ("None of these"): where the current file would go in Superseded/.
+        `{track_id, rev, from_path, to, words}`; `rev` as `add_file_preview`'s. The refusals are
+        `prejob_reject_current`'s. Reads only: no job, no lock, no plan."""
+        state, e = self._reject_checked(track_id, None)
+        to = ops.superseded_name(self._paths, state, track_id, e)
+        parked = (e.get("upgrade") or {}).get("file")  # `_move_away` deletes it: it belongs to the file that goes
+        words = engine_words.REJECT_DRY.format(to=to)
+        if parked:
+            words += " " + engine_words.DRY_PARKED.format(parked=parked)
+        return {"track_id": track_id, "rev": models.rev(e), "from_path": e["path"], "to": to, "parked": parked,
+                "words": words}
+
+    @cli_first
+    def use_preview(self, track_id: str, candidate: dict | None = None, url: str | None = None) -> dict:
+        """The dry run of `version use` (both entries): the version it would download (a remembered version's facts, or
+        only the link: it is looked up when the job runs), where the current file would go, the parked upgrade it would
+        delete and the login a YouTube Music or SoundCloud download would go through. `{track_id, rev, source,
+        source_name, cand_id, title, artist, duration_s, link, qobuz, account, current, to, parked, words}`; `rev` as
+        `add_file_preview`'s. The refusals are `prejob_use_candidate`'s and `prejob_use_link`'s. Reads only: no job, no
+        lock, no plan, no request to any source."""
+        state, e, cand, source = self._use_checked(track_id, candidate, url, None)
+        current = e.get("path")  # `ops.refusal` already refused one whose file is gone
+        to = ops.superseded_name(self._paths, state, track_id, e) if current else None  # the job's own `old_dst`
+        parked = (e.get("upgrade") or {}).get("file")  # the job deletes it too
+        service = ACCOUNT_OF.get(source)
+        budgets = self._account_budgets(state)
+        account = service if service in budgets and not budgets[service].exhausted() else None  # the job tries this login
+        source_name = SOURCE_NAMES[source]
+        words = engine_words.USE_DRY.format(what=f"{cand.artist} - {cand.title}" if cand else engine_words.USE_DRY_LINK,
+                                            source=source_name)
+        if current:
+            words += " " + engine_words.USE_DRY_CURRENT.format(current=current, to=to)
+        if parked:
+            words += " " + engine_words.DRY_PARKED.format(parked=parked)
+        if source == "qobuz":
+            words += " " + engine_words.USE_DRY_QOBUZ
+        if account:
+            words += " " + engine_words.USE_DRY_ACCOUNT.format(account=SERVICE_NAMES[account])
+        return {"track_id": track_id, "rev": models.rev(e), "source": source, "source_name": source_name,
+                "cand_id": fmt_id("candidate", cand.key) if cand else None, "title": cand.title if cand else None,
+                "artist": cand.artist if cand else None, "duration_s": cand.duration_s if cand else None,
+                "link": url, "qobuz": source == "qobuz", "account": account, "current": current, "to": to,
+                "parked": parked, "words": words}
 
     @cli_first
     def fill_facts(self) -> dict:
@@ -4779,10 +5841,25 @@ class CliApi(HubApi):
             scanned, read = db.freshness(conn) if conn is not None else (None, None)
         return {"scanned_at": scanned, "read_at": read}
 
-    def _resolve_track(self, text: str, state: dict | None = None, by_path: dict[str, str] | None = None) -> str:
+    def _plan_songs(self, state: dict) -> set[str]:
+        """The keys of the songs `track never|download` takes besides the records': those of the sync plan's actions and
+        never rows (the strict plan: a damaged settings.json is `config_invalid` here too; none before a read) and of
+        `state["never"]` (a song its playlist dropped has no plan row, and `history` offers `track download <key>`)."""
+        prep = self._plan(strict=True)
+        planned = {a.track_id for a in [*prep.plan.actions, *prep.plan.never]} if prep else set()
+        return planned | set(state.get("never", {}))
+
+    def _resolve_plan_track(self, text: str, state: dict, by_path: dict[str, str], known: Collection[str]) -> str:
+        """A song of the records or of the sync plan (a planned download has no record yet): `_resolve_track` with
+        `known` counted as songs."""
+        return self._resolve_track(text, state, by_path, known=known, missing=engine_words.NO_PLAN_SONG)
+
+    def _resolve_track(self, text: str, state: dict | None = None, by_path: dict[str, str] | None = None, *,
+                       known: Collection[str] = (), missing: str = engine_words.NO_SONG) -> str:
         """A song key as typed, or the path of a file of the library as its key; a well-formed key the records lack is
         `unknown_id` (nothing was looked at: the whole command is `bad_args`). `by_path` is `resolve`'s index of the
-        songs by their file's path (`_songs_by_path`), built once for all the values typed."""
+        songs by their file's path (`_songs_by_path`), built once for all the values typed. `known`: keys that count as
+        songs besides the records' (`missing` is what a key that is none says)."""
         state = state if state is not None else self._state()
         found = parse_id(text, ("track",))
         if found.kind == "track" and found.value != "-":
@@ -4793,8 +5870,8 @@ class CliApi(HubApi):
             key = self._song_holding(text, state, by_path)
             if key is None:
                 raise BadId("unknown_id", engine_words.NO_TRACK_FILE.format(path=text))
-        if key not in state["tracks"]:
-            raise BadId("unknown_id", engine_words.NO_SONG.format(key=key))
+        if key not in state["tracks"] and key not in known:
+            raise BadId("unknown_id", missing.format(key=key))
         return key
 
     def _resolve_collection(self, text: str) -> dict:
@@ -4836,11 +5913,96 @@ class CliApi(HubApi):
                 return f.id
         raise BadId("unknown_id", engine_words.NOT_WATCHED.format(path=word))
 
+    def _resolve_scope_item(self, text: str) -> str:
+        """`sync scope on|off`: an item as the scope stores it (`playlist:<ref>`, `folder:<path>`, `kind:retry|weekly`).
+        A playlist is named by its playlists.txt line's folder name (any case), or by its ref as `sync scope show`
+        prints it; a folder as `--in` takes it (a Library folder, a watched folder or a crate). A playlist or folder that
+        is left out already but no longer exists (a line removed, a drive that is away) is taken as typed, so it can be
+        taken back. Anything that is no item is `usage`. With no library bound the text is as typed: `set_sync_scope`
+        checks its form (the scope works with no music folder)."""
+        word = text.strip()
+        if self._bound is None:
+            return word
+        if word in (f"kind:{k}" for k in SCOPE_KINDS):
+            return word
+        kind, _, name = word.partition(":")
+        name = name.strip()
+        if kind not in ("playlist", "folder") or not name:
+            raise BadId("usage", engine_words.SCOPE_ITEM_WORDS)
+        if kind == "folder":
+            try:
+                return "folder:" + self._collection_folder(name)
+            except BadId:
+                if word in self._settings().scope_off:
+                    return word
+                raise
+        rows = [r for r in self._listed_rows() if r.ref]
+        listed = next((r for r in rows if fold(r.folder) == fold(name)), None)
+        if listed is not None:
+            return f"playlist:{listed.ref}"
+        if any(r.ref == name for r in rows) or word in self._settings().scope_off:
+            return word
+        raise BadId("unknown_id", engine_words.NO_PLAYLIST.format(name=name))
+
+    def _stored_favourites(self) -> list[str]:
+        """The Favourites' keys as stored (those whose place is gone right now too); none without records."""
+        with self._move_log() as conn:
+            return db.favourites(conn) if conn is not None else []
+
+    def _resolve_favourite(self, text: str) -> str:
+        """`library favourites add|remove|move`: a favourite as it is stored (`playlist:<ref>`, `folder:<path>`). A
+        playlist is named by its playlists.txt line's folder name (any case; `playlist:<name>` or the bare name), a
+        folder as `--in` takes it. A word that names nothing is taken as typed when it is a stored favourite's key or a
+        playlist's ref (`playlist:<ref>`), so a favourite whose place is gone can still be removed. `all`, `unlisted`
+        and anything that is no playlist or folder is `usage`. With no library bound the text is as typed (the method
+        answers `no_library`)."""
+        word = text.strip()
+        if self._bound is None:
+            return word
+        kind, colon, name = word.partition(":")
+        name = name.strip() if colon else word
+        if word in ("all", "unlisted") or (colon and kind not in ("playlist", "folder")) or not name:
+            raise BadId("usage", engine_words.FAVOURITE_WORDS)
+        if kind == "folder" and colon:
+            try:
+                return "folder:" + self._collection_folder(name)
+            except BadId:
+                if word in self._stored_favourites():
+                    return word
+                raise
+        rows = [r for r in self._listed_rows() if r.ref]
+        listed = next((r for r in rows if fold(r.folder) == fold(name)), None)
+        if listed is not None:
+            return f"playlist:{listed.ref}"
+        if (kind == "playlist" and colon and any(r.ref == name for r in rows)) or word in self._stored_favourites():
+            return word
+        raise BadId("unknown_id", engine_words.NO_PLAYLIST.format(name=name))
+
+    def _resolve_crate(self, text: str, defaults: Mapping[str, bool]) -> str:
+        """`folder crates show|hide|default`: a crate of a watched folder (a folder with music inside it), typed as its
+        path (absolute, `~` or relative to where the command runs) or as `folder:<path>`, to the path the records know
+        it by. `defaults` is `_crate_defaults()`, the crates there are right now. A folder that is no crate is
+        `unknown_id` (`NOT_A_CRATE`), an empty word `usage`. With no library bound the text is as typed."""
+        word = text.strip()
+        if word.startswith("folder:"):
+            word = word[len("folder:"):].strip()
+        if not word:
+            raise BadId("usage", engine_words.CRATE_WORDS)
+        if self._bound is None:
+            return word
+        typed = {fold(os.path.abspath(os.path.expanduser(word))), fold(os.path.realpath(os.path.expanduser(word)))}
+        for path in defaults:
+            if fold(os.path.normpath(path)) in typed:
+                return path
+        raise BadId("unknown_id", engine_words.NOT_A_CRATE.format(path=word))
+
     def _collection_folder(self, name: str) -> str:
-        """The key of the folder view for a typed path (see `_resolve_collection`); BadId when no folder is there."""
+        """The key of the folder view for a typed path (see `_resolve_collection`); BadId when no folder is there. A path
+        inside the music folder is the same answer absolute as relative to it."""
         typed = Path(os.path.expanduser(name))
         root = self._paths.root
-        if typed.is_absolute() and typed.is_relative_to(root):
+        relative = not typed.is_absolute() or typed.is_relative_to(root)  # the key is relative to the music folder
+        if typed.is_absolute() and relative:
             key = typed.relative_to(root).as_posix()
         else:
             key = typed.as_posix()
@@ -4850,7 +6012,7 @@ class CliApi(HubApi):
         lines, _, watched = plans.view_inputs(self._paths, "folder", None, None, None)
         library = root.resolve() / "Library"  # a folder the sidebar has not listed yet (empty): only below Library/
         if views.view_known(self._state(), "folder", key, lines=lines, watched=watched) or (
-                not typed.is_absolute() and (root / key).is_dir() and (root / key).resolve().is_relative_to(library)):
+                relative and (root / key).is_dir() and (root / key).resolve().is_relative_to(library)):
             return key
         raise BadId("unknown_id", engine_words.NO_FOLDER.format(path=name))
 
@@ -4922,6 +6084,19 @@ class CliApi(HubApi):
         to the second. Anything else is `bad_args`, `usage`, in the words `BAD_SINCE`."""
         return since_mod.parse(text, self._svc.now()).isoformat(timespec="seconds")
 
+    def _resolve_saved_browser(self, text: str) -> dict:
+        """`login check <service>`: the browser and profile the saved login of YouTube Premium or SoundCloud Go+ uses, as
+        `{service, browser, profile}` (`service` as the method takes it: lower case). Nothing saved is `not_set_up`, and
+        `login find` says which browsers could be used. Read strictly (`_settings` would take defaults for a file it can't
+        read, and a saved login would answer "none saved"): a damaged settings.json is `config_invalid`."""
+        service = text.strip().lower()
+        self._account(service)
+        account = load_settings(self._support.settings_file).accounts.get(service)
+        if account is None:
+            raise OpProblem(engine_words.LOGIN_NOT_SAVED.format(service=SERVICE_NAMES[service]), "not_set_up",
+                            next=[self._login_find_next(service)])
+        return {"service": service, "browser": account.browser, "profile": account.profile}
+
     def _resolve_upgrade_way(self, text: str) -> str:
         """`--way`: `same-track` or `new-track` (the snake_case spellings too) as the bridge's mode."""
         found = {"same-track": "same_track", "new-track": "new_track"}.get(text.strip().lower().replace("_", "-"))
@@ -4972,6 +6147,52 @@ class CliApi(HubApi):
             if entry.get("file_id") is None or not entry.get("path"):
                 raise BadId("unknown_id", engine_words.SONG_NO_FILE.format(key=key))
         return [entry["file_id"], entry["path"]]
+
+    def _resolve_question(self, text: str) -> dict:
+        """`question answer`'s id `same:<song>~<own>` as `{song_key, own_key}`. Only reads the id: whether the question
+        is open is the answer's own check (`prejob_answer_same_song`)."""
+        song_key, _, own_key = str(parse_id(text, ("question",)).value).rpartition("~")
+        return {"song_key": song_key, "own_key": own_key}
+
+    def _resolve_candidate(self, text: str, song: str | None = None) -> dict:
+        """A version id `cand:<source>:<id>` as the row `to_candidate` takes: what the last search that found it
+        remembered (`candidates.remember`). The song is not asked: a remembered version is the same version for any
+        song, as a link is. `song` is the song's id as typed (the call layer gives it): a refusal that says "search
+        again" then carries that search as its `next`."""
+        key = str(parse_id(text, ("candidate",)).value)
+        if key.split(":", 1)[0] not in candidates.SOURCE_RANK:
+            raise BadId("unknown_id", engine_words.VERSION_FORM)
+        search = [{"run": shlex.join(["version", "search", song]), "why": engine_words.VERSION_SEARCH_WHY}] if song else []
+        cand = candidates.remembered(self._paths, key)
+        if cand is None:
+            raise BadId("unknown_id", engine_words.VERSION_UNKNOWN.format(id=text.strip()), next=search)
+        if cand.key in candidates.protected(self._paths):  # found DRM-protected since: the window's list drops it too
+            raise BadId("unknown_id", engine_words.VERSION_PROTECTED.format(id=text.strip()), next=search)
+        return {**{f: getattr(cand, f) for f in CANDIDATE_FIELDS}, "key": cand.key}
+
+    def _resolve_duplicate(self, text: str) -> dict:
+        """`duplicate keep`'s id `dup:<ids>` as `{group_id, paths}`: the id as the engine writes it and the paths of its
+        files as the records hold them now (none without a library.db). The paths are the command line's `paths`, "as
+        the card showed them": the id is the guard (it changes when the group's files change), and the engine's own
+        check still finds a file that is gone or moved."""
+        group_id = str(parse_id(text, ("duplicate",)).value)
+        with self._move_log() as conn:
+            files = db.group_files(conn, group_id) if conn is not None else []
+        return {"group_id": group_id, "paths": [f.path for f in files]}
+
+    def _resolve_file(self, text: str) -> int:
+        """`duplicate keep`'s file `file:<n>` as its number. Whether the file is one of the group is the check's."""
+        found = parse_id(text, ("file",))
+        if found.kind != "file":  # a path: this command takes the file's id only
+            raise BadId("unknown_id", f"{text.strip()} is not a file id: file:<number> is.")
+        return int(found.value)
+
+    def _resolve_same_answer(self, text: str) -> bool:
+        """`question answer`'s `yes` or `no` (any case) as the answer."""
+        found = text.strip().lower()
+        if found not in ("yes", "no"):
+            raise BadId("usage", engine_words.BAD_SAME_ANSWER.format(text=text))
+        return found == "yes"
 
     def _resolve_local_path(self, text: str) -> str:
         """A path typed on the command line (`~` expanded) as an absolute one, against the folder this process runs in:

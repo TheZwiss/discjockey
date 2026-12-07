@@ -20,7 +20,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
-from .. import (batches, config, db, events as ev, folders, importer, library, playlists_file, qobuz, report as rep,
+from .. import (batches, config, db, events as ev, folders, importer, library, login_stage, playlists_file, qobuz, report as rep,
                 run, settings, sources, upgrades, words)
 from ..rekordbox import session as rbsession
 from ..events import Cancelled, CancelToken, Emit
@@ -265,8 +265,9 @@ UNEXPECTED = "Something unexpected went wrong. Try again, and if it keeps happen
 
 
 def hub_message(kind: str, message: str, service: str | None) -> str:
-    """The words the window shows for a playlist service's problem. A missing login is worded for the console
-    ("... Run: discjockey setup") by the sources; the hub says "Connect Qobuz first." and its card routes to Settings."""
+    """The words the window shows for a playlist service's problem. A missing login is worded for the command line
+    ("... or with `discjockey login qobuz ...`") by the sources; the hub says "Connect Qobuz first." and its card routes
+    to Settings."""
     if kind == "not_set_up" and service in SERVICE_NAMES:
         return NOT_CONNECTED.format(name=SERVICE_NAMES[service])
     return message
@@ -334,6 +335,9 @@ class JobContext:
     emit: Emit  # records into the snapshot and sends to the window
     failed_result: dict | None = None  # JobFinished.result if the work raises (a crashed sync: its report)
     message: str = ""  # JobFinished.message if the work returns (the import's "Imported 3 files."); else empty
+    # the steps only a person can do, while the job waits for them (`outcomes.person_step`s; `[]` once it moves on): the
+    # registered job's record shows them live (`job show`, `job wait`); a job with no record (the window's) drops them
+    set_person_steps: Callable[[list[dict]], None] = lambda steps: None
 
 
 @dataclass
@@ -623,6 +627,7 @@ class Jobs:
         settings jobs): it waits for the hub's other jobs like any write job but holds no library lock for its run (its
         own work takes the support lock, and a settings write takes the library lock briefly inside it: lock order
         support, library, rekordbox.lock), so it runs without a music folder and never makes a library job busy."""
+        self._apply_leftover_logins()  # before the mutex: it takes the support lock, which `lock_briefly` holds around it
         with self._mutex:
             if (busy := self._busy()) is not None:
                 raise busy
@@ -662,13 +667,18 @@ class Jobs:
     def start_sign_in(self, kind: str, work: Callable[[JobContext], dict | None]) -> Job:
         """A sign-in through the browser (spec settings-setup §13): it waits up to minutes for the user, so it runs
         beside the write jobs, without the engine lock and without keeping the Mac awake. One at a time; its settings
-        save takes the lock for a moment (lock_briefly)."""
+        save takes the lock for a moment (lock_briefly). Adopted by a worker process (`adopt`): the same refusal, then the
+        work runs here, on the calling thread, and the job is finished when this returns (a person job of the command
+        line: its record shows `step:sign_in` while it waits). It is `sign_in`, never `current`."""
         with self._mutex:
             if self.sign_in is not None and not self.sign_in.done.is_set():
                 raise Busy("A sign-in is already waiting for the browser.", "busy")
             job = self.sign_in = self._new(kind, None)
-            threading.Thread(target=self._run, args=(job, work, False), name=f"hub-sign-in-{job.id}",
-                             daemon=True).start()
+            if self.inline is None:
+                threading.Thread(target=self._run, args=(job, work, False), name=f"hub-sign-in-{job.id}",
+                                 daemon=True).start()
+        if self.inline is not None:
+            self._run(job, work, False)  # outside the mutex: the work takes it again (lock_briefly)
         return job
 
     def stop_sign_in(self) -> bool:
@@ -725,6 +735,21 @@ class Jobs:
             self.emit(event)
         return emit
 
+    def _apply_leftover_logins(self) -> None:
+        """Applies the login saves a job left in its folder when it died before it could (`login_stage`, issue 42): at
+        every start of a write job, in the window and in a worker alike. Waits briefly for the support lock, for the
+        first folder only: once one stayed busy the rest only try once, so a held lock costs a start one wait, not one
+        per folder. Never raises, a failure never stops the start."""
+        if self.registry is None:
+            return
+        try:
+            wait = library.SUPPORT_WAIT_S
+            for files in self.registry.unapplied_logins():
+                if not login_stage.apply(files.support, files.dir, wait):
+                    wait = 0
+        except Exception:  # noqa: BLE001
+            log.warning("login saves a job left behind could not be applied", exc_info=True)
+
     def _at_lock(self) -> None:
         """A write job has the lock: the hub's `on_locked` hook runs (it records the warning signs that waited for the
         lock). Never fails the job."""
@@ -747,24 +772,35 @@ class Jobs:
         emit = self._job_emit(job)
         emit(JobStarted(job.id, job.kind, job.track_id, job.batch_kind))
         ok, problem, message, result, service = True, None, "", None, None
-        ctx = JobContext(job.id, job.kind, job.token, emit)
+        ctx = JobContext(job.id, job.kind, job.token, emit, set_person_steps=self._person_steps_of(job))
         try:
             if write:
-                lock = library.run_lock(self.lock) if self.lock is not None and hold_library else nullcontext()
-                with lock, self.keep_awake("Discjockey is changing your library"):
-                    self._holder.on, self._holder.job = hold_library, job
-                    try:
-                        if (files := self.inline or job.files) is not None:  # it has the library: the registry says so
-                            files.update(status="running", kind=job.kind)
-                        if hold_library:
-                            self._at_lock()
-                        result = work(ctx)
-                    finally:
-                        self._holder.on, self._holder.job = False, None
+                files = self.inline or job.files  # the registry says whether it has the library
+                holds_library = hold_library and self.lock is not None
+                lock = library.run_lock(self.lock) if holds_library else nullcontext()
+                # a job that holds the library saves no login file under the support lock (lock order: support first,
+                # issue 42): its saves wait in its folder and are applied once it has let go of the library, whatever
+                # the outcome, and before the job is finished (a `job wait` that sees `done` sees them applied)
+                stage = login_stage.staging(files.support, files.dir) if holds_library and files is not None else nullcontext()
+                try:
+                    with lock, self.keep_awake("Discjockey is changing your library"):
+                        self._holder.on, self._holder.job = hold_library, job
+                        try:
+                            if files is not None:
+                                files.update(status="running", kind=job.kind, library_lock=holds_library)
+                            if hold_library:
+                                self._at_lock()
+                            with stage:
+                                result = work(ctx)
+                        finally:
+                            self._holder.on, self._holder.job = False, None
+                finally:
+                    if holds_library and files is not None:
+                        login_stage.apply(files.support, files.dir, library.SUPPORT_LOGIN_WAIT_S)
             else:
                 files = self.inline or job.files
-                if files is not None:  # an adopted job's record says it runs, as a write's
-                    files.update(status="running", kind=job.kind)
+                if files is not None:  # an adopted job's record says it runs, as a write's, and that it holds no library
+                    files.update(status="running", kind=job.kind, library_lock=False)  # (a refresh's scan marks it while it scans)
                 self._holder.files = files  # this thread's `scan_lock` says in that record that it holds the library
                 try:
                     result = work(ctx)
@@ -780,6 +816,21 @@ class Jobs:
             if problem == "crashed":
                 traceback.print_exc()  # for whoever looks at the terminal; the window gets the plain message
         self._finish(job, ok, problem, message, result, service)
+
+    def _person_steps_of(self, job: Job) -> Callable[[list[dict]], None]:
+        """`JobContext.set_person_steps` for `job`: its registry record's, when it has one. A record that cannot be written
+        never fails the job: the steps only inform."""
+        files = self.inline or job.files
+
+        def set_steps(steps: list[dict]) -> None:
+            if files is None:
+                return
+            try:
+                files.set_person_steps(steps)
+                files.flush()
+            except Exception:  # noqa: BLE001  the registry only informs
+                log.warning("the registry could not say what the person has to do", exc_info=True)
+        return set_steps
 
     def _finish(self, job: Job, ok: bool, problem: str | None, message: str, result: dict | None,
                 service: str | None = None) -> bool:

@@ -92,7 +92,7 @@ describe('fake watched folders', () => {
     const { f, evs } = fake('folders_library_only', 20);
     const start = must(await f.add_watched_folder('/Volumes/Other/Crates'));
     await until(evs, (e) => e.type === 'ImportProgress' && e.phase === 'tags' && e.done > 0);
-    for (const answer of [await f.start_import(), await f.hide('t2', true), await f.setup_skip_import()]) {
+    for (const answer of [await f.start_import(), await f.hide(['t2'], true), await f.setup_skip_import()]) {
       expect(answer).toMatchObject({ ok: false, kind: 'busy', message: 'Discjockey is importing your music. Stop the import in '
         + 'Settings → Watched folders to do this now; it carries on later where it stopped.' });
     }
@@ -174,6 +174,8 @@ describe('fake To-do of the import', () => {
       'Same title, no artist in your file']);
     const q = qs.find((x) => x.pair.why === 'length' && x.pair.delta_s === 4)!;
     expect(q.pair.file).toMatchObject({ song_key: 'local:103', quality: 'weak', in_playlist: false, online: true });
+    expect(q.pair.id).toBe(`same:${q.pair.song_key}~local:103`);   // the command line's ids (the window ignores them)
+    expect(q.pair.file.id).toBe('file:103');
     expect(q.pair.file.audio_url).toMatch(/^data:|^blob:/);   // an import folder's file plays too (file/<id>)
     expect(q.pair.track).toMatchObject({ title: 'Kick it Hard', folder: 'Hard_Bounce', duration_s: 188 });
     expect(must(await fake('todo_same_song').f.sidebar()).todo).toBe(t.chips.all);
@@ -198,6 +200,7 @@ describe('fake To-do of the import', () => {
     expect(ds.map((d) => [d.pair.why, d.pair.files.length, d.detail])).toEqual([
       ['same_audio', 3, 'The same audio in 3 files'], ['same_song', 2, '2 files of the same song']]);
     expect(ds[1].pair.files.find((x) => x.in_playlist)!.audio_url).toMatch(/^data:|^blob:/);
+    expect(ds.flatMap((d) => d.pair.files).every((x) => x.id === `file:${x.file_id}`)).toBe(true);   // what `duplicate keep` takes
     const wrong = must(await f.keep_duplicates(ds[0].pair.group_id, ['/x/else.aiff']));
     expect(await finished(evs, wrong.job_id)).toMatchObject({ ok: false, problem: 'changed' });
     const start = must(await f.keep_duplicates(ds[0].pair.group_id, ds[0].pair.files.map((x) => x.path)));

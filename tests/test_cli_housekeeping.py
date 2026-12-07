@@ -114,9 +114,17 @@ def test_help_of_a_word_that_is_not_there_is_bad_args(capsys):
     assert (code, env["outcome"], env["reason"]) == (2, "bad_args", "usage") and "nonsense" in env["message"]
 
 
-def test_a_command_not_built_is_in_no_help(capsys):
-    code, env = run_json(["help", "question"], capsys)
-    assert code == 2 and env["outcome"] == "bad_args"
+def test_a_planned_command_is_in_no_help_and_answers_usage(capsys):
+    """The rows phase 4 has not built: `help --json` lists none, and the command itself is `bad_args` `usage`. A plain
+    loop: it passes, with nothing to loop over, once phase 4 has built everything."""
+    built = {" ".join(e.command) for e in parser.built()}
+    planned = sorted({" ".join(e.command) for e in catalog.ENTRIES if e.planned and e.command} - built)
+    code, env = run_json(["help"], capsys)
+    listed = {row["command"] for row in env["data"]["commands"]}
+    assert code == 0 and not listed & set(planned)
+    for command in planned:
+        code, env = run_json(command.split(), capsys)
+        assert (code, env["outcome"], env["reason"]) == (2, "bad_args", "usage"), command
 
 
 @pytest.mark.parametrize("argv", [["--help"], ["-h"]])
@@ -286,9 +294,9 @@ def test_the_usage_puts_the_positionals_before_the_flags_as_sync_run_shows(capsy
 
 
 def test_a_flag_a_command_cannot_run_without_has_no_brackets(capsys):
-    limits = _row(capsys, "limits", "set")  # its write is not built: it can only be tried
-    assert limits["required_flags"] == ["--dry-run"]
-    assert " --dry-run" in limits["usage"] and "[--dry-run" not in limits["usage"]
+    move = _row(capsys, "playlist", "move")  # `--to` is a flag the command cannot run without
+    assert move["required_flags"] == ["--to"]
+    assert " --to TO" in move["usage"] and "[--to" not in move["usage"]
     phase = _row(capsys, "sync", "run")  # the switch is a choice, not a requirement
     assert phase["required_flags"] == [] and "[--auto-upgrade-only]" in phase["usage"]
 
@@ -326,6 +334,18 @@ def test_a_read_answers_no_library_exactly_when_the_catalogue_says_it_needs_one(
     assert seen >= 10
 
 
+def test_the_dry_runs_of_the_version_commands_answer_no_library_without_a_music_folder(tmp_path, monkeypatch, capsys,
+                                                                                       inline_workers):  # noqa: F811
+    """`add_file_preview`, `reject_preview` and `use_preview` need the records: with no music folder chosen the dry runs say so."""
+    monkeypatch.setenv(library.SUPPORT_ENV, str(tmp_path / "support"))
+    stub_headless(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    for command in (("version", "add-file"), ("version", "reject"), ("version", "use")):
+        entry = parser.commands()[command][0]  # `version use` has two entries: its candidate example
+        code, env = run_json(shlex.split(entry.example), capsys)
+        assert (env["outcome"], env["reason"]) == ("refused", "no_library"), (entry.example, env)
+
+
 # --- the methods (C-4) ---
 
 def test_the_index_names_the_methods_a_row_runs_and_call_lists_what_it_takes(capsys):
@@ -349,7 +369,7 @@ def test_the_short_list_says_what_each_noun_is_for_and_a_new_noun_cannot_ship_wi
     assert {c[0] for c in parser.commands()} <= set(NOUN_WORDS)
     assert cli.main(["help"]) == 0
     out = capsys.readouterr().out
-    assert "The folders Discjockey watches for your own files. (add, check, list, remove)" in out
+    assert "The folders Discjockey watches for your own files, and which of their folders the sidebar shows. (add, check, crates default, crates hide, crates show, list, remove)" in out
 
 
 def test_help_of_one_word_prints_its_sentence(capsys):
@@ -369,6 +389,15 @@ def test_a_noun_or_a_command_with_help_shows_its_rows(capsys):
     assert code == 0 and [c["command"] for c in env["data"]["commands"]] == ["upgrade apply"]
     code, env = run_json(["upgrade", "apply", "local:1", "-h"], capsys)
     assert code == 0 and [c["command"] for c in env["data"]["commands"]] == ["upgrade apply"]
+
+
+def test_every_built_command_and_the_word_setup_answer_help(capsys):
+    """No line goes to an old parser any more (`setup --help` was its own): each command's `--help` is its help page."""
+    for command in sorted({" ".join(e.command) for e in parser.built()}):
+        code, env = run_json([*command.split(), "--help", "--json"], capsys)
+        assert code == 0 and command in {c["command"] for c in env["data"]["commands"]}, command
+    code, env = run_json(["setup", "--help", "--json"], capsys)
+    assert code == 0 and {c["command"] for c in env["data"]["commands"]} == {"setup status", "setup music", "setup skip-import"}
 
 
 def test_help_of_a_word_that_does_not_exist_is_still_bad_args(capsys):

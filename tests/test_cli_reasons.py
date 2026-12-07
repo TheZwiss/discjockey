@@ -39,6 +39,8 @@ UNREACHED = {
     ("refresh", "refused"): "`auto` is the window's own first read: the command fixes `auto` to False",
     ("refresh", "library_lock"): "`_auto_import` after the window's first read: only with `auto`",
     ("start_import", "refused"): "`_store_import_stopped` is guarded by `db_file.exists()`: no records, no refusal",
+    ("find_logins", "refused"): "`_account(service)` names no browser: only its unknown-browser branch refuses, `BROWSER_UNKNOWN`",
+    ("setup_forget_account", "refused"): "`_account(service)` names no browser: only its unknown-browser branch refuses, `BROWSER_UNKNOWN`",
 }
 
 # declared reasons the scan cannot see in `api.py`, with the test that pins each
@@ -46,11 +48,32 @@ PINNED = {
     ("sync read", "sync_running"): "jobs.start_refresh raises it; tests/test_cli_sync.py (a read while a sync runs)",
     ("sync read", "library_lock"): "jobs.start_refresh: the read runs already",
     ("playlist add-liked", "exists"): "_liked_music_checked; tests/test_cli_playlists.py",
+    ("tools update", "offline"): "tool_updates._get; tests/test_cli_tools_app.py",
+    ("tools rollback", "refused"): "tool_updates.rollback and CliApi.prejob_rollback_tools; tests/test_cli_tools_app.py",
+    ("login qobuz", "refused"): "CliApi.prejob_setup_qobuz_login (no e-mail address, no password); tests/test_cli_logins.py",
 }
 # the commands that need no music folder and still answer `config_invalid`, by the file that is damaged: they read it
 # themselves, so `answers` lists it and the damaged-file test below pins it
 READS_DAMAGED = {"library.db": {"login list"},
-                 "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on"}}
+                 "settings.json": {"settings show", "settings set auto-upgrade", "sync scope off", "sync scope on",
+                                   "settings set read-liked-music", "setup skip-import", "login skip", "login sign-out"}}
+PINNED[("login qobuz", "config_invalid")] = ("its example is refused first (the damaged-file test sends no password); tests/test_cli_logins.py "
+                                              "test_login_qobuz_with_a_damaged_settings_file_is_config_invalid")
+PINNED[("login check", "config_invalid")] = ("its example is refused first (no login saved); tests/test_cli_logins.py runs both rows with a "
+                                              "saved login and a damaged settings.json (test_login_check_qobuz_with_a_damaged_settings_file_is_config_invalid, "
+                                              "test_login_check_youtube_with_a_damaged_settings_file_is_config_invalid)")
+PINNED.update({(command, "config_invalid"): "its example reads this Mac's browsers (`NOT_RUN`); tests/test_cli_logins.py runs it "
+                                            "with a damaged settings.json" for command in ("login use", "login sign-in")})
+# the three words of `_login_words`, which `login use`, `login check` and `login sign-in` share: a check that finds the login
+# unusable says what only the person can do. The tests run them through `login use` and `login check` (the check is the same)
+LOGIN_WORDS_TESTS = {"browser_sign_in": "test_login_use_without_a_login_in_the_browser_is_needs_person_with_the_sign_in_next",
+                     "keychain": "test_an_unreadable_login_says_what_only_the_person_can_do",
+                     "full_disk_access": "test_an_unreadable_login_says_what_only_the_person_can_do"}
+PINNED.update({(command, reason): f"api._login_words; tests/test_cli_logins.py {test}"
+               for command in ("login use", "login check", "login sign-in") for reason, test in LOGIN_WORDS_TESTS.items()})
+PINNED[("login check", "browser_sign_in")] += " and test_login_check_youtube_uses_the_saved_browser_and_profile"
+PINNED[("login check", "refused")] = ("tests/test_cli_logins.py test_login_check_refuses_a_saved_browser_that_is_not_installed "
+                                      "(the saved login's browser is gone)")
 PINNED.update({(command, "config_invalid"): "the damaged-file test at the end of this file"
                for commands in READS_DAMAGED.values() for command in commands})
 
@@ -115,7 +138,7 @@ def test_the_declared_extras_are_known_reasons_the_columns_do_not_already_give()
 
 def test_every_built_entry_is_in_a_command_the_tests_below_go_through():
     built = {e.command for e in catalog.ENTRIES if catalog._is_built(e) and e.command}
-    assert built == set(parser.commands()) | {c for c in built if catalog.dry_run_only(c)}
+    assert built == set(parser.commands())
 
 
 @pytest.mark.parametrize("command, entries", _built(), ids=lambda v: v if isinstance(v, str) else "")
@@ -151,6 +174,17 @@ def test_sync_run_waits_for_rekordbox_and_says_not_set_up(capsys):
     assert "rekordbox_open" in restore  # a command that needs rekordbox closed still says it (tests/test_cli_batch_write.py)
 
 
+def test_a_command_with_if_rev_says_rev_changed_and_one_without_does_not():
+    """`ops.changed` raises `rev_changed` from ops.py, which the scan above does not read: the generated `--if-rev` (the
+    method's `expect`) is what says it (`housekeeping.REV_REASONS`)."""
+    for command in (("upgrade", "apply"), ("upgrade", "discard"), ("track", "hide"), ("track", "unhide"),
+                    ("version", "add-file"), ("version", "reject")):
+        assert "rev_changed" in housekeeping.reasons_of(parser.commands()[command]), command
+    assert "rev_changed" not in housekeeping.reasons_of(parser.commands()[("track", "never")])
+    for e in catalog.ENTRIES:  # a column reason repeats none of `answers`
+        assert not set(housekeeping.REV_REASONS) & e.answers, e.command
+
+
 def test_the_playlist_changes_say_a_stale_version_and_a_choice_only_the_person_makes():
     for op in ("add", "remove", "rename", "move", "enable", "disable", "edit"):
         reasons = set(housekeeping.reasons_of(parser.commands()[("playlist", op)]))
@@ -160,7 +194,7 @@ def test_the_playlist_changes_say_a_stale_version_and_a_choice_only_the_person_m
 # The commands whose own example is not run against a damaged file: they ask the internet or the browsers, which a test
 # must not (`playlist check` offline answers `offline` first, `login find` reads the browsers' logins, `app info` asks for
 # the newest version), and the window.
-NOT_RUN = {"playlist check", "login find", "app info", "app open", "folder add"}
+NOT_RUN = {"playlist check", "login find", "app info", "app open", "folder add", "login use", "login sign-in"}
 
 
 @pytest.mark.parametrize("damaged", ["library.db", "settings.json"])

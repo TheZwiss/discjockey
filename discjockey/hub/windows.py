@@ -6,6 +6,7 @@ is starting think it is not the first and lose its saved settings (R19)."""
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 from pathlib import Path
 from typing import IO
@@ -97,3 +98,27 @@ def count_open(support: Path) -> int:
         except OSError:
             continue
     return held
+
+
+def open_elsewhere(support: Path, music: Path | str) -> int:
+    """How many open windows show a library other than `music`: the files whose lock is held (as `count_open`) and whose
+    `music` is not `str(music)`. A window with no folder chosen shows another one; a file that can't be read counts (its
+    window is open, and nothing says which library it has)."""
+    elsewhere = 0
+    for path in _files(support):
+        try:
+            with open(path, "r") as f:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    continue  # nobody holds it: a window that is gone
+                except BlockingIOError:
+                    pass
+                try:
+                    shown = json.loads(f.read()).get("music")
+                except (OSError, ValueError, AttributeError):
+                    shown = None
+                if shown != str(music):
+                    elsewhere += 1
+        except OSError:
+            continue
+    return elsewhere

@@ -9,7 +9,7 @@ from hub_helpers import make_api, make_root, make_unbound_api, wait_job
 from tools_helpers import CheckRun, FakePyPI
 
 import discjockey
-from discjockey import qobuz, setup_cmd, tool_updates, tools
+from discjockey import qobuz, tool_updates, tools, words
 from discjockey.sources import soundcloud, spotify
 from discjockey.library import run_lock
 from discjockey.settings import Account, Settings, load_settings, save_settings
@@ -44,7 +44,7 @@ def test_spotify_login_opens_the_system_browser(root, monkeypatch):
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
     seen = {}
 
-    def fake_login(client_id, token_path, open_browser, token):
+    def fake_login(client_id, token_path, open_browser, token, on_url=None):
         seen.update(client_id=client_id, token_path=token_path)
         open_browser("https://accounts.spotify.com/authorize?x")
         token_path.write_text("{}")
@@ -61,7 +61,7 @@ def test_spotify_login_opens_the_system_browser(root, monkeypatch):
 
 def test_connecting_a_service_clears_its_stored_read_problem(root, monkeypatch):
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
-    monkeypatch.setattr(spotify, "login", lambda client_id, token_path, open_browser, token: None)
+    monkeypatch.setattr(spotify, "login", lambda client_id, token_path, open_browser, token, on_url=None: None)
     monkeypatch.setattr(spotify, "load_session", lambda p: object())
     monkeypatch.setattr(spotify, "current_user", lambda s: ("dj1", "DJ One"))
     monkeypatch.setattr(qobuz, "password_login", lambda p, e, pw: None)
@@ -95,7 +95,7 @@ def stored_problem(paths):
 def test_spotify_login_can_be_cancelled(root, monkeypatch):
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
 
-    def waiting(client_id, token_path, open_browser, token):
+    def waiting(client_id, token_path, open_browser, token, on_url=None):
         while True:
             token.check()
             time.sleep(0.01)
@@ -139,7 +139,7 @@ def test_qobuz_login_records_its_check(root, monkeypatch):
 
 def test_a_rejected_qobuz_login_is_recorded_as_failed(root, monkeypatch):
     def refuse(p, e, pw):
-        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Run: discjockey setup")
+        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
 
     monkeypatch.setattr(qobuz, "password_login", refuse)
     api, rec = make_api(root)
@@ -162,7 +162,7 @@ def test_an_offline_qobuz_login_records_no_check(root, monkeypatch):
 
 def test_qobuz_login_failure_is_plain(root, monkeypatch):
     def refuse(p, e, pw):
-        raise qobuz.QobuzError("Qobuz did not accept your login. Run: discjockey setup")
+        raise qobuz.QobuzError("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
 
     monkeypatch.setattr(qobuz, "password_login", refuse)
     api, rec = make_api(root)
@@ -207,7 +207,7 @@ def test_update_tools(root):
     assert f.ok and f.result["before"] == f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
     offline, rec2 = make_api(root)  # the default fetch: no network in tests
     f = wait_job(offline, rec2, offline.update_tools())
-    assert (f.ok, f.problem, f.message) == (False, "failed", tool_updates.OFFLINE)
+    assert (f.ok, f.problem, f.message) == (False, "offline", tool_updates.OFFLINE)
 
 
 def test_update_tools_when_already_the_newest(root):
@@ -310,29 +310,16 @@ def test_check_tools_survives_a_failing_download_tools_read(root, monkeypatch, c
     assert "secret detail" in caplog.text
 
 
-def test_console_update(root, monkeypatch, capsys):
-    monkeypatch.setattr(tool_updates, "update", lambda support: ({"yt-dlp": "2026.10.21"},
-                                                                 {"yt-dlp": "2026.10.28"}, True))
-    assert setup_cmd.run_update(root.support) == 0
-    out = capsys.readouterr().out
-    assert "yt-dlp 2026.10.21 -> 2026.10.28" in out and "Start Discjockey again" in out
-
-    def offline(support):
-        raise tool_updates.ToolsError(tool_updates.OFFLINE)
-    monkeypatch.setattr(tool_updates, "update", offline)
-    assert setup_cmd.run_update(root.support) == 2
-    assert tool_updates.OFFLINE in capsys.readouterr().out
-
-
 def test_the_whole_contract_is_there(root):
     from test_hub_api import CONTRACT
     api, _ = make_api(root)
     assert {name for name in dir(api) if not name.startswith("_")} == CONTRACT
 
 
-def test_the_qobuz_password_steps_name_the_page():
-    assert setup_cmd.QOBUZ_PASSWORD_URL == "https://www.qobuz.com/signin/forget-password"
-    assert setup_cmd.QOBUZ_PASSWORD_URL in setup_cmd.QOBUZ_PASSWORD_STEPS
+def test_the_qobuz_password_step_names_the_page():
+    from discjockey.hub.outcomes import person_step
+    step = person_step("qobuz_password", email="dj@example.com")
+    assert "https://www.qobuz.com/signin/forget-password" in step["say"]
 
 
 def test_quit_closes_the_window_but_not_during_a_change(root):
@@ -606,12 +593,12 @@ def test_qobuz_check_login_records_the_outcome(root):
     assert wait_job(api, rec, api.qobuz_check_login()).ok and stored_problem(root)[0] is None
 
     def refuse(p):
-        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Run: discjockey setup")
+        raise qobuz.QobuzLoginRejected("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
 
     api, rec = make_api(root, open_qobuz=refuse)
     store_failed_read(root, "not_set_up", "qobuz", "Connect Qobuz first.")
     done = wait_job(api, rec, api.qobuz_check_login())
-    assert not done.ok and done.message == "Qobuz did not accept your login. Run: discjockey setup"
+    assert not done.ok and done.message == "Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password."
     assert load_settings(root.settings_file).qobuz_last_check["problem"] == "login_failed"
     assert stored_problem(root)[0] == "not_set_up"  # ...a refused one doesn't
 
@@ -880,3 +867,113 @@ def test_skipping_the_existing_music_step_waits_for_a_running_job(root):
         gate.set()
         api._jobs.wait(5)
     assert api.setup_skip_import() == {"ok": True}
+
+
+# --- the person's steps of a login check and a sign-in (issue 39 V4.7a) ---
+
+def recorded_steps(api):
+    """Every `ctx.set_person_steps` call of the jobs this api runs, in order (the registry shows only the last)."""
+    calls = []
+    api._jobs._person_steps_of = lambda job: lambda steps: calls.append([s["id"] for s in steps])
+    return calls
+
+
+def test_a_sign_in_says_sign_in_while_it_waits_then_the_keychain_step_for_a_chromium_check(root, chrome_home, monkeypatch):
+    seen = switchable_logins(monkeypatch)
+    api, rec = make_api(root, home=chrome_home, fallback=CheckingFallback)
+    calls = recorded_steps(api)
+    start = api.account_sign_in("youtube", "chrome")
+    wait_for(lambda: waiting_phase(rec) and ["step:sign_in"] in calls)
+    seen["profiles"] = ["Profile 2"]
+    assert wait_sign_in(api, rec, start).ok
+    assert calls == [["step:sign_in"], [], ["step:keychain"], [], []]  # waiting, signed in, the read, read done, the end
+
+
+def test_a_sign_in_to_safari_asks_for_no_keychain_step(root, chrome_home, monkeypatch):
+    seen = switchable_logins(monkeypatch)
+    seen["profiles"] = ["Default"]
+    api, rec = make_api(root, home=chrome_home, fallback=CheckingFallback)
+    calls = recorded_steps(api)
+    assert wait_sign_in(api, rec, api.account_sign_in("youtube", "safari")).ok
+    assert calls == [["step:sign_in"], [], []]
+
+
+def test_a_chromium_check_says_keychain_while_it_reads_and_nothing_after(root):
+    api, rec = make_api(root)
+    calls = recorded_steps(api)
+    during = []
+    api._svc.fallback = lambda **kw: SimpleNamespace(check_account=lambda *a, **k: during.append(list(calls)) or
+                                                    dict(CheckingFallback.answer))
+    for browser in ("chrome", "brave", "edge", "safari", "firefox"):
+        calls.clear(), during.clear()
+        assert wait_job(api, rec, api.setup_account("youtube", browser)).ok
+        if browser in browsers.CHROMIUM:
+            assert (during, calls) == ([[["step:keychain"]]], [["step:keychain"], []])
+        else:
+            assert (during, calls) == ([[]], [])  # Safari and Firefox read with no macOS question
+
+
+def test_a_check_that_raises_still_clears_the_keychain_step(root):
+    api, rec = make_api(root)
+    calls = recorded_steps(api)
+
+    def broken(**kw):
+        raise RuntimeError("boom")
+    api._svc.fallback = broken
+    assert not wait_job(api, rec, api.setup_account("youtube", "chrome")).ok
+    assert calls == [["step:keychain"], []]
+
+
+def test_the_safari_refusal_of_a_sign_in_carries_the_step_and_the_next(root, chrome_home, monkeypatch):
+    monkeypatch.setattr(browsers, "logins", lambda s, b, h: {"readable": False, "problem": "no_access", "profiles": []})
+    api, rec = make_api(root, home=chrome_home)
+    done = wait_sign_in(api, rec, api.account_sign_in("youtube", "safari"))
+    error = api._jobs.sign_in.error
+    assert done.problem == "failed" and error.next == [{"run": "open privacy-settings", "why": words.PRIVACY_WHY}]
+    assert [s["id"] for s in error.person_steps] == ["step:full_disk_access"]
+    assert "Discjockey" in error.person_steps[0]["say"]  # the window's own app
+
+
+CHECKED = {"service": "youtube", "browser": "chrome", "profile": "Profile 2"}
+
+
+def checked(saved, problem=None, kbps=256, **where):
+    return {**CHECKED, **where, "saved": saved, "check": {"ok": saved and problem is None, "problem": problem, "kbps": kbps,
+                                                             "message": "the check's own words"}}
+
+
+@pytest.mark.parametrize("result", (checked(True), checked(True, "no_premium", 128)))
+def test_a_saved_login_says_its_message_and_nothing_more(root, result):
+    api, _ = make_api(root)
+    assert api._result_words("setup_account", result) == {"message": "the check's own words"}
+
+
+def test_a_login_that_is_not_there_says_how_to_sign_in_with_the_profile_quoted(root):
+    api, _ = make_api(root)
+    said = api._result_words("setup_account", checked(False, "not_logged_in"))
+    assert (said["outcome"], said["reason"]) == ("needs_person", "browser_sign_in")
+    assert said["next"] == [{"run": "login sign-in youtube --browser chrome --profile 'Profile 2'",
+                             "why": "opens the YouTube sign-in page in Chrome and waits until you have signed in"}]
+    plain = api._result_words("account_sign_in", checked(False, "not_logged_in", profile=None, service="soundcloud",
+                                                         browser="firefox"))
+    assert plain["next"][0]["run"] == "login sign-in soundcloud --browser firefox"
+
+
+def test_an_unreadable_login_says_what_only_the_person_can_do(root):
+    api, _ = make_api(root)
+    chrome = api._result_words("setup_account", checked(False, "cookies_unreadable"))
+    assert (chrome["outcome"], chrome["reason"], [s["id"] for s in chrome["person_steps"]]) == (
+        "needs_person", "keychain", ["step:keychain"])
+    assert chrome["person_steps"][0]["then"] is None and "Chrome Safe Storage" in chrome["person_steps"][0]["say"]
+    safari = api._result_words("setup_account", checked(False, "cookies_unreadable", browser="safari"))
+    assert (safari["outcome"], safari["reason"], [s["id"] for s in safari["person_steps"]]) == (
+        "needs_person", "full_disk_access", ["step:full_disk_access"])
+    assert safari["next"] == [{"run": "open privacy-settings", "why": words.PRIVACY_WHY}]
+
+
+@pytest.mark.parametrize("result", (checked(False, "cookies_unreadable", browser="firefox"),
+                                    checked(False, "search_failed"), checked(False, "no_stream")))
+def test_any_other_unsaved_check_is_failed(root, result):
+    api, _ = make_api(root)
+    said = api._result_words("setup_account", result)
+    assert (said["outcome"], said["reason"]) == ("failed", "failed") and said["message"] == "the check's own words"

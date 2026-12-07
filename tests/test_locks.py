@@ -187,9 +187,9 @@ def test_spotify_sign_out_holds_the_support_lock(support, monkeypatch):
 # file. A new write site fails here and names its file: give it the support lock (or say why it needs none) and add it.
 WRITE_SITES = {
     "app_update.py": (1, "app_update.json: one owner, one whole-file atomic write"),
-    "candidates.py": (2, "the cache folder's own files: one owner, whole-file atomic writes"),
+    "candidates.py": (3, "the cache folder's own files (protected sources, remembered versions, previews): whole-file atomic writes, no support lock"),
     "db.py": (4, "library.db's own files and backups: the library lock, not the support folder"),
-    "hub/api.py": (1, "_save_spotify_app: inside support_lock"),
+    "hub/api.py": (1, "_write_spotify_app: its callers (_save_spotify_app, _save_client_id) hold support_lock"),
     "hub/media.py": (1, "the media cache: one owner, whole-file atomic write"),
     "hub/plan_store.py": (1, "<support>/plans/: one owner per plan file, whole-file atomic write (a dry run's one write)"),
     "hub/registry.py": (6, "the job registry's files: one owner per job, whole-file atomic writes"),
@@ -197,16 +197,18 @@ WRITE_SITES = {
     "hub/windows.py": (1, "<support>/windows/<pid>.json: one owner per window, whole-file atomic write"),
     "library.py": (4, "write_json_atomic itself, the library's state file (library lock), write_music_folder "
                       "(takes the support lock inside)"),
+    "login_stage.py": (1, "a running job's staged login saves: its own folder (<support>/jobs/<id>/logins/), one owner, no lock; "
+                          "applied under the support lock once the library is let go (issue 42)"),
     "pacing.py": (1, "pace.json: under its own pace.lock (an flock held only to read and write), whole-file atomic write"),
     "pending_signs.py": (1, "the music folder's sign file: library lock"),
     "playlists_file.py": (1, "a playlist file in the music folder: library lock"),
-    "qobuz.py": (3, "config.toml: _write_config and _save_login run inside support_lock, _save_secrets takes it"),
+    "qobuz.py": (3, "config.toml: _write_config and _save_login run inside support_lock, _merge_secrets under the support lock of its caller"),
     "rekordbox/backup.py": (1, "a backup copy of master.db: under rekordbox's writer lock"),
     "rekordbox/write.py": (1, "master.db's own write: under rekordbox's writer lock"),
     "settings.py": (3, "save_settings itself, and update_settings: the support lock around read-change-write"),
-    "setup_cmd.py": (1, ".spotify_app.json: inside support_lock"),
-    "sources/spotify.py": (1, "the Spotify token: _save_token takes the support lock"),
-    "tool_updates.py": (1, "_point_current: only called from update / rollback, under the support lock"),
+    "short_name.py": (1, "`discjockey` in the folder a person names (`app install-command`): a user's own folder, not the support folder; temp file then rename"),
+    "sources/spotify.py": (1, "the Spotify token: _write_token_file, under the support lock of its caller (_save_token, login, login_stage.apply)"),
+    "tool_updates.py": (2, "_point_current and _write_previous (`tools/previous`): only called from update, under the support lock"),
 }
 
 
@@ -335,7 +337,7 @@ def test_tools_update_is_busy_while_a_registry_write_job_runs_and_takes_no_libra
     answer = api.update_tools()  # the job is over (its claim let go): not refused any more
     assert answer["ok"], answer
     finished = wait_job(api, rec, answer)
-    assert finished.problem == "failed"  # no network in tests: it got as far as asking
+    assert finished.problem == "offline"  # no network in tests: it got as far as asking
     assert taken == []  # a support-only job never takes the library lock
 
 

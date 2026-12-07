@@ -13,6 +13,8 @@ ROUND_TRIPS = [
     ("folder", "/Music/Crates/House", "folder"), ("playlist", "Warm Up", "playlist"),
     ("collection", "all", "collection"), ("collection", "unlisted", "collection"),
     ("collection", "playlist:Warm Up", "collection"), ("collection", "folder:/Music/Crates/House", "collection"),
+    ("duplicate", "dup:3-5", "duplicate"), ("question", "t4~local:1", "question"),
+    ("candidate", "youtube_music:Qx2Lr0vB7sE", "candidate"),
 ]
 
 
@@ -96,3 +98,70 @@ def test_a_word_no_kind_takes_is_unknown():
     assert e.value.reason == "unknown_id"
     with pytest.raises(ValueError):
         ids.parse("x", ["bogus"])
+
+
+def test_a_duplicate_group_id_is_the_engines_own_with_its_ids_sorted():
+    assert ids.parse("dup:5-3", ["duplicate"]) == ids.Ident("duplicate", "dup:3-5")
+    assert ids.parse("dup:10-9-2", ["duplicate"]) == ids.Ident("duplicate", "dup:2-9-10")  # numbers, not texts
+    assert ids.fmt("duplicate", "dup:3-5") == "dup:3-5"
+    for text in ("dup:3", "dup:3-3", "dup:a-b", "dup:", "dup:3-", "dup:-3-5"):
+        with pytest.raises(ids.BadId) as e:
+            ids.parse(text, ["duplicate"])
+        assert e.value.reason == "unknown_id" and "is not a duplicate group id" in e.value.message, text
+
+
+def test_a_question_id_splits_at_the_last_tilde():
+    assert ids.parse("same:t4~local:1", ["question"]) == ids.Ident("question", "t4~local:1")
+    assert ids.parse("same:qobuz:9~x~local:2", ["question"]) == ids.Ident("question", "qobuz:9~x~local:2")
+    assert ids.fmt("question", "t4~local:1") == "same:t4~local:1"
+    for text in ("same:t4", "same:~local:1", "same:t4~local:x", "same:", "same:t4~"):
+        with pytest.raises(ids.BadId) as e:
+            ids.parse(text, ["question"])
+        assert e.value.reason == "unknown_id" and "is not a question id" in e.value.message, text
+
+
+def test_a_group_or_question_id_where_another_kind_is_meant_is_bad_id_kind():
+    for text, allowed, said in (("dup:3-5", ["file"], "dup:3-5 is a duplicate group id, but this command takes a file"),
+                                ("same:t4~local:1", ["file"], "same:t4~local:1 is a question id, but"),
+                                ("file:3", ["duplicate"], "file:3 is a file id, but this command takes a duplicate group (dup:IDS)"),
+                                ("file:3", ["question"], "a question (same:ID)")):
+        with pytest.raises(ids.BadId) as e:
+            ids.parse(text, allowed)
+        assert e.value.reason == "bad_id_kind" and said in e.value.message, text
+    assert ids.FORMS["duplicate"] == "dup:IDS" and ids.FORMS["question"] == "same:ID"
+
+
+def test_a_version_id_is_cand_source_id_and_a_song_keys_form_is_not_one():
+    assert ids.fmt("candidate", "youtube_music:x") == "cand:youtube_music:x"
+    assert ids.FORMS["candidate"] == "cand:SOURCE:ID"
+    assert ids.parse("cand:soundcloud:123", ["candidate"]) == ids.Ident("candidate", "soundcloud:123")
+    for text in ("cand:x", "cand:", "cand::x", "cand:qobuz:"):
+        with pytest.raises(ids.BadId) as e:
+            ids.parse(text, ["candidate"])
+        assert e.value.reason == "unknown_id" and "is not a version id: cand:SOURCE:ID is." in e.value.message, text
+    with pytest.raises(ids.BadId) as e:  # a song key's own form is a track
+        ids.parse("youtube_music:x", ["candidate"])
+    assert e.value.reason == "bad_id_kind"
+    assert "is a track id, but this command takes a version (cand:SOURCE:ID)" in e.value.message
+    with pytest.raises(ids.BadId) as e:
+        ids.parse("cand:qobuz:1", ["track"])
+    assert e.value.reason == "bad_id_kind" and "is a version id, but this command takes a track" in e.value.message
+
+
+@pytest.mark.parametrize("kind", ids.KINDS)
+def test_no_sentence_that_names_a_kind_puts_its_form_in_parentheses_twice(kind):
+    """The kind names carry their own `(form)`; the sentences that name them add no parentheses of their own (rehearsal
+    V4.6b: "(a version (cand:SOURCE:ID))")."""
+    other = "file" if kind != "file" else "job"
+    messages = [ids._not_an_id("nonsense", (kind,)).message, ids._not_an_id("nonsense", (kind, other)).message,
+                ids._wrong_kind(other, (kind,), "x").message]
+    try:
+        ids.parse("nonsense", [kind])
+    except ids.BadId as e:
+        messages.append(e.message)
+    except ValueError:
+        pass
+    for message in messages:
+        assert "((" not in message and "))" not in message and message.count("(") <= 1, message
+    if f"({ids.FORMS[kind]})" in ids._KIND_WORDS[kind]:  # the kinds whose name carries its form: the message shows it
+        assert ids.FORMS[kind] in messages[0], messages[0]

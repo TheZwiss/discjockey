@@ -1,5 +1,6 @@
 """The hub without a music folder, choosing one, binding it, and a folder that went away (spec public-release §4)."""
 import json
+import shutil
 import threading
 
 import pytest
@@ -110,6 +111,7 @@ def test_change_of_a_bound_folder_saves_and_asks_to_restart(tmp_path, monkeypatc
     other.mkdir()
     r = api.set_music_folder(str(other))
     assert r["ok"] and r["restart"] is True, r
+    assert r["music"]["path"] == str(other.resolve()) and r["music"]["state"] == "ok"  # the folder just saved
     assert library.read_music_folder(paths.support) == other.resolve()
     assert api._paths.root == paths.root  # no live rebind: the window closes and opens on the new folder
 
@@ -485,6 +487,21 @@ def test_the_sound_picture_opens_a_file_of_an_import_folder(tmp_path, monkeypatc
     assert len(list((paths.cache / "spectrum").iterdir())) == 1  # one picture so far
     api.spectrum(other)
     assert len(list((paths.cache / "spectrum").iterdir())) == 2  # a cache entry per file
+
+
+@pytest.mark.skipif(shutil.which("ffprobe") is None, reason="decodes with the real ffprobe")
+def test_the_sound_picture_of_a_file_that_cannot_be_decoded_is_a_plain_failed_answer(tmp_path):
+    from discjockey import quality
+    from discjockey.hub import outcomes
+    paths = make_root(tmp_path)  # t2's file is bytes that are no audio
+    api, rec = make_api(paths, decode=quality.decode_mono)
+    r = api.spectrum("t2")
+    assert (r["ok"], r["kind"], r["outcome"], r["reason"]) == (False, "failed", "failed", "failed")
+    assert r["message"].startswith("Discjockey couldn't read Armin Hermann - Get Naughty.aiff: ")
+    assert "Traceback" not in r["message"] and outcomes.REASONS[r["reason"]].outcome == "failed"
+    assert not (paths.cache / "spectrum").exists()  # nothing cached for it
+    imported = api.spectrum("t1")  # a library file: same words, its own name
+    assert imported["message"].startswith("Discjockey couldn't read Vatoz Locoz - Gimme Gimme.")
 
 
 def test_an_import_file_that_is_offline_is_refused_though_its_path_still_exists(tmp_path, monkeypatch):

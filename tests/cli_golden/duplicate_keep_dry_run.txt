@@ -1,0 +1,10 @@
+1 file would go to Superseded/. Nothing is deleted, and Discjockey can't undo it: move a file back in the Finder to use it again.
+
+Group id  dup:3-4
+Keep      file:3
+Words     1 file would go to Superseded/. Nothing is deleted, and Discjockey can't undo it: move a file back in the Finder to use it again.
+
+Moves
+File id  Id      From path                                       To
+4        file:4  <tmp>/outside/Own/Example Artist - Copy 2.aiff  Superseded/Own/Example Artist - Copy 2.aiff
+1 of 1 shown

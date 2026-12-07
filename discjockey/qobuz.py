@@ -14,9 +14,8 @@ from streamrip.config import Config, OutdatedConfigError, set_user_defaults
 from streamrip.exceptions import (
     AuthenticationError, IneligibleError, InvalidAppIdError, InvalidAppSecretError, MissingCredentialsError,
 )
-from streamrip.rip.prompter import get_prompter
 
-from . import library
+from . import library, login_stage
 from .library import SupportPaths
 from .models import Candidate
 
@@ -31,8 +30,12 @@ class QobuzError(Exception):
     pass
 
 
+SIGN_IN_HERE = "Sign in to Qobuz in Settings, or with `discjockey login qobuz --email <e-mail> --password-stdin`."
+NOT_SET_UP = f"Qobuz is not set up yet. {SIGN_IN_HERE}"
+
+
 class QobuzNotSetUp(QobuzError):
-    """No streamrip config yet: setup has not been run."""
+    """No streamrip config yet: Qobuz has not been signed in to."""
 
 
 class QobuzLoginRejected(QobuzError):
@@ -61,15 +64,15 @@ def login_problem(e: BaseException) -> str:
     if isinstance(e, QobuzError):
         return str(e)
     if isinstance(e, (MissingCredentialsError, AuthenticationError)):
-        return "Qobuz did not accept your login. Run: discjockey setup"
+        return "Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password."
     if isinstance(e, IneligibleError):
         return "This Qobuz account is not allowed to download tracks."
     if isinstance(e, (InvalidAppIdError, InvalidAppSecretError)):
         return ("Qobuz did not accept Discjockey's app key, even after fetching a new one. Qobuz probably changed "
-                "its web player: run discjockey update, then discjockey setup")
+                "its web player: update the download tools (`discjockey tools update`), then sign in to Qobuz again.")
     # streamrip raises plain exceptions when Qobuz changes its web player
-    return (f"Could not log in to Qobuz ({type(e).__name__}). Check the internet connection; "
-            "if it keeps happening, run: discjockey update, then discjockey setup")
+    return (f"Could not log in to Qobuz ({type(e).__name__}). Check the internet connection; if it keeps happening, "
+            "update the download tools (`discjockey tools update`), then sign in to Qobuz again.")
 
 
 def _clear_app_secrets(paths: SupportPaths, cfg: Config) -> None:
@@ -80,24 +83,35 @@ def _clear_app_secrets(paths: SupportPaths, cfg: Config) -> None:
     _save_secrets(paths, cfg)
 
 
-def _save_secrets(paths: SupportPaths, cfg: Config, credentials: bool = False) -> None:
-    """Saves what a login changed in cfg (the app id and secrets; the e-mail and password too when `credentials`)
-    into the config.toml as it is NOW, under the support lock. A login takes seconds, and cfg was read before it:
-    writing the whole old cfg back would undo anything another process saved meanwhile."""
+def _save_secrets(paths: SupportPaths, cfg: Config) -> None:
+    """Saves the app id and secrets a login fetched. While a job holds the library they are staged in the job's folder
+    and written once it has let go of it (`login_stage`, issue 42: no support lock inside the library lock); a save
+    outside a job writes them at once (`_save_secrets_now`)."""
+    q = cfg.file.qobuz
+    if not login_stage.try_stage(paths.support, login_stage.QOBUZ_APP, {"app_id": q.app_id, "secrets": list(q.secrets)}):
+        _save_secrets_now(paths, cfg)
+
+
+def _save_secrets_now(paths: SupportPaths, cfg: Config) -> None:
+    """Merges the app id and secrets into config.toml under the support lock. Never staged: a new login is a settings
+    job, which holds no library lock."""
     with library.support_lock(paths.support, wait_s=library.SUPPORT_LOGIN_WAIT_S):
-        path = config_file(paths)
-        if not path.exists():
-            return
-        fresh = _load_config(path)
-        old, new = cfg.file.qobuz, fresh.file.qobuz
-        new.app_id = old.app_id
-        new.secrets = old.secrets
-        if credentials:
-            new.use_auth_token = old.use_auth_token
-            new.email_or_userid = old.email_or_userid
-            new.password_or_token = old.password_or_token
-        fresh.file.set_modified()
-        fresh.save_file()
+        _merge_secrets(paths, cfg.file.qobuz.app_id, cfg.file.qobuz.secrets)
+
+
+def _merge_secrets(paths: SupportPaths, app_id: str, secrets) -> None:
+    """Writes the app id and secrets into the config.toml as it is NOW. A login takes seconds, and the caller's cfg was
+    read before it: writing the whole old cfg back would undo anything another process saved meanwhile. The caller
+    holds the support lock. No config.toml: nothing to write."""
+    path = config_file(paths)
+    if not path.exists():
+        return
+    fresh = _load_config(path)
+    new = fresh.file.qobuz
+    new.app_id = app_id
+    new.secrets = secrets
+    fresh.file.set_modified()
+    fresh.save_file()
 
 
 def config_file(paths: SupportPaths) -> Path:
@@ -196,7 +210,7 @@ class QobuzSource:
     def open(cls, paths: SupportPaths) -> "QobuzSource":
         path = config_file(paths)
         if not path.exists():
-            raise QobuzNotSetUp("Qobuz is not set up yet. Run: discjockey setup")
+            raise QobuzNotSetUp(NOT_SET_UP)
         cfg = _load_config(path)
         client = QobuzClient(cfg)
         runner = asyncio.Runner()
@@ -280,22 +294,6 @@ class QobuzSource:
             self.runner.close()
 
 
-def interactive_login(paths: SupportPaths) -> None:
-    """Asks for e-mail and password (streamrip stores an MD5 of the password), then test-searches."""
-    path = write_config(paths)
-    cfg = _load_config(path)
-    client = QobuzClient(cfg)
-    with asyncio.Runner() as runner:
-        try:
-            prompter = get_prompter(client, cfg)
-            runner.run(prompter.prompt_and_login())
-            prompter.save()
-            _save_secrets(paths, cfg, credentials=True)
-            _test_search(client, runner)
-        finally:
-            _close(client, runner)
-
-
 def _save_login(paths: SupportPaths, email: str, secret: str) -> None:
     """Writes the login into streamrip/config.toml, logs in and test-searches. Any failure is a QobuzError with a
     plain message (never streamrip's own text, see login_problem), and the config is put back as it was: a rejected
@@ -315,7 +313,7 @@ def _save_login(paths: SupportPaths, email: str, secret: str) -> None:
     with asyncio.Runner() as runner:
         try:
             runner.run(client.login())
-            _save_secrets(paths, cfg)  # streamrip fetched new app secrets
+            _save_secrets_now(paths, cfg)  # streamrip fetched new app secrets
             _test_search(client, runner)
         except library.SupportBusy:
             raise  # the login worked; only saving the app secrets had to wait, the busy words say it

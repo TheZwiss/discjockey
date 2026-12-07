@@ -396,14 +396,16 @@ class FavouritesSaved(TypedDict):
 class CrateSaved(TypedDict):
     """What `set_crate_shown` answers: a brief save that starts no job."""
     path: Annotated[str, F("The crate's path.", shown=False)]
-    shown: Annotated[bool | None, F("The user's switch now; null: back to the default.")]
+    shown: Annotated[bool | None, F("The state asked for: shown (true), hidden (false), or the folder's default (null). "
+                                    "Only a state that differs from the default is stored.")]
 
 
 @shape
 class CratesSaved(TypedDict):
     """What `set_crates_shown` answers: a brief save that starts no job."""
     paths: Annotated[list[str], F("The crates' paths (a path given twice counts once).", shown=False)]
-    shown: Annotated[bool | None, F("The user's switch now; null: back to the default.")]
+    shown: Annotated[bool | None, F("The state asked for: shown (true), hidden (false), or the folder's default (null). "
+                                    "Only a state that differs from the default is stored.")]
 
 
 # --- the Sync page's preview and the job snapshot ---

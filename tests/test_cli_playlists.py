@@ -152,6 +152,26 @@ def test_a_dry_runs_next_line_makes_the_change_and_history_offers_the_line_that_
     code, env = run_json([*shlex.split(undo), *(["--files", files] if files else [])], capsys)  # run as typed
     assert code == OK and env["outcome"] == "ok", env
     assert rows(lib) == original  # the (folder, playlist, on or off) of each row, in order
+    newer, older = [e for e in run_json(["history"], capsys)[1]["data"]["entries"] if e["kind"] == "operation"]
+    assert (older["cant_text"], older["undo"]) == (words.UNDONE, None)  # the line the undo reversed, whatever the change
+    assert newer["undo"] and newer["cant_text"] is None  # the undo itself is the newest: a redo
+
+
+def test_the_undos_of_two_playlist_changes_run_one_after_the_other_through_history(lib, capsys):
+    def offered():
+        return [e["undo"] for e in run_json(["history"], capsys)[1]["data"]["entries"] if e["kind"] == "operation" and e["undo"]]
+
+    original = rows(lib)
+    assert run_json(["playlist", "disable", "Powertrance"], capsys)[0] == OK
+    assert run_json(["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2", "--files", "leave"], capsys)[0] == OK
+    [newest] = offered()
+    assert run_json([*shlex.split(newest), "--files", "leave"], capsys)[0] == OK
+    redo, older = offered()  # the undo is the newest (a redo), and the change before the undone one is offered now
+    assert older.startswith("playlist enable ")
+    assert run_json(shlex.split(older), capsys)[0] == OK
+    assert rows(lib) == original
+    lines = [e for e in run_json(["history"], capsys)[1]["data"]["entries"] if e["kind"] == "operation"]
+    assert [e["cant_text"] for e in lines][-2:] == [words.UNDONE, words.UNDONE]
 
 
 def test_the_undo_of_a_change_is_refused_after_a_hand_edit_of_the_file(lib, capsys):

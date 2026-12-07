@@ -74,7 +74,8 @@ class MusicFolderAnswer(TypedDict):
 @shape
 class MusicFolderSet(TypedDict):
     """The answer of `set_music_folder(path)`: it answers at once, no job."""
-    music: Annotated[MusicStatus, F("Where the music folder stands now.")]
+    music: Annotated[MusicStatus, F("Where the music folder stands now: with `restart`, the folder just saved (the open "
+                                    "window keeps its library until reopened).")]
     restart: Annotated[bool, F("True when the choice is saved but the open window keeps its library: ask to reopen, "
                                "then `quit()`.")]
 
@@ -269,9 +270,20 @@ class DownloadsView(TypedDict):
 
 
 @shape
+class DownloadsViewSpotify(TypedDict):
+    """Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`)."""
+    state: Annotated[Literal["connected", "left_out", "not_connected", "not_set_up"], F(
+        "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); "
+        "`not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).")]
+    user: Annotated[str | None, F("The account's name while connected, else null.")]
+    text: Annotated[str, F("The sentence for the state (words.SPOTIFY_STATE).")]
+
+
+@shape
 class DownloadsViewAnswer(TypedDict):
     """The answer of `downloads_view()`."""
     downloads: Annotated[DownloadsView, F("The ladder and the panels.")]
+    spotify: Annotated[DownloadsViewSpotify, F("Spotify, which is no rung of the ladder: playlists only, never audio.")]
 
 
 @shape
@@ -360,6 +372,12 @@ class LikedMusicAdded(TypedDict):
 
 
 @shape
+class LikedMusicSet(TypedDict):
+    """The result of `set_read_liked_music`."""
+    read_liked_music: Annotated[bool, F("The choice as saved: the command line says it; the window ignores it.")]
+
+
+@shape
 class AutoUpgradeSet(TypedDict):
     """The result of `set_auto_upgrade`."""
     auto_upgrade: Annotated[bool, F("The value saved (the window ignores it, the command line says it).")]
@@ -381,6 +399,8 @@ class Candidate(TypedDict):
     label: Annotated[str | None, F("The label, else null.")]
     image_url: Annotated[str | None, F("The cover's address, else null.", shown=False)]
     key: Annotated[str, F("The version's key.", shown=False)]
+    cand_id: Annotated[str, F("The version's id as the command line takes it, `cand:<source>:<id>` (the window "
+                              "ignores it).")]
     source_name: Annotated[str, F("The source in short words.")]
     length_diff_s: Annotated[float | None, F("The length against the song's, in seconds (green within 3 s); null when "
                                              "one is unknown.")]
@@ -405,7 +425,9 @@ class Candidates(TypedDict):
 @shape
 class PreviewAnswer(TypedDict):
     """`preview(track_id, candidate)`: 30 seconds of a version (youtube_music, soundcloud, youtube only)."""
-    url: Annotated[str, F("A media address `<audio>` plays.", shown=False)]
+    url: Annotated[str, F("A media address `<audio>` plays; on the command line (no media server) the file's `file://` "
+                          "address.", shown=False)]
+    path: Annotated[str, F("The preview's file: 30 seconds as AIFF, for any player.")]
 
 
 @shape
@@ -992,7 +1014,7 @@ ANSWERS: dict[str, str] = {
     "save_playlists": "SavePlaylistsResult", "tidy_up": "BatchResult", "undo_moves": "BatchResult",
     "add_watched_folder": "ImportResult", "remove_watched_folder": "RemovalPreview", "start_import": "ImportResult",
     "answer_same_song": "Empty", "keep_duplicates": "Empty", "keep_file": "KeepFileResult",
-    "set_read_liked_music": "Empty", "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet",
+    "set_read_liked_music": "LikedMusicSet", "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet",
     "setup_account": "AccountSaved", "account_sign_in": "AccountSaved", "qobuz_check_login": "Empty",
     "spotify_sign_out": "Empty", "setup_forget_account": "AccountForgotten", "setup_save_client_id": "Empty",
     "setup_spotify_login": "SpotifyLogin", "setup_qobuz_login": "Empty", "setup_skip_qobuz": "Empty",
@@ -1003,7 +1025,7 @@ ANSWERS: dict[str, str] = {
 RESULTS: dict[str, str] = {
     "import": "ImportResult", "folders": "RemovalPreview", "answer": "Empty", "supersede": "KeepFileResult",
     "save_playlists": "SavePlaylistsResult", "tidy": "BatchResult", "undo_moves": "BatchResult",
-    "setup_skip_qobuz": "Empty", "setup_skip_spotify": "Empty", "set_read_liked_music": "Empty",
+    "setup_skip_qobuz": "Empty", "setup_skip_spotify": "Empty", "set_read_liked_music": "LikedMusicSet",
     "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet", "setup_account": "AccountSaved",
     "account_sign_in": "AccountSaved", "qobuz_check_login": "Empty", "spotify_sign_out": "Empty",
     "setup_forget_account": "AccountForgotten", "setup_save_client_id": "Empty",

@@ -29,8 +29,12 @@ from pathlib import Path
 from . import REPO, library
 
 CHECK_FLAG = "--check-tools"
+# The programs Discjockey needs from the machine, and how to get each (the window's Setup and `setup status` say it)
+TOOL_HINTS = {"ffmpeg": "brew install ffmpeg", "ffprobe": "brew install ffmpeg", "deno": "brew install deno"}
 TOOLS_DIR = "tools"
 CURRENT = "current"
+PREVIOUS = "previous"  # a small file: what the last update replaced (a version folder name, or BUILT_IN)
+BUILT_IN = "built-in"
 PARTIAL_PREFIX = ".partial-"
 YT_DLP = "yt_dlp"
 EJS = "yt_dlp_ejs"
@@ -173,7 +177,7 @@ _held: list[int] = []  # the open lock files, kept for the life of the process
 
 def hold_in_use(folder: Path) -> None:
     """Marks `folder` as in use by this process until it exits (a shared flock), so no other Discjockey process
-    (e.g. `discjockey update` in Terminal) prunes it."""
+    (e.g. `discjockey tools update` in Terminal) prunes it."""
     try:
         fd = os.open(folder / IN_USE, os.O_RDWR | os.O_CREAT, 0o644)
     except OSError:

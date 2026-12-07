@@ -1,0 +1,8 @@
+Your file would be copied to Library/Hard_Bounce/Armin Hermann - Get Naughty.wav. The file you gave stays as it is. Your current file, Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff, would move to Superseded/. If Discjockey finds your file is not lossless (an MP3 never is), it goes with the song's not lossless files instead.
+
+Track id  t2
+File      <tmp>/Downloads/Get Naughty (Extended).wav
+To        Library/Hard_Bounce/Armin Hermann - Get Naughty.wav
+To aiff   no
+Current   Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff
+Words     Your file would be copied to Library/Hard_Bounce/Armin Hermann - Get Naughty.wav. The file you gave stays as it is. Your current file, Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff, would move to Superseded/. If Discjockey finds your file is not lossless (an MP3 never is), it goes with the song's not lossless files instead.

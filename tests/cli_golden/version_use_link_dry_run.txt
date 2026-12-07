@@ -1,0 +1,16 @@
+Discjockey would download the version at this link from YouTube Music, and use it only if its length is within 3 seconds of the song's. Your current file, Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff, would then move to Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff.
+
+Track id     t2
+Source       youtube_music
+Source name  YouTube Music
+Cand id      none
+Title        none
+Artist       none
+Duration s   none
+Link         https://music.youtube.com/watch?v=Qx2Lr0vB7sE
+Qobuz        no
+Account      none
+Current      Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff
+To           Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff
+Parked       none
+Words        Discjockey would download the version at this link from YouTube Music, and use it only if its length is within 3 seconds of the song's. Your current file, Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff, would then move to Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff.

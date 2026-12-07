@@ -13,6 +13,7 @@ the registry must not vanish with an unplugged drive, and a sandbox clone must n
 | `result.json` | the final envelope |
 | `log.txt` | warnings and tracebacks of that job |
 | `stop` | present once someone asked the job to stop |
+| `logins/` | a running job's staged login saves (mode 0700; Spotify's refreshed token, Qobuz's app secrets), written into the support folder once the job has let go of the library and then removed (`login_stage`) |
 
 A job is `lost` when its `state.json` says `queued`, `running` or `stopping` and its `alive` lock is free: never decided
 by the pid (pids are reused after a crash or a reboot). The reader that finds it lost rewrites `status: lost`. A worker
@@ -45,7 +46,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from .. import events as ev, words
+from .. import events as ev, login_stage, words
 from ..library import write_json_atomic
 from ..problem import Problem
 from . import ids
@@ -558,6 +559,11 @@ class JobFiles:
         finally:
             os.close(fd)  # closing the descriptor lets go of the lock
 
+    @property
+    def support(self) -> Path:
+        """The support folder the registry (`<support>/jobs/<id>`) lives in."""
+        return self.dir.parent.parent
+
     def is_alive(self) -> bool:
         """Whether some process holds the `alive` lock: one `LOCK_SH | LOCK_NB` try, let go at once."""
         try:
@@ -660,7 +666,8 @@ class Registry:
 
     def prune(self, now: datetime) -> list[str]:
         """Removes the jobs beyond the newest `KEEP_JOBS` that are also older than `KEEP_DAYS` days. A job whose `alive`
-        lock is held is never removed. Returns the ids removed."""
+        lock is held, or whose folder still holds login saves nobody has applied (`login_stage`), is never removed.
+        Returns the ids removed."""
         if now.tzinfo is None:
             now = now.astimezone()
         cutoff = now - timedelta(days=KEEP_DAYS)
@@ -677,11 +684,17 @@ class Registry:
         rows.sort(key=lambda r: (r[0], r[1].name), reverse=True)
         removed = []
         for started, directory in rows[KEEP_JOBS:]:
-            if started >= cutoff or JobFiles(directory).is_alive():
+            if started >= cutoff or (directory / login_stage.LOGINS).exists() or JobFiles(directory).is_alive():
                 continue
             shutil.rmtree(directory, ignore_errors=True)
             removed.append(directory.name)
         return removed
+
+    def unapplied_logins(self) -> list[JobFiles]:
+        """The jobs whose folder holds login saves (`login_stage`) and that no process runs any more: a worker that
+        died before it applied them. The next job start applies them."""
+        found = [JobFiles(d) for d in self._folders() if (d / login_stage.LOGINS).is_dir()]
+        return [files for files in found if not files.is_alive()]
 
     def running(self, music: Path | str | None) -> int:
         """How many jobs of this music folder (or with none) run now."""

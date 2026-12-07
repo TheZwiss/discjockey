@@ -119,7 +119,7 @@ describe('qualityWords', () => {
   });
   it('OFFLINE_WORDS are the folder state line\'s words', () => expect(OFFLINE_WORDS).toBe('Offline: connect the drive'));
   it('says why a file isn\'t there, by the file state', () => {
-    const t = (status: 'lossless' | 'missing', file_state: FileState) => ({ status, file_state });
+    const t = (status: 'lossless' | 'missing', file_state: FileState | 'no_file') => ({ status, file_state });
     expect(fileAwayWords(t('lossless', 'here'))).toBeNull();
     expect(fileAwayWords(t('lossless', 'offline'))).toBe('Offline: connect the drive');
     expect(fileAwayWords(t('lossless', 'folder_missing'))).toBe('Folder not found');
@@ -127,6 +127,8 @@ describe('qualityWords', () => {
     expect(fileAway(t('lossless', 'file_missing'))).toBe(true);
     expect(fileAwayWords(t('missing', 'offline'))).toBeNull();   // no file, nothing to be away
     expect(fileAway(t('missing', 'offline'))).toBe(false);
+    expect(fileAwayWords(t('missing', 'no_file'))).toBeNull();   // the song has no file at all (not "here", not away)
+    expect(fileAway(t('missing', 'no_file'))).toBe(false);
   });
   it('a row\'s AwayTag says "Missing" for a file that waits as missing (issue 43, plan §5.4)', () => {
     expect(FILE_STATE_TAG).toEqual({ offline: 'Offline', folder_missing: 'Folder not found', file_missing: 'Missing' });

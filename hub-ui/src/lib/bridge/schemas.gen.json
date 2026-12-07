@@ -191,6 +191,64 @@
       ],
       "type": "object"
     },
+    "AddFilePreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `version add-file`: nothing is copied, converted or moved.",
+      "properties": {
+        "current": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's current file when it is on disk: it would move to Superseded/. Null when there is none.",
+          "x-shown": true
+        },
+        "file": {
+          "description": "The file you gave, as an absolute path.",
+          "type": "string",
+          "x-shown": true
+        },
+        "rev": {
+          "description": "The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it is now.",
+          "type": "string",
+          "x-shown": false
+        },
+        "to": {
+          "description": "Where the copy would go, relative to the music folder (an MP3 goes with the song's not lossless files, as it is never lossless; another file that proves not lossless does too).",
+          "type": "string",
+          "x-shown": true
+        },
+        "to_aiff": {
+          "description": "Your file would be made AIFF first (a FLAC or an MP3 file is).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "words": {
+          "description": "What would happen, in words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "rev",
+        "file",
+        "to",
+        "to_aiff",
+        "current",
+        "words"
+      ],
+      "type": "object"
+    },
     "AddedPlaylist": {
       "additionalProperties": false,
       "description": "`add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and `suggested_folder`.",
@@ -2769,6 +2827,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "cand_id": {
+          "description": "The version's id as the command line takes it, `cand:<source>:<id>` (the window ignores it).",
+          "type": "string",
+          "x-shown": true
+        },
         "current": {
           "description": "The version in the library now (listed first).",
           "type": "boolean",
@@ -2911,6 +2974,7 @@
         "label",
         "image_url",
         "key",
+        "cand_id",
         "source_name",
         "length_diff_s",
         "can_preview",
@@ -4050,7 +4114,7 @@
               "type": "null"
             }
           ],
-          "description": "The user's switch now; null: back to the default.",
+          "description": "The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that differs from the default is stored.",
           "x-shown": true
         }
       },
@@ -4081,7 +4145,7 @@
               "type": "null"
             }
           ],
-          "description": "The user's switch now; null: back to the default.",
+          "description": "The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that differs from the default is stored.",
           "x-shown": true
         }
       },
@@ -4842,10 +4906,16 @@
           "$ref": "#/$defs/DownloadsView",
           "description": "The ladder and the panels.",
           "x-shown": true
+        },
+        "spotify": {
+          "$ref": "#/$defs/DownloadsViewSpotify",
+          "description": "Spotify, which is no rung of the ladder: playlists only, never audio.",
+          "x-shown": true
         }
       },
       "required": [
-        "downloads"
+        "downloads",
+        "spotify"
       ],
       "type": "object"
     },
@@ -4913,6 +4983,45 @@
         "state",
         "last_check",
         "tracks"
+      ],
+      "type": "object"
+    },
+    "DownloadsViewSpotify": {
+      "additionalProperties": false,
+      "description": "Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`).",
+      "properties": {
+        "state": {
+          "description": "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).",
+          "enum": [
+            "connected",
+            "left_out",
+            "not_connected",
+            "not_set_up"
+          ],
+          "x-shown": true
+        },
+        "text": {
+          "description": "The sentence for the state (words.SPOTIFY_STATE).",
+          "type": "string",
+          "x-shown": true
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's name while connected, else null.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "state",
+        "user",
+        "text"
       ],
       "type": "object"
     },
@@ -5748,6 +5857,71 @@
       ],
       "type": "object"
     },
+    "FavouritesEdited": {
+      "additionalProperties": false,
+      "description": "What `library favourites add|remove|move` (`edit_favourites`) answer: a brief save that starts no job.",
+      "properties": {
+        "changed": {
+          "description": "The keys this call added, removed or moved; none when the list was as asked already.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "favourites": {
+          "description": "The keys now stored, in order (`playlist:<ref>`, `folder:<path>`; a favourite whose playlist or folder is away right now is in it, in its place).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "op": {
+          "description": "What was asked.",
+          "enum": [
+            "add",
+            "remove",
+            "move"
+          ],
+          "x-shown": false
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`move`: the key's place among the favourites `library collections` lists, after the call; null for add and remove.",
+          "x-shown": true
+        },
+        "total": {
+          "description": "How many favourites `library collections` lists after the call.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "unchanged": {
+          "description": "The keys it named that were so already: already favourites (add), no favourites (remove), or already in the asked place (move).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "op",
+        "favourites",
+        "changed",
+        "unchanged",
+        "place",
+        "total"
+      ],
+      "type": "object"
+    },
     "FavouritesSaved": {
       "additionalProperties": false,
       "description": "What `set_favourites` answers: a brief save that starts no job.",
@@ -5797,6 +5971,11 @@
           "type": "integer",
           "x-shown": false
         },
+        "id": {
+          "description": "The file's id as the command line takes it, `file:<n>` (the window ignores it).",
+          "type": "string",
+          "x-shown": true
+        },
         "in_playlist": {
           "description": "Whether the file is the library's file of a playlist song.",
           "type": "boolean",
@@ -5842,6 +6021,7 @@
       },
       "required": [
         "file_id",
+        "id",
         "song_key",
         "path",
         "artist",
@@ -6828,6 +7008,82 @@
       ],
       "type": "object"
     },
+    "KeepMove": {
+      "additionalProperties": false,
+      "description": "One file `duplicate keep` would move to Superseded/.",
+      "properties": {
+        "file_id": {
+          "description": "The file's id.",
+          "type": "integer",
+          "x-shown": false
+        },
+        "from_path": {
+          "description": "Where the file is now, as the records hold it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "id": {
+          "description": "The file's id as the command line takes it, `file:<n>`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "to": {
+          "description": "Where it would go, relative to the music folder: its place in Superseded/ as things stand.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "file_id",
+        "id",
+        "from_path",
+        "to"
+      ],
+      "type": "object"
+    },
+    "KeepPreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `duplicate keep`: nothing moves, nothing is recorded.",
+      "properties": {
+        "group_id": {
+          "description": "The group, `dup:<ids>`.",
+          "type": "string",
+          "x-shown": false
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file that stays, as the command line takes it (`file:<n>`); null for `--all`, which keeps every file.",
+          "x-shown": false
+        },
+        "moves": {
+          "description": "Each other file of the group, in the order they would move; none for `--all`.",
+          "items": {
+            "$ref": "#/$defs/KeepMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "words": {
+          "description": "What would happen, in words: how many files go to Superseded/ and that it can't be undone, or that every file stays and the group isn't asked about again.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "group_id",
+        "keep",
+        "moves",
+        "words"
+      ],
+      "type": "object"
+    },
     "LastCheck": {
       "additionalProperties": false,
       "description": "A saved login check (settings.json): when it ran and what it found.",
@@ -7537,6 +7793,21 @@
       },
       "required": [
         "folder"
+      ],
+      "type": "object"
+    },
+    "LikedMusicSet": {
+      "additionalProperties": false,
+      "description": "The result of `set_read_liked_music`.",
+      "properties": {
+        "read_liked_music": {
+          "description": "The choice as saved: the command line says it; the window ignores it.",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "read_liked_music"
       ],
       "type": "object"
     },
@@ -8759,7 +9030,7 @@
       "properties": {
         "music": {
           "$ref": "#/$defs/MusicStatus",
-          "description": "Where the music folder stands now.",
+          "description": "Where the music folder stands now: with `restart`, the folder just saved (the open window keeps its library until reopened).",
           "x-shown": true
         },
         "restart": {
@@ -8816,30 +9087,9 @@
       ],
       "type": "object"
     },
-    "NeverDownloadResult": {
-      "additionalProperties": false,
-      "description": "The result of `never_download`: it saves `state.never` and rewrites not_lossless.md.",
-      "properties": {
-        "never": {
-          "description": "Whether the song is now left out of the sync.",
-          "type": "boolean",
-          "x-shown": true
-        },
-        "track_id": {
-          "description": "The song's key.",
-          "type": "string",
-          "x-shown": false
-        }
-      },
-      "required": [
-        "track_id",
-        "never"
-      ],
-      "type": "object"
-    },
     "OpResult": {
       "additionalProperties": false,
-      "description": "The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`.",
+      "description": "The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`.",
       "properties": {
         "recovered": {
           "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
@@ -9626,14 +9876,20 @@
       "additionalProperties": false,
       "description": "`preview(track_id, candidate)`: 30 seconds of a version (youtube_music, soundcloud, youtube only).",
       "properties": {
+        "path": {
+          "description": "The preview's file: 30 seconds as AIFF, for any player.",
+          "type": "string",
+          "x-shown": true
+        },
         "url": {
-          "description": "A media address `<audio>` plays.",
+          "description": "A media address `<audio>` plays; on the command line (no media server) the file's `file://` address.",
           "type": "string",
           "x-shown": false
         }
       },
       "required": [
-        "url"
+        "url",
+        "path"
       ],
       "type": "object"
     },
@@ -10101,6 +10357,11 @@
           "description": "The user's own file.",
           "x-shown": true
         },
+        "id": {
+          "description": "The question's id as the command line takes it, `same:<song key>~<own key>` (the window ignores it).",
+          "type": "string",
+          "x-shown": true
+        },
         "own_key": {
           "description": "The user's own song's key.",
           "type": "string",
@@ -10123,6 +10384,7 @@
         }
       },
       "required": [
+        "id",
         "song_key",
         "own_key",
         "why",
@@ -10332,6 +10594,58 @@
       "required": [
         "actions",
         "read_id"
+      ],
+      "type": "object"
+    },
+    "RejectPreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `version reject` (\"None of these\"): nothing moves.",
+      "properties": {
+        "from_path": {
+          "description": "The current file, as the records hold it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "parked": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The upgrade waiting in Upgrades ready that the change deletes, else null.",
+          "x-shown": true
+        },
+        "rev": {
+          "description": "The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it is now.",
+          "type": "string",
+          "x-shown": false
+        },
+        "to": {
+          "description": "Where it would go, relative to the music folder: its place in Superseded/ as things stand.",
+          "type": "string",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "words": {
+          "description": "What would happen, in words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "rev",
+        "from_path",
+        "to",
+        "parked",
+        "words"
       ],
       "type": "object"
     },
@@ -14058,6 +14372,148 @@
       ],
       "type": "object"
     },
+    "SwitchItemResult": {
+      "additionalProperties": false,
+      "description": "One song of a finished `hide` or `never_download` job.",
+      "properties": {
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's artist, null when nothing knows it.",
+          "x-shown": true
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "const": "changed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it was skipped (it is not in the library, or not in the sync plan), null when done.",
+          "x-shown": true
+        },
+        "state": {
+          "description": "What became of it; a song already as asked is `done`.",
+          "enum": [
+            "done",
+            "skipped"
+          ],
+          "x-shown": true
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's title, null when nothing knows it.",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "words": {
+          "description": "What became of it, in one sentence.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "artist",
+        "title",
+        "state",
+        "reason",
+        "words"
+      ],
+      "type": "object"
+    },
+    "SwitchResult": {
+      "additionalProperties": false,
+      "description": "`JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped ends the job `changed` with this result kept.",
+      "properties": {
+        "done": {
+          "description": "The keys of the songs done.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "recovered": {
+          "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
+          "items": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "results": {
+          "description": "One row per song, in the order asked.",
+          "items": {
+            "$ref": "#/$defs/SwitchItemResult"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The keys of the songs skipped.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "switch": {
+          "description": "The switch set.",
+          "enum": [
+            "hide",
+            "unhide",
+            "never",
+            "download"
+          ],
+          "x-shown": true
+        },
+        "words": {
+          "description": "The one line (\"2 songs are hidden from the to-do list. 1 song is skipped.\").",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "switch",
+        "results",
+        "done",
+        "skipped",
+        "words",
+        "recovered"
+      ],
+      "type": "object"
+    },
     "SyncAccount": {
       "additionalProperties": false,
       "description": "One service of the Sync page's estimate.",
@@ -15348,7 +15804,7 @@
               "type": "null"
             }
           ],
-          "description": "`empty`'s words for the command line (\"Everything is lossless.\"), null for no state or one the engine has no words for.",
+          "description": "`empty`'s words for the command line (\"Everything is lossless.\"); for a listing of one group with nothing in it, that group's own (\"No questions are waiting.\"); null for no state or one the engine has no words for.",
           "x-shown": true
         },
         "groups": {
@@ -16569,8 +17025,14 @@
           "x-shown": true
         },
         "file_state": {
-          "$ref": "#/$defs/FileState",
-          "description": "Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by the stored mark (`offline` wins when its drive is away).",
+          "description": "Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null, its `status` is `missing`).",
+          "enum": [
+            "here",
+            "offline",
+            "folder_missing",
+            "file_missing",
+            "no_file"
+          ],
           "x-shown": true
         },
         "folder": {
@@ -18380,6 +18842,168 @@
       ],
       "type": "object"
     },
+    "UsePreview": {
+      "additionalProperties": false,
+      "description": "The dry run of `version use` (a version a search found, or a link): nothing is downloaded, moved or counted.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The login the download goes through if it offers the better stream (`youtube`, `soundcloud`), else null.",
+          "x-shown": true
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The version's artist; null for a link.",
+          "x-shown": true
+        },
+        "cand_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The version's id, `cand:<source>:<id>`; null for a link.",
+          "x-shown": true
+        },
+        "current": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's current file when it is on disk: it would move to `to`. Null when there is none.",
+          "x-shown": true
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The version's length in seconds; null for a link or when the source gave none.",
+          "x-shown": true
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The link you gave, else null.",
+          "x-shown": true
+        },
+        "parked": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The upgrade waiting in Upgrades ready that the change deletes, else null.",
+          "x-shown": true
+        },
+        "qobuz": {
+          "description": "The download comes from Qobuz and counts toward today's Qobuz downloads.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "rev": {
+          "description": "The song's rev now: give it as `--if-rev` so the download acts only on the song as this dry run saw it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "source": {
+          "description": "The version's source (`qobuz`, `youtube_music`, `soundcloud`, `youtube`).",
+          "type": "string",
+          "x-shown": false
+        },
+        "source_name": {
+          "description": "The source in short words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The version's title; null for a link (it is looked up when the job runs).",
+          "x-shown": true
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the current file would go, relative to the music folder: its place in Superseded/ as things stand. Null when there is no current file.",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key, as `track …` takes it.",
+          "type": "string",
+          "x-shown": false
+        },
+        "words": {
+          "description": "What would happen, in words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "rev",
+        "source",
+        "source_name",
+        "cand_id",
+        "title",
+        "artist",
+        "duration_s",
+        "link",
+        "qobuz",
+        "account",
+        "current",
+        "to",
+        "parked",
+        "words"
+      ],
+      "type": "object"
+    },
     "WarningsSeenResult": {
       "additionalProperties": false,
       "description": "The result of `mark_warnings_seen` (\"Got it\").",
@@ -18650,6 +19274,7 @@
   "answers": {
     "account_sign_in": "AccountSaved",
     "add_bought_file": "OpResult",
+    "add_file_preview": "AddFilePreview",
     "add_liked_music": "LikedMusicAdded",
     "add_playlist": "AddedPlaylist",
     "add_watched_folder": "ImportResult",
@@ -18669,17 +19294,19 @@
     "dashboard": "Dashboard",
     "doctor": "Doctor",
     "downloads_view": "DownloadsViewAnswer",
+    "edit_favourites": "FavouritesEdited",
     "facts_preview": "FactsPreview",
     "fill_facts": "FactsResult",
     "find_logins": "FindLogins",
     "find_tracks": "FindTracksAnswer",
     "freshness": "Freshness",
-    "hide": "OpResult",
+    "hide": "SwitchResult",
     "history": "History",
     "job_events": "JobEvents",
     "job_status": "JobStatus",
     "keep_duplicates": "Empty",
     "keep_file": "KeepFileResult",
+    "keep_preview": "KeepPreview",
     "library": "Library",
     "library_superseded": "Superseded",
     "limits": "Limits",
@@ -18689,7 +19316,7 @@
     "missing_files": "MissingResult",
     "missing_files_preview": "MissingPreview",
     "move_batches": "MoveBatches",
-    "never_download": "NeverDownloadResult",
+    "never_download": "SwitchResult",
     "open_external": "Opened",
     "open_licenses": "Opened",
     "open_privacy_settings": "Opened",
@@ -18700,6 +19327,7 @@
     "qobuz_check_login": "Empty",
     "refresh": "RefreshResult",
     "reject_current": "OpResult",
+    "reject_preview": "RejectPreview",
     "rekordbox_backups": "RekordboxBackups",
     "rekordbox_checked": "CheckedResult",
     "rekordbox_match": "RekordboxMatch",
@@ -18725,7 +19353,7 @@
     "set_crates_shown": "CratesSaved",
     "set_favourites": "FavouritesSaved",
     "set_music_folder": "MusicFolderSet",
-    "set_read_liked_music": "Empty",
+    "set_read_liked_music": "LikedMusicSet",
     "set_sync_scope": "SyncScope",
     "settings_view": "SettingsView",
     "setup_account": "AccountSaved",
@@ -18764,6 +19392,7 @@
     "upgrade_preview": "UpgradePreviewAnswer",
     "use_candidate": "OpResult",
     "use_link": "OpResult",
+    "use_preview": "UsePreview",
     "watched_folders": "WatchedFolders"
   },
   "cli_data": {
@@ -18799,11 +19428,11 @@
     "batch_undo": "UndoResult",
     "facts": "FactsResult",
     "folders": "RemovalPreview",
-    "hide": "OpResult",
+    "hide": "SwitchResult",
     "import": "ImportResult",
     "mark_warnings_seen": "WarningsSeenResult",
     "missing_files": "MissingResult",
-    "never_download": "NeverDownloadResult",
+    "never_download": "SwitchResult",
     "qobuz_check_login": "Empty",
     "refresh": "RefreshResult",
     "reject_current": "OpResult",
@@ -18814,7 +19443,7 @@
     "save_playlists": "SavePlaylistsResult",
     "scan": "ScanResult",
     "set_auto_upgrade": "AutoUpgradeSet",
-    "set_read_liked_music": "Empty",
+    "set_read_liked_music": "LikedMusicSet",
     "set_sync_scope": "SyncScope",
     "setup_account": "AccountSaved",
     "setup_forget_account": "AccountForgotten",
@@ -18829,7 +19458,7 @@
     "tidy": "BatchResult",
     "undo_moves": "BatchResult",
     "undo_upgrade": "UndoResult",
-    "unhide": "OpResult",
+    "unhide": "SwitchResult",
     "update_tools": "ToolsChange",
     "upgrade_add_new": "AiffBatchResult",
     "upgrade_batch": "AiffBatchResult",

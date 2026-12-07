@@ -2564,15 +2564,11 @@ def crate_overrides(conn: sqlite3.Connection) -> dict[str, bool]:
     return {path: bool(shown) for path, shown in conn.execute("SELECT path, shown FROM crate_shown")}
 
 
-def set_crate_shown(conn: sqlite3.Connection, path: str, shown: bool | None) -> None:
-    """Sets the crate at snapshot path `path` shown or hidden; None removes the switch (back to the default)."""
-    set_crates_shown(conn, [path], shown)
-
-
-def set_crates_shown(conn: sqlite3.Connection, paths: Iterable[str], shown: bool | None) -> None:
-    """`set_crate_shown` for several crates, in one transaction (all or none)."""
+def set_crates_shown(conn: sqlite3.Connection, shown_by_path: Mapping[str, bool | None]) -> None:
+    """Sets the crates' switches, by snapshot path, in one transaction (all or none): shown (True), hidden (False), or
+    None, which removes the switch (back to the folder's default)."""
     with transaction(conn):
-        for path in paths:
+        for path, shown in shown_by_path.items():
             if shown is None:
                 conn.execute("DELETE FROM crate_shown WHERE path = ?", (path,))
             else:

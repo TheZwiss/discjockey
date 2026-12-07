@@ -68,20 +68,30 @@ says which folders this process works on: `data.music.path`, `data.support`, `da
 of `data`, with a meaning for each field) and its `dry_run_schema`. `<noun> --help` is the same as `help <noun>`.
 `discjockey app open` opens the window on the person's screen; do it only when the person wants the window.
 
+A person who wants to type just `discjockey` runs `discjockey app install-command` (`--dry-run` first; `--dir` for
+another folder than `~/.local/bin`). Agents never need it: use the full path.
+
 ## The contract
 
 Every command follows the same rules, so you can drive all of them the same way.
 
 - **Grammar:** `discjockey <noun> <verb> [ids] [flags]`. `--json`, `--jsonl`, `--verbose`, `--no-color`, `--wait`,
   `--detach` and `--wait-busy` stand anywhere on the line. A flag a command does not take is a usage error, never
-  ignored. A command never prompts: confirmations are flags. Always add `--json`.
+  ignored. A command never prompts: confirmations are flags. The one exception is a password: `login qobuz --email E
+  --password-stdin` asks for it at a hidden prompt (on stderr) when it runs in a person's Terminal, else reads all of
+  standard input; it is never a word of the line. Always add `--json`.
 - **`--dry-run`** shows what a command that changes things would do (`help` lists it in `flags`, and `dry_run` is
   true). `--yes` is the window's confirmation, taken only by the commands whose `needs_yes` is true
-  (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing remove`, `rekordbox restore`): without it
-  they answer `refused` / `needs_yes` with what they would do, and any other command answers `bad_args` to the flag.
+  (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing remove`, `rekordbox restore`,
+  `version reject`, `login sign-out`, `tools rollback`, `setup music`): without it
+  they answer `refused` / `needs_yes` with what they would do, and its `next` is the line you typed (paging and output
+  flags left out) plus `--yes`; a line that reads standard input names no `next`, the caller supplies that again. Any
+  other command answers `bad_args` to the flag.
 - **`discjockey call <method> [--args <json|->]`** sends a bridge method the window's own payload, through the same
   refusals as the noun-verb command. `help --json` lists the methods in `data.call_methods`. Prefer the noun-verb
-  commands; `call` is for a method that has none.
+  commands; `call` is for a method that has none. It refuses the three methods only the window can run (the folder
+  picker `pick_folder`, `quit`, `retry_music_folder`) and any secret in `--args` (`--password-stdin` is how a
+  person sends one).
 - **Choosing songs.** A command that acts on songs takes `TRACK…` (keys or file paths), `-` (keys on standard input),
   `--all` (the command's own "all" list), `--rows` (every song of the list the flags describe) or, for `check done`,
   `--batch aiff:N`. `--rows` is read from `--in COLLECTION` (`all`, `unlisted`, `playlist:<folder>`, `folder:<path>`),
@@ -107,7 +117,10 @@ Every command follows the same rules, so you can drive all of them the same way.
     as its answer is the dry run. Read until `next_offset` is null;
   - `next`: commands to run next (`{run, why}`);
   - `person_steps`: what only the person can do, `{id, say, then}`. `then` is the command to run afterwards, or `null`
-    for the same command again. Every `next[].run` and every `then` starts with this program's path;
+    for the same command again. Every `next[].run` and every `then` starts with this program's path, in the answer
+    you are given. A job's stored answer, shown inside `data.result` of `job show`, keeps its lines path-less
+    (`sync read`, `check done t1`): put the program in front yourself (the command line adds it to the top-level
+    envelope only);
   - `recovered` (always a list: what a recovery of an earlier crash put right), `job`, `as_of` (`{scanned_at,
     read_at}`: when the index was last scanned and the playlists last read, from the stored records; both `null`
     without a music folder; an answer is only as fresh as these), `sandbox` (always `null` in this version).
@@ -147,8 +160,10 @@ Every command follows the same rules, so you can drive all of them the same way.
   clean library, are `ok` with `total` 0; `aiff convert --all` on a clean library is `refused`; a dry run with more
   than 50 own files whose facts are unread is `refused` (`facts_missing`, next `library facts`; up to 50 are read in
   memory and never stored, in the window too; past 50 the window plans on the stored facts and never refuses).
-  `upgrade apply` and `upgrade discard` also take `--if-rev EXPECT` (refuse with `rev_changed` when the song changed
-  since you read it), the `playlist` changes `--if-version VERSION` (below; a dry run refuses it).
+  `--if-rev EXPECT` is taken by the single-song writes (`upgrade apply`, `upgrade discard`, `track hide|unhide`,
+  `version add-file`, `version reject`, `version use`): they refuse with `rev_changed` when the song changed since you read it (the
+  dry runs of `version add-file`, `version reject` and `version use` give the `rev` to use; `track hide` takes it with one song only).
+  The `playlist` changes take `--if-version VERSION` (below). A dry run refuses both guards (`conflicting_flags`).
 - **Locks and `busy`.** One writer at a time: a write command takes the library lock like the window does. Another
   Discjockey job, a window's job or a terminal run holding it answers `busy` (exit 3, reasons `library_lock`,
   `console`, `sync_running`, `rekordbox_lock`, `support_lock`). Wait and try again, or add
@@ -171,9 +186,11 @@ command cannot run without), `needs_yes`, `dry_run`, `locks`, `methods` (the bri
 names), `dry_run_method`, `reasons` (the `reason`s the command line and the catalogue know the command answers
 with; an engine rule may still answer `refused` or `failed` with a reason of its own, `facts_missing` or an
 eligibility reason, always one word of the closed list), `example` and `usage` (`(TRACK... | - | --all | --rows)` is
-the songs, `[--in COLLECTION]` a flag with its value, a flag without brackets one the command cannot run without).
+the songs, `[--in COLLECTION]` a flag with its value, a flag without brackets one the command cannot run without; a command
+whose services take different words has one form per set of services, `login sign-in youtube|soundcloud --browser BROWSER
+[--profile PROFILE] or login sign-in spotify`, and `args`/`required_flags` then call a flag required only where every form does).
 `locks` tells you what a command takes: `library`, `support`, `rekordbox_w` (it writes rekordbox's library: rekordbox
-must be closed), `rekordbox_r`, `scan` (`sync read`: the library lock for a moment, only when it is free). A command that is not built yet is not listed.
+must be closed), `rekordbox_r`, `scan` (`sync read`: the library lock for a moment, only when it is free).
 
 ## Safety rules
 
@@ -185,16 +202,20 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    first, tell the person in plain words what it would do (counts, the songs, what goes to `Superseded/`, whether
    rekordbox must be closed), and run it only when they said yes to that. Then run the same line with `--plan <id>`.
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
-   `sync scope on|off`, `sync read`, `import run`, `playlist add-liked`, `batch resume`) is for a request that names it.
+   `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `library favourites …`,
+   `folder crates …`, `tools update`, `tools rollback`, `sync read`, `import run`,
+   `playlist add-liked`, `batch resume`, `track hide`, `track unhide`, `track never`, `track download`,
+   `question answer`, `login check`, `login sign-out`, `login skip`, `login use`, `login sign-in`, `login qobuz`,
+   `login spotify`) is for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
    after 3 failed requests in a row), and Qobuz's terms do not allow downloading with streamrip, so the person carries
    the account risk. Only the person decides to spend that. `sync plan`, `sync run --dry-run`, `sync scope show`,
    `limits show` and `missing download --dry-run` are free to run, and `sync read` when the person wants a fresh plan
    (it reads their playlists from the services, with their logins where a service needs one, downloads nothing and
-   uses no Qobuz quota). A real `sync run`, any loop that retries a failing login or download, and a higher limit for
-   today (the window's Download limits page: `limits set qobuz N --extra-today N --dry-run` only shows what it would
-   do) are not yours to start. Run `sync run` only when the person said yes to that run after you showed them the dry
+   uses no Qobuz quota). A real `sync run`, any loop that retries a failing login or download, and a saved limit or a
+   higher limit for today (`limits set qobuz N [--extra-today N]`: `--dry-run` shows what it would do and is free)
+   are not yours to start: save a limit only when the person names it. Run `sync run` only when the person said yes to that run after you showed them the dry
    run (how many downloads, `data.estimate`, `data.presets`). `missing download` itself only queues the song for the
    person's next sync.
 3. **rekordbox must be closed** for a step that writes its library (`locks` has `rekordbox_w`: `aiff convert`, `aiff
@@ -226,9 +247,15 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    rekordbox; it clears their to-do, it is not a way to make the list shorter.
 7. **One writer at a time.** If a command answers `busy`, `job list` shows what holds the library; wait for it or use
    `--wait-busy S`. Do not start a second write command next to a running job. A job the window runs holds the library lock too.
-8. **No secrets through you.** Passwords, API keys and the macOS keychain are the person's. Logins are set up in the
-   window; a `needs_person` with `keychain`, `folder_access`, `full_disk_access` or `browser_sign_in` is a question
-   only they can answer. `call` refuses secret arguments.
+8. **No secrets through you.** Passwords, API keys and the macOS keychain are the person's. Logins are the person's: `login sign-in`
+   opens the page in their browser and waits for them. The person signs in to Qobuz in the window, or runs `login qobuz
+   --email E --password-stdin` in their own Terminal and types the password at its hidden prompt; you never ask for the
+   password and never write it anywhere (not in a file, not on a command line, not in your answer). `login sign-in
+   spotify` opens their browser too (it takes no `--browser`: the usage form for Spotify is `login sign-in spotify`
+   alone). A `needs_person` with `keychain`, `folder_access`, `full_disk_access` or `browser_sign_in` is a question
+   only they can answer. `call` refuses a secret in `--args`. A line that carries a password (`--password=…`) is a usage
+   error whose `next` is the same `login qobuz --email E` line with `--password-stdin`: the program never repeats a
+   word of the password.
 9. **Undo and backups.** Every batch can be undone (`history` and `batch list` name the undo; run its `--dry-run`
    first). `rekordbox restore <backup>` puts the whole rekordbox library back as one of the backups holds it and drops
    every change the person made in rekordbox since: only with their go, after `--dry-run`, and say so. Discjockey
@@ -263,6 +290,12 @@ command that writes (needs the person's go, dry run first where the command has 
 | Files CDJs refuse or stutter on (MP3/AAC above 320 kbps or 48 kHz, Opus, Vorbis, WMA, AC-3, WavPack, APE, TTA, lossless that is not 16 or 24 bit or is above 96 kHz or below 44.1 kHz) | `todo list --group cdj` |
 | **W** Make files AIFF (16-bit/44.1 kHz, tags and cover kept, original to `Superseded/`); `--all` takes every lossless file of `--in COLLECTION`, `--todo cdj` the CDJ group; a lossy file only joins when named or through the CDJ group | `aiff convert (TRACK… \| --all \| --rows) [--in C] [--todo G] --dry-run`, then `--plan plan:ID` |
 | **W** Give a clean AIFF that is named wrongly its clean name (`Artist - Title.aiff`; only the name changes) | `aiff rename (TRACK… \| --all \| --rows) --dry-run`, then `--plan plan:ID` |
+| **W** Hide songs from the to-do list, or show them again (nothing moves or downloads) | `track hide TRACK…` / `track unhide TRACK…` (also `-` or `--rows`) |
+| **W** Add a file the person bought as a song's file (copied, never moved; FLAC and MP3 become AIFF) | `version add-file TRACK PATH --dry-run`, then without |
+| **W** None of these: the current file goes to `Superseded/` and the next sync searches again (needs `--yes`) | `version reject TRACK --dry-run`, then `--yes` |
+| Other versions of a song from Qobuz, YouTube Music, SoundCloud and YouTube, the one you have first, each with its id (a read job; refused while a sync runs) | `version search TRACK` |
+| 30 seconds of a version as a file to play (YouTube Music, SoundCloud, YouTube; not Qobuz) | `version preview TRACK cand:SOURCE:ID` |
+| **W** Use a version a search found, or one at a link: it is downloaded, used only if its length fits, and the current file goes to `Superseded/` | `version use TRACK cand:SOURCE:ID --dry-run`, then without (or `--link URL`) |
 | What the person still has to check in rekordbox | `check list [--hidden]` |
 | **W** Mark those checks done (only after the person did them) | `check done (TRACK… \| --all \| --batch aiff:N)` |
 | Songs whose file is missing, with the day it went missing and where it was | `missing list [--hidden]` |
@@ -291,9 +324,10 @@ rekordbox (Discjockey says so after a batch and never writes to sticks).
 | Everything about one song (the detail view the window shows) | `track show TRACK` |
 | A file's spectrum (the measurement behind the quality verdict); `--which current\|upgrade` | `track spectrum TRACK` |
 | What sits in `Superseded/`, with its size and whether rekordbox still points at it | `library superseded` |
+| **W** Favourites: add, remove, or move one to place N (the order `library collections` lists) | `library favourites add\|remove C…`, `library favourites move C --to N` |
 | Read the library's files again (after files moved outside Discjockey) | **W** `library scan` |
 | Read the facts of the person's own files (needed before big AIFF plans) | **W** `library facts [--dry-run]` |
-| What changed, newest first (changes to `playlists.txt` too), and the command that undoes each (of the playlist changes only the newest offers one, and only while the file is as that change left it) | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |
+| What changed, newest first (changes to `playlists.txt` too), and the command that undoes each (of the playlist changes only the newest one not yet undone offers one, and only while the file is as that change left it; running an undo closes that change, so the undos can be run newest first, one after the other) | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |
 | Past syncs: list, show one | `report list [--since …]`, `report show report:STAMP\|last` |
 | Batches: list, show, carry on a stopped one, undo one | `batch list [--kind K]`, `batch show aiff:N\|moves:N`, **W** `batch resume aiff:N`, **W** `batch undo aiff:N\|moves:N --dry-run`, then `--yes` |
 | **W** Undo what the last step did to a song | `track undo TRACK… --dry-run`, then `--yes` |
@@ -312,11 +346,14 @@ The sync reads the playlists, plans downloads, runs them and ends with the Auto-
 | The plan the Sync page shows (new, try again, download again, bought files, better versions to look for), narrowed with `--search WORDS`. It is made from the playlists as last read (`as_of.read_at`); `data.plan_id` names it | `sync plan` |
 | **W** Read the playlists again from the services and store the read the plan comes from. Downloads nothing, uses no Qobuz quota; no dry run | `sync read` |
 | What the sync leaves out (`playlist:<ref>`, `folder:<path>`, `kind:retry`, `kind:weekly`) | `sync scope show` |
-| **W** Leave something out, or take it back | `sync scope off ITEM…` / `sync scope on ITEM…` |
+| **W** Leave something out, or take it back; an item is `playlist:NAME` (the folder name), `folder:PATH`, `kind:retry` or `kind:weekly` (`sync scope show` prints each one's stored form, which types back too) | `sync scope off ITEM…` / `sync scope on ITEM…` |
+| **W** Leave songs out of every sync (Never download), or let it download them again; a song the plan downloads has no record yet: use the key `sync plan` shows | `track never TRACK…` / `track download TRACK…` |
 | The whole plan with its plan id and what each `--how-many` would run (`data.presets`, `data.estimate`). It is `sync plan`'s answer and writes only the plan | `sync run --dry-run` |
 | **W** Run the sync: the downloads the plan ticks, the checks, the conversions and, at the end, the upgrades | `sync run --plan plan:ID [--how-many 5\|10\|25\|50\|fits\|all\|N]`, or `sync run act:ID… --plan plan:ID` |
 | **W** Only the sync's upgrade phase: Same track for the upgrades that need no decision. Reads no playlists, downloads nothing, but moves files and writes rekordbox | `sync run --auto-upgrade-only --dry-run`, then `--plan plan:ID` |
 | What is used today and the daily limits; what another limit would do | `limits show [SERVICE]`, `limits set SERVICE N [--extra-today N] --dry-run` |
+| **W** Save a daily limit (and, for today only, an extra; an omitted `--extra-today` keeps today's extra, `--extra-today 0` clears it); only when the person names it. A change is a line of `history` with its undo | `limits set SERVICE N [--extra-today N]` |
+| **W** "Got it" on a service's warning signs: they stay listed for 14 days, no longer new. No dry run, no undo | `limits seen SERVICE` |
 
 `sync run` needs a read: with none it is `refused` / `not_set_up` with `sync read` as its `next`, and no job starts
 (`sync plan` and `sync run --dry-run` then answer with `plan_id` null). A real run reads the playlists again itself
@@ -336,7 +373,8 @@ failed, with its `text`), `batch_id` (`aiff:N`, the batch of the upgrades) and `
 for rekordbox that follow the upgrades come in `person_steps`, as after `upgrade apply`.
 
 The old sync is gone: `discjockey` with flags and no command word (`--dry-run`, `--yes`, `--limit N`, `--extra N`)
-answers `bad_args` / `usage` and names `sync run`. `discjockey` alone prints the short help.
+answers `bad_args` / `usage` and names `sync run` (`--extra N` is `limits set qobuz N --extra-today N`). `discjockey`
+alone prints the short help.
 
 ### Playlists, and the files in their places
 
@@ -399,16 +437,40 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | To do | Run |
 |---|---|
 | The folders Discjockey watches for the person's own music | `folder list` |
+| **W** Which of a watched folder's folders the sidebar shows: show, hide, or back to the folder's default | `folder crates show\|hide\|default PATH…` |
 | What watching a folder would find, before adding it | `folder check PATH` |
 | **W** Watch a folder (nothing is copied, moved, renamed or re-tagged) / stop watching one (needs `--yes`) | `folder add PATH --dry-run` / `folder remove folder:PATH --dry-run`, then `--yes` |
-| What Settings holds; the Auto-upgrade switch | `settings show`; **W** `settings set auto-upgrade on\|off` |
-| Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
+| What Settings holds; the Auto-upgrade switch; reading Liked music (needs a YouTube login) | `settings show`; **W** `settings set auto-upgrade on\|off`, `settings set read-liked-music on\|off` |
+| The import's questions: is a file of the person's a song of their playlists? (the To-do answer for the group `same_song`: `todo list --group same_song`) | `question list` |
+| **W** Answer one (yes links the file to the playlist song, no lets the next sync download it) | `question answer same:ID yes\|no` |
+| Files of the person's that are the same song, in groups (the To-do answer for the group `duplicate`) | `duplicate list` |
+| **W** Keep one file of a group (the other files go to `Superseded/`, with no undo) / keep every file | `duplicate keep dup:IDS file:N --dry-run`, then without `--dry-run` / `duplicate keep dup:IDS --all` |
+| Download sources: state of each login (YouTube, SoundCloud, Qobuz and Spotify), browsers that hold one | `login list`, `login find SERVICE` |
+| **W** Use the login a browser holds for YouTube Premium or SoundCloud Go+: Discjockey checks one song (macOS may ask the person about the browser's "Safe Storage") | `login use youtube\|soundcloud --browser B [--profile P]` |
+| **W** Open the sign-in page in the person's browser and wait up to 10 minutes until they have signed in: tell them the `step:sign_in` words, then `job wait` | `login sign-in youtube\|soundcloud --browser B [--profile P]` |
+| **W** Sign in to Qobuz with an e-mail address and a password: the person types the password at the hidden prompt of their own Terminal (a pipe sends it on stdin; never put it on the line or in a file) | `login qobuz --email E --password-stdin` |
+| **W** Save the Client ID of the person's free Spotify app (`step:spotify_app` says how to make one); a Client ID that is already saved keeps the Spotify login, a new one removes it | `login spotify --client-id ID` |
+| **W** Connect Spotify: opens the sign-in page in the person's browser and waits up to 5 minutes (tell them the `step:sign_in` words, then `job wait`) | `login sign-in spotify` |
+| **W** Check a saved login again (Qobuz: one search, its daily limit is not used) | `login check qobuz\|youtube\|soundcloud` |
+| **W** Sign out: Discjockey forgets the login, the browser stays signed in (needs `--yes`; a service with no saved login answers `ok` at once, asks nothing, makes no job and says "No YouTube Premium login was saved: nothing to sign out of.", with or without `--yes`; Qobuz has no sign-out here, `login skip qobuz` leaves it out) | `login sign-out youtube\|soundcloud\|spotify --yes` |
+| **W** Leave Qobuz or Spotify out, as Setup's "I don't have Qobuz" and "I don't use Spotify" | `login skip qobuz\|spotify` |
 | The programs Discjockey needs (ffmpeg, ffprobe, deno, yt-dlp) | `tools status` |
+| **W** Get the newest yt-dlp (it comes from the internet, goes into the support folder only, and the next command uses it; `next` names the undo) / go back to the yt-dlp from before the last update (needs `--yes`; refused when there is none). One tools job at a time per support folder: another answers `busy` / `support_lock` | `tools update` / `tools rollback --yes` |
 | What Setup still needs; whether a folder can be the music folder | `setup status`, `setup music PATH --dry-run` |
+| **W** Choose the music folder (your music stays where it is; a relative PATH counts from the folder you run in). `--yes` is needed when the folder holds other files or replaces the one in use. An open window keeps showing the old library: the answer's person step asks to reopen it | `setup music PATH --yes` |
+| **W** Count Setup's step "Your existing music" as done (add a folder of music later with `folder add`) | `setup skip-import` |
 | This app's version, and whether a newer one is out (`--check` asks the internet) | `app info [--check]` |
 
 `settings set auto-upgrade` changes whether every sync also moves files and writes rekordbox at its end: it is the
-person's choice, never yours to flip for convenience.
+person's choice, never yours to flip for convenience. Every change of a setting that changes a value (the two
+switches, a limit, `sync scope`) is a line of `history` (group `settings`) with the command that undoes it; only the
+newest line of the group that is not undone yet offers its undo (and the undo you just ran, to redo it), and it needs
+no `--if-version`: run the offered undos one after the other, newest first, to unwind several.
+
+`question answer` and `duplicate keep` are the person's decisions too: ask, never pick for them (`recommended` and
+`recommended_why` in a group of `duplicate list` are the window's hint, to show them). The ids are the ones the lists
+print (`same:ID`, `dup:IDS`, `file:N`); an id that has gone stale (the question was answered, a file of the group moved
+or went, the group was answered) is `refused` / `changed` with the list in `next`, and nothing was done.
 
 ### Jobs
 
@@ -498,31 +560,17 @@ discjockey batch undo moves:5 --dry-run --json            # how it goes back; th
 
 ## What still needs the window (version 1.5.0)
 
-These are in the window and have no command yet. Say so and offer `discjockey app open`; do not work around them by
-touching files or records. More commands arrive in later releases, so check `help --json` again after an update.
-
-- **Questions and duplicates** about the person's own songs (is this the same song, which copy to keep).
-- **Per-song decisions:** Never download, Hide, Show again, adding a bought file, searching for another version,
-  previewing or using a candidate or a link, rejecting the current version.
-- **Logins and setup:** signing in or out of Qobuz, Spotify, SoundCloud and YouTube, choosing or changing the music
-  folder, skipping the import. `login list` and `setup status` only read.
-- **Limits and tools:** saving a daily limit (`limits set` only shows what it would do), marking a limit warning as
-  seen, the Liked-music switch (`playlist add-liked` is refused while it is off), updating or rolling back the download
-  tools (`update` in the old command line does update yt-dlp).
-- **Library organisation:** favourites and the crates shown in the browser.
-- **Playing a track** in the window's player.
-- **Setup in the Terminal** is the old command line `discjockey setup`: it asks Setup's questions in the Terminal, the
-  music folder first (it needs a real Terminal window), and ends with the line that lets you type just `discjockey`.
-  It is not for agents.
-
-`setup` and `update` are the two words left of the old command line. They take no `--json`. Exit codes: 0 done, 2 setup
-problem or no music folder, 3 another run holds the library or the support lock (for `update` also a tools update that
-already runs), 130 stopped. `discjockey setup --help` and `discjockey update --help` print their flags; each leaves the
-old command line when its replacement is built.
+Only one thing is left that is in the window and has no command: **playing a track** in the window's player. Say so and
+offer `discjockey app open`; do not work around it by touching files or records. Besides that, three bridge methods
+stay the window's own and `call` refuses them: the macOS folder picker (`pick_folder`), `quit`, and `retry_music_folder` (it
+reconnects the music folder and starts watching it; `setup music PATH` saves a folder and, when a window is open, its
+person step asks the person to reopen it; `setup status` says how the folder stands). More commands may arrive in later
+releases, so check `help --json` again after an update.
 
 The old words are gone and answer `bad_args` with what to say instead: `upgrades` (say `upgrade …`), `upgrade undo`
 (say `track undo`), `rekordbox checked` (say `check done`), `convert` and `rename` (say `aiff convert …` and
-`aiff rename …`), `settings auto-upgrade` (say `settings set auto-upgrade on|off`; `settings show` reads).
+`aiff rename …`), `settings auto-upgrade` (say `settings set auto-upgrade on|off`; `settings show` reads), `update` (say
+`tools update`), `setup` alone (say `setup status`, `login …` or `setup music`; those three stay commands).
 
 ## If you work on Discjockey's code
 

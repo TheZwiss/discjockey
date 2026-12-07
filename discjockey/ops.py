@@ -29,7 +29,7 @@ from .execute import Executor
 from .fallback import short_error
 from .library import NameReserver, Paths, delete_parked, full_fsync, run_op
 from .models import Action, Candidate, FileAudio, Protected, SourceTrack, track_of
-from .names import expected_stem, split_name, strip_id_suffix
+from .names import expected_stem, fold, split_name, strip_id_suffix
 from .pacing import SharedPacer
 from .planner import replacement_dir, superseded_dir
 from .problem import Problem
@@ -64,8 +64,9 @@ class Done:
     recovered: list[tuple[str, bool]]  # interrupted steps finished first: (message, ok)
 
 
-# The kinds of change `log_change` records (a line's `group`): `history` offers the undo of only the newest line of a group.
-GROUPS = ("playlists",)
+# The kinds of change `log_change` records (a line's `group`): `history` offers the undo of only the newest open line of
+# a group (an undone line is closed, see `hub/history.py`).
+GROUPS = ("playlists", "settings")
 
 
 def _append_log(paths: Paths, line: dict) -> None:
@@ -82,15 +83,19 @@ def log_operation(paths: Paths, now: datetime, track_id: str, entry: dict | None
 
 
 def log_change(paths: Paths, now: datetime, group: str, operation: str, message: str, undo: list[str] | None, *,
-               version: str | None = None) -> None:
-    """Logs a change that belongs to no song and moves no file (a change to playlists.txt): `undo` is the command
-    words of the opposite change (None: nothing undoes it), `version` the group's file as the change left it, so
-    `history` can tell the undo still fits. `group` is one of `GROUPS`."""
+               version: str | None = None, did: list[str] | None = None) -> None:
+    """Logs a change that belongs to no song and moves no file (a change to playlists.txt, or to the settings): `undo`
+    is the command words of the opposite change (None: nothing undoes it), `version` the group's file as the change
+    left it, so `history` can tell the undo still fits. A `playlists` line has one; a `settings` line has none (a
+    switch says the value wanted, the last write wins, and settings.json is saved by many things that must not end an
+    undo). `did` is the command words that made this change (None: no command made it, as a window's whole-list
+    save): a line whose `did` is the `undo` of an open line of its group is that line's undo, and `history` closes
+    the pair. `group` is one of `GROUPS`."""
     if group not in GROUPS:
         raise ValueError(f"{group!r} is not a group of changes ({', '.join(GROUPS)})")
     _append_log(paths, {"time": now.isoformat(timespec="seconds"), "track_id": "", "artist": None, "title": None,
                         "operation": operation, "result": "done", "message": message, "group": group, "undo": undo,
-                        "version": version})
+                        "version": version, "did": did})
 
 
 def changed(track_id: str, entry: dict | None) -> OpProblem:
@@ -134,7 +139,11 @@ def set_hidden(paths: Paths, state: dict, track_id: str, hidden: bool) -> Result
     """"Good enough, hide": the to-do list leaves the track out. Weekly upgrade checks go on."""
     e = state["tracks"][track_id]
     state["tracks"][track_id] = {**e, "hidden": bool(hidden)}
-    library.save_state(paths, state)
+    try:
+        library.save_state(paths, state)
+    except Exception:
+        state["tracks"][track_id] = e  # not written: the records in memory (and the lists made from them) say so too
+        raise
     if hidden:
         return _result("hidden", track_id, e, "hidden from the to-do list")
     return _result("unhidden", track_id, e, "back on the to-do list")
@@ -178,14 +187,13 @@ def _mp3_to_aiff(mp3: Path, aiff: Path, e: dict) -> None:
                      cover=cover, comment="bought file (MP3)")
 
 
-def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
-                    analyze: Callable[[Path], tuple[str, int | None]] = quality.inspect,
-                    now: Callable[[], datetime] = datetime.now) -> Result:
-    """A file the user bought, dropped into the window. Copied (never moved or changed) into .tmp/<track_id>/, FLAC
-    and MP3 turned into AIFF there (an MP3 is judged before, so it stays lossy), then placed under the expected name
-    where a lossless replacement of the current file goes (`replacement_dir`: next to it, out of a playlist folder's
-    not_lossless/; without a file Library/<Folder>/) through run_op (refused if that name is taken) and adopted like a
-    bought file the user put there by hand."""
+def _taken(dest: str) -> OpProblem:
+    return OpProblem(f"{dest} is already taken by another file. Move or rename that file first.")
+
+
+def bought_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
+    """The checks `add_bought_file` makes on the record and the file before it copies anything, and where the copy
+    goes (relative to the music folder). Raises OpProblem; changes nothing."""
     e = state["tracks"][track_id]
     if e["status"] not in NOT_LOSSLESS_YET:
         raise OpProblem("This track is lossless already, so it needs no bought file.")
@@ -196,9 +204,45 @@ def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
         raise OpProblem("That file is not there any more.")
     name = f"{expected_stem(e['artist'], e['title'])}{'.aiff' if ext in TO_AIFF else ext}"
     dest = f"{replacement_dir(e, 'lossless')}/{name}"  # the planner looks there too, should a crash come next
-    taken = OpProblem(f"{dest} is already taken by another file. Move or rename that file first.")
     if NameReserver(paths.root, state).is_taken(dest):
-        raise taken
+        raise _taken(dest)
+    return dest
+
+
+def bought_final_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
+    """Where `add_bought_file` leaves the file when it is done, as far as it can be known before the file is judged: for a
+    WAV, AIFF or FLAC `bought_dest` (the lossless place; a file found not lossless goes elsewhere, which only the sound
+    check can tell). An MP3 is always judged lossy: `Executor._adopt_bought` moves it to the song's not lossless place
+    (`replacement_dir`), under the old file's name when the old file is there and leaves that name in the same step.
+    Raises what `bought_dest` raises; changes nothing."""
+    dest = bought_dest(paths, state, track_id, src)
+    if src.suffix.lower() != ".mp3":
+        return dest
+    e = state["tracks"][track_id]
+    home = replacement_dir(e, "not_lossless")
+    name = PurePosixPath(dest).name
+    if fold(str(PurePosixPath(dest).parent)) == fold(home):
+        return dest  # the same folder: the file stays where it was placed
+    target = f"{home}/{name}"
+    old = e.get("path")
+    if old and (paths.root / old).exists() and fold(old) == fold(target):
+        return target  # the old file leaves this name in the same step: no suffix
+    stem, ext = split_name(strip_id_suffix(name, track_id))
+    return NameReserver(paths.root, state).choose(home, stem, ext, track_id)
+
+
+def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
+                    analyze: Callable[[Path], tuple[str, int | None]] = quality.inspect,
+                    now: Callable[[], datetime] = datetime.now) -> Result:
+    """A file the user bought, dropped into the window. Copied (never moved or changed) into .tmp/<track_id>/, FLAC
+    and MP3 turned into AIFF there (an MP3 is judged before, so it stays lossy), then placed under the expected name
+    where a lossless replacement of the current file goes (`replacement_dir`: next to it, out of a playlist folder's
+    not_lossless/; without a file Library/<Folder>/) through run_op (refused if that name is taken) and adopted like a
+    bought file the user put there by hand."""
+    e = state["tracks"][track_id]
+    dest = bought_dest(paths, state, track_id, src)
+    ext = src.suffix.lower()
+    taken = _taken(dest)
     workdir = paths.tmp / track_id
     workdir.mkdir(parents=True, exist_ok=True)
     try:
@@ -260,7 +304,7 @@ def _store_file_facts(paths: Paths, path: str | None, audio_facts: FileAudio) ->
         pass
 
 
-def _superseded_name(paths: Paths, state: dict, track_id: str, e: dict) -> str:
+def superseded_name(paths: Paths, state: dict, track_id: str, e: dict) -> str:
     stem, ext = split_name(strip_id_suffix(PurePosixPath(e["path"]).name, track_id))
     return NameReserver(paths.root, state).choose(superseded_dir(e["path"], library.watched_root(paths, e["path"])),
                                                   stem, ext, track_id)
@@ -270,7 +314,7 @@ def _move_away(paths: Paths, state: dict, track_id: str, e: dict, today: str, ds
     """The current file goes to Superseded/, mirroring its folder (never deleted); its source is never used again for
     this track and the entry becomes "not found". The next file for this track is a different recording under the same name, so
     the entry asks for a rekordbox check (the old cues belong to the wrong song). Returns where the file went."""
-    dst = dst or _superseded_name(paths, state, track_id, e)
+    dst = dst or superseded_name(paths, state, track_id, e)
     wrong = current_key(e)
     rejected = sorted(set(e.get("rejected_sources") or []) | ({wrong} if wrong else set()))
     run_op(paths, state, track_id, [(e["path"], dst)], {
@@ -337,7 +381,7 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
     if account is not None and account.exhausted():
         account = None  # used up or paused today: the free stream, as before
     # where the current file will go, chosen before the download, so that no name problem costs a Qobuz download
-    old_dst = _superseded_name(paths, state, track_id, e) if e.get("path") else None
+    old_dst = superseded_name(paths, state, track_id, e) if e.get("path") else None
     track = track or track_of(track_id, e)
     token = token or CancelToken()
     pacer = pacer or SharedPacer(paths.support, emit, token)
@@ -411,14 +455,23 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
                    path=dst)
 
 
+def reject_problem(paths: Paths, e: dict) -> str | None:
+    """Why `reject_current` can't turn this record's file down (no file yet, or not where it should be); None if it
+    can."""
+    if e["status"] == "missing" or not e.get("path"):
+        return "There is no file for this track yet."
+    if not (paths.root / e["path"]).is_file():
+        return NOT_THERE
+    return None
+
+
 def reject_current(paths: Paths, state: dict, track_id: str, now: Callable[[], datetime] = datetime.now) -> Result:
     """"None of these": the current file moves to Superseded/, its source is never used again, and the track
     becomes "not found" so that the next sync searches again."""
     e = state["tracks"][track_id]
-    if e["status"] == "missing" or not e.get("path"):
-        raise OpProblem("There is no file for this track yet.")
-    if not (paths.root / e["path"]).is_file():
-        raise OpProblem(NOT_THERE)
+    problem = reject_problem(paths, e)
+    if problem:
+        raise OpProblem(problem)
     dst = _move_away(paths, state, track_id, e, now().date().isoformat())
     return _result("rejected", track_id, e, f"moved to {dst}; the next sync searches again", status="missing",
                    path=dst)

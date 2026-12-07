@@ -25,11 +25,13 @@ import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
-import { downloads } from './downloads';
+import { downloads, spotifyView } from './downloads';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
+import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
+import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
   tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
@@ -927,7 +929,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           : t.source === 'soundcloud' ? null   // as the engine: a SoundCloud id is a number, no page link
             : t.source === 'qobuz' ? 'https://open.qobuz.com/track/112233' : null;
       return ok({ track: {
-        ...trackRow(t), sound_checked: !t.unchecked, file_state: t.away ?? (t.missing ? 'file_missing' : 'here'), place: trackPlace(s, t), isrc: t.isrc,
+        ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), place: trackPlace(s, t), isrc: t.isrc,
         playlists: s.previewRead ? [...t.playlists] : null,
         in_playlist_count: t.playlists.length, quality_line: qualityLine(t), format_line: fileFormatLine(t),
         source_format_line: sourceFormatLine(t), source_how: sourceHowOf(t),
@@ -1012,10 +1014,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async downloads_view() {
       const d = downloads(s);
-      if (s.setup.music.state === 'ok') return ok({ downloads: d });
+      const spotify = spotifyView(s);
+      if (s.setup.music.state === 'ok') return ok({ downloads: d, spotify });
       // no music folder: the engine counts an empty library
       return ok({ downloads: { ...d, qobuz: { ...d.qobuz, tracks: 0 }, youtube: { ...d.youtube, tracks: 0 },
-        soundcloud: { ...d.soundcloud, tracks: 0 }, library: { lossless: 0, account: 0, free: 0 } } });
+        soundcloud: { ...d.soundcloud, tracks: 0 }, library: { lossless: 0, account: 0, free: 0 } }, spotify });
     },
     async find_logins(service: 'youtube' | 'soundcloud') {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
@@ -1098,7 +1101,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (candidate?.source === 'qobuz') return fail('refused', 'Qobuz versions have no preview.');
       if (candidate?.id?.startsWith('drm')) return later(600, () => fail('protected', "SoundCloud marks this upload as "
         + "DRM-protected, so Discjockey can't play or use it. Pick another version."));
-      return later(1200, () => ok({ url: toneUrl(30, 262 + (Math.abs(hash(candidate?.key ?? '')) % 5) * 30) }));
+      return later(1200, () => ok({ url: toneUrl(30, 262 + (Math.abs(hash(candidate?.key ?? '')) % 5) * 30),
+        path: `/Users/you/Library/Application Support/Discjockey/cache/previews/${candidate?.source}_${candidate?.id}.aiff` }));
     },
     async add_playlist(url: string) {
       const r = await findPlaylist(url);
@@ -1336,21 +1340,42 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         finish(true, { service, seen_until: f.seen });
       }, 300 / speed));
     },
-    async hide(track_id: string, hidden: boolean, _expect?: string | null) {
-      const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
-      return startJob(hidden ? 'hide' : 'unhide', track_id, (finish) => setTimeout(() => {
-        t.hidden = hidden;
-        finish(true, opResult(t, hidden ? 'hidden' : 'unhidden', hidden ? 'hidden from the to-do list' : 'back on the to-do list'));
+    async hide(track_ids: string[], hidden: boolean, _expect?: string | null) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
+      const sw = hidden ? 'hide' : 'unhide';
+      // `HubApi.hide` starts the job and ends it `changed` when no song of these is in the library (a lone song: no
+      // result; several: the result kept); the command line's `prejob_hide` answers that before the job, not the window
+      return startJob(sw, ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
+        const result = switchResult(sw, ids.map((id): SwitchRow => {
+          const t = track(id);
+          if (!t) return { track_id: id, artist: null, title: null, state: 'skipped', words: SWITCH_GONE };
+          const already = !!t.hidden === hidden;
+          t.hidden = hidden;
+          return { track_id: id, artist: t.artist, title: t.title, state: 'done', words: (already ? SWITCH_ALREADY : SWITCH_DONE)[sw] };
+        }));
+        if (result.done.length) finish(true, result);
+        else finish(false, ids.length === 1 ? null : result, 'changed', ids.length === 1 ? CHANGED : NONE_IN_LIBRARY);
       }, 400 / speed));
     },
-    async never_download(track_id: string, never: boolean) {
+    async never_download(track_ids: string[], never: boolean) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
       const p = preview();
-      const known = [...p.groups.flatMap((g) => g.actions), ...p.never].some((a) => a.track_id === track_id);
-      if (never && !known) return fail('changed', 'This track is not in the sync plan any more.');
-      return startJob('never_download', track_id, (finish) => setTimeout(() => {
-        s.never = never ? [...new Set([...s.never, track_id])] : s.never.filter((x) => x !== track_id);
-        finish(true, { track_id, never });
+      const planned = [...p.groups.flatMap((g) => g.actions), ...p.never];
+      const named = (id: string) => planned.find((a) => a.track_id === id);
+      const lacking = (id: string) => never && !named(id);
+      if (ids.every(lacking)) return fail('changed', ids.length === 1 ? NOT_IN_PLAN : NONE_IN_PLAN);
+      const sw = never ? 'never' : 'download';
+      return startJob('never_download', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
+        finish(true, switchResult(sw, ids.map((id): SwitchRow => {
+          const a = named(id);
+          if (lacking(id)) return { track_id: id, artist: null, title: null, state: 'skipped', words: NOT_IN_PLAN };
+          const already = s.never.includes(id) === never;
+          s.never = never ? [...new Set([...s.never, id])] : s.never.filter((x) => x !== id);
+          return { track_id: id, artist: a?.artist ?? null, title: a?.title ?? null, state: 'done',
+            words: (already ? SWITCH_ALREADY : SWITCH_DONE)[sw] };
+        })));
       }, 300 / speed));
     },
     async rescan_library() {
@@ -1371,6 +1396,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }, 1500 / speed));
     },
     async use_candidate(track_id: string, candidate: Candidate, _expect?: string | null) {
+      if (syncRunning()) return fail('sync_running', MSG.sync_running);   // the engine's use is paced like a sync (no offline refusal)
       const t = track(track_id);
       if (!t) return fail('refused', 'This track is not in your library any more.');
       if (!candidate || typeof candidate !== 'object' || !candidate.id) return fail('refused', 'That is not a version from the list.');
@@ -1379,6 +1405,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         () => finishReplace(t, String(candidate.source), finish)));
     },
     async use_link(track_id: string, url: string, _expect?: string | null) {
+      if (syncRunning()) return fail('sync_running', MSG.sync_running);
       const t = track(track_id);
       if (!t) return fail('refused', 'This track is not in your library any more.');
       const source = /qobuz\.com/.test(url) ? 'qobuz' : /music\.youtube/.test(url) ? 'youtube_music'
@@ -1538,7 +1565,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       // no library yet: no lock to share with a terminal run, as in the engine
       if (music.state === 'ok' && s.console_running) return fail('console', MSG.console);
       if (job?.running) return fail('busy', MSG.busy);
-      if (music.state === 'ok') return ok({ music: { ...music }, restart: true });
+      // the choice is saved, the open window keeps its library: `music` is the folder just saved
+      if (music.state === 'ok') return ok({ music: { state: 'ok', path: c.path, suggested: music.suggested }, restart: true });
       s.setup = nextStep({ ...s.setup, music: { state: 'ok', path: c.path, suggested: music.suggested } });
       return ok({ music: { ...s.setup.music }, restart: false });
     },
@@ -1598,7 +1626,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return startJob('set_read_liked_music', null, (finish) => setTimeout(() => {
         if (on && !s.accounts.youtube) return finish(false, null, 'not_set_up', LIKED_NEEDS_LOGIN);
         s.likedMusic = on;  // turning it off never touches playlists.txt
-        finish(true, {});
+        finish(true, { read_liked_music: on });
       }, 300 / speed));
     },
     async set_auto_upgrade(on: boolean) {
@@ -1646,7 +1674,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async setup_account(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null = null) {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
-      if (!(browser in BROWSER_NAMES)) return fail('refused', 'browser must be one of safari, chrome, firefox, brave, edge');
+      if (!(browser in BROWSER_NAMES)) return fail('refused', `${browser} is not a browser Discjockey knows. Say one of: ${Object.keys(BROWSER_NAMES).join(', ')}.`);
       return startJob('setup_account', null, (finish) => setTimeout(() => {
         finish(true, accountResult(service, browser, profile, accountCheck(service, browser)));
       }, 600 / speed));
@@ -1733,6 +1761,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const chips = Object.fromEntries(['all', ...order].map((k) => [k, 0])) as Record<TodoFilter, number>;
     const counted = new Set<string>();
     let hidden_count = 0;
+    const hiddenIn: Record<string, number> = {};
     const open = new Map<number, FakeTrack[]>();
     for (const t of s.tracks) if (t.rekordbox_check?.batch) open.set(t.rekordbox_check.batch, [...(open.get(t.rekordbox_check.batch) ?? []), t]);
     const checkItem = (t: FakeTrack, size = 1): TodoItem => ({ ...trackRow(t), group: 'rekordbox_check',
@@ -1768,7 +1797,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }
       const g = t.in_playlists || t.missing ? todoGroup(t) : null;
       if (!g) continue;
-      if (t.hidden) hidden_count++;
+      if (t.hidden) { hidden_count++; hiddenIn[g] = (hiddenIn[g] ?? 0) + 1; }
       else { chips[g]++; counted.add(t.track_id); }
       if (!t.hidden || show_hidden) items[g].push({ ...trackRow(t), group: g, detail: g === 'missing_file' ? itemDetail(s, t)
         : todoDetail(t, g, g === 'upgrade_ready' ? (plain) => autoDetail(s, t, sameTrackReason(t), plain) : undefined), free: todoFree(t, g),
@@ -1781,7 +1810,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     for (const t of s.tracks) {
       const problem = members.get(t.track_id);
       if (!problem) continue;
-      if (t.hidden) hidden_count++;
+      if (t.hidden) { hidden_count++; hiddenIn.cdj = (hiddenIn.cdj ?? 0) + 1; }
       else { chips.cdj++; counted.add(t.track_id); }
       if (!t.hidden || show_hidden) items.cdj.push({ ...trackRow(t), group: 'cdj', detail: problem.short, free: false,
         file_state: todoFileState(t), cdj: problem, aiff: why.get(t.track_id) ?? null });
@@ -1795,11 +1824,17 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         ...(k === 'missing_file' ? missingAll(items[k]) : {}) })) as Todo['groups'];
     const TODO_EMPTY: Record<string, string | undefined> = { all_lossless: 'Everything is lossless.',
       all_hidden: 'Only hidden tracks are left.', nothing_here: 'Nothing here.' };  // words.TODO_EMPTY
+    const TODO_GROUP_EMPTY: Record<string, string> = { rekordbox_check: 'No checks are open in rekordbox.',
+      missing_file: 'No files are missing.', same_song: 'No questions are waiting.', duplicate: 'No duplicates to look at.',
+      upgrade_ready: 'No upgrades are ready.', cdj: 'No files that CDJs play badly.', not_found: 'No songs are without a version.',
+      weak: 'No weak tracks.', good_lossy: 'No good lossy tracks.', fake: 'No fake lossless tracks.',
+      other: 'Nothing else is in the way.' };  // words.TODO_GROUP_EMPTY: a listing of one group with nothing in it
     const empty = groups.length ? null : !s.tracks.length ? 'empty_library' as const : !everything
       ? 'nothing_here' as const : hidden_count ? 'all_hidden' as const : 'all_lossless' as const;
     const check_tracks = s.tracks.filter((t) => t.rekordbox_check).length;
     return { chips, check_tracks, sub: todoSub(chips, check_tracks), hidden_count, show_hidden, groups, empty,
-      empty_text: empty ? TODO_EMPTY[empty] ?? null : null };
+      empty_text: !groups.length && wanted.length === 1 && TODO_GROUP_EMPTY[wanted[0]]
+        ? (hiddenIn[wanted[0]] ? TODO_EMPTY.all_hidden! : TODO_GROUP_EMPTY[wanted[0]]) : empty ? TODO_EMPTY[empty] ?? null : null };
   }
 
   function linesProblem(lines: PlaylistLine[]): string | null {

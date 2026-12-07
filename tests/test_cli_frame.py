@@ -1,6 +1,6 @@
 """The command line's frame (issue 39 group 1.2): the parser generated from the catalogue (T2), what a `cli/` module
 may call (T3), global flags anywhere, the envelope and exit codes, the first read (`rekordbox status`), `call <method>`
-and the routes to the old commands."""
+and the old command line's end (`test_t2_the_old_command_line_is_gone`)."""
 import ast
 import json
 import re
@@ -16,6 +16,7 @@ import discjockey.cli as cli
 from discjockey import library, words
 from discjockey.cli import bind, call, envelope, parser
 from discjockey.hub import catalog
+from discjockey.settings import Account, Settings, save_settings
 from discjockey.hub.outcomes import EXIT
 
 CLI_DIR = Path(cli.__file__).parent
@@ -73,7 +74,91 @@ def test_t2_every_built_entry_parses_and_every_parser_command_is_built_or_housek
 def test_t2_the_sync_words_parse(line, args):
     parsed = parser.parse(shlex.split(line))
     assert parsed.command == tuple(line.split()[:2]) and parsed.args == args
-    assert parsed.flags.auto_upgrade_only == ("--auto-upgrade-only" in line)
+    assert parsed.flags.switch == ("--auto-upgrade-only" in line)
+
+
+@pytest.mark.parametrize("line,args", [
+    ("limits set qobuz 40", {"service": "qobuz", "limit": "40"}),
+    ("limits set qobuz 40 --extra-today 5", {"service": "qobuz", "limit": "40", "extra_today": 5}),
+    ("limits seen qobuz", {"service": "qobuz"}),
+    ("settings set read-liked-music on", {"on": True}),
+    ("setup music ./Music --yes", {"path": "./Music"}),
+    ("setup skip-import", {}),
+    ("sync scope off playlist:Mix folder:Library/X", {"off": ["playlist:Mix", "folder:Library/X"]}),
+])
+def test_t2_the_settings_writes_parse(line, args):
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.args == args and parsed.missing is None
+    assert parsed.flags.yes == ("--yes" in line)
+
+
+@pytest.mark.parametrize("line,args,switch", [
+    ("question list", {}, False), ("duplicate list", {}, False),
+    ("question answer same:t4~local:3 yes", {"song_key": "same:t4~local:3", "same": "yes"}, False),
+    ("duplicate keep dup:3-5 file:3", {"group_id": "dup:3-5", "file_id": "file:3"}, False),
+    ("duplicate keep dup:3-5 --all", {"group_id": "dup:3-5"}, True),
+])
+def test_t2_the_question_and_duplicate_words_parse_and_the_keep_switch_stands_in_for_the_file(line, args, switch):
+    """`--all` is `duplicate keep`'s own switch (`catalog.SWITCHES`), not the selection of songs: `flags.all` stays off, and
+    with it the file is not asked for."""
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.command == tuple(line.split()[:2]) and parsed.args == args and parsed.missing is None
+    assert parsed.flags.switch is switch and not parsed.flags.all
+
+
+def test_t2_a_keep_with_a_file_and_the_switch_is_conflicting_flags_and_one_with_neither_says_which():
+    line = shlex.split("duplicate keep dup:3-5 file:3 --all")
+    entries = parser.commands()[("duplicate", "keep")]
+    parsed = parser.parse(line)
+    assert parsed.flags.switch and parsed.args["file_id"] == "file:3"  # the parser reads it; `choose` refuses it
+    with pytest.raises(parser.UsageError) as e:
+        call.choose(entries, parsed.flags, parsed.args)
+    assert (e.value.message, e.value.reason) == (parser.KEEP_ALL_WORDS, "conflicting_flags")
+    assert call.choose(entries, parser.Flags(switch=True), {"group_id": "dup:3-5"}).method == "keep_duplicates"
+    assert call.choose(entries, parser.Flags(), {"group_id": "dup:3-5", "file_id": "file:3"}).method == "keep_file"
+    with pytest.raises(parser.UsageError, match="or --all to keep every file"):
+        parser.parse(shlex.split("duplicate keep dup:3-5"))
+
+
+@pytest.mark.parametrize("line,args", [
+    ("track hide t2 t3", {"track_ids": ["t2", "t3"]}), ("track hide -", {"track_ids": ["-"]}),
+    ("track hide --rows --todo weak", {}), ("track unhide t2", {"track_ids": ["t2"]}),
+    ("track hide t2 --if-rev 0123456789", {"track_ids": ["t2"], "expect": "0123456789"}),
+    ("track never t4", {"track_ids": ["t4"]}), ("track download t4", {"track_ids": ["t4"]}),
+    ("version add-file t2 Downloads/x.wav", {"track_id": "t2", "path": "Downloads/x.wav"}),
+    ("version reject t2 --if-rev 0123456789 --yes", {"track_id": "t2", "expect": "0123456789"}),
+    ("version search t2", {"track_id": "t2"}),
+    ("version preview t2 cand:youtube_music:x", {"track_id": "t2", "candidate": "cand:youtube_music:x"}),
+    ("version use t2 cand:youtube_music:x --dry-run", {"track_id": "t2", "candidate": "cand:youtube_music:x"}),
+    ("version use t2 cand:youtube_music:x --if-rev 0123456789", {"track_id": "t2", "candidate": "cand:youtube_music:x", "expect": "0123456789"}),
+    ("version use t2 --link https://youtu.be/zzzzzzzzzzz", {"track_id": "t2", "url": "https://youtu.be/zzzzzzzzzzz"}),
+])
+def test_t2_the_switch_and_version_words_parse(line, args):
+    parsed = parser.parse(shlex.split(line))
+    assert parsed.command == tuple(line.split()[:2]) and parsed.args == args and parsed.missing is None
+    assert parsed.flags.switch == ("--link" in line)  # `version use --link URL`: the switch carries its value
+
+
+def test_t2_the_link_switch_takes_a_value_and_the_other_ways_to_name_a_version_say_which():
+    entries = parser.commands()[("version", "use")]
+    both = parser.parse(shlex.split("version use t2 cand:youtube_music:x --link https://youtu.be/zzzzzzzzzzz"))
+    with pytest.raises(parser.UsageError) as e:
+        call.choose(entries, both.flags, both.args)
+    assert (e.value.message, e.value.reason) == (parser.SWITCH_WORDS["version use"], "conflicting_flags")
+    assert call.choose(entries, parser.Flags(switch=True), {"track_id": "t2", "url": "u"}).method == "use_link"
+    assert call.choose(entries, parser.Flags(), {"track_id": "t2", "candidate": "c"}).method == "use_candidate"
+    with pytest.raises(parser.UsageError, match="or --link with a link to it"):
+        parser.parse(shlex.split("version use t2"))
+    with pytest.raises(parser.UsageError, match="--link needs a value"):
+        parser.parse(shlex.split("version use t2 --link"))
+    assert catalog.switch_value("version use") == "url" and catalog.switch_value("duplicate keep") is None
+
+
+def test_t2_a_version_add_file_without_its_file_says_which_file():
+    with pytest.raises(parser.UsageError, match="Say which file: its path"):
+        parser.parse(shlex.split("version add-file t2"))
+    with pytest.raises(parser.UsageError):  # the never switches have no `--if-rev`: the engine's guard for them is the plan
+        parser.parse(shlex.split("track never t4 --if-rev 0123456789"))
 
 
 @pytest.mark.parametrize("line,args", [
@@ -99,30 +184,43 @@ def test_t2_a_switch_and_the_words_of_the_whole_run_that_clash_are_conflicting_f
 
 def test_t2_the_switch_picks_its_entry_and_the_whole_run_is_the_other():
     entries = parser.commands()[("sync", "run")]
-    with_switch = call.choose(entries, parser.Flags(auto_upgrade_only=True), {})
+    with_switch = call.choose(entries, parser.Flags(switch=True), {})
     without = call.choose(entries, parser.Flags(), {})
     assert (with_switch.method, without.method) == ("auto_upgrade_run", "start_sync")
-    assert call.choose(entries, parser.Flags(auto_upgrade_only=True, dry_run=True), {"plan_id": "plan:000000000000"}).method == "auto_upgrade_run"
+    assert call.choose(entries, parser.Flags(switch=True, dry_run=True), {"plan_id": "plan:000000000000"}).method == "auto_upgrade_run"
 
 
-@pytest.mark.parametrize("argv,where", [
-    ([], "new"), (["--dry-run"], "new"), (["--json"], "new"), (["--limit", "3"], "new"), (["--yes", "update"], "new"),
-    (["update"], "legacy"), (["--verbose"], "new"),
-    (["setup"], "legacy"), (["upgrade", "list", "--json"], "new"), (["--json", "upgrade", "list"], "new"),
-    (["upgrade", "apply", "--all"], "new"), (["upgrade", "discard", "t1"], "new"),
-    (["upgrade", "undo", "t1"], "new"), (["rekordbox", "checked", "t1"], "new"), (["upgrades"], "new"), (["track", "undo", "t1"], "new"),
-    (["check", "done", "--all"], "new"),
-    (["batch", "list"], "new"), (["batch", "show", "aiff:1"], "new"), (["batch", "resume", "aiff:1"], "new"),
-    (["batch", "undo", "aiff:1", "--yes"], "new"),
-    (["convert", "--all", "lossless"], "new"), (["rename", "--all"], "new"), (["aiff", "convert", "--all"], "new"),
-    (["aiff", "rename", "--all", "--dry-run"], "new"), (["hub"], "new"),
-    (["rekordbox", "preview", "x"], "new"), (["rekordbox", "backups"], "new"), (["settings", "auto-upgrade"], "new"), (["settings", "show"], "new"),
-    (["rekordbox", "status"], "new"), (["--json", "rekordbox", "status"], "new"), (["call", "quit"], "new"),
-    (["nonsense"], "new"), (["--wait", "5", "setup"], "legacy"), (["help"], "new"), (["help", "setup"], "new"),
-    (["where", "--json"], "new"), (["app", "open"], "new"),
-])
-def test_t2_the_route_of_a_line(argv, where):
-    assert parser.route(argv) == where
+def test_t2_the_old_command_line_is_gone():
+    """T2's final case (issue 39 phase 4): every line is read by the parser; no route to an old module is left."""
+    import importlib.util
+    for name in ("discjockey.cli.legacy", "discjockey.setup_cmd"):
+        assert importlib.util.find_spec(name) is None, name
+    assert not hasattr(parser, "route") and not hasattr(parser, "LEGACY_WORDS") and not hasattr(cli, "parse_args")
+
+
+@pytest.mark.parametrize("argv", [["setup"], ["setup", "frobnicate"], ["--wait", "5", "setup"], ["setup", "--yes"]])
+def test_t2_setup_alone_is_a_moved_word_that_says_where_it_went(argv, capsys):
+    code, env = run_json([*argv, "--json"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (EXIT["bad_args"], "bad_args", "usage")
+    assert env["message"] == parser.MOVED[("setup",)].text
+    assert len(env["next"]) == 1 and env["next"][0]["run"].endswith(" setup status")
+
+
+def test_no_word_the_program_says_names_the_old_setup_command():
+    """\"Run: discjockey setup\" is gone from every message of the engine and the window (issue 39 §3.10): `setup` is
+    said only with the word that stayed (`setup status`, `setup music`, `setup skip-import`)."""
+    root = Path(cli.__file__).parents[2]
+    old = re.compile(r"discjockey setup(?! (?:status|music|skip-import)\b)|run setup again|Run: discjockey", re.I)
+    sources = [*(root / "discjockey").rglob("*.py"), *(root / "hub-ui" / "src").rglob("*.ts"),
+               *(root / "hub-ui" / "src").rglob("*.svelte")]
+    named = [f"{p.relative_to(root)}:{n}" for p in sources if "static" not in p.parts
+             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if old.search(line)]
+    assert named == []
+
+
+@pytest.mark.parametrize("line", ["setup status", "setup music /Music/Discjockey --dry-run", "setup skip-import"])
+def test_t2_the_moved_setup_never_hides_the_commands_that_stayed(line):
+    assert parser.parse(shlex.split(line)).command == tuple(line.split()[:2])
 
 
 def test_t2_no_argument_is_the_short_help_and_the_catalogue_with_json(capsys):
@@ -136,10 +234,8 @@ def test_t2_no_argument_is_the_short_help_and_the_catalogue_with_json(capsys):
 
 
 def test_the_bare_syncs_words_send_the_extra_to_a_place_that_can_set_it():
-    """`--extra N` was today's extra downloads: `limits set` can only be tried (`catalog.dry_run_only`), so the words
-    name the window's Download limits, not that command (V4.8a builds it and changes the words)."""
-    assert catalog.dry_run_only(("limits", "set")) and "limits set" not in parser.SYNC_MOVED_WORDS
-    assert "Download limits" in parser.SYNC_MOVED_WORDS
+    """`--extra N` was today's extra downloads: `limits set` is built, so the words name it."""
+    assert catalog.command_built("limits set") and "limits set qobuz <n> --extra-today N" in parser.SYNC_MOVED_WORDS
 
 
 @pytest.mark.parametrize("argv", [["--dry-run"], ["--yes", "--json"], ["--verbose"], ["--limit", "3"], ["--extra", "5"],
@@ -166,8 +262,6 @@ def test_t3_a_cli_module_calls_only_what_its_entries_name():
     assert (CLI_DIR / "housekeeping.py").is_file()  # the command line's own words are checked like every module
     checked = 0
     for path in sorted(CLI_DIR.rglob("*.py")):
-        if path.name == "legacy.py":
-            continue  # today's code, moved unchanged, until its routes are gone
         tree = ast.parse(path.read_text())
         checked += 1
         for node in ast.walk(tree):
@@ -475,12 +569,11 @@ def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
     (["call", "pick_folder"], "dialog"),
     (["call", "retry_music_folder"], "starts watching it"),
     (["call", "media_url"], "not offered"),
-    (["call", "set_music_folder"], "not built yet"),  # a write of a later group (V4.8a)
     (["call", "no_such_method"], "no method"),
     (["call", "rekordbox_status", "--args", "{\"nope\": 1}"], "no argument nope"),
     (["call", "rekordbox_status", "--args", "not json"], "not JSON"),
     (["call", "rekordbox_status", "--password-stdin"], "takes no password"),
-    (["call", "never_download", "--args", "{\"track_id\": [\"a\"]}"], "needs never"),
+    (["call", "never_download", "--args", "{\"track_ids\": [\"a\"]}"], "needs never"),
 ])
 def test_call_refuses_what_is_not_offered_as_bad_args(argv, message, capsys, monkeypatch):
     import io
@@ -501,6 +594,14 @@ def test_call_names_the_entry_its_arguments_pick(capsys):
     assert env["command"] == "upgrade list"
 
 
+def test_call_of_a_method_whose_row_is_planned_is_bad_args(monkeypatch, capsys):
+    """Phase 4 plans no row now: one is made planned here."""
+    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned="phase 9: test") if e.method == "setup_spotify_login" else e
+                                                  for e in catalog.ENTRIES))
+    code, env = run_json(["call", "setup_spotify_login", "--json"], capsys)
+    assert code == 2 and (env["outcome"], env["reason"]) == ("bad_args", "usage") and "not built yet" in env["message"], env
+
+
 def test_call_refuses_a_secret_inside_args(capsys):
     code, env = run_json(["call", "setup_qobuz_login", "--args", "{\"email\": \"a@b.c\", \"password\": \"x\"}", "--json"],
                          capsys)
@@ -509,7 +610,8 @@ def test_call_refuses_a_secret_inside_args(capsys):
 
 
 def test_call_and_noun_verb_refuse_without_yes(monkeypatch):
-    entry = replace(catalog.by_method("setup_forget_account")[0], planned=None, kind="B")  # needs --yes, no dry run
+    save_settings(library.SupportPaths(support=library.support_dir()).settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    entry = replace(catalog.by_method("setup_forget_account")[0], planned=None, kind="B")  # needs --yes, no dry run; a login to forget
     env = call.run(entry, {"service": "youtube"}, parser.Flags())
     assert (env["outcome"], env["reason"]) == ("refused", "needs_yes") and env["command"] == "login sign-out"
     monkeypatch.setattr(catalog, "ENTRIES", (entry,))
@@ -538,9 +640,18 @@ def test_a_dry_run_runs_the_entrys_dry_run_method(tmp_path, monkeypatch):
 
 # --- the old commands keep their words ---
 
-def test_update_goes_to_the_old_parser_unchanged(capsys):
-    code, out, err = run(["update"], capsys)
-    assert code == 2 and "doesn't know your music folder yet" in out and err == ""  # plain words, no envelope
+@pytest.mark.parametrize("argv", [["update"], ["update", "--yes"]])
+def test_update_is_gone_and_says_where_it_went(argv, capsys):
+    """The old word is no command: `bad_args` (exit 2) with the words of its replacement, and nothing is looked at."""
+    code, env = run_json([*argv, "--json"], capsys)
+    assert code == 2 and (env["outcome"], env["reason"]) == ("bad_args", "usage"), env
+    assert env["message"] == parser.MOVED[("update",)].text and "tools update" in env["message"]
+    assert env["next"] == [{"run": cmd("tools update"), "why": "what `update` was"}]
+
+
+def test_a_removed_word_whose_replacement_needs_more_has_no_next_line():
+    """Only a word that is replaced by one line that runs as it stands carries it as `next`."""
+    assert {words: moved.run for words, moved in parser.MOVED.items() if moved.run} == {("update",): "tools update", ("setup",): "setup status"}
 
 
 def test_the_support_folder_of_a_test_is_a_scratch_folder():
@@ -646,7 +757,7 @@ def test_a_problem_prints_its_message_and_steps_on_stderr_and_exits_with_its_num
 def test_the_command_lines_own_constants_are_defined_once():
     from discjockey.cli.render import generic
     assert parser.HOUSEKEEPING is catalog.HOUSEKEEPING and parser.DEFAULT_LIMIT is generic.DEFAULT_LIMIT
-    for name in ("HELP", "WHERE", "APP_OPEN", "CALL", *("JOB_" + w for w in ("LIST", "SHOW", "FOLLOW", "WAIT", "STOP"))):
+    for name in ("HELP", "WHERE", "APP_OPEN", "APP_INSTALL", "CALL", *("JOB_" + w for w in ("LIST", "SHOW", "FOLLOW", "WAIT", "STOP"))):
         assert getattr(parser, name) in parser.HOUSEKEEPING, name
 
 
@@ -723,11 +834,11 @@ def test_a_write_checks_the_rev_only_when_it_is_given(tmp_path):
     from discjockey import models
     paths = make_root(tmp_path)
     api, rec = hub_helpers.make_api(paths)
-    stale = hub_helpers.wait_job(api, rec, api.hide("t1", True, "0123456789"))  # no page showed t1: only the rev counts
+    stale = hub_helpers.wait_job(api, rec, api.hide(["t1"], True, "0123456789"))  # no page showed t1: only the rev counts
     assert (stale.ok, stale.problem) == (False, "changed")
     current = models.rev(library.load_state(paths)["tracks"]["t1"])
-    assert hub_helpers.wait_job(api, rec, api.hide("t1", True, current)).ok
-    assert hub_helpers.wait_job(api, rec, api.hide("t1", False)).ok  # no expect: acts on the record as it is
+    assert hub_helpers.wait_job(api, rec, api.hide(["t1"], True, current)).ok
+    assert hub_helpers.wait_job(api, rec, api.hide(["t1"], False)).ok  # no expect: acts on the record as it is
 
 
 def test_a_parameter_named_expect_is_the_flag_if_rev():
@@ -758,7 +869,6 @@ def test_the_deleted_modules_are_gone_and_no_module_names_them():
     (["upgrade", "undo", "t1"], "say `track undo`"),
 ])
 def test_the_removed_words_are_bad_args_that_say_what_to_say_instead(argv, say, capsys):
-    assert parser.route(argv) == "new"  # no route reaches the old parser
     code, out, err = run([*argv, "--json"], capsys)
     env = json.loads(out)
     assert (code, env["outcome"], env["reason"]) == (2, "bad_args", "usage") and say in env["message"]
@@ -777,6 +887,8 @@ def test_the_removed_words_are_bad_args_that_say_what_to_say_instead(argv, say, 
     (["todo", "list", "--foo"], "todo list does not take --foo. `help todo list` lists what it takes."),
     (["upgrade", "apply", "x", "--way"], "--way needs a value."),
     (["todo", "list", "--limit", "many"], "--limit takes a number, not many."),
+    (["missing", "remove", "--all", "--limit", "5", "--offset", "2"],  # the 5 is not dropped from the words
+     "missing remove does not take --limit 5 --offset 2. `help missing remove` lists what it takes."),
 ])
 def test_a_wrong_line_is_answered_in_the_command_lines_words_not_argparses(argv, message, capsys):
     code, env = run_json([*argv, "--json"], capsys)
@@ -902,7 +1014,7 @@ def test_a_method_call_that_names_no_entry_says_which_keys_it_needs(trial):
     assert said("save_playlists", {"lines": []}) == "save_playlists needs op.op with one of the values it takes."
     assert said("save_playlists", {"op": {"op": "add"}}) == 'save_playlists takes op.op "remove" or "rename" here, not "add".'
     assert said("refresh", {"auto": True}) == "refresh takes auto false here, not true."
-    assert said("never_download", {"track_id": ["a"]}) == "never_download needs never with one of the values it takes."
+    assert said("never_download", {"track_ids": ["a"]}) == "never_download needs never with one of the values it takes."
 
 
 def test_a_fixed_value_that_is_its_default_goes_unsaid_in_a_method_call():

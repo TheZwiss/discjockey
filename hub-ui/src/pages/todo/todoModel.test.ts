@@ -251,12 +251,12 @@ describe('FileDropped decision', () => {
 
 // ---------- the import's groups (plan library stage 4, 7.1–7.3) ----------
 function side(file_id: number, extra: Partial<FileSide> = {}): FileSide {
-  return { file_id, song_key: `local:${file_id}`, path: `/Volumes/Example Drive/Music/A - x${file_id}.aiff`, artist: 'A',
+  return { file_id, id: `file:${file_id}`, song_key: `local:${file_id}`, path: `/Volumes/Example Drive/Music/A - x${file_id}.aiff`, artist: 'A',
     title: 'x', duration_s: 200, quality: 'lossless', quality_label: 'LOSSLESS', online: true,
     audio_url: `u${file_id}`, in_playlist: false, ...extra };
 }
 function question(song_key: string, own: number, extra: Partial<QuestionPair> = {}): QuestionItem {
-  const pair: QuestionPair = { song_key, own_key: `local:${own}`, why: 'artist', delta_s: null,
+  const pair: QuestionPair = { id: `same:${song_key}~local:${own}`, song_key, own_key: `local:${own}`, why: 'artist', delta_s: null,
     track: { artist: 'Neon Riot', title: 'Hands Up', duration_s: 194, folder: 'Hard_Bounce', link: null },
     file: side(own, { artist: 'Neonriot', title: 'Hands Up', duration_s: 194, quality: 'weak', quality_label: '16.0 kHz' }),
     ...extra };

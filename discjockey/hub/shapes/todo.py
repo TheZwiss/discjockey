@@ -194,9 +194,10 @@ class TrackDetail(TrackRow):
     `file_state` but `here`."""
     sound_checked: Annotated[bool, F("False: an imported file whose sound isn't judged yet; `quality_line` then ends "
                                      "\"sound not checked yet\".")]
-    file_state: Annotated[FileState, F("Whether the file is there now, decided per watched folder and, for a song whose "
-                                       "file waits as missing, by the stored mark (`offline` wins when its drive is "
-                                       "away).")]
+    file_state: Annotated[Literal["here", "offline", "folder_missing", "file_missing", "no_file"],
+                          F("Whether the file is there now, decided per watched folder and, for a song whose file "
+                            "waits as missing, by the stored mark (`offline` wins when its drive is away). "
+                            "`no_file`: the song has no file (`path` is null, its `status` is `missing`).")]
     place: Annotated[str | None, F("Where the file sits, as the Folder column says it; null without a file.")]
     cutoff_text: Annotated[str | None, F("The cutoff in words, as the stat card says it (\"16.0 kHz · where the highs "
                                          "end · lossless reaches about 22 kHz\"); null for a lossless or missing file "
@@ -324,6 +325,7 @@ class TodoItemBase(TrackRow):
 class FileSide(TypedDict):
     """One file of a question or of a duplicate group. `path` is absolute for an import folder's file."""
     file_id: Annotated[int, F("The file's id.", shown=False)]
+    id: Annotated[str, F("The file's id as the command line takes it, `file:<n>` (the window ignores it).")]
     song_key: Annotated[str | None, F("The song the file is linked to, or null.", shown=False)]
     path: Annotated[str, F("The file's path.")]
     artist: Annotated[str, F("The artist.")]
@@ -357,6 +359,8 @@ DuplicateWhy = alias("DuplicateWhy", Literal["same_audio", "same_song"], doc="Wh
 @shape
 class QuestionPair(TypedDict):
     """\"Is this the same song?\": a playlist song a file of the user's own might be."""
+    id: Annotated[str, F("The question's id as the command line takes it, `same:<song key>~<own key>` (the window "
+                         "ignores it).")]
     song_key: Annotated[str, F("The playlist song's key.", shown=False)]
     own_key: Annotated[str, F("The user's own song's key.", shown=False)]
     why: Annotated[QuestionWhy, F("Why it is asked.")]
@@ -509,8 +513,9 @@ class Todo(TypedDict):
                                 "none).")]
     groups: Annotated[list[TodoGroup], F("The groups with items, in order.")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show, or null.")]
-    empty_text: Annotated[str | None, F("`empty`'s words for the command line (\"Everything is lossless.\"), null for "
-                                        "no state or one the engine has no words for.")]
+    empty_text: Annotated[str | None, F("`empty`'s words for the command line (\"Everything is lossless.\"); for a "
+                                        "listing of one group with nothing in it, that group's own (\"No questions are "
+                                        "waiting.\"); null for no state or one the engine has no words for.")]
 
 
 # --- Missing files ---
@@ -575,22 +580,40 @@ class MissingResult(TypedDict):
                                                    "line.")]
 
 
-# --- the results of the jobs that act on a song ---
+@shape
+class SwitchItemResult(TypedDict):
+    """One song of a finished `hide` or `never_download` job."""
+    track_id: Annotated[str, F("The song's key, as `track …` takes it.")]
+    artist: Annotated[str | None, F("The song's artist, null when nothing knows it.")]
+    title: Annotated[str | None, F("The song's title, null when nothing knows it.")]
+    state: Annotated[Literal["done", "skipped"], F("What became of it; a song already as asked is `done`.")]
+    reason: Annotated[Literal["changed"] | None, F("Why it was skipped (it is not in the library, or not in the sync plan), "
+                                                   "null when done.")]
+    words: Annotated[str, F("What became of it, in one sentence.")]
+
 
 @shape
-class OpResult(TypedDict):
-    """The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`."""
-    track_id: Annotated[str, F("The song's key.", shown=False)]
-    result: Annotated[Result, F("The report line of what was done.")]
+class SwitchResult(TypedDict):
+    """`JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped ends
+    the job `changed` with this result kept."""
+    switch: Annotated[Literal["hide", "unhide", "never", "download"], F("The switch set.")]
+    results: Annotated[list[SwitchItemResult], F("One row per song, in the order asked.")]
+    done: Annotated[list[str], F("The keys of the songs done.", shown=False)]
+    skipped: Annotated[list[str], F("The keys of the songs skipped.", shown=False)]
+    words: Annotated[str, F("The one line (\"2 songs are hidden from the to-do list. 1 song is skipped.\").")]
     recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
                                                    "line.")]
 
 
+# --- the results of the jobs that act on a song ---
+
 @shape
-class NeverDownloadResult(TypedDict):
-    """The result of `never_download`: it saves `state.never` and rewrites not_lossless.md."""
+class OpResult(TypedDict):
+    """The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`."""
     track_id: Annotated[str, F("The song's key.", shown=False)]
-    never: Annotated[bool, F("Whether the song is now left out of the sync.")]
+    result: Annotated[Result, F("The report line of what was done.")]
+    recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
+                                                   "line.")]
 
 
 @shape
@@ -914,14 +937,14 @@ ANSWERS: dict[str, str] = {
     "find_tracks": "FindTracksAnswer", "rekordbox_preview": "RekordboxPreviewAnswer",
     "upgrade_preview": "UpgradePreviewAnswer", "undo_upgrade_preview": "UndoUpgradePreviewAnswer",
     "auto_upgrade_preview": "AutoUpgradePreviewAnswer", "select_listing": "SelectListingAnswer",
-    "hide": "OpResult", "add_bought_file": "OpResult", "use_candidate": "OpResult", "use_link": "OpResult",
-    "reject_current": "OpResult", "rekordbox_checked": "CheckedResult", "never_download": "NeverDownloadResult",
+    "hide": "SwitchResult", "add_bought_file": "OpResult", "use_candidate": "OpResult", "use_link": "OpResult",
+    "reject_current": "OpResult", "rekordbox_checked": "CheckedResult", "never_download": "SwitchResult",
     "missing_files": "MissingResult", "upgrade": "AiffBatchResult", "upgrade_all": "AiffBatchResult",
     "undo_upgrade": "UndoResult",
 }
 RESULTS: dict[str, str] = {
-    "hide": "OpResult", "unhide": "OpResult", "add_bought_file": "OpResult", "use_candidate": "OpResult",
+    "hide": "SwitchResult", "unhide": "SwitchResult", "add_bought_file": "OpResult", "use_candidate": "OpResult",
     "use_link": "OpResult", "reject_current": "OpResult", "rekordbox_checked": "CheckedResult",
-    "never_download": "NeverDownloadResult", "missing_files": "MissingResult", "upgrade_batch": "AiffBatchResult",
+    "never_download": "SwitchResult", "missing_files": "MissingResult", "upgrade_batch": "AiffBatchResult",
     "upgrade_add_new": "AiffBatchResult", "upgrade_discard": "AiffBatchResult", "undo_upgrade": "UndoResult",
 }

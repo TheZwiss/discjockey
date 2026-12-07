@@ -26,6 +26,7 @@ import discjockey.cli as cli
 from discjockey import db, library, pending_signs, tools
 from test_cli_batches import with_batches, with_report
 from test_cli_missing import missing_library
+from test_cli_questions import own_library
 from test_cli_reads import rich_library
 from discjockey.cli import bind, call, parser
 from discjockey.cli.render import generic
@@ -33,7 +34,7 @@ from discjockey.hub import catalog
 
 GOLDEN = Path(__file__).parent / "cli_golden"
 READS = [e for e in parser.built() if e.kind == "R"]
-WRITES = ["library_facts", "aiff_convert", "aiff_rename", "upgrade_apply", "upgrade_discard", "track_undo", "check_done", "batch_resume", "batch_undo", "rekordbox_restore", "sync_run", "sync_run_auto_upgrade_only", "folder_add", "folder_remove", "settings_set", "missing_download", "missing_remove", "sync_scope_off", "playlist_move", "playlist_rename", "playlist_rename_plan", "playlist_add_liked", "tidy_run", "batch_undo_moves", "import_run"]  # the writes with a golden page (their own tests run them: tests/test_cli_upgrade.py)
+WRITES = ["library_facts", "aiff_convert", "aiff_rename", "upgrade_apply", "upgrade_discard", "track_undo", "check_done", "batch_resume", "batch_undo", "rekordbox_restore", "sync_run", "sync_run_auto_upgrade_only", "folder_add", "folder_remove", "settings_set", "missing_download", "missing_remove", "sync_scope_off", "playlist_move", "playlist_rename", "playlist_rename_plan", "playlist_add_liked", "tidy_run", "batch_undo_moves", "import_run", "question_answer", "duplicate_keep_dry_run", "duplicate_keep", "duplicate_keep_all", "track_hide", "track_never", "version_add_file_dry_run", "version_add_file", "version_reject_dry_run", "version_reject", "version_search", "version_preview", "version_use_dry_run", "version_use", "version_use_link_dry_run", "limits_set_dry_run", "limits_set", "limits_seen", "settings_set_read_liked_music", "setup_music_dry_run", "setup_music", "setup_skip_import", "library_favourites_add", "library_favourites_move", "folder_crates_hide", "tools_update", "tools_rollback", "app_install_command", "login_skip", "login_sign_out", "login_check_qobuz", "login_use", "login_use_not_signed_in", "login_sign_in", "login_qobuz", "login_spotify", "login_sign_in_spotify"]  # the writes with a golden page (their own tests run them: tests/test_cli_upgrade.py)
 
 
 def golden_name(entry) -> str:
@@ -41,7 +42,7 @@ def golden_name(entry) -> str:
     return "_".join(entry.command)
 
 
-TIMED = {("limits", "show"), ("limits", "set"), ("status",)}  # pages that word today's date: on the fixed clock of `services()`
+TIMED = {("limits", "show"), ("status",)}  # pages that word today's date: on the fixed clock of `services()`
 STUBBED = {("setup", "status"), ("tools", "status"), ("login", "list"), ("login", "find"), ("app", "info"),
            ("doctor",), ("status",)}  # reads of this Mac
 RICH = {("todo", "list"), ("upgrade", "list"), ("check", "list"), ("track", "show")}  # reads that need a better version
@@ -157,6 +158,9 @@ def fixture(tmp_path, monkeypatch, request, utc):
         return rich_library(tmp_path, monkeypatch).root
     if entry is not None and entry.command == ("missing", "list"):
         return missing_library(tmp_path, monkeypatch).root
+    if entry is not None and entry.command in (("question", "list"), ("duplicate", "list")):
+        own_library(tmp_path, monkeypatch)  # an import of the person's own files: the question and the duplicate group
+        return tmp_path
     if entry is not None and entry.command in STUBBED:
         stub_headless(monkeypatch, "1.0.0")  # the pages never show this Mac's browsers or tools, nor the version of the day
     if entry is not None and entry.command in TIMED:
@@ -202,12 +206,8 @@ def run(argv, capsys):
 
 
 def words(entry, root: Path) -> list[str]:
-    """The command line of a read's example. `setup music`'s names a folder under `root` that does not exist yet: the
-    catalogue's `/Music/Discjockey` is "not writable" only where `/` is not writable (a page must not depend on the machine)."""
-    line = shlex.split(entry.example)
-    if entry.command == ("setup", "music"):
-        line = [str(root / "Elsewhere" / "Discjockey") if word == "/Music/Discjockey" else word for word in line]
-    return line
+    """The command line of a read's example."""
+    return shlex.split(entry.example)
 
 
 def golden_page(argv: list[str], root: Path, capsys, *, also: tuple = ()) -> tuple[int, str, str, dict]:

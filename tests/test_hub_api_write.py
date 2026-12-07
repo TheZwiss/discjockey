@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import re
 import threading
 import time
 import types
@@ -10,9 +11,9 @@ from pathlib import Path
 
 import pytest
 from hub_helpers import (LOSSY, PARKED, fake_import, fake_spotify, import_folder, make_api, make_root, music_root,
-                         refreshed, sync_plan, wait_job, write, window)
+                         own_questions, refreshed, sync_plan, wait_job, write, window)
 
-from discjockey import db, importer, library, models, run
+from discjockey import candidates, db, importer, library, models, ops, run
 from discjockey import words as engine_words
 from discjockey.hub import api as api_mod
 from discjockey.hub.api import CliApi
@@ -21,7 +22,7 @@ from discjockey.sources import spotify
 from discjockey.acquire import AcquireResult, Ready
 from discjockey.align import Alignment
 from discjockey.events import ImportProgress, Result, SourceChosen, Waiting
-from discjockey.hub import jobs, plan_store, registry
+from discjockey.hub import ids, jobs, plan_store, registry, views
 from discjockey.library import load_state, run_lock, save_state
 from discjockey.models import Candidate, ScanSummary, WatchedFolder
 from discjockey.pacing import Budget, NoPacer, SharedPacer
@@ -42,8 +43,10 @@ def oplog(root):
 def test_hide_through_the_bridge(root):
     api, rec = make_api(root)
     api.todo()  # what the page shows
-    f = wait_job(api, rec, api.hide("t2", True))
-    assert f.ok and f.kind == "hide" and f.result["result"]["section"] == "hidden"
+    f = wait_job(api, rec, api.hide(["t2"], True))
+    assert f.ok and f.kind == "hide" and f.result["switch"] == "hide"
+    assert [(r["track_id"], r["state"], r["words"]) for r in f.result["results"]] == [
+        ("t2", "done", engine_words.SWITCH_DONE["hide"])]
     assert load_state(root)["tracks"]["t2"]["hidden"] is True
     assert oplog(root)[-1]["operation"] == "hide" and "(hidden)" in root.not_lossless_md.read_text()
     assert [g["key"] for g in api.todo()["groups"]] == ["not_found"]
@@ -68,7 +71,7 @@ def a_bought_file(tmp_path):
 
 STALE = "0000000000"
 SIX_WRITES = {  # name -> (api options as a function: some classes are defined further down, what to call with `expect`)
-    "hide": (dict, lambda api, tmp, expect: api.hide("t2", True, expect)),
+    "hide": (dict, lambda api, tmp, expect: api.hide(["t2"], True, expect)),
     "add_bought_file": (lambda: {"analyze": lambda p: ("pcm_s16le", None)},
                         lambda api, tmp, expect: api.add_bought_file("t2", str(a_bought_file(tmp)), expect)),
     "use_candidate": (lambda: {"fallback": FakeFallback, "process": fake_process},
@@ -113,11 +116,11 @@ def test_a_rev_that_went_stale_because_the_record_changed_is_refused(root):
                                  upgrade=None)
     save_state(root, state)
     before = library.load_state(root)
-    f = wait_job(api, rec, api.hide("t2", True, read))
+    f = wait_job(api, rec, api.hide(["t2"], True, read))
     assert (f.ok, f.problem) == (False, "changed") and "changed in the meantime" in f.message
     assert library.load_state(root) == before
     assert oplog(root)[-1]["result"] == "changed"
-    assert wait_job(api, rec, api.hide("t2", True, rev_of(root))).ok
+    assert wait_job(api, rec, api.hide(["t2"], True, rev_of(root))).ok
 
 
 def test_a_rev_read_before_another_version_took_the_same_path_is_refused(root):
@@ -133,8 +136,8 @@ def test_a_rev_read_before_another_version_took_the_same_path_is_refused(root):
 
 def test_a_write_without_expect_acts_on_the_record_as_it_is(root):
     api, rec = make_api(root)  # no read before: the window keeps no memory of what it showed
-    assert wait_job(api, rec, api.hide("t2", True)).ok and load_state(root)["tracks"]["t2"]["hidden"] is True
-    f = wait_job(api, rec, api.hide("nope", True))  # a song that is gone is still refused
+    assert wait_job(api, rec, api.hide(["t2"], True)).ok and load_state(root)["tracks"]["t2"]["hidden"] is True
+    f = wait_job(api, rec, api.hide(["nope"], True))  # a song that is gone is still refused
     assert f.problem == "changed"
 
 
@@ -157,7 +160,7 @@ def test_interrupted_steps_are_recovered_first_and_reported(root):
                              "entry": {"artist": "Other", "title": "Nine", "folder": "Powertrance", "path": dst,
                                        "status": "lossless"}})
     save_state(root, state)
-    f = wait_job(api, rec, api.hide("t2", True))
+    f = wait_job(api, rec, api.hide(["t2"], True))
     assert f.ok and f.result["recovered"] == [["Finished an interrupted step for Other - Nine", True]]
     assert (root.root / dst).read_bytes() == b"placed"
 
@@ -166,11 +169,11 @@ def test_only_one_change_at_a_time_and_none_during_a_console_run(root):
     api, rec = make_api(root)
     api.todo()
     with run_lock(root.lock):
-        answer = api.hide("t2", True)
+        answer = api.hide(["t2"], True)
     assert window(answer) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}
     release = threading.Event()
     api._jobs.start("sync", lambda ctx: release.wait(5) and None)
-    assert api.hide("t2", True)["kind"] == "busy"
+    assert api.hide(["t2"], True)["kind"] == "busy"
     release.set()
     api._jobs.wait(5)
 
@@ -233,7 +236,7 @@ def test_a_write_refused_for_a_terminal_job_names_it_in_the_answers_data(root):
     files = registry.Registry(root.support).create("sync", "sync run", {}, "terminal", {"music": str(root.root)})
     files.update(method="sync_run", library_lock=True, status="running", progress={"line": "4 of 60"})
     files.flush()
-    answer = api.hide("t2", True)
+    answer = api.hide(["t2"], True)
     assert window(answer) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}  # the words stay
     assert answer["data"] == {"holder": {"job": files.id, "via": "terminal", "kind": "sync", "line": "4 of 60",
                                          "text": "Sync running in the Terminal · 4 of 60", "where": "In the Terminal"}}
@@ -282,7 +285,7 @@ def test_a_change_while_a_scan_runs_hears_that_the_library_is_being_checked(root
         release.wait(5)
     api._jobs.start("scan", slow)
     assert running.wait(5)
-    assert window(api.hide("t2", True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
+    assert window(api.hide(["t2"], True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
     release.set()
     api._jobs.wait(5)
     entered, done = threading.Event(), threading.Event()
@@ -295,7 +298,7 @@ def test_a_change_while_a_scan_runs_hears_that_the_library_is_being_checked(root
     t = threading.Thread(target=preview_scan)
     t.start()
     assert entered.wait(5)
-    assert window(api.hide("t2", True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
+    assert window(api.hide(["t2"], True)) == {"ok": False, "kind": "busy", "message": jobs.SCANNING_TEXT}
     done.set()
     t.join(5)
 
@@ -562,16 +565,27 @@ def test_none_of_these(root):
 
 
 def test_preview_through_the_media_server(root, monkeypatch):
-    from discjockey import candidates
     from discjockey.hub.media import MediaServer
     monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
     api, rec = make_api(root, fallback=FakeFallback)
     api._media = MediaServer(root)
     row = api.search_candidates("t2")["candidates"][1]
-    url = api.preview("t2", row)["url"]
+    answer = api.preview("t2", row)
+    url = answer["url"]
     assert "/cache/previews/youtube_music_abc.aiff?v=" in url
+    assert answer["path"] == str(root.cache / "previews" / "youtube_music_abc.aiff")
     assert window(api.preview("t2", {**row, "source": "qobuz"})) == {"ok": False, "kind": "refused",
                                                              "message": "Qobuz versions have no preview."}
+
+
+def assert_uses_wait(api, root):
+    """"Use this" and a pasted link are paced downloads too: refused with the search's words, before any job."""
+    before = load_state(root)["tracks"]["t2"]
+    row = {"source": "youtube_music", "id": "abc", "title": "Get Naughty", "artist": "Armin Hermann - Topic",
+           "duration_s": 268.0, "url": "https://music.youtube.com/watch?v=abc"}
+    for answer in (api.use_candidate("t2", row), api.use_link("t2", "https://youtu.be/zzzzzzzzzzz")):
+        assert answer["kind"] == "sync_running" and "job_id" not in answer
+    assert load_state(root)["tracks"]["t2"] == before
 
 
 def test_searches_and_previews_wait_while_a_sync_runs(root):
@@ -580,6 +594,7 @@ def test_searches_and_previews_wait_while_a_sync_runs(root):
     api._jobs.start("sync", lambda ctx: release.wait(5) and None)
     assert api.search_candidates("t2")["kind"] == "sync_running"
     assert api.preview("t2", {"source": "youtube", "id": "x", "url": "https://x"})["kind"] == "sync_running"
+    assert_uses_wait(api, root)
     release.set()
     api._jobs.wait(5)
     with run_lock(root.lock):  # the console's sync too
@@ -605,6 +620,7 @@ def test_a_sync_of_any_music_folder_in_the_registry_stops_searches(root):
     with registered_job(root, "sync", "start_sync", music="/another/music/folder"):  # the accounts are the support folder's
         assert api.search_candidates("t2")["kind"] == "sync_running"
         assert api.preview("t2", {"source": "youtube", "id": "x", "url": "https://x"})["kind"] == "sync_running"
+        assert_uses_wait(api, root)
     assert api.search_candidates("t2")["ok"]
 
 
@@ -1265,7 +1281,7 @@ def test_every_other_write_answers_busy_with_the_import_words_while_it_runs(lib,
     job = api.add_watched_folder(str(folder))
     try:
         assert job["ok"] and reading.wait(5)  # the job is past adding the folder, held at its first file
-        for answer in (api.hide("t2", True), api.start_import(), api.add_watched_folder(str(other)),
+        for answer in (api.hide(["t2"], True), api.start_import(), api.add_watched_folder(str(other)),
                        api.setup_skip_import(), api.rescan_library()):
             assert (answer["ok"], answer["kind"], answer["message"]) == (False, "busy", IMPORTING_TEXT), answer
     finally:
@@ -1578,6 +1594,219 @@ def test_supersede_duplicate_is_no_bridge_method_any_more(lib):
     paths, folder, fakes = lib
     api, rec = make_api(paths)
     assert not hasattr(api, "supersede_duplicate") and callable(api.keep_file)
+
+
+# --- the command line's questions and duplicates (issue 39 V4.5): ids, resolvers and the checks before the job ---
+
+@pytest.fixture
+def own(lib):
+    """A CliApi over the library with a stored read (t4 "AEIOU" is asked about) and the import's two groups
+    (`own_questions`): the api, its recorder, the paths and the question's and the group's pairs."""
+    paths, folder, fakes = lib
+    api, rec = make_api(paths, api_class=CliApi)
+    refreshed(api, rec)
+    pairs = own_questions(paths, fakes)
+    return api, rec, paths, pairs
+
+
+def log_lines(paths) -> list[str]:
+    return paths.operations_log.read_text().splitlines() if paths.operations_log.exists() else []
+
+
+def records_of(paths):
+    with db.connect(paths.db_file, read_only=True) as conn:
+        return db.decisions(conn), [tuple(r) for r in conn.execute("SELECT id, path FROM files ORDER BY id")]
+
+
+def test_the_two_groups_carry_the_ids_the_command_line_takes(own):
+    api, rec, paths, pairs = own
+    question, group = pairs["question"], pairs["group"]
+    assert (question["song_key"], question["own_key"]) == ("t4", "local:3")  # Copy 1, Copy 2, then Song 1
+    assert question["id"] == "same:t4~local:3"
+    assert question["file"]["id"] == f"file:{question['file']['file_id']}"
+    assert group["group_id"].startswith("dup:")
+    assert [f["id"] for f in group["files"]] == [f"file:{f['file_id']}" for f in group["files"]]
+    assert group["group_id"] == "dup:" + "-".join(str(f["file_id"]) for f in group["files"])
+    todo = api.todo()
+    items = {g["key"]: g["items"] for g in todo["groups"]}
+    assert items["same_song"][0]["pair"]["id"] == question["id"]
+    assert items["duplicate"][0]["pair"]["files"][0]["id"] == group["files"][0]["id"]
+
+
+def test_the_resolvers_of_questions_and_groups(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    shown = [f["path"] for f in group["files"]]
+    assert api.resolve("question", ["same:t4~local:3"])["resolved"] == [{"song_key": "t4", "own_key": "local:3"}]
+    assert api.resolve("question", ["same:qobuz:9~x~local:2"])["resolved"] == [
+        {"song_key": "qobuz:9~x", "own_key": "local:2"}]
+    assert api.resolve("duplicate", [group["group_id"]])["resolved"] == [
+        {"group_id": group["group_id"], "paths": shown}]
+    ids = [f["file_id"] for f in group["files"]]
+    reversed_id = "dup:" + "-".join(str(i) for i in reversed(ids))
+    assert api.resolve("duplicate", [reversed_id])["resolved"][0]["group_id"] == group["group_id"]  # normalised
+    assert api.resolve("duplicate", ["dup:90-91"])["resolved"] == [{"group_id": "dup:90-91", "paths": []}]  # none there
+    assert api.resolve("file", ["file:4"])["resolved"] == [4]
+    for kind, text, reason in (("file", "4", "unknown_id"), ("file", "/a/b.aiff", "unknown_id"),
+                               ("file", "dup:3-5", "bad_id_kind"), ("duplicate", "dup:3", "unknown_id"),
+                               ("duplicate", "file:3", "bad_id_kind"), ("question", "same:t4", "unknown_id")):
+        bad = api.resolve(kind, [text])
+        assert (bad["ok"], bad["kind"], bad["reason"]) == (False, "bad_args", reason), (kind, text)
+    assert api.resolve("same_answer", ["Yes", "no", " NO "])["resolved"] == [True, False, False]
+    bad = api.resolve("same_answer", ["maybe"])
+    assert (bad["kind"], bad["reason"], bad["message"]) == ("bad_args", "usage",
+                                                           engine_words.BAD_SAME_ANSWER.format(text="maybe"))
+
+
+def test_a_group_with_no_records_resolves_to_no_paths(tmp_path, monkeypatch):
+    paths = music_root(tmp_path)
+    api, rec = make_api(paths, api_class=CliApi)
+    paths.db_file.unlink(missing_ok=True)  # attaching made an empty one
+    assert api.resolve("duplicate", ["dup:3-5"])["resolved"] == [{"group_id": "dup:3-5", "paths": []}]
+
+
+def test_question_open_is_the_rule_of_the_item_and_of_the_songs_held_for_it(own):
+    from discjockey.hub import views
+    api, rec, paths, pairs = own
+    q = api._plan().plan.questions[0]
+    state = api._state()
+    assert views.question_open(q, state) is True
+    assert views._question_item(q, state, None, None) is not None
+    assert views.decided_songs(state, [q], [], {}, set(), None, {}) == {q.own_key}
+    gone = {**state, "tracks": {k: e for k, e in state["tracks"].items() if k != q.own_key}}
+    assert views.question_open(q, gone) is False
+    assert views._question_item(q, gone, None, None) is None
+    assert views.decided_songs(gone, [q], [], {}, set(), None, {}) == set()
+    pathless = {**state, "tracks": {**state["tracks"], q.own_key: {**state["tracks"][q.own_key], "path": None}}}
+    assert views.question_open(q, pathless) is False
+
+
+def test_the_check_before_the_answer_changes_nothing_and_the_job_answers_once(own):
+    api, rec, paths, pairs = own
+    before = (records_of(paths), log_lines(paths), len(rec.events))
+    assert api.prejob_answer_same_song("t4", "local:3", True) == {"ok": True}
+    assert (records_of(paths), log_lines(paths), len(rec.events)) == before  # nothing written, no job
+    first = wait_job(api, rec, api.answer_same_song("t4", "local:3", True))
+    assert first.ok and first.message == engine_words.SAME_ANSWERED[True]
+    answered = records_of(paths)
+    assert answered[0]["same_song"] == [["t4", "local:3", "same"]]
+    gone = api.prejob_answer_same_song("t4", "local:3", False)
+    assert (gone["ok"], gone["kind"], gone["outcome"], gone["message"]) == (
+        False, "changed", "refused", engine_words.QUESTION_GONE)
+    assert [n["run"] for n in gone["next"]] == ["question list"]
+    second = wait_job(api, rec, api.answer_same_song("t4", "local:3", False))  # the window's call, a click too late
+    assert (second.ok, second.problem, second.message) == (False, "changed", engine_words.QUESTION_GONE)
+    assert records_of(paths) == answered  # the first answer stays
+
+
+def test_the_no_answer_has_its_own_words(own):
+    api, rec, paths, pairs = own
+    done = wait_job(api, rec, api.answer_same_song("t4", "local:3", False))
+    assert done.ok and done.message == engine_words.SAME_ANSWERED[False]
+
+
+def test_a_pair_that_is_not_a_question_is_refused_before_a_job(own):
+    api, rec, paths, pairs = own
+    before = (records_of(paths), len(rec.events))
+    own_song = api.prejob_answer_same_song("local:1", "local:2", True)  # an own song as the playlist song
+    assert (own_song["kind"], own_song["message"]) == ("changed", "That song isn't in your playlists any more, so there is nothing to answer.")
+    unasked = api.prejob_answer_same_song("t5", "local:3", True)  # a playlist song nobody asked about
+    assert (unasked["kind"], unasked["message"]) == ("changed", engine_words.QUESTION_GONE)
+    assert api.prejob_answer_same_song("t4", "local:9", True)["kind"] == "changed"  # no such file of yours
+    for args in ((1, "local:3", True), ("t4", None, True), ("t4", "local:3", "yes"), ("t4", "t5", True)):
+        assert api.prejob_answer_same_song(*args)["kind"] == "refused", args
+    assert (records_of(paths), len(rec.events)) == before
+
+
+def test_the_checks_before_keep_file_and_keep_all(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    gid, shown = group["group_id"], [f["path"] for f in group["files"]]
+    first, second = (f["file_id"] for f in group["files"])
+    lines, records = log_lines(paths), records_of(paths)
+    assert api.prejob_keep_file(gid, first, shown) == {"ok": True}
+    assert api.prejob_keep_duplicates(gid, shown) == {"ok": True}
+    stranger = api.prejob_keep_file(gid, 99, shown)  # a file that is not of the group
+    assert (stranger["ok"], stranger["kind"], stranger["reason"], stranger["message"]) == (
+        False, "bad_args", "unknown_id", engine_words.NOT_IN_GROUP.format(file="file:99", group=gid))
+    assert [n["run"] for n in stranger["next"]] == ["duplicate list"]
+    for bad in (api.prejob_keep_file(gid, True, shown), api.prejob_keep_file(gid, None, shown),
+                api.prejob_keep_file("nope", 1, shown), api.prejob_keep_duplicates(gid, "x"),
+                api.prejob_keep_duplicates(5, shown)):
+        assert bad["kind"] == "refused"
+    other = api.prejob_keep_file(gid, first, [shown[0], "/x/else.aiff"])  # not the files the card showed
+    assert (other["kind"], other["outcome"], other["message"]) == ("changed", "refused", engine_words.GROUP_CHANGED)
+    assert [n["run"] for n in other["next"]] == ["duplicate list"]
+    Path(group["files"][1]["path"]).unlink()  # a file of the group is gone: the records know after the next scan
+    wait_job(api, rec, api.rescan_library())
+    lines, records = log_lines(paths), records_of(paths)
+    gone = api.prejob_keep_duplicates(gid, shown)
+    assert (gone["kind"], gone["message"]) == ("changed", engine_words.GROUP_CHANGED)
+    assert (log_lines(paths), records_of(paths)) == (lines, records)  # nothing logged, nothing recorded
+    assert not [e for e in rec.events if isinstance(e, jobs.JobStarted) and e.kind in ("supersede", "answer")]  # no job
+
+
+def test_a_group_answered_keep_all_is_changed_for_both_checks(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    gid, shown = group["group_id"], [f["path"] for f in group["files"]]
+    done = wait_job(api, rec, api.keep_duplicates(gid, shown))
+    assert done.ok and done.message == engine_words.KEPT_ALL
+    for gone in (api.prejob_keep_duplicates(gid, shown), api.prejob_keep_file(gid, group["files"][0]["file_id"], shown),
+                 api.keep_preview(gid, shown, group["files"][0]["file_id"])):
+        assert (gone["kind"], gone["message"]) == ("changed", engine_words.GROUP_CHANGED)
+
+
+def test_the_preview_names_where_keep_file_then_puts_each_file(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    gid, shown = group["group_id"], [f["path"] for f in group["files"]]
+    kept = group["files"][1]["file_id"]
+    lines, records = log_lines(paths), records_of(paths)
+    preview = api.keep_preview(gid, shown, kept)
+    assert preview["ok"] and (preview["group_id"], preview["keep"]) == (gid, api_mod.fmt_id("file", kept))
+    assert [m["id"] for m in preview["moves"]] == [f["id"] for f in group["files"] if f["file_id"] != kept]
+    assert [m["from_path"] for m in preview["moves"]] == [group["files"][0]["path"]]
+    assert preview["words"] == engine_words.KEEP_DRY_ONE + " " + engine_words.KEEP_NO_UNDO
+    assert (log_lines(paths), records_of(paths)) == (lines, records) and Path(shown[0]).is_file()  # nothing moved
+    done = wait_job(api, rec, api.keep_file(gid, kept, shown))
+    assert done.ok and [m["to"] for m in preview["moves"]] == [r["path"] for r in done.result["results"]]
+
+
+def test_the_preview_of_three_files_names_what_the_moves_then_give(lib, tmp_path):
+    paths, folder, fakes = lib
+    api, rec = make_api(paths, api_class=CliApi)
+    pair = None
+    wait_job(api, rec, api.add_watched_folder(str(copies(paths, tmp_path, fakes, 3))))
+    pair = next(i for g in api.todo()["groups"] if g["key"] == "duplicate" for i in g["items"])["pair"]
+    shown = [f["path"] for f in pair["files"]]
+    kept = pair["files"][2]["file_id"]
+    preview = api.keep_preview(pair["group_id"], shown, kept)
+    assert preview["words"] == engine_words.KEEP_DRY.format(n=2) + " " + engine_words.KEEP_NO_UNDO
+    assert len({m["to"] for m in preview["moves"]}) == 2  # two names of one folder: the second finds the first taken
+    done = wait_job(api, rec, api.keep_file(pair["group_id"], kept, shown))
+    assert done.ok and [m["to"] for m in preview["moves"]] == [r["path"] for r in done.result["results"]]
+
+
+def test_the_preview_of_keep_all_moves_nothing(own):
+    api, rec, paths, pairs = own
+    group = pairs["group"]
+    preview = api.keep_preview(group["group_id"], [f["path"] for f in group["files"]])
+    assert (preview["keep"], preview["moves"], preview["words"]) == (None, [], engine_words.KEEP_ALL_DRY)
+    assert api.result_words("keep_preview", preview) == {"ok": True, "message": preview["words"]}
+    stranger = api.keep_preview(group["group_id"], [f["path"] for f in group["files"]], 99)
+    assert (stranger["kind"], stranger["reason"]) == ("bad_args", "unknown_id")
+
+
+def test_the_methods_of_the_two_groups_need_a_music_folder(tmp_path):
+    import hub_helpers
+    api = CliApi(tmp_path / "support", hub_helpers.Recorder(), hub_helpers.services())  # no music folder chosen
+    hub_helpers._MADE.append(api)
+    for call in (lambda: api.prejob_answer_same_song("t4", "local:1", True),
+                 lambda: api.prejob_keep_file("dup:1-2", 1, []), lambda: api.prejob_keep_duplicates("dup:1-2", []),
+                 lambda: api.keep_preview("dup:1-2", [])):
+        assert call()["kind"] == "no_library"
+
 
 
 def test_removing_a_folder_forgets_its_files_and_reports_what_downloads_again(lib):
@@ -1959,6 +2188,47 @@ def test_set_crate_shown_hides_and_shows_and_none_goes_back_to_the_default(tmp_p
     assert api.set_crate_shown(3, True)["kind"] == "refused"
 
 
+def test_a_crate_switch_stores_only_a_state_that_differs_from_the_folders_default(tmp_path, monkeypatch):
+    """D24: the engine decides what override to store; the window and the command line ask for the state they want."""
+    api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
+    house, hard = str(folder / "House"), str(folder / "Hard")
+
+    def stored():
+        with db.connect(paths.db_file, read_only=True) as conn:
+            return db.crate_overrides(conn)
+
+    assert api.set_crate_shown(house, True)["shown"] is True and stored() == {}  # shown is this folder's default
+    assert api.set_crate_shown(house, False)["shown"] is False and stored() == {house: False}
+    assert api.set_crate_shown(house, True)["shown"] is True and stored() == {}  # back to the default state: no row
+    api.set_crate_shown(house, False)
+    assert api.set_crates_shown([house, hard], True)["shown"] is True and stored() == {}
+    assert api.set_crates_shown([house, hard], False)["shown"] is False and stored() == {house: False, hard: False}
+    assert api.set_crates_shown([house, hard], None)["shown"] is None and stored() == {}
+
+
+def test_a_crate_switch_stores_a_shown_state_under_a_folder_with_more_crates_than_the_limit(tmp_path, monkeypatch):
+    fake_spotify(monkeypatch)
+    paths = music_root(tmp_path, upgrade=True)
+    folder = import_folder(tmp_path, 1)
+    for i in range(views.CRATE_LIMIT + 1):
+        (folder / f"Crate {i:02d}").mkdir()
+        (folder / f"Crate {i:02d}" / f"Example Artist - Crate {i}.aiff").write_bytes(f"crate{i}".encode() * 50)
+    fake_import(monkeypatch)
+    api, rec = make_api(paths)
+    wait_job(api, rec, api.add_watched_folder(str(folder)))
+    crate = str(folder / "Crate 00")
+    assert api._crate_defaults()[crate] is False and len(api._crate_defaults()) == views.CRATE_LIMIT + 1
+
+    def stored():
+        with db.connect(paths.db_file, read_only=True) as conn:
+            return db.crate_overrides(conn)
+
+    assert api.set_crate_shown(crate, False)["shown"] is False and stored() == {}  # hidden is the default here
+    assert api.set_crate_shown(crate, True)["shown"] is True and stored() == {crate: True}
+    assert [c["hidden"] for c in api.sidebar()["watched"][0]["crates"]].count(False) == 1
+    assert api.set_crates_shown([crate], None)["shown"] is None and stored() == {}
+
+
 def test_set_crate_shown_refuses_a_path_that_is_no_crate_of_a_watched_folder(tmp_path, monkeypatch):
     """Leftovers C2 (issue 29): only the type of `path` was checked, so any string became a stored switch."""
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
@@ -2154,8 +2424,8 @@ def test_a_save_that_fails_for_any_other_reason_than_a_lock_does_not_say_try_aga
         assert (answer["ok"], answer["kind"]) == (False, "config_invalid"), error
         assert "Try again" not in answer["message"]
     locked = sqlite3.OperationalError("database is locked")
-    monkeypatch.setattr(db, "set_crate_shown", lambda conn, path, shown: (_ for _ in ()).throw(locked))
-    assert api.set_crate_shown(str(folder / "House"), True)["kind"] == "busy"
+    monkeypatch.setattr(db, "set_crates_shown", lambda conn, shown_by_path: (_ for _ in ()).throw(locked))
+    assert api.set_crate_shown(str(folder / "House"), False)["kind"] == "busy"
 
 
 def test_a_save_without_library_db_is_refused_and_says_what_to_do(tmp_path, monkeypatch):
@@ -2166,3 +2436,551 @@ def test_a_save_without_library_db_is_refused_and_says_what_to_do(tmp_path, monk
     answers = [api.set_favourites([]), api.set_crate_shown(str(folder / "House"), False)]
     assert [(a["ok"], a["kind"]) for a in answers] == [(False, "refused")] * 2
     assert all("open Discjockey again" in a["message"] and "Try again" not in a["message"] for a in answers)
+
+
+# --- the switches: hide, unhide, never download, download (issue 39 V4.6) ---
+
+def oplog_names(root):
+    return [(line["track_id"], line["operation"], line["result"]) for line in oplog(root)]
+
+
+def the_support_files(root):
+    """Everything a refused pre-job check must leave as it was: the operations log, the records, the job folders."""
+    log = root.reports / "operations.jsonl"
+    jobs_dir = root.support / "jobs"
+    return (log.read_text() if log.exists() else "", load_state(root),
+            sorted(p.name for p in jobs_dir.iterdir()) if jobs_dir.exists() else [])
+
+
+def test_hide_takes_several_songs_and_each_gets_its_row_and_its_log_line(root):
+    api, rec = make_api(root)
+    f = wait_job(api, rec, api.hide(["t1", "t2"], True))
+    assert f.ok and f.kind == "hide"
+    assert [(r["track_id"], r["state"], r["reason"]) for r in f.result["results"]] == [
+        ("t1", "done", None), ("t2", "done", None)]
+    assert f.result["words"] == "2 songs are hidden from the to-do list." and f.result["done"] == ["t1", "t2"]
+    assert f.result["skipped"] == [] and f.result["switch"] == "hide"
+    assert oplog_names(root) == [("t1", "hide", "done"), ("t2", "hide", "done")]
+    assert [load_state(root)["tracks"][k]["hidden"] for k in ("t1", "t2")] == [True, True]
+    lines = len(oplog(root))
+    again = wait_job(api, rec, api.hide(["t1", "t2"], True))  # already as asked: done, and nothing is logged
+    assert again.ok and [r["words"] for r in again.result["results"]] == [engine_words.SWITCH_ALREADY["hide"]] * 2
+    assert len(oplog(root)) == lines
+    back = wait_job(api, rec, api.hide(["t2"], False))
+    assert back.kind == "unhide" and back.result["switch"] == "unhide"
+    assert back.result["words"] == "1 song is back on the to-do list."
+    assert oplog(root)[-1]["operation"] == "unhide"
+
+
+def test_a_song_that_is_gone_is_skipped_and_all_gone_is_changed_with_the_result_kept(root):
+    api, rec = make_api(root)
+    f = wait_job(api, rec, api.hide(["t2", "nope"], True))
+    assert f.ok and f.result["words"] == "1 song is hidden from the to-do list. 1 song is skipped."
+    assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in f.result["results"]] == [
+        ("t2", "done", None, engine_words.SWITCH_DONE["hide"]),
+        ("nope", "skipped", "changed", engine_words.SWITCH_GONE)]
+    assert f.result["skipped"] == ["nope"]
+    none = wait_job(api, rec, api.hide(["nope", "gone"], True))
+    assert (none.ok, none.problem, none.message) == (False, "changed", engine_words.NONE_IN_LIBRARY)
+    assert none.result["words"] == "2 songs are skipped." and none.result["done"] == []
+    assert [r["state"] for r in none.result["results"]] == ["skipped", "skipped"]
+
+
+def test_if_rev_takes_one_song_for_hide(root):
+    api, rec = make_api(root)
+    before = the_support_files(root)
+    answer = api.hide(["t1", "t2"], True, "0123456789")
+    assert (answer["ok"], answer["kind"], answer["reason"], answer["message"]) == (
+        False, "bad_args", "usage", engine_words.IF_REV_ONE)
+    assert the_support_files(root) == before and not [e for e in rec.events if isinstance(e, jobs.JobStarted)]
+
+
+@pytest.fixture
+def cli_root(root, monkeypatch):
+    """`root` with a `CliApi` (its `prejob_*` and `resolve`), and t1, t2... accepted as song keys."""
+    monkeypatch.setattr(ids, "SPOTIFY_ID", re.compile(r"[A-Za-z0-9]{2,22}"))
+    return root
+
+
+def test_the_prejob_checks_of_hide_refuse_as_the_job_would_and_write_nothing(cli_root):
+    root = cli_root
+    api, rec = make_api(root, api_class=CliApi)
+    before = the_support_files(root)
+    assert api.prejob_hide(["t1", "t2"], True) == {"ok": True}
+    assert api.prejob_hide(["t2"], True, rev_of(root)) == {"ok": True}
+    assert api.prejob_hide(["t1", "t2"], True, "0123456789")["message"] == engine_words.IF_REV_ONE
+    stale = api.prejob_hide(["t2"], True, STALE)
+    assert (stale["ok"], stale["kind"], stale["reason"]) == (False, "changed", "rev_changed")
+    gone = api.prejob_hide(["nope"], True)  # no `expect` needed: a song that is gone is refused too
+    assert (gone["kind"], gone["message"]) == ("changed", ops.CHANGED)
+    none = api.prejob_hide(["nope", "gone"], True)
+    assert (none["kind"], none["message"]) == ("changed", engine_words.NONE_IN_LIBRARY)
+    assert api.prejob_hide(["nope", "t1"], True) == {"ok": True}  # one is enough: the other is skipped by the job
+    assert the_support_files(root) == before
+
+
+def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    assert wait_job(api, rec, api.never_download(["t4", "t5"], True)).ok
+    assert sorted(r["track_id"] for r in api.sync_preview()["never"]) == ["t4", "t5"]
+    assert [(line["track_id"], line["operation"]) for line in oplog(root)] == [
+        ("t4", "never download"), ("t5", "never download")]
+    f = wait_job(api, rec, api.never_download(["t4", "t5"], False))
+    assert f.ok and f.result["switch"] == "download" and f.result["words"] == "2 songs can download again."
+    assert load_state(root)["never"] == {}
+    assert [line["operation"] for line in oplog(root)][-2:] == ["download allowed", "download allowed"]
+    mixed = wait_job(api, rec, api.never_download(["t4", "t1"], True))
+    assert mixed.ok and mixed.result["words"] == "1 song is left out of every sync. 1 song is skipped."
+    assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in mixed.result["results"]] == [
+        ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t1", "skipped", "changed", engine_words.NOT_IN_PLAN)]
+    assert mixed.result["results"][0]["artist"] and mixed.result["results"][0]["title"]
+    lines = len(oplog(root))
+    again = wait_job(api, rec, api.never_download(["t4"], True))  # already never: done, nothing logged
+    assert again.ok and again.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["never"]
+    assert len(oplog(root)) == lines
+
+
+def test_a_failed_save_leaves_no_never_download_log_line(root, monkeypatch):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+
+    def failing(paths, state):
+        raise library.StateError("disk full")
+    monkeypatch.setattr(library, "save_state", failing)
+    f = wait_job(api, rec, api.never_download(["t4"], True))
+    assert not f.ok
+    monkeypatch.undo()
+    assert load_state(root)["never"] == {}
+    assert not (root.reports / "operations.jsonl").exists()
+
+
+def test_a_failing_hide_logs_the_song_it_failed_on_and_lists_the_songs_hidden_before(root, monkeypatch):
+    api, rec = make_api(root)
+    real = ops.set_hidden
+    calls = []
+
+    def second_fails(paths, state, key, hidden):
+        calls.append(key)
+        if len(calls) == 2:
+            raise library.StateError("disk full")
+        return real(paths, state, key, hidden)
+    monkeypatch.setattr(ops, "set_hidden", second_fails)
+    f = wait_job(api, rec, api.hide(["t2", "t3"], True))
+    assert not f.ok
+    assert [(line["track_id"], line["operation"], line["result"]) for line in oplog(root)] == [
+        ("t2", "hide", "done"), ("t3", "hide", "failed")]
+    assert "StateError" in oplog(root)[-1]["message"]
+    assert "(hidden)" in root.not_lossless_md.read_text()  # the first song's marker is in the list
+
+
+def test_never_download_refuses_before_a_job_when_no_song_is_in_the_plan(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    planned = {a["track_id"] for g in api.sync_preview()["groups"] for a in g["actions"]}
+    assert not planned & {"t1", "t3"}
+    one = api.never_download(["t1"], True)
+    assert (one["ok"], one["kind"], one["message"]) == (False, "changed", engine_words.NOT_IN_PLAN)
+    two = api.never_download(["t1", "t3"], True)
+    assert (two["kind"], two["message"]) == ("changed", engine_words.NONE_IN_PLAN)
+    off = wait_job(api, rec, api.never_download(["t4"], False))  # not set: done already, no line
+    assert off.ok and off.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["download"]
+    assert not (root.reports / "operations.jsonl").exists()
+
+
+def test_the_prejob_check_of_never_download_and_the_plan_track_resolver(cli_root):
+    root = cli_root
+    api, rec = make_api(root, api_class=CliApi)
+    unread = api.resolve("plan_track", ["t4"])  # no read yet: the plan has no song t4
+    assert (unread["ok"], unread["kind"], unread["message"]) == (False, "bad_args", engine_words.NO_PLAN_SONG.format(key="t4"))
+    refreshed(api, rec)
+    before = the_support_files(root)
+    assert api.prejob_never_download(["t4", "t5"], True) == {"ok": True}
+    assert api.prejob_never_download(["t1", "t4"], True) == {"ok": True}
+    assert api.prejob_never_download(["t1"], True)["message"] == engine_words.NOT_IN_PLAN
+    assert api.prejob_never_download(["t1", "t3"], True)["message"] == engine_words.NONE_IN_PLAN
+    assert api.prejob_never_download(["t1"], False) == {"ok": True}  # taking it back needs no plan row
+    assert the_support_files(root) == before
+    assert api.resolve("plan_track", ["t4"])["resolved"] == ["t4"]
+    assert api.resolve("plan_track", [LOSSY])["resolved"] == ["t2"]  # a path goes through the records only
+    assert api.resolve("plan_track", ["zz9zz"])["message"] == engine_words.NO_PLAN_SONG.format(key="zz9zz")
+    assert api.resolve("track", ["t4"])["message"] == engine_words.NO_SONG.format(key="t4")  # `track` stays as it was
+    state = load_state(root)  # a never song its playlist dropped: no plan row, but `track download` takes it
+    state["never"]["dropped9"] = {"artist": "Gone Artist", "title": "Gone Title", "folder": "Hard_Bounce", "at": "2026-10-01"}
+    save_state(root, state)
+    assert api.resolve("plan_track", ["dropped9"])["resolved"] == ["dropped9"]
+    assert api.prejob_never_download(["dropped9"], True) == {"ok": True}  # already never: nothing to change, not "gone"
+    log = root.reports / "operations.jsonl"
+    again = wait_job(api, rec, api.never_download(["dropped9"], True))
+    assert again.ok and again.result["results"][0]["state"] == "done"
+    assert again.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["never"]
+    assert not log.exists()  # nothing changed, nothing logged
+    f = wait_job(api, rec, api.never_download(["dropped9"], False))
+    assert f.ok and f.result["results"][0]["artist"] == "Gone Artist"
+    assert load_state(root)["never"] == {}
+    last = oplog(root)[-1]
+    assert (last["operation"], last["artist"], last["title"]) == ("download allowed", "Gone Artist", "Gone Title")
+
+
+# --- `version add-file` and `version reject`: their pre-job checks and dry runs (issue 39 V4.6a) ---
+
+def test_the_prejob_check_of_add_bought_file_refuses_as_the_job_would_and_writes_nothing(root, tmp_path):
+    api, rec = make_api(root, api_class=CliApi, analyze=lambda p: ("pcm_s16le", None))
+    src = a_bought_file(tmp_path)
+    before = the_support_files(root)
+    assert api.prejob_add_bought_file("t2", str(src)) == {"ok": True}
+    assert api.prejob_add_bought_file("t2", str(src), rev_of(root)) == {"ok": True}
+    lossless = api.prejob_add_bought_file("t1", str(src))
+    assert (lossless["kind"], lossless["message"]) == ("refused", "This track is lossless already, so it needs no bought file.")
+    ogg = src.with_name("x.ogg")
+    ogg.write_bytes(b"OggS")
+    bad_format = api.prejob_add_bought_file("t2", str(ogg))
+    assert (bad_format["kind"], bad_format["message"]) == ("refused", "Only WAV, AIFF, FLAC or MP3 files can be added.")
+    stale = api.prejob_add_bought_file("t2", str(src), STALE)
+    assert (stale["kind"], stale["reason"]) == ("changed", "rev_changed")
+    gone = api.prejob_add_bought_file("nope", str(src))
+    assert (gone["kind"], gone["message"]) == ("changed", ops.CHANGED)
+    nothing = api.prejob_add_bought_file("t2", str(tmp_path / "none.wav"))
+    assert (nothing["kind"], nothing["message"]) == ("refused", f"There is no file at {tmp_path / 'none.wav'}.")
+    relative = api.prejob_add_bought_file("t2", "x.wav")
+    assert relative["kind"] == "refused" and "starts with /" in relative["message"]
+    assert api.prejob_add_bought_file("t2", "")["kind"] == "refused"
+    taken = root.root / "Library/Hard_Bounce/Armin Hermann - Get Naughty.wav"  # where the copy would go
+    taken.write_bytes(b"in the way")
+    before = the_support_files(root)
+    answer = api.prejob_add_bought_file("t2", str(src))
+    assert (answer["kind"], "already taken" in answer["message"]) == ("refused", True)
+    assert the_support_files(root) == before
+    assert not (root.root / ".tmp").exists() and not api._jobs.running()
+
+
+def test_add_file_preview_names_what_the_job_then_does(root, tmp_path):
+    api, rec = make_api(root, api_class=CliApi, analyze=lambda p: ("pcm_s16le", None))
+    src = a_bought_file(tmp_path)
+    before = the_support_files(root)
+    dry = api.add_file_preview("t2", str(src))
+    assert dry["ok"] and the_support_files(root) == before and not (root.root / ".tmp").exists()
+    assert (dry["track_id"], dry["file"], dry["rev"], dry["to_aiff"]) == ("t2", str(src), rev_of(root), False)
+    assert dry["current"] == LOSSY
+    assert dry["words"] == (engine_words.ADD_FILE_DRY.format(to=dry["to"]) + " "
+                            + engine_words.ADD_FILE_DRY_CURRENT.format(current=LOSSY) + " " + engine_words.ADD_FILE_DRY_CHECK)
+    flac = src.with_name("Get Naughty.flac")
+    flac.write_bytes(b"fLaC")
+    as_aiff = api.add_file_preview("t2", str(flac))
+    assert as_aiff["to_aiff"] is True and as_aiff["to"].endswith(".aiff")
+    assert as_aiff["words"].startswith(engine_words.ADD_FILE_DRY_AIFF.format(to=as_aiff["to"]))
+    assert api.add_file_preview("t1", str(src))["kind"] == "refused"
+    f = wait_job(api, rec, api.add_bought_file("t2", str(src), dry["rev"]))
+    assert f.ok and f.result["result"]["path"] == dry["to"]
+    assert not (root.root / LOSSY).exists()  # the old file went to Superseded/, as the dry run said
+    assert (root.root / "Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff").is_file()
+    assert api._result_words("add_bought_file", f.result) == {"message": engine_words.BOUGHT_ADDED.format(path=dry["to"])}
+
+
+needs_ffmpeg = pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="ffmpeg not installed")
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("track_id", ["t2", "t3"])  # t2's file is in not_lossless/, t3 has no file
+def test_the_add_file_preview_of_an_mp3_names_the_place_the_job_puts_it(root, tmp_path, track_id):
+    import shutil
+
+    from discjockey import quality
+    api, rec = make_api(root, api_class=CliApi, analyze=quality.inspect)
+    src = tmp_path / "Downloads" / "Get Naughty.mp3"
+    src.parent.mkdir()
+    shutil.copyfile(Path(__file__).parent / "fixtures" / "noise-128k.mp3", src)
+    dry = api.add_file_preview(track_id, str(src))
+    assert dry["ok"] and dry["to_aiff"] is True
+    assert dry["to"].split("/")[-2] == "not_lossless"  # not the lossless place bought_dest names
+    assert dry["words"].startswith(engine_words.ADD_FILE_DRY_LOSSY.format(to=dry["to"]))
+    assert engine_words.ADD_FILE_DRY_CHECK not in dry["words"]
+    f = wait_job(api, rec, api.add_bought_file(track_id, str(src), dry["rev"]))
+    assert f.ok and f.result["result"]["path"] == dry["to"]
+    assert f.result["result"]["status"] == "not_lossless" and (root.root / dry["to"]).is_file()
+
+
+def test_a_song_with_no_file_has_no_current_in_its_add_file_preview(root, tmp_path):
+    api, rec = make_api(root, api_class=CliApi)
+    dry = api.add_file_preview("t3", str(a_bought_file(tmp_path)))
+    assert dry["ok"] and dry["current"] is None and engine_words.ADD_FILE_DRY_CURRENT[:12] not in dry["words"]
+
+
+def test_the_prejob_check_of_reject_current_and_its_preview(root):
+    api, rec = make_api(root, api_class=CliApi)
+    before = the_support_files(root)
+    assert api.prejob_reject_current("t2") == {"ok": True}
+    assert api.prejob_reject_current("t2", rev_of(root)) == {"ok": True}
+    no_file = api.prejob_reject_current("t3")
+    assert (no_file["kind"], no_file["message"]) == ("refused", "There is no file for this track yet.")
+    stale = api.prejob_reject_current("t2", STALE)
+    assert (stale["kind"], stale["reason"]) == ("changed", "rev_changed")
+    assert api.prejob_reject_current("nope")["kind"] == "changed"
+    dry = api.reject_preview("t2")
+    assert dry["ok"] and the_support_files(root) == before
+    assert (dry["track_id"], dry["rev"], dry["from_path"]) == ("t2", rev_of(root), LOSSY)
+    assert dry["parked"] == PARKED  # the fixture's song has a better version waiting: the job deletes it too
+    assert dry["words"] == (engine_words.REJECT_DRY.format(to=dry["to"]) + " " +
+                            engine_words.DRY_PARKED.format(parked=PARKED))
+    assert api.reject_preview("t3")["kind"] == "refused"
+    f = wait_job(api, rec, api.reject_current("t2", dry["rev"]))
+    assert f.ok and f.result["result"]["path"] == dry["to"] and (root.root / dry["to"]).is_file()
+    assert api._result_words("reject_current", f.result) == {"message": engine_words.REJECTED.format(path=dry["to"])}
+    (root.root / LOSSY).parent.mkdir(parents=True, exist_ok=True)
+    state = load_state(root)  # a record whose file was taken away in the Finder
+    state["tracks"]["t2"] = {**state["tracks"]["t2"], "status": "not_lossless", "path": LOSSY}
+    save_state(root, state)
+    assert api.prejob_reject_current("t2")["message"] == ops.NOT_THERE
+
+
+# --- `version search`, `version preview`, `version use` (issue 39 V4.6b, the engine) ---
+
+def a_row(**kw):
+    return {"source": "youtube_music", "id": "abc", "title": "Get Naughty", "artist": "Armin Hermann - Topic",
+            "duration_s": 268.0, "url": "https://music.youtube.com/watch?v=abc", **kw}
+
+
+def test_a_search_remembers_its_versions_by_their_ids(root):
+    api, rec = make_api(root, fallback=FakeFallback)
+    rows = api.search_candidates("t2")["candidates"]
+    assert [r["cand_id"] for r in rows] == ["cand:youtube:abcdefghijk", "cand:youtube_music:abc"]
+    assert all(r["cand_id"] == "cand:" + r["key"] for r in rows)
+    kept = candidates.remembered(root, "youtube_music:abc")
+    assert kept == Candidate("youtube_music", "abc", "Get Naughty", "Armin Hermann - Topic", 268.0,
+                             url="https://music.youtube.com/watch?v=abc")
+    current = candidates.remembered(root, "youtube:abcdefghijk")  # the current version's row has its link too
+    assert current.url == "https://www.youtube.com/watch?v=abcdefghijk" and current.title == "Get Naughty"
+    assert rows[0]["url"] == current.url and rows[0]["can_preview"]
+
+
+def test_a_remembered_version_never_holds_a_secret_or_a_direct_flag(root):
+    class Private(FakeFallback):
+        def search(self, track):
+            return [Candidate("soundcloud", "55", "Get Naughty", "Armin Hermann", 268.0,
+                              url="https://api.soundcloud.com/tracks/55", direct=True, secret="s3")], []
+
+    api, rec = make_api(root, fallback=Private)
+    assert api.search_candidates("t2")["ok"]
+    text = (root.cache / "versions" / "soundcloud_55.json").read_text()
+    assert set(json.loads(text)) == set(candidates.REMEMBERED_FIELDS) and "s3" not in text
+    kept = candidates.remembered(root, "soundcloud:55")
+    assert kept.secret is None and kept.direct is False
+
+
+def test_a_refused_search_remembers_nothing(root):
+    api, rec = make_api(root, fallback=FakeFallback)
+    with run_lock(root.lock):
+        assert api.search_candidates("t2")["kind"] == "sync_running"
+    assert not (root.cache / "versions").exists()
+
+
+def test_a_search_still_answers_when_its_versions_cannot_be_remembered(root, monkeypatch):
+    def refuse(paths, cands):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(candidates, "remember", refuse)
+    api, rec = make_api(root, fallback=FakeFallback)
+    assert len(api.search_candidates("t2")["candidates"]) == 2
+
+
+def test_remembered_is_none_for_a_missing_broken_or_foreign_file(root):
+    candidates.remember(root, [Candidate("youtube", "a_b", "T", "A", None)])
+    folder = root.cache / "versions"
+    assert candidates.remembered(root, "youtube:nope") is None
+    (folder / "youtube_a_b.json").write_text("{not json")
+    assert candidates.remembered(root, "youtube:a_b") is None
+    candidates.remember(root, [Candidate("youtube", "a-b", "T", "A", None)])
+    (folder / "youtube_a_b.json").write_text((folder / "youtube_a-b.json").read_text())  # another version's facts
+    assert candidates.remembered(root, "youtube:a_b") is None and candidates.remembered(root, "youtube:a-b")
+
+
+def test_two_searches_at_once_leave_one_valid_file(root):
+    versions = [Candidate("youtube_music", "abc", f"Title {n}", "A", 1.0 * n, url="https://x") for n in range(40)]
+    threads = [threading.Thread(target=candidates.remember, args=(root, versions)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    folder = root.cache / "versions"
+    assert [p.name for p in folder.iterdir()] == ["youtube_music_abc.json"]  # no temporary file is left
+    assert candidates.remembered(root, "youtube_music:abc").title.startswith("Title ")
+
+
+def test_a_preview_without_a_media_server_answers_the_file(root, monkeypatch):
+    monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+    api, rec = make_api(root, fallback=FakeFallback)
+    rows = api.search_candidates("t2")["candidates"]
+    answer = api.preview("t2", rows[1])
+    path = root.cache / "previews" / "youtube_music_abc.aiff"
+    assert answer["path"] == str(path) and answer["url"] == path.as_uri() and path.read_bytes() == b"AIFF"
+    assert api.preview("t2", rows[0])["ok"]  # the current version has its link now: it previews too
+    assert [p.name for p in (root.cache / "previews").iterdir() if p.name.startswith(".work")] == []
+
+
+def test_two_previews_of_one_version_use_their_own_work_folders(root, monkeypatch):
+    seen = []
+
+    class Slow(FakeFallback):
+        def download(self, cand, workdir, progress=None, section=None):
+            seen.append(workdir)
+            return super().download(cand, workdir, progress, section)
+
+    monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+    cand = Candidate("youtube_music", "abc", "T", "A", 268.0, url="https://x")
+    for _ in range(2):
+        candidates.preview(root, cand, Slow())
+        (root.cache / "previews" / "youtube_music_abc.aiff").unlink()  # so the second one downloads again
+    assert seen[0] != seen[1] and all(not p.exists() for p in seen)
+
+
+def test_a_preview_work_folder_of_a_killed_preview_is_swept_a_fresh_one_stays(root, monkeypatch):
+    monkeypatch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+    previews = root.cache / "previews"
+    previews.mkdir(parents=True, exist_ok=True)
+    old, fresh = previews / ".work-x-1", previews / ".work-y-2"
+    old.mkdir()
+    fresh.mkdir()
+    two_hours_ago = time.time() - 2 * 3600
+    os.utime(old, (two_hours_ago, two_hours_ago))
+    candidates.preview(root, Candidate("youtube_music", "abc", "T", "A", 268.0, url="https://x"), FakeFallback())
+    assert not old.exists() and fresh.exists()
+
+
+def test_the_prejob_checks_of_a_use_and_a_preview(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback, process=fake_process)
+    before = the_support_files(root)
+    row = a_row()
+    assert api.prejob_use_candidate("t2", row) == {"ok": True}
+    assert api.prejob_use_candidate("t2", row, rev_of(root)) == {"ok": True}
+    current = api.prejob_use_candidate("t2", a_row(source="youtube", id="abcdefghijk",
+                                                   url="https://www.youtube.com/watch?v=abcdefghijk"))
+    assert (current["kind"], current["message"]) == ("refused", ops.CURRENT_VERSION)
+    assert api.prejob_use_candidate("t2", {"source": "youtube", "id": "abcdefghijk"})["message"] == ops.CURRENT_VERSION
+    assert api.prejob_use_candidate("t2", {"source": "spotify", "id": "x"})["message"] == (
+        api.use_candidate("t2", {"source": "spotify", "id": "x"})["message"])
+    stale = api.prejob_use_candidate("t2", row, STALE)
+    assert (stale["kind"], stale["reason"]) == ("changed", "rev_changed")
+    assert api.prejob_use_candidate("nope", row)["kind"] == "changed"
+    assert api.prejob_use_link("t2", "https://example.com/song")["message"] == candidates.LINK_HELP
+    assert api.prejob_use_link("t2", "https://youtu.be/zzzzzzzzzzz") == {"ok": True}
+    assert api.prejob_preview("t2", row) == {"ok": True}
+    qobuz = api.prejob_preview("t2", QOBUZ_ROW)
+    assert (qobuz["kind"], qobuz["message"]) == ("refused", candidates.NO_QOBUZ_PREVIEW)
+    assert api.prejob_preview("nope", row)["kind"] == "changed"
+    assert the_support_files(root) == before  # nothing was written
+    (root.root / LOSSY).unlink()
+    assert api.prejob_use_candidate("t2", row)["message"] == ops.NOT_THERE
+    assert api.prejob_use_link("t2", "https://youtu.be/zzzzzzzzzzz")["message"] == ops.NOT_THERE
+
+
+def test_the_prejob_check_of_a_use_knows_a_paused_qobuz(root):
+    state = load_state(root)
+    state["qobuz_usage"]["streak"] = {"failures_in_a_row": 3, "download_failed_in_row": False, "stopped": True}
+    save_state(root, state)
+    api, rec = make_api(root, api_class=CliApi)
+    assert api.prejob_use_candidate("t2", QOBUZ_ROW)["message"] == ops.QOBUZ_PAUSED
+    assert api.prejob_use_link("t2", "https://open.qobuz.com/track/123")["message"] == ops.QOBUZ_PAUSED
+    assert api.prejob_use_candidate("t2", a_row()) == {"ok": True}  # a YouTube Music version still works
+
+
+def test_use_preview_says_what_the_job_does(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback, process=fake_process)
+    row = api.search_candidates("t2")["candidates"][1]
+    before = the_support_files(root)
+    dry = api.use_preview("t2", row)
+    assert dry["ok"] and the_support_files(root) == before and not list((root.support / "jobs").glob("*"))
+    assert (dry["track_id"], dry["rev"], dry["source"], dry["source_name"]) == (
+        "t2", rev_of(root), "youtube_music", "YouTube Music")
+    assert (dry["cand_id"], dry["title"], dry["artist"], dry["duration_s"], dry["link"], dry["qobuz"],
+            dry["account"], dry["current"], dry["parked"]) == (
+        "cand:youtube_music:abc", "Get Naughty", "Armin Hermann - Topic", 268.0, None, False, None, LOSSY, PARKED)
+    assert dry["words"] == (
+        engine_words.USE_DRY.format(what="Armin Hermann - Topic - Get Naughty", source="YouTube Music") + " " +
+        engine_words.USE_DRY_CURRENT.format(current=LOSSY, to=dry["to"]) + " " +
+        engine_words.DRY_PARKED.format(parked=PARKED))
+    f = wait_job(api, rec, api.use_candidate("t2", row, dry["rev"]))
+    assert f.ok and (root.root / dry["to"]).read_bytes() == b"lossy audio"  # the old file is where the dry run said
+    assert not (root.root / PARKED).exists()  # and the parked upgrade went
+    assert api._result_words("use_candidate", f.result) == {
+        "message": engine_words.USED.format(path=f.result["result"]["path"])}
+
+
+def test_use_preview_of_a_qobuz_version_a_link_and_a_song_with_no_file(root):
+    api, rec = make_api(root, api_class=CliApi)
+    qobuz = api.use_preview("t2", QOBUZ_ROW)
+    assert qobuz["qobuz"] and qobuz["source_name"] == "Qobuz" and qobuz["words"].endswith(engine_words.USE_DRY_QOBUZ)
+    link = api.use_preview("t2", url="https://youtu.be/zzzzzzzzzzz")
+    assert (link["cand_id"], link["title"], link["duration_s"], link["link"], link["source"]) == (
+        None, None, None, "https://youtu.be/zzzzzzzzzzz", "youtube")
+    assert link["words"].startswith(engine_words.USE_DRY.format(what=engine_words.USE_DRY_LINK, source="YouTube"))
+    none = api.use_preview("t3", a_row())  # t3 has no file: nothing moves
+    assert none["ok"] and none["current"] is None and none["to"] is None and none["parked"] is None
+    assert engine_words.USE_DRY_CURRENT[:14] not in none["words"]
+    assert api.use_preview("t2")["message"] == engine_words.NO_VERSION_GIVEN
+    assert api.use_preview("t2", a_row(), "https://youtu.be/zzzzzzzzzzz")["message"] == engine_words.NO_VERSION_GIVEN
+
+
+def test_use_preview_names_the_login_a_download_goes_through(root):
+    save_settings(root.settings_file, Settings(accounts={"youtube": Account("chrome", 30)}))
+    api, rec = make_api(root, api_class=CliApi)
+    dry = api.use_preview("t2", a_row())
+    assert dry["account"] == "youtube"
+    assert dry["words"].endswith(engine_words.USE_DRY_ACCOUNT.format(account="YouTube Premium"))
+    assert api.use_preview("t2", a_row(source="soundcloud", id="5", url="https://api.soundcloud.com/tracks/5"))[
+        "account"] is None  # no SoundCloud login
+    assert api.use_preview("t2", QOBUZ_ROW)["account"] is None
+
+
+def test_a_link_to_the_current_version_is_refused_before_a_lookup(root):
+    api, rec = make_api(root, api_class=CliApi)
+    for answer in (api.prejob_use_link("t2", "https://youtu.be/abcdefghijk"),
+                   api.use_preview("t2", url="https://www.youtube.com/watch?v=abcdefghijk")):
+        assert (answer["kind"], answer["message"]) == ("refused", ops.CURRENT_VERSION)
+    # the same video on YouTube Music is another version (another key): the job allows it
+    assert api.prejob_use_link("t2", "https://music.youtube.com/watch?v=abcdefghijk") == {"ok": True}
+
+
+def test_use_preview_of_the_current_version_is_refused(root):
+    api, rec = make_api(root, api_class=CliApi)
+    answer = api.use_preview("t2", a_row(source="youtube", id="abcdefghijk"))
+    assert (answer["kind"], answer["message"]) == ("refused", ops.CURRENT_VERSION)
+
+
+def test_a_remembered_version_found_protected_is_no_longer_offered_or_resolved(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback)
+    assert api.search_candidates("t2")["ok"]
+    assert api.resolve("candidate", ["cand:youtube_music:abc"])["ok"]
+    candidates.mark_protected(root, "youtube_music:abc")  # found protected since: never offered or used again
+    answer = api.resolve("candidate", ["cand:youtube_music:abc"])
+    assert (answer["kind"], answer["reason"]) == ("bad_args", "unknown_id")
+    assert answer["message"].endswith(engine_words.VERSION_PROTECTED.format(id="cand:youtube_music:abc"))
+    assert "cand:youtube_music:abc" not in [r["cand_id"] for r in api.search_candidates("t2")["candidates"]]
+
+
+def test_a_version_id_resolves_to_what_the_search_remembered(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback)
+    assert api.search_candidates("t2")["ok"]
+    resolved = api.resolve("candidate", ["cand:youtube_music:abc"])
+    assert resolved["kind"] == "candidate"
+    assert resolved["resolved"] == [{**{f: getattr(candidates.remembered(root, "youtube_music:abc"), f)
+                                        for f in api_mod.CANDIDATE_FIELDS}, "key": "youtube_music:abc"}]
+    assert resolved["resolved"][0]["url"] == "https://music.youtube.com/watch?v=abc"
+    for text, reason, words in (("cand:youtube_music:zzz", "unknown_id",
+                                 engine_words.VERSION_UNKNOWN.format(id="cand:youtube_music:zzz")),
+                                ("cand:spotify:x", "unknown_id", engine_words.VERSION_FORM),
+                                ("cand:abc", "unknown_id", "is not a version id")):
+        answer = api.resolve("candidate", [text])
+        assert (answer["kind"], answer["reason"]) == ("bad_args", reason) and words in answer["message"], text
+    wrong = api.resolve("candidate", ["youtube_music:abc"])
+    assert (wrong["kind"], wrong["reason"]) == ("bad_args", "bad_id_kind")
+    assert api.resolve("candidate", ["  cand:youtube_music:abc "])["ok"]
+    assert engine_words.VERSION_UNKNOWN.format(id="cand:youtube_music:zzz") == api.resolve(
+        "candidate", [" cand:youtube_music:zzz "])["message"]
+
+
+def test_the_resolved_version_is_one_to_candidate_takes(root):
+    api, rec = make_api(root, api_class=CliApi, fallback=FakeFallback, process=fake_process)
+    assert api.search_candidates("t2")["ok"]
+    row = api.resolve("candidate", ["cand:youtube_music:abc"])["resolved"][0]
+    f = wait_job(api, rec, api.use_candidate("t2", row))
+    assert f.ok and load_state(root)["tracks"]["t2"]["source_id"] == "abc"

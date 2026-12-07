@@ -273,7 +273,7 @@ def fake_open(tmp_path, monkeypatch, *login_errors):
     monkeypatch.setattr(qobuz, "_load_config", lambda p: cfg)
     monkeypatch.setattr(qobuz, "QobuzClient", LoginClient)
     monkeypatch.setattr(qobuz, "_clear_app_secrets", lambda paths, c: cleared.append(c))
-    monkeypatch.setattr(qobuz, "_save_secrets", lambda paths, c, credentials=False: c.save_file())
+    monkeypatch.setattr(qobuz, "_save_secrets", lambda paths, c: c.save_file())
     return cfg, clients, cleared
 
 
@@ -305,7 +305,7 @@ def test_login_message_never_contains_streamrip_text(tmp_path, monkeypatch, retr
         QobuzSource.open(Paths(tmp_path, support=tmp_path / ".support"))
     text = str(excinfo.value)
     assert "5f4dcc3b" not in text and "dj@example.com" not in text and "params" not in text
-    assert "discjockey update" in text
+    assert "discjockey tools update" in text and text.endswith("then sign in to Qobuz again.")
 
 
 @pytest.mark.parametrize("error, rejected", [("AuthenticationError", True), ("MissingCredentialsError", True),
@@ -371,7 +371,7 @@ def test_password_login_failure_is_a_plain_message(tmp_path, monkeypatch):
     monkeypatch.setattr(qobuz, "QobuzClient", Refusing)
     with pytest.raises(QobuzError) as excinfo:
         qobuz.password_login(Paths(tmp_path, support=tmp_path / ".support"), "dj@example.com", "secret pw")
-    assert str(excinfo.value) == "Qobuz did not accept your login. Run: discjockey setup"
+    assert str(excinfo.value) == "Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password."
     assert isinstance(excinfo.value, qobuz.QobuzLoginRejected)
 
 
@@ -458,3 +458,22 @@ def test_write_config_needs_no_music_folder(tmp_path):
     path = write_config(SupportPaths(support=tmp_path / "support"))
     assert path == tmp_path / "support" / "streamrip" / "config.toml"
     assert Config(str(path)).file.downloads.folder == str(tmp_path / "support" / "streamrip" / "downloads")
+
+
+def test_login_problem_says_how_to_sign_in_again_and_never_names_the_old_setup():
+    from streamrip.exceptions import AuthenticationError, InvalidAppIdError
+    assert qobuz.login_problem(AuthenticationError("x")) == (
+        "Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
+    assert qobuz.login_problem(InvalidAppIdError("x")) == (
+        "Qobuz did not accept Discjockey's app key, even after fetching a new one. Qobuz probably changed its web player: "
+        "update the download tools (`discjockey tools update`), then sign in to Qobuz again.")
+    assert qobuz.login_problem(RuntimeError("x")) == (
+        "Could not log in to Qobuz (RuntimeError). Check the internet connection; if it keeps happening, update the "
+        "download tools (`discjockey tools update`), then sign in to Qobuz again.")
+
+
+def test_open_without_a_config_says_where_to_sign_in(tmp_path):
+    with pytest.raises(qobuz.QobuzNotSetUp) as excinfo:
+        QobuzSource.open(Paths(tmp_path, support=tmp_path / ".support"))
+    assert str(excinfo.value) == ("Qobuz is not set up yet. Sign in to Qobuz in Settings, or with `discjockey login qobuz "
+                                  "--email <e-mail> --password-stdin`.")

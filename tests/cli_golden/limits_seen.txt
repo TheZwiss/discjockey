@@ -1,0 +1,4 @@
+The warning signs of Qobuz are marked as seen. `limits show qobuz` still lists them for 14 days.
+
+Service     qobuz
+Seen until  2026-10-20T21:47:00

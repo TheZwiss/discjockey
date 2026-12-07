@@ -28,7 +28,7 @@ const mapped = Object.keys(answers).filter((m) => contract.has(m));
 /** The arguments each mapped method is called with (a read with no argument needs none). */
 const CANDIDATE = {
   source: 'qobuz', id: 'q9', title: 'Get Naughty', artist: 'Armin Hermann', duration_s: 268, url: null, isrc: null, album: null,
-  label: null, image_url: null, key: 'qobuz:q9', source_name: 'Qobuz', length_diff_s: 0, can_preview: false, score: 1,
+  label: null, image_url: null, key: 'qobuz:q9', cand_id: 'cand:qobuz:q9', source_name: 'Qobuz', length_diff_s: 0, can_preview: false, score: 1,
   matches: true, length_ok: true, current: false, rejected: false,
 };
 // The methods of one scenario share one fake, in this order: reads first, then the writes that keep the songs'
@@ -66,7 +66,7 @@ const SAMPLE_ARGS: Record<string, Args> = {
   stop_refresh: [], stop: [], stop_sign_in: [], refresh: [false], start_sync: startSyncArgs, save_limits: ['qobuz', 60, 0],
   mark_warnings_seen: ['qobuz'], rescan_library: [],
   todo: ['all', true], track: ['t2'], missing_files_preview: [['t1', 't2'], 'download_again'],
-  hide: ['t2', true], never_download: async (b) => [await planned(b), true], upgrade: [['t2'], 'same_track'], undo_upgrade: [['t2']],
+  hide: [['t2'], true], never_download: async (b) => [[await planned(b)], true], upgrade: [['t2'], 'same_track'], undo_upgrade: [['t2']],
   upgrade_all: [], rekordbox_checked: [['t2']], missing_files: [['t1', 't2'], 'download_again'],
   add_bought_file: ['t2', '/Users/you/Downloads/t2.flac'], use_candidate: ['t2', CANDIDATE],
   use_link: ['t2', 'https://www.youtube.com/watch?v=abcdefghijk'], reject_current: ['t2'],
@@ -214,7 +214,7 @@ describe('the fake bridge answers fit their schemas', () => {
     const read = await fakeProblems('library', ['all', null, '', 'all', 'artist'], openFake('normal'), wrong);
     expect(read.bad).not.toBe('');
     expect(read.checked).toBe(true);
-    const job = await fakeProblems('hide', ['t2', true], openFake('normal'), wrong);   // the job's result is not a Freshness
+    const job = await fakeProblems('hide', [['t2'], true], openFake('normal'), wrong);   // the job's result is not a Freshness
     expect(job.bad).not.toBe('');
     expect(job.bad).not.toMatch(/never finished|no result shape/);
   });

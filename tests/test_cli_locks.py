@@ -356,6 +356,114 @@ def _watched_id(api, rec) -> int:
     return next(r["id"] for r in api.watched_folders()["folders"] if r["kind"] == "import")
 
 
+def _crate(api, rec) -> str:
+    """The path of a crate of a watched folder, made before the call that is measured: `outside/Crates/House` holds a
+    file, `outside/Crates` is watched (`_watch`'s folder holds no crate: its files lie in the watched folder itself)."""
+    import hub_helpers
+    from pathlib import Path
+    root = Path(api._paths.root)
+    crate = hub_helpers.import_folder(root.parent, 1, name="Crates/House")
+    assert wait_job(api, rec, api.add_watched_folder(str(crate.parent))).ok
+    rec_words = getattr(api, "lock_recorder", None)
+    if rec_words is not None:
+        rec_words.words.clear()  # `folder add`'s locks are not the call's
+    return str(crate)
+
+
+def _kept_group(api, rec) -> dict:
+    """The import's duplicate group (formed by `hub_helpers.own_questions`; the import it runs takes locks that are not the
+    call's, so the recorder is cleared)."""
+    import hub_helpers
+    group = hub_helpers.own_questions(api._paths)["group"]
+    api.lock_recorder.words.clear()
+    return group
+
+
+def _kept_preview(api, rec):
+    """`duplicate keep --dry-run`: the preview of keeping the group's first file: a read, no lock."""
+    group = _kept_group(api, rec)
+    answer = api.keep_preview(group["group_id"], [f["path"] for f in group["files"]], group["files"][0]["file_id"])
+    assert answer["ok"] and answer["moves"], answer
+
+
+def _kept_file(api, rec):
+    """`duplicate keep <group> <file>`: a real keep of the group's first file, through to the end of its job."""
+    group = _kept_group(api, rec)
+    paths = [f["path"] for f in group["files"]]
+    assert wait_job(api, rec, api.keep_file(group["group_id"], group["files"][0]["file_id"], paths)).ok
+
+
+def _kept_all(api, rec):
+    """`duplicate keep <group> --all`: a real Keep all, through to the end of its job."""
+    group = _kept_group(api, rec)
+    assert wait_job(api, rec, api.keep_duplicates(group["group_id"], [f["path"] for f in group["files"]])).ok
+
+
+def _bought(api) -> str:
+    """A WAV in Downloads beside the music folder, and the audio check faked (the file is not real audio)."""
+    api._svc.analyze = lambda p: ("pcm_s16le", None)
+    src = api._paths.root.parent / "Downloads" / "Get Naughty (Extended).wav"
+    src.parent.mkdir(exist_ok=True)
+    src.write_bytes(b"RIFF bought")
+    return str(src)
+
+
+def _use_previewed(api, rec):
+    """The dry run of `version use`: a search first (the fake fallback; its locks cleared), then the preview of a version it found."""
+    from test_hub_api_write import FakeFallback
+    api._svc.fallback = FakeFallback
+    row = api.search_candidates("t2")["candidates"][1]
+    api.lock_recorder.words.clear()
+    answer = api.use_preview("t2", row)
+    assert answer["ok"], answer
+
+
+def _searched(api, rec):
+    """`version search`: the fake fallback finds one version; a read job over the network: no lock."""
+    from test_hub_api_write import FakeFallback
+    api._svc.fallback = FakeFallback
+    answer = api.search_candidates("t2")
+    assert answer["ok"], answer
+
+
+def _previewed(api, rec):
+    """`version preview`: a search first (its locks cleared), then 30 seconds of a version it found, the conversion faked."""
+    import pytest
+    from discjockey import candidates
+    from test_hub_api_write import FakeFallback
+    api._svc.fallback = FakeFallback
+    row = api.search_candidates("t2")["candidates"][1]
+    api.lock_recorder.words.clear()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(candidates.audio, "convert_to_aiff", lambda src, dst, **kw: dst.write_bytes(b"AIFF"))
+        answer = api.preview("t2", row)
+    assert answer["ok"], answer
+
+
+def _used(api, rec, *, link: bool = False):
+    """`version use`: the version a search found (or a link's), downloaded and made the song's file by the fakes."""
+    from test_hub_api_write import FakeFallback, fake_process
+    api._svc.fallback = FakeFallback
+    api._svc.process = fake_process
+    if link:
+        api.lock_recorder.words.clear()
+        answer = api.use_link("t2", "https://youtu.be/zzzzzzzzzzz")
+    else:
+        row = api.search_candidates("t2")["candidates"][1]
+        api.lock_recorder.words.clear()
+        answer = api.use_candidate("t2", row)
+    assert wait_job(api, rec, answer).ok
+
+
+def _never(api, rec):
+    """`track never t4`: the hub fixture's read stored first (t4 is a planned download), the recorder cleared, then the job."""
+    from discjockey.models import FetchedPlaylist, PlaylistLine
+    hub_helpers.store_sync_read(api._paths, [FetchedPlaylist(PlaylistLine("Hard_Bounce", hub_helpers.ID1, 2),
+                                                             hub_helpers.TRACKS[hub_helpers.ID1], [])])
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.never_download(["t4"], True)).ok
+
+
 def _tidied(api, rec):
     """A file placed in a folder the playlist order does not put it in (the recorder cleared: its locks are not the call's),
     then `tidy run --all`, through to the end of its job. Returns the batch's id."""
@@ -460,7 +568,25 @@ def _previewed_move(api, rec):
     assert answer["ok"], answer
 
 
+def _updated(api, rec):
+    """A stubbed download of a newer yt-dlp: the support lock is taken once it is in memory, to change tools/."""
+    from tools_helpers import CheckRun, FakePyPI
+    api._svc.fetch, api._svc.run = FakePyPI("2099.01.01", "0.8.1"), CheckRun()
+    assert wait_job(api, rec, api.update_tools()).ok
+
+
+def _rolled_back(api, rec):
+    """`tools rollback` after an update made before the call that is measured (the update's locks are not the call's)."""
+    _updated(api, rec)
+    rec_words = getattr(api, "lock_recorder", None)
+    if rec_words is not None:
+        rec_words.words.clear()
+    assert wait_job(api, rec, api.rollback_tools()).ok
+
+
 DRIVERS = {
+    "update_tools": _updated,  # `tools update`: the support lock only, no library lock
+    "rollback_tools": _rolled_back,  # `tools rollback`: the support lock only
     "rekordbox_preview": _preview,
     "batches": lambda api, rec: api.batches(),
     "batch_detail": lambda api, rec: api.batch_detail("moves:1"),
@@ -490,6 +616,21 @@ DRIVERS = {
     "rescan_library": lambda api, rec: wait_job(api, rec, api.rescan_library()),
     "fill_facts": lambda api, rec: wait_job(api, rec, api.fill_facts()),
     "facts_preview": lambda api, rec: api.facts_preview(),
+    "hide": lambda api, rec: wait_job(api, rec, api.hide(["t2"], True)),
+    "never_download": _never,  # the plan is derived, t4 is set to never
+    "add_bought_file": lambda api, rec: wait_job(api, rec, api.add_bought_file("t2", _bought(api))),  # the library lock for the whole job
+    "reject_current": lambda api, rec: wait_job(api, rec, api.reject_current("t2")),
+    "add_file_preview": lambda api, rec: api.add_file_preview("t2", _bought(api)),  # a read: no lock
+    "reject_preview": lambda api, rec: api.reject_preview("t2"),  # a read: no lock
+    "search_candidates": _searched,  # a read job: the sources over the network, no lock
+    "preview": _previewed,  # a read job: 30 seconds of a version, no lock
+    "use_candidate": lambda api, rec: _used(api, rec),  # the library lock for the whole job
+    "use_link": lambda api, rec: _used(api, rec, link=True),
+    "use_preview": _use_previewed,  # a read: no lock, no request to any source
+    "keep_preview": _kept_preview,
+    "keep_file": _kept_file,
+    "keep_duplicates": _kept_all,
+    "answer_same_song": lambda api, rec: wait_job(api, rec, api.answer_same_song("t4", "local:3", True)),  # no question is open here (no stored read): the job ends `changed` and still holds its lock
     "track": lambda api, rec: api.track("t2"),
     "todo": lambda api, rec: api.todo(),
     "find_tracks": lambda api, rec: api.find_tracks("naughty"),
@@ -517,12 +658,31 @@ DRIVERS = {
     "make_aiff": _aiff_run("make_aiff"),
     "settings_view": lambda api, rec: api.settings_view(),  # a read of the support folder's file: no lock
     "set_auto_upgrade": lambda api, rec: wait_job(api, rec, api.set_auto_upgrade(False)),
+    "save_limits": lambda api, rec: wait_job(api, rec, api.save_limits("qobuz", 40)),  # `limits set`
+    "mark_warnings_seen": lambda api, rec: wait_job(api, rec, api.mark_warnings_seen("qobuz")),  # `limits seen`
+    "set_read_liked_music": lambda api, rec: wait_job(api, rec, api.set_read_liked_music(False)),  # `settings set read-liked-music`
+    "setup_skip_import": lambda api, rec: api.setup_skip_import(),  # `setup skip-import`: a brief save, no job
+    "set_music_folder": lambda api, rec: _music_elsewhere(api, rec),  # `setup music`: a brief save, no job
     "sync_scope": lambda api, rec: api.sync_scope(),  # a read of the support folder's file: no lock
     "set_sync_scope": lambda api, rec: wait_job(api, rec, api.set_sync_scope([], ["kind:weekly"])),  # `sync scope on|off`
+    "setup_skip_qobuz": lambda api, rec: wait_job(api, rec, api.setup_skip_qobuz()),  # `login skip qobuz`
+    "setup_skip_spotify": lambda api, rec: wait_job(api, rec, api.setup_skip_spotify()),  # `login skip spotify`
+    "setup_forget_account": lambda api, rec: wait_job(api, rec, api.setup_forget_account("youtube")),  # `login sign-out youtube`
+    "spotify_sign_out": lambda api, rec: _spotify_signed_out(api, rec),  # `login sign-out spotify`: the support lock only (it never calls `_update_settings`)
+    "qobuz_check_login": lambda api, rec: _qobuz_checked(api, rec),  # `login check qobuz`
+    "setup_account": lambda api, rec: _account_checked(api, rec),  # `login use` and `login check youtube`: the check (a fake) then the save
+    "setup_qobuz_login": lambda api, rec: _qobuz_signed_in(api, rec),  # `login qobuz`: the real `_save_login` (a fake Qobuz client): the support lock, then the settings write
+    "setup_save_client_id": lambda api, rec: wait_job(api, rec, api.setup_save_client_id("a" * 32)),  # `login spotify`: the support lock only
+    "setup_spotify_login": lambda api, rec: _spotify_signed_in(api, rec),  # `login sign-in spotify`: it waits with no lock, its saves take the support and the library lock
+    "account_sign_in": lambda api, rec: _signed_in(api, rec),  # `login sign-in`: it waits with no lock, its save takes the support and the library lock
     "add_watched_folder": lambda api, rec: _watch(api, rec),
     "removal_preview": lambda api, rec: api.removal_preview(_watched_id(api, rec)),
     "missing_files": lambda api, rec: wait_job(api, rec, api.missing_files(["t3"], "download_again")),  # a skipped song: the job still takes its lock
     "missing_files_preview": lambda api, rec: api.missing_files_preview(["t2"], "download_again"),
+    "edit_favourites": lambda api, rec: api.edit_favourites("add", [sorted(api._sidebar_targets()[0])[0]]),  # a brief save: no lock
+    "set_favourites": lambda api, rec: api.set_favourites([sorted(api._sidebar_targets()[0])[0]]),
+    "set_crates_shown": lambda api, rec: api.set_crates_shown([_crate(api, rec)], False),
+    "set_crate_shown": lambda api, rec: api.set_crate_shown(_crate(api, rec), False),
     "remove_watched_folder": lambda api, rec: wait_job(api, rec, api.remove_watched_folder(_watched_id(api, rec))),
     "tidy_up": _tidied,  # `tidy run --all`: the library lock for the whole job, no rekordbox
     "undo_moves": _tidy_undone,  # `batch undo moves:<n> --yes`
@@ -662,6 +822,83 @@ def test_the_order_check_fails_when_the_library_is_taken_while_the_reader_hold_i
     assert disorder_of(rec.events) is None
 
 
+def _spotify_signed_out(api, rec):
+    """`login sign-out spotify`: a saved Client ID and token first (the set-up's locks are not the call's)."""
+    api._save_spotify_app("a" * 32, "DJ One")
+    api._support.spotify_token.write_text('{"refresh_token": "r"}')
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.spotify_sign_out()).ok
+
+
+def _qobuz_checked(api, rec):
+    """`login check qobuz` on a fake Qobuz that finds music: it asks no service. The pacer's slot is the support folder's."""
+    from types import SimpleNamespace
+    api._svc.open_qobuz = lambda support: SimpleNamespace(search=lambda query, limit=10: ["hit"], close=lambda: None)
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.qobuz_check_login()).ok
+
+
+def _qobuz_signed_in(api, rec):
+    """`login qobuz`: the real `qobuz.password_login` -> `_save_login`, which takes its support lock; only Qobuz is a fake (a
+    client whose login does nothing, a test search that finds music). The settings write after it is the job's."""
+    from unittest import mock
+
+    from discjockey import qobuz
+
+    class Client:
+        def __init__(self, cfg):
+            pass
+
+        async def login(self):
+            pass
+
+    api.lock_recorder.words.clear()
+    with mock.patch.object(qobuz, "QobuzClient", Client), mock.patch.object(qobuz, "_test_search", lambda client, runner: None):
+        assert wait_job(api, rec, api.setup_qobuz_login("dj@example.com", "a password")).ok
+
+
+def _spotify_signed_in(api, rec):
+    """`login sign-in spotify`: a saved Client ID first (the set-up's locks are not the call's); the browser part is a fake
+    `spotify.login` that writes the token file under the support lock, as the real one does (a new login is never
+    staged, issue 42), and a fake account."""
+    from unittest import mock
+
+    from discjockey.sources import spotify
+    api._save_spotify_app("a" * 32, None)
+    api.lock_recorder.words.clear()
+    def fake_login(client_id, token_path, **kw):
+        with library.support_lock(token_path.parent):
+            spotify._write_token_file(token_path, {"access_token": "a", "refresh_token": "r", "expires_at": 4102444800})
+
+    with mock.patch.object(spotify, "login", fake_login), \
+            mock.patch.object(spotify, "current_user", lambda session: ("dj1", "DJ One")):
+        assert wait_job(api, rec, api.setup_spotify_login()).ok
+
+
+def _account_checked(api, rec):
+    """`login use` / `login check youtube|soundcloud`: the check reads no browser (a fake fallback); the save is the call's."""
+    from types import SimpleNamespace
+    api._svc.fallback = lambda **kw: SimpleNamespace(
+        check_account=lambda *a, **k: {"ok": True, "problem": None, "kbps": 256, "detail": ""})
+    api.lock_recorder.words.clear()
+    assert wait_job(api, rec, api.setup_account("youtube", "chrome")).ok
+
+
+def _signed_in(api, rec):
+    """`login sign-in`: a browser that is there and already shows a login, a fake check; no page opens (the services' opener
+    records). The set-up's locks are not the call's."""
+    from types import SimpleNamespace
+    from unittest import mock
+
+    from discjockey import browsers
+    api._svc.fallback = lambda **kw: SimpleNamespace(
+        check_account=lambda *a, **k: {"ok": True, "problem": None, "kbps": 256, "detail": ""})
+    api.lock_recorder.words.clear()
+    with mock.patch.object(browsers, "installed", lambda home, apps=None: ["chrome"]), \
+            mock.patch.object(browsers, "logins", lambda s, b, h: {"readable": True, "problem": None, "profiles": ["Default"]}):
+        assert wait_job(api, rec, api.account_sign_in("youtube", "chrome")).ok
+
+
 def _music_elsewhere(api, rec):
     other = api._paths.root.parent / "other music"
     assert api.set_music_folder(str(other))["ok"]
@@ -669,9 +906,14 @@ def _music_elsewhere(api, rec):
 
 SETTINGS_WRITES = {  # every settings write of the hub that takes both the support lock and the library lock
     "set_auto_upgrade (settings set)": lambda api, rec: wait_job(api, rec, api.set_auto_upgrade(False)),
+    "save_limits (limits set)": lambda api, rec: wait_job(api, rec, api.save_limits("qobuz", 40)),
+    "mark_warnings_seen (limits seen)": lambda api, rec: wait_job(api, rec, api.mark_warnings_seen("qobuz")),
+    "set_read_liked_music (settings set)": lambda api, rec: wait_job(api, rec, api.set_read_liked_music(False)),
     "setup_skip_qobuz": lambda api, rec: wait_job(api, rec, api.setup_skip_qobuz()),
     "setup_skip_spotify": lambda api, rec: wait_job(api, rec, api.setup_skip_spotify()),
     "setup_forget_account": lambda api, rec: wait_job(api, rec, api.setup_forget_account("youtube")),
+    "setup_qobuz_login": _qobuz_signed_in,
+    "setup_spotify_login": _spotify_signed_in,
     "setup_skip_import (brief save, no job)": lambda api, rec: api.setup_skip_import(),
     "set_music_folder (setup music)": _music_elsewhere,
 }
@@ -683,7 +925,7 @@ def test_a_settings_write_takes_the_support_lock_first_then_the_library_lock_bri
     read-change-write and the library lock inside it, in a job and outside one, on the command line's path and the
     window's."""
     words = order_of(box, SETTINGS_WRITES[name])
-    assert words == ["support", "library"], words
+    assert [w for i, w in enumerate(words) if i == 0 or w != words[i - 1]] == ["support", "library"], words  # a login's own saves take the support lock first, more than once
     ranks = [LOCK_ORDER.index(w) for w in words]
     assert ranks == sorted(ranks)
 
@@ -709,14 +951,7 @@ def test_a_brief_settings_save_outside_a_job_takes_the_library_briefly_and_the_s
 
 
 def test_a_support_only_job_takes_the_support_lock_and_no_library_lock(box):
-    from tools_helpers import CheckRun, FakePyPI
-
-    def update(api, rec):
-        # a stubbed download of a newer yt-dlp: the lock is taken once it is in memory, to change tools/
-        api._svc.fetch, api._svc.run = FakePyPI("2099.01.01", "0.8.1"), CheckRun()
-        assert wait_job(api, rec, api.update_tools()).ok
-
-    assert taken_by(box, update) == {"support"}
+    assert taken_by(box, _updated) == {"support"}
     assert taken_by(box, lambda api, rec: wait_job(api, rec, api.rollback_tools())) == {"support"}
 
 

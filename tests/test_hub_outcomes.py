@@ -98,11 +98,15 @@ def test_pick_of_nothing_is_ok_and_of_unknown_is_an_error():
 def test_a_step_with_no_command_of_its_own_has_a_null_then():
     """`then` is a command or None (run the same command again), never prose (C-13)."""
     for name, fields in (("quit_rekordbox", {}), ("folder_access", {"app": "A", "folder": "F"}),
-                         ("connect_drive", {"drive": "D"})):
+                         ("connect_drive", {"drive": "D"}), ("keychain", {"browser": "Chrome"}),
+                         ("full_disk_access", {"app": "Terminal"})):
         assert outcomes.person_step(name, **fields)["then"] is None
     assert outcomes.person_step("relocate_new", tracks="t1")["then"] == "check done t1"
     assert outcomes.person_step("install_tools", hint="brew install ffmpeg")["then"] == "tools status"
-    assert all(step.then is None or step.then.startswith(("check done", "tools status")) for step in outcomes.STEPS.values())
+    assert outcomes.person_step("add_to_path", folder="/x/bin")["then"] == "where"
+    assert outcomes.person_step("sign_in", site="YouTube", browser="Chrome", job="j1")["then"] == "job wait j1"
+    assert all(step.then is None or step.then.startswith(("check done", "tools status", "where", "job wait", "login qobuz", "login spotify"))
+               for step in outcomes.STEPS.values())
 
 
 def test_person_step_fills_its_words():
@@ -111,8 +115,11 @@ def test_person_step_fills_its_words():
     assert step["say"].startswith("Allow Discjockey to open Music")
     assert outcomes.person_step("quit_rekordbox") == {
         "id": "step:quit_rekordbox", "say": "Quit rekordbox, then tell me to carry on.", "then": None}
+    assert outcomes.person_step("reopen_window") == {
+        "id": "step:reopen_window", "say": "Quit Discjockey and open it again.", "then": None}
     assert set(outcomes.STEPS) == {"quit_rekordbox", "relocate_new", "reload_tag", "look", "folder_access", "connect_drive",
-                                   "folder_gone", "install_tools"}
+                                   "folder_gone", "install_tools", "reopen_window", "add_to_path", "sign_in", "keychain",
+                                   "full_disk_access", "qobuz_password", "spotify_app"}
 
 
 class Fake:

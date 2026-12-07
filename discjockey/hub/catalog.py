@@ -49,7 +49,8 @@ class Arg:
     `HubApi.resolve` kind that turns what the user typed (a path, `last`, `folder:<path>`) into the method's argument;
     the command line never looks anything up itself. A `secret` is refused inside `call --args`. `required` is "a flag
     the command cannot do without" (`--to`, `--file`): a plain flag is generated from a parameter with a default, so
-    only an entry can say it (see `required()`)."""
+    only an entry can say it (see `required()`). `word` is what `help` and the usage errors print for the value when
+    the parameter's name is not what a person types (a count is `N`, as in `--limit N`)."""
     flag: str | None = None
     positional: bool = False
     type: str = "str"
@@ -57,6 +58,7 @@ class Arg:
     resolve: str | None = None
     secret: bool = False
     required: bool = False
+    word: str | None = None
 
 
 @dataclass(frozen=True)
@@ -87,8 +89,8 @@ DROPPED = frozenset(("media_url", "select", "setup_check_account"))
 
 # Commands that run no engine method of their own: the command line's own words.
 # The `job` words read the registry directly (`cli/follow.py`); the window's job methods below have no command of their own.
-HOUSEKEEPING = (("help",), ("where",), ("app", "open"), ("call",), ("job", "list"), ("job", "show"), ("job", "follow"),
-                ("job", "wait"), ("job", "stop"))
+HOUSEKEEPING = (("help",), ("where",), ("app", "open"), ("app", "install-command"), ("call",), ("job", "list"),
+                ("job", "show"), ("job", "follow"), ("job", "wait"), ("job", "stop"))
 
 # What the window asks before it does a `needs_yes` command, and says under the question: `<command> -> words`. A
 # command line that is run without `--yes` answers `refused`, `needs_yes` with these words as `message`; a command
@@ -99,7 +101,15 @@ CONFIRM: dict[str, str] = {
     "track undo": "Undo the last step of these tracks? Your old files go back where they were.",
     "batch undo": "Undo every step this batch did? Your old files go back where they were.",
     "folder remove": "Stop watching this folder? Discjockey forgets its files; the files stay where they are.",
+    "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.",
     "missing remove": f"Remove these songs from your library? {missing_rule.REMOVE_CONFIRM_BODY}",
+    "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
+                   "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
+                   "folder.",
+    "tools rollback": "Go back to the yt-dlp from before the last update? Use this when downloads got worse after it.",
+    "login sign-out": "Sign out? Discjockey forgets which browser holds the login. Downloads use the free streams until "
+                      "you sign in again; your browser stays signed in.",
+    "login sign-out spotify": "Sign out of Spotify? Discjockey stops reading your playlists until you connect again.",
     "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
                          "since is dropped. Your library as it is now is saved first.",
 }
@@ -125,16 +135,31 @@ ALL_METHOD: dict[str, str] = {"upgrade apply": "upgrade_all", "aiff convert": "m
 AIFF = ("aiff convert", "aiff rename")
 ALL_NARROWS: dict[str, tuple[str, ...]] = {"aiff convert": ("where", "todo"), "aiff rename": ("where",)}
 
-# A command with a switch that runs only part of it: `<command> -> (the flag, the method the switch runs)`. The parser offers
-# the flag, `call.choose` picks the switch's entry with it (the command's other entry without it) and `parser.SWITCH_ALONE_WORDS`
-# is what a line that mixes it with the whole run's words hears. `sync run --auto-upgrade-only` is the sync's last phase alone.
-SWITCHES: dict[str, tuple[str, str]] = {"sync run": ("--auto-upgrade-only", "auto_upgrade_run")}
+# A command with a switch that runs another entry of the command: `<command> -> (the flag, the method the switch runs)`. The
+# parser offers the flag, `call.choose` picks the switch's entry with it (the command's other entry without it) and
+# `parser.SWITCH_WORDS` is what a line that gives the switch a word its entry does not take hears. `sync run
+# --auto-upgrade-only` is the sync's last phase alone; `duplicate keep --all` is Keep all (no file stays apart). A switch
+# whose flag is also a flag of its entry's parameters takes that parameter's value (`version use --link URL`: use_link's
+# `url`): `switch_value` names it, a bare switch has none.
+SWITCHES: dict[str, tuple[str, str]] = {"sync run": ("--auto-upgrade-only", "auto_upgrade_run"),
+                                        "duplicate keep": ("--all", "keep_duplicates"),
+                                        "version use": ("--link", "use_link")}
 
 
 def switch_of(entry: "Entry") -> str | None:
     """The flag whose entry `entry` is (`--auto-upgrade-only` for `auto_upgrade_run`), None for any other entry."""
     flag, method = SWITCHES.get(" ".join(entry.command), (None, None))
     return flag if entry.method == method else None
+
+
+def switch_value(command: str) -> str | None:
+    """The parameter a command's switch carries a value for (`url` of `version use --link URL`): the key of the switch
+    entry's `params` whose flag is the switch's flag; None for a bare switch or a command without one."""
+    if (switch := SWITCHES.get(command)) is None:
+        return None
+    flag, method = switch
+    return next((name for e in ENTRIES if e.method == method and " ".join(e.command) == command
+                 for name, arg in e.params.items() if arg.flag == flag), None)
 
 
 # How a command with several non-read entries picks the one that runs, `<command> -> the rule in words` (every such command
@@ -148,14 +173,11 @@ DISPATCH: dict[str, str] = {
     "sync run": "`--auto-upgrade-only` runs auto_upgrade_run (SWITCHES), else start_sync",
     "batch undo": "the id kind of the first word: `aiff:N` runs batch_undo, `moves:N` runs undo_moves",
     "version use": "`--link URL` runs use_link, else a candidate runs use_candidate",
-    "duplicate keep": "a file id as the second word runs keep_file, `--all` runs keep_duplicates",
-    "folder crates show": "several folders run set_crates_shown, one runs set_crate_shown",
-    "folder crates hide": "several folders run set_crates_shown, one runs set_crate_shown",
-    "folder crates default": "several folders run set_crates_shown, one runs set_crate_shown",
-    "login check": "the service word: qobuz runs qobuz_check_login, any other runs setup_account with the saved browser",
-    "login sign-in": "the service word: spotify runs setup_spotify_login, any other runs account_sign_in",
-    "login sign-out": "the service word: spotify runs spotify_sign_out, any other runs setup_forget_account",
-    "login skip": "the service word: qobuz runs setup_skip_qobuz, spotify runs setup_skip_spotify",
+    "duplicate keep": "`--all` runs keep_duplicates (SWITCHES), else keep_file with the file id; --dry-run runs keep_preview",
+    "login check": "the service word (`match_row`): qobuz runs qobuz_check_login, youtube or soundcloud run setup_account with the saved browser (`saved_browser`); another word is bad_args",
+    "login sign-in": "the service word (`match_row`): spotify runs setup_spotify_login, youtube or soundcloud run account_sign_in; another word is bad_args",
+    "login sign-out": "the service word (`match_row`): spotify runs spotify_sign_out, youtube or soundcloud run setup_forget_account; another word is bad_args",
+    "login skip": "the service word (`match_row`): qobuz runs setup_skip_qobuz, spotify runs setup_skip_spotify; another word is bad_args",
 }
 
 # The commands whose entry is picked by the id kind of one positional (`call.choose` reads the typed id's kind): `<command> ->
@@ -165,10 +187,16 @@ BY_ID_KIND: dict[str, tuple[str, str]] = {"batch undo": ("batch_id", "batch")}
 
 # The built methods that work without a bound music folder (every other one answers `refused`, `no_library` first): a
 # fact `help --json` lists as the `no_library` reason. tests/test_cli_housekeeping.py runs every built read with none
-# chosen to pin it (`set_auto_upgrade` and `set_sync_scope` are writes: probed by hand, they answer `ok` with none chosen).
+# chosen to pin it (the writes among them, `set_auto_upgrade`, `set_sync_scope`, `set_read_liked_music`, `set_music_folder`
+# and `setup_skip_import`, are pinned by tests/test_cli_settings_writes.py: they answer `ok` with none chosen; the tools
+# jobs, `update_tools` and `rollback_tools`, by tests/test_cli_tools_app.py; the login writes `setup_skip_qobuz`,
+# `setup_skip_spotify`, `setup_forget_account`, `spotify_sign_out`, `qobuz_check_login`, `setup_account`, `account_sign_in`,
+# `setup_qobuz_login`, `setup_save_client_id` and `setup_spotify_login`, by tests/test_cli_logins.py).
 NEEDS_NO_LIBRARY = frozenset(("settings_view", "rekordbox_status", "set_auto_upgrade", "sync_scope", "set_sync_scope",
-                              "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
-                              "open_external", "open_licenses", "open_privacy_settings", "doctor"))  # Settings works before a folder is chosen
+                              "set_read_liked_music", "set_music_folder", "setup_skip_import", "setup_skip_qobuz", "setup_skip_spotify",
+                              "setup_forget_account", "spotify_sign_out", "qobuz_check_login", "setup_account", "account_sign_in", "setup_qobuz_login", "setup_save_client_id", "setup_spotify_login", "check_music_folder", "setup_status", "setup_check_tools", "downloads_view", "find_logins", "app_update",
+                              "open_external", "open_licenses", "open_privacy_settings", "doctor",
+                              "update_tools", "rollback_tools"))  # Settings works before a folder is chosen
 
 # What a run that reads the playlist services ends with besides its own refusals: the problem kinds of `run.SetupProblem`
 # and `sources.SourceError` (`jobs.problem_of` hands them on as they are; each is a row of `outcomes.KIND_OUTCOME`).
@@ -184,6 +212,8 @@ AUTO_UPGRADE_PARTIAL = ("failed",)
 UNDO_PARTIAL = ("refused", "failed")
 # ... of Download again / Remove from library: a song that was skipped (its file came back, it gets the other action, ...)
 MISSING_PARTIAL = ("skipped",)
+# ... of the four switches (`track hide|unhide|never|download`): a song that was gone, or not in the sync plan
+SWITCH_PARTIAL = ("skipped",)
 # ... of a move batch's choices (`save_playlists`' folder renames and file moves): one that changed since the plan or the
 # command's start and was left out. The moves are no `results` rows, so `HubApi._result_words` says it
 MOVES_PARTIAL = ("skipped",)
@@ -196,36 +226,30 @@ def primary(entries: "list[Entry]") -> "Entry":
     return next((e for e in entries if e.kind in ("J", "B")), next((e for e in entries if e.kind != "R"), entries[0]))
 
 
-def stands_in(entry: "Entry") -> bool:
-    """Whether `entry` is a built read that answers the `--dry-run` of a write nobody has built yet (`limits_what_if` for
-    the planned `limits set`): until the write is built the command can only be tried, and this read is the whole of it.
-    Derived: the moment the write loses its `planned` label, the read stops standing in."""
-    return entry.kind == "R" and not entry.planned and any(
-        e.dry_run == entry.method for e in ENTRIES
-        if e.command == entry.command and e.kind in ("J", "B") and e.planned)
-
-
 def _is_built(entry: "Entry") -> bool:
     """Whether `entry` is a command the command line has now: not planned, and not a window-only or dropped row."""
     return not entry.planned and entry.kind not in ("W", "dropped")
 
 
 def command_built(command: str) -> bool:
-    """Whether the command line runs `command` (its words joined by spaces) as a write, not only as a stand-in's
-    `--dry-run`: an undo command that is not built yet is no undo to offer."""
-    return any(" ".join(e.command) == command and _is_built(e) and not stands_in(e) for e in ENTRIES)
+    """Whether the command line runs `command` (its words joined by spaces): an undo command that is not built yet is no
+    undo to offer."""
+    return any(" ".join(e.command) == command and _is_built(e) for e in ENTRIES)
 
 
-def dry_run_only(command: tuple[str, ...]) -> bool:
-    """Whether every built entry of `command` stands in for a write that is not built: the command line offers it with
-    `--dry-run` alone (`limits set`, `setup music`)."""
-    built = [e for e in ENTRIES if e.command == command and _is_built(e)]
-    return bool(built) and all(stands_in(e) for e in built)
+# The dry runs that read nothing a library scan holds: their answer says no `scan library` hint (`call._dry_run`)
+NO_SCAN_HINT = frozenset(("limits_what_if", "check_music_folder"))
 
 
 def entry_of(method: str, command: str) -> "Entry | None":
     """The entry of `method` whose command is `command` (a method that serves several commands has several entries)."""
     return next((e for e in by_method(method) if " ".join(e.command) == command), None)
+
+
+def method_args(entry: "Entry", args: Mapping[str, object]) -> dict:
+    """`args` without the words that picked `entry` (`entry.match`: `login skip qobuz`'s `service`): what the method gets.
+    A job's record keeps them (`call.start_job`), the call and the worker both strip them here."""
+    return {name: value for name, value in args.items() if name not in entry.match}
 
 
 # The other lists of a dry run's answer that hold the same files as the paged one, `method -> their paths`: a page of the
@@ -242,8 +266,76 @@ def dry_pages(entry: "Entry") -> "Entry | None":
 
 
 def confirm_words(entry: "Entry") -> str | None:
-    """The window's question for `entry`'s command, or None when no row names it (the reason's own words say it)."""
-    return CONFIRM.get(" ".join(entry.command) or entry.method)
+    """The window's question for `entry`'s command, or None when no row names it (the reason's own words say it). A row
+    that names its service (`login sign-out spotify`) has its own question first, else the command's."""
+    command = " ".join(entry.command) or entry.method
+    if entry.match and (own := CONFIRM.get(f"{command} {' '.join(entry.match.values())}")):
+        return own
+    return CONFIRM.get(command)
+
+
+# --- the service word of a `login` command (`Entry.match`): which of the command's rows a typed word picks ---
+
+def _rows_of(command: tuple[str, ...]) -> list[Entry]:
+    """Every row of the catalogue (built or planned) whose command is `command`."""
+    return [e for e in ENTRIES if e.command == command]
+
+
+def match_key(command: tuple[str, ...]) -> str | None:
+    """The name of the argument a command's `match` rows pick by (`service`), or None for a command whose rows name none.
+    Every row of a command names the same key."""
+    return next((key for e in _rows_of(command) for key in e.match), None)
+
+
+def _plain_words(command: tuple[str, ...], key: str) -> list[str] | None:
+    """The row of `command` without `match` takes the words of its `key` positional (its `word`'s `|` parts), or any word
+    when the positional names none; None when the command has no such row."""
+    row = next((e for e in _rows_of(command) if not e.match), None)
+    if row is None:
+        return None
+    word = row.params[key].word if key in row.params else None
+    return word.split("|") if word else []
+
+
+def match_row(command: tuple[str, ...], given: str) -> Entry | None:
+    """The row of `command` (built or planned) that the typed service word `given` picks: (1) the row whose `match` value
+    it is; (2) else the row without `match` when its positional names no words or `given` is one of them; (3) else None.
+    The parser and `call` both pick by this."""
+    key = match_key(command)
+    if key is None:
+        return None
+    rows = _rows_of(command)
+    if (row := next((e for e in rows if e.match.get(key) == given), None)) is not None:
+        return row
+    plain = _plain_words(command, key)
+    return next(e for e in rows if not e.match) if plain is not None and (not plain or given in plain) else None
+
+
+def match_words(command: tuple[str, ...]) -> list[str]:
+    """Every word a command's service positional takes: the words of its row without `match`, then the `match` values not
+    listed yet (in the catalogue's order)."""
+    key = match_key(command)
+    words = list(_plain_words(command, key) or [])
+    return words + [v for e in _rows_of(command) if (v := e.match.get(key)) is not None and v not in words]
+
+
+def row_words(row: Entry) -> list[str]:
+    """The service words one row of a `match` command takes: its own `match` value, or for the row without `match` the words of
+    its positional (`youtube|soundcloud`; every word of the command when the positional names none)."""
+    key = match_key(row.command)
+    if key in row.match:
+        return [row.match[key]]
+    return _plain_words(row.command, key) or match_words(row.command)
+
+
+def match_params(entries: "list[Entry]", signature: inspect.Signature) -> dict[str, Arg]:
+    """The positional a command's `match` words stand for when the command it runs has none of its own: for each key of
+    the built entries' `match` that `effective_params(primary(entries), signature)` lacks, a required positional whose
+    word lists the values (`login skip` takes `service`, `qobuz|spotify`). Empty for every other command."""
+    have = effective_params(primary(entries), signature)
+    keys = dict.fromkeys(key for e in entries for key in e.match if key not in have)
+    return {key: Arg(positional=True, required=True,
+                     word="|".join(dict.fromkeys(e.match[key] for e in entries if key in e.match))) for key in keys}
 
 
 def _e(method: str, command: str, kind: Kind, example: str = "", *, params: Mapping[str, Arg] | None = None,
@@ -277,6 +369,7 @@ def _derived(resolve: str, type: str = "str") -> Arg:
 
 TRACKS = _positional("track", many=True)
 TRACK = _positional("track")
+NEVER_TRACKS = _positional("plan_track", many=True)  # a song of the records or of the sync plan (a planned download has no record yet)
 SCOPE = {"scope": _derived("aiff_scope", "dict")}
 GUARDS = {"loaded_version": Arg("--if-version", resolve="playlist_version"),
           "files.choice": Arg("--files", resolve="files_choice"),
@@ -309,19 +402,31 @@ def _playlist_edits() -> list[Entry]:
 
 
 def _crate_entries() -> list[Entry]:
-    out = []
-    for word, shown in (("show", True), ("hide", False), ("default", None)):
-        out.append(_e("set_crates_shown", f"folder crates {word}", "B", params={"paths": _positional("folder", many=True)},
-                      fixed={"shown": shown}, planned="phase 4: V4.8"))
-        out.append(_e("set_crate_shown", f"folder crates {word}", "B", params={"path": _positional("folder")},
-                      fixed={"shown": shown}, planned="phase 4: V4.8"))
+    """`folder crates show|hide|default`: one method for one folder or several (`set_crates_shown`: one transaction),
+    the engine stores the override only where it differs from the folder's default (D24). `set_crate_shown` is the
+    window's one-folder save, kept for `call`."""
+    out = [_e("set_crates_shown", f"folder crates {word}", "B", f"folder crates {word} Crate/House",
+              params={"paths": _positional("crate", many=True)}, fixed={"shown": shown}, built=True,
+              answers=("refused", "library_lock"))
+           for word, shown in (("show", True), ("hide", False), ("default", None))]
+    out.append(_e("set_crate_shown", "", "B", built=True, answers=("refused", "library_lock")))
     return out
 
 
 def _favourite_entries() -> list[Entry]:
-    return [_e("set_favourites", f"library favourites {op}", "B", params={"keys": _positional(f"favourites:{op}", many=True)},
-               planned="phase 4: V4.8")
-            for op in ("add", "remove", "move")]
+    """`library favourites add|remove|move`: the engine applies the edit to the list (`edit_favourites`, D26); the
+    window's whole-list save `set_favourites` keeps a commandless row (`call set_favourites`)."""
+    examples = {"add": "library favourites add playlist:Hard_Bounce",
+                "remove": "library favourites remove playlist:Hard_Bounce",
+                "move": "library favourites move playlist:Hard_Bounce --to 1"}
+    out = [_e("edit_favourites", f"library favourites {op}", "B", example,
+              params={"keys": _positional("favourite", many=True),
+                      **({"to": Arg("--to", type="int", required=True, word="N")} if op == "move" else {})},
+              fixed={"op": op}, without=() if op == "move" else ("to",), cli_first=True, built=True,
+              answers=("refused", "library_lock"))
+           for op, example in examples.items()]
+    out.append(_e("set_favourites", "", "B", built=True, answers=("refused", "library_lock")))
+    return out
 
 
 ENTRIES: tuple[Entry, ...] = (
@@ -336,6 +441,10 @@ ENTRIES: tuple[Entry, ...] = (
        fixed={"filter": "upgrade_ready"}, built=True, locks={"rekordbox_r"}),
     _e("todo", "missing list", "R", "missing list", params={"show_hidden": Arg("--hidden", type="bool")},
        fixed={"filter": "missing_file"}, built=True, locks={"rekordbox_r"}),
+    _e("todo", "question list", "R", "question list", fixed={"filter": "same_song"}, without=("show_hidden",),
+       built=True, locks={"rekordbox_r"}),
+    _e("todo", "duplicate list", "R", "duplicate list", fixed={"filter": "duplicate"}, without=("show_hidden",),
+       built=True, locks={"rekordbox_r"}),
     _e("todo", "check list", "R", "check list", params={"show_hidden": Arg("--hidden", type="bool")},
        fixed={"filter": "rekordbox_check"}, built=True, locks={"rekordbox_r"}),
     _e("sidebar", "library collections", "R", "library collections", built=True),
@@ -343,6 +452,10 @@ ENTRIES: tuple[Entry, ...] = (
     _e("removal_preview", "", "R", params={"folder_id": _positional("folder", type="int")}, built=True),  # `folder remove --dry-run`
     _e("check_import_folder", "folder check", "R", "folder check /Music/Crate", built=True),
     _e("tidy_preview", "", "R", pages="rows", built=True),  # `tidy run --dry-run`
+    _e("keep_preview", "", "R", cli_first=True, pages="moves", built=True),  # `duplicate keep --dry-run`
+    _e("add_file_preview", "", "R", cli_first=True, built=True),  # `version add-file --dry-run`
+    _e("reject_preview", "", "R", cli_first=True, built=True),  # `version reject --dry-run`
+    _e("use_preview", "", "R", cli_first=True, built=True),  # `version use --dry-run`
     _e("move_batches", "", "R", built=True),  # the window's own list; `batch list` is `batches`
     _e("undo_preview", "", "R", params={"batch_id": _positional("moves", type="int")}, pages="rows",
        built=True),  # `batch undo moves:<n> --dry-run`
@@ -368,10 +481,14 @@ ENTRIES: tuple[Entry, ...] = (
        answers=SOURCE_ENDS, never=("rekordbox_open",)),  # `not_set_up`: no read yet; the upgrades wait for rekordbox, the answer is `ok`
     _e("stop", "", "J-control", built=True),
     _e("stop_sign_in", "", "J-control", built=True),
-    _e("never_download", "track never", "J", params={"track_id": TRACKS}, fixed={"never": True}, planned="phase 4: V4.6"),
-    _e("never_download", "track download", "J", params={"track_id": TRACKS}, fixed={"never": False}, planned="phase 4: V4.6"),
-    _e("hide", "track hide", "J", params={"track_id": TRACKS}, fixed={"hidden": True}, planned="phase 4: V4.6"),
-    _e("hide", "track unhide", "J", params={"track_id": TRACKS}, fixed={"hidden": False}, planned="phase 4: V4.6"),
+    _e("never_download", "track never", "J", "track never t4", params={"track_ids": NEVER_TRACKS}, fixed={"never": True},
+       built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
+    _e("never_download", "track download", "J", "track download t4", params={"track_ids": NEVER_TRACKS},
+       fixed={"never": False}, built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
+    _e("hide", "track hide", "J", 'track hide "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_ids": TRACKS},
+       fixed={"hidden": True}, built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
+    _e("hide", "track unhide", "J", 'track unhide "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_ids": TRACKS},
+       fixed={"hidden": False}, built=True, locks={"library"}, partial=SWITCH_PARTIAL, answers=("changed",)),
     _e("setup_status", "setup status", "R", "setup status", built=True),
     _e("app_update", "app info", "R", "app info", built=True),
     _e("rescan_library", "library scan", "J", "library scan", built=True, locks={"library"}),
@@ -383,18 +500,23 @@ ENTRIES: tuple[Entry, ...] = (
     _e("select", "", "dropped"),
     # --- limits
     _e("limits", "limits show", "R", "limits show qobuz", params={"service": _positional()}, built=True, answers=("refused",)),
-    _e("limits_what_if", "limits set", "R", "limits set qobuz 40 --dry-run", params={
-        "service": _positional(), "limit": _positional(type="int")}, built=True, answers=("refused",)),
-    _e("save_limits", "limits set", "J", params={"service": _positional(), "limit": _positional(type="int")},
-       dry_run="limits_what_if", planned="phase 4: V4.8"),
-    _e("mark_warnings_seen", "limits seen", "J", params={"service": _positional()}, planned="phase 4: V4.8"),
+    _e("limits_what_if", "", "R", params={
+        "service": _positional(), "limit": _positional(type="int")}, built=True, answers=("refused",)),  # `limits set --dry-run`
+    _e("save_limits", "limits set", "J", "limits set qobuz 40 --dry-run", params={
+        "service": _positional(), "limit": _positional(type="int"),
+        "extra_today": Arg("--extra-today", type="int", word="N")}, dry_run="limits_what_if", built=True,
+       locks={"library", "support"}, answers=("refused",)),
+    _e("mark_warnings_seen", "limits seen", "J", "limits seen qobuz", params={"service": _positional()}, built=True,
+       locks={"library", "support"}, answers=("refused",)),
     # --- playlists
     _e("playlists", "playlist list", "R", "playlist list", built=True),
     _e("add_playlist", "playlist check", "RJ", "playlist check https://soundcloud.com/someone/sets/a-set",
        params={"url": _positional()}, built=True, answers=("sync_running",)),
     _e("preview_playlist_change", "", "R", fixed={"read_unread": False}, pages="tidy.rows", built=True),  # a dry run reads no network (T9)
     *_playlist_edits(),
-    _e("set_read_liked_music", "settings set read-liked-music", "J", params={"on": _positional(type="bool")}, planned="phase 4: V4.8"),
+    _e("set_read_liked_music", "settings set read-liked-music", "J", "settings set read-liked-music off",
+       params={"on": _positional(type="bool")}, built=True, locks={"library", "support"},
+       answers=("not_set_up", "refused", "config_invalid")),
     _e("add_liked_music", "playlist add-liked", "J", "playlist add-liked", built=True, locks={"library"},
        answers=("not_set_up", "setting_off", "exists")),
     _e("tidy_up", "tidy run", "J", "tidy run --all --dry-run",
@@ -403,42 +525,63 @@ ENTRIES: tuple[Entry, ...] = (
     # --- logins and setup
     _e("downloads_view", "login list", "R", "login list", built=True, answers=("config_invalid",)),
     _e("find_logins", "login find", "R", "login find soundcloud", params={"service": _positional()}, built=True),
-    _e("setup_account", "login use", "J", params={"service": _positional(), "browser": Arg("--browser")}, planned="phase 4: V4.7"),
-    _e("setup_account", "login check", "J", params={"service": _positional(), "browser": _derived("saved_browser")}, planned="phase 4: V4.7"),
-    _e("account_sign_in", "login sign-in", "J", params={"service": _positional(), "browser": Arg("--browser")}, planned="phase 4: V4.7"),
+    _e("setup_account", "login use", "J", "login use youtube --browser chrome",
+       params={"service": Arg(positional=True, word="youtube|soundcloud"), "browser": Arg("--browser")}, built=True,
+       locks={"library", "support"}, answers=("refused", "browser_sign_in", "keychain", "full_disk_access", "config_invalid")),
+    _e("setup_account", "login check", "J", "login check youtube",
+       params={"service": Arg(positional=True, resolve="saved_browser", word="qobuz|youtube|soundcloud"),
+               "browser": _derived("saved_browser"), "profile": _derived("saved_browser")}, built=True,
+       locks={"library", "support"},
+       answers=("not_set_up", "refused", "browser_sign_in", "keychain", "full_disk_access", "config_invalid")),
+    _e("account_sign_in", "login sign-in", "J", "login sign-in soundcloud --browser chrome",
+       params={"service": Arg(positional=True, word="youtube|soundcloud"), "browser": Arg("--browser")}, built=True,
+       locks={"library", "support"}, answers=("refused", "failed", "sync_running", "browser_sign_in", "keychain", "full_disk_access",
+                                                         "config_invalid")),
     _e("open_privacy_settings", "open privacy-settings", "R", "open privacy-settings --print", params={"print_only": Arg("--print", type="bool")},
        built=True),
     _e("setup_check_account", "", "dropped"),
-    _e("setup_forget_account", "login sign-out", "J", params={"service": _positional()}, needs_yes=True, planned="phase 4: V4.7"),
-    _e("qobuz_check_login", "login check", "J", match={"service": "qobuz"}, planned="phase 4: V4.7"),
-    _e("setup_qobuz_login", "login qobuz", "J", params={
-        "email": Arg("--email"), "password": Arg("--password-stdin", type="bool", resolve="stdin", secret=True)}, planned="phase 4: V4.7"),
-    _e("setup_skip_qobuz", "login skip", "J", match={"service": "qobuz"}, planned="phase 4: V4.7"),
-    _e("setup_save_client_id", "login spotify", "J", params={"client_id": Arg("--client-id")}, planned="phase 4: V4.7"),
-    _e("setup_spotify_login", "login sign-in", "J", match={"service": "spotify"}, planned="phase 4: V4.7"),
-    _e("spotify_sign_out", "login sign-out", "J", needs_yes=True, match={"service": "spotify"}, planned="phase 4: V4.7"),
-    _e("setup_skip_spotify", "login skip", "J", match={"service": "spotify"}, planned="phase 4: V4.7"),
+    _e("setup_forget_account", "login sign-out", "J", "login sign-out youtube --yes",
+       params={"service": Arg(positional=True, word="youtube|soundcloud|spotify")}, needs_yes=True, built=True,
+       locks={"library", "support"}, answers=("config_invalid",)),
+    _e("qobuz_check_login", "login check", "J", "login check qobuz", match={"service": "qobuz"}, built=True,
+       locks={"library", "support"}, answers=("config_invalid", "not_set_up", "qobuz_login_failed", "offline", "sync_running")),
+    _e("setup_qobuz_login", "login qobuz", "J", "login qobuz --email dj@example.com --password-stdin", params={
+        "email": Arg("--email"), "password": Arg("--password-stdin", type="bool", resolve="stdin", secret=True)}, built=True,
+       locks={"library", "support"}, answers=("refused", "qobuz_login_failed", "config_invalid")),
+    _e("setup_skip_qobuz", "login skip", "J", "login skip qobuz", match={"service": "qobuz"}, built=True, locks={"library", "support"},
+       answers=("config_invalid",)),
+    _e("setup_save_client_id", "login spotify", "J", "login spotify --client-id 0123456789abcdef0123456789abcdef",
+       params={"client_id": Arg("--client-id")}, built=True, locks={"support"}, answers=("refused",)),
+    _e("setup_spotify_login", "login sign-in", "J", "login sign-in spotify", match={"service": "spotify"}, built=True,
+       locks={"library", "support"}, answers=("not_set_up", "login_failed", "offline", "config_invalid", "refused")),
+    _e("spotify_sign_out", "login sign-out", "J", "login sign-out spotify --yes", needs_yes=True, match={"service": "spotify"},
+       built=True, locks={"support"}),
+    _e("setup_skip_spotify", "login skip", "J", "login skip spotify", match={"service": "spotify"}, built=True,
+       locks={"library", "support"}, answers=("config_invalid",)),
     _e("set_auto_upgrade", "settings set auto-upgrade", "J", "settings set auto-upgrade off",
        params={"on": _positional(type="bool")}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("sync_scope", "sync scope show", "R", "sync scope show", built=True),
-    _e("set_sync_scope", "sync scope off", "J", "sync scope off kind:weekly", params={"off": _positional(many=True)},
+    _e("set_sync_scope", "sync scope off", "J", "sync scope off kind:weekly", params={"off": _positional("scope_item", many=True)},
        fixed={"on": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
-    _e("set_sync_scope", "sync scope on", "J", "sync scope on kind:weekly", params={"on": _positional(many=True)},
+    _e("set_sync_scope", "sync scope on", "J", "sync scope on kind:weekly", params={"on": _positional("scope_item", many=True)},
        fixed={"off": []}, built=True, locks={"library", "support"}, answers=("refused", "config_invalid")),
     _e("setup_check_tools", "tools status", "R", "tools status", built=True),
-    _e("update_tools", "tools update", "J", planned="phase 4: V4.8"),
-    _e("rollback_tools", "tools rollback", "J", needs_yes=True, planned="phase 4: V4.8"),
+    _e("update_tools", "tools update", "J", "tools update", built=True, locks={"support"},
+       answers=("library_lock", "offline")),
+    _e("rollback_tools", "tools rollback", "J", "tools rollback --yes", needs_yes=True, built=True, locks={"support"},
+       answers=("library_lock", "refused")),
     _e("open_licenses", "open licences", "R", "open licences --print", params={"print_only": Arg("--print", type="bool")}, built=True, answers=("refused",)),
     *_favourite_entries(),
     *_crate_entries(),
     _e("pick_folder", "", "W"),
-    _e("check_music_folder", "setup music", "R", "setup music /Music/Discjockey --dry-run", params={"path": _positional()}, built=True),
-    _e("set_music_folder", "setup music", "J", params={"path": _positional()}, needs_yes=True,
-       dry_run="check_music_folder", planned="phase 4: V4.8"),
+    _e("check_music_folder", "", "R", params={"path": _positional()}, built=True),  # `setup music --dry-run`
+    _e("set_music_folder", "setup music", "B", "setup music /Music/Discjockey --dry-run", params={"path": _positional("local_path")},
+       needs_yes=True, dry_run="check_music_folder", built=True, locks={"library", "support"}, answers=("refused",)),
     # the window's Try again on the missing-folder screen (it can bind the folder and start watchers and a playlists read,
     # which no read does); a command resolves the folder fresh every time, so `setup status` answers (design §5.2)
     _e("retry_music_folder", "", "W"),
-    _e("setup_skip_import", "setup skip-import", "B", planned="phase 4: V4.8"),
+    _e("setup_skip_import", "setup skip-import", "B", "setup skip-import", built=True, locks={"library", "support"},
+       answers=("config_invalid",)),
     _e("add_watched_folder", "folder add", "J", "folder add /Music/Crate", params={"path": _positional()},
        dry_run="check_import_folder", built=True, locks={"library"}, answers=("refused",)),
     _e("start_import", "import run", "J", "import run", built=True, locks={"library"}),
@@ -446,13 +589,18 @@ ENTRIES: tuple[Entry, ...] = (
        params={"folder_id": _positional("folder", type="int")}, needs_yes=True, dry_run="removal_preview", built=True,
        locks={"library"}),
     # --- questions, duplicates, AIFF, upgrades, rekordbox check
-    _e("answer_same_song", "question answer", "J", params={
-        "song_key": _derived("question"), "own_key": _derived("question"), "same": _positional(type="bool")}, planned="phase 4: V4.5"),
-    _e("keep_duplicates", "duplicate keep", "J", params={
-        "group_id": _positional("duplicate"), "paths": Arg("--all", type="bool", resolve="duplicate_paths")}, planned="phase 4: V4.5"),
-    _e("keep_file", "duplicate keep", "J", params={
+    _e("answer_same_song", "question answer", "J", "question answer same:t4~local:3 yes", params={
+        "song_key": _positional("question"), "own_key": _derived("question"), "same": _positional("same_answer")},
+       built=True, locks={"library"}, answers=("changed", "refused")),
+    # `duplicate keep` is two entries: a file of the group stays (`keep_file`, first: the parser takes its words from it)
+    # or, with `--all` (`SWITCHES`), every file stays (`keep_duplicates`); `keep_preview` is the `--dry-run` of both
+    _e("keep_file", "duplicate keep", "J", "duplicate keep dup:3-4 file:3 --dry-run", params={
         "group_id": _positional("duplicate"), "file_id": _positional("file", type="int"),
-        "paths": _derived("duplicate_paths", "list")}, planned="phase 4: V4.5"),
+        "paths": _derived("duplicate", "list")}, dry_run="keep_preview", built=True, locks={"library"},
+       answers=("changed", "refused")),
+    _e("keep_duplicates", "duplicate keep", "J", "duplicate keep dup:3-4 --all", params={
+        "group_id": _positional("duplicate"), "paths": _derived("duplicate", "list")}, dry_run="keep_preview",
+       built=True, locks={"library"}, answers=("changed", "refused")),
     # `aiff convert` is three entries of one command: `convert` (named or --rows songs), `make_aiff` (--all [--in C | --todo
     # cdj]: `ALL_METHOD` swaps it in) and the read that is its `--dry-run` (`aiff_plan`, which a worker runs: it may read
     # files). `aiff rename` is `rename` and its own `aiff_plan` (`only` rename). `help` shows one row for each command.
@@ -498,12 +646,26 @@ ENTRIES: tuple[Entry, ...] = (
     _e("missing_files", "missing remove", "J", "missing remove --all --yes", params={"track_ids": TRACKS},
        fixed={"action": "remove"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
        partial=MISSING_PARTIAL, answers=("changed",)),
-    _e("add_bought_file", "version add-file", "J", params={"track_id": TRACK, "path": _positional(type="str")}, planned="phase 4: V4.6"),
-    _e("search_candidates", "version search", "RJ", params={"track_id": TRACK}, planned="phase 4: V4.6"),
-    _e("preview", "version preview", "RJ", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
-    _e("use_candidate", "version use", "J", params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, planned="phase 4: V4.6"),
-    _e("use_link", "version use", "J", params={"track_id": TRACK, "url": Arg("--link")}, planned="phase 4: V4.6"),
-    _e("reject_current", "version reject", "J", params={"track_id": TRACK}, needs_yes=True, planned="phase 4: V4.6"),
+    _e("add_bought_file", "version add-file", "J", 'version add-file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" "Downloads/Get Naughty (Extended).wav" --dry-run',
+       params={"track_id": TRACK, "path": _positional("local_path")}, dry_run="add_file_preview", built=True,
+       locks={"library"}, answers=("changed", "refused")),
+    _e("search_candidates", "version search", "RJ",
+       'version search "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff"', params={"track_id": TRACK},
+       built=True, answers=("sync_running", "changed")),
+    _e("preview", "version preview", "RJ",
+       'version preview "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" cand:youtube_music:Qx2Lr0vB7sE',
+       params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, built=True,
+       answers=("sync_running", "changed")),
+    _e("use_candidate", "version use", "J",
+       'version use "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" cand:youtube_music:Qx2Lr0vB7sE --dry-run',
+       params={"track_id": TRACK, "candidate": _positional("candidate", type="dict")}, dry_run="use_preview", built=True,
+       locks={"library"}, answers=("sync_running", "changed", "refused")),
+    _e("use_link", "version use", "J",
+       'version use "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --link "https://music.youtube.com/watch?v=Qx2Lr0vB7sE" --dry-run',
+       params={"track_id": TRACK, "url": Arg("--link")}, dry_run="use_preview", built=True, locks={"library"},
+       answers=("sync_running", "changed", "refused")),
+    _e("reject_current", "version reject", "J", 'version reject "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_id": TRACK},
+       needs_yes=True, dry_run="reject_preview", built=True, locks={"library"}, answers=("changed", "refused")),
     # --- methods the command line needs and the window has not (their shapes belong to the group that builds them)
     _e("freshness", "", "R", cli_first=True, built=True),
     _e("resolve", "", "R", cli_first=True, built=True),

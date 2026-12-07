@@ -11,7 +11,7 @@ from discjockey import db, library
 from discjockey.sources import qobuz as qobuz_source, spotify
 from discjockey.sources.base import LoginState, SourceError
 from discjockey.hub import jobs
-from discjockey.hub.api import HubApi, Services
+from discjockey.hub.api import CliApi, HubApi, Services
 from discjockey.library import Paths, empty_state, save_state
 from discjockey.models import FetchedPlaylist, PlaylistInfo, SourceTrack
 from discjockey.planner import ENTRY_KEYS
@@ -271,10 +271,10 @@ def make_api(paths, *, api_class=HubApi, **kw):
     return api, rec
 
 
-def make_unbound_api(support, **kw):
-    """A hub with no music folder yet (Setup's first step)."""
+def make_unbound_api(support, *, api_class=HubApi, **kw):
+    """A hub with no music folder yet (Setup's first step). `api_class`: `CliApi` for a command's."""
     rec = Recorder()
-    api = HubApi(support, rec, services(**kw))
+    api = api_class(support, rec, services(**kw))
     _MADE.append(api)
     api._jobs.keep_awake = _no_awake
     return api, rec
@@ -370,6 +370,30 @@ def music_root(tmp_path, **kw) -> Paths:
     """make_root in a `music` folder of tmp_path, so folders beside it can be watched."""
     (tmp_path / "music").mkdir(exist_ok=True)
     return make_root(tmp_path / "music", **kw)
+
+
+def own_questions(paths, fakes=None, copies: int = 2) -> dict:
+    """The import's two groups made once, for the tests of `question` and `duplicate`: `{"question": the same_song
+    item's pair (None unless asked), "group": the duplicate item's pair}`. The caller has faked the import once
+    (`fake_import(monkeypatch)`) and made `paths` with `music_root` or `make_lib` (`paths.root.parent` is the test's own
+    folder, outside the music folder). A folder `outside/Own` holds `Example Artist - Song 1.aiff` and two files of
+    the very same audio, `Copy 1.aiff` and `Copy 2.aiff` (one duplicate group; `copies` makes more of them); it is watched through a `CliApi`, as
+    the lock box does. With `fakes`, Song 1 reads as "Other Artist - AEIOU" of 180 s, which the playlist song t4 of
+    `hub_helpers.TRACKS` might be: asked only while a stored read holds t4 (`store_sync_read`, `refreshed`), because
+    the question comes from the plan."""
+    folder = paths.root.parent / "outside" / "Own"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Example Artist - Song 1.aiff").write_bytes(b"audio 1" * 50)
+    for i in range(1, copies + 1):
+        (folder / f"Example Artist - Copy {i}.aiff").write_bytes(b"the very same audio" * 50)
+    if fakes is not None:
+        fakes.tags["Example Artist - Song 1.aiff"] = {"artist": "Other Artist", "title": "AEIOU"}
+        fakes.seconds["Example Artist - Song 1.aiff"] = 180.0
+    api, rec = make_api(paths, api_class=CliApi)
+    assert wait_job(api, rec, api.add_watched_folder(str(folder))).ok
+    items = {g["key"]: g["items"] for g in api.todo()["groups"]}
+    return {"question": items["same_song"][0]["pair"] if items.get("same_song") else None,
+            "group": items["duplicate"][0]["pair"]}
 
 
 COMMAND_LINE_KEYS = ("outcome", "reason", "next", "person_steps", "data")

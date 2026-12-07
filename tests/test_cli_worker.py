@@ -352,23 +352,23 @@ def test_two_workers_for_writes_at_once_one_runs_one_is_busy(env):
 
 @pytest.mark.shapes_unchecked  # the window's job is a stub under a real kind
 def test_a_terminal_write_while_a_window_job_holds_the_library_is_busy_naming_the_window_job(env, monkeypatch):
-    """The window's `hide` has no `locks` in the catalogue yet; its record's own `library_lock` makes it the holder."""
+    """A window job's record (`library_lock`) makes it the holder, whatever the catalogue says."""
     from hub_helpers import make_api
     from discjockey.hub.api import HubApi, bridge
     running, release = threading.Event(), threading.Event()
 
-    def hide(self, track_id: str, hidden: bool):
+    def hide(self, track_ids: list[str], hidden: bool):
         def work(ctx):
             running.set()
             release.wait(20)
             return {}
-        return {"job_id": self._jobs.start("hide", work, track_id=track_id).id}
+        return {"job_id": self._jobs.start("hide", work).id}
 
     monkeypatch.setattr(HubApi, "hide", bridge(hide))
     api, _ = make_api(env.paths)
-    answer = api.hide("t1", True)
+    answer = api.hide(["t1"], True)
     try:
-        assert running.wait(10) and not catalog.by_method("hide")[0].locks
+        assert running.wait(10)
         w = env.start("quick")
         wait_for(w.ended)
         result = w.result()
@@ -430,6 +430,67 @@ def test_wait_busy_gives_up_when_its_seconds_are_over(env):
     second = env.start("quick", wait_busy=1)
     wait_for(second.ended, timeout=30)
     assert second.result()["outcome"] == "busy"
+
+
+class BusyOnce:
+    """The api of a read job whose method answers `busy` `times` times (a sync of another process runs), then `ok`."""
+
+    def __init__(self, times=1):
+        self.left, self.asked = times, 0
+
+    def search_candidates(self, track_id):
+        self.asked += 1
+        if self.left:
+            self.left -= 1
+            return {"ok": False, "outcome": "busy", "reason": "sync_running", "message": "A sync runs."}
+        return {"ok": True, "track_id": track_id, "track_duration_s": 268.0, "current_quality_label": "", "candidates": [],
+                "notes": []}
+
+    def freshness(self):
+        return {"ok": True, "scanned_at": None, "read_at": None}
+
+
+class Naps:
+    """A job token that only counts its sleeps."""
+
+    def __init__(self):
+        self.slept = []
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+
+
+def read_job_of(env, api, wait_busy):
+    files = env.registry.create("search_candidates", "version search", {"track_id": "t2"}, "terminal", env.roots())
+    token = Naps()
+    answer = worker._read_job(files, "version search", "search_candidates", {"track_id": "t2"}, api,
+                              time.monotonic() + wait_busy, token)
+    return answer, token
+
+
+def test_a_read_job_asks_again_while_it_answers_busy_under_wait_busy(env, monkeypatch):
+    monkeypatch.setattr(worker, "RETRY_BUSY_S", 0.01)
+    api = BusyOnce(times=2)
+    answer, token = read_job_of(env, api, wait_busy=30)
+    assert answer["outcome"] == "ok" and api.asked == 3 and len(token.slept) == 2
+
+
+def test_a_read_job_without_wait_busy_ends_busy_with_its_own_words(env):
+    api = BusyOnce()
+    answer, token = read_job_of(env, api, wait_busy=0)
+    assert (answer["outcome"], answer["reason"], answer["message"]) == ("busy", "sync_running", "A sync runs.")
+    assert api.asked == 1 and token.slept == []
+
+
+def test_a_busy_answer_with_a_reason_of_its_own_keeps_it_and_the_librarys_busy_is_the_holders(env):
+    files = env.registry.create("use_link", "version use", {}, "terminal", env.roots())
+    mine = {"ok": False, "outcome": "busy", "reason": "sync_running", "message": "A sync runs."}
+    own = worker._busy("version use", files, env.roots(), None, mine)
+    assert (own["outcome"], own["reason"], own["message"]) == ("busy", "sync_running", "A sync runs.")
+    for reason in ("library_lock", "console"):  # the library's own reasons: the registry's holder answers
+        library = worker._busy("version use", files, env.roots(), None, {"ok": False, "outcome": "busy", "reason": reason})
+        assert (library["outcome"], library["reason"]) == ("busy", "console")
+        assert library["data"]["holder"] == {"via": "unknown"}
 
 
 # --- signals ---

@@ -130,6 +130,18 @@ def test_parse_link(url, expected):
     assert parse_link(url) == expected
 
 
+@pytest.mark.parametrize("url,key", [
+    ("https://open.qobuz.com/track/123456", "qobuz:123456"),
+    ("https://www.youtube.com/watch?v=abcdefghijk&t=10s", "youtube:abcdefghijk"),
+    ("https://youtu.be/abcdefghijk?si=x", "youtube:abcdefghijk"),
+    ("https://music.youtube.com/watch?v=abcdefghijk&list=RD", "youtube_music:abcdefghijk"),
+    ("https://soundcloud.com/hardbouncefm/get-naughty", None),  # its id is known only after the lookup
+    ("https://example.com/song", None),
+])
+def test_link_key_is_the_candidate_key_a_link_names_without_a_request(url, key):
+    assert candidates.link_key(url) == key
+
+
 @pytest.mark.parametrize("url", ["", "hello", "https://open.spotify.com/track/abc",
                                  "https://soundcloud.com/hardbouncefm/sets/mix", "https://www.qobuz.com/album/x/123"])
 def test_parse_link_refuses_other_links(url):

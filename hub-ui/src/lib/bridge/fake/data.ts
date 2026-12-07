@@ -855,7 +855,7 @@ export function sampleRuns(now: Date, tracks: FakeTrack[], n = 3): FakeRun[] {
 export function sampleCandidates(t: FakeTrack): Candidate[] {
   const c = (source: Source, id: string, title: string, duration_s: number | null, more: Partial<Candidate>): Candidate => ({
     source, id, title, artist: t.artist, duration_s, url: source === 'qobuz' ? null : `https://example.org/${source}/${id}`,
-    isrc: null, album: null, label: null, image_url: null, key: `${source}:${id}`, source_name: SOURCE_NAMES[source],
+    isrc: null, album: null, label: null, image_url: null, key: `${source}:${id}`, cand_id: `cand:${source}:${id}`, source_name: SOURCE_NAMES[source],
     length_diff_s: duration_s === null ? null : Math.round((duration_s - t.duration_s) * 10) / 10,
     can_preview: source !== 'qobuz', score: null, matches: true, length_ok: true, current: false, rejected: false,
     ...more,

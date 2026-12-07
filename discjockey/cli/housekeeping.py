@@ -1,4 +1,4 @@
-"""The command line's own words (issue 39 group 1.3; design §2.3): `help`, `where`, `app open` and `call`. They run
+"""The command line's own words (issue 39 group 1.3; design §2.3): `help`, `where`, `app open`, `app install-command` and `call`. They run
 no catalogue entry and have no `HubApi` method; `catalog.HOUSEKEEPING` lists them, and T2/T3 count them.
 
 - `help` is the way in. Without words (from a shell, also what the app binary prints for no argument) it is the short
@@ -12,23 +12,26 @@ no catalogue entry and have no `HubApi` method; `catalog.HOUSEKEEPING` lists the
   (the Discjockey windows open on this Mac, `hub/windows.py`), so an agent can check it works on the intended library
   before any write.
 - `app open` opens the window (the one thing here that is not an answer): the same as the app started from the Finder.
+- `app install-command [--dir PATH] [--dry-run]` makes the short name `discjockey` for the Terminal: a two-line script in
+  `~/.local/bin` (or `--dir`) that runs this program. `short_name.py` decides and writes; the answer is its own.
 - `call <method> [--args <json|->] [--password-stdin]` (plan v2 D4) sends the window's exact payload to a bridge method
   through the entry it names (`call.run_method`)."""
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import sys
 from pathlib import Path
 
-from .. import REPO, __version__, tools
+from .. import REPO, __version__, short_name, tools
 from .. import words as engine_words
 from ..hub import catalog, ids, registry, shapes, windows
 from ..hub.catalog import Entry
 from ..hub.outcomes import REASONS
 from ..rekordbox.locate import locate
 from . import bind, call, envelope, follow, parser
-from .parser import APP_OPEN, CALL, HELP, JOB_WORDS, WHERE, Flags, Parsed
+from .parser import APP_INSTALL, APP_OPEN, CALL, HELP, JOB_WORDS, WHERE, Flags, Parsed
 
 FIRST_LINE = "AI agents: run `{path} help --json` first."
 GLOBAL_FLAGS = [
@@ -37,7 +40,7 @@ GLOBAL_FLAGS = [
     {"flag": "--jsonl", "says": "print one JSON object per line (job commands)"},
     {"flag": "--wait", "says": "seconds to wait for a job to finish before answering (job commands)"},
     {"flag": "--detach", "says": "start a job and answer at once (job commands)"},
-    {"flag": "--wait-busy", "says": "seconds to wait while another Discjockey process holds the library (job commands)"},
+    {"flag": "--wait-busy", "says": "seconds to wait while another Discjockey process holds the library or runs a sync (job commands)"},
     {"flag": "--verbose", "says": "show the raw facts and the details too"},
     {"flag": "--no-color", "says": "no colour in the text pages"},
 ]
@@ -48,6 +51,10 @@ OWN_WORDS = {
                             "type": "str", "id": None}]),
     WHERE: ("Say where Discjockey's folders and this program are, before anything is changed.", "where --json", []),
     APP_OPEN: ("Open the Discjockey window (the same as starting the app).", "app open", []),
+    APP_INSTALL: ("Make the short name `discjockey` for the Terminal: a two-line script in --dir (~/.local/bin unless "
+                  "you say another).", "app install-command --dry-run",
+                  [{"name": "dir", "word": "--dir", "positional": False, "many": False, "required": False,
+                    "type": "str", "id": None}]),
     CALL: ("Send a bridge method the window's exact payload; it changes things only as the method's own command does.", "call rekordbox_status --json",
            [{"name": "method", "word": "METHOD", "positional": True, "many": False, "required": True, "type": "str",
              "id": None},
@@ -103,6 +110,9 @@ LOCK_REASONS = {"library": ("library_lock", "console"), "support": ("support_loc
 LINE_REASONS = ("usage", "crashed", "conflicting_flags")  # every line can get these
 JOB_REASONS = ("still_running", "stop", "stop_now", "worker_lost")  # a command that runs as a job
 PLAN_REASONS = ("changed", "plan_expired", "unknown_id")  # a command that takes `--plan`
+# a command that takes `--if-rev` (its method's `expect`): `ops.changed` raises it from ops.py, which the reasons scan
+# does not read. Only this one: `changed` is in the entry's `answers`, and a column reason repeats none
+REV_REASONS = ("rev_changed",)
 _JOB_ID_REASONS = ("unknown_id", "bad_id_kind", "not_running")
 # the reasons of the command line's own words (no catalogue entry): `job stop` adds the window's jobs and a lost worker
 OWN_REASONS = {
@@ -111,6 +121,7 @@ OWN_REASONS = {
     parser.JOB_WAIT: (*LINE_REASONS, *_JOB_ID_REASONS, "still_running"),
     parser.JOB_STOP: (*LINE_REASONS, *_JOB_ID_REASONS, "window_job", "worker_lost"),
     CALL: (*LINE_REASONS, "failed", "unknown_id", "bad_id_kind", "needs_yes", "refused"),
+    APP_INSTALL: (*LINE_REASONS, "exists", "failed"),
 }
 
 
@@ -119,7 +130,7 @@ def column_reasons(e: Entry) -> set[str]:
     music folder and the records read in it, the locks it takes, what a job answers and what a plan does."""
     found: set[str] = set()
     signature = parser.signature_of(e.method)
-    if any(a.resolve for a in catalog.effective_params(e, signature).values()):
+    if any(a.resolve not in (None, *call.CLIENT_RESOLVES) for a in catalog.effective_params(e, signature).values()):
         found |= {"unknown_id", "bad_id_kind"}
     if e.needs_yes:
         found.add("needs_yes")
@@ -132,6 +143,8 @@ def column_reasons(e: Entry) -> set[str]:
         found |= set(JOB_REASONS)
     if "plan_id" in signature.parameters:
         found |= set(PLAN_REASONS)
+    if "expect" in signature.parameters:
+        found |= set(REV_REASONS)
     for lock in e.locks:
         found |= set(LOCK_REASONS[lock])
     return found
@@ -156,13 +169,18 @@ def _args_of(entries: list[Entry]) -> list[dict]:
     primary = choose(entries)
     signature = parser.signature_of(primary.method)
     selecting = parser.selects(primary)
-    params = catalog.effective_params(primary, signature)
+    params = parser.words_of_entry(primary, entries)  # the primary's own words and the service word of a `login` command
     all_stands_in = "--all" in parser.extra_flags(entries, {a.flag for a in params.values() if a.flag})
+    switch = catalog.SWITCHES.get(" ".join(primary.command))  # the entry the command's switch runs: a word it doesn't take is not required
+    switch_params = ({n for n in catalog.effective_params(e, parser.signature_of(e.method))}
+                     if switch and (e := next((e for e in entries if e.method == switch[1]), None)) else None)
     out = []
     for name, arg in params.items():
         if not (arg.positional or arg.flag):
             continue  # built by `resolve` from another argument: the person never types it
         required = catalog.required(name, arg, signature) and not (all_stands_in and not arg.positional)
+        if switch_params is not None and name not in switch_params:
+            required = False  # the switch stands in for it (`duplicate keep --all` for the file)
         kind = arg.resolve.split(":")[0] if arg.resolve else None
         by_kind = catalog.BY_ID_KIND.get(" ".join(primary.command))  # `batch undo`: every id kind the command takes
         if by_kind and by_kind[0] == name:
@@ -170,7 +188,8 @@ def _args_of(entries: list[Entry]) -> list[dict]:
         out.append({"name": name, "word": parser.form_of(name, arg, primary.command) if arg.positional else arg.flag,
                     "positional": arg.positional, "many": arg.many,
                     "required": required and not (selecting and name == "track_ids"),  # `-`, `--all`, `--rows` stand in
-                    "type": "str" if arg.resolve else arg.type, "id": kind if kind in ids.FORMS else None})
+                    "type": "str" if arg.resolve not in (None, *call.CLIENT_RESOLVES) else arg.type,
+                    "id": kind if kind in ids.FORMS else None})
     return out
 
 
@@ -180,8 +199,11 @@ def _flag_values(entries: list[Entry], args: list[dict], flags: list[str]) -> di
     params = catalog.effective_params(primary, parser.signature_of(primary.method))
     out = {a["word"]: parser.form_of(a["name"], params[a["name"]]) for a in args
            if not a["positional"] and a["type"] != "bool"}
+    command = " ".join(primary.command)
     for flag in flags:
         word = parser.VALUE_FLAGS.get(flag) or (parser.SELECTION_FLAGS.get(flag) or (None, None, None))[2]
+        if (value := catalog.switch_value(command)) is not None and flag == catalog.SWITCHES[command][0]:
+            word = catalog.key_of(value).upper()  # a switch with a value (`version use --link URL`)
         if word:
             out[flag] = word
     return out
@@ -234,14 +256,49 @@ def cli_data_shape(entry: Entry, dry: bool) -> str | None:
     the command line adds (`shapes.CLI_DATA`). `dry`: for its `--dry-run`, the entry's `dry_run` method (`with_schemas`
     takes the row's `dry_run_method`, which is the same). None while none is mapped."""
     if dry:
-        return shapes.cli_data_name(entry.dry_run or (entry.method if catalog.stands_in(entry) else None), True)
+        return shapes.cli_data_name(entry.dry_run, True)
     return shapes.CLI_DATA.get(entry.method) or entry.schema
 
 
 def dry_run_method(entries: list[Entry]) -> str | None:
-    """The method a command's `--dry-run` runs: its entry's `dry_run`, or, for a command that can only be tried
-    (`catalog.dry_run_only`), the read that stands in for the write."""
-    return next((e.dry_run for e in entries if e.dry_run), next((e.method for e in entries if catalog.stands_in(e)), None))
+    """The method a command's `--dry-run` runs: the `dry_run` of its entry, None for a command that has none."""
+    return next((e.dry_run for e in entries if e.dry_run), None)
+
+
+def _form(entries: list[Entry]) -> tuple[list[dict], list[str], dict[str, str], list[str], list[str]]:
+    """What `usage_of` writes for the rows `entries`: their arguments, flags, the value word of each flag, the ways to say
+    which songs and the flags they cannot run without."""
+    args = _args_of(entries)
+    taken = {a["word"] for a in args if not a["positional"]}
+    flags = parser.extra_flags(entries, taken)
+    values = _flag_values(entries, args, flags)
+    return args, flags, values, _songs(entries, args, flags), [a["word"] for a in args if a["required"] and not a["positional"]]
+
+
+def _service_forms(command: tuple[str, ...], entries: list[Entry]) -> list[tuple] | None:
+    """The forms of a command whose rows name their service (`login sign-in`: youtube and soundcloud take `--browser`,
+    spotify takes none), one per set of rows that take the same words, their service words listed together
+    (`youtube|soundcloud`); `_form`'s tuples. None when the command has no such rows or all of them take the same words:
+    one usage says it."""
+    key = catalog.match_key(command)
+    if key is None or len(entries) < 2:
+        return None
+    groups: dict[str, list[tuple]] = {}
+    for row in entries:
+        form = _form([row])
+        service = next((i for i, a in enumerate(form[0]) if a["name"] == key), None)
+        if service is None:
+            return None
+        rest = json.dumps([a for i, a in enumerate(form[0]) if i != service] + [form[1], form[2]], sort_keys=True)
+        groups.setdefault(rest, []).append((row, service, form))
+    if len(groups) < 2:
+        return None
+    out = []
+    for rows in groups.values():
+        _, service, (args, *others) = rows[0]
+        words = dict.fromkeys(w for row, _, _ in rows for w in catalog.row_words(row))
+        out.append(([*args[:service], {**args[service], "word": "|".join(words)}, *args[service + 1:]], *others))
+    return out
 
 
 def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
@@ -250,32 +307,35 @@ def index_entry(command: tuple[str, ...], entries: list[Entry]) -> dict:
     changes anything, `job` whether it runs as a job; `dry_run` whether `--dry-run` shows what it would do. `methods`
     are the bridge methods it runs (`call` takes their names), `dry_run_method` the one `--dry-run` runs; `songs` the
     ways to say which songs; `pages` the path of the list `--json` pages (a read's own, a write: its `--dry-run`'s; null: the command's answer is never cut); `flag_values` the word of each flag's value; `required_flags` the flags it cannot run
-    without (`--dry-run` of a command that can only be tried, and each flag argument that is `required`); `schema` the name of the shape of its data (null while none is mapped; `help <command> --json` adds it)."""
+    without (each flag argument that is `required`); `schema` the name of the shape of its data (null while none is mapped; `help <command> --json` adds it)."""
     primary = choose(entries)
-    args = _args_of(entries)
-    taken = {a["word"] for a in args if not a["positional"]}
-    flags = parser.extra_flags(entries, taken)
-    values = _flag_values(entries, args, flags)
-    songs = _songs(entries, args, flags)
-    dry_only = catalog.dry_run_only(command)
-    required = [f for f in flags if dry_only and f == "--dry-run"] + [a["word"] for a in args if a["required"] and not a["positional"]]
+    form = _form(entries)
+    args, flags, values, songs, required = form
+    usage = usage_of(command, *form)
+    if (forms := _service_forms(command, entries)) is not None:  # `login sign-in`: one usage per set of services that take the same words
+        usage = " or ".join(usage_of(command, *f) for f in forms)
+        for a in args:  # a word is required only where every form requires it
+            if not a["positional"] and not all(any(b["word"] == a["word"] and b["required"] for b in f[0]) for f in forms):
+                a["required"] = False
+        required = [a["word"] for a in args if a["required"] and not a["positional"]]
     return {"command": " ".join(command), "kind": primary.kind, "writes": primary.kind in WRITES,
             "job": primary.kind in JOBS, "pages": next((shown.pages for e in entries if (shown := catalog.dry_pages(e))), None), "args": args, "flags": flags,
             "needs_yes": any(e.needs_yes for e in entries),
-            "dry_run": dry_only or any(e.dry_run for e in entries), "locks": sorted({lock for e in entries for lock in e.locks}),
+            "dry_run": any(e.dry_run for e in entries), "locks": sorted({lock for e in entries for lock in e.locks}),
             "methods": list(dict.fromkeys(e.method for e in entries)),
             "dry_run_method": dry_run_method(entries), "songs": songs,
             "flag_values": values, "required_flags": required, "schema": cli_data_shape(primary, False),
             "reasons": reasons_of(entries), "example": next((e.example for e in entries if e.example), ""),
-            "usage": usage_of(command, args, flags, values, songs, required)}
+            "usage": usage}
 
 
 def own_entry(command: tuple[str, ...]) -> dict:
     says, example, args = OWN_WORDS[command]
-    flags = [] if command != CALL else ["--dry-run", "--yes"]
-    values = {"--args": "JSON|-"} if command == CALL else {}
-    return {"command": " ".join(command), "kind": "words", "writes": command in (CALL, parser.JOB_STOP), "job": False, "pages": None, "args": args,
-            "flags": flags, "needs_yes": False, "dry_run": False, "locks": [], "methods": [], "dry_run_method": None,
+    flags = {CALL: ["--dry-run", "--yes"], APP_INSTALL: ["--dry-run"]}.get(command, [])
+    values = {CALL: {"--args": "JSON|-"}, APP_INSTALL: {"--dir": "PATH"}}.get(command, {})
+    return {"command": " ".join(command), "kind": "words", "writes": command in (CALL, parser.JOB_STOP, APP_INSTALL),
+            "job": False, "pages": None, "args": args,
+            "flags": flags, "needs_yes": False, "dry_run": command == APP_INSTALL, "locks": [], "methods": [], "dry_run_method": None,
             "songs": [], "flag_values": values, "required_flags": [], "schema": None,
             "reasons": sorted(OWN_REASONS.get(command, LINE_REASONS)), "example": example,
             "usage": usage_of(command, args, flags, values), "says": says}
@@ -371,6 +431,20 @@ def open_app() -> int:
     return app.main(bind.resolved())
 
 
+# --- app install-command ---
+
+def run_install(parsed: Parsed) -> dict:
+    """`app install-command`: the folder (`--dir`, `~` expanded and relative to where the line is typed, else
+    `~/.local/bin`), this program as the target, the PATH as it is; `short_name.install` makes or tells (`--dry-run`)."""
+    given = parsed.args.get("dir")
+    folder = Path(given or short_name.DEFAULT_FOLDER).expanduser()
+    if not folder.is_absolute():
+        folder = Path.cwd() / folder
+    done = short_name.install(folder, command_path(), dry_run=parsed.flags.dry_run, path_env=os.environ.get("PATH", ""))
+    return envelope.envelope("app install-command", done.outcome, reason=done.reason, message=done.message,
+                             data=done.data, person_steps=done.person_steps)
+
+
 # --- call ---
 
 def run_call(parsed: Parsed) -> dict:
@@ -384,16 +458,16 @@ def run_call(parsed: Parsed) -> dict:
             args = json.loads(sys.stdin.read() if text == "-" else text)
         except ValueError as e:
             return envelope.usage("call", f"--args is not JSON: {e}.")
-    password = sys.stdin.read().rstrip("\r\n") if password_stdin else None
+    password = (lambda: call.read_secret(call.SECRET_PROMPTS.get(method, engine_words.SECRET_PROMPT))) if password_stdin else None
     return call.run_method(method, args, parsed.flags, password=password)
 
 
 def run(parsed: Parsed) -> dict:
-    """The answer of `help`, `where` or `call` (`app open` is `open_app`)."""
+    """The answer of `help`, `where`, `app install-command` or `call` (`app open` is `open_app`)."""
     if parsed.command in JOB_WORDS:  # `job wait` and `job follow` take --wait and --jsonl; the others answer at once
         allowed = ("--wait", "--jsonl") if parsed.command in (parser.JOB_WAIT, parser.JOB_FOLLOW) else ()
         return call.refuse_job_flags(parsed.flags, " ".join(parsed.command), allowed) or follow.run(parsed)
     if parsed.command != CALL:  # `call` runs its method's entry, which looks at the flags itself
         if (refused := call.refuse_job_flags(parsed.flags, " ".join(parsed.command))) is not None:
             return refused
-    return {HELP: run_help, WHERE: run_where, CALL: run_call}[parsed.command](parsed)
+    return {HELP: run_help, WHERE: run_where, APP_INSTALL: run_install, CALL: run_call}[parsed.command](parsed)

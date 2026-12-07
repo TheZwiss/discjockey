@@ -18,7 +18,7 @@ from discjockey.sources import LoginState, SourceError
 from discjockey.sources import qobuz as source
 
 FIXTURES = Path(__file__).parent / "fixtures" / "qobuz"
-NOT_SET_UP = "Your playlists include a Qobuz playlist, but Qobuz isn't set up yet. Run: discjockey setup"
+NOT_SET_UP = "Your playlists include a Qobuz playlist, but Qobuz isn't set up yet. Sign in to Qobuz in Settings, or with `discjockey login qobuz --email <e-mail> --password-stdin`."
 UNREADABLE = ("playlists.txt line 3 (House): Qobuz doesn't show this playlist. It must be public or one of yours. "
               "Check the link, or put # in front of the line.")
 LINE = PlaylistLine("House", "900000001", 3, "qobuz")
@@ -464,16 +464,16 @@ def test_open_logs_in_hands_stop_to_the_source_and_close_releases_it(support, mo
 
 
 def test_open_without_a_login_says_qobuz_is_not_set_up(support, monkeypatch):
-    patch_open(monkeypatch, qobuz.QobuzNotSetUp("Qobuz is not set up yet. Run: discjockey setup"))
+    patch_open(monkeypatch, qobuz.QobuzNotSetUp(qobuz.NOT_SET_UP))
     with pytest.raises(SourceError) as e:
         source.open(support, CancelToken())
     assert (e.value.kind, e.value.service, str(e.value)) == ("not_set_up", "qobuz", NOT_SET_UP)
 
 
 @pytest.mark.parametrize("error", [
-    qobuz.QobuzLoginRejected("Qobuz did not accept your login. Run: discjockey setup"),
+    qobuz.QobuzLoginRejected("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password."),
     qobuz.QobuzError("Could not log in to Qobuz (ClientConnectorError). Check the internet connection; "
-                     "if it keeps happening, run: discjockey update, then discjockey setup"),
+                     "if it keeps happening, update the download tools (`discjockey tools update`), then sign in to Qobuz again."),
     RuntimeError("email=dj@example.com password=5f4dcc3b5aa765d61d8327deb882cf99"),
 ])
 def test_a_login_that_fails_is_a_qobuz_login_problem_in_plain_words(support, monkeypatch, error):

@@ -7,25 +7,26 @@ picks the entry the method's arguments name and runs it through `run`, so `call`
 refusals (`needs_yes`, `--dry-run`, the locks)."""
 from __future__ import annotations
 
+import getpass
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping
 from datetime import datetime
 
-from .. import tools
+from .. import tools, words
 from ..hub import catalog, ids, registry, select
 from ..hub.catalog import Entry
 from ..rekordbox import lock as rb_lock
 from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
-from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, IF_VERSION_ON_DRY_RUN, PAGING_ON_RUN,
-                     PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_ALONE_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
-                     parameters_of, selects, signature_of)
+from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, NOT_BUILT, PAGING_ON_RUN,
+                     PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
+                     matched_entry, parameters_of, selects, signature_of)
 
-NOT_BUILT = "{command} is not built yet."
 FIXED_NEEDS_WORDS = "{method} needs {keys} with one of the values it takes."
 FIXED_GIVEN_WORDS = "{method} takes {key} {takes} here, not {given}."
 FIXED_HINTS = {("preview_playlist_change", "read_unread"):  # a fixed value that leaves something out says what to do instead
@@ -41,6 +42,37 @@ WINDOW_WORDS = {"native_dialog": "it opens a macOS dialog, which only the window
 
 def command_of(entry: Entry) -> str:
     return " ".join(entry.command) or entry.method
+
+
+# The `resolve` kinds the command line answers itself (never sent to `HubApi.resolve`, tests/test_hub_catalog.py): `stdin`
+# is a secret read from standard input (`login qobuz --password-stdin`).
+CLIENT_RESOLVES = frozenset({"stdin"})
+SECRET_PROMPTS = {"setup_qobuz_login": words.QOBUZ_PASSWORD_PROMPT}  # method -> the prompt a person at a terminal sees (`words.SECRET_PROMPT` else)
+
+
+class SecretStopped(Exception):
+    """Ctrl-C at the hidden prompt of a secret: the command is stopped, nothing was started."""
+
+
+def read_secret(prompt: str = words.SECRET_PROMPT) -> str:
+    """A secret (a password) from the person or the caller, never from the line or the environment: at a terminal a hidden
+    prompt on stderr (nothing is echoed, nothing lands in the shell's history), else all of standard input without its
+    last line break (an agent pipes it). Ctrl-C at the prompt raises `SecretStopped`; end of input at it is an empty secret,
+    which the command's own check refuses."""
+    if sys.stdin is None:  # standard input closed (`<&-`): nothing was sent
+        return ""
+    try:
+        at_terminal = sys.stdin.isatty()
+        if not at_terminal:
+            return sys.stdin.read().rstrip("\r\n")
+    except (OSError, ValueError):  # no usable standard input (closed, or a caller that gave none): nothing was sent
+        return ""
+    try:
+        return getpass.getpass(prompt, stream=sys.stderr)
+    except EOFError:
+        return ""
+    except KeyboardInterrupt:
+        raise SecretStopped from None
 
 
 class StdinProblem(Exception):
@@ -65,15 +97,16 @@ def _stdin_lines() -> list[str]:
     return found
 
 
-def _resolved(api, command: str, arg: catalog.Arg, value: object) -> tuple[object, dict | None]:
-    """What `HubApi.resolve` makes of the typed `value`, or the envelope of why not."""
+def _resolved(api, command: str, arg: catalog.Arg, value: object, song: str | None = None) -> tuple[object, dict | None]:
+    """What `HubApi.resolve` makes of the typed `value`, or the envelope of why not. `song` is the song's id as typed,
+    for a version (`candidate`): its refusals say how to search that song."""
     values = list(value) if isinstance(value, (list, tuple)) else [value]
     if values == ["-"] and arg.many:
         try:
             values = _stdin_lines()  # "-" reads the ids from stdin
         except StdinProblem as e:
             return None, envelope.usage(command, str(e))
-    answer = api.resolve(arg.resolve, [str(v) for v in values])
+    answer = api.resolve(arg.resolve, [str(v) for v in values], **({"song": song} if song else {}))
     if not answer.get("ok"):
         return None, envelope.from_answer(command, answer)
     resolved = answer["resolved"]
@@ -90,10 +123,19 @@ def _arguments(entry: Entry, args: Mapping, command: str, api, exact: bool,
     kwargs = dict(args)
     if not exact:
         params = catalog.effective_params(entry, signature_of(entry.method))
-        spread_done: set[str] = set()  # made from another argument's value: not resolved again
         for name, arg in params.items():
-            if arg.resolve and name in kwargs and name not in chosen and name not in spread_done:
-                value, failed = _resolved(api, command, arg, kwargs[name])
+            if arg.resolve in CLIENT_RESOLVES and kwargs.get(name) is True:  # the flag said "read it": from the person or stdin
+                if entry.kind in ("J", "RJ", "B") and (refused := _prejob(entry, command, {**kwargs, name: None}, api)[0]) is not None:
+                    return {}, refused  # the refusals that need no secret come first: nobody types a password for a refused line
+                try:
+                    kwargs[name] = read_secret(SECRET_PROMPTS.get(entry.method, words.SECRET_PROMPT))
+                except SecretStopped:
+                    return {}, envelope.problem(command, "stopped", "stop")
+        spread_done: set[str] = set()  # made from another argument's value: not resolved again
+        typed_song = next((str(kwargs[n]) for n, a in params.items() if a.resolve == "track" and isinstance(kwargs.get(n), str)), None)
+        for name, arg in params.items():
+            if arg.resolve and arg.resolve not in CLIENT_RESOLVES and name in kwargs and name not in chosen and name not in spread_done:
+                value, failed = _resolved(api, command, arg, kwargs[name], typed_song if arg.resolve == "candidate" else None)
                 if failed is not None:
                     return {}, failed
                 spread = [other for other, o in params.items() if other != name and o.resolve == arg.resolve
@@ -225,27 +267,37 @@ def _dry_run(entry: Entry, command: str, kwargs: Mapping, api, flags: Flags | No
     when a watched folder changed after that scan, `next: library scan`. An answer that lists its items (each with a
     `key`) is stored as a plan (`plan_store`: the plan file a dry run writes) and its id is `data.plan_id`, which
     `--plan` runs (a switch's entry saves it under the line with its flag: `sync run --auto-upgrade-only`, which an
-    expired plan says to repeat; the whole sync's plan is `sync_preview`'s own). A read that stands in for a write nobody
-    has built (`catalog.stands_in`: a limit's what-if, a folder check) is its own dry run: it answers as a read does
-    (`as_of`, no plan, no scan hint). With `--json` (`flags`) the list the dry run's entry pages (`catalog.dry_pages`) is
+    expired plan says to repeat; the whole sync's plan is `sync_preview`'s own). A dry run that reads nothing a scan holds
+    (`catalog.NO_SCAN_HINT`: a limit's what-if, a folder check) says no scan hint. With `--json` (`flags`) the list the dry run's entry pages (`catalog.dry_pages`) is
     cut to the page after the plan was saved from the whole answer, so the plan holds every item."""
     method = entry.dry_run or entry.method
     answer = getattr(api, method)(**{k: v for k, v in kwargs.items() if k in parameters_of(method)})
     env = envelope.from_answer(command, answer, as_of=envelope.as_of(api))
-    if env["outcome"] == "ok" and not catalog.stands_in(entry):
+    if env["outcome"] == "ok":
         line = f"{command} {flag}" if (flag := catalog.switch_of(entry)) else command
         if (plan_id := api.save_plan(command, answer, line)) is not None:
             env["data"]["plan_id"] = plan_id
             env["data"].pop("plan_extra", None)  # the plan holds it (`save_plan` read the answer); the page and JSON do not repeat it
-        words = api.result_words(method, answer)  # a dry run that has something to say beside its facts
-        if words.get("ok") and words.get("message"):
-            env["message"] = words["message"]
-        if words.get("ok") and words.get("data"):  # the names the command line gives (`batch undo moves:N --dry-run`: `moves:<n>`)
-            env["data"] = {**env["data"], **words["data"]}
-        env["next"] += [n for n in api.scan_next() if n not in env["next"]]
+        env = _with_words(env, method, answer, api)  # a dry run that has something to say beside its facts
+        if method not in catalog.NO_SCAN_HINT:
+            env["next"] += [n for n in api.scan_next(planned="plan_id" in env["data"]) if n not in env["next"]]
     env = envelope.noted(env, method, dry=True)
     if flags is not None and flags.json and (shown := catalog.dry_pages(entry)) is not None:
         env = paged(shown, env, flags)
+    return env
+
+
+def _with_words(env: dict, method: str, answer: Mapping, api) -> dict:
+    """`env` (an ok answer of `method`) with what the command line says beside the answer's facts (`api.result_words`):
+    its `message`, its `person_steps` (`setup music`: reopen the window that shows another library) and the names it gives
+    `data` (`batch undo moves:N --dry-run`: `moves:<n>`)."""
+    words = api.result_words(method, answer)
+    if words.get("ok") and words.get("message"):
+        env["message"] = words["message"]
+    if words.get("ok") and words.get("data"):
+        env["data"] = {**env["data"], **words["data"]}
+    if words.get("ok") and words.get("person_steps"):
+        env["person_steps"] = [*env["person_steps"], *words["person_steps"]]
     return env
 
 
@@ -259,6 +311,31 @@ def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=No
     return envelope.problem(command, "refused", "needs_yes", catalog.confirm_words(entry),
                             data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None,
                             page=dry["page"] if shown else None)
+
+
+YES_DROPPED = ("--json", "--jsonl", "--no-color", "--verbose")  # how the answer is printed, not what the line does
+YES_PAGING = ("--limit", "--offset")  # page a dry run's list; a write refuses them (`PAGING_ON_RUN`)
+YES_STDIN = ("-", "--password-stdin")  # a line that reads stdin is not runnable as it stands
+
+
+def yes_next(argv: list[str], env: dict) -> dict:
+    """A `needs_yes` refusal that names no next step gets the line that does it: the typed line without the paging and
+    output flags, with `--yes` (design §4.3: every refusal carries `next`). No line for one that reads stdin (a `-`
+    word, `--args -`, `--args=-`, `--password-stdin`): the person has to supply that again. No `--plan`: no `needs_yes` entry's dry
+    run stores a plan (a catalog test keeps it so), so the line needs none."""
+    if env.get("outcome") != "refused" or env.get("reason") != "needs_yes" or env.get("next"):
+        return env
+    line, skip = [], False
+    for word in argv:
+        if skip:
+            skip = False
+        elif word in YES_PAGING:
+            skip = True
+        elif word not in YES_DROPPED and not word.startswith(tuple(f"{flag}=" for flag in YES_PAGING)):
+            line.append(word)
+    if any(word in YES_STDIN or word.endswith("=-") for word in line):
+        return env
+    return {**env, "next": [{"run": shlex.join([*line, "--yes"]), "why": words.YES_WHY}]}
 
 
 def job_flags(flags: Flags, allowed: tuple[str, ...] = ()) -> list[str]:
@@ -284,13 +361,14 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
     `missing`: what the line leaves out (`Parsed.missing`, only held back for a line with `--plan`): said once the plan
     is known to be this command's."""
     command = command_of(entry)
+    args = catalog.method_args(entry, args)  # the words that picked the entry are not the method's
     if entry.kind in ("W", "dropped"):
         return envelope.usage(command, f"{entry.method} is not a command of the command line.")
     if entry.planned:
         return envelope.usage(command, NOT_BUILT.format(command=command))
     if entry.kind == "J-control":
         return envelope.usage(command, f"{entry.method} is the window's Stop safely: use `job stop <job>`.")
-    if flags.dry_run and not entry.dry_run and not catalog.stands_in(entry):
+    if flags.dry_run and not entry.dry_run:
         return envelope.usage(command, f"{command} has no --dry-run: it does not change anything or it cannot be tried first.")
     if flags.dry_run and args.get("plan_id") is not None:  # `--plan` runs a plan and a dry run makes one: before any song is looked up
         return envelope.usage(command, PLAN_ON_DRY_RUN, "conflicting_flags")
@@ -298,9 +376,8 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
         return envelope.usage(command, PAGING_ON_RUN)  # a count word on a write reads as "do this many": the paging is the dry run's list (or the refusal that shows it)
     if not flags.dry_run and entry.kind not in ("R", "B", "J", "RJ"):
         return envelope.usage(command, NOT_BUILT.format(command=command))
-    if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run:
-        # nothing to show: refused before anything is looked up. A prejob check needs the resolved arguments, so a
-        # command with one must have a dry run (test_cli_sync: every prejob entry that needs `--yes` has one)
+    if entry.needs_yes and not flags.yes and not flags.dry_run and not entry.dry_run and not _checks_first(entry):
+        # nothing to show: refused before anything is looked up (a command with a prejob check resolves its arguments first)
         return _needs_yes(entry, command)
     api = api or bind.default()
     if (refused := _plan_checked(entry, command, args, api)) is not None:  # first: whatever the selection is
@@ -328,25 +405,30 @@ def run(entry: Entry, args: Mapping, flags: Flags, *, api=None, exact: bool = Fa
             kwargs = {k: v for k, v in kwargs.items() if k in parameters_of(entry.method)}
     if flags.dry_run:
         # a version guard on a dry run would be dropped (the preview has no such parameter): say so, as the parser does
-        if any(arg.flag in GUARD_FLAGS and kwargs.get(name) is not None
-               for name, arg in catalog.effective_params(entry, signature_of(entry.method)).items()):
-            return envelope.usage(command, IF_VERSION_ON_DRY_RUN, "conflicting_flags")
+        for name, arg in catalog.effective_params(entry, signature_of(entry.method)).items():
+            if arg.flag in GUARD_FLAGS and kwargs.get(name) is not None:
+                return envelope.usage(command, GUARD_FLAGS[arg.flag], "conflicting_flags")
         if entry.dry_run == "aiff_plan" and entry.method != "aiff_plan":  # Convert, Rename, Make all: the one `AiffPlan`
             entry, kwargs = _plan_entry(command, kwargs)
         if entry.dry_run == entry.method and entry.kind in ("J", "RJ"):  # the read is the job (`aiff_plan`): a worker runs it
             return start_job(entry, kwargs, command, flags)
         return refuse_job_flags(flags, command) or _dry_run(entry, command, kwargs, api, None if exact else flags)  # answers at once
-    if entry.kind in ("J", "RJ") and (refused := _prejob(entry, command, kwargs, api)) is not None:
-        return refused  # before the confirmation: a write the engine refuses is never offered for `--yes`
-    if entry.needs_yes and not flags.yes:
+    asks = True
+    if entry.kind in ("J", "RJ", "B"):
+        refused, asks = _prejob(entry, command, kwargs, api)
+        if refused is not None:
+            return refused  # before the confirmation: a write the engine refuses is never offered for `--yes`
+    if entry.needs_yes and asks and not flags.yes:
         return _needs_yes(entry, command, kwargs, api, None if exact else flags)
     if entry.kind in ("J", "RJ"):
         return start_job(entry, kwargs, command, flags)
     if (refused := refuse_job_flags(flags, command)) is not None:  # an R or B method answers at once
         return refused
     answer = getattr(api, entry.method)(**kwargs)
-    env = envelope.noted(envelope.from_answer(command, answer, as_of=envelope.as_of(api) if entry.kind in ("R", "RJ") else None),
-                         entry.method)
+    env = envelope.from_answer(command, answer, as_of=envelope.as_of(api) if entry.kind in ("R", "RJ") else None)
+    if entry.kind == "B" and env["outcome"] == "ok":  # a brief save says what it did as a finished job does
+        env = _with_words(env, entry.method, answer, api)
+    env = envelope.noted(env, entry.method)
     return paged(entry, env, flags) if flags.json and not exact else env
 
 
@@ -402,16 +484,30 @@ def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None
     return None if answer.get("ok") else envelope.from_answer(command, answer)
 
 
-def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> dict | None:
-    """The refusal of a write job that the engine decides before the job (design §6.3): a method `prejob_<method>` on the
-    api (`CliApi.prejob_start_sync`) answers what the method would refuse, changing nothing, and a refusal is the
-    command's answer at once: no job record, no worker, no plan (the window's refusal starts no job either). None when
-    the entry has no check, or its check passes: the job then starts, and the worker asks the method itself."""
+def _checks_first(entry: Entry) -> bool:
+    """Whether the engine's check before the job (`prejob_<method>`) answers before the confirmation even for a write
+    with no dry run: `tools rollback` with nothing to go back to and `login sign-out` with no login saved are refused
+    before `--yes` is asked. `run` then resolves the arguments first (the check needs them) instead of asking at once."""
+    return entry.kind in ("J", "RJ", "B") and hasattr(bind.CliApi, f"prejob_{entry.method}")
+
+
+def _prejob(entry: Entry, command: str, kwargs: Mapping, api) -> tuple[dict | None, bool]:
+    """`(the answer, asks)` of a write that the engine decides before it starts (design §6.3): a method
+    `prejob_<method>` on the api (`CliApi.prejob_start_sync`) answers what the method would refuse, changing nothing, and a
+    refusal is the command's answer at once: no job record, no worker, no plan (the window's refusal starts no job
+    either), and so is a `nothing` (the write would change nothing: `ok` with the check's words, `login sign-out` of a
+    login that is not saved). The answer is None when the entry has no check, or its check passes: the job then starts, and the worker
+    asks the method itself. `asks`: whether the window would ask the person before it (`setup music`: the check's
+    `asks`); true when the check says nothing of it or there is none, so `needs_yes` alone decides."""
     check = getattr(api, f"prejob_{entry.method}", None)
     if check is None:
-        return None
+        return None, True
     answer = check(**{k: v for k, v in kwargs.items() if k in parameters_of(entry.method)})
-    return None if answer.get("ok") else envelope.from_answer(command, answer)
+    if not answer.get("ok"):
+        return envelope.from_answer(command, answer), True
+    if nothing := answer.get("nothing"):  # a write that would change nothing is `ok` at once: no question, no job record
+        return envelope.envelope(command, "ok", message=nothing["message"], data=nothing.get("data") or {}), False
+    return None, answer.get("asks", True)
 
 
 def worker_argv(job_id: str) -> list[str]:
@@ -423,18 +519,29 @@ def worker_argv(job_id: str) -> list[str]:
     return [sys.executable, "-m", "discjockey", "job", "_worker", job_id]
 
 
-def spawn_worker(files: registry.JobFiles, argv: list[str] | None = None) -> subprocess.Popen:
+def spawn_worker(files: registry.JobFiles, argv: list[str] | None = None,
+                 secrets: Mapping[str, str] | None = None) -> subprocess.Popen:
     """Starts the worker of a created job, detached: a new session (nothing the client's terminal does reaches it),
-    stdin and stdout to /dev/null, stderr to the job's `log.txt`. The worker gets the descriptor of the creator's
-    `alive` claim, so the job is never without the lock (the registry's handoff), and finds the registry through
+    stdout to /dev/null, stderr to the job's `log.txt`. Its stdin is /dev/null, or, for a job with `secrets` (the password
+    of `login qobuz`), a pipe that gets them as one JSON object and is closed: the only way a secret reaches a worker (never
+    its argv, its environment or a file). The worker gets the descriptor of the creator's `alive` claim, so the job is never without the lock (the registry's handoff), and finds the registry through
     `DISCJOCKEY_SUPPORT`, which the spawner sets to the folder the job lives in (everything else it reads from
     `state.json`). The caller lets go of its own claim afterwards (`files.release_claim()`)."""
     fd = files.claim()
     env = {**os.environ, worker.ALIVE_FD_ENV: str(fd), bind.SUPPORT_ENV: str(files.dir.parent.parent)}
     with open(files.dir / "log.txt", "ab") as log:
-        process = subprocess.Popen(argv or worker_argv(files.id), start_new_session=True, stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(argv or worker_argv(files.id), start_new_session=True,
+                                   stdin=subprocess.PIPE if secrets else subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=log, pass_fds=(fd,), env=env,
                                    cwd=None if tools.is_frozen() else str(tools.program_dir()))
+    if secrets:
+        try:
+            process.stdin.write(json.dumps(secrets).encode("utf-8"))
+            process.stdin.close()
+        except OSError:  # the worker is gone before it read them: the caller's "could not be started" branch
+            process.kill()
+            process.wait()
+            raise
     _children[:] = [c for c in _children if c.poll() is None]
     _children.append(process)
     return process
@@ -464,12 +571,13 @@ def start_job(entry: Entry, kwargs: Mapping, command: str, flags: Flags, *,
              "rekordbox_share": str(place.share) if place is not None else None, "sandbox": None}
     reg = registry.Registry(here.support)
     reg.prune(datetime.now())
-    files = reg.create(entry.method, command, dict(kwargs), "terminal", roots)
-    files.update(method=entry.method, wait_busy=flags.wait_busy, library_lock="library" in entry.locks)
+    secrets = {name: kwargs[name] for name in catalog.SECRET_PARAMS.get(entry.method, ()) if name in kwargs}
+    files = reg.create(entry.method, command, catalog.public_args(entry.method, {**entry.match, **kwargs}), "terminal", roots)
+    files.update(method=entry.method, wait_busy=flags.wait_busy, library_lock=False)  # queued: it holds nothing; `Jobs._work` says so once it holds the library
     files.flush()
     print(follow.first_line(files.id), file=sys.stderr, flush=True)  # before anything else: a killed call keeps the id
     try:
-        process = spawn_worker(files, argv(files.id) if argv else None)
+        process = spawn_worker(files, argv(files.id) if argv else None, secrets or None)
     except OSError as e:
         files.write_result(envelope.problem(command, "failed", "crashed", f"The job could not be started: {e}.",
                                             job=files.id))
@@ -488,25 +596,32 @@ def choose(entries: list[Entry], flags: Flags, args: Mapping | None = None) -> E
     """The entry of a noun-verb command that runs: the write when there is one (its `--dry-run` runs the entry's
     `dry_run` method), else the read. A command that dispatches by id kind (`catalog.BY_ID_KIND`: `batch undo`) runs the
     entry of the typed id's kind. A command with a switch (`catalog.SWITCHES`) runs the switch's entry with its flag, else
-    the command's other write. Raises `UsageError`."""
+    the command's other write. A command whose rows name their service (`Entry.match`: `login skip`) runs the row the typed
+    service word picks (`parser.matched_entry`). Raises `UsageError`."""
     command = " ".join(entries[0].command)
     if command in catalog.SWITCHES:
         return _by_switch(entries, command, flags, args or {})
     if command in catalog.BY_ID_KIND and args:
         return _by_id_kind(entries, command, args)
+    if (key := catalog.match_key(entries[0].command)) is not None and args and args.get(key) is not None:
+        return matched_entry(entries[0].command, str(args[key]))  # the service word picks the row (`login skip qobuz`)
     return catalog.primary(entries)
 
 
 def _by_switch(entries: list[Entry], command: str, flags: Flags, args: Mapping) -> Entry:
-    """The entry of a command with a switch (`sync run`): with the switch its own entry, which takes neither action ids nor
-    `--how-many` (a flag is never ignored, design §2.2); without it the whole run, whose `--dry-run` is `sync plan`'s answer
-    and so takes none of the words that choose what to run."""
+    """The entry of a command with a switch (`sync run`, `duplicate keep`): with the switch its own entry, which takes none
+    of the words the other entry has (a flag is never ignored, design §2.2: `sync run --auto-upgrade-only` takes no action
+    ids and no `--how-many`, `duplicate keep --all` no file); without it the other entry, whose `--dry-run` is `sync
+    plan`'s answer and so takes none of the words that choose what to run."""
     switch_method = catalog.SWITCHES[command][1]
-    if flags.auto_upgrade_only:
-        if args.get("selected") or args.get("how_many") is not None:
-            raise UsageError(SWITCH_ALONE_WORDS, "conflicting_flags")
-        return next(e for e in entries if e.method == switch_method)
-    if flags.dry_run and (args.get("selected") or args.get("plan_id") is not None or args.get("how_many") is not None):
+    if flags.switch:
+        entry = next(e for e in entries if e.method == switch_method)
+        takes = catalog.effective_params(entry, signature_of(entry.method))
+        if any(value not in (None, [], "") and name not in takes for name, value in args.items()):
+            raise UsageError(SWITCH_WORDS[command], "conflicting_flags")
+        return entry
+    if command == "sync run" and flags.dry_run and (
+            args.get("selected") or args.get("plan_id") is not None or args.get("how_many") is not None):
         raise UsageError(SYNC_DRY_RUN_WORDS, "conflicting_flags")
     return catalog.primary([e for e in entries if e.method != switch_method])
 
@@ -581,9 +696,11 @@ def _pick_failed(method: str, entries: list[Entry], args: Mapping) -> str:
     return " ".join(said)
 
 
-def run_method(method: str, args: object, flags: Flags, *, password: str | None = None, api=None) -> dict:
+def run_method(method: str, args: object, flags: Flags, *, password: str | Callable[[], str] | None = None, api=None) -> dict:
     """`call <method>`: the bridge's method name and arguments (`docs/hub-bridge-contract.md`), run through the entry
-    they name. `password` is what came on stdin with `--password-stdin`; it goes to the method's secret parameter."""
+    they name. `password` is what came on stdin with `--password-stdin`, or a function that reads it: it is called only
+    once every refusal that needs no password is behind (so a person is not asked for a password for a line that
+    is refused anyway), and what it answers goes to the method's secret parameter."""
     entries = catalog.by_method(method)
     if not entries:
         return envelope.usage("call", f"There is no method called {method}.")
@@ -599,7 +716,6 @@ def run_method(method: str, args: object, flags: Flags, *, password: str | None 
                                 f"{given[0]} is never taken from --args. Send it on stdin with --password-stdin.")
     if password is not None and not secret_names:
         return envelope.usage("call", f"{method} takes no password.")
-    secrets = {name: password for name in secret_names} if password is not None else {}
     entry = _pick(entries, args)
     if entry is None:
         return envelope.usage("call", _pick_failed(method, entries, args))
@@ -611,9 +727,14 @@ def run_method(method: str, args: object, flags: Flags, *, password: str | None 
         return envelope.usage(command, f"{method} has no argument {unknown[0]}: its arguments are "
                                        f"{', '.join(parameters) or 'none'}.")
     needed = [n for n, p in parameters.items() if p.default is p.empty and n not in entry.fixed
-              and n not in args and n not in secrets]
+              and n not in args and not (password is not None and n in secret_names)]
     if needed:
         return envelope.usage(command, f"{method} needs {', '.join(needed)}.")
-    kwargs = {**args, **secrets}
+    if callable(password):
+        try:
+            password = password()
+        except SecretStopped:
+            return envelope.problem("call", "stopped", "stop")
+    kwargs = {**args, **({name: password for name in secret_names} if password is not None else {})}
     return run(entry, kwargs, flags, api=api, exact=True)
 

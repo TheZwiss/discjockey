@@ -1,0 +1,3 @@
+Read my Liked music: off. A Liked music line in your playlists is left out of every read; its files stay.
+
+Read liked music  no

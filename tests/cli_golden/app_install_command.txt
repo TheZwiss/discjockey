@@ -1,0 +1,7 @@
+Wrote <tmp>/bin/discjockey. Its folder is not on your PATH yet, so `discjockey` works once you have done the step below.
+
+File     <tmp>/bin/discjockey
+Folder   <tmp>/bin
+Runs     <program>
+On path  no
+State    written

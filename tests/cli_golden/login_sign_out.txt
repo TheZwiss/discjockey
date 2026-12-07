@@ -1,0 +1,3 @@
+Discjockey no longer uses a YouTube Premium login. Your browser stays signed in. Reading your Liked music is off now. Signing in again does not turn it back on: `settings set read-liked-music on`.
+
+Service  youtube

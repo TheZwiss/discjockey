@@ -50,7 +50,7 @@ def test_an_update_installs_the_newest_and_points_current_at_it(env):
     assert tools.package_version(folder / "yt_dlp_ejs") == "0.8.1"
     assert (folder / "yt_dlp-2026.10.28.dist-info" / "METADATA").is_file()
     assert not (folder / "yt_dlp-2026.10.28.data").exists()  # no scripts or data files
-    assert names(env) == ["2026.10.28", "current"]  # no .partial-* left
+    assert names(env) == ["2026.10.28", "current", "previous"]  # no .partial-* left
     assert run.folders[0].name == ".partial-2026.10.28"  # tested before it was used
     assert "https://pypi.org/pypi/yt-dlp-ejs/0.8.1/json" in pypi.requested  # the version yt-dlp pins
 
@@ -89,7 +89,7 @@ def test_a_failed_download_changes_nothing(env, pypi, message):
     old = install_update(env.support, "2026.10.24")
     with pytest.raises(tu.ToolsError) as e:
         update(env, pypi)
-    assert str(e.value) == message and e.value.kind == "failed"
+    assert str(e.value) == message and e.value.kind == ("offline" if message == tu.OFFLINE else "failed")
     assert tools.current_folder(env.support) == old and names(env) == ["2026.10.24", "current"]
 
 
@@ -130,7 +130,7 @@ def test_leftovers_of_an_interrupted_update_are_cleared(env):
     leftover = tools.tools_root(env.support) / ".partial-2026.10.27"
     (leftover / "yt_dlp").mkdir(parents=True)
     update(env, FakePyPI("2026.10.28"))
-    assert names(env) == ["2026.10.28", "current"]
+    assert names(env) == ["2026.10.28", "current", "previous"]
 
 
 def test_an_update_repairs_a_broken_current(env):
@@ -138,7 +138,7 @@ def test_an_update_repairs_a_broken_current(env):
     (folder / "yt_dlp" / "version.py").unlink()  # half deleted by hand
     update(env, FakePyPI("2026.10.28"))
     assert tools.current_folder(env.support).name == "2026.10.28"
-    assert names(env) == ["2026.10.28", "current"]  # the broken folder is gone too
+    assert names(env) == ["2026.10.28", "current", "previous"]  # the broken folder is gone too
 
 
 def test_a_wheel_reaching_outside_its_folder_is_damaged(tmp_path):
@@ -167,9 +167,9 @@ def test_the_pinned_yt_dlp_ejs(requires, pin):
 def test_one_previous_folder_is_kept(env):
     update(env, FakePyPI("2026.10.28"))
     update(env, FakePyPI("2026.11.02"))
-    assert names(env) == ["2026.10.28", "2026.11.02", "current"]
+    assert names(env) == ["2026.10.28", "2026.11.02", "current", "previous"]
     update(env, FakePyPI("2026.11.09"))
-    assert names(env) == ["2026.11.02", "2026.11.09", "current"]
+    assert names(env) == ["2026.11.02", "2026.11.09", "current", "previous"]
 
 
 def test_the_folder_in_use_is_never_deleted(env):
@@ -177,10 +177,10 @@ def test_the_folder_in_use_is_never_deleted(env):
     running = tools.current_folder(env.support) / "yt_dlp"  # reopened: this process runs 2026.10.28
     update(env, FakePyPI("2026.11.02"), running=running)
     update(env, FakePyPI("2026.11.09"), running=running)  # two updates without reopening
-    assert names(env) == ["2026.10.28", "2026.11.02", "2026.11.09", "current"]
+    assert names(env) == ["2026.10.28", "2026.11.02", "2026.11.09", "current", "previous"]
     running = tools.current_folder(env.support) / "yt_dlp"  # reopened on 2026.11.09
     update(env, FakePyPI("2026.11.16"), running=running)
-    assert names(env) == ["2026.11.09", "2026.11.16", "current"]
+    assert names(env) == ["2026.11.09", "2026.11.16", "current", "previous"]
 
 
 def hold_like_another_process(folder):
@@ -197,11 +197,11 @@ def test_a_folder_another_process_holds_is_never_pruned(env):
     try:
         update(env, FakePyPI("2026.11.02"))
         update(env, FakePyPI("2026.11.09"))  # this process runs the built-in copy, so only the lock protects it
-        assert names(env) == ["2026.10.28", "2026.11.02", "2026.11.09", "current"]
+        assert names(env) == ["2026.10.28", "2026.11.02", "2026.11.09", "current", "previous"]
     finally:
         os.close(fd)  # the hub quit
     update(env, FakePyPI("2026.11.16"))
-    assert names(env) == ["2026.11.09", "2026.11.16", "current"]
+    assert names(env) == ["2026.11.09", "2026.11.16", "current", "previous"]
 
 
 def test_going_back_keeps_a_folder_another_process_holds(env):
@@ -277,6 +277,58 @@ def test_nothing_to_go_back_to(env):
         rollback(env)
 
 
+def test_a_rollback_goes_back_only_nothing_is_earlier_afterwards(env):
+    update(env, FakePyPI("2026.10.28"))
+    update(env, FakePyPI("2026.11.02"))
+    rollback(env)
+    assert status(env)["previous"] is None  # not the 2026.11.02 it stepped back from
+    left = names(env)
+    with pytest.raises(tu.ToolsError) as e:
+        rollback(env)
+    assert str(e.value) == tu.NOTHING_TO_UNDO and e.value.kind == "refused"
+    assert tools.current_folder(env.support).name == "2026.10.28" and names(env) == left
+
+
+def test_a_rollback_to_the_built_in_copy_leaves_nothing_earlier_too(env):
+    update(env, FakePyPI("2026.10.28"))
+    rollback(env)
+    assert status(env)["previous"] is None and names(env) == []
+    with pytest.raises(tu.ToolsError):
+        rollback(env)
+
+
+def test_update_rollback_update_keeps_the_version_just_replaced_as_previous(env):
+    update(env, FakePyPI("2026.10.28"))
+    update(env, FakePyPI("2026.11.02"))
+    rollback(env)
+    update(env, FakePyPI("2026.11.09"))
+    assert status(env)["previous"] == "2026.10.28"  # what this update replaced
+    assert names(env) == ["2026.10.28", "2026.11.09", "current", "previous"]
+    assert rollback(env)[1] == {"yt-dlp": "2026.10.28"}
+
+
+def test_the_folder_stepped_back_from_while_in_use_is_not_offered_and_is_removed_once_unused(env):
+    update(env, FakePyPI("2026.10.28"))
+    update(env, FakePyPI("2026.11.02"))
+    running = tools.current_folder(env.support) / "yt_dlp"  # a window runs 2026.11.02
+    rollback(env, running=running)
+    assert names(env) == ["2026.10.28", "2026.11.02", "current"]  # still on disk, since it runs
+    assert status(env, running)["previous"] is None
+    with pytest.raises(tu.ToolsError):
+        rollback(env, running=running)
+    update(env, FakePyPI("2026.11.09"))  # no process runs 2026.11.02 now (env.builtin is the running copy)
+    assert names(env) == ["2026.10.28", "2026.11.09", "current", "previous"]
+
+
+def test_a_previous_that_names_a_missing_folder_offers_nothing(env):
+    update(env, FakePyPI("2026.10.28"))
+    update(env, FakePyPI("2026.11.02"))
+    tools.remove_unless_in_use(tools.tools_root(env.support) / "2026.10.28")
+    assert status(env)["previous"] is None
+    with pytest.raises(tu.ToolsError):
+        rollback(env)
+
+
 # --- status (Settings → This Mac) ---
 
 def test_status_with_only_the_built_in_copy(env):
@@ -312,11 +364,14 @@ def test_current_status_reads_this_process(tmp_path):
     assert s == {"version": yt_dlp.version.__version__, "source": "built_in", "waiting": None, "previous": None}
 
 
-def test_update_lines():
-    assert tu.update_line({"yt-dlp": "2026.10.21"}, {"yt-dlp": "2026.10.28"}) == "yt-dlp 2026.10.21 -> 2026.10.28"
-    assert tu.update_line({"yt-dlp": "2026.10.21"}, {"yt-dlp": "2026.10.21"}) == \
-        "yt-dlp 2026.10.21 is already the newest."
-    assert tu.update_line({"yt-dlp": None}, {"yt-dlp": "2026.10.28"}) == "yt-dlp updated to 2026.10.28"
+def test_disk_reason_is_one_table_for_every_disk_error():
+    import errno
+    assert tu.disk_reason(OSError(errno.ENOSPC, "x")) == "the disk is full"
+    assert tu.disk_reason(OSError(errno.EDQUOT, "x")) == "the disk is full"
+    for code in (errno.EACCES, errno.EPERM, errno.EROFS):
+        assert tu.disk_reason(OSError(code, "x")) == "Discjockey isn't allowed to write there"
+    assert tu.disk_reason(OSError(errno.EIO, "x")) == "the disk refused"
+    assert tu.DISK.format(reason=tu.disk_reason(OSError(errno.ENOSPC, "x"))) in str(tu._disk_error(OSError(errno.ENOSPC, "x")))
 
 
 # --- damaged downloads, disk problems, Stop ---

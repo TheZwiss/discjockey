@@ -1,0 +1,1 @@
+✓ Qobuz works: your login is saved and a test search found music.

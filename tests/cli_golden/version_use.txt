@@ -1,0 +1,18 @@
+The version you chose is this song's file now: Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff.
+
+Track id   t2
+Recovered  none
+
+Result
+Section       replaced
+Folder        Hard_Bounce
+Artist        Armin Hermann
+Title         Get Naughty
+Track id      t2
+Note          YouTube Music OPUS · cutoff 20.1 kHz; the old file is kept as Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff
+Status        not_lossless
+Source        youtube_music
+Cutoff hz     20100
+Path          Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff
+Error kind    none
+Found status  none

@@ -463,7 +463,7 @@ def test_stop_ends_a_read_stuck_in_one_slow_request_and_its_late_result_is_dropp
 
 
 QOBUZ_PLAYLISTS = "Hard_Bounce = https://open.qobuz.com/playlist/900000001\n"
-CONSOLE_TEXT = "Your playlists include a Qobuz playlist, but Qobuz isn't set up yet. Run: discjockey setup"
+CONSOLE_TEXT = "Your playlists include a Qobuz playlist, but Qobuz isn't set up yet. Sign in to Qobuz in Settings, or with `discjockey login qobuz --email <e-mail> --password-stdin`."
 
 
 def test_a_missing_login_reads_as_connect_first_and_names_its_service(env, monkeypatch):
@@ -600,7 +600,7 @@ def test_the_plan_is_derived_once_per_read_records_settings_and_day(hub):
     refreshed(api, rec)  # a new stored read
     api.sync_preview()
     assert len(derived) == 3 and derived[-1] == 3
-    wait_job(api, rec, api.hide("t2", True))  # a write of the records bumps their generation
+    wait_job(api, rec, api.hide(["t2"], True))  # a write of the records bumps their generation
     api.sync_preview()
     assert len(derived) == 4
     save_settings(paths.settings_file, Settings(daily_qobuz_limit=50))  # a changed settings.json
@@ -710,7 +710,7 @@ def test_a_refused_settings_file_is_the_error_of_the_sync_preview_and_of_a_sync(
     assert refused["ok"] is False and "settings.json" in refused["message"]
     f = wait_job(api, rec, api.start_sync(plan_id, []))
     assert (f.ok, f.problem) == (False, "config_invalid") and "Read your playlists first" not in f.message
-    assert api.never_download("t1", True)["ok"] is False
+    assert api.never_download(["t1"], True)["ok"] is False
 
 
 def test_job_status_derives_no_plan(hub):

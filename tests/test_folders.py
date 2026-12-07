@@ -16,6 +16,7 @@ from discjockey.events import CancelToken, Message
 from discjockey.library import Paths, empty_state, load_state, save_state
 from discjockey.models import DupFile
 from discjockey.ops import CHANGED, OpProblem
+from discjockey.words import GROUP_CHANGED
 from discjockey.quality import AudioInfo
 
 NOW = datetime(2026, 10, 25, 12, 0, 0)
@@ -306,12 +307,26 @@ def test_keep_file_of_a_group_that_changed_or_a_file_not_in_it_moves_nothing(pat
     shown = seen(paths, gid)
     with pytest.raises(OpProblem) as stale:
         folders.keep_file(paths, gid, files[0].file_id, shown[:2], now=lambda: NOW)  # not the files the card showed
-    assert (type(stale.value), stale.value.kind, str(stale.value)) == (OpProblem, "changed", CHANGED)
+    assert (type(stale.value), stale.value.kind, str(stale.value)) == (OpProblem, "changed", GROUP_CHANGED)
     with pytest.raises(OpProblem) as outside:
         folders.keep_file(paths, gid, 999, shown, now=lambda: NOW)
     assert (type(outside.value), outside.value.kind) == (OpProblem, "changed")
     assert len(list(folder.rglob("*.aiff"))) == 3 and not (paths.root / "Superseded").exists()
     assert [line["result"] for line in log_lines(paths)] == ["changed", "changed"]
+
+
+@needs_ffmpeg
+def test_keep_file_with_the_kept_file_gone_from_disk_moves_nothing(paths, tmp_path):
+    folder = three_copies(paths, tmp_path)
+    gid, files = group(paths)
+    shown = seen(paths, gid)
+    kept = files[1]
+    Path(kept.path).unlink()  # deleted in the Finder: the records don't know yet
+    with pytest.raises(OpProblem) as gone:
+        folders.keep_file(paths, gid, kept.file_id, shown, now=lambda: NOW)
+    assert (type(gone.value), gone.value.kind, str(gone.value)) == (OpProblem, "changed", GROUP_CHANGED)
+    assert len(list(folder.rglob("*.aiff"))) == 2 and not (paths.root / "Superseded").exists()
+    assert [(line["result"], line["message"]) for line in log_lines(paths)] == [("changed", CHANGED)]  # the log keeps its word
 
 
 @needs_ffmpeg
@@ -432,7 +447,7 @@ def test_keep_file_of_a_group_of_one_file_moves_nothing(paths, tmp_path):
         file_id = conn.execute("SELECT id FROM files").fetchone()[0]
     with pytest.raises(OpProblem) as lone:
         folders.keep_file(paths, f"dup:{file_id}", file_id, [KEPT], now=lambda: NOW)
-    assert (type(lone.value), lone.value.kind, str(lone.value)) == (OpProblem, "changed", CHANGED)
+    assert (type(lone.value), lone.value.kind, str(lone.value)) == (OpProblem, "changed", GROUP_CHANGED)
     assert (paths.root / KEPT).is_file() and not (paths.root / "Superseded").exists()
     assert [line["result"] for line in log_lines(paths)] == ["changed"]
 
@@ -487,7 +502,7 @@ def test_a_group_that_changed_is_refused_and_nothing_moves(paths, tmp_path):
     library.scan_library(paths, analyze=lambda p: ("pcm_s16be", None))  # a third copy: another group
     with pytest.raises(OpProblem) as refused:
         folders.supersede(paths, gid, files[0].file_id, seen(paths, gid), now=lambda: NOW)
-    assert (refused.value.kind, str(refused.value)) == ("changed", CHANGED)
+    assert (refused.value.kind, str(refused.value)) == ("changed", GROUP_CHANGED)
     assert not (paths.root / "Superseded").exists()
     assert log_lines(paths)[-1]["result"] == "changed"
 
@@ -708,7 +723,7 @@ def test_paths_that_differ_from_the_ones_shown_refuse_both_answers(paths, tmp_pa
     for wrong in (shown[:1], shown + ["/x/another.aiff"], [shown[0], "/x/another.aiff"], []):
         with pytest.raises(OpProblem) as refused:
             folders.supersede(paths, gid, files[0].file_id, wrong, now=lambda: NOW)
-        assert (refused.value.kind, str(refused.value)) == ("changed", CHANGED)
+        assert (refused.value.kind, str(refused.value)) == ("changed", GROUP_CHANGED)
         with pytest.raises(OpProblem) as refused:
             folders.keep_both(paths, gid, wrong, NOW)
         assert refused.value.kind == "changed"

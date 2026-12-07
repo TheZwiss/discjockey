@@ -50,3 +50,32 @@ def test_count_open_never_opens_the_window_lock(tmp_path, monkeypatch):
 
 def test_no_windows_folder_is_no_window(tmp_path):
     assert windows.count_open(tmp_path / "nowhere") == 0
+
+
+def test_open_elsewhere_counts_the_open_windows_that_show_another_library(tmp_path):
+    a, b = tmp_path / "A", tmp_path / "B"
+    assert windows.open_elsewhere(tmp_path, a) == 0  # no windows folder, no window
+    window = windows.register(tmp_path, a)
+    try:
+        assert (windows.open_elsewhere(tmp_path, a), windows.open_elsewhere(tmp_path, b)) == (0, 1)
+        assert windows.open_elsewhere(tmp_path, str(a)) == 0  # a path or its text
+    finally:
+        window.close()
+    assert windows.open_elsewhere(tmp_path, b) == 0
+
+
+def test_a_window_with_no_folder_chosen_or_an_unreadable_file_shows_another_library(tmp_path):
+    window = windows.register(tmp_path, None)
+    try:
+        assert windows.open_elsewhere(tmp_path, tmp_path / "A") == 1
+        (tmp_path / "windows" / f"{os.getpid()}.json").write_text("not json")  # the lock is still held on the file
+        assert windows.open_elsewhere(tmp_path, tmp_path / "A") == 1
+    finally:
+        window.close()
+
+
+def test_a_stale_window_file_is_no_other_window(tmp_path):
+    stale = tmp_path / "windows" / "99999.json"
+    stale.parent.mkdir()
+    stale.write_text(json.dumps({"pid": 99999, "music": str(tmp_path / "Z")}))
+    assert windows.open_elsewhere(tmp_path, tmp_path / "A") == 0

@@ -75,6 +75,10 @@ describe('fake track details: where a file came from', () => {
       source_how: 'fallback' });
     expect(await detail('t3')).toMatchObject({ format_line: null, source_format_line: null, source_how: null });
   });
+  it('a song with no file says no_file (the engine: not "here"), a song with one says here', async () => {
+    expect(await detail('t3')).toMatchObject({ status: 'missing', path: null, file_state: 'no_file' });
+    expect(await detail('t1')).toMatchObject({ file_state: 'here' });
+  });
   it('a SoundCloud track carries how: upload', async () => {
     expect(await detail('soundcloud:900000101')).toMatchObject({ source: 'soundcloud', source_how: 'upload' });
   });
@@ -137,7 +141,7 @@ describe('fake backend', () => {
     const a = before.groups[0].actions[0];
     expect(before.groups.flatMap((g) => g.actions).map((x) => x.run).sort((x, y) => x! - y!))
       .toEqual(before.groups.flatMap((g) => g.actions).map((_, i) => i));
-    const start = await f.never_download(a.track_id, true);
+    const start = await f.never_download([a.track_id], true);
     if (!start.ok) throw new Error();
     await until(evs, (e) => e.type === 'JobFinished' && e.job_id === start.job_id);
     const after = await f.sync_preview();
@@ -145,14 +149,16 @@ describe('fake backend', () => {
     expect(after.never.map((x) => x.track_id)).toEqual([a.track_id]);
     expect(after.groups.flatMap((g) => g.actions).some((x) => x.track_id === a.track_id)).toBe(false);
     expect(after.estimate?.qobuz_needed).toBe((before.estimate?.qobuz_needed ?? 0) - 1);
-    expect(await f.never_download('not-in-plan', true)).toMatchObject({ ok: false, kind: 'changed' });
+    expect(await f.never_download(['not-in-plan'], true)).toMatchObject({ ok: false, kind: 'changed' });
   });
   it("an empty To-do list comes with the engine's words for the command line (empty_text)", async () => {
     const f = createFakeBridge('normal');
     const full = await f.todo('all', false);
     expect(full).toMatchObject({ ok: true, empty: null, empty_text: null });
     const cdj = await f.todo('cdj', false);  // no file of the scenario is hard on CDJs
-    expect(cdj).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'Nothing here.' });
+    expect(cdj).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'No files that CDJs play badly.' });  // one group: its own words
+    const two = await f.todo(['cdj', 'missing_file'], false);
+    expect(two).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'Nothing here.' });
     const first = await createFakeBridge('first_run').todo('all', false);  // the window's own state: the engine has no words for it
     expect(first).toMatchObject({ ok: true, empty: 'empty_library', empty_text: null });
   });
@@ -242,9 +248,9 @@ describe('fake backend', () => {
     const before = await f.todo('weak', false);
     if (!before.ok) throw new Error();
     const id = before.groups[0].items[0].track_id;
-    const start = await f.hide(id, true);
+    const start = await f.hide([id], true);
     if (!start.ok) throw new Error();
-    expect(await f.hide(id, true)).toMatchObject({ ok: false, kind: 'busy' });
+    expect(await f.hide([id], true)).toMatchObject({ ok: false, kind: 'busy' });
     await until(evs, (e) => e.type === 'JobFinished' && e.job_id === start.job_id);
     const after = await f.todo('weak', false);
     if (!after.ok) throw new Error();
@@ -336,6 +342,26 @@ describe('fake backend', () => {
     expect(d.library.lossless + d.library.account + d.library.free).toBeGreaterThan(0);
     expect(d.qobuz.tracks).toBeGreaterThan(0);
   });
+  it('downloads_view carries Spotify as the engine does: connected; left out when skipped and no line uses it; else by the Client ID', async () => {
+    const spotify = async (f: ReturnType<typeof createFakeBridge>) => {
+      const r = await f.downloads_view();
+      if (!r.ok) throw new Error();
+      return r.spotify;
+    };
+    expect(await spotify(createFakeBridge('normal', { speed: 50 }))).toEqual({
+      state: 'connected', user: 'DJ One', text: 'Connected as DJ One.' });
+    const first = createFakeBridge('first_run', { speed: 50 });
+    expect(await spotify(first)).toMatchObject({ state: 'not_connected', user: null });
+    const start = await first.setup_skip_spotify();
+    if (!start.ok) throw new Error();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await spotify(first)).toMatchObject({ state: 'left_out', text: expect.stringContaining('Left out:') });
+  });
+  it('setup_account names an unknown browser with the words of the command line', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    expect(await f.setup_account('youtube', 'netscape' as never)).toMatchObject({ ok: false, kind: 'refused',
+      message: 'netscape is not a browser Discjockey knows. Say one of: safari, chrome, firefox, brave, edge.' });
+  });
   it('update_tools then rollback_tools change download_tools as the engine does', async () => {
     const evs: HubEvent[] = [];
     const f = createFakeBridge('normal', { speed: 50, emit: (e) => evs.push(e) });
@@ -381,8 +407,14 @@ describe('fake backend', () => {
       .toMatchObject({ result: { saved: true, check: { ok: true } } });
   });
   it('the console scenario refuses writes; offline refuses network reads', async () => {
-    expect(await createFakeBridge('console').hide('t2', true)).toMatchObject({ ok: false, kind: 'console' });
+    expect(await createFakeBridge('console').hide(['t2'], true)).toMatchObject({ ok: false, kind: 'console' });
     expect(await createFakeBridge('offline').search_candidates('t2')).toMatchObject({ ok: false, kind: 'offline' });
+  });
+  it('while a sync runs, searches, previews and uses are refused sync_running (the engine\'s use too)', async () => {
+    const f = createFakeBridge('syncing');
+    expect(await f.search_candidates('t2')).toMatchObject({ ok: false, kind: 'sync_running' });
+    expect(await f.use_candidate('t2', { source: 'youtube_music', id: 'x' } as never)).toMatchObject({ ok: false, kind: 'sync_running' });
+    expect(await f.use_link('t2', 'https://youtu.be/zzzzzzzzzzz')).toMatchObject({ ok: false, kind: 'sync_running' });
   });
   it('syncing starts with a running job that job_status shows at once', async () => {
     const f = createFakeBridge('syncing');
@@ -481,7 +513,8 @@ describe('music folder', () => {
   });
   it('asks to restart when a bound folder changes', async () => {
     const f = createFakeBridge('normal');
-    expect(await f.set_music_folder('/Users/you/Music/Other')).toMatchObject({ ok: true, restart: true });
+    expect(await f.set_music_folder('/Users/you/Music/Other')).toMatchObject({
+      ok: true, restart: true, music: { state: 'ok', path: '/Users/you/Music/Other' } });  // the folder just saved
   });
   it('names the missing folder, and refuses a path that is not absolute', async () => {
     const f = createFakeBridge('music_missing');
@@ -535,13 +568,13 @@ describe('fake job ids', () => {
   it('are strings of the form the engine hands out (job:<8 hex>), in the answer, the events and the status', async () => {
     const evs: HubEvent[] = [];
     const f = createFakeBridge('normal', { speed: 100, emit: (e) => evs.push(e) });
-    const a = await f.hide('t1', true);
+    const a = await f.hide(['t1'], true);
     if (!a.ok) throw new Error();
     expect(a.job_id).toMatch(/^job:[0-9a-f]{8}$/);
     await until(evs, (e) => e.type === 'JobFinished' && e.job_id === a.job_id);
     const started = evs.find((e) => e.type === 'JobStarted');
     expect(started && started.type === 'JobStarted' && started.job_id).toBe(a.job_id);
-    const b = await f.hide('t1', false);
+    const b = await f.hide(['t1'], false);
     if (!b.ok) throw new Error();
     expect(b.job_id).toMatch(/^job:[0-9a-f]{8}$/);
     expect(b.job_id).not.toBe(a.job_id);

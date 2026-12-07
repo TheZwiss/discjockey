@@ -231,6 +231,15 @@ line to see it on the right.
   without a tick, and the sources list shows YouTube Premium as not set up. If you get Premium later, **Check again**
   turns the login into the Premium one.
 - **Check again** tests a saved login again; **Sign out** forgets it.
+  In the Terminal, for YouTube and SoundCloud: `login use <service> --browser <browser>` is **Use this login**, `login
+  sign-in <service> --browser <browser>` is **Sign in** (it opens the sign-in page in your browser and waits until you
+  have signed in), and `login check <service>` is **Check again**. `login sign-out <service> --yes` is **Sign out**; with
+  no login saved it answers at once that there is nothing to sign out of. `login skip qobuz` or `login skip spotify` is
+  Setup's **I don't have Qobuz** or **I don't use Spotify**. `login qobuz --email <e-mail> --password-stdin` is Qobuz's
+  **Sign in**: type the password at the hidden prompt it shows in your own Terminal (a program can send it on standard
+  input instead); the password is never part of the line, so it is not shown or saved anywhere. `login spotify
+  --client-id <ID>` saves the Spotify app's Client ID, and `login sign-in spotify` (no `--browser`) is **Connect**: it
+  opens your browser and waits up to 5 minutes. `login sign-out spotify --yes` is Spotify's **Sign out**.
 - **Spotify:** shows which account is connected, with **Connect again** and **Sign out**.
   The Spotify app's Client ID can be changed under "Spotify app (Client ID)". If you skipped Spotify in Setup,
   connect it here when you want to use Spotify playlists.
@@ -242,7 +251,9 @@ line to see it on the right.
   starts again with it; **Show in Finder** opens it), the programs Discjockey uses and its download
   tools: yt-dlp shows its version and "built in" (it came with Discjockey) or "updated". **Update
   download tools** gets the newest yt-dlp, checks it, and asks you to open Discjockey again;
-  **Go back to …** undoes the last update. **About Discjockey** shows the version and whether it is up to date;
+  **Go back to …** undoes the last update. In the Terminal: `tools status`, `tools update` and `tools rollback --yes`
+  (it goes back to the yt-dlp from before the last update, and says so when there is none).
+  **About Discjockey** shows the version and whether it is up to date;
   **Show licences** opens the licences of everything Discjockey includes. Then the reports folder.
 
 ## Where things live
@@ -336,8 +347,8 @@ Mixes = https://music.youtube.com/playlist?list=...
     leave them where they are; without either, nothing is done. To choose one by one, the dry run lists each folder rename
     and file move with its id: `--rename <old>=<new>` or `--no-rename` choose the folder renames, `--move <file>` or
     `--no-move <file>` the files (each with `--files move`), and `--plan <id>` makes only what that dry run showed.
-  - **Undo:** `history` lists each change, and the newest one, while `playlists.txt` is as it left it, with the command
-    that undoes it. A batch of file moves has its own undo: see [Tidying up files](#tidying-up-files).
+  - **Undo:** `history` lists each change, and the newest one not yet undone, while `playlists.txt` is as it left it, with the command
+    that undoes it; run it, and the change before comes next. A batch of file moves has its own undo: see [Tidying up files](#tidying-up-files).
 
 ## Your existing music
 
@@ -399,6 +410,8 @@ Mac or on a drive. Your `Library/` is always watched and is listed first.
   button names the result (for example **Keep the AIFF**); the other files move to `Superseded/`. Nothing is deleted.
   **Keep both** (**Keep all**), the list's last row, leaves them all.
 - **Missing files:** a song whose file isn't in any watched folder any more (see "Missing files" above). Both your own music and your playlists' songs can be in it.
+
+In the Terminal: `discjockey question list`, `question answer same:ID yes|no`, `duplicate list`, `duplicate keep dup:IDS file:N|--all`.
 
 Your own music appears on the To-do page only here, under **Upgrade ready**, under **Won't play well on CDJs** (see
 [Making files AIFF](#making-files-aiff)) and under **Missing files**, never as "weak" or "fake" lossless: the Library
@@ -468,7 +481,7 @@ new downloads, bought files to add, and tracks no longer in any playlist. Untick
 - **Weekly checks** on the right switch the two weekly checks on or off: songs not found last time, and files that
   aren't lossless yet.
 - **The switches are saved**, so they are the same the next time you open Discjockey and in the Terminal: `sync scope show`
-  says what is left out, `sync scope off <playlist:ref | folder:path | kind:retry | kind:weekly>…` leaves them out and
+  says what is left out, `sync scope off <playlist:name | folder:path | kind:retry | kind:weekly>…` leaves them out and
   `sync scope on …` takes them back (the program path from [When something breaks](#when-something-breaks) in front).
 - Discjockey reads your playlists by itself once each time you open it and whenever `playlists.txt` changes;
   **Read playlists** at the top reads them again.
@@ -495,11 +508,15 @@ those tracks are tried again next time.
 
 **In the Terminal:** `discjockey limits show [<service>]` prints what the **Download limits** page shows (what is used,
 the days, the signals, the zones, the suggestion), and `limits set <service> <n> [--extra-today <n>] --dry-run` says what
-another limit would do. Saving a limit from the Terminal is not there yet. `playlist list` lists your playlists;
+another limit would do, and the same line without `--dry-run` saves it (the extra counts for today only; leave `--extra-today` out to keep today's extra, `--extra-today 0` clears it). `limits seen
+<service>` is the **Got it** button of the warning signs. `settings set read-liked-music on|off` is the **Read my Liked
+music** switch. Each change of a setting is a line of `history` with the command that undoes it; run the undos one after the other, newest first, to unwind several. `playlist list` lists your playlists;
 `playlist check <link>` reads a link the way **Add to the list** does, and shows the playlist it found, without adding it
-to `playlists.txt`. The commands that change your playlists are in [playlists.txt](#playliststxt). `login list` shows each download source's state, `login find <service>` the browsers that hold a login for it,
+to `playlists.txt`. The commands that change your playlists are in [playlists.txt](#playliststxt). `login list` shows each download source's state (Spotify's too: not set up, not connected, connected or left out), `login find <service>` the browsers that hold a login for it,
 `tools status` whether the programs Discjockey needs are there, `setup status` what Setup still needs, and
-`setup music <folder> --dry-run` whether a folder can be your music folder.
+`setup music <folder> --dry-run` whether a folder can be your music folder; `setup music <folder> --yes` chooses it
+(`--yes` is needed when the folder holds other files or replaces the one in use; a window that is open keeps showing
+the old library until you open Discjockey again) and `setup skip-import` counts Setup's step "Your existing music" as done.
 `doctor` is the one command for "something broke": it checks the setup (music folder, programs, logins), whether Discjockey can
 open each folder it needs, rekordbox, a library lock nobody explains, jobs that stopped without finishing this week, cut-off
 file steps, watched folders on a drive that is not connected and downloads paused today, and the library itself (whether its records
@@ -513,7 +530,7 @@ one of them waits for you to do). `status --ready` is the check for a gig: it sa
 next.
 
 The To-do page is `discjockey todo list [--group <group>[,<group>…]] [--hidden]`: `--group fake,weak` lists only those groups (the
-keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each.
+keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each. `track hide|unhide <track>…` hides songs from the to-do list or shows them again, `track never|download <track>…` is **Never download** and its undo, `version add-file <track> <file>` adds a file you bought and `version reject <track> --yes` is **None of these** (add `--dry-run` to see first). `version search <track>`, `version preview <track> <version>` and `version use <track> <version>` (or `--link <link>`) are **Wrong song?**.
 
 ### Listening through a list
 
@@ -565,6 +582,8 @@ your own and bought files, show no second line.
   sidebar lists your favourites too, without counts; a click opens Library at that one. An empty Favourites section
   says **Drag a playlist or folder here**. Discjockey saves the order at once, and puts it back and tells you if it
   couldn't.
+  In the Terminal: `library favourites add playlist:NAME` (or `folder:PATH`), `library favourites remove …`, and
+  `library favourites move … --to N` for the place in the list `library collections` shows.
 - **Watched folders and their crates.** Each folder you watch (see [Your existing music](#your-existing-music))
   gets a place in the column, and the folders with music inside it, its **crates**, sit below it. Open or fold a
   watched folder with its arrow. A folder that is offline shows a **!**; its tooltip says to connect the drive.
@@ -572,6 +591,8 @@ your own and bought files, show no second line.
   hidden crates and offers **Show in sidebar**. To bring crates back, or to choose which ones to show, go to **Settings → Watched folders**: each
   folder has an **In the sidebar** group with a switch per crate and a search field for folders with many crates.
   A folder with too many crates for the sidebar says so: switch on the ones you want, or search and then press **All**. Its **Show some in the sidebar…** link opens Settings → Watched folders on that folder.
+  In the Terminal: `folder crates hide PATH`, `folder crates show PATH`, and `folder crates default PATH` (back to what the
+  folder would do by itself).
 - **A right-click menu on every row.** **Open**, **Play**, **Add to favourites** or **Remove from favourites**,
   **Hide from sidebar** (crates only) and **Show in Finder** (where the folder is one Discjockey can open).
 - **A playlist's view.** The line under its name says how many songs you have: **13 of 18 downloaded** means five
@@ -901,6 +922,15 @@ time: open rekordbox once and quit it normally).
 /Applications/Discjockey.app/Contents/MacOS/Discjockey batch undo aiff:<number> --yes
 # In a checkout of the code, bin/discjockey takes the place of the long path.
 ```
+
+`discjockey app install-command` makes the short name `discjockey`, so the long path above becomes just `discjockey`:
+it writes a two-line script into `~/.local/bin` (`--dry-run` shows what it would do first; `--dir` names another
+folder) and, when that folder is not on your PATH yet, says the line to add to `~/.zprofile`.
+
+A command never asks you a question while it runs. One that does something you may want to think about twice (signing
+out of a login, going back to an older yt-dlp, choosing a music folder that holds other files, undoing a batch, putting a
+rekordbox backup back) answers without `--yes` with what it would do and the same line with `--yes` added; run that line
+when you agree.
 
 ## Account risk
 

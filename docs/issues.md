@@ -3,13 +3,14 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
-## 49. `track spectrum` answers `crashed` for a file that cannot be decoded (found by the help-reasons round, 2026-11-30)
+## 50. After the music folder is moved, read commands show the Library folder at its old path until the first write (found by the V4.5b rehearsal, 2026-12-01)
 
-`HubApi.spectrum` lets the `RuntimeError` of `quality.probe` ("ffprobe found no audio in ...") reach the answer wrapper, so a
-damaged or half-written audio file answers `failed` / `crashed` ("Something unexpected went wrong") and prints a traceback.
-It should be a `refused`-or-`failed` answer with the file's name and a reason a person or agent can act on, and
-`track spectrum` then lists it in `help --json` (tests/test_cli_reasons.py). `rekordbox preview` already says "Discjockey
-couldn't read <file>" for the same file: use its words.
+When the config names a new music folder (the folder was moved, or the drive renamed), the Library row of the watched
+folders keeps the old path in `library.db`. `folder list` (and any other read that lists the watched folders, the
+window's Folders page included) then shows `Library/` at the old path, offline, until the first write job opens the
+library and `db.sync_library_path` (discjockey/db.py; called from `db.save`, `db.end_step` and `db.migrate`) changes the row. Reads open the records read-only and never call it (it writes only when the path differs). Fix direction: let the row follow the configured folder at read time (the watched-folders read gives
+`paths.library` for the `library` row, whatever the stored path says), or have the open of the library sync it once under
+the lock the open already takes. Not touched by V4.5.
 
 ## 48. Discjockey keeps rekordbox's playlists in step with the synced playlists (user, 2026-11-24; to discuss and plan)
 
@@ -35,16 +36,6 @@ vitest data of `ChangePreviewTidy` change in one commit. Until then `U1` holds t
 
 Engine half done (issue 39 V4.2a): `ChangePreviewTidy` carries `rekordbox` and `undo_note`, with shape, fake, contract and
 the vitest data. The panel showing them and `R1`/`R2`/`U1` going: phase 6.
-
-## 42. The sync's own login-file saves take the support lock inside the library lock (V1.14 review, 2026-11-16)
-
-Lock order is support, library, `rekordbox.lock` (CLAUDE.md). Every settings write follows it now (`_settings_job`,
-`_update_settings`, `set_music_folder`; pinned by `test_cli_locks`). Not yet: the saves a sync or download job makes
-while it holds the library lock for the whole run: Qobuz's `config.toml` (`qobuz._write_config`, `_save_login`,
-`_save_secrets`) and Spotify's token (`sources/spotify._save_token`). They take the support lock inside the library
-lock. No deadlock is possible (the support lock is a leaf, waited for 2 s, then `busy`), but the order is the other
-way. Fix: take the support lock before the library lock for a run that logs in, or move the saves out of the run.
-The in-run saves wait up to 60 s (phase 1 review S-7), so a tools install no longer loses a refreshed token.
 
 ## 41. To-do multi-select for the other groups' actions (Hide, Find a version, …) (2026-11-08)
 
@@ -94,6 +85,8 @@ repointed 38 rekordbox entries for the user with throwaway scripts of its own ra
   restore`, `upgrade list | apply | discard`, `track undo`, `batch list | show | resume | undo`, `check list | done`,
   `aiff convert | rename`, `settings show | set auto-upgrade`, `sync run --auto-upgrade-only`. The whole sync is `sync read`
   then `sync run [--plan …] --json` (the bare `discjockey --yes --json` is gone, V4.1b).
+- For V3.4's hand pages (end of phase 6): `question list` and `duplicate list` print the generic page, not the To-do hand
+  page (`HAND_PAGES` in `discjockey/cli/render/__init__.py` has no entry for them, as it has for `todo list`).
 
 ## 33. Lossless AIFF for imported files, with rekordbox pointed at them (user, 2026-10-31) — stage E open (issue 40)
 

@@ -279,7 +279,7 @@ def test_a_missing_login_stops_before_any_network_call(paths, monkeypatch):
     with pytest.raises(run.SetupProblem) as excinfo:
         run.prepare(paths, emit=rec.append)
     assert excinfo.value.kind == "not_set_up" and excinfo.value.service == "spotify"
-    assert str(excinfo.value) == "Spotify is not set up yet. Run: discjockey setup"
+    assert str(excinfo.value) == "Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify --client-id <ID>`, then `discjockey login sign-in spotify`."
     assert not [e for e in rec if isinstance(e, ReadingPlaylist)]
 
 
@@ -306,7 +306,7 @@ def test_qobuz_problem_kinds(paths, monkeypatch):
     cfg.write_text("")
 
     def refuse(cls, p):
-        raise run.QobuzError("Qobuz did not accept your login. Run: discjockey setup")
+        raise run.QobuzError("Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.")
 
     monkeypatch.setattr(run.QobuzSource, "open", classmethod(refuse))
     with pytest.raises(run.SetupProblem) as excinfo:

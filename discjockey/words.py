@@ -30,8 +30,10 @@ REKORDBOX_PROBLEM = {
     "schema": "rekordbox's library is laid out differently than Discjockey expects",
 }
 
-# a dry run plans on the last scan; this is what it says when a folder has changed since (design §7.1)
+# a dry run answers on the last scan; this is what it says when a folder has changed since (design §7.1). The plan's words
+# for a dry run that stores a plan, the answer's for one that stores none (`NO_PLAN_COMMANDS`, a what-if)
 SCAN_OLDER = "Library/ or a watched folder changed after the last scan, so this plan is on the files as that scan saw them."
+SCAN_OLDER_ANSWER = "Library/ or a watched folder changed after the last scan, so this answer is on the files as that scan saw them."
 
 # a collection (`--in`) that is not there (`HubApi.resolve("collection", ...)`; the words the console's `convert --in` had)
 # One line for each noun of the command line, for the short `help` list (tests/test_cli_housekeeping.py: a noun with no
@@ -40,8 +42,8 @@ NOUN_WORDS = {
     "aiff": "Make files AIFF and give them clean names.",
     "batch": "The batches Discjockey made: list, show, carry on or undo one.",
     "check": "The checks to do in rekordbox after a file changed.",
-    "folder": "The folders Discjockey watches for your own files.",
-    "library": "Your library: list it, its collections, what is in Superseded/, read it again, read file facts.",
+    "folder": "The folders Discjockey watches for your own files, and which of their folders the sidebar shows.",
+    "library": "Your library: list it, its collections, your favourites, what is in Superseded/, read it again, read file facts.",
     "missing": "Songs whose file is missing: list them, download again or remove from your library.",
     "rekordbox": "rekordbox's library: its state, whether it matches your files, what a change would do, its backups.",
     "report": "The reports of past syncs: list them, show one.",
@@ -49,7 +51,8 @@ NOUN_WORDS = {
     "status": "What the Dashboard shows, the running jobs, and whether you're ready for a gig.",
     "sync": "The sync: read your playlists, see the plan, run it.",
     "todo": "Your to-do list.",
-    "track": "One song: find it, show it, its spectrum, undo its last step.",
+    "track": "One song: find it, show it, its spectrum, hide it, never download it, undo its last step.",
+    "version": "Another version of a song: search the sources, hear 30 seconds, use one or a link, add a file you bought, or turn down the one you have.",
     "upgrade": "Better versions waiting: list, put in, throw away.",
     "job": "Long runs: list, show, follow, wait for, stop.",
     "tidy": "Move files into the folders the playlist order puts them in.",
@@ -57,12 +60,14 @@ NOUN_WORDS = {
     "limits": "The daily download limits: what is used, what another limit would do.",
     "playlist": "Your playlists: list them, check a link, and add, remove, rename, move or switch one on or off.",
     "login": "The download logins: their state, the browsers that hold one.",
-    "tools": "The programs Discjockey needs: are they there.",
+    "tools": "The programs Discjockey needs: are they there, get the newest yt-dlp, or go back to the one before.",
     "setup": "Setup: what it still needs, whether a folder can be your music folder.",
-    "app": "This app: open its window, its version and whether a newer one is out.",
+    "app": "This app: open its window, its version, whether a newer one is out, and the short name `discjockey` for the Terminal.",
     "open": "Show a song, a folder or a report in the Finder, or open a web page.",
     "history": "What changed, newest first, and how to undo it.",
     "doctor": "Everything that is wrong, and what to do about it.",
+    "question": "The import's questions: is a file of yours a song of your playlists? List them, answer one.",
+    "duplicate": "Files of yours that are the same song: list the groups, keep one file or all of them.",
 }
 
 NO_PLAYLIST = "No playlist called “{name}”."
@@ -90,6 +95,61 @@ BAD_FOLDER_RENAME = "--rename takes OLD=NEW: the folder's name now, =, and its n
 NO_FILE_ID = "No song in your library has the file {file}."
 NO_TRACK_FILE = "Your library has no track with the file {path}."
 SONG_NO_FILE = "{key} has no file in your library, so there is nothing to move."
+# the four switches (`track hide|unhide|never|download`; issue 39 V4.6): what each song's row and the one line say
+SWITCH_DONE = {"hide": "Hidden from the to-do list.", "unhide": "Back on the to-do list.",
+               "never": "Left out of every sync: it is never downloaded.", "download": "The sync can download it again."}
+SWITCH_ALREADY = {"hide": "Hidden already: nothing to change.", "unhide": "On the to-do list already: nothing to change.",
+                  "never": "Set to never download already: nothing to change.",
+                  "download": "Not set to never download: nothing to change."}
+SWITCH_COUNT = {"hide": ("1 song is hidden from the to-do list.", "{n} songs are hidden from the to-do list."),
+                "unhide": ("1 song is back on the to-do list.", "{n} songs are back on the to-do list."),
+                "never": ("1 song is left out of every sync.", "{n} songs are left out of every sync."),
+                "download": ("1 song can download again.", "{n} songs can download again.")}
+SWITCH_SKIPPED = ("1 song is skipped.", "{n} songs are skipped.")
+SWITCH_GONE = "This song is not in your library any more."
+NONE_IN_LIBRARY = "None of these songs is in your library any more."
+NOT_IN_PLAN = "This track is not in the sync plan any more."
+NONE_IN_PLAN = "None of these songs is in the sync plan any more."
+NO_PLAN_SONG = ("Neither your library nor the sync plan has a song {key}. `sync plan` lists the songs a sync would "
+                "download.")
+IF_REV_ONE = "--if-rev takes one song."
+# `version add-file` and `version reject` (issue 39 V4.6a): their dry runs' lines and what each says when it is done
+ADD_FILE_DRY = "Your file would be copied to {to}. The file you gave stays as it is."
+ADD_FILE_DRY_AIFF = "Your file would be made AIFF at {to}. The file you gave stays as it is."
+ADD_FILE_DRY_LOSSY = ("Your MP3 would be made AIFF at {to}. An MP3 is not lossless, so it goes with the song's not "
+                      "lossless files.")
+ADD_FILE_DRY_CURRENT = "Your current file, {current}, would move to Superseded/."
+ADD_FILE_DRY_CHECK = ("If Discjockey finds your file is not lossless (an MP3 never is), it goes with the song's not "
+                      "lossless files instead.")
+BOUGHT_ADDED = "Your file is this song's now: {path}. The file you gave stays where it was."
+REJECT_DRY = "The current file would move to {to}, and the next sync searches for another version."
+REJECTED = "The current file is in {path} now. The next sync searches for another version."
+# `version search`, `version preview` and `version use` (issue 39 V4.6b)
+VERSION_FORM = "Say a version by the id version search lists for it: cand:SOURCE:ID, where SOURCE is qobuz, youtube_music, soundcloud or youtube."
+VERSION_UNKNOWN = "{id} is not a version a search found. Run version search for the song and use an id it lists, or give the link with --link."
+VERSION_PROTECTED = "{id} is protected, so Discjockey never offers it. Run version search for the song and use another version."
+VERSION_SEARCH_WHY = "lists the versions Discjockey can use for this song"
+NO_VERSION_GIVEN = "Say a version from version search, or a link."
+USE_DRY = "Discjockey would download {what} from {source}, and use it only if its length is within 3 seconds of the song's."
+USE_DRY_LINK = "the version at this link"
+USE_DRY_CURRENT = "Your current file, {current}, would then move to {to}."
+USE_DRY_QOBUZ = "It counts toward today's Qobuz downloads."
+USE_DRY_ACCOUNT = "If your {account} login offers its better stream, the download goes through it and counts toward its downloads today."
+DRY_PARKED = "The better version waiting for this song in Upgrades ready, {parked}, would be deleted: it belongs to the file that goes."
+USED = "The version you chose is this song's file now: {path}."
+# the import's two groups (`question answer`, `duplicate keep`; issue 39 V4.5)
+QUESTION_GONE = "This question isn't open any more: it was answered, or a file changed. Nothing was done."
+SAME_ANSWERED = {True: "Linked: your file is this playlist song now, so it isn't downloaded.",
+                 False: "Kept apart: the next sync downloads the playlist song."}
+BAD_SAME_ANSWER = "Say yes (it is the same song) or no (keep them apart), not {text}."
+GROUP_CHANGED = ("This group of files isn't the same any more: a file went or moved, or the group was answered. "
+                 "Nothing was done.")
+NOT_IN_GROUP = "{file} is not a file of {group}."
+KEPT_ALL = "Kept every file. This group isn't asked about again."
+KEEP_DRY_ONE = "1 file would go to Superseded/."
+KEEP_DRY = "{n} files would go to Superseded/."
+KEEP_NO_UNDO = "Nothing is deleted, and Discjockey can't undo it: move a file back in the Finder to use it again."
+KEEP_ALL_DRY = "Every file stays where it is. This group isn't asked about again."
 # a plan made by another command (`HubApi._load_plan`)
 PLAN_OTHER_COMMAND = "That plan was made by {other}, not by {command}. Make this command's plan with its --dry-run."
 PLAN_UNNAMED_COMMAND = "another command"
@@ -208,6 +268,11 @@ OPERATION_WORDS = {
     "playlist_edit": "playlists replaced from a file",
     "playlist_saved": "playlists saved in the window",
     "liked_music_add": "Liked music added",
+    "setting_auto_upgrade": "auto-upgrade switched",
+    "setting_read_liked_music": "Liked music reading switched",
+    "setting_limit": "daily limit changed",
+    "sync_scope_off": "left out of the sync",
+    "sync_scope_on": "taken back into the sync",
 }
 UNDO_NOT_YET = "Undoing this comes in a later version ({command})."
 RUN_CANT = "A sync's downloads stay: Discjockey never deletes music."
@@ -228,9 +293,11 @@ DOWNLOAD_CANT = "A download is not undone: Discjockey never deletes music."
 REMOVED_CANT = "A removed song comes back when its file is added again."
 NEW_VERSION_CANT = "A new version stays: Discjockey never deletes music."
 UNKNOWN_CANT = "Discjockey can't undo this step."
-# a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest change, or than a change
-# made to its file since, is not offered
-LATER_CHANGE = {"playlists": "A later change to your playlists comes first: undo that one."}
+# a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest open change (one no undo
+# has reversed), or than a change made to its file since, is not offered
+LATER_CHANGE = {"playlists": "A later change to your playlists comes first: undo that one.",
+                "settings": "A later change to your settings comes first: undo that one."}
+# (a settings line has no version, so no `CHANGED_SINCE`: nothing can have changed "since" for it)
 CHANGED_SINCE = {"playlists": "playlists.txt was changed again since, by hand or by undoing a folder rename, so this "
                               "undo is no longer offered."}
 
@@ -294,6 +361,155 @@ AUTO_UPGRADE_LABEL = "Upgrade automatically when I sync"
 LIKED_MUSIC_LABEL = "Read my Liked music"
 AUTO_UPGRADE_SET = {True: "Upgrade automatically when I sync: on. Nothing moves until the next sync.",
                     False: "Upgrade automatically when I sync: off. The upgrades that are ready wait in your to-do list."}
+
+ON_OFF = {True: "on", False: "off"}  # a switch as the command line says it (`settings set auto-upgrade on|off`)
+LIKED_MUSIC_SET = {
+    True: "Read my Liked music: on. A Liked music line in your playlists is read from the next sync on; `playlist "
+          "add-liked` adds one.",
+    False: "Read my Liked music: off. A Liked music line in your playlists is left out of every read; its files stay."}
+# What a settings change says in `history` (`settings.LOGGED` names the operations; the undo words are the engine's)
+SETTING_LOGGED = {"auto_upgrade": "Upgrade automatically when I sync: turned {state}.",
+                  "read_liked_music": "Read my Liked music: turned {state}.",
+                  "limit": "{service} daily limit: {limit} a day (was {old}).",
+                  "extra": "{service} extra for today: {extra} (was {old}).",
+                  "scope_off": "Left out of the sync: {names}.", "scope_on": "Back in the sync: {names}."}
+# The Download limits page's writes (`limits set`, `limits seen`) and Setup's (`setup music`, `setup skip-import`)
+
+
+def limit_logged(service: str, limit: int, old_limit: int, extra: int, old_extra: int) -> str:
+    """The history line of a saved limit: a sentence for what changed, the limit and/or today's extra ("none" for 0),
+    joined with a space. Empty when neither changed."""
+    parts = []
+    if limit != old_limit:
+        parts.append(SETTING_LOGGED["limit"].format(service=service, limit=limit, old=old_limit))
+    if extra != old_extra:
+        parts.append(SETTING_LOGGED["extra"].format(service=service, extra=extra or "none", old=old_extra or "none"))
+    return " ".join(parts)
+
+
+LIMIT_SAVED = "{service} daily limit saved: {limit} a day."
+LIMIT_SAVED_EXTRA = "{service} daily limit saved: {limit} a day, and {extra} extra today."
+WARNINGS_SEEN = "The warning signs of {service} are marked as seen. `limits show {key}` still lists them for 14 days."
+IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a folder of your music any time: `folder "
+                  "add <folder>`.")
+# The login commands' words (`login skip`, `login sign-out`, `login check`): what a finished write says beside its empty result
+QOBUZ_SKIPPED = ("Qobuz left out. Syncs now start with the artists' own files on SoundCloud, then your download "
+                 "accounts. Sign in to Qobuz any time to use it again: `login qobuz --email <e-mail> --password-stdin`.")
+SPOTIFY_SKIPPED = ("Spotify left out. Your playlists come from your Qobuz, SoundCloud and YouTube Music links. Connect "
+                   "Spotify any time to read its playlists too: `login sign-in spotify`.")
+LOGIN_FORGOTTEN = "Discjockey no longer uses a {service} login. Your browser stays signed in."  # true whether or not one was saved
+# said after forgetting the YouTube login (`Settings.with_account` switches Liked music off with it); true whether or not it was on
+LIKED_MUSIC_OFF_AFTER_SIGN_OUT = ("Reading your Liked music is off now. Signing in again does not turn it back on: "
+                                  "`settings set read-liked-music on`.")
+# said at once, with no job, when `login sign-out` finds no login saved: nothing is changed, so nothing is recorded
+SIGN_OUT_NOTHING = "No {service} login was saved: nothing to sign out of."
+SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spotify playlists until you connect again. "
+                      "Your Client ID stays, so that takes one step.")
+# `login qobuz` (the password is never in a word of this file: it is typed at a hidden prompt or sent on stdin)
+QOBUZ_EMAIL_NEEDED = "--email needs your Qobuz e-mail address, with an @ in it."  # none given, or one without an @
+QOBUZ_PASSWORD_NEEDED = ("No password came in. Send your Qobuz password on stdin with --password-stdin: it asks at a hidden "
+                         "prompt, or reads standard input.")
+QOBUZ_LOGIN_SAVED = "✓ Qobuz works: your login is saved and a test search found music."
+QOBUZ_LOGIN_WHY = "signs in to Qobuz; the password is typed at a hidden prompt or sent on stdin, never put on the line"
+SECRET_LOST = "The password did not reach the job. Run the command again."  # a worker started by hand
+SECRET_NOT_ON_LINE = ("{command} never takes a password on the line. Add --password-stdin: it asks for the password at a "
+                      "hidden prompt, or reads it from standard input.")  # a usage error says no word of what was typed
+SECRET_PROMPT = "Password (not shown): "  # the hidden prompt of a secret at a terminal
+QOBUZ_PASSWORD_PROMPT = "Qobuz password (not shown): "
+# `login spotify --client-id` (the Client ID is no secret: it is in every sign-in link; the app has no Client secret here)
+CLIENT_ID_BAD = "That does not look like a Client ID (32 letters and digits)."
+SPOTIFY_APP_KEPT = "Spotify Client ID saved. Spotify stays connected."
+SPOTIFY_APP_SAVED = "Spotify Client ID saved."
+SPOTIFY_ID_CHANGED = "The Client ID changed while you signed in, so that sign-in was dropped. Connect Spotify again."
+SPOTIFY_SIGN_IN_WHY = "opens Spotify's sign-in page in your browser and waits until you have signed in"
+# `login sign-in spotify`
+SPOTIFY_APP_MISSING = ("Spotify needs a Client ID first: Discjockey reads your playlists through a free Spotify app of your "
+                       "own.")
+SPOTIFY_CONNECTED = "✓ Spotify is connected as {user}. Discjockey reads your Spotify playlists from now on."
+SPOTIFY_CONNECTED_NO_NAME = "✓ Spotify is connected. Discjockey reads your Spotify playlists from now on."
+# `login list`'s Spotify line (`downloads_view().spotify.text`), by the state `views.spotify_view` finds
+SPOTIFY_STATE = {
+    "connected": "Connected as {user}.",
+    "left_out": "Left out: your playlists come from your Qobuz, SoundCloud and YouTube Music links.",
+    "not_connected": "Not connected. The Client ID is saved, so `login sign-in spotify` connects in one step.",
+    "not_set_up": "Not set up: it needs the Client ID of a free Spotify app of your own "
+                  "(`login spotify --client-id <ID>`).",
+}
+SPOTIFY_STATE_NO_NAME = "Connected."  # `connected` when the account's name is not known
+YES_WHY = "does it: run it once the question above has been answered yes"  # the next of a `needs_yes` refusal
+BROWSER_UNKNOWN = "{browser} is not a browser Discjockey knows. Say one of: {keys}."  # `login use|sign-in --browser`
+QOBUZ_LOGIN_WORKS = "✓ Qobuz works: the saved login signed in and a test search found music."  # the form of `accounts.check_message`
+LOGIN_NOT_SAVED = "No {service} login is saved yet, so there is nothing to check."
+LOGIN_FIND_WHY = "the browsers on this Mac that are signed in to {site}"  # the next of a check with no saved login
+BROWSER_MISSING = "{browser} isn't installed on this Mac."
+SIGN_IN_WHY = "opens the {site} sign-in page in {browser} and waits until you have signed in"
+PRIVACY_WHY = "opens System Settings at Full Disk Access"
+MUSIC_FOLDER_SET = "Your music folder is {path} now."
+MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
+# `library favourites add|remove|move` (the Favourites of the Library's sidebar; a favourite's name is its playlist's
+# folder name, else the last part of its folder's path)
+FAVOURITE_WORDS = "Say a playlist (playlist:<name>) or a folder (folder:<path>): favourites hold those."
+FAVOURITE_NOT_A_PLACE = ("{name} can't be a favourite: a favourite is a playlist, a Library folder that no playlist uses, "
+                         "a watched folder or a folder inside one.")
+FAVOURITE_SAY_PLAYLIST = " Say playlist:{playlist} for it."  # after FAVOURITE_NOT_A_PLACE, for a playlist's own folder
+FAVOURITE_MOVE_ONE = "Move one favourite at a time: name one playlist or folder, and --to N."
+FAVOURITE_TO = "--to counts from 1, the first favourite."
+FAVOURITE_NOT_STORED = "{name} is not one of your favourites."
+FAVOURITE_AWAY = ("{name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is "
+                  "away), so it has no place to move to. `library favourites remove` takes it out.")
+FAVOURITE_OP = "Say add, remove or move; only move takes a place (--to N)."
+FAVOURITES_ADDED = "Added to your favourites: {names}."
+FAVOURITES_ALREADY = "Already in your favourites: {names}."
+FAVOURITES_REMOVED = "Removed from your favourites: {names}."
+FAVOURITES_NOT_THERE = "Not in your favourites: {names}."
+FAVOURITE_MOVED = "{name} is now favourite {place} of {total}."
+FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
+FAVOURITES_SAVED = "Your favourites, in order: {names}."  # `call set_favourites`: the window's whole-list save
+FAVOURITES_NONE = "You have no favourites now."
+NOTHING_CHANGED = "Nothing was changed."
+# `tools update` and `tools rollback` (yt-dlp in the support folder; `tool_updates` holds the errors' words)
+TOOLS_JOB_RUNNING = "Another Discjockey job is already updating the tools. Wait until it has finished."
+TOOLS_NEWEST = "yt-dlp {now} is already the newest. Nothing was changed."
+TOOLS_UPDATED = "Updated yt-dlp from {was} to {now}. Discjockey's next command uses it."
+TOOLS_GOT = "Got yt-dlp {now}. Discjockey's next command uses it."
+TOOLS_BACK = ("Went back from yt-dlp {was} to {now}, the version before the last update. Discjockey's next command "
+              "uses it.")
+TOOLS_BACK_WHY = "goes back to yt-dlp {was} if downloads got worse"
+# `app install-command` (the short name `discjockey`: a two-line script in a folder on the PATH)
+SHORT_NAME_WRITTEN = "Wrote {file}: typing `discjockey` in a new Terminal tab now runs Discjockey."
+SHORT_NAME_OFF_PATH = ("Wrote {file}. Its folder is not on your PATH yet, so `discjockey` works once you have done the "
+                       "step below.")
+SHORT_NAME_SAME = "{file} already runs this Discjockey. Nothing was changed."
+SHORT_NAME_SAME_OFF_PATH = " Its folder is not on your PATH yet: see the step below."
+SHORT_NAME_DRY = "Would write {file}, a two-line script that runs {runs}."
+SHORT_NAME_DRY_OFF_PATH = " Its folder is not on your PATH yet."
+SHORT_NAME_NOT_OURS = ("{file} is there already and Discjockey did not write it, so it stays as it is. Name another "
+                       "folder with --dir.")
+SHORT_NAME_NOT_A_FOLDER = "--dir names {folder}, which is not a folder."
+SHORT_NAME_BELOW_A_FILE = "--dir names {typed}, but {file} is a file, not a folder."  # --dir lies below a file
+SHORT_NAME_FAILED = "Discjockey couldn't write {file} ({reason}). Nothing was changed."
+# `folder crates show|hide|default` (which of a watched folder's folders the sidebar lists as crates)
+CRATE_WORDS = "Say a folder with music inside a watched folder, as a path or folder:<path>."
+NOT_A_CRATE = "{path} is not a folder with music inside a watched folder. `folder list` lists them."
+CRATES_SHOWN_ONE = "{name} shows in the sidebar now."
+CRATES_SHOWN = "{n} folders show in the sidebar now."
+CRATES_HIDDEN_ONE = ("{name} is hidden from the sidebar now. Library's filter still finds it; `folder crates show` "
+                     "brings it back.")
+CRATES_HIDDEN = ("{n} folders are hidden from the sidebar now. Library's filter still finds them; `folder crates show` "
+                 "brings them back.")
+# `crates default`: which default each folder goes back to (shown, or hidden under a folder with more than {limit} crates)
+CRATES_DEFAULT_ONE_SHOWN = "{name} is back to its folder's default: shown."
+CRATES_DEFAULT_ONE_HIDDEN = ("{name} is back to its folder's default: hidden, because its folder holds more than {limit} "
+                             "folders with music.")
+CRATES_DEFAULT_SHOWN = "{n} folders are back to their folder's default: shown."
+CRATES_DEFAULT_HIDDEN = ("{n} folders are back to their folder's default: hidden, because their folders hold more than "
+                         "{limit} folders with music.")
+CRATES_DEFAULT_MIXED = ("{n} folders are back to their folder's default: {shown} shown, {hidden} hidden because their "
+                        "folders hold more than {limit} folders with music.")
+
+# `sync scope on|off` takes a playlist or folder by its name (`CliApi._resolve_scope_item`)
+SCOPE_ITEM_WORDS = "Say a playlist (playlist:<name>), a folder (folder:<path>) or a weekly kind (kind:retry, kind:weekly)."
+SCOPE_UNCHANGED = "The Sync scope is as you asked already: nothing to change."  # `sync scope on|off` that changed nothing
 
 # The Sync scope's weekly kinds (`sync scope show|on|off`; the Sync page's two weekly switches)
 SCOPE_KIND_LABELS = {"retry": "Not found last time", "weekly": "Weekly checks"}
@@ -381,6 +597,22 @@ def person_steps(track_id: str, check: dict | None, new_path: str | None = None)
 # (hub-ui copy.ts `EMPTY`) until phase 6
 TODO_EMPTY = {"all_lossless": "Everything is lossless.", "all_hidden": "Only hidden tracks are left.",
               "nothing_here": "Nothing here."}
+# What a listing of ONE To-do group (`question list`, `duplicate list`, `missing list`, `upgrade list`, `check list`,
+# `todo list --group G`) says when that group has nothing: the page's sentence ("Everything is lossless.") would be
+# wrong for it, other groups may hold items. A group whose items are all hidden says `TODO_EMPTY["all_hidden"]`.
+TODO_GROUP_EMPTY = {
+    "rekordbox_check": "No checks are open in rekordbox.",
+    "missing_file": "No files are missing.",
+    "same_song": "No questions are waiting.",
+    "duplicate": "No duplicates to look at.",
+    "upgrade_ready": "No upgrades are ready.",
+    "cdj": "No files that CDJs play badly.",
+    "not_found": "No songs are without a version.",
+    "weak": "No weak tracks.",
+    "good_lossy": "No good lossy tracks.",
+    "fake": "No fake lossless tracks.",
+    "other": "Nothing else is in the way.",
+}
 
 
 TIMING_WORDS = {
@@ -488,6 +720,7 @@ DOCTOR_WHY_CDJ = "the files and why"
 DOCTOR_WHY_MISSING = "the songs and what can be done"
 DOCTOR_WHY_SYNC_PLAN = "what the next sync downloads"
 DOCTOR_WHY_UPGRADES = "the versions waiting"
+DOCTOR_WHY_LOGIN_CHECK = "checks the saved login again"
 DOCTOR_WHY_RECORDS = "where Discjockey keeps its records"
 DOCTOR_WHY_NOT_COMPARED = "whether rekordbox can be read now"
 # what each check of `doctor` looks at (keyed like `hub/doctor.py`'s `CHECKS`)

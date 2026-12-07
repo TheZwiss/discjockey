@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import re
 import copy
+import io
 import json
 import os
 import signal
+import sys
 import types
 from contextlib import contextmanager
 
@@ -23,7 +25,7 @@ from hub_helpers import cmd
 from batch_helpers import make_lib, needs_ffmpeg, use
 from convert_helpers import EXACT
 from discjockey import batches, db, library, models, upgrades
-from discjockey.cli import bind, call, worker
+from discjockey.cli import bind, call, parser, worker
 import discjockey.cli as cli
 from discjockey.hub import api as api_words, catalog, ids, select
 from discjockey.rekordbox import backup as rbbackup, process
@@ -57,9 +59,14 @@ def inline_workers(monkeypatch):
             api._jobs.inline_token.cancel()
         return api
 
-    def spawn(files, argv=None):
+    def spawn(files, argv=None, secrets=None):
         files.release_claim()  # the worker takes its own claim
-        worker.main([files.id])
+        # what a real worker reads on its stdin: the secrets the spawner sent (`call.spawn_worker`), else nothing
+        client_stdin, sys.stdin = sys.stdin, io.StringIO(json.dumps(secrets) if secrets else "")
+        try:
+            worker.main([files.id])
+        finally:
+            sys.stdin = client_stdin
         return types.SimpleNamespace(wait=lambda timeout=None: 0, poll=lambda: 0)
 
     class NoCaffeinate:
@@ -734,3 +741,15 @@ def test_if_rev_with_more_than_one_song_is_bad_args_and_help_lists_the_flag(lib,
     assert all(found.entry(i)["upgrade"] for i in (0, 1))
     code, env = run_json(["help", "upgrade", "apply"], capsys)
     assert code == OK and "--if-rev" in json.dumps(env["data"])
+
+
+@pytest.mark.parametrize("verb", ["apply", "discard"])
+def test_if_rev_with_a_dry_run_is_refused_as_every_write_does(lib, capsys, verb):
+    found = lib(["mp3", "aiff"])
+    argv = ["upgrade", verb, found.tracks[0], *(NEW if verb == "apply" else []), "--if-rev", "0123456789", "--dry-run"]
+    with pytest.raises(parser.UsageError) as refused:
+        parser.parse(argv)
+    assert (refused.value.message, refused.value.reason) == (parser.IF_REV_ON_DRY_RUN, "conflicting_flags")
+    code, env = run_json(argv, capsys)
+    assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "conflicting_flags")
+    assert all(found.entry(i)["upgrade"] for i in (0, 1))

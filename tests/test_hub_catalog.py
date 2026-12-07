@@ -8,19 +8,19 @@ from dataclasses import replace
 import pytest
 
 from discjockey.hub import catalog, shapes
-from discjockey.hub.api import CliApi, HubApi
+from discjockey.hub.api import NO_PLAN_COMMANDS, CliApi, HubApi
 from discjockey.hub.catalog import Arg, Entry
 
-# The ceiling of entries that may still be `planned` (their command not built). Every group that builds a command lowers
-# the number; nothing may raise it. Phase 3 is finished: every row left is phase 4's (`planned` names the group), and
-# phase 4 lowers the ceiling as it builds them.
-PLANNED_CEILING = 40
+# The ceiling of entries that may still be `planned` (their command not built). Nothing may raise it. Phase 4 is
+# finished: no row is planned.
+PLANNED_CEILING = 0
 # The phases that are finished: no row may be planned for one of them.
-FINISHED_PHASES = 3
+FINISHED_PHASES = 4
 
 CLI_FIRST = {"freshness", "resolve", "find_tracks", "rekordbox_preview", "batches", "batch_detail", "history", "doctor", "status_view", "rekordbox_match", "library_superseded", "select_listing",
              "upgrade_preview", "undo_upgrade_preview", "batch_undo_preview", "result_words", "fill_facts", "facts_preview", "auto_upgrade_preview", "auto_upgrade_run", "settings_view",
-             "rekordbox_backups", "rekordbox_restore", "rekordbox_restore_preview"}
+             "rekordbox_backups", "rekordbox_restore", "rekordbox_restore_preview", "keep_preview",
+             "add_file_preview", "reject_preview", "use_preview", "edit_favourites"}
 
 
 def bridge_methods() -> dict[str, inspect.Signature]:
@@ -253,6 +253,12 @@ def test_a_switch_runs_a_method_that_is_an_entry_of_its_command():
         assert others and all(catalog.switch_of(e) is None for e in others), command
 
 
+def test_no_read_job_names_pages():
+    """The worker never pages a read job (`call.paged` leaves an answer of an entry without `pages` as it is, `page` null,
+    as for every R without `pages`): a read job that names `pages` would promise a page nobody cuts."""
+    assert [e for e in catalog.ENTRIES if e.kind == "RJ" and e.pages] == []
+
+
 def test_the_planned_count_only_shrinks():
     planned = [e for e in catalog.ENTRIES if e.planned]
     assert len(planned) <= PLANNED_CEILING, f"{len(planned)} planned entries"
@@ -285,7 +291,7 @@ def test_pages_names_a_list_of_the_answer_of_a_read():
     paged = [e for e in catalog.ENTRIES if e.pages]
     assert {(e.method, e.pages) for e in paged} == {("library", "rows"), ("runs", "runs"), ("batches", "batches"), ("history", "entries"),
                                                       ("rekordbox_match", "entries"), ("library_superseded", "files"),
-                                                      ("tidy_preview", "rows"), ("undo_preview", "rows"),
+                                                      ("tidy_preview", "rows"), ("undo_preview", "rows"), ("keep_preview", "moves"),
                                                       ("preview_playlist_change", "tidy.rows")}
     for e in paged:
         assert e.kind == "R" and e.planned is None, e  # a page is cut where the answer is whole: a read that answers at once
@@ -361,6 +367,60 @@ def test_a_login_row_names_its_service_in_match_not_in_its_command():
     assert all(len(e.command) == 2 for e in rows.values())
 
 
+def test_a_service_word_is_a_positional_of_its_command():
+    """`login skip` has no parameter of its own, so the service word is made a required positional listing the values
+    its rows name; a command whose primary entry takes the word itself (`login sign-out`) or has no rows with `match`
+    gets none."""
+    from discjockey.cli import parser
+    entries = parser.commands()[("login", "skip")]
+    words = catalog.match_params(entries, parser.signature_of(catalog.primary(entries).method))
+    assert list(words) == ["service"] and words["service"] == Arg(positional=True, required=True, word="qobuz|spotify")
+    for command in (("login", "sign-out"), ("sync", "run")):
+        entries = parser.commands()[command]
+        assert catalog.match_params(entries, parser.signature_of(catalog.primary(entries).method)) == {}, command
+    assert catalog.match_words(("login", "sign-out")) == ["youtube", "soundcloud", "spotify"]
+    assert catalog.match_words(("login", "skip")) == ["qobuz", "spotify"]
+
+
+def test_the_service_word_picks_the_entry():
+    from discjockey.cli import call, parser
+    flags = parser.Flags()
+    for line, method in (("login check qobuz", "qobuz_check_login"), ("login sign-out spotify", "spotify_sign_out"),
+                         ("login sign-out youtube", "setup_forget_account"), ("login skip spotify", "setup_skip_spotify")):
+        words = line.split()
+        entries = parser.commands()[tuple(words[:2])]
+        assert call.choose(entries, flags, {"service": words[2]}).method == method, line
+    with pytest.raises(parser.UsageError, match="login skip takes qobuz or spotify, not youtube."):
+        call.choose(parser.commands()[("login", "skip")], flags, {"service": "youtube"})
+    with pytest.raises(parser.UsageError, match="login sign-out takes youtube, soundcloud or spotify, not qobuz."):
+        call.choose(parser.commands()[("login", "sign-out")], flags, {"service": "qobuz"})
+
+
+def test_a_planned_match_is_not_built_yet(monkeypatch):
+    """A word whose row is planned says so, before any flag of another row is asked for: `login sign-in` takes
+    `--browser`, which `login sign-in spotify` must not be asked for. (Phase 4 plans no row now: the Spotify row is made
+    planned here.)"""
+    from discjockey.cli import parser
+    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned="phase 9: test") if e.method == "setup_spotify_login" else e
+                                                  for e in catalog.ENTRIES))
+    with pytest.raises(parser.UsageError, match=r"^login sign-in spotify is not built yet\.$"):
+        parser.parse(["login", "sign-in", "spotify"])
+    with pytest.raises(parser.UsageError, match=r"^login check takes qobuz, youtube or soundcloud, not spotify\.$"):
+        parser.parse(["login", "check", "spotify"])
+
+
+def test_matching_is_case_blind_and_a_word_of_the_row_without_match_is_taken(monkeypatch):
+    from discjockey.cli import parser
+    assert parser.parse(["login", "sign-out", "YouTube", "--yes"]).args == {"service": "youtube"}
+    # a login command without `match` rows takes the word case-blind too; `--browser` is left as typed
+    use = parser.parse(["login", "use", "YouTube", "--browser", "Chrome"]).args
+    assert (use["service"], use["browser"]) == ("youtube", "Chrome")
+    assert parser.parse(["login", "find", "SoundCloud"]).args["service"] == "soundcloud"
+    assert catalog.match_row(("login", "sign-out"), "soundcloud").method == "setup_forget_account"
+    assert catalog.match_row(("login", "sign-out"), "qobuz") is None
+    assert catalog.match_row(("sync", "run"), "qobuz") is None  # a command with no `match` row picks nothing
+
+
 def test_secret_arguments_never_reach_a_job_record():
     """`SECRET_PARAMS` is every `Arg(secret=True)` of the catalogue by method; `public_args` leaves those out."""
     assert catalog.SECRET_PARAMS == {"setup_qobuz_login": frozenset({"password"})}
@@ -370,7 +430,7 @@ def test_secret_arguments_never_reach_a_job_record():
 
 
 def test_a_job_holds_the_library_by_its_own_record_else_by_the_catalogue():
-    assert catalog.holds_library({"method": "hide", "library_lock": True})  # a window hide: its `locks` is empty
+    assert catalog.holds_library({"method": "hide", "library_lock": True})  # a window hide: its record says so
     assert not catalog.holds_library({"method": "rescan_library", "library_lock": False})
     assert catalog.holds_library({"method": "rescan_library"})  # a record without the field: the `locks` column
     assert not catalog.holds_library({"method": "settings_view"}) and not catalog.holds_library({})
@@ -397,19 +457,21 @@ def test_duplicate_keep_with_a_file_id_runs_keep_file_and_all_runs_keep_duplicat
     assert {e.command for e in by_method.values()} == {("duplicate", "keep")} and not catalog.by_method("supersede_duplicate")
     assert "supersede_duplicate" not in BRIDGE
     assert list(by_method["keep_file"].params) == ["group_id", "file_id", "paths"]
-    assert by_method["keep_file"].params["file_id"].positional and by_method["keep_file"].params["paths"].resolve == "duplicate_paths"
-    assert catalog.DISPATCH["duplicate keep"] == ("a file id as the second word runs keep_file, `--all` runs keep_duplicates")
+    assert by_method["keep_file"].params["file_id"].positional and by_method["keep_file"].params["paths"].resolve == "duplicate"
+    assert catalog.SWITCHES["duplicate keep"] == ("--all", "keep_duplicates")  # keep_file comes first: the parser takes its words from it
+    assert catalog.primary([e for e in catalog.ENTRIES if e.command == ("duplicate", "keep")]).method == "keep_file"
+    assert catalog.DISPATCH["duplicate keep"].startswith("`--all` runs keep_duplicates (SWITCHES), else keep_file")
 
 
-def test_a_read_stands_in_for_a_write_that_is_planned_and_only_until_the_write_is_built(monkeypatch):
-    stand = {e.method for e in catalog.ENTRIES if catalog.stands_in(e)}
-    assert stand == {"limits_what_if", "check_music_folder"}
-    assert [c for c in (("tidy", "run"), ("limits", "set"), ("setup", "music"), ("batch", "undo"), ("sync", "run"),
-                        ("limits", "show"), ("nothing", "here")) if catalog.dry_run_only(c)] == [("limits", "set"), ("setup", "music")]
-    monkeypatch.setattr(catalog, "ENTRIES", tuple(replace(e, planned=None) if e.method == "set_music_folder" else e
-                                                  for e in catalog.ENTRIES))
-    assert not catalog.dry_run_only(("setup", "music")) and not catalog.stands_in(catalog.by_method("check_music_folder")[0])
-    assert catalog.dry_run_only(("limits", "set"))  # the others keep standing in
+def test_a_dry_run_read_of_a_write_has_no_command_of_its_own():
+    """`limits set --dry-run` and `setup music --dry-run` run `limits_what_if` and `check_music_folder`: with a command of
+    their own, the writes would get a read's paging flags (the same as `tidy_preview`)."""
+    for read, write in (("limits_what_if", "save_limits"), ("check_music_folder", "set_music_folder")):
+        assert [(e.command, e.kind) for e in catalog.by_method(read)] == [((), "R")]
+        assert catalog.by_method(write)[0].dry_run == read and catalog.by_method(write)[0].command
+    assert catalog.NO_SCAN_HINT == {"limits_what_if", "check_music_folder"}
+    assert catalog.command_built("limits set") and catalog.command_built("setup music")
+    assert not catalog.command_built("nothing here")
 
 
 def test_a_command_that_dispatches_by_id_kind_names_a_positional_and_a_rule():
@@ -419,3 +481,49 @@ def test_a_command_that_dispatches_by_id_kind_names_a_positional_and_a_rule():
         rows = [e for e in catalog.ENTRIES if " ".join(e.command) == command and name in e.params]
         assert len(rows) >= 2 and forms in ids.FORMS
         assert {e.params[name].resolve for e in rows if e.kind in ("J", "B")} == set(ids.FORMS[forms].replace(":N", "").split("|"))
+
+
+def test_every_resolve_kind_of_a_typed_word_is_one_the_api_makes_or_one_the_command_line_answers_itself():
+    """What a person types (a flag or a positional) is turned into the method's argument by `HubApi.resolve`
+    (`CliApi.RESOLVERS`) or, for a secret read from standard input (`stdin`), by the client (`call.CLIENT_RESOLVES`): a
+    kind is one or the other, never both. (An argument with no word of its own, `aiff_scope`, is made by the engine of the
+    command from other words: no resolver.)"""
+    from discjockey.cli import call
+    assert not set(CliApi.RESOLVERS) & call.CLIENT_RESOLVES
+    for entry in catalog.ENTRIES:
+        for name, arg in entry.params.items():
+            if arg.resolve is None or not (arg.flag or arg.positional):
+                continue
+            assert arg.resolve.split(":")[0] in CliApi.RESOLVERS or arg.resolve in call.CLIENT_RESOLVES, (entry.method, name)
+            assert arg.secret == (arg.resolve in call.CLIENT_RESOLVES), (entry.method, name)  # a secret is read, never looked up
+
+
+def test_no_needs_yes_dry_run_stores_a_plan_so_its_next_needs_no_plan_flag():
+    """`yes_next` adds `--yes` and nothing else: a `needs_yes` entry whose dry run stored a plan would need `--plan <id>`
+    on the line too. Today none does (the 12 rows' dry runs are `check_music_folder`, a what-if, or in
+    `NO_PLAN_COMMANDS`); a new one fails here and adds its `--plan` to `yes_next`."""
+    stores = [" ".join(e.command) for e in catalog.ENTRIES if not e.planned and e.needs_yes and e.dry_run
+              and e.dry_run != "check_music_folder" and " ".join(e.command) not in NO_PLAN_COMMANDS]
+    assert stores == []
+
+
+def test_every_needs_yes_command_names_a_line_that_parses_back():
+    """The `next` of a `needs_yes` refusal is the typed line plus `--yes`: for every built `needs_yes` command, the line
+    its example gives must come back as that same command with `--yes` on (a line the person can paste and run)."""
+    import shlex
+
+    from discjockey.cli import call, parser
+    checked = 0
+    for entry in catalog.ENTRIES:
+        if entry.planned or not entry.needs_yes or not entry.example:
+            continue
+        argv = [w for w in shlex.split(entry.example) if w not in ("--yes", "--dry-run")]
+        env = call.yes_next(argv, {"outcome": "refused", "reason": "needs_yes", "next": []})
+        if any(w in call.YES_STDIN or w.endswith("=-") for w in argv):
+            assert env["next"] == [], entry.command  # a line that reads stdin names no next
+            continue
+        assert len(env["next"]) == 1, entry.command
+        parsed = parser.parse(shlex.split(env["next"][0]["run"]))
+        assert parsed.flags.yes and " ".join(parsed.command) == " ".join(entry.command), entry.command
+        checked += 1
+    assert checked >= 10

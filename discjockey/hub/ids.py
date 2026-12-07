@@ -14,6 +14,9 @@ path from an id.
 | `folder` | `folder:<path>` | a bare path |
 | `playlist` | `playlist:<folder>` | a bare folder name |
 | `collection` | `all`, `unlisted`, `playlist:<folder>`, `folder:<path>` | |
+| `duplicate` | `dup:<sorted file ids>`: the engine's own group id (`models.group_id`), as it is | the ids in any order |
+| `question` | `same:<song key>~<own key>` | |
+| `candidate` | `cand:<source>:<id>`: a version `version search` found (a song key's own form is a track, so the prefix) | |
 
 A bare path where a track or a file is meant is `Ident("path", text)` for `resolve` to settle. `FORMS` is that table's
 "what a person types" column, as the words `help` shows: the one place that knows the forms."""
@@ -25,11 +28,13 @@ from dataclasses import dataclass
 
 from ..models import SERVICE_NAMES
 
-KINDS = ("track", "file", "aiff", "moves", "job", "report", "plan", "folder", "playlist", "collection")
+KINDS = ("track", "file", "aiff", "moves", "job", "report", "plan", "folder", "playlist", "collection", "duplicate",
+         "question", "candidate")
 BATCH_KINDS = ("aiff", "moves")
 FORMS = {"track": "TRACK", "file": "file:N", "aiff": "aiff:N", "moves": "moves:N", "batch": "aiff:N|moves:N",
          "job": "job:ID|current", "report": "report:STAMP|last", "plan": "plan:ID", "folder": "FOLDER",
-         "playlist": "PLAYLIST", "collection": "COLLECTION",
+         "playlist": "PLAYLIST", "collection": "COLLECTION", "duplicate": "dup:IDS", "question": "same:ID",
+         "candidate": "cand:SOURCE:ID",
          "action": "act:ID", "how_many": "5|10|25|50|fits|all|N"}  # kind -> what the person types (`help`, usage errors); the last two are `sync run`'s words, not id kinds
 SERVICE_PREFIXES = tuple(f"{service}:" for service in SERVICE_NAMES if service != "spotify")  # a Spotify id is bare
 
@@ -65,8 +70,12 @@ def fmt(kind: str, value: int | str) -> str:
     """The printed id of `value`: `aiff:12`, `folder:/Music/Crate`, a song key as it is."""
     if kind not in KINDS:
         raise ValueError(f"no such id kind {kind!r}")
-    if kind in ("track", "collection"):
+    if kind in ("track", "collection", "duplicate"):  # a group's id is `dup:…` already
         return str(value)
+    if kind == "question":
+        return f"same:{value}"
+    if kind == "candidate":
+        return f"cand:{value}"
     return f"{kind}:{value}"
 
 
@@ -93,8 +102,15 @@ def _wrong_kind(kind: str, allowed: tuple[str, ...], text: str) -> BadId:
     return BadId("bad_id_kind", f"{text} is {_article(kind)} id, but this command takes {_names(allowed)}.")
 
 
+def _not_an_id(text: str, allowed: tuple[str, ...]) -> BadId:
+    """`text` names nothing the command takes. The kind names carry their own parenthesised form (`a version
+    (cand:SOURCE:ID)`), so the sentence puts them after a full stop, never inside parentheses."""
+    return BadId("unknown_id", f"{text} is not an id this command takes. It takes {_names(allowed)}.")
+
+
 def _article(kind: str) -> str:
-    return {"aiff": "an aiff batch", "moves": "a move batch"}.get(kind, f"a {kind}")
+    return {"aiff": "an aiff batch", "moves": "a move batch", "duplicate": "a duplicate group",
+            "question": "a question", "candidate": "a version"}.get(kind, f"a {kind}")
 
 
 def _names(allowed: tuple[str, ...]) -> str:
@@ -105,7 +121,8 @@ def _names(allowed: tuple[str, ...]) -> str:
 _KIND_WORDS = {"track": "a track", "file": "a file", "aiff": f"an aiff batch ({FORMS['aiff']})",
                "moves": f"a move batch ({FORMS['moves']})",
                "job": "a job", "report": "a report", "plan": "a plan", "folder": "a folder", "playlist": "a playlist",
-               "collection": "a collection"}
+               "collection": "a collection", "duplicate": f"a duplicate group ({FORMS['duplicate']})",
+               "question": f"a question ({FORMS['question']})", "candidate": f"a version ({FORMS['candidate']})"}
 
 
 def _bare_number(text: str, allowed: tuple[str, ...]) -> Ident:
@@ -113,7 +130,7 @@ def _bare_number(text: str, allowed: tuple[str, ...]) -> Ident:
         raise BadId("bad_id_kind", f"A batch id names its kind: say aiff:{text} or moves:{text}.")
     if "track" in allowed and SPOTIFY_ID.fullmatch(text):
         return Ident("track", text)  # a Spotify id that happens to be all digits
-    raise BadId("unknown_id", f"{text} is not an id of the kind this command takes ({_names(allowed)}).")
+    raise _not_an_id(text, allowed)
 
 
 def _prefixed(text: str, prefix: str, rest: str, allowed: tuple[str, ...]) -> Ident | None:
@@ -125,6 +142,21 @@ def _prefixed(text: str, prefix: str, rest: str, allowed: tuple[str, ...]) -> Id
         if not NUMBER.fullmatch(rest):
             raise BadId("unknown_id", f"{text} is not {_article(kind)} id: {kind}:<number> is.")
         return Ident(kind, int(rest))
+    if prefix == "dup":
+        if "duplicate" not in allowed:
+            raise _wrong_kind("duplicate", allowed, text)
+        return Ident("duplicate", _group_id(text, rest))
+    if prefix == "same":
+        if "question" not in allowed:
+            raise _wrong_kind("question", allowed, text)
+        return Ident("question", _question_id(text, rest))
+    if prefix == "cand":
+        if "candidate" not in allowed:
+            raise _wrong_kind("candidate", allowed, text)
+        source, _, sid = rest.partition(":")
+        if not source or not sid:
+            raise BadId("unknown_id", f"{text} is not a version id: {FORMS['candidate']} is.")
+        return Ident("candidate", rest)
     if prefix in ("job", "plan", "report"):
         kind = prefix
         if kind not in allowed:
@@ -149,6 +181,23 @@ def _prefixed(text: str, prefix: str, rest: str, allowed: tuple[str, ...]) -> Id
     if prefix == "local":
         raise BadId("unknown_id", f"{text} is not a track id: local:<number> is.")
     return None
+
+
+def _group_id(text: str, rest: str) -> str:
+    """`dup:<ids>` with the ids sorted as `models.group_id` writes them: two or more different whole numbers."""
+    parts = rest.split("-")
+    numbers = [int(p) for p in parts] if all(NUMBER.fullmatch(p) for p in parts) else []
+    if len(numbers) < 2 or len(set(numbers)) != len(numbers):
+        raise BadId("unknown_id", f"{text} is not a duplicate group id: dup: and two or more file ids joined by - is.")
+    return "dup:" + "-".join(str(n) for n in sorted(numbers))
+
+
+def _question_id(text: str, rest: str) -> str:
+    """`<song key>~<own key>`, split at the last `~`: an own key is always `local:<n>`, a song key may hold anything."""
+    song, sep, own = rest.rpartition("~")
+    if not sep or not song or not LOCAL_KEY.fullmatch(own):
+        raise BadId("unknown_id", f"{text} is not a question id: same:<song>~local:<n> is.")
+    return rest
 
 
 def _path_like(text: str) -> bool:
@@ -179,4 +228,4 @@ def _bare(text: str, allowed: tuple[str, ...]) -> Ident:
             return Ident("track", text)
         if "playlist" in allowed:
             return Ident("playlist", text)
-    raise BadId("unknown_id", f"{text} is not an id of the kind this command takes ({_names(allowed)}).")
+    raise _not_an_id(text, allowed)

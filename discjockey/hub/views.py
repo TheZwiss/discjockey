@@ -29,7 +29,8 @@ from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, out_of_place, tidy_rows
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import Settings
-from ..words import AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, TODO_EMPTY, person_steps, plural, short_day
+from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME,
+                     TODO_EMPTY, TODO_GROUP_EMPTY, person_steps, plural, short_day)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -448,6 +449,22 @@ def _card_state(card: dict) -> str | None:
     if card["allowance"] and card["used"] >= card["allowance"]:
         return "used_up"
     return None
+
+
+def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: bool) -> dict:
+    """Spotify's state for Settings and `login list`: `connected` (a token with a refresh token), else `left_out`
+    ("I don't use Spotify" was chosen, and no switched-on playlists.txt line is Spotify's: then the missing login is the
+    problem it is), else `not_connected` (a Client ID is saved), else `not_set_up`. `used`: a switched-on Spotify line.
+    `user`: the saved account name, only shown while connected."""
+    if login:
+        state = "connected"
+    elif skipped and not used:
+        state = "left_out"
+    else:
+        state = "not_connected" if app else "not_set_up"
+    name = user if login else None
+    text = (SPOTIFY_STATE["connected"].format(user=name) if name else SPOTIFY_STATE_NO_NAME) if login else SPOTIFY_STATE[state]
+    return {"state": state, "user": name, "text": text}
 
 
 def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_names: dict, today: date) -> dict:
@@ -981,7 +998,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
     file sits (Sites.place, D11), the same words
     as the Folder column; None for a track without a file."""
     folders = in_playlists(track_id, e, fetched)
-    state = file_state(e, away, exists)
+    state = file_state(e, away, exists) if e.get("path") else "no_file"  # a song without a file is not "here"
     has_file = e["status"] != "missing" and e.get("source")
     link = track_link(track_id, e, fetched)
     return {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
@@ -1551,6 +1568,16 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
             "playlists": playlists, "watched": entries, "library_folders": library_folders}
 
 
+def crate_defaults(state: dict, watched: Iterable[WatchedFolder]) -> dict[str, bool]:
+    """Every crate of the watched import folders (any depth, whatever the user's switch says) -> whether it shows in the
+    sidebar by default: yes, unless its folder holds more than CRATE_LIMIT crates (the one definition of the default:
+    `crates` hides by it, `sidebar_targets` and the crate switches' checks take their paths from it). `watched`:
+    db.watched_folders."""
+    imports = [str(f.path) for f in watched if f.kind == "import"]
+    found = crates([e["path"] for e in tracks_with_file(state)], imports, {})
+    return {c["path"]: not w["too_many"] for w in found.values() for c in w["crates"]}
+
+
 def sidebar_targets(state: dict, lines: Sequence[pf.Row], watched: Iterable[WatchedFolder]) -> tuple[set[str], set[str]]:
     """What the sidebar can list right now, without building it (the keys a save checks): the Favourites keys that
     resolve (`playlist:<ref>`, `folder:<path>` of a Library folder, a watched import folder or a crate) and the paths
@@ -1561,8 +1588,7 @@ def sidebar_targets(state: dict, lines: Sequence[pf.Row], watched: Iterable[Watc
     used = {fold(r.folder) for r in lines}
     names = {n for e in with_file if (n := site.library_folder(e["path"])) is not None and fold(n) not in used}
     imports = [str(f.path) for f in watched if f.kind == "import"]
-    found = crates([e["path"] for e in with_file], imports, {})
-    crate_paths = {c["path"] for w in found.values() for c in w["crates"]}
+    crate_paths = set(crate_defaults(state, watched))
     keys = {f"playlist:{r.ref}" for r in lines} | {f"folder:Library/{n}" for n in names}
     keys |= {f"folder:{w}" for w in imports} | {f"folder:{c}" for c in crate_paths}
     return keys, crate_paths
@@ -1697,19 +1723,27 @@ def file_side(file_id: int, song_key: str | None, path: str, e: dict | None, qua
     song's entry can describe another file)."""
     name = e if e is not None else {"artist": "", "title": PurePosixPath(path).stem, "duration_ms": None}
     q = {"status": quality_of.get("status"), "cutoff_hz": quality_of.get("cutoff_hz")}
-    return {"file_id": file_id, "song_key": song_key, "path": path, "artist": name["artist"] or "",
+    return {"file_id": file_id, "id": fmt_id("file", file_id), "song_key": song_key, "path": path,
+            "artist": name["artist"] or "",
             "title": name["title"] or "", "duration_s": round((name.get("duration_ms") or 0) / 1000, 1),
             "quality": quality_class(q), "quality_label": quality_label(q), "online": online,
             "audio_url": audio(song_key or "", {"path": path, "file_id": file_id}) if audio and online else None,
             "in_playlist": in_playlist}
 
 
+def question_open(q: Question, state: dict) -> bool:
+    """Whether a question still stands: its own song is in the records with a path (it is gone once answered or
+    removed). The one rule of `_question_item`, `decided_songs` and the command line's answer."""
+    own = state["tracks"].get(q.own_key)
+    return own is not None and bool(own.get("path"))
+
+
 def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | None,
                    away: Mapping[str, str] | None = None) -> dict | None:
-    """The To-do item of a question; None when its own song is gone from the records (answered or removed since)."""
-    own = state["tracks"].get(q.own_key)
-    if own is None or not own.get("path"):
+    """The To-do item of a question; None when it is no longer open (`question_open`)."""
+    if not question_open(q, state):
         return None
+    own = state["tracks"][q.own_key]
     stored = state["tracks"].get(q.song_key)
     track = q.track
     e = stored if stored is not None else {
@@ -1717,7 +1751,8 @@ def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | Non
         "status": "missing", "cutoff_hz": None, "source": None, "in_playlists": True, "hidden": False, "upgrade": None,
         "path": None, "added": None}
     side = file_side(q.file_id, q.own_key, own["path"], own, own, file_online(own, away), False, audio)
-    pair = {"song_key": q.song_key, "own_key": q.own_key, "why": q.why, "delta_s": q.delta_s,
+    pair = {"id": fmt_id("question", f"{q.song_key}~{q.own_key}"), "song_key": q.song_key, "own_key": q.own_key,
+            "why": q.why, "delta_s": q.delta_s,
             "track": {"artist": track.first_artist, "title": track.title,
                       "duration_s": round((track.duration_ms or 0) / 1000, 1), "folder": q.folder, "link": track.link},
             "file": side}
@@ -1743,10 +1778,7 @@ def decided_songs(state: dict, questions: Sequence[Question], duplicates: Sequen
     lists or is `counted`. `owners`: file id -> song key (`db.file_songs`), for a counted group's files, whose
     `dup_files` aren't read."""
     held: set[str] = set()
-    for q in questions:
-        own = state["tracks"].get(q.own_key)
-        if own is not None and own.get("path"):
-            held.add(q.own_key)
+    held.update(q.own_key for q in questions if question_open(q, state))
     for g in duplicates:
         if g.id in counted:
             held.update(owners[i] for i in g.file_ids if i in owners)
@@ -2082,6 +2114,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     batched = {b: ks for b, ks in batch_checks.items() if len(ks) > 1}
     never = state.get("never") or {}  # "never download": not a to-do
     hidden = 0
+    hidden_in: dict[str, int] = {}  # group -> how many hidden items it holds (a one-group listing's empty words)
     listed: set[str] = set()
     held: set[str] = set()  # playlist songs waiting for an answer: not Not found meanwhile
     for q in questions:
@@ -2124,6 +2157,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         if k in members:  # an own file CDJs play badly: this group only (hidden as any item)
             if e.get("hidden"):
                 hidden += 1
+                hidden_in["cdj"] = hidden_in.get("cdj", 0) + 1
                 if not show_hidden:
                     continue
             items["cdj"].append(_cdj_item(k, e, members[k], cover, away, rb, present, cdj_waits))
@@ -2136,6 +2170,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
             continue
         if e.get("hidden"):
             hidden += 1
+            hidden_in[group] = hidden_in.get(group, 0) + 1
             if not show_hidden:
                 continue
         state_of = row_file_state(e, away)
@@ -2170,7 +2205,17 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     # the page header's count of checks is tracks (a batch is one item in `chips` but holds `size` tracks)
     check_tracks = sum(1 for e in state["tracks"].values() if e.get("rekordbox_check"))
     return {"chips": chips, "check_tracks": check_tracks, "sub": todo_sub(chips, check_tracks),
-            "hidden_count": hidden, "show_hidden": show_hidden, "groups": groups, "empty": empty, "empty_text": TODO_EMPTY.get(empty)}
+            "hidden_count": hidden, "show_hidden": show_hidden, "groups": groups, "empty": empty,
+            "empty_text": _todo_empty_text(empty, filt, hidden_in, groups)}
+
+
+def _todo_empty_text(empty: str | None, filt: Collection[str] | None, hidden_in: Mapping[str, int], groups: Sequence) -> str | None:
+    """`empty`'s words for the command line. A listing of one group that holds nothing says so of that group: the
+    page's "Everything is lossless." would be false for `question list` while songs wait to be upgraded. A group with
+    only hidden items says what the page says of hidden ones. Every other state keeps the page's words."""
+    if not groups and filt is not None and len(filt) == 1 and (group := next(iter(filt))) in TODO_GROUP_EMPTY:
+        return TODO_EMPTY["all_hidden"] if hidden_in.get(group) else TODO_GROUP_EMPTY[group]
+    return TODO_EMPTY.get(empty)
 
 
 def todo_others(prep, last_report: dict | None) -> dict[str, str]:

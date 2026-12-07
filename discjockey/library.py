@@ -1487,7 +1487,7 @@ def scan_library(paths: Paths, emit: Emit = no_emit, *,
     return summary
 
 
-# --- choosing the music folder (Setup, Settings, discjockey setup) ---
+# --- choosing the music folder (Setup, Settings, `setup music`) ---
 
 FOLDER_PROBLEMS = {
     "not_absolute": "Choose the folder with Choose…, or type its full path (starting with / or ~).",

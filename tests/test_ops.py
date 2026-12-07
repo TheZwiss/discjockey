@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import models, ops
+from discjockey import library, models, ops
 from discjockey.acquire import Ready
 from discjockey.events import AccountUsage, Cancelled, CancelToken, Result, SourceChosen
 from hub_helpers import records
@@ -72,6 +72,17 @@ def test_snapshot_and_rev():
     assert len({rev, models.rev({**e, "status": "lossless"}), models.rev({**e, "path": "Library/A/B.aiff"}),
                 models.rev({**e, "upgrade": {"file": "Upgrades ready/A/y.aiff"}}), models.rev({**e, "upgrade": None})}) == 5
     assert models.rev({**e, "hidden": True, "title": "Other"}) == rev  # only the snapshot's facts count
+
+
+def test_a_hide_that_could_not_be_saved_leaves_the_record_as_it_was(paths, monkeypatch):
+    state = load_state(paths)
+
+    def failing(paths, state):
+        raise library.StateError("disk full")
+    monkeypatch.setattr(library, "save_state", failing)
+    with pytest.raises(library.StateError):
+        ops.set_hidden(paths, state, "t1aaaaaaa", True)
+    assert not state["tracks"]["t1aaaaaaa"].get("hidden")
 
 
 def test_hide_and_unhide(paths):
@@ -767,13 +778,15 @@ def test_a_version_used_lands_next_to_a_file_kept_elsewhere(paths):
 def test_log_change_writes_a_line_that_belongs_to_no_song(tmp_path):
     paths = Paths(tmp_path, support=tmp_path / ".support")
     ops.log_change(paths, NOW, "playlists", "playlist_add", "Added the playlist Q at place 1.",
-                   ["playlist", "remove", "playlist:Q"], version="abc")
+                   ["playlist", "remove", "playlist:Q"], version="abc",
+                   did=["playlist", "add", "L", "--folder", "Q"])
     ops.log_change(paths, NOW, "playlists", "playlist_edit", "Replaced.", None)
     first, second = (json.loads(line) for line in paths.operations_log.read_text(encoding="utf-8").splitlines())
     assert first == {"time": "2026-10-20T12:00:00", "track_id": "", "artist": None, "title": None,
                      "operation": "playlist_add", "result": "done", "message": "Added the playlist Q at place 1.",
-                     "group": "playlists", "undo": ["playlist", "remove", "playlist:Q"], "version": "abc"}
-    assert (second["undo"], second["version"], second["group"]) == (None, None, "playlists")
+                     "group": "playlists", "undo": ["playlist", "remove", "playlist:Q"], "version": "abc",
+                     "did": ["playlist", "add", "L", "--folder", "Q"]}
+    assert (second["undo"], second["version"], second["did"], second["group"]) == (None, None, None, "playlists")
 
 
 def test_log_change_refuses_an_unknown_group(tmp_path):
@@ -781,7 +794,7 @@ def test_log_change_refuses_an_unknown_group(tmp_path):
     with pytest.raises(ValueError):
         ops.log_change(paths, NOW, "colours", "x", "y", None)
     assert not paths.operations_log.exists()
-    assert ops.GROUPS == ("playlists",)
+    assert ops.GROUPS == ("playlists", "settings")
 
 
 def test_log_operation_lines_have_no_group_fields(tmp_path):

@@ -1,6 +1,6 @@
 // Fake mode only: downloads_view() from the fake state, the way views.downloads computes it (spec settings-setup §6.4).
-import type { DownloadsAccount, DownloadsView, LimitCard } from '../types';
-import type { FakeState } from './data';
+import type { DownloadsAccount, DownloadsView, DownloadsViewSpotify, LimitCard } from '../types';
+import { readStatus, type FakeState } from './data';
 import { cards } from './limits';
 import { BROWSER_NAMES } from './browsers';
 
@@ -12,6 +12,24 @@ function cardState(c: LimitCard | undefined): 'paused' | 'used_up' | null {
   if (!c) return null;
   if (c.paused) return 'paused';
   return c.allowance && c.used >= c.allowance ? 'used_up' : null;
+}
+
+const SPOTIFY_TEXT = {  // words.SPOTIFY_STATE
+  connected: (user: string | null) => (user ? `Connected as ${user}.` : 'Connected.'),
+  left_out: () => 'Left out: your playlists come from your Qobuz, SoundCloud and YouTube Music links.',
+  not_connected: () => 'Not connected. The Client ID is saved, so `login sign-in spotify` connects in one step.',
+  not_set_up: () => 'Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).',
+};
+
+/** Spotify's state beside the ladder, as views.spotify_view finds it: connected; else left out (skipped, no switched-on
+ *  Spotify line); else not connected (a Client ID is saved); else not set up. */
+export function spotifyView(s: FakeState): DownloadsViewSpotify {
+  // no music folder: no playlists.txt, so no line is Spotify's (the engine's `_logins()` answers none)
+  const used = s.setup.music.state === 'ok' && readStatus(s).services.some((x) => x.service === 'spotify');
+  const state: DownloadsViewSpotify['state'] = s.setup.spotify_login ? 'connected'
+    : s.setup.spotify_skipped && !used ? 'left_out' : s.setup.spotify_app ? 'not_connected' : 'not_set_up';
+  const user = state === 'connected' ? s.spotifyUser ?? 'DJ One' : null;
+  return { state, user, text: SPOTIFY_TEXT[state](user) };
 }
 
 export function downloads(s: FakeState): DownloadsView {

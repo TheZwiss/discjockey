@@ -20,8 +20,15 @@ def spy(monkeypatch):
         runs.append(list(args))
         return real(args, *a, **k)
     monkeypatch.setattr(tool_memo, "real_run", counting)
-    monkeypatch.setattr(tool_memo, "_answers", type(tool_memo._answers)())  # a memory of this test's own
+    monkeypatch.setattr(tool_memo, "_answers", type(tool_memo._answers)())  # a memory of this test's own ...
+    monkeypatch.setattr(tool_memo, "_held", 0)  # ... and its own count of what it holds (the worker's count belongs to the worker's memory)
     return runs
+
+
+@pytest.fixture
+def full_worker(monkeypatch):
+    """A worker that has run hundreds of tests: its memory holds all the cache allows. Asked for before `spy`."""
+    monkeypatch.setattr(tool_memo, "_held", tool_memo.MAX_BYTES)
 
 
 def probe(path):
@@ -80,3 +87,15 @@ def test_a_render_is_written_again_to_every_output_path_byte_for_byte(tmp_path, 
     with pytest.raises(subprocess.CalledProcessError):  # an output folder that is not there is ffmpeg's own error
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-c:a", "pcm_s24be", "-f", "aiff",
                         str(tmp_path / "gone" / "x.aiff")], check=True, capture_output=True)
+
+
+def test_a_test_of_its_own_memory_is_not_evicted_by_what_the_workers_memory_held(tmp_path, full_worker, spy):
+    """The flake of the render test (CI 46554350772, two renders): `_held` counts the bytes of the worker's memory, and
+    a test that swapped the memory but kept the count saw its first entry evicted at once on a worker whose cache had
+    filled up in the tests before it. The count is the memory's, so the spy swaps both."""
+    src = write_aiff(tmp_path / "src.aiff", music(1, seed=5))
+    spy.clear()
+    for name in ("one.aiff", "two.aiff"):
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-c:a", "pcm_s24be", "-f", "aiff",
+                        str(tmp_path / name)], check=True)
+    assert len(spy) == 1 and tool_memo._held == sum(len(o or "") + len(w) for o, _, w in tool_memo._answers.values())

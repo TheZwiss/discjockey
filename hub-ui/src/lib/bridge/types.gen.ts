@@ -582,9 +582,10 @@ export type TrackDetail = TrackRow & {
   sound_checked: boolean;
   /**
    * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
-   * the stored mark (`offline` wins when its drive is away).
+   * the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null,
+   * its `status` is `missing`).
    */
-  file_state: FileState;
+  file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
   /** Where the file sits, as the Folder column says it; null without a file. */
   place: string | null;
   /**
@@ -745,6 +746,8 @@ export type TodoItemBase = Omit<TrackRow, 'own'> & {
 export type FileSide = {
   /** The file's id. */
   file_id: number;
+  /** The file's id as the command line takes it, `file:<n>` (the window ignores it). */
+  id: string;
   /** The song the file is linked to, or null. */
   song_key: string | null;
   /** The file's path. */
@@ -788,6 +791,8 @@ export type QuestionWhy = 'artist' | 'no_artist' | 'length' | 'no_length';
 export type DuplicateWhy = 'same_audio' | 'same_song';
 /** "Is this the same song?": a playlist song a file of the user's own might be. */
 export type QuestionPair = {
+  /** The question's id as the command line takes it, `same:<song key>~<own key>` (the window ignores it). */
+  id: string;
   /** The playlist song's key. */
   song_key: string;
   /** The user's own song's key. */
@@ -972,8 +977,9 @@ export type Todo = {
   /** Why the page has nothing to show, or null. */
   empty: EmptyKind | null;
   /**
-   * `empty`'s words for the command line ("Everything is lossless."), null for no state or one the engine has
-   * no words for.
+   * `empty`'s words for the command line ("Everything is lossless."); for a listing of one group with nothing
+   * in it, that group's own ("No questions are waiting."); null for no state or one the engine has no words
+   * for.
    */
   empty_text: string | null;
 };
@@ -1060,7 +1066,40 @@ export type MissingResult = {
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
 };
-/** The result of `hide`, `unhide`, `add_bought_file`, `use_candidate`, `use_link` and `reject_current`. */
+/** One song of a finished `hide` or `never_download` job. */
+export type SwitchItemResult = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /** The song's artist, null when nothing knows it. */
+  artist: string | null;
+  /** The song's title, null when nothing knows it. */
+  title: string | null;
+  /** What became of it; a song already as asked is `done`. */
+  state: 'done' | 'skipped';
+  /** Why it was skipped (it is not in the library, or not in the sync plan), null when done. */
+  reason: 'changed' | null;
+  /** What became of it, in one sentence. */
+  words: string;
+};
+/**
+ * `JobFinished.result` of `hide` (and `unhide`) and `never_download`: one row per song. Every song skipped
+ * ends the job `changed` with this result kept.
+ */
+export type SwitchResult = {
+  /** The switch set. */
+  switch: 'hide' | 'unhide' | 'never' | 'download';
+  /** One row per song, in the order asked. */
+  results: SwitchItemResult[];
+  /** The keys of the songs done. */
+  done: string[];
+  /** The keys of the songs skipped. */
+  skipped: string[];
+  /** The one line ("2 songs are hidden from the to-do list. 1 song is skipped."). */
+  words: string;
+  /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
+  recovered: [string, boolean][];
+};
+/** The result of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`. */
 export type OpResult = {
   /** The song's key. */
   track_id: string;
@@ -1068,13 +1107,6 @@ export type OpResult = {
   result: Result;
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
-};
-/** The result of `never_download`: it saves `state.never` and rewrites not_lossless.md. */
-export type NeverDownloadResult = {
-  /** The song's key. */
-  track_id: string;
-  /** Whether the song is now left out of the sync. */
-  never: boolean;
 };
 /** What was written in rekordbox for one track. */
 export type ItemResultRekordbox = {
@@ -2012,14 +2044,20 @@ export type FavouritesSaved = {
 export type CrateSaved = {
   /** The crate's path. */
   path: string;
-  /** The user's switch now; null: back to the default. */
+  /**
+   * The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that
+   * differs from the default is stored.
+   */
   shown: boolean | null;
 };
 /** What `set_crates_shown` answers: a brief save that starts no job. */
 export type CratesSaved = {
   /** The crates' paths (a path given twice counts once). */
   paths: string[];
-  /** The user's switch now; null: back to the default. */
+  /**
+   * The state asked for: shown (true), hidden (false), or the folder's default (null). Only a state that
+   * differs from the default is stored.
+   */
   shown: boolean | null;
 };
 export type PreviewAction = {
@@ -2899,7 +2937,10 @@ export type MusicFolderAnswer = {
 };
 /** The answer of `set_music_folder(path)`: it answers at once, no job. */
 export type MusicFolderSet = {
-  /** Where the music folder stands now. */
+  /**
+   * Where the music folder stands now: with `restart`, the folder just saved (the open window keeps its
+   * library until reopened).
+   */
   music: MusicStatus;
   /** True when the choice is saved but the open window keeps its library: ask to reopen, then `quit()`. */
   restart: boolean;
@@ -3150,10 +3191,27 @@ export type DownloadsView = {
   /** The library counted by rung. */
   library: DownloadsViewLibrary;
 };
+/**
+ * Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from
+ * `setup_status`).
+ */
+export type DownloadsViewSpotify = {
+  /**
+   * `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's);
+   * `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).
+   */
+  state: 'connected' | 'left_out' | 'not_connected' | 'not_set_up';
+  /** The account's name while connected, else null. */
+  user: string | null;
+  /** The sentence for the state (words.SPOTIFY_STATE). */
+  text: string;
+};
 /** The answer of `downloads_view()`. */
 export type DownloadsViewAnswer = {
   /** The ladder and the panels. */
   downloads: DownloadsView;
+  /** Spotify, which is no rung of the ladder: playlists only, never audio. */
+  spotify: DownloadsViewSpotify;
 };
 /** A login checked again. */
 export type AccountCheck = {
@@ -3246,6 +3304,11 @@ export type LikedMusicAdded = {
   /** The folder the Liked music line got (`Liked_music`, or `Liked_music_2`, ... when taken). */
   folder: string;
 };
+/** The result of `set_read_liked_music`. */
+export type LikedMusicSet = {
+  /** The choice as saved: the command line says it; the window ignores it. */
+  read_liked_music: boolean;
+};
 /** The result of `set_auto_upgrade`. */
 export type AutoUpgradeSet = {
   /** The value saved (the window ignores it, the command line says it). */
@@ -3275,6 +3338,8 @@ export type Candidate = {
   image_url: string | null;
   /** The version's key. */
   key: string;
+  /** The version's id as the command line takes it, `cand:<source>:<id>` (the window ignores it). */
+  cand_id: string;
   /** The source in short words. */
   source_name: string;
   /** The length against the song's, in seconds (green within 3 s); null when one is unknown. */
@@ -3307,8 +3372,10 @@ export type Candidates = {
 };
 /** `preview(track_id, candidate)`: 30 seconds of a version (youtube_music, soundcloud, youtube only). */
 export type PreviewAnswer = {
-  /** A media address `<audio>` plays. */
+  /** A media address `<audio>` plays; on the command line (no media server) the file's `file://` address. */
   url: string;
+  /** The preview's file: 30 seconds as AIFF, for any player. */
+  path: string;
 };
 /**
  * `add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and
@@ -4540,6 +4607,114 @@ export type FactsPreview = {
   /** How many own files lack stored facts. */
   total: number;
 };
+/** One file `duplicate keep` would move to Superseded/. */
+export type KeepMove = {
+  /** The file's id. */
+  file_id: number;
+  /** The file's id as the command line takes it, `file:<n>`. */
+  id: string;
+  /** Where the file is now, as the records hold it. */
+  from_path: string;
+  /** Where it would go, relative to the music folder: its place in Superseded/ as things stand. */
+  to: string;
+};
+/** The dry run of `duplicate keep`: nothing moves, nothing is recorded. */
+export type KeepPreview = {
+  /** The group, `dup:<ids>`. */
+  group_id: string;
+  /**
+   * The file that stays, as the command line takes it (`file:<n>`); null for `--all`, which keeps every file.
+   */
+  keep: string | null;
+  /** Each other file of the group, in the order they would move; none for `--all`. */
+  moves: KeepMove[];
+  /**
+   * What would happen, in words: how many files go to Superseded/ and that it can't be undone, or that every
+   * file stays and the group isn't asked about again.
+   */
+  words: string;
+};
+/** The dry run of `version add-file`: nothing is copied, converted or moved. */
+export type AddFilePreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /**
+   * The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it
+   * is now.
+   */
+  rev: string;
+  /** The file you gave, as an absolute path. */
+  file: string;
+  /**
+   * Where the copy would go, relative to the music folder (an MP3 goes with the song's not lossless files, as
+   * it is never lossless; another file that proves not lossless does too).
+   */
+  to: string;
+  /** Your file would be made AIFF first (a FLAC or an MP3 file is). */
+  to_aiff: boolean;
+  /** The song's current file when it is on disk: it would move to Superseded/. Null when there is none. */
+  current: string | null;
+  /** What would happen, in words. */
+  words: string;
+};
+/** The dry run of `version reject` ("None of these"): nothing moves. */
+export type RejectPreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /**
+   * The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it
+   * is now.
+   */
+  rev: string;
+  /** The current file, as the records hold it. */
+  from_path: string;
+  /** Where it would go, relative to the music folder: its place in Superseded/ as things stand. */
+  to: string;
+  /** The upgrade waiting in Upgrades ready that the change deletes, else null. */
+  parked: string | null;
+  /** What would happen, in words. */
+  words: string;
+};
+/**
+ * The dry run of `version use` (a version a search found, or a link): nothing is downloaded, moved or counted.
+ */
+export type UsePreview = {
+  /** The song's key, as `track …` takes it. */
+  track_id: string;
+  /** The song's rev now: give it as `--if-rev` so the download acts only on the song as this dry run saw it. */
+  rev: string;
+  /** The version's source (`qobuz`, `youtube_music`, `soundcloud`, `youtube`). */
+  source: string;
+  /** The source in short words. */
+  source_name: string;
+  /** The version's id, `cand:<source>:<id>`; null for a link. */
+  cand_id: string | null;
+  /** The version's title; null for a link (it is looked up when the job runs). */
+  title: string | null;
+  /** The version's artist; null for a link. */
+  artist: string | null;
+  /** The version's length in seconds; null for a link or when the source gave none. */
+  duration_s: number | null;
+  /** The link you gave, else null. */
+  link: string | null;
+  /** The download comes from Qobuz and counts toward today's Qobuz downloads. */
+  qobuz: boolean;
+  /**
+   * The login the download goes through if it offers the better stream (`youtube`, `soundcloud`), else null.
+   */
+  account: string | null;
+  /** The song's current file when it is on disk: it would move to `to`. Null when there is none. */
+  current: string | null;
+  /**
+   * Where the current file would go, relative to the music folder: its place in Superseded/ as things stand.
+   * Null when there is no current file.
+   */
+  to: string | null;
+  /** The upgrade waiting in Upgrades ready that the change deletes, else null. */
+  parked: string | null;
+  /** What would happen, in words. */
+  words: string;
+};
 /**
  * The result of `fill_facts` (`library facts`): the audio facts read for the files that had none (codec, rate,
  * bit depth, bitrate). A second run finds none.
@@ -4725,4 +4900,28 @@ export type Opened = {
    * What was done, in words: "Opened <target>.", or with `--print` that it would open it and opened nothing.
    */
   text: string;
+};
+/** What `library favourites add|remove|move` (`edit_favourites`) answer: a brief save that starts no job. */
+export type FavouritesEdited = {
+  /** What was asked. */
+  op: 'add' | 'remove' | 'move';
+  /**
+   * The keys now stored, in order (`playlist:<ref>`, `folder:<path>`; a favourite whose playlist or folder is
+   * away right now is in it, in its place).
+   */
+  favourites: string[];
+  /** The keys this call added, removed or moved; none when the list was as asked already. */
+  changed: string[];
+  /**
+   * The keys it named that were so already: already favourites (add), no favourites (remove), or already in
+   * the asked place (move).
+   */
+  unchanged: string[];
+  /**
+   * `move`: the key's place among the favourites `library collections` lists, after the call; null for add and
+   * remove.
+   */
+  place: number | null;
+  /** How many favourites `library collections` lists after the call. */
+  total: number;
 };
