@@ -4497,7 +4497,10 @@ class HubApi:
         if method == "setup_skip_spotify":
             return {"message": engine_words.SPOTIFY_SKIPPED}
         if method == "setup_forget_account" and result.get("service") in SERVICE_NAMES:
-            return {"message": engine_words.LOGIN_FORGOTTEN.format(service=SERVICE_NAMES[result["service"]])}
+            message = engine_words.LOGIN_FORGOTTEN.format(service=SERVICE_NAMES[result["service"]])
+            if result["service"] == "youtube":  # forgetting it switched Liked music off (`Settings.with_account`)
+                message = f"{message} {engine_words.LIKED_MUSIC_OFF_AFTER_SIGN_OUT}"
+            return {"message": message}
         if method == "spotify_sign_out":
             return {"message": engine_words.SPOTIFY_SIGNED_OUT}
         if method == "qobuz_check_login":

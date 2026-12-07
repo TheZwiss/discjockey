@@ -398,6 +398,9 @@ QOBUZ_SKIPPED = ("Qobuz left out. Syncs now start with the artists' own files on
 SPOTIFY_SKIPPED = ("Spotify left out. Your playlists come from your Qobuz, SoundCloud and YouTube Music links. Connect "
                    "Spotify any time to read its playlists too.")
 LOGIN_FORGOTTEN = "Discjockey no longer uses a {service} login. Your browser stays signed in."  # true whether or not one was saved
+# said after forgetting the YouTube login (`Settings.with_account` switches Liked music off with it); true whether or not it was on
+LIKED_MUSIC_OFF_AFTER_SIGN_OUT = ("Reading your Liked music is off now. Signing in again does not turn it back on: "
+                                  "`settings set read-liked-music on`.")
 SPOTIFY_SIGNED_OUT = ("Signed out of Spotify. Discjockey stops reading your Spotify playlists until you connect again. "
                       "Your Client ID stays, so that takes one step.")
 QOBUZ_LOGIN_WORKS = "✓ Qobuz works: the saved login signed in and a test search found music."  # the form of `accounts.check_message`

@@ -216,15 +216,20 @@ def test_a_sign_out_of_a_service_it_does_not_know_is_bad_args_before_yes(lib, ca
 
 
 def test_login_sign_out_youtube_forgets_the_saved_browser(lib, capsys):
-    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30), "soundcloud": Account("safari", 20)}))
+    save_settings(lib.settings_file, Settings(accounts={"youtube": Account("chrome", 30), "soundcloud": Account("safari", 20)},
+                                              read_liked_music=True))
     before = operations(capsys)
+    youtube = f"{words.LOGIN_FORGOTTEN.format(service='YouTube Premium')} {words.LIKED_MUSIC_OFF_AFTER_SIGN_OUT}"
     code, env = run_json(["login", "sign-out", "youtube", "--yes"], capsys)
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.LOGIN_FORGOTTEN.format(service="YouTube Premium")), env
-    assert env["message"] == "Discjockey no longer uses a YouTube Premium login. Your browser stays signed in."
-    assert sorted(load_settings(lib.settings_file).accounts) == ["soundcloud"]
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", youtube), env
+    assert env["message"] == ("Discjockey no longer uses a YouTube Premium login. Your browser stays signed in. Reading your "
+                              "Liked music is off now. Signing in again does not turn it back on: `settings set read-liked-music on`.")
+    assert any(" ".join(e.command) == "settings set read-liked-music" for e in catalog.ENTRIES)  # the command the words name exists
+    saved = load_settings(lib.settings_file)
+    assert sorted(saved.accounts) == ["soundcloud"] and saved.read_liked_music is False
     code, env = run_json(["login", "sign-out", "youtube", "--yes"], capsys)  # none saved any more: the same words
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.LOGIN_FORGOTTEN.format(service="YouTube Premium")), env
-    code, env = run_json(["login", "sign-out", "soundcloud", "--yes"], capsys)
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", youtube), env
+    code, env = run_json(["login", "sign-out", "soundcloud", "--yes"], capsys)  # SoundCloud changes no other setting: no Liked music words
     assert env["message"] == words.LOGIN_FORGOTTEN.format(service="SoundCloud Go+") and not load_settings(lib.settings_file).accounts
     assert operations(capsys) == before
 
