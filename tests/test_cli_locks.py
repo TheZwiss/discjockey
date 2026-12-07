@@ -575,9 +575,18 @@ def _updated(api, rec):
     assert wait_job(api, rec, api.update_tools()).ok
 
 
+def _rolled_back(api, rec):
+    """`tools rollback` after an update made before the call that is measured (the update's locks are not the call's)."""
+    _updated(api, rec)
+    rec_words = getattr(api, "lock_recorder", None)
+    if rec_words is not None:
+        rec_words.words.clear()
+    assert wait_job(api, rec, api.rollback_tools()).ok
+
+
 DRIVERS = {
     "update_tools": _updated,  # `tools update`: the support lock only, no library lock
-    "rollback_tools": lambda api, rec: (_updated(api, rec), wait_job(api, rec, api.rollback_tools()))[1],  # after an update
+    "rollback_tools": _rolled_back,  # `tools rollback`: the support lock only
     "rekordbox_preview": _preview,
     "batches": lambda api, rec: api.batches(),
     "batch_detail": lambda api, rec: api.batch_detail("moves:1"),

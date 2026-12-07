@@ -225,6 +225,19 @@ def test_tools_rollback_with_nothing_to_go_back_to_is_refused_before_yes_is_aske
     assert jobs_of(paths.support) == []
 
 
+def test_tools_rollback_needs_no_music_folder(tmp_path, monkeypatch, pypi, capsys):
+    monkeypatch.setenv(library.SUPPORT_ENV, str(tmp_path / "support"))  # none chosen
+    code, env = run_json(["tools", "rollback", "--yes"], capsys)  # nothing to go back to: refused, not no_library
+    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "refused"), env
+    assert env["message"] == tool_updates.NOTHING_TO_UNDO and env["job"] is None
+    assert jobs_of(tmp_path / "support") == []
+    before = run_json(["tools", "update"], capsys)[1]["data"]["before"]["yt-dlp"]
+    code, env = run_json(["tools", "rollback", "--yes"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (OK, "ok", None), env
+    assert env["data"]["after"]["yt-dlp"] == before
+    assert tools.current_folder(tmp_path / "support") is None  # back at the built-in yt-dlp
+
+
 def test_update_is_no_command_and_changes_nothing(box, capsys):
     for argv in (["update"], ["update", "--yes"]):
         code, out, _ = run(argv, capsys)

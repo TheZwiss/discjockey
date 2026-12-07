@@ -70,18 +70,23 @@ def _escaped(folder: str) -> str:
     return folder
 
 
-def _writable(folder: Path) -> bool:
-    """Whether the folder, or its nearest existing parent when it is not there yet, takes a new file."""
+def _nearest(folder: Path) -> Path:
+    """`folder` itself when it exists, else the nearest parent that does (what the write would run into first)."""
     probe = folder
     while not probe.exists() and probe != probe.parent:
         probe = probe.parent
-    return os.access(probe, os.W_OK)
+    return probe
+
+
+def _writable(folder: Path) -> bool:
+    """Whether the folder, or its nearest existing parent when it is not there yet, takes a new file (and can be entered)."""
+    return os.access(_nearest(folder), os.W_OK | os.X_OK)
 
 
 def install(folder: Path, target: str, *, dry_run: bool, path_env: str) -> Installed:
     """Makes `folder/discjockey` run `target`, or says what it would (`dry_run`). A refusal is the same on a dry run: a
-    folder name that is a file (`bad_args`), a file there that is not ours (`refused`, `exists`), a folder that cannot be
-    written to (`failed`)."""
+    folder name that is a file or lies below one (`bad_args`), a file there that is not ours (`refused`, `exists`), a
+    folder that cannot be written to (`failed`)."""
     file = folder / NAME
     base = {"file": str(file), "folder": str(folder), "runs": target, "on_path": on_path(folder, path_env)}
     off_path = not base["on_path"]
@@ -90,8 +95,9 @@ def install(folder: Path, target: str, *, dry_run: bool, path_env: str) -> Insta
     def answer(outcome: str, reason: str | None, message: str, state: str | None, steps=()) -> Installed:
         return Installed(outcome, reason, message, {**base, **({"state": state} if state else {})}, list(steps))
 
-    if folder.exists() and not folder.is_dir():
-        return answer("bad_args", "usage", words.SHORT_NAME_NOT_A_FOLDER.format(folder=folder), None)
+    nearest = _nearest(folder)
+    if not nearest.is_dir():  # `folder` is a file, or a missing folder lies below one
+        return answer("bad_args", "usage", words.SHORT_NAME_NOT_A_FOLDER.format(folder=nearest), None)
     if file.is_symlink() or (file.exists() and not file.is_file()):
         return answer("refused", "exists", words.SHORT_NAME_NOT_OURS.format(file=file), None)
     text = script_text(target)
