@@ -409,10 +409,15 @@ QOBUZ_LOGIN_NEEDS = ("Give your Qobuz e-mail address with --email and send your 
 QOBUZ_LOGIN_SAVED = "✓ Qobuz works: your login is saved and a test search found music."
 QOBUZ_LOGIN_WHY = "signs in to Qobuz; the password is typed at a hidden prompt or sent on stdin, never put on the line"
 SECRET_LOST = "The password did not reach the job. Run the command again."  # a worker started by hand
+SECRET_NOT_ON_LINE = ("{command} never takes a password on the line. Add --password-stdin: it asks for the password at a "
+                      "hidden prompt, or reads it from standard input.")  # a usage error says no word of what was typed
+SECRET_PROMPT = "Password (not shown): "  # the hidden prompt of a secret at a terminal
+QOBUZ_PASSWORD_PROMPT = "Qobuz password (not shown): "
 # `login spotify --client-id` (the Client ID is no secret: it is in every sign-in link; the app has no Client secret here)
 CLIENT_ID_BAD = "That does not look like a Client ID (32 letters and digits)."
 SPOTIFY_APP_KEPT = "Spotify Client ID saved. Spotify stays connected."
 SPOTIFY_APP_SAVED = "Spotify Client ID saved."
+SPOTIFY_ID_CHANGED = "The Client ID changed while you signed in, so that sign-in was dropped. Connect Spotify again."
 SPOTIFY_SIGN_IN_WHY = "opens Spotify's sign-in page in your browser and waits until you have signed in"
 # `login sign-in spotify`
 SPOTIFY_APP_MISSING = ("Spotify needs a Client ID first: Discjockey reads your playlists through a free Spotify app of your "

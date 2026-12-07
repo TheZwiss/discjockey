@@ -47,24 +47,26 @@ def command_of(entry: Entry) -> str:
 # The `resolve` kinds the command line answers itself (never sent to `HubApi.resolve`, tests/test_hub_catalog.py): `stdin`
 # is a secret read from standard input (`login qobuz --password-stdin`).
 CLIENT_RESOLVES = frozenset({"stdin"})
-SECRET_PROMPT = "Password (not shown): "
-SECRET_PROMPTS = {"setup_qobuz_login": "Qobuz password (not shown): "}  # method -> the prompt a person at a terminal sees
+SECRET_PROMPTS = {"setup_qobuz_login": words.QOBUZ_PASSWORD_PROMPT}  # method -> the prompt a person at a terminal sees (`words.SECRET_PROMPT` else)
 
 
 class SecretStopped(Exception):
     """Ctrl-C at the hidden prompt of a secret: the command is stopped, nothing was started."""
 
 
-def read_secret(prompt: str = SECRET_PROMPT) -> str:
+def read_secret(prompt: str = words.SECRET_PROMPT) -> str:
     """A secret (a password) from the person or the caller, never from the line or the environment: at a terminal a hidden
     prompt on stderr (nothing is echoed, nothing lands in the shell's history), else all of standard input without its
     last line break (an agent pipes it). Ctrl-C at the prompt raises `SecretStopped`; end of input at it is an empty secret,
     which the command's own check refuses."""
-    if not sys.stdin.isatty():
-        try:
+    if sys.stdin is None:  # standard input closed (`<&-`): nothing was sent
+        return ""
+    try:
+        at_terminal = sys.stdin.isatty()
+        if not at_terminal:
             return sys.stdin.read().rstrip("\r\n")
-        except (OSError, ValueError):  # no standard input at all (closed, or a caller that gave none): nothing was sent
-            return ""
+    except (OSError, ValueError):  # no usable standard input (closed, or a caller that gave none): nothing was sent
+        return ""
     try:
         return getpass.getpass(prompt, stream=sys.stderr)
     except EOFError:
@@ -123,8 +125,10 @@ def _arguments(entry: Entry, args: Mapping, command: str, api, exact: bool,
         params = catalog.effective_params(entry, signature_of(entry.method))
         for name, arg in params.items():
             if arg.resolve in CLIENT_RESOLVES and kwargs.get(name) is True:  # the flag said "read it": from the person or stdin
+                if entry.kind in ("J", "RJ", "B") and (refused := _prejob(entry, command, {**kwargs, name: None}, api)[0]) is not None:
+                    return {}, refused  # the refusals that need no secret come first: nobody types a password for a refused line
                 try:
-                    kwargs[name] = read_secret(SECRET_PROMPTS.get(entry.method, SECRET_PROMPT))
+                    kwargs[name] = read_secret(SECRET_PROMPTS.get(entry.method, words.SECRET_PROMPT))
                 except SecretStopped:
                     return {}, envelope.problem(command, "stopped", "stop")
         spread_done: set[str] = set()  # made from another argument's value: not resolved again
@@ -317,7 +321,7 @@ YES_STDIN = ("-", "--password-stdin")  # a line that reads stdin is not runnable
 def yes_next(argv: list[str], env: dict) -> dict:
     """A `needs_yes` refusal that names no next step gets the line that does it: the typed line without the paging and
     output flags, with `--yes` (design §4.3: every refusal carries `next`). No line for one that reads stdin (a `-`
-    word, `--args -`, `--password-stdin`): the person has to supply that again. No `--plan`: no `needs_yes` entry's dry
+    word, `--args -`, `--args=-`, `--password-stdin`): the person has to supply that again. No `--plan`: no `needs_yes` entry's dry
     run stores a plan (a catalog test keeps it so), so the line needs none."""
     if env.get("outcome") != "refused" or env.get("reason") != "needs_yes" or env.get("next"):
         return env
@@ -329,7 +333,7 @@ def yes_next(argv: list[str], env: dict) -> dict:
             skip = True
         elif word not in YES_DROPPED and not word.startswith(tuple(f"{flag}=" for flag in YES_PAGING)):
             line.append(word)
-    if any(word in YES_STDIN for word in line):
+    if any(word in YES_STDIN or word.endswith("=-") for word in line):
         return env
     return {**env, "next": [{"run": shlex.join([*line, "--yes"]), "why": words.YES_WHY}]}
 
@@ -690,9 +694,11 @@ def _pick_failed(method: str, entries: list[Entry], args: Mapping) -> str:
     return " ".join(said)
 
 
-def run_method(method: str, args: object, flags: Flags, *, password: str | None = None, api=None) -> dict:
+def run_method(method: str, args: object, flags: Flags, *, password: str | Callable[[], str] | None = None, api=None) -> dict:
     """`call <method>`: the bridge's method name and arguments (`docs/hub-bridge-contract.md`), run through the entry
-    they name. `password` is what came on stdin with `--password-stdin`; it goes to the method's secret parameter."""
+    they name. `password` is what came on stdin with `--password-stdin`, or a function that reads it: it is called only
+    once every refusal that needs no password is behind (so a person is not asked for a password for a line that
+    is refused anyway), and what it answers goes to the method's secret parameter."""
     entries = catalog.by_method(method)
     if not entries:
         return envelope.usage("call", f"There is no method called {method}.")
@@ -708,7 +714,6 @@ def run_method(method: str, args: object, flags: Flags, *, password: str | None 
                                 f"{given[0]} is never taken from --args. Send it on stdin with --password-stdin.")
     if password is not None and not secret_names:
         return envelope.usage("call", f"{method} takes no password.")
-    secrets = {name: password for name in secret_names} if password is not None else {}
     entry = _pick(entries, args)
     if entry is None:
         return envelope.usage("call", _pick_failed(method, entries, args))
@@ -720,9 +725,14 @@ def run_method(method: str, args: object, flags: Flags, *, password: str | None 
         return envelope.usage(command, f"{method} has no argument {unknown[0]}: its arguments are "
                                        f"{', '.join(parameters) or 'none'}.")
     needed = [n for n, p in parameters.items() if p.default is p.empty and n not in entry.fixed
-              and n not in args and n not in secrets]
+              and n not in args and not (password is not None and n in secret_names)]
     if needed:
         return envelope.usage(command, f"{method} needs {', '.join(needed)}.")
-    kwargs = {**args, **secrets}
+    if callable(password):
+        try:
+            password = password()
+        except SecretStopped:
+            return envelope.problem("call", "stopped", "stop")
+    kwargs = {**args, **({name: password for name in secret_names} if password is not None else {})}
     return run(entry, kwargs, flags, api=api, exact=True)
 

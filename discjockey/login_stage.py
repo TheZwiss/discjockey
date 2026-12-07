@@ -62,13 +62,17 @@ def folder(support: Path) -> Path | None:
     return None if job_dir is None else job_dir / LOGINS
 
 
-def stage(support: Path, name: str, data: dict) -> None:
-    """Writes `name` into the staging folder, whole or not at all (mode 0600, folder 0700). No support lock. Must only
-    be called while `folder(support)` is not None."""
-    target = folder(support)
-    if target is None:
-        raise RuntimeError("No login save is being staged.")
-    _write(target / name, data)
+def try_stage(support: Path, name: str, data: dict) -> bool:
+    """Writes `name` into the staging folder if a job is staging for `support` now, whole or not at all (mode 0600,
+    folder 0700; no support lock), and says whether it did. False: nothing is staged, the caller writes the support
+    folder itself. The lookup and the write happen under one guard, and `staging` ends under the same guard, so a save
+    never lands after the staging has ended (and `apply`, which runs after it, never misses one)."""
+    with _GUARD:
+        job_dir = _ACTIVE.get(_key(support))
+        if job_dir is None:
+            return False
+        _write(job_dir / LOGINS / name, data)
+    return True
 
 
 def _write(path: Path, data: dict) -> None:
@@ -116,12 +120,10 @@ def stage_spotify_token(support: Path, token: dict) -> bool:
     """A refreshed token while a job holds the library. False: nothing is being staged, the caller writes the file
     itself. True: handled; with no readable token file the login was removed during the run and there is nothing to
     keep, so nothing is written."""
-    if folder(support) is None:
-        return False
     replaces = _file_refresh_token(support)
-    if replaces is not None:
-        stage(support, SPOTIFY_TOKEN, {"replaces": replaces, "token": token})
-    return True
+    if replaces is None:
+        return folder(support) is not None
+    return try_stage(support, SPOTIFY_TOKEN, {"replaces": replaces, "token": token})
 
 
 def _current_token(data: dict | None, refresh_token: str | None) -> dict | None:
@@ -150,8 +152,9 @@ def apply(support: Path, job_dir: Path, wait_s: float) -> bool:
         return True
     try:
         with library.support_lock(support, wait_s=wait_s):
-            _apply_held(Path(support), target)
-            shutil.rmtree(target)
+            if target.is_dir():  # another process may have applied it while this one waited for the lock
+                _apply_held(Path(support), target)
+                shutil.rmtree(target)
     except library.SupportBusy:
         log.warning("login saves of job %s wait: another Discjockey process holds the support folder", Path(job_dir).name)
         return False
@@ -162,17 +165,35 @@ def apply(support: Path, job_dir: Path, wait_s: float) -> bool:
 
 
 def _apply_held(support: Path, target: Path) -> None:
-    """The writes of `apply`; the caller holds the support lock. Imported here: `qobuz` and `sources.spotify` import
-    this module."""
-    from . import qobuz
+    """The writes of `apply`; the caller holds the support lock. The two parts are independent: Spotify's token goes
+    first (it cannot be fetched again), and one that fails never stops the other. Raises once both have run if either
+    failed, so `apply` keeps the folder for the next start. Imported here: `qobuz` and `sources.spotify` import this
+    module."""
+    failed = False
+    for part in (_apply_spotify, _apply_qobuz):
+        try:
+            part(support, target)
+        except Exception as e:  # noqa: BLE001  the files hold a secret: the log says what failed, never the content
+            log.warning("a login save of %s could not be applied (%s)", part.__name__[len("_apply_"):], type(e).__name__)
+            failed = True
+    if failed:
+        raise RuntimeError("a login save could not be applied")
+
+
+def _apply_spotify(support: Path, target: Path) -> None:
     from .sources import spotify
 
-    app = _read(target / QOBUZ_APP)
-    if app is not None:
-        qobuz._merge_secrets(library.SupportPaths(support=support), str(app.get("app_id") or ""),
-                             [str(s) for s in app.get("secrets") or []])
     file_token = _read(support / SPOTIFY_TOKEN)
     refresh_token = _file_refresh_token(support)
     token = _current_token(_read(target / SPOTIFY_TOKEN), refresh_token)
     if token is not None and token.get("expires_at", 0) > (file_token or {}).get("expires_at", 0):
         spotify._write_token_file(support / SPOTIFY_TOKEN, token)
+
+
+def _apply_qobuz(support: Path, target: Path) -> None:
+    from . import qobuz
+
+    app = _read(target / QOBUZ_APP)
+    if app is not None:
+        qobuz._merge_secrets(library.SupportPaths(support=support), str(app.get("app_id") or ""),
+                             [str(s) for s in app.get("secrets") or []])

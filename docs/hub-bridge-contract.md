@@ -621,8 +621,8 @@ Shape: `SetupTools` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjocke
 
 | method | job kind | result |
 |---|---|---|
-| `setup_save_client_id(client_id)` (32 hex; bad format refused at once) | `setup_save_client_id` | Shape: `Empty` |
-| `setup_spotify_login()` — opens the system browser; ends by itself, after 5 min (`login_failed`), or with `stop()` (`stopped`) → show Retry | `setup_spotify_login` | Shape: `SpotifyLogin` |
+| `setup_save_client_id(client_id)` (32 hex; a bad format is `refused` at once, with `step:spotify_app` in `person_steps`; the same ID as the saved one changes nothing: the token and the name stay; another ID removes the Spotify token and the name, in one hold of the support lock) | `setup_save_client_id` | Shape: `Empty` |
+| `setup_spotify_login()` — opens the system browser; ends by itself, after 5 min (`login_failed`), or with `stop()` (`stopped`) → show Retry. While it waits its record carries the `step:sign_in` words in `person_steps` (cleared when it ends); its `JobFinished.service` is null. A Client ID saved while it waits ends it `refused` and drops the token it just saved; a name Spotify does not give leaves the login saved without one | `setup_spotify_login` | Shape: `SpotifyLogin` |
 | `setup_qobuz_login(email, password)` — also stores `qobuz_last_check` (ok, or `login_failed` when Qobuz refuses the login; being offline or a Qobuz hiccup records nothing); a failed login puts the previous streamrip config back. An account made with Google, Apple or Facebook first sets a Qobuz password at `https://www.qobuz.com/signin/forget-password` (the page opens it with `open_external`) | `setup_qobuz_login` | Shape: `Empty` (`failed` + message) |
 | `setup_skip_qobuz()` — "I don't have Qobuz": the Qobuz step counts as done | `setup_skip_qobuz` | Shape: `Empty` |
 | `setup_skip_spotify()` — "I don't use Spotify": the Spotify step counts as done and sets `spotify_skipped` (playlists then come from the links of the other services); a later `setup_spotify_login` clears it | `setup_skip_spotify` | Shape: `Empty` |

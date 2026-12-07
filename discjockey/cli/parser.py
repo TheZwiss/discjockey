@@ -454,13 +454,38 @@ def _what(name: str) -> str:
     return name.replace("_", " ")
 
 
-def _usage_words(words: list[str], e: UsageError) -> UsageError:
+def _takes_secret(command: str) -> bool:
+    """Whether `command` is `call` or an entry whose method has a secret argument (a password): its usage errors never
+    repeat what was typed, which may be that secret."""
+    if command == "call":
+        return True
+    return any(e.method in catalog.SECRET_PARAMS for e in commands().get(tuple(command.split()), ()))
+
+
+def _with_values(extras: str, rest: list[str]) -> str:
+    """argparse's list of unrecognised words with the number a `--limit`/`--offset` was typed with put back: argparse
+    hands that number to a positional of the command when it can, so it is missing from the list (`--limit 5` would
+    read `--limit`)."""
+    tokens = extras.split()
+    out = []
+    for i, token in enumerate(tokens):
+        out.append(token)
+        at = rest.index(token) if token in VALUE_FLAGS and token in rest else None
+        if at is not None and at + 1 < len(rest) and not rest[at + 1].startswith("-") and tokens[i + 1:i + 2] != [rest[at + 1]]:
+            out.append(rest[at + 1])
+    return " ".join(out)
+
+
+def _usage_words(words: list[str], e: UsageError, rest: list[str]) -> UsageError:
     """argparse's sentence as the command line's own (the root parser's `prog` names no command, so the words are made
-    here, where the line's words are known). Any other message stays as it is."""
+    here, where the line's words (`words`) and the whole line (`rest`) are known). A command that takes a secret answers
+    a word it did not take, or a value given to a flag with none, in words that do not repeat the text (`SECRET_NOT_ON_LINE`). Any other message stays as it is."""
     command = max((" ".join(c) for c in [*commands(), *HOUSEKEEPING] if tuple(words[:len(c)]) == c), key=len, default="")
     text = e.message
+    if command and _takes_secret(command) and re.fullmatch(r"unrecognized arguments: .*|argument \S+: ignored explicit argument .*", text):
+        return UsageError(engine_words.SECRET_NOT_ON_LINE.format(command=command), e.reason, e.next_lines)
     if (m := re.fullmatch(r"unrecognized arguments: (.*)", text)) and command:
-        text = f"{command} does not take {m.group(1)}. `help {command}` lists what it takes."
+        text = f"{command} does not take {_with_values(m.group(1), rest)}. `help {command}` lists what it takes."
     elif m := re.fullmatch(r"argument (\S+): expected one argument", text):
         text = f"{m.group(1)} needs a value."
     elif m := re.fullmatch(r"argument (\S+): invalid \w+ value: '(.*)'", text):
@@ -488,7 +513,7 @@ def parse(argv: list[str]) -> Parsed:
     try:
         ns = vars(build().parse_args(rest))
     except UsageError as e:
-        raise _usage_words(words, e) from None
+        raise _usage_words(words, e, rest) from None
     command = tuple(ns.pop("_command"))
     for key in [k for k in ns if k.startswith(("_noun", "_word"))]:
         del ns[key]

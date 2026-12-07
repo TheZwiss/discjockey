@@ -544,7 +544,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("setup_save_client_id", "login spotify", "J", "login spotify --client-id 0123456789abcdef0123456789abcdef",
        params={"client_id": Arg("--client-id")}, built=True, locks={"support"}, answers=("refused",)),
     _e("setup_spotify_login", "login sign-in", "J", "login sign-in spotify", match={"service": "spotify"}, built=True,
-       locks={"library", "support"}, answers=("not_set_up", "login_failed", "offline")),
+       locks={"library", "support"}, answers=("not_set_up", "login_failed", "offline", "config_invalid", "refused")),
     _e("spotify_sign_out", "login sign-out", "J", "login sign-out spotify --yes", needs_yes=True, match={"service": "spotify"},
        built=True, locks={"support"}),
     _e("setup_skip_spotify", "login skip", "J", "login skip spotify", match={"service": "spotify"}, built=True,

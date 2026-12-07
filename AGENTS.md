@@ -81,8 +81,10 @@ Every command follows the same rules, so you can drive all of them the same way.
 - **`--dry-run`** shows what a command that changes things would do (`help` lists it in `flags`, and `dry_run` is
   true). `--yes` is the window's confirmation, taken only by the commands whose `needs_yes` is true
   (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing remove`, `rekordbox restore`,
-  `version reject`): without it
-  they answer `refused` / `needs_yes` with what they would do, and any other command answers `bad_args` to the flag.
+  `version reject`, `login sign-out`, `tools rollback`, `setup music`): without it
+  they answer `refused` / `needs_yes` with what they would do, and its `next` is the line you typed (paging and output
+  flags left out) plus `--yes`; a line that reads standard input names no `next`, the caller supplies that again. Any
+  other command answers `bad_args` to the flag.
 - **`discjockey call <method> [--args <json|->]`** sends a bridge method the window's own payload, through the same
   refusals as the noun-verb command. `help --json` lists the methods in `data.call_methods`. Prefer the noun-verb
   commands; `call` is for a method that has none.
@@ -193,7 +195,7 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    A command that changes things and has no dry run (`check done`, `library scan`, `settings set auto-upgrade`,
    `settings set read-liked-music`, `limits seen`, `setup skip-import`, `sync scope on|off`, `library favourites …`,
    `folder crates …`, `tools update`, `tools rollback`, `sync read`, `import run`,
-   `playlist add-liked`, `batch resume`, `login check`, `login sign-out`, `login skip`, `login use`, `login sign-in`) is
+   `playlist add-liked`, `batch resume`, `login check`, `login sign-out`, `login skip`, `login use`, `login sign-in`, `login qobuz`, `login spotify`) is
    for a request that names it.
 2. **Never start a sync or a download on your own.** The sync downloads from Qobuz, which has a daily limit that
    Discjockey paces on purpose (60 tracks a day by default, a third of yesterday's unused amount carries over, a pause
@@ -429,7 +431,7 @@ While an import runs, every other write answers `busy` / `library_lock` (`data.h
 | **W** Answer one (yes links the file to the playlist song, no lets the next sync download it) | `question answer same:ID yes\|no` |
 | Files of the person's that are the same song, in groups | `duplicate list` |
 | **W** Keep one file of a group (the other files go to `Superseded/`, with no undo) / keep every file | `duplicate keep dup:IDS file:N --dry-run`, then without `--dry-run` / `duplicate keep dup:IDS --all` |
-| Download sources: state of each login, browsers that hold one | `login list`, `login find SERVICE` |
+| Download sources: state of each login (YouTube, SoundCloud, Qobuz and Spotify), browsers that hold one | `login list`, `login find SERVICE` |
 | **W** Use the login a browser holds for YouTube Premium or SoundCloud Go+: Discjockey checks one song (macOS may ask the person about the browser's "Safe Storage") | `login use youtube\|soundcloud --browser B [--profile P]` |
 | **W** Open the sign-in page in the person's browser and wait up to 10 minutes until they have signed in: tell them the `step:sign_in` words, then `job wait` | `login sign-in youtube\|soundcloud --browser B [--profile P]` |
 | **W** Sign in to Qobuz with an e-mail address and a password: the person types the password at the hidden prompt of their own Terminal (a pipe sends it on stdin; never put it on the line or in a file) | `login qobuz --email E --password-stdin` |
