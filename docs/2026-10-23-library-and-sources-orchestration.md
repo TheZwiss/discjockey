@@ -327,6 +327,14 @@ superseded ones.
   what changed; setup music restart only for a window elsewhere, golden Restart no; CONFIRM text covers other
   files); 7925 passed, vitest 74, shapes unchanged, no static. Merged into feat/cli-4b-writes 0964d88b (CI
   47719298480). Rehearsal brief phase4b/rehearse-V4.8a.md (mine). Wave B ~5 842k.
-- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8a rehearsal):** Sonnet rehearsal by phase4b/rehearse-V4.8a.md on an
-  APFS clone in the scratchpad (support folder writes: B1 also checks the real settings/config/ops log), WT cli4b-w
-  at 0964d88b; a FAIL → small fix round. Then V4.8b, V4.7a, V4.7b (V4.7b also: `setup <unknown> --json`). Rules 12 + 14.
+- 2026-12-07: CI 47719298480 on 0964d88b green. Log archived (b6984b50, the user's yes): wave A and older in
+  docs/archive/…-log-to-2026-11-30.md. V4.8a rehearsal (Sonnet, exp. 120k): **102k**, 33 calls, cache read 2.3M, fresh
+  in 101k, out 27k, advisor 0k. 9 PASS, 0 FAIL, G1/B1/B2 PASS (real settings/config/ops log unchanged). Findings:
+  F-A history unwinds only one settings undo (the undo line blocks older ones; design R26 needs newest-first
+  unwinding) → fix; F-C `--extra-today EXTRA_TODAY` metavar → fix; F-D `sync scope on|off` message null → fix; F-B
+  (undo by id), F-E (wording), F-F (needs_yes has no `next`: design §4, the agent shows the person) kept.
+  fix-V4.8a-O.md (mine). Wave B ~5 944k.
+- **RESUME HERE (LATEST, 2026-12-07, wave B: V4.8a small fix round):** Sonnet fix-round by phase4b/fix-V4.8a-O.md
+  (O-A history unwinds settings undos step by step, O-C metavar N, O-D sync scope message) in WT cli4b-fx5 on
+  fix/cli-4b-settings-2 from 0964d88b; merge + CI. Then V4.8b brief (Opus), V4.7a, V4.7b (V4.7b also: `setup
+  <unknown> --json`). Rules 12 + 14.
