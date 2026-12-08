@@ -5,7 +5,7 @@
   //   engine's words for what its action does, or why it can't run now (dimmed: the press skips it), × to leave one out;
   //   the foot has one button per action the engine says can run for any of them (the flow reads `missing_files_preview`
   //   once per action over the selection: its `button` words and the songs whose `will` is true): "Download again · n"
-  //   (the panel's one filled button) and "Remove from library · m…" (danger; it confirms first, with the engine's
+  //   (the panel's one filled button) and "Don't want it · m…" (danger; it confirms first, with the engine's
   //   `confirm`). No song can run: no button, the engine's own line says so. One job per press.
   // - ended (until Done or the next pick): the job's own words as the head, and the songs it skipped with the engine's
   //   reason each (StatusMark warn, as UpgradeSelection's "not upgraded" rows); Done is the filled button. There is no
@@ -59,7 +59,7 @@
     pressed = null;
   }
   function download() { const b = buttons.download; if (b) void press(() => flow.downloadAgain(b.ids, { panel: true })); }
-  function remove() { const b = buttons.remove; if (b) void press(() => flow.remove(b.ids, { panel: true, confirm: b.confirm })); }
+  function dontWant() { const b = buttons.dontWant; if (b) void press(() => flow.dontWant(b.ids, { panel: true, confirm: b.confirm })); }
 
   // Focus follows the foot: the pressed button is gone at the end, so Done takes it (only when focus was lost).
   let root = $state<HTMLElement>();
@@ -125,16 +125,16 @@
     <Button variant="filled" wide onclick={ondone} data-test="missing-done">Done</Button>
   {:else}
     {#if buttons.download}
-      <WriteButton variant="filled" wide busy={flow.busy === 'download_again'} disabled={flow.busy === 'remove' || reading}
+      <WriteButton variant="filled" wide busy={flow.busy === 'download_again'} disabled={flow.busy === 'dont_want' || reading}
         onclick={download} data-test="missing-download">{buttons.download.label}</WriteButton>
     {/if}
-    {#if buttons.remove}
-      <WriteButton variant="danger" wide busy={flow.busy === 'remove'} disabled={flow.busy === 'download_again' || reading}
-        onclick={remove} data-test="missing-remove">{buttons.remove.label}</WriteButton>
+    {#if buttons.dontWant}
+      <WriteButton variant="danger" wide busy={flow.busy === 'dont_want'} disabled={flow.busy === 'download_again' || reading}
+        onclick={dontWant} data-test="missing-dont-want">{buttons.dontWant.label}</WriteButton>
     {/if}
     {#if blocked}
       <div class="centered"><Hint text={blocked} /></div>
-    {:else if flow.previews?.phase === 'error' && !buttons.download && !buttons.remove}
+    {:else if flow.previews?.phase === 'error' && !buttons.download && !buttons.dontWant}
       <div class="centered"><Hint text={flow.previews?.message ?? ''} wrap data-test="missing-none" /></div>
     {:else if buttons.none}
       <div class="centered"><Hint text={buttons.none} wrap data-test="missing-none" /></div>

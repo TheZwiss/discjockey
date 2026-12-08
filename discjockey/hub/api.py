@@ -96,14 +96,14 @@ NOT_STOPPED = "This batch is not stopped, so there is nothing to resume."
 UNDO_NONE = batches.NOTHING_UNDONE
 NOTHING_TO_CHECK = "There is nothing to check for these tracks any more."
 NO_MISSING_LEFT = {select.DOWNLOAD_AGAIN: "No song whose file is missing waits for Download again.",
-                   select.REMOVE_MISSING: "No song whose file is missing waits for Remove from library."}
+                   select.DONT_WANT: "No song whose file is missing waits for Don't want it."}
 NOTHING_TO_CHECK_ONE = "This track has nothing to check in rekordbox."
 NEWER_CHECK = "A later batch ({later}) changed this track again, so its check belongs to that batch: `check done --batch {later}`."
 NEWER_CHECK_STEP = "This track was changed again after this batch, so its check is not this batch's: `check done {track}`."
 CHECK_ENDS_UNDO = " Their undo has ended: `track undo` can't put them back any more."
 BATCH_OR_TRACKS = "Name the tracks or a batch, not both."
 NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "rekordbox restore", "library facts", "folder add", "folder remove",
-                         "missing download", "missing remove", "duplicate keep", "version add-file", "version reject", "version use"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file`, `version reject` and `version use`: `--if-rev`, one song)
+                         "missing download", "missing dont-want", "duplicate keep", "version add-file", "version reject", "version use"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file`, `version reject` and `version use`: `--if-rev`, one song)
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
@@ -3477,8 +3477,8 @@ class HubApi:
 
     @bridge
     def missing_files_preview(self, track_ids: list[str], action: str) -> dict:
-        """What Download again or Remove from library would do for songs whose file is missing, answered before it runs
-        (issue 43, plan §4.4; the dry run of `missing download|remove`): `{action, items, n, skipped, words}` as
+        """What Download again or Don't want it would do for songs whose file is missing, answered before it runs
+        (issue 43, plan §4.4; the dry run of `missing download|dont-want`): `{action, items, n, skipped, words}` as
         `missing.preview` shapes it, one item per song with `will` and, when it can't, its `reason` and `words`. A song
         that is not missing (or is no song) is an item that will not run. Reads only. An unknown action is `bad_args`."""
         action = self._missing_action(action)
@@ -3488,20 +3488,21 @@ class HubApi:
 
     @bridge
     def missing_files(self, track_ids: list[str], action: str) -> dict:
-        """Download again (`download_again`) or Remove from library (`remove`) for songs whose file is missing: a write
+        """Download again (`download_again`) or Don't want it (`dont_want`) for songs whose file is missing: a write
         job (kind "missing_files"; the plan is made again, so the Sync page shows the planned download, or the placement in
         its Auto-upgrade line, at once). Each song is asked again when the job runs: one that changed since the click
         is `skipped` with its reason. The result is `{action, results, done, skipped, words}`; every song skipped ends the
-        job `changed` with the same result kept. Remove is final (no undo) and deletes no music file: only the song's
-        records and its parked download in Upgrades ready/. Nothing is removed without this call. Remove scans the
+        job `changed` with the same result kept. Don't want it (issue 51) forgets the song and deletes no music file:
+        its records and its parked download in Upgrades ready/; a playlist song goes on Never download with all its
+        tokens (`forget.py`; the way back is the Sync page's Never download list). It is final, and it scans the
         watched folders first (inside the job), so a file put back since the last scan links again and its song is
         `skipped` as not missing."""
         action = self._missing_action(action)
         ids = self._track_list(track_ids)
-        run_action = missing.download_again if action == missing.DOWNLOAD_AGAIN else missing.remove
+        run_action = missing.download_again if action == missing.DOWNLOAD_AGAIN else missing.dont_want
 
         def work(ctx) -> dict:
-            if action == missing.REMOVE:  # final: look at the folders first, so a file put back since the last scan
+            if action == missing.DONT_WANT:  # final: look at the folders first, so a file put back since the last scan
                 library.scan_library(self._paths, ctx.emit)  # links again before anything is forgotten (FA)
             state, recovered = self._begin()
             results = run_action(self._paths, ids, now=self._svc.now, state=state)
@@ -3512,8 +3513,6 @@ class HubApi:
             if not done:
                 ctx.failed_result = body
                 raise OpProblem(body["words"], "changed")
-            if action == missing.REMOVE:
-                rep.write_not_lossless(self._paths, state)  # the removed songs leave that list
             return body
 
         return {"job_id": self._jobs.start("missing_files", work,
@@ -4505,7 +4504,7 @@ class HubApi:
         for the whole run. An undo says how many tracks went back; "Done, checked" gives each track a row, `done` or
         `skipped` (nothing to check; `outcome: "ok"` when no track had one), and says that the undo ended. Read only: it looks at the records after the job. A
         method with no words says nothing. A `save_playlists` whose move batches skipped a file, or that left a chosen offer out
-        (`skipped`: it changed since the plan), is `partial` (the file is saved) and says how many were not moved. Download again and Remove from library (and their preview) give their one line
+        (`skipped`: it changed since the plan), is `partial` (the file is saved) and says how many were not moved. Download again and Don't want it (and their preview) give their one line
         (`words`); their rows already carry theirs."""
         if method in ("upgrade", "upgrade_all") and isinstance(result.get("results"), list):
             return self._upgrade_words(result)
@@ -6570,8 +6569,8 @@ class CliApi(HubApi):
         if want.verb_all == select.CHECK_DONE:
             return self._nothing_left({"ids": select.check_done_ids(self._todo(state, ("rekordbox_check",), False))},
                                       NOTHING_TO_CHECK)
-        if want.verb_all in (select.DOWNLOAD_AGAIN, select.REMOVE_MISSING):
-            ids = (select.download_again_ids if want.verb_all == select.DOWNLOAD_AGAIN else select.remove_missing_ids)(
+        if want.verb_all in (select.DOWNLOAD_AGAIN, select.DONT_WANT):
+            ids = (select.download_again_ids if want.verb_all == select.DOWNLOAD_AGAIN else select.dont_want_ids)(
                 self._todo(state, ("missing_file",), False))
             return self._nothing_left({"ids": ids}, NO_MISSING_LEFT[want.verb_all])
         if want.verb_all == select.RENAME_ALL:

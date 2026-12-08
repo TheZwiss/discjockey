@@ -2,8 +2,8 @@
 groups under the window's own names (the payload's `label` and `hint`), each a table of its items with their ids. It
 places what the window shows of an item: the quality words, and `detail` (the payload's own line: "Waits for rekordbox
 to be closed" for an upgrade that waits, "next try in 3 days", the question's words). A check also says what to do in
-rekordbox (`check.text`); a missing file what Download again or Remove would do for it (`missing.will`) and, when
-something holds it back, why (`missing.words`). Whatever the page does not place is printed by `generic.rest`; `--verbose` prints every
+rekordbox (`check.text`); a missing file what its button would do for it (`missing.will`), what its second button, Don't want it,
+would do (`missing.also.will`) and, when something holds the first back, why (`missing.words`). Whatever the page does not place is printed by `generic.rest`; `--verbose` prints every
 field of every item as the generic table does."""
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ ITEM_COLUMNS = (("track_id", "Id"), ("artist", "Artist"), ("title", "Title"), ("
                 ("detail", "Detail"))
 HIDDEN_COLUMN = ("hidden", "Hidden")
 CHECK_COLUMN = ("what_to_do", "What to do")
-WILL_COLUMN, HELD_BACK_COLUMN = ("will", "Will"), ("held_back", "Held back")  # a missing file's `missing.will` and `missing.words`
+WILL_COLUMN, OR_COLUMN, HELD_BACK_COLUMN = ("will", "Will"), ("or", "Or don't want it"), ("held_back", "Held back")  # a missing file's `missing.will`, `missing.also.will` and `missing.words`
 GROUP_KEYS = ("key", "label", "hint", "items")  # a group's own fields besides what its items carry
 
 
@@ -25,6 +25,7 @@ def _item(item: Mapping) -> dict:
     one item whose own key (`batch:<n>`) no command takes: it shows the id `check done --batch` takes and says so."""
     placed = {**{key: item.get(key) for key, _ in ITEM_COLUMNS}, "hidden": item.get("hidden"),
               "what_to_do": (item.get("check") or {}).get("text"), "will": (item.get("missing") or {}).get("will"),
+              "or": ((item.get("missing") or {}).get("also") or {}).get("will"),
               "held_back": (item.get("missing") or {}).get("words")}
     batch = item.get("batch")
     if batch and batch.get("aiff_id"):
@@ -44,6 +45,7 @@ def _group(group: Mapping, *, verbose: bool, show_hidden: bool, limit: int, offs
     columns = [*ITEM_COLUMNS, *([HIDDEN_COLUMN] if show_hidden else []),
                *([CHECK_COLUMN] if any((i.get("check") or {}).get("text") for i in items) else []),
                *([WILL_COLUMN] if any(i.get("missing") for i in items) else []),
+               *([OR_COLUMN] if any((i.get("missing") or {}).get("also") for i in items) else []),
                *([HELD_BACK_COLUMN] if any((i.get("missing") or {}).get("words") for i in items) else [])]
     sections = [Section(group.get("label"), table=generic.table([_item(i) for i in items], columns=columns, limit=limit,
                                                                 offset=offset), lead=group.get("hint"))]

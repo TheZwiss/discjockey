@@ -22,7 +22,7 @@
   // Missing files (issue 43 §7.1, §7.4): selectable like Upgrade ready; its head carries "Select all · n" (the engine's
   // count of the songs whose action can run now; selects the group's songs that are not hidden), no Resume (there is no
   // batch). Two or more selected show the selection panel (lib/decisions MissingSelection: one job per press, Download
-  // again or Remove), kept with the job's words until the next pick (`missingPinned`).
+  // again or Don't want it), kept with the job's words until the next pick (`missingPinned`).
   import { tick, untrack } from 'svelte';
   import { api } from '$lib/bridge/client';
   import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';

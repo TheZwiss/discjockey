@@ -53,6 +53,8 @@ MOVED = {
     ("setup",): Moved("`setup` is not a command any more: `setup status` says what is set up and what is left, `login …` "
                       "signs in (`login list` shows every login), and `setup music <folder>` chooses the music folder.",
                       "setup status", "what is set up and what is left"),
+    ("missing", "remove"): Moved("`missing remove` is not a command any more: say `missing dont-want …` (Don't want it "
+                                 "forgets the song; a playlist song is never downloaded again)."),
     ("rename",): Moved("`rename` is not a command any more: say `aiff rename …` (`--all [--in <collection>]` is every "
                        "clean AIFF whose name isn't clean)."),
 }

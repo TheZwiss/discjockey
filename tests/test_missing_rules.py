@@ -50,55 +50,66 @@ def group(out, key="missing_file"):
 
 # --- the rules (missing.py, plan §4.1) ---
 
-def test_the_action_follows_the_song_not_a_choice():
-    assert missing.action_for("sp1", gone()) == "download_again"
-    assert missing.action_for("local:1", own()) == "remove"
+def test_the_action_follows_what_can_run_and_a_playlist_song_also_gets_dont_want_it():
+    # issue 51 D2: Download again for a playlist song not on Never download (with Don't want it as its second button),
+    # Don't want it for every other song (no second button)
+    assert missing.action_for("sp1", gone(), state()) == "download_again"
+    assert missing.also_for("sp1", gone(), state()) == "dont_want"
+    assert missing.action_for("local:1", own(), state()) == "dont_want"
+    assert missing.also_for("local:1", own(), state()) is None
     # an own key linked to a playlist song is a playlist song: Download again
-    assert missing.action_for("local:2", own(in_playlists=True)) == "download_again"
-    assert missing.ACTIONS == ("download_again", "remove")
+    assert missing.action_for("local:2", own(in_playlists=True), state()) == "download_again"
+    # a song on Never download is never downloaded: its action is Don't want it, nothing is left to hide
+    on_never = state({"never": {"sp1": {}}})
+    assert missing.action_for("sp1", gone(), on_never) == "dont_want"
+    assert missing.also_for("sp1", gone(), on_never) is None
+    assert missing.ACTIONS == ("download_again", "dont_want")
 
 
 @pytest.mark.parametrize("key,entry,action,extra,reason", [
     ("t1", e(), "download_again", {}, "not_missing"),                              # its file is back
     ("t1", e("missing", path=None), "download_again", {}, "not_missing"),          # no file row at all
     ("t1", gone(online=False), "download_again", {}, "away"),                      # its drive isn't connected
-    ("local:1", own(online=False), "remove", {}, "away"),                          # offline wins for Remove too
-    ("t1", gone(online=False), "remove", {}, "away"),                              # ... before the action is checked
-    ("t1", gone(), "remove", {}, "wrong_action"),                                  # a playlist song gets no Remove
+    ("local:1", own(online=False), "dont_want", {}, "away"),                       # offline wins for Don't want it too
+    ("t1", gone(online=False), "dont_want", {}, "away"),                           # ... before the action is checked
+    ("t1", gone(), "dont_want", {}, None),                                         # a playlist song can be let go of too
     ("local:1", own(), "download_again", {}, "wrong_action"),                      # an own song gets no Download again
+    ("t1", gone(), "download_again", {"never": {"t1": {}}}, "wrong_action"),       # nor a song on Never download
     ("t1", gone(), "download_again", {"ambiguous": {"t1": ["a.aiff", "b.aiff"]}}, "found_twice"),
-    ("t1", gone(), "download_again", {"never": {"t1": {}}}, "never"),
     ("t1", gone(file_gone="2026-11-18"), "download_again", {}, "asked"),
-    ("local:1", own(rekordbox_check={"reason": "swapped"}), "remove", {}, "check_open"),
+    ("t1", gone(file_gone="2026-11-18"), "dont_want", {}, None),                   # asked for, then changed its mind
+    ("local:1", own(rekordbox_check={"reason": "swapped"}), "dont_want", {}, "check_open"),
     ("t1", gone(), "download_again", {}, None),
-    ("local:1", own(), "remove", {}, None),
+    ("local:1", own(), "dont_want", {}, None),
+    ("t1", gone(), "dont_want", {"never": {"t1": {}}}, None),                      # on Never download: its main action
 ])
 def test_why_not_names_the_first_reason(key, entry, action, extra, reason):
     assert missing.why_not(key, entry, {**state(), **extra}, action) == reason
 
 
-def test_found_twice_stops_both_actions_and_check_open_only_remove():
-    # F5 (amended at FB): both copies are there, so Remove would turn them into new songs: it is refused too
+def test_found_twice_stops_both_actions_and_check_open_only_dont_want_it():
+    # F5 (amended at FB): both copies are there, so Don't want it would turn them into new songs: it is refused too
     twice = {"ambiguous": {"local:1": ["a.aiff", "b.aiff"]}}
-    assert missing.why_not("local:1", own(), twice, "remove") == "found_twice"
+    assert missing.why_not("local:1", own(), twice, "dont_want") == "found_twice"
     assert missing.why_not("local:1", own(), twice, "download_again") == "wrong_action"   # (an own song: not its action)
     assert missing.why_not("local:1", own(in_playlists=True), twice, "download_again") == "found_twice"
     assert missing.why_not("t1", gone(rekordbox_check={"reason": "swapped"}), state(), "download_again") is None
+    assert missing.why_not("t1", gone(rekordbox_check={"reason": "swapped"}), state(), "dont_want") == "check_open"
+    # a song on Never download whose Download again was asked before: the wrong action comes before `asked`
     first = missing.why_not("t1", gone(file_gone="2026-11-18"), {"never": {"t1": {}}}, "download_again")
-    assert first == "never"                                                        # the order of the plan's list
+    assert first == "wrong_action"
 
 
 def test_every_reason_has_words_and_wrong_action_names_the_other_action():
-    assert list(missing.REASONS) == ["not_missing", "away", "wrong_action", "found_twice", "never", "check_open",
+    assert list(missing.REASONS) == ["not_missing", "away", "wrong_action", "found_twice", "check_open",
                                      "place_refused", "asked"]
-    assert missing.reason_words("not_missing", "remove") == "Its file is back."
-    assert missing.reason_words("away", "remove") == "Its drive isn't connected; plug it in to decide."
-    assert missing.reason_words("wrong_action", "remove") == "This song gets Download again instead."
-    assert missing.reason_words("wrong_action", "download_again") == "This song gets Remove from library instead."
+    assert missing.reason_words("not_missing", "dont_want") == "Its file is back."
+    assert missing.reason_words("away", "dont_want") == "Its drive isn't connected; plug it in to decide."
+    assert missing.reason_words("wrong_action", "dont_want") == "This song gets Download again instead."
+    assert missing.reason_words("wrong_action", "download_again") == "This song gets Don't want it instead."
     assert missing.reason_words("found_twice", "download_again") == missing.HINT_TWICE == (
         "Delete or move away the copies you don't want; the one left links again.")
-    assert missing.reason_words("never", "download_again") == "You chose Never download for it."
-    assert missing.reason_words("check_open", "remove") == "Its rekordbox check is still open: finish it first."
+    assert missing.reason_words("check_open", "dont_want") == "Its rekordbox check is still open: finish it first."
     assert missing.reason_words("asked", "download_again") == "You asked for it already: it happens at your next sync."
 
 
@@ -133,8 +144,9 @@ def test_will_words_say_which_of_the_outcomes_happens():
     assert missing.will_words("download_again", False) == "Downloads again at your next sync"
     assert missing.will_words("download_again", True) == (
         "Gets the better version already waiting for it at your next sync; nothing is downloaded")
-    assert missing.will_words("remove", False) == "Removed from your library"
-    assert missing.will_words("remove", True) == "Removed from your library"
+    assert missing.will_words("dont_want", False) == "Forgotten from your library"
+    assert missing.will_words("dont_want", True) == "Forgotten from your library"
+    assert missing.will_words("dont_want", False, never=True) == "Forgotten, and never downloaded again"
 
 
 def test_the_view_of_a_song_whose_file_is_not_missing_is_none():
@@ -146,12 +158,16 @@ def test_the_view_carries_the_day_the_place_the_action_and_the_words():
     v = missing.view("t1", gone(), state(), place, TODAY)
     assert v == {"since": "2026-11-12", "place": "Techno 2019", "action": "download_again",
                  "label": "Download again", "tone": "filled", "why_not": None, "words": None, "foot_note": None,
-                 "will": "Downloads again at your next sync", "upgrade_waiting": False, "in_missing_files": True}
+                 "will": "Downloads again at your next sync",
+                 "also": {"action": "dont_want", "label": "Don't want it…", "tone": "danger", "why_not": None,
+                          "words": None, "foot_note": None, "will": "Forgotten, and never downloaded again"},
+                 "upgrade_waiting": False, "in_missing_files": True}
     parked = missing.view("t1", gone(upgrade=PARKED), state(), place, TODAY)
     assert parked["upgrade_waiting"] is True and parked["will"].startswith("Gets the better version")
     refused = missing.view("local:1", own(), state({"never": {"local:1": {}}}), place, TODAY)
-    assert (refused["action"], refused["why_not"], refused["words"]) == ("remove", None, None)
-    assert (refused["label"], refused["tone"]) == ("Remove from library…", "danger")
+    assert (refused["action"], refused["why_not"], refused["words"], refused["also"]) == ("dont_want", None, None, None)
+    assert (refused["label"], refused["tone"]) == ("Don't want it…", "danger")
+    assert refused["will"] == "Forgotten from your library"     # an own song: in no playlist, so not on Never download
     asked = missing.view("t1", gone(file_gone="2026-11-18"), state(), place, TODAY)
     assert (asked["why_not"], asked["words"]) == ("asked", missing.REASONS["asked"])
     assert missing.view("t1", gone(), state(), None, TODAY)["place"] == ""            # no place words: empty, not None
@@ -161,10 +177,10 @@ def test_the_view_says_the_buttons_label_tone_and_foot_note_and_whether_to_do_li
     # M1: the window makes none of it. `foot_note` is the reason's words under a disabled button, null when the note
     # above says them already (found in several places; its drive away) or nothing holds the action back.
     never = state({"never": {"t1": {}}})
-    v = missing.view("t1", gone(), never, place, TODAY)
-    assert (v["why_not"], v["foot_note"]) == ("never", "You chose Never download for it.")
+    v = missing.view("t1", gone(), never, place, TODAY)    # on Never download: Don't want it, nothing holds it back
+    assert (v["action"], v["why_not"], v["foot_note"], v["also"]) == ("dont_want", None, None, None)
     v = missing.view("local:1", own(rekordbox_check={"reason": "swapped"}), state(), place, TODAY)
-    assert (v["label"], v["tone"], v["foot_note"]) == ("Remove from library…", "danger", v["words"])
+    assert (v["label"], v["tone"], v["foot_note"]) == ("Don't want it…", "danger", v["words"])
     assert v["foot_note"] == "Its rekordbox check is still open: finish it first."
     twice = state({"ambiguous": {"t1": ["Library/A/x.aiff", "/Volumes/Example/y.aiff"]}})
     assert missing.view("t1", gone(), twice, place, TODAY)["foot_note"] is None
@@ -174,6 +190,10 @@ def test_the_view_says_the_buttons_label_tone_and_foot_note_and_whether_to_do_li
     held = missing.view("t1", gone(file_gone="2026-11-18", upgrade={**PARKED, "auto_refused": refused}), state(), place,
                         TODAY)
     assert held["foot_note"] == "Not enough free space on that drive." and held["in_missing_files"] is True
+    # the second button has its own reason: found in several places holds both back, check_open only Don't want it
+    assert held["also"]["why_not"] is None
+    checked = missing.view("t1", gone(rekordbox_check={"reason": "swapped"}), state(), place, TODAY)
+    assert (checked["why_not"], checked["also"]["why_not"]) == (None, "check_open")
     assert missing.view("t1", gone(), state(), place, TODAY)["foot_note"] is None
 
 
@@ -202,35 +222,33 @@ def test_the_details_line_and_hint_by_action():
     d = missing.detail_view("t1", gone(), state(), place, TODAY)
     assert d["line"] == "Missing since 12 Nov. It was in Techno 2019."
     assert d["hint"] == ("Put the file back in any watched folder and it links again with everything it had. "
-                         "Or download it again at your next sync.")
+                         "Or download it again at your next sync, or let it go with Don't want it.")
     assert d["hint_library"] == ("Put the file back in any watched folder and it links again with everything it had. "
-                                 "Or open it in To-do to download it again.")
+                                 "Or open it in To-do to download it again, or right-click it and choose "
+                                 "Don't want it.")
     d = missing.detail_view("t1", gone(upgrade=PARKED), state(), place, TODAY)
     assert d["hint"] == ("Put the file back in any watched folder and it links again with everything it had. "
                          "Or press Download again: the better version already waiting for it goes in at your next "
-                         "sync, and nothing is downloaded.")
+                         "sync, and nothing is downloaded. Or let it go with Don't want it.")
     assert d["hint_library"] == ("Put the file back in any watched folder and it links again with everything it had. "
                                  "Or open it in To-do to download it again: the better version already waiting for it "
-                                 "goes in, and nothing is downloaded.")
+                                 "goes in, and nothing is downloaded. Or right-click it and choose Don't want it.")
     d = missing.detail_view("local:1", own(), state(), place, TODAY)
     assert d["hint"] == ("Put the file back in any watched folder and it links again with everything it had. "
-                         "Or remove the song from your library.")
+                         "Or let it go with Don't want it.")
     assert d["hint_library"] == ("Put the file back in any watched folder and it links again with everything it had. "
-                                 "Or open it in To-do to remove it from your library.")
+                                 "Or right-click it and choose Don't want it.")
     d = missing.detail_view("local:1", own(upgrade=PARKED), state(), place, TODAY)
-    assert d["hint"].endswith("Or remove the song from your library. Its better version waiting in Upgrade ready "
-                              "goes with it.")
-    assert d["hint_library"].endswith("Or open it in To-do to remove it from your library. Its better version waiting "
-                                      "in Upgrade ready goes with it.")
-    assert d["action"] == "remove" and d["upgrade_waiting"] is True       # the item's fields are in it too
+    assert d["hint"].endswith("Or let it go with Don't want it. Its better version waiting in Upgrade ready goes "
+                              "with it.")
+    assert d["hint_library"].endswith("Or right-click it and choose Don't want it. Its better version waiting in "
+                                      "Upgrade ready goes with it.")
+    assert d["action"] == "dont_want" and d["upgrade_waiting"] is True       # the item's fields are in it too
 
 
 def test_the_hint_does_not_advise_an_action_the_button_below_it_refuses():
     # M3: To-do's hint follows why_not; the Library's (no buttons) stays as it was
     back = missing.COMES_BACK
-    never = missing.detail_view("t1", gone(), state({"never": {"t1": {}}}), place, TODAY)
-    assert never["why_not"] == "never" and never["hint"] == back
-    assert never["hint_library"].endswith("Or open it in To-do to download it again.")
     check = missing.detail_view("local:1", own(rekordbox_check={"reason": "swapped"}), state(), place, TODAY)
     assert check["why_not"] == "check_open" and check["hint"] == back
     refused = {"reason": "space", "message": "No room.", "at": "2026-11-18T09:00:00"}

@@ -188,7 +188,7 @@
   {:else if action === 'todo'}
     <Button wide onclick={ontodo} data-test="details-todo">Open in To-do</Button>
   {:else if action === 'missing' && t}
-    <!-- to the song's item in Missing files, picked: its Download again or Remove is decided there -->
+    <!-- to the song's item in Missing files, picked: its Download again or Don't want it is decided there -->
     <Button wide href={`#${missingTodoHref(t.track_id)}`} data-test="missing-open-todo">Open in To-do</Button>
   {/if}
 {/snippet}

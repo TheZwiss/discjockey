@@ -233,13 +233,13 @@ export class ChecksFlow {
 /** What the selection panel reads of the engine before a press: `missing_files_preview` once per action over the
  *  selection (`ids` are the songs asked; null: not read yet). `loading` with an answer is a read again (the selection
  *  changed): the words stay on screen meanwhile, the buttons wait. */
-export type MissingPreviews = { ids: string[]; download_again: MissingPreview | null; remove: MissingPreview | null;
+export type MissingPreviews = { ids: string[]; download_again: MissingPreview | null; dont_want: MissingPreview | null;
   phase: 'loading' | 'ready' | 'error'; message: string };
 
-/** Download again and Remove from library for songs whose file waits as missing (issue 43, plan §7.4): one job per
+/** Download again and Don't want it for songs whose file waits as missing (issue 43, plan §7.4): one job per
  *  press (`missing_files(ids, action)`), shared by To-do's details (one song) and the selection panel (several). The
- *  panel reads the engine's previews first (`read`: the button words, the songs that run and Remove's question);
- *  Remove asks first with the engine's `confirm` (the panel hands over the one it read; a single song's press reads
+ *  panel reads the engine's previews first (`read`: the button words, the songs that run and Don't want it's question);
+ *  Don't want it asks first with the engine's `confirm` (the panel hands over the one it read; a single song's press reads
  *  it then). Nothing is lost by Download again, so it runs at once.
  *  After the job the songs have left the Missing files group: the page's selection follows as after a Discard (its
  *  `onact` is called as the job starts, after the confirm, so it keeps the panel). Where the words go depends on
@@ -268,16 +268,16 @@ export class MissingFlow {
   async read(ids: string[]): Promise<void> {
     const ticket = this.#reads.next();
     const keep = this.previews;
-    this.previews = { ids, download_again: keep?.download_again ?? null, remove: keep?.remove ?? null, phase: 'loading', message: '' };
+    this.previews = { ids, download_again: keep?.download_again ?? null, dont_want: keep?.dont_want ?? null, phase: 'loading', message: '' };
     const ask = async (action: MissingAction) => {
       try { return await api.missing_files_preview(ids, action); } catch { return { ok: false as const, kind: 'crashed' as const, message: '' }; }
     };
-    const [d, r] = await Promise.all([ask('download_again'), ask('remove')]);
+    const [d, r] = await Promise.all([ask('download_again'), ask('dont_want')]);
     if (!this.#reads.isLatest(ticket)) return;
-    if (d.ok && r.ok) { this.previews = { ids, download_again: d, remove: r, phase: 'ready', message: '' }; return; }
+    if (d.ok && r.ok) { this.previews = { ids, download_again: d, dont_want: r, phase: 'ready', message: '' }; return; }
     const bad = d.ok ? r : d;
     // no stale buttons: the engine's message shows in the Hint instead
-    this.previews = { ids, download_again: null, remove: null, phase: 'error',
+    this.previews = { ids, download_again: null, dont_want: null, phase: 'error',
       message: (!bad.ok && bad.message) || problemCopy(!bad.ok ? bad.kind : 'crashed').title };
   }
   /** `panel`: pressed in the selection panel (the end stays there), else the words are a toast. */
@@ -286,17 +286,17 @@ export class MissingFlow {
   }
   /** Asks first, with the engine's words: `opts.confirm` is the question the panel read (null: the engine has none to
    *  ask, so nothing runs); without it the engine is asked for these songs now. */
-  async remove(ids: string[], opts: { panel?: boolean; confirm?: MissingConfirm | null } = {}): Promise<void> {
+  async dontWant(ids: string[], opts: { panel?: boolean; confirm?: MissingConfirm | null } = {}): Promise<void> {
     if (!ids.length || this.busy) return;
     const q = opts.confirm !== undefined ? opts.confirm : await this.#question(ids);
     if (!q) return;
     if (!(await confirm({ title: q.title, body: q.body, confirmLabel: q.confirm_label, tone: q.tone }))) return;
-    await this.#run(ids, 'remove', !!opts.panel);
+    await this.#run(ids, 'dont_want', !!opts.panel);
   }
-  /** Remove's question for `ids`, from the engine's dry run; null when it can't be asked or no song would run (the
+  /** Don't want it's question for `ids`, from the engine's dry run; null when it can't be asked or no song would run (the
    *  engine's words come as a toast). */
   async #question(ids: string[]): Promise<MissingConfirm | null> {
-    const r = await api.missing_files_preview(ids, 'remove');
+    const r = await api.missing_files_preview(ids, 'dont_want');
     if (!r.ok) { toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined }); return null; }
     if (!r.confirm) toasts.show({ tone: 'problem', title: r.words });
     return r.confirm;

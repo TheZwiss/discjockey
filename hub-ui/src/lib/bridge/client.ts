@@ -33,7 +33,7 @@ export interface Bridge {
   watched_folders(): Promise<Res<WatchedFolders>>;
   check_import_folder(path: string): Promise<Res<ImportFolderCheck>>;
   removal_preview(folder_id: number): Promise<Res<RemovalPreview>>;
-  /** What Download again (`download_again`) or Remove from library (`remove`) would do for songs whose file is missing
+  /** What Download again (`download_again`) or Don't want it (`dont_want`) would do for songs whose file is missing
    *  (issue 43): one item per song, `will` and the sentence; reads only. An unknown action is `bad_args` */
   missing_files_preview(track_ids: string[], action: MissingAction): Promise<Res<MissingPreview>>;
   // Favourites and crate switches: brief saves in library.db, no job and no engine lock (D15); `busy` when a running
@@ -116,9 +116,9 @@ export interface Bridge {
   /** "Undo" on "Check in rekordbox" items with `can_undo`: puts swaps, added files and Same tracks back, newest first */
   undo_upgrade(track_ids: string[]): Promise<JobStart>;
   rescan_library(): Promise<JobStart>;
-  /** Download again or Remove from library for songs whose file is missing (job `missing_files`, result `MissingResult`):
+  /** Download again or Don't want it for songs whose file is missing (job `missing_files`, result `MissingResult`):
    *  each song is asked again when the job runs and a changed one is `skipped` with its reason; every song skipped ends
-   *  the job `changed`. Remove is final: no undo, no music file deleted. The plan is made again, so the Sync page shows
+   *  the job `changed`. Don't want it is final: no music file deleted, a playlist song goes on Never download. The plan is made again, so the Sync page shows
    *  the planned download at once */
   missing_files(track_ids: string[], action: MissingAction): Promise<JobStart>;
   // other

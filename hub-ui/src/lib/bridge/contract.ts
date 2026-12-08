@@ -18,7 +18,7 @@ export const CONTRACT_METHODS = [
   // what Make all, a selection's Convert and the CDJ group's Convert all would do (issue 33 stage D)
   'aiff_plan',
   'tidy_preview', 'move_batches', 'undo_preview', 'watched_folders', 'check_import_folder', 'removal_preview',
-  // what Download again or Remove from library would do for songs whose file is missing (issue 43)
+  // what Download again or Don't want it would do for songs whose file is missing (issue 43)
   'missing_files_preview',
   // brief saves (no job): Favourites and the crate switches
   'set_favourites', 'set_crate_shown', 'set_crates_shown',

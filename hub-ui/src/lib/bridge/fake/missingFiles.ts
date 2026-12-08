@@ -1,4 +1,5 @@
-// Fake mode: the songs whose file waits as missing (issue 43, plan docs/2026-11-17-missing-files-plan.md §5): the rules
+// Fake mode: the songs whose file waits as missing (issue 43, plan docs/2026-11-17-missing-files-plan.md §5; issue 51, plan
+// docs/2026-12-08-issue51-dont-want-plan.md): the rules
 // and the words of discjockey/missing.py, the `missing` of a To-do item and of the track's details, the group's `all`,
 // and the scenario `missing_files` (open it with ?scenario=missing_files) that shows every state the plan's shots need.
 // The words are the engine's: fake/missingFiles.test.ts reads missing.py and pins each one.
@@ -6,22 +7,21 @@ import type { FakeState, FakeTrack } from './data';
 import { dateOnly, inMissingGroup, makeUpgrade } from './data';
 import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
-import type { MissingAction, MissingAll, MissingConfirm, MissingDetail, MissingItemResult, MissingPreview, MissingReason, MissingResult, MissingView,
-  TodoItem } from '../types';
+import type { MissingAction, MissingAll, MissingAlso, MissingConfirm, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
+  MissingReason, MissingResult, MissingView, TodoItem } from '../types';
 
 export const DOWNLOAD_AGAIN: MissingAction = 'download_again';
-export const REMOVE: MissingAction = 'remove';
-export const MISSING_ACTIONS: MissingAction[] = [DOWNLOAD_AGAIN, REMOVE];
-export const BAD_MISSING_ACTION = 'action must be one of download_again, remove.';
+export const DONT_WANT: MissingAction = 'dont_want';
+export const MISSING_ACTIONS: MissingAction[] = [DOWNLOAD_AGAIN, DONT_WANT];
+export const BAD_MISSING_ACTION = 'action must be one of download_again, dont_want.';
 /** The buttons' words, without the dots (missing.ACTION_WORDS) */
-export const ACTION_WORDS: Record<MissingAction, string> = { download_again: 'Download again', remove: 'Remove from library' };
+export const ACTION_WORDS: Record<MissingAction, string> = { download_again: 'Download again', dont_want: "Don't want it" };
 /** missing.REASONS: `wrong_action` names the action the song gets instead */
 export const REASON_WORDS: Record<MissingReason, string> = {
   not_missing: 'Its file is back.',
   away: "Its drive isn't connected; plug it in to decide.",
   wrong_action: 'This song gets {other} instead.',
   found_twice: "Delete or move away the copies you don't want; the one left links again.",
-  never: 'You chose Never download for it.',
   check_open: 'Its rekordbox check is still open: finish it first.',
   place_refused: "The sync couldn't put its better version in; it tries again when that changes.",
   asked: 'You asked for it already: it happens at your next sync.',
@@ -30,20 +30,21 @@ export const REASON_WORDS: Record<MissingReason, string> = {
 export const WILL = {
   download: 'Downloads again at your next sync',
   place: 'Gets the better version already waiting for it at your next sync; nothing is downloaded',
-  remove: 'Removed from your library',
+  dont_want_never: 'Forgotten, and never downloaded again',
+  dont_want: 'Forgotten from your library',
 };
 /** missing.COMES_BACK and the hints built on it */
 export const COMES_BACK = 'Put the file back in any watched folder and it links again with everything it had.';
-export const HINT_DOWNLOAD = `${COMES_BACK} Or download it again at your next sync.`;
+export const HINT_DOWNLOAD = `${COMES_BACK} Or download it again at your next sync, or let it go with Don't want it.`;
 export const HINT_PLACE = `${COMES_BACK} Or press Download again: the better version already waiting for it goes in at your next `
-  + 'sync, and nothing is downloaded.';
-export const HINT_REMOVE = `${COMES_BACK} Or remove the song from your library.`;
-export const HINT_REMOVE_PARKED = ' Its better version waiting in Upgrade ready goes with it.';
-/** the Library's hints: the same first sentence, the end points at To-do (its foot has no such buttons) */
-export const HINT_DOWNLOAD_LIBRARY = `${COMES_BACK} Or open it in To-do to download it again.`;
+  + "sync, and nothing is downloaded. Or let it go with Don't want it.";
+export const HINT_DONT_WANT = `${COMES_BACK} Or let it go with Don't want it.`;
+export const HINT_DONT_WANT_PARKED = ' Its better version waiting in Upgrade ready goes with it.';
+/** the Library's hints: the same first sentence, the end points at To-do or the right-click (its foot has no such buttons) */
+export const HINT_DOWNLOAD_LIBRARY = `${COMES_BACK} Or open it in To-do to download it again, or right-click it and choose Don't want it.`;
 export const HINT_PLACE_LIBRARY = `${COMES_BACK} Or open it in To-do to download it again: the better version already waiting for it `
-  + 'goes in, and nothing is downloaded.';
-export const HINT_REMOVE_LIBRARY = `${COMES_BACK} Or open it in To-do to remove it from your library.`;
+  + "goes in, and nothing is downloaded. Or right-click it and choose Don't want it.";
+export const HINT_DONT_WANT_LIBRARY = `${COMES_BACK} Or right-click it and choose Don't want it.`;
 export const HINT_TWICE = "Delete or move away the copies you don't want; the one left links again.";
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -54,8 +55,13 @@ export function shortDay(iso: string, today: Date): string {
   return y === today.getFullYear() ? day : `${day} ${y}`;
 }
 
-/** missing.action_for: a song in a playlist gets Download again, any other song Remove from library */
-export const missingAction = (t: FakeTrack): MissingAction => (t.in_playlists ? DOWNLOAD_AGAIN : REMOVE);
+/** missing.action_for: a song in a playlist that is not on Never download gets Download again, any other song Don't want it */
+export const missingAction = (s: FakeState, t: FakeTrack): MissingAction =>
+  (t.in_playlists && !s.never.includes(t.track_id) ? DOWNLOAD_AGAIN : DONT_WANT);
+/** missing.also_for: a Download again song gets Don't want it as a second button */
+const alsoAction = (s: FakeState, t: FakeTrack): MissingAction | null => (missingAction(s, t) === DOWNLOAD_AGAIN ? DONT_WANT : null);
+/** forget.goes_on_never: forgetting the song puts it on Never download (it is in a playlist) */
+const goesOnNever = (t: FakeTrack): boolean => !!t.in_playlists;
 
 /** missing.place_refused: the message of the refusal the sync's phase recorded on the parked upgrade, else null */
 export const placeRefused = (t: FakeTrack): string | null => t.upgrade?.auto_refused?.message || null;
@@ -64,10 +70,9 @@ export const placeRefused = (t: FakeTrack): string | null => t.upgrade?.auto_ref
 export function whyNot(s: FakeState, t: FakeTrack, action: MissingAction): MissingReason | null {
   if (!t.missing) return 'not_missing';
   if (t.away === 'offline') return 'away';   // its drive isn't there to tell: offline wins, for both actions
-  if (action !== missingAction(t)) return 'wrong_action';
+  if (action === DOWNLOAD_AGAIN && missingAction(s, t) !== DOWNLOAD_AGAIN) return 'wrong_action';
   if (t.missing.found?.length) return 'found_twice';   // both actions: both copies are there
   if (action === DOWNLOAD_AGAIN) {
-    if (s.never.includes(t.track_id)) return 'never';
     if (t.fileGone) return placeRefused(t) ? 'place_refused' : 'asked';
   } else if (t.rekordbox_check) return 'check_open';
   return null;
@@ -75,12 +80,12 @@ export function whyNot(s: FakeState, t: FakeTrack, action: MissingAction): Missi
 /** missing.reason_words */
 export function reasonWords(reason: MissingReason, action: MissingAction, t?: FakeTrack): string {
   if (reason === 'place_refused' && t && placeRefused(t)) return placeRefused(t)!;
-  const other = action === DOWNLOAD_AGAIN ? REMOVE : DOWNLOAD_AGAIN;
+  const other = action === DOWNLOAD_AGAIN ? DONT_WANT : DOWNLOAD_AGAIN;
   return REASON_WORDS[reason].replace('{other}', ACTION_WORDS[other]);
 }
 /** missing.will_words */
-export const willWords = (action: MissingAction, upgradeWaiting: boolean): string =>
-  action === REMOVE ? WILL.remove : upgradeWaiting ? WILL.place : WILL.download;
+export const willWords = (action: MissingAction, upgradeWaiting: boolean, never = false): string =>
+  action === DONT_WANT ? (never ? WILL.dont_want_never : WILL.dont_want) : upgradeWaiting ? WILL.place : WILL.download;
 
 const wasIn = (s: FakeState, t: FakeTrack): string => trackPlace(s, t) ?? '';
 
@@ -93,22 +98,25 @@ export function itemDetail(s: FakeState, t: FakeTrack): string {
   return where ? `Missing since ${since} · was in ${where}` : `Missing since ${since}`;
 }
 
-/** missing.action_label: the single song's button ("Remove from library…": Remove asks first) */
-const actionLabel = (action: MissingAction): string => ACTION_WORDS[action] + (action === REMOVE ? '…' : '');
+/** missing.action_label: the single song's button ("Don't want it…": it asks first) */
+const actionLabel = (action: MissingAction): string => ACTION_WORDS[action] + (action === DONT_WANT ? '…' : '');
 /** missing.SAID_BY_HINT: the reasons whose words To-do's note `hint` says already, so `foot_note` leaves them out */
 const SAID_BY_HINT: MissingReason[] = ['found_twice', 'away'];
+
+/** missing._button: one button of a song, the fields the main button and `also` share */
+function button(s: FakeState, t: FakeTrack, action: MissingAction) {
+  const reason = whyNot(s, t, action);
+  const words = reason ? reasonWords(reason, action, t) : null;
+  return { action, label: actionLabel(action), tone: action === DONT_WANT ? 'danger' as const : 'filled' as const, why_not: reason, words,
+    foot_note: reason && SAID_BY_HINT.includes(reason) ? null : words, will: willWords(action, !!t.upgrade, goesOnNever(t)) };
+}
 
 /** missing.view: the `missing` of a To-do item, null when the song's file isn't marked missing */
 export function missingView(s: FakeState, t: FakeTrack): MissingView | null {
   if (!t.missing) return null;
-  const action = missingAction(t);
-  const reason = whyNot(s, t, action);
-  const waiting = !!t.upgrade;
-  const words = reason ? reasonWords(reason, action, t) : null;
-  return { since: t.missing.since.slice(0, 10), place: wasIn(s, t), action, label: actionLabel(action),
-    tone: action === REMOVE ? 'danger' : 'filled', why_not: reason, words,
-    foot_note: reason && SAID_BY_HINT.includes(reason) ? null : words, will: willWords(action, waiting),
-    upgrade_waiting: waiting, in_missing_files: inMissingGroup(t) };
+  const second = alsoAction(s, t);
+  return { since: t.missing.since.slice(0, 10), place: wasIn(s, t), ...button(s, t, missingAction(s, t)),
+    also: second ? (button(s, t, second) as MissingAlso) : null, upgrade_waiting: !!t.upgrade, in_missing_files: inMissingGroup(t) };
 }
 
 function line(s: FakeState, t: FakeTrack): string {
@@ -131,11 +139,11 @@ function hint(t: FakeTrack, action: MissingAction, reason: MissingReason | null,
     if (t.missing!.found?.length) return HINT_TWICE;
   } else if (reason === 'found_twice') return HINT_TWICE;
   else if (reason === 'away') return REASON_WORDS.away;
-  else if (reason === 'never' || reason === 'check_open' || reason === 'place_refused') return COMES_BACK;
+  else if (reason === 'check_open' || reason === 'place_refused') return COMES_BACK;
   else if (reason === 'asked') return `${COMES_BACK} ${REASON_WORDS.asked}`;
   const waiting = !!t.upgrade;
   if (action === DOWNLOAD_AGAIN) return library ? (waiting ? HINT_PLACE_LIBRARY : HINT_DOWNLOAD_LIBRARY) : waiting ? HINT_PLACE : HINT_DOWNLOAD;
-  return (library ? HINT_REMOVE_LIBRARY : HINT_REMOVE) + (waiting ? HINT_REMOVE_PARKED : '');
+  return (library ? HINT_DONT_WANT_LIBRARY : HINT_DONT_WANT) + (waiting ? HINT_DONT_WANT_PARKED : '');
 }
 /** missing.detail_view: `track().missing`, the view plus its `line`, `hint` and `hint_library` */
 export function missingDetail(s: FakeState, t: FakeTrack): MissingDetail | null {
@@ -145,23 +153,27 @@ export function missingDetail(s: FakeState, t: FakeTrack): MissingDetail | null 
 
 /** missing.select_all_label: the head link's words, from two songs */
 const selectAllLabel = (k: number): string | null => (k >= 2 ? `Select all · ${k}` : null);
-/** The group's `all`: the items not hidden whose action can run now, by action (what `--all` acts on), and the head link's
+/** The group's `all`: the items not hidden whose main action or `also` button can run now, by action (what `--all` acts on), and the head link's
  *  `label` over every item not hidden (what Select all selects: a song that can't act too) */
 export function missingAll(items: TodoItem[]): { all: MissingAll } {
-  const n = (a: MissingAction) => items.filter((r) => !r.hidden && r.missing?.action === a && r.missing.why_not === null).length;
-  return { all: { download_again: n(DOWNLOAD_AGAIN), remove: n(REMOVE), label: selectAllLabel(items.filter((r) => !r.hidden).length) } };
+  const n = (a: MissingAction) => items.filter((r) => !r.hidden && [r.missing, r.missing?.also].some((b) => b?.action === a && b.why_not === null)).length;
+  return { all: { download_again: n(DOWNLOAD_AGAIN), dont_want: n(DONT_WANT), label: selectAllLabel(items.filter((r) => !r.hidden).length) } };
 }
 
 // ---------- the two actions: the dry run and the job ----------
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** missing.summary: the one line of the dry run, the job's result and the commands. `plain` songs download again, `placed`
- *  get the parked version, `removed` are taken out, `skipped` don't run; `done`: the run is over (Remove says "Removed"). */
-export function summary(action: MissingAction, plain: number, placed: number, removed: number, skipped: number, done = false): string {
+ *  get the parked version, `forgotten` are taken out (Don't want it) and `never` of those go on Never download, `skipped`
+ *  don't run; `done`: the run is over (Don't want it says "Forgot"). */
+export interface SummaryCounts { plain?: number; placed?: number; forgotten?: number; never?: number; skipped?: number }
+export function summary(action: MissingAction, c: SummaryCounts, done = false): string {
+  const { plain = 0, placed = 0, forgotten = 0, never = 0, skipped = 0 } = c;
   const tail = skipped ? `; ${skipped} ${skipped === 1 ? 'is' : 'are'} skipped` : '';
-  if (action === REMOVE) {
-    if (!removed) return `Nothing to remove: ${plural(skipped, 'song is', 'songs are')} skipped.`;
-    return `${done ? 'Removed' : 'Removes'} ${plural(removed, 'song', 'songs')} from your library${tail}.`;
+  if (action === DONT_WANT) {
+    if (!forgotten) return `Nothing to forget: ${plural(skipped, 'song is', 'songs are')} skipped.`;
+    const also = never ? `; ${never} of them ${never === 1 ? 'is' : 'are'} never downloaded again` : '';
+    return `${done ? 'Forgot' : 'Forgets'} ${plural(forgotten, 'song', 'songs')}${also}${tail}.`;
   }
   if (!plain && !placed) return `Nothing to do: ${plural(skipped, 'song is', 'songs are')} skipped.`;
   const it = placed === 1 ? 'it' : 'them';
@@ -176,72 +188,87 @@ export function summary(action: MissingAction, plain: number, placed: number, re
   return `${plural(plain, 'song downloads', 'songs download')} again at your next sync${tail}.`;
 }
 
-/** missing._counts: (plain, placed, removed, skipped) of rows that carry `will` and `upgrade_waiting` */
-function counts(action: MissingAction, rows: { will: boolean; upgrade_waiting: boolean }[]): [number, number, number, number] {
+/** missing._counts: `summary`'s counts of rows that carry `will`, `upgrade_waiting` and, for Don't want it, `never` */
+function counts(action: MissingAction, rows: { will: boolean; upgrade_waiting: boolean; never: boolean }[]): SummaryCounts {
   const will = rows.filter((r) => r.will);
-  if (action === REMOVE) return [0, 0, will.length, rows.length - will.length];
+  const skipped = rows.length - will.length;
+  if (action === DONT_WANT) return { forgotten: will.length, never: will.filter((r) => r.never).length, skipped };
   const placed = will.filter((r) => r.upgrade_waiting).length;
-  return [will.length - placed, placed, 0, rows.length - will.length];
+  return { plain: will.length - placed, placed, skipped };
 }
 
-/** missing.REMOVE_CONFIRM_BODY */
-export const REMOVE_CONFIRM_BODY = "Their files aren't in your watched folders. Discjockey forgets these songs, your answers about "
-  + 'them and any better version waiting for them. If a file comes back later, it is added as a new song.';
-/** missing.REMOVE_CONFIRM_BODY_ONE: the same, for one song */
-export const REMOVE_CONFIRM_BODY_ONE = "Its file isn't in your watched folders. Discjockey forgets this song, your answers about "
-  + 'it and any better version waiting for it. If the file comes back later, it is added as a new song.';
+/** missing.FORGETS_ONE / FORGETS_MANY and the sentences of Don't want it's question */
+export const FORGETS_ONE = 'Discjockey forgets this song, your answers about it and any better version waiting for it.';
+export const FORGETS_MANY = 'Discjockey forgets these songs, your answers about them and any better version waiting for them.';
+const NEVER_BACK = (one: string) => `to get ${one} back, choose Download for it under Never download on the Sync page.`;
+export const NEVER_ONE = `It is in your playlists and is never downloaded again: ${NEVER_BACK('it')}`;
+export const NEVER_ALL = `They are in your playlists and are never downloaded again: ${NEVER_BACK('one')}`;
+export const neverSome = (k: number): string => `${k} of them ${k === 1 ? 'is' : 'are'} in your playlists and never downloaded again: ${NEVER_BACK('one')}`;
+export const OWN_ONE = 'If its file comes back later, it is added as a new song.';
+export const OWN_MANY = 'If a file comes back later, it is added as a new song.';
 /** missing.button_label: the selection panel's button over the `n` songs that run */
 export const buttonLabel = (action: MissingAction, n: number): string | null =>
-  (n ? `${ACTION_WORDS[action]} · ${n}${action === REMOVE ? '…' : ''}` : null);
-/** missing.confirm_for: Remove's question for `n` songs (the plural for several) */
-export const confirmFor = (action: MissingAction, n: number): MissingConfirm | null => (action !== REMOVE || !n ? null
-  : { title: n === 1 ? 'Remove from your library?' : `Remove ${n} songs from your library?`,
-    body: n === 1 ? REMOVE_CONFIRM_BODY_ONE : REMOVE_CONFIRM_BODY,
-    confirm_label: 'Remove', tone: 'danger' });
+  (n ? `${ACTION_WORDS[action]} · ${n}${action === DONT_WANT ? '…' : ''}` : null);
+/** missing.confirm_for: Don't want it's question for the songs that run (the plural for several; each sentence only when it applies) */
+export function confirmFor(action: MissingAction, going: { never: boolean }[]): MissingConfirm | null {
+  const n = going.length;
+  if (action !== DONT_WANT || !n) return null;
+  const k = going.filter((r) => r.never).length;
+  const body = [n === 1 ? FORGETS_ONE : FORGETS_MANY];
+  if (k) body.push(n === 1 ? NEVER_ONE : k === n ? NEVER_ALL : neverSome(k));
+  if (k < n) body.push(n === 1 ? OWN_ONE : OWN_MANY);
+  return { title: n === 1 ? "Don't want this song?" : `Don't want these ${n} songs?`, body: body.join(' '),
+    confirm_label: "Don't want it", tone: 'danger' };
+}
 
 /** missing.preview: what `action` would do for `ids`, one item per song in the order asked (a key that is no song is
  *  `not_missing`). Reads only. */
 export function previewMissing(s: FakeState, ids: string[], action: MissingAction): MissingPreview {
-  const items = ids.map((id) => {
+  const items: MissingPreviewItem[] = ids.map((id) => {
     const t = s.tracks.find((x) => x.track_id === id);
     const reason = t ? whyNot(s, t, action) : 'not_missing';
     const waiting = !!t?.upgrade;
+    const never = action === DONT_WANT && !!t && goesOnNever(t);
     return { track_id: id, artist: t?.artist ?? '', title: t?.title ?? '', place: t ? wasIn(s, t) : '',
       since: t?.missing ? t.missing.since.slice(0, 10) : null, will: reason === null, reason,
-      words: reason === null ? willWords(action, waiting) : reasonWords(reason, action, t), upgrade_waiting: waiting };
+      words: reason === null ? willWords(action, waiting, never) : reasonWords(reason, action, t), upgrade_waiting: waiting, never };
   });
-  const n = items.filter((i) => i.will).length;
-  return { action, items, n, skipped: items.length - n, words: summary(action, ...counts(action, items)),
-    button: buttonLabel(action, n), confirm: confirmFor(action, n) };
+  const going = items.filter((i) => i.will);
+  return { action, items, n: going.length, skipped: items.length - going.length, words: summary(action, counts(action, items)),
+    button: buttonLabel(action, going.length), confirm: confirmFor(action, going) };
 }
 
 /**
- * missing.download_again / missing.remove, as the job runs them: each song is asked again (`whyNot`), a song the action
+ * missing.download_again / missing.dont_want, as the job runs them: each song is asked again (`whyNot`), a song the action
  * does not fit is skipped with its reason, never switched to the other action. Download again sets `fileGone` and changes
- * nothing else (the song leaves To-do; the parked version stays); Remove deletes the song, its answers and its parked
- * version, and no music file (there is none). The result is the engine's `MissingResult`.
+ * nothing else (the song leaves To-do; the parked version stays); Don't want it forgets the song (it leaves the tracks;
+ * a playlist song goes on `never`) with its answers and its parked version, and no music file (there is none). The fake's
+ * Sync page lists its never songs from the tracks, so a forgotten song is not listed there (the engine lists it).
+ * The result is the engine's `MissingResult`.
  */
 export function runMissing(s: FakeState, ids: string[], action: MissingAction): MissingResult {
   const results: MissingItemResult[] = [];
-  const waiting = new Set<string>();
+  const rows: { will: boolean; upgrade_waiting: boolean; never: boolean }[] = [];
   for (const id of ids) {
     const t = s.tracks.find((x) => x.track_id === id);
     const reason = t ? whyNot(s, t, action) : 'not_missing';
     if (!t || reason) {
       results.push({ track_id: id, action, state: 'skipped', reason, words: reasonWords(reason!, action, t) });
+      rows.push({ will: false, upgrade_waiting: false, never: false });
       continue;
     }
-    if (t.upgrade) waiting.add(id);
-    results.push({ track_id: id, action, state: 'done', reason: null, words: willWords(action, !!t.upgrade) });
+    const never = action === DONT_WANT && goesOnNever(t);
+    results.push({ track_id: id, action, state: 'done', reason: null, words: willWords(action, !!t.upgrade, never) });
+    rows.push({ will: true, upgrade_waiting: !!t.upgrade, never });
     if (action === DOWNLOAD_AGAIN) t.fileGone = true;
     else {
+      if (never && !s.never.includes(id)) s.never = [...s.never, id];
       s.tracks.splice(s.tracks.indexOf(t), 1);
     }
   }
-  const rows = results.map((r) => ({ will: r.state === 'done', upgrade_waiting: waiting.has(r.track_id) }));
   return { action, results, done: results.filter((r) => r.state === 'done').map((r) => r.track_id),
     skipped: results.filter((r) => r.state === 'skipped').map((r) => r.track_id),
-    words: summary(action, ...counts(action, rows), true), recovered: [] };
+    words: summary(action, counts(action, rows), true), recovered: [] };
 }
 
 // ---------- the scenario ----------
@@ -274,16 +301,16 @@ export const missingSet = (s: FakeState): MissingSet | undefined => sets.get(s);
  *   plain      playlist song          Download again; "Downloads again at your next sync"
  *   parked     playlist song          Download again with a parked better version: "Gets the better version already waiting…"
  *   twice      playlist song          found in two places: Download again blocked (`found_twice`)
- *   never      playlist song          "Never download" chosen: Download again blocked (`never`)
+ *   never      playlist song          "Never download" chosen: its main action is Don't want it
  *   hidden     playlist song          hidden: only with Show hidden, left out of the group's `all`
  *   asked      playlist song          Download again was asked (`fileGone`): in no group; Library: next sync; the Sync plan
  *                                     lists its download (`acquire:redownload`)
  *   askedParked playlist song         Download again was asked and a better version is parked: the sync's last phase puts it in
  *                                     (a `place` row of the Auto-upgrade block; no download is planned)
- *   own        own song               Remove from library
- *   ownParked  own song               Remove with a parked better version (the hint's extra line)
- *   ownCheck   own song               Remove blocked by an open rekordbox check (`check_open`); also in Check in rekordbox
- *   ownOffline own song, drive away   file_state `offline` wins over the missing mark; Remove
+ *   own        own song               Don't want it
+ *   ownParked  own song               Don't want it with a parked better version (the hint's extra line)
+ *   ownCheck   own song               Don't want it blocked by an open rekordbox check (`check_open`); also in Check in rekordbox
+ *   ownOffline own song, drive away   file_state `offline` wins over the missing mark; Don't want it
  */
 export function missingScenario(s: FakeState): void {
   const [plain, parked, twice, never, hidden, asked, askedParked] = playlistPool(s);

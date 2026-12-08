@@ -617,7 +617,7 @@ describe('the writes send the rev of the row they act on', () => {
   });
 });
 
-describe('MissingFlow (Download again and Remove from library, issue 43)', () => {
+describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', () => {
   const yes = () => { const stop = confirmRequest.subscribe((p) => { if (p) queueMicrotask(() => { stop(); answerConfirm(true); }); }); };
   const no = () => { const stop = confirmRequest.subscribe((p) => { if (p) queueMicrotask(() => { stop(); answerConfirm(false); }); }); };
   const env = () => {
@@ -649,30 +649,30 @@ describe('MissingFlow (Download again and Remove from library, issue 43)', () =>
     const call = vi.spyOn(api, 'missing_files');
     const first = flow.downloadAgain([ids.plain]);
     await flow.downloadAgain([ids.parked]);
-    await flow.remove([ids.own]);
+    await flow.dontWant([ids.own]);
     await first;
     await flow.downloadAgain([]);
     expect(call).toHaveBeenCalledTimes(1);
   });
 
-  it('Remove asks first (singular words), and a no changes nothing', async () => {
+  it('Don\'t want it asks first (singular words), and a no changes nothing', async () => {
     const { ids, s } = env();
     const onact = vi.fn();
     const flow = new MissingFlow({ onact });
     const call = vi.spyOn(api, 'missing_files');
     no();
-    await flow.remove([ids.own]);
+    await flow.dontWant([ids.own]);
     expect(call).not.toHaveBeenCalled();
     expect(onact).not.toHaveBeenCalled();
     expect(s.tracks.some((t: any) => t.track_id === ids.own)).toBe(true);
     let asked = '';
     const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirmLabel}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
-    await flow.remove([ids.own]);
-    expect(asked).toBe('Remove from your library?|Remove|danger');   // the engine's words, asked for at the press
-    expect(call).toHaveBeenCalledWith([ids.own], 'remove');
+    await flow.dontWant([ids.own]);
+    expect(asked).toBe('Don\'t want this song?|Don\'t want it|danger');   // the engine's words, asked for at the press
+    expect(call).toHaveBeenCalledWith([ids.own], 'dont_want');
     expect(onact).toHaveBeenCalledTimes(1);
     expect(s.tracks.some((t: any) => t.track_id === ids.own)).toBe(false);
-    expect(titles()).toEqual(['Removed 1 song from your library.']);
+    expect(titles()).toEqual(['Forgot 1 song.']);
   });
 
   it('the panel reads the engine\'s previews once per action, the newest read wins, and the press asks with the engine\'s question', async () => {
@@ -681,10 +681,10 @@ describe('MissingFlow (Download again and Remove from library, issue 43)', () =>
     const preview = vi.spyOn(api, 'missing_files_preview');
     const call = vi.spyOn(api, 'missing_files');
     await flow.read([ids.own, ids.ownParked, ids.ownCheck]);
-    expect(preview.mock.calls.map((c) => c[1]).sort()).toEqual(['download_again', 'remove']);
+    expect(preview.mock.calls.map((c) => c[1]).sort()).toEqual(['dont_want', 'download_again']);
     expect(flow.previews).toMatchObject({ phase: 'ready', ids: [ids.own, ids.ownParked, ids.ownCheck] });
-    const rm = flow.previews!.remove!;
-    expect([rm.button, rm.confirm?.title]).toEqual(['Remove from library · 2…', 'Remove 2 songs from your library?']);
+    const rm = flow.previews!.dont_want!;
+    expect([rm.button, rm.confirm?.title]).toEqual(['Don\'t want it · 2…', 'Don\'t want these 2 songs?']);
     // an older read that answers last is dropped
     const slow = flow.read([ids.own]);
     await flow.read([ids.ownParked, ids.own]);
@@ -692,15 +692,15 @@ describe('MissingFlow (Download again and Remove from library, issue 43)', () =>
     expect(flow.previews!.ids).toEqual([ids.ownParked, ids.own]);
     // the press: the engine's question (the panel hands over the one it read), the songs that will run
     await flow.read([ids.own, ids.ownParked, ids.ownCheck]);
-    const ok = flow.previews!.remove!;
+    const ok = flow.previews!.dont_want!;
     let asked = '';
     const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirmLabel}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     preview.mockClear();
-    await flow.remove(ok.items.filter((i) => i.will).map((i) => i.track_id), { panel: true, confirm: ok.confirm });
-    expect(asked).toBe('Remove 2 songs from your library?|Remove|danger');
+    await flow.dontWant(ok.items.filter((i) => i.will).map((i) => i.track_id), { panel: true, confirm: ok.confirm });
+    expect(asked).toBe('Don\'t want these 2 songs?|Don\'t want it|danger');
     expect(preview).not.toHaveBeenCalled();                // it asked nothing more: the question came with the panel
-    expect(call).toHaveBeenCalledWith([ids.own, ids.ownParked], 'remove');
-    expect(flow.ended).toMatchObject({ action: 'remove', words: 'Removed 2 songs from your library.', done: 2, skipped: [] });
+    expect(call).toHaveBeenCalledWith([ids.own, ids.ownParked], 'dont_want');
+    expect(flow.ended).toMatchObject({ action: 'dont_want', words: 'Forgot 2 songs.', done: 2, skipped: [] });
     expect(s.tracks.some((t: any) => t.track_id === ids.ownCheck)).toBe(true);
     expect(titles()).toEqual([]);   // the panel says it, no toast
     flow.clear();
@@ -725,8 +725,8 @@ describe('MissingFlow (Download again and Remove from library, issue 43)', () =>
     const { ids, s } = env();
     const flow = new MissingFlow({ name: (id) => `name ${id}` });
     yes();
-    await flow.remove([ids.own, ids.ownCheck], { panel: true, confirm: { title: 'Remove 2 songs from your library?', body: 'x', confirm_label: 'Remove', tone: 'danger' } });
-    expect(flow.ended).toEqual({ action: 'remove', words: 'Removed 1 song from your library; 1 is skipped.', done: 1,
+    await flow.dontWant([ids.own, ids.ownCheck], { panel: true, confirm: { title: 'Don\'t want these 2 songs?', body: 'x', confirm_label: 'Don\'t want it', tone: 'danger' } });
+    expect(flow.ended).toEqual({ action: 'dont_want', words: 'Forgot 1 song; 1 is skipped.', done: 1,
       skipped: [{ track_id: ids.ownCheck, name: `name ${ids.ownCheck}`, text: 'Its rekordbox check is still open: finish it first.' }] });
     expect(s.tracks.some((t: any) => t.track_id === ids.ownCheck)).toBe(true);
   });
@@ -740,7 +740,7 @@ describe('MissingFlow (Download again and Remove from library, issue 43)', () =>
     await flow.downloadAgain([ids.twice, ids.never], { panel: true });
     expect(flow.ended).toMatchObject({ action: 'download_again', done: 0 });
     expect(flow.ended!.skipped.map((r) => r.text)).toEqual(["Delete or move away the copies you don't want; the one left links again.",
-      'You chose Never download for it.']);
+      'This song gets Don\'t want it instead.']);
     expect(titles()).toEqual([]);
   });
 
@@ -752,7 +752,7 @@ describe('MissingFlow (Download again and Remove from library, issue 43)', () =>
     expect(flow.previews!.download_again).not.toBeNull();
     vi.spyOn(f, 'missing_files_preview').mockResolvedValue({ ok: false, kind: 'crashed', message: 'It broke.' } as any);
     await flow.read([ids.plain]);
-    expect(flow.previews).toMatchObject({ phase: 'error', ids: [ids.plain], download_again: null, remove: null, message: 'It broke.' });
+    expect(flow.previews).toMatchObject({ phase: 'error', ids: [ids.plain], download_again: null, dont_want: null, message: 'It broke.' });
   });
 
   it('a new press puts the old end away; a refusal before the start is a toast and no end', async () => {

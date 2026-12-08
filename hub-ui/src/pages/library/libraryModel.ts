@@ -463,7 +463,7 @@ export function alsoHint(folder: string, neverRead = false): string {
  *  A file the CDJs refuse is To-do's CDJ item, so the AIFF button stands in for Open in to-do; any other file keeps
  *  both, the filled one first (`aiff_todo`: Convert above Open in to-do; `todo_aiff`: the outlined Convert under it).
  *  A song whose file waits as missing and that the Missing files group lists (`missing.in_missing_files`, issue 43)
- *  has `missing`: Open in to-do to its item (`missingTodoHref`), where Download again or Remove is decided; the Library
+ *  has `missing`: Open in to-do to its item (`missingTodoHref`), where Download again or Don't want it is decided; the Library
  *  offers no action of its own for it. A song already asked for is in no group, so it has no such button. */
 export type FootKind = NonNullable<Decision>['kind'] | 'todo' | 'aiff' | 'aiff_todo' | 'todo_aiff' | 'missing';
 export function footAction(t: Pick<TrackDetail, 'status' | 'upgrade_ready' | 'in_playlists' | 'hidden'> & Partial<Pick<TrackDetail, 'missing'>>,

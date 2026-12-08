@@ -1,10 +1,10 @@
-"""Issue 43 E3b2: the commands for songs whose file is missing, through the command line, end to end (plan §6.2):
-`missing list`, `missing download` and `missing remove` with a song, with `--all`, with `--dry-run` and (Remove) with and
-without `--yes`; nothing left, skipped songs and the exit codes. A job's worker runs in this process
+"""Issue 43 E3b2, issue 51 G1a: the commands for songs whose file is missing, through the command line, end to end (plan §6.2):
+`missing list`, `missing download` and `missing dont-want` with a song, with `--all`, with `--dry-run` and (Don't want it)
+with and without `--yes`; nothing left, skipped songs and the exit codes. A job's worker runs in this process
 (`test_cli_upgrade.inline_workers`). The library is `test_missing_actions`' own: t1 a playlist song with its file missing,
 t2 one with a parked better version, t4 a song no playlist lists with a parked version, t5 the same with none, t6 one whose
 parked record names a file of the user's, t7 a playlist song whose file is there. The text pages are pinned by
-`tests/cli_golden/missing_list.txt` (the read) and `missing_download.txt` / `missing_remove.txt`."""
+`tests/cli_golden/missing_list.txt` (the read) and `missing_download.txt` / `missing_dont_want.txt`."""
 from __future__ import annotations
 
 import re
@@ -94,17 +94,19 @@ def test_missing_list_is_the_to_do_group_with_each_songs_action_and_words(lib, c
     code, env = run_json(["missing", "list"], capsys)
     assert code == OK and env["command"] == "missing list" and [g["key"] for g in env["data"]["groups"]] == ["missing_file"]
     g = group(env)
-    assert g["all"] == {"download_again": 2, "remove": 3, "label": "Select all · 5"}
+    assert g["all"] == {"download_again": 2, "dont_want": 5, "label": "Select all · 5"}
     by = {i["track_id"]: i["missing"] for i in g["items"]}
     assert sorted(by) == ["t1", "t2", "t4", "t5", "t6"]
     assert (by["t1"]["action"], by["t1"]["will"]) == ("download_again", "Downloads again at your next sync")
-    assert by["t4"]["action"] == "remove" and by["t4"]["upgrade_waiting"] is True
+    assert by["t4"]["action"] == "dont_want" and by["t4"]["upgrade_waiting"] is True and by["t4"]["also"] is None
+    assert by["t1"]["also"]["action"] == "dont_want" and by["t1"]["also"]["will"] == "Forgotten, and never downloaded again"
 
 
 def test_the_text_page_of_missing_list_says_what_each_song_will_get_in_the_engines_words(lib, capsys):
     code, out, err = run(["missing", "list"], capsys)
     assert code == OK and err == ""
-    assert "Missing files" in out and "Downloads again at your next sync" in out and "Removed from your library" in out
+    assert "Missing files" in out and "Downloads again at your next sync" in out and "Forgotten from your library" in out
+    assert "Forgotten, and never downloaded again" in out          # the second button's words, in their own column
     assert "download_again" not in out and "{" not in out  # no raw keys or dicts of the nested object
 
 
@@ -158,7 +160,7 @@ def test_download_again_all_with_nothing_left_is_done_and_starts_no_job(lib, cap
     assert list(env["data"]) == list(real)  # the keys of a dry run with songs
     assert (env["data"]["action"], env["data"]["items"], env["data"]["n"], env["data"]["skipped"]) == ("download_again", [], 0, 0)
     assert env["data"]["words"] == env["message"]
-    code, env = run_json(["missing", "remove", "--all", "--dry-run"], capsys)  # Remove's has songs: nothing is removed yet
+    code, env = run_json(["missing", "dont-want", "--all", "--dry-run"], capsys)  # t4, t5, t6: t1 and t2 left the group
     assert code == OK and env["data"]["n"] == 3
 
 
@@ -181,7 +183,7 @@ def test_a_song_that_gets_the_other_action_is_skipped_and_the_run_is_partial(lib
     assert env["data"]["done"] == ["t1"] and env["data"]["skipped"] == ["t7", "t4"]
     rows = {r["track_id"]: r for r in env["data"]["results"]}
     assert (rows["t7"]["reason"], rows["t7"]["words"]) == ("not_missing", "Its file is back.")
-    assert rows["t4"]["reason"] == "wrong_action" and rows["t4"]["words"].startswith("This song gets Remove from library")
+    assert rows["t4"]["reason"] == "wrong_action" and rows["t4"]["words"] == "This song gets Don't want it instead."
     assert not tracks(lib)["t4"].get("file_gone")
 
 
@@ -205,50 +207,62 @@ def test_the_text_page_of_a_download_says_the_line_and_each_songs_words(lib, cap
     assert "Downloads again at your next sync" in out and "Gets the better version already waiting" in out
 
 
-# --- missing remove ---
+# --- missing dont-want ---
 
-def test_remove_without_yes_is_refused_with_the_question_and_the_preview_and_removes_nothing(lib, capsys):
+def test_dont_want_without_yes_is_refused_with_the_question_and_the_preview_and_forgets_nothing(lib, capsys):
     before, state = tree(lib), tracks(lib)
-    code, env = run_json(["missing", "remove", "t4"], capsys)
+    code, env = run_json(["missing", "dont-want", "t4"], capsys)
     assert code == REFUSED and (env["outcome"], env["reason"]) == ("refused", "needs_yes"), env
-    assert env["message"] == catalog.CONFIRM["missing remove"]
-    assert [(i["track_id"], i["will"], i["upgrade_waiting"]) for i in env["data"]["items"]] == [("t4", True, True)]
+    assert env["message"] == catalog.CONFIRM["missing dont-want"]
+    assert [(i["track_id"], i["will"], i["upgrade_waiting"], i["never"]) for i in env["data"]["items"]] == [
+        ("t4", True, True, False)]
     assert env["job"] is None and tree(lib) == before and tracks(lib) == state
 
 
-def test_remove_with_yes_removes_the_song_and_its_parked_download_only(lib, capsys):
+def test_dont_want_with_yes_forgets_the_song_and_its_parked_download_only(lib, capsys):
     before = tree(lib)
-    code, env = run_json(["missing", "remove", "t4", "t5", "--yes"], capsys)
+    code, env = run_json(["missing", "dont-want", "t4", "t5", "--yes"], capsys)
     assert code == OK and env["outcome"] == "ok" and env["data"]["done"] == ["t4", "t5"], env
-    assert env["message"] == "Removed 2 songs from your library."
+    assert env["message"] == "Forgot 2 songs."
     assert "t4" not in tracks(lib) and "t5" not in tracks(lib) and "t1" in tracks(lib)
     assert [p for p in before if p not in tree(lib)] == [PARKED_OLD]  # no music file: it was missing
 
 
-def test_remove_all_acts_on_the_groups_remove_songs_only(lib, capsys):
-    code, env = run_json(["missing", "remove", "--all", "--yes"], capsys)
-    assert code == OK and sorted(env["data"]["done"]) == ["t4", "t5", "t6"], env
+def test_dont_want_for_a_playlist_song_puts_it_on_never_download(lib, capsys):
+    code, env = run_json(["missing", "dont-want", "t1", "--yes"], capsys)
+    assert code == OK and env["data"]["done"] == ["t1"], env
+    assert env["message"] == "Forgot 1 song; 1 of them is never downloaded again."
+    assert "t1" not in tracks(lib) and set(load_state(lib)["never"]) == {"t1"}
+    code, env = run_json(["track", "download", "t1"], capsys)         # the way back, as the confirm says
+    assert code == OK, env
+    assert "t1" not in load_state(lib)["never"]
+
+
+def test_dont_want_all_acts_on_every_song_of_the_group_that_can_run_it(lib, capsys):
+    code, env = run_json(["missing", "dont-want", "--all", "--yes"], capsys)
+    assert code == OK and sorted(env["data"]["done"]) == ["t1", "t2", "t4", "t5", "t6"], env
+    assert env["message"] == "Forgot 5 songs; 2 of them are never downloaded again."
     assert DECOY in tree(lib)  # a parked record that names the user's own file leaves that file alone
-    assert {"t1", "t2", "t7"} <= set(tracks(lib))
-    code, env = run_json(["missing", "remove", "--all", "--yes"], capsys)
-    assert (code, env["outcome"], env["job"]) == (OK, "ok", None) and env["message"] == TO_DO_WORDS + " Remove from library."
-    code, env = run_json(["missing", "remove", "--all", "--dry-run"], capsys)  # and its dry run, nothing left
+    assert "t7" in tracks(lib) and set(load_state(lib)["never"]) == {"t1", "t2"}
+    code, env = run_json(["missing", "dont-want", "--all", "--yes"], capsys)
+    assert (code, env["outcome"], env["job"]) == (OK, "ok", None) and env["message"] == TO_DO_WORDS + " Don't want it."
+    code, env = run_json(["missing", "dont-want", "--all", "--dry-run"], capsys)  # and its dry run, nothing left
     assert (code, env["outcome"], env["data"]["n"], env["data"]["items"]) == (OK, "ok", 0, [])
-    assert env["message"] == TO_DO_WORDS + " Remove from library."
+    assert env["message"] == TO_DO_WORDS + " Don't want it."
 
 
-def test_remove_dry_run_needs_no_yes_and_changes_nothing(lib, capsys):
+def test_dont_want_dry_run_needs_no_yes_and_changes_nothing(lib, capsys):
     before, state = tree(lib), tracks(lib)
-    code, env = run_json(["missing", "remove", "--all", "--dry-run"], capsys)
-    assert code == OK and env["data"]["action"] == "remove" and env["data"]["n"] == 3, env
-    assert env["message"] == "Removes 3 songs from your library.", env
+    code, env = run_json(["missing", "dont-want", "--all", "--dry-run"], capsys)
+    assert code == OK and env["data"]["action"] == "dont_want" and env["data"]["n"] == 5, env
+    assert env["message"] == "Forgets 5 songs; 2 of them are never downloaded again.", env
     assert tree(lib) == before and tracks(lib) == state
 
 
-def test_a_playlist_song_gets_no_remove_and_the_run_is_refused(lib, capsys):
-    code, env = run_json(["missing", "remove", "t1", "--yes"], capsys)
-    assert code == REFUSED and env["data"]["results"][0]["reason"] == "wrong_action", env
-    assert "t1" in tracks(lib)
+def test_missing_remove_is_gone_and_says_what_to_say_instead(lib, capsys):
+    code, out, err = run(["missing", "remove", "t4", "--yes"], capsys)
+    assert code == BAD_ARGS and "missing dont-want" in out + err
+    assert "t4" in tracks(lib)
 
 
 # --- the catalogue ---
@@ -257,22 +271,23 @@ def test_help_json_lists_the_three_commands_with_their_flags(lib, capsys):
     code, env = run_json(["help"], capsys)
     assert code == OK
     text = str(env["data"])
-    for command in ("missing list", "missing download", "missing remove"):
+    for command in ("missing list", "missing download", "missing dont-want"):
         assert command in text
-    code, env = run_json(["help", "missing", "remove"], capsys)
+    assert "missing remove" not in text
+    code, env = run_json(["help", "missing", "dont-want"], capsys)
     assert code == OK and "--yes" in str(env["data"]) and "--all" in str(env["data"]) and "--dry-run" in str(env["data"])
 
 
 # --- the text pages ---
 
-def test_golden_the_pages_of_a_download_again_and_a_remove(lib, capsys, tmp_path):
+def test_golden_the_pages_of_a_download_again_and_a_dont_want(lib, capsys, tmp_path):
     from test_cli_golden import WRITES, check_golden
     code, out, err = run(["missing", "download", "t1", "t2"], capsys)
     assert code == OK and "missing_download" in WRITES
     check_golden("missing_download", out.replace(str(tmp_path), "<tmp>"))
-    code, out, err = run(["missing", "remove", "t4", "t5", "--yes"], capsys)
-    assert code == OK and "missing_remove" in WRITES
-    check_golden("missing_remove", out.replace(str(tmp_path), "<tmp>"))
+    code, out, err = run(["missing", "dont-want", "t1", "t4", "t5", "--yes"], capsys)
+    assert code == OK and "missing_dont_want" in WRITES
+    check_golden("missing_dont_want", out.replace(str(tmp_path), "<tmp>"))
 
 
 def test_track_show_words_a_missing_song_in_the_engines_lines_not_raw_keys(lib, capsys):
@@ -289,11 +304,24 @@ def test_track_show_words_a_missing_song_in_the_engines_lines_not_raw_keys(lib, 
 
 def test_a_song_held_back_shows_why_and_is_left_out_of_all(lib, capsys):
     st = load_state(lib)
-    st["never"] = {"t1": {}}
+    st["tracks"]["t1"]["rekordbox_check"] = {"batch": 1, "reason": "swap"}
+    st["tracks"]["t5"]["rekordbox_check"] = {"batch": 1, "reason": "swap"}
     write_state(lib, st)
     code, out, _ = run(["missing", "list"], capsys)
-    assert code == OK and "Held back" in out and "You chose Never download for it." in out
-    code, env = run_json(["missing", "download", "--all"], capsys)
-    assert code == OK and env["data"]["done"] == ["t2"], env
+    assert code == OK and "Held back" in out and "Its rekordbox check is still open: finish it first." in out
+    code, env = run_json(["missing", "dont-want", "--all", "--yes"], capsys)
+    assert code == OK and sorted(env["data"]["done"]) == ["t2", "t4", "t6"], env   # a check is open for t1 and t5
+    code, env = run_json(["missing", "dont-want", "t5", "--yes"], capsys)
+    assert code == REFUSED and env["data"]["results"][0]["reason"] == "check_open"
+    code, env = run_json(["missing", "download", "t1"], capsys)                  # Download again is not held back by it
+    assert code == OK and env["data"]["done"] == ["t1"]
+
+
+def test_a_song_on_never_download_is_let_go_not_downloaded(lib, capsys):
+    st = load_state(lib)
+    st["never"] = {"t1": {}}
+    write_state(lib, st)
     code, env = run_json(["missing", "download", "t1"], capsys)
-    assert code == REFUSED and env["data"]["results"][0]["reason"] == "never"
+    assert code == REFUSED and env["data"]["results"][0]["reason"] == "wrong_action", env
+    code, env = run_json(["missing", "dont-want", "t1", "--yes"], capsys)
+    assert code == OK and env["data"]["done"] == ["t1"], env

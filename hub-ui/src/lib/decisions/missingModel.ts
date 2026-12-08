@@ -1,9 +1,9 @@
 // The words and counts of the missing files' actions (issue 43, plan docs/2026-11-17-missing-files-plan.md §5.4 and §7):
-// a song whose file waits as missing gets Download again (a playlist song) or Remove from library (any other), from its
+// a song whose file waits as missing gets Download again (a playlist song not on Never download) or Don't want it (any other, and a second button for a Download again song), from its
 // Details foot and from the selection panel (several songs). Pure. The window shows the engine's words (`missing.will`,
 // `missing.words`, the job's `words`) and its counts and decides nothing: which action a song has is the engine's
 // `missing.action`, and whether it can run now is `missing.why_not`. The selection panel's button words, counts and the
-// Remove question come from the engine's `missing_files_preview` (`button`, `confirm`, items' `will`), the head link's
+// Don't want it question come from the engine's `missing_files_preview` (`button`, `confirm`, items' `will`), the head link's
 // words from the group's `all.label`.
 import type { MissingAction, MissingConfirm, MissingItemResult, MissingPreview, MissingResult, TodoItem, TrackDetail } from '$lib/bridge/types';
 import type { MissingPreviews } from './flows.svelte';
@@ -24,23 +24,23 @@ export function missingRowWords(i: Pick<TodoItem, 'missing'>): MissingRowWords {
 }
 
 /** The selection panel's two buttons, from the engine's previews (`missing_files_preview` once per action over the
- *  selection): its `button` words ("Download again · {n}" / "Remove from library · {n}…"; null when no song runs) and the
+ *  selection): its `button` words ("Download again · {n}" / "Don't want it · {n}…"; null when no song runs) and the
  *  track ids the press sends, the items whose `will` is true. The Download again button is the filled one, so with only
- *  Remove selected the Remove button stays the danger one. `none` is the engine's one line for a selection nothing can run
+ *  Don't want it selected its button stays the danger one. `none` is the engine's one line for a selection nothing can run
  *  for, shown when both buttons are null: the line of the action the selected songs have (`actions`, their
- *  `missing.action`): Remove's ("Nothing to remove: 2 songs are skipped.") when every one has Remove, else Download
+ *  `missing.action`): Don't want it's ("Nothing to forget: 2 songs are skipped.") when every one has it, else Download
  *  again's ("Nothing to do: 3 songs are skipped."). */
 export type MissingButton = { label: string; ids: string[]; confirm: MissingConfirm | null };
-export type MissingButtons = { download: MissingButton | null; remove: MissingButton | null; none: string | null };
-export function missingButtons(previews: { download_again: MissingPreview | null; remove: MissingPreview | null } | null,
+export type MissingButtons = { download: MissingButton | null; dontWant: MissingButton | null; none: string | null };
+export function missingButtons(previews: { download_again: MissingPreview | null; dont_want: MissingPreview | null } | null,
   actions: MissingAction[] = []): MissingButtons {
   const one = (p: MissingPreview | null): MissingButton | null => (p?.button
     ? { label: p.button, ids: p.items.filter((i) => i.will).map((i) => i.track_id), confirm: p.confirm } : null);
   const download = one(previews?.download_again ?? null);
-  const remove = one(previews?.remove ?? null);
-  const removeOnly = actions.length > 0 && actions.every((a) => a === 'remove');
-  const none = (removeOnly ? previews?.remove?.words : previews?.download_again?.words) ?? null;
-  return { download, remove, none: download || remove ? null : none };
+  const dontWant = one(previews?.dont_want ?? null);
+  const dontWantOnly = actions.length > 0 && actions.every((a) => a === 'dont_want');
+  const none = (dontWantOnly ? previews?.dont_want?.words : previews?.download_again?.words) ?? null;
+  return { download, dontWant, none: download || dontWant ? null : none };
 }
 
 /** The previews only while they answer for exactly these songs, in this order: after the selection changed (a failed or
@@ -69,7 +69,7 @@ export function missingNote(track: Pick<TrackDetail, 'missing'>, where: 'todo' |
 }
 
 // ---------- what the job said ----------
-/** A song the job skipped: the engine's words for why ("This song gets Remove from library instead."). */
+/** A song the job skipped: the engine's words for why ("This song gets Don't want it instead."). */
 export type MissingSkipped = { track_id: string; name: string; text: string };
 /** The selection panel's ended phase: the job's `words` (the engine's one line) and the skipped songs with their words
  *  (OutcomeList, as `notDone` of a batch); `done` counts what ran. `result` null (the job failed without one): only

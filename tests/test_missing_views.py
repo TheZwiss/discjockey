@@ -124,7 +124,7 @@ def test_a_missing_item_is_a_row_with_its_line_its_file_state_and_its_missing_ob
     assert a["group"] == "missing_file" and a["file_state"] == "file_missing" and a["free"] is False
     assert a["detail"] == "Missing since 12 Nov · was in Techno 2019"
     assert a["missing"] == missing.view("a", st["tracks"]["a"], st, place, TODAY)
-    assert items["b"]["missing"]["action"] == "remove" and items["b"]["own"] is True
+    assert items["b"]["missing"]["action"] == "dont_want" and items["b"]["own"] is True
     assert items["b"]["detail"] == "Missing since 12 Nov · was in Old crates"
     assert items["c"]["missing"]["upgrade_waiting"] is True and items["c"]["upgrade_ready"] is True
 
@@ -133,7 +133,7 @@ def test_an_item_whose_drive_is_away_says_offline_not_missing_but_stays_in_the_g
     st = state(a=own())
     away = {"/Volumes/Example/Music": "unmounted"}
     item = group(views.todo(st, None, False, {}, TODAY, away=away, place=place))["items"][0]
-    assert item["file_state"] == "offline" and item["missing"]["action"] == "remove"
+    assert item["file_state"] == "offline" and item["missing"]["action"] == "dont_want"
 
 
 def test_the_group_counts_what_the_head_link_acts_on_by_action():
@@ -143,24 +143,28 @@ def test_the_group_counts_what_the_head_link_acts_on_by_action():
     st["ambiguous"] = {"t": ["a.aiff", "b.aiff"]}
     st["tracks"]["d"]["rekordbox_check"] = {"reason": "swapped", "since": "2026-11-10"}
     g = group(views.todo(st, None, False, {}, TODAY, place=place))
-    # a, b, x: Download again can run; c: Remove can run; d: check open; n: never; t: found twice; h: hidden
+    # a, b, x: Download again can run and so can their second button, Don't want it; c: Don't want it; n (Never
+    # download): Don't want it is its main action; d: check open; t: found twice; h: hidden
     # the head link selects every song shown (one that can't act too: the panel says why), counted by the engine
-    assert g["all"] == {"download_again": 3, "remove": 1, "label": "Select all · 7"}
+    assert g["all"] == {"download_again": 3, "dont_want": 5, "label": "Select all · 7"}
     reasons = {i["track_id"]: i["missing"]["why_not"] for i in g["items"]}
-    assert reasons == {"a": None, "b": None, "c": None, "d": "check_open", "n": "never", "t": "found_twice",
+    assert reasons == {"a": None, "b": None, "c": None, "d": "check_open", "n": None, "t": "found_twice",
                        "x": None}  # (h is hidden: left out of the list too)
+    also = {i["track_id"]: i["missing"]["also"] and i["missing"]["also"]["why_not"] for i in g["items"]}
+    assert also == {"a": None, "b": None, "c": None, "d": None, "n": None, "t": "found_twice", "x": None} \
+        and {i["track_id"] for i in g["items"] if i["missing"]["also"]} == {"a", "b", "t", "x"}
     shown = group(views.todo(st, None, True, {}, TODAY, place=place))
-    assert shown["all"] == {"download_again": 3, "remove": 1, "label": "Select all · 7"}  # hidden songs are never counted
+    assert shown["all"] == {"download_again": 3, "dont_want": 5, "label": "Select all · 7"}  # hidden songs are never counted
     assert {"h"} == {i["track_id"] for i in shown["items"]} - set(reasons)
 
 
-def test_remove_all_leaves_out_an_own_song_found_in_several_places():
-    # F5 (FB): both copies are there; Remove is refused for it, so the head link's Remove count and ids leave it out
+def test_dont_want_all_leaves_out_an_own_song_found_in_several_places():
+    # F5 (FB): both copies are there; Don't want it is refused for it, so the head link's count and ids leave it out
     st = state(c=own(), d=own(title="D"))
     st["ambiguous"] = {"d": ["Library/A/x.aiff", "/Volumes/Example/y.aiff"]}
     out = views.todo(st, None, False, {}, TODAY, place=place)
-    assert group(out)["all"]["remove"] == 1
-    assert select.remove_missing_ids(out) == ["c"]
+    assert group(out)["all"]["dont_want"] == 1
+    assert select.dont_want_ids(out) == ["c"]
     assert {i["track_id"]: i["missing"]["why_not"] for i in group(out)["items"]} == {"c": None, "d": "found_twice"}
 
 
@@ -313,11 +317,11 @@ def test_the_hub_answers_the_group_the_details_and_the_library_rows_for_a_missin
     assert item["track_id"] == "t1" and item["file_state"] == "file_missing"
     assert item["detail"] == "Missing since 12 Nov · was in Hard_Bounce"            # Sites.place: the playlist's folder
     assert item["missing"]["action"] == "download_again" and item["missing"]["why_not"] is None
-    assert g["all"] == {"download_again": 1, "remove": 0, "label": None}              # one song: its own button does it
+    assert g["all"] == {"download_again": 1, "dont_want": 1, "label": None}           # one song: its own buttons do it
     assert api.todo("missing_file")["ok"] is True and api.todo("missing_file")["chips"]["missing_file"] == 1
     t = api.track("t1")["track"]
     assert t["file_state"] == "file_missing" and t["missing"]["line"] == "Missing since 12 Nov. It was in Hard_Bounce."
-    assert t["missing"]["hint"].endswith("Or download it again at your next sync.")
+    assert t["missing"]["hint"].endswith("Or download it again at your next sync, or let it go with Don't want it.")
     rows = api.library("folder", "Library/Hard_Bounce", "", "all", "title")["rows"]
     assert {r["track_id"]: r["file_state"] for r in rows}["t1"] == "file_missing"
     assert api.track("t2")["track"]["missing"] is None
@@ -344,7 +348,9 @@ def test_the_shapes_name_the_filters_actions_and_reasons_the_views_send():
     detail = missing.detail_view("t", gone(), state(t=gone()), place, TODAY)
     assert list(detail) == [*view, "line", "hint", "hint_library"]       # the details add the three lines
     assert shapes.validate(detail, "MissingDetail") == []
-    assert shapes.validate(missing.confirm_for(missing.REMOVE, 1), "MissingConfirm") == []
+    confirm = missing.confirm_for(missing.DONT_WANT, [{"never": True}])
+    assert shapes.validate(confirm, "MissingConfirm") == []
+    assert view["also"] is not None and shapes.validate(view["also"], "MissingAlso") == []
     out = views.todo(state(t=gone()), None, False, {}, TODAY, place=place)
     lib = views.library(state(t=gone()), "all", None, "", "all", None, lines=[])
     assert "in_missing_files" in lib["rows"][0] and isinstance(out["sub"], list)   # FC: the Library's flag, the header's parts

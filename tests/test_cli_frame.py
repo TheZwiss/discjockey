@@ -887,8 +887,8 @@ def test_the_removed_words_are_bad_args_that_say_what_to_say_instead(argv, say, 
     (["todo", "list", "--foo"], "todo list does not take --foo. `help todo list` lists what it takes."),
     (["upgrade", "apply", "x", "--way"], "--way needs a value."),
     (["todo", "list", "--limit", "many"], "--limit takes a number, not many."),
-    (["missing", "remove", "--all", "--limit", "5", "--offset", "2"],  # the 5 is not dropped from the words
-     "missing remove does not take --limit 5 --offset 2. `help missing remove` lists what it takes."),
+    (["missing", "dont-want", "--all", "--limit", "5", "--offset", "2"],  # the 5 is not dropped from the words
+     "missing dont-want does not take --limit 5 --offset 2. `help missing dont-want` lists what it takes."),
 ])
 def test_a_wrong_line_is_answered_in_the_command_lines_words_not_argparses(argv, message, capsys):
     code, env = run_json([*argv, "--json"], capsys)

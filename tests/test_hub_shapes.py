@@ -743,7 +743,7 @@ def test_a_missing_files_preview_answer_fits_its_shape(tmp_path, monkeypatch):
         conn.execute("UPDATE files SET missing_since = ? WHERE path = ?", ("2026-11-01", LOSSLESS.removeprefix("Library/")))
         conn.commit()
     api, _ = make_api(paths)
-    for action in ("download_again", "remove"):
+    for action in ("download_again", "dont_want"):
         out = answer_without_ok(api.missing_files_preview(["t1", "t2", "nope"], action))
         assert shapes.validate(out, shapes.ANSWERS["missing_files_preview"]) == [], action
         assert [i["track_id"] for i in out["items"]] == ["t1", "t2", "nope"]

@@ -1227,7 +1227,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         [await runBatch(s, emit, run, 250 / speed, 'undo', planUndo(s, b), { undoes: b.id })],
       (batches) => batches[0]));
     },
-    // issue 43: Download again / Remove from library, as the engine answers them (fake/missingFiles.ts); an unknown action
+    // issue 43, 51: Download again / Don't want it, as the engine answers them (fake/missingFiles.ts); an unknown action
     // is `bad_args` as there (the window sends only the two words)
     async missing_files_preview(track_ids: string[], action: MissingAction) {
       if (!MISSING_ACTIONS.includes(action)) return badArgs(BAD_MISSING_ACTION);

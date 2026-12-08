@@ -30,14 +30,14 @@ describe('one song: the foot and the note', () => {
     expect(missingFoot(await detail(ids.plain))).toEqual({ action: 'download_again', label: 'Download again', variant: 'filled',
       disabled: false, tip: null, hint: null });
   });
-  it('an own song: Remove from library… in the danger variant', async () => {
+  it('an own song: Don\'t want it… in the danger variant', async () => {
     const { ids, detail } = await scene();
-    expect(missingFoot(await detail(ids.own))).toMatchObject({ action: 'remove', label: 'Remove from library…', variant: 'danger',
+    expect(missingFoot(await detail(ids.own))).toMatchObject({ action: 'dont_want', label: 'Don\'t want it…', variant: 'danger',
       disabled: false });
   });
   it('a song the action can not run for: disabled, the engine reason as tip and hint', async () => {
     const { ids, detail } = await scene();
-    expect(missingFoot(await detail(ids.ownCheck))).toMatchObject({ action: 'remove', disabled: true, tip: REASON_WORDS.check_open,
+    expect(missingFoot(await detail(ids.ownCheck))).toMatchObject({ action: 'dont_want', disabled: true, tip: REASON_WORDS.check_open,
       hint: REASON_WORDS.check_open });
   });
   it('a state is said once: a song found in several places has its words in the note, the foot keeps neither tip nor hint', async () => {
@@ -72,39 +72,40 @@ describe('several songs: the rows, the counts and the buttons', () => {
     const { ids, by } = await scene();
     expect(missingRowWords(by(ids.plain))).toEqual({ text: 'Downloads again at your next sync', dim: false });
     expect(missingRowWords(by(ids.parked))).toEqual({ text: 'Gets the better version already waiting for it at your next sync; nothing is downloaded', dim: false });
-    expect(missingRowWords(by(ids.own))).toEqual({ text: 'Removed from your library', dim: false });
+    expect(missingRowWords(by(ids.own))).toEqual({ text: 'Forgotten from your library', dim: false });
     expect(missingRowWords(by(ids.twice))).toEqual({ text: REASON_WORDS.found_twice, dim: true });
     expect(missingRowWords({ missing: undefined })).toEqual({ text: '', dim: true });
   });
   // the previews as the flow reads them: the engine's `missing_files_preview` once per action over the selection
   const previews = async (f: any, ids: string[]) => ({
     download_again: ((await f.missing_files_preview(ids, 'download_again')) as MissingPreview),
-    remove: ((await f.missing_files_preview(ids, 'remove')) as MissingPreview) });
+    dont_want: ((await f.missing_files_preview(ids, 'dont_want')) as MissingPreview) });
   it('the buttons are the engine\'s words, the ids those it says will run; the songs that can\'t run are in neither', async () => {
     const { f, ids } = await scene();
     const b = missingButtons(await previews(f, [ids.plain, ids.parked, ids.twice, ids.own, ids.ownCheck]));
     expect(b.download).toMatchObject({ label: 'Download again · 2', ids: [ids.plain, ids.parked], confirm: null });
-    expect(b.remove).toMatchObject({ label: 'Remove from library · 1…', ids: [ids.own] });
-    expect(b.remove!.confirm).toMatchObject({ title: 'Remove from your library?', confirm_label: 'Remove', tone: 'danger' });
+    expect(b.dontWant).toMatchObject({ label: 'Don\'t want it · 3…', ids: [ids.plain, ids.parked, ids.own] });
+    expect(b.dontWant!.confirm).toMatchObject({ title: 'Don\'t want these 3 songs?', confirm_label: 'Don\'t want it', tone: 'danger' });
     expect(b.none).toBeNull();
   });
-  it('one kind selected: only its button; none can run: the engine\'s line', async () => {
+  it('playlist songs get both buttons, own songs only Don\'t want it; none can run: the engine\'s line', async () => {
     const { f, ids } = await scene();
-    expect(missingButtons(await previews(f, [ids.plain, ids.parked])).remove).toBeNull();
+    const both = missingButtons(await previews(f, [ids.plain, ids.parked]));
+    expect([both.download?.ids, both.dontWant?.ids]).toEqual([[ids.plain, ids.parked], [ids.plain, ids.parked]]);
     const own = missingButtons(await previews(f, [ids.own, ids.ownParked]));
     expect(own.download).toBeNull();
-    expect(own.remove!.confirm!.title).toBe('Remove 2 songs from your library?');
+    expect(own.dontWant!.confirm!.title).toBe('Don\'t want these 2 songs?');
     const none = missingButtons(await previews(f, [ids.twice, ids.ownCheck]));
-    expect(none).toMatchObject({ download: null, remove: null, none: 'Nothing to do: 2 songs are skipped.' });
-    expect(missingButtons(null)).toEqual({ download: null, remove: null, none: null });
+    expect(none).toMatchObject({ download: null, dontWant: null, none: 'Nothing to do: 2 songs are skipped.' });
+    expect(missingButtons(null)).toEqual({ download: null, dontWant: null, none: null });
   });
   it('the line for "nothing can run" is the one of the action the selected songs have', async () => {
     const { f, ids, by } = await scene();
     const p = await previews(f, [ids.ownCheck, ids.own].slice(0, 1).concat(ids.ownCheck));
-    const two = { download_again: p.download_again, remove: p.remove };
-    expect(p.remove.words).not.toBe(p.download_again.words);
+    const two = { download_again: p.download_again, dont_want: p.dont_want };
+    expect(p.dont_want.words).not.toBe(p.download_again.words);
     const acts = (...i: string[]) => i.map((x) => by(x).missing!.action);
-    expect(missingButtons(two, acts(ids.ownCheck)).none).toBe(p.remove.words);
+    expect(missingButtons(two, acts(ids.ownCheck)).none).toBe(p.dont_want.words);
     expect(missingButtons(two, acts(ids.twice)).none).toBe(p.download_again.words);
     expect(missingButtons(two, acts(ids.twice, ids.ownCheck)).none).toBe(p.download_again.words);
     expect(missingButtons(two, []).none).toBe(p.download_again.words);
@@ -120,11 +121,11 @@ describe('several songs: the rows, the counts and the buttons', () => {
 });
 
 describe('what the job said', () => {
-  const result = (over: Partial<MissingResult> = {}): MissingResult => ({ action: 'remove', done: ['a'], skipped: ['b'], words: 'Removed 1 song from your library; 1 is skipped.',
-    results: [{ track_id: 'a', action: 'remove', state: 'done', reason: null, words: 'Removed from your library' },
-      { track_id: 'b', action: 'remove', state: 'skipped', reason: 'check_open', words: REASON_WORDS.check_open }], recovered: [], ...over });
+  const result = (over: Partial<MissingResult> = {}): MissingResult => ({ action: 'dont_want', done: ['a'], skipped: ['b'], words: 'Forgot 1 song; 1 is skipped.',
+    results: [{ track_id: 'a', action: 'dont_want', state: 'done', reason: null, words: 'Forgotten from your library' },
+      { track_id: 'b', action: 'dont_want', state: 'skipped', reason: 'check_open', words: REASON_WORDS.check_open }], recovered: [], ...over });
   it('the words, the count and the skipped with their reason words', () => {
-    expect(missingEnd(result(), (id) => `N ${id}`)).toEqual({ action: 'remove', words: 'Removed 1 song from your library; 1 is skipped.', done: 1,
+    expect(missingEnd(result(), (id) => `N ${id}`)).toEqual({ action: 'dont_want', words: 'Forgot 1 song; 1 is skipped.', done: 1,
       skipped: [{ track_id: 'b', name: 'N b', text: REASON_WORDS.check_open }] });
   });
   it('a skipped song with no words shows an empty line, a missing result is null', () => {

@@ -44,7 +44,7 @@ NOUN_WORDS = {
     "check": "The checks to do in rekordbox after a file changed.",
     "folder": "The folders Discjockey watches for your own files, and which of their folders the sidebar shows.",
     "library": "Your library: list it, its collections, your favourites, what is in Superseded/, read it again, read file facts.",
-    "missing": "Songs whose file is missing: list them, download again or remove from your library.",
+    "missing": "Songs whose file is missing: list them, download again or let one go with Don't want it.",
     "rekordbox": "rekordbox's library: its state, whether it matches your files, what a change would do, its backups.",
     "report": "The reports of past syncs: list them, show one.",
     "settings": "What Settings holds, and changing it.",
@@ -252,7 +252,7 @@ OPERATION_WORDS = {
     "never download": "set to never download",
     "download allowed": "allowed to download again",
     "download again": "to be downloaded again (its file was missing)",
-    "removed from library": "removed from your library",
+    "don't want": "forgotten (not wanted any more)",
     "hide": "hidden",
     "unhide": "shown again",
     "add_bought_file": "bought file added",
@@ -290,7 +290,8 @@ DISCARD_CANT = "Thrown-away versions are not offered again."
 CHECKED_CANT = "Marked as checked in rekordbox: nothing to undo."
 SUPERSEDED_CANT = "The other files are in Superseded/; move one back in the Finder to use it again."
 DOWNLOAD_CANT = "A download is not undone: Discjockey never deletes music."
-REMOVED_CANT = "A removed song comes back when its file is added again."
+DONT_WANT_CANT = ("A song you don't want comes back when its file is added again; a playlist song also needs Download "
+                  "for it under Never download on the Sync page.")
 NEW_VERSION_CANT = "A new version stays: Discjockey never deletes music."
 UNKNOWN_CANT = "Discjockey can't undo this step."
 # a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest open change (one no undo

@@ -182,7 +182,7 @@ def test_a_step_that_is_not_the_latest_or_cannot_be_undone_says_why():
     ("upgrade_discard", words.DISCARD_CANT), ("undo_upgrade", words.WAS_UNDO), ("undo_convert", words.WAS_UNDO),
     ("undo_rename", words.WAS_UNDO), ("rekordbox_checked", words.CHECKED_CANT),
     ("move_to_superseded", words.SUPERSEDED_CANT), ("download again", words.DOWNLOAD_CANT),
-    ("removed from library", words.REMOVED_CANT), ("add_bought_file", words.NEW_VERSION_CANT),
+    ("don't want", words.DONT_WANT_CANT), ("add_bought_file", words.NEW_VERSION_CANT),
     ("use_candidate", words.NEW_VERSION_CANT), ("use_link", words.NEW_VERSION_CANT),
     ("reject_current", words.UNKNOWN_CANT), ("not a name anyone writes", words.UNKNOWN_CANT)])
 def test_a_step_nothing_undoes_says_why(name, cant):

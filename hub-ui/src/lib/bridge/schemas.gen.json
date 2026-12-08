@@ -8178,16 +8178,21 @@
       "type": "object"
     },
     "MissingAction": {
-      "description": "What the user can do for a song whose file waits as missing: Download again for a song in a playlist, Remove from library for any other (the song decides, `missing.action_for`).",
+      "description": "What the user can do for a song whose file waits as missing: Download again for a song in a playlist that is not on Never download, Don't want it for any other (the song decides, `missing.action_for`); a Download again song gets Don't want it as a second button (`MissingView.also`).",
       "enum": [
         "download_again",
-        "remove"
+        "dont_want"
       ]
     },
     "MissingAll": {
       "additionalProperties": false,
       "description": "The `missing_file` group's `all`: what the head link and the commands' `--all` act on.",
       "properties": {
+        "dont_want": {
+          "description": "Items not hidden whose main action or second button is Don't want it and can run now.",
+          "type": "integer",
+          "x-shown": true
+        },
         "download_again": {
           "description": "Items not hidden whose action is Download again and can run now.",
           "type": "integer",
@@ -8204,36 +8209,103 @@
           ],
           "description": "The head link's words, \"Select all · {k}\" over the group's items that are not hidden; null under two.",
           "x-shown": true
-        },
-        "remove": {
-          "description": "Items not hidden whose action is Remove and can run now.",
-          "type": "integer",
-          "x-shown": true
         }
       },
       "required": [
         "download_again",
-        "remove",
+        "dont_want",
         "label"
+      ],
+      "type": "object"
+    },
+    "MissingAlso": {
+      "additionalProperties": false,
+      "description": "The second button of a song whose main action is Download again (`missing.view`'s `also`): Don't want it, with its own reason and words.",
+      "properties": {
+        "action": {
+          "const": "dont_want",
+          "description": "Always Don't want it.",
+          "x-shown": true
+        },
+        "foot_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The words to show under a disabled button, as the main button's.",
+          "x-shown": true
+        },
+        "label": {
+          "description": "The button's words, \"Don't want it…\" (it asks first).",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "const": "danger",
+          "description": "The button's tone.",
+          "x-shown": true
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MissingReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it can't run now, null when it can.",
+          "x-shown": true
+        },
+        "will": {
+          "description": "What it does for this song (\"Forgotten, and never downloaded again\" for a playlist song).",
+          "type": "string",
+          "x-shown": true
+        },
+        "words": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The reason's sentence, null when `why_not` is null.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "action",
+        "label",
+        "tone",
+        "why_not",
+        "words",
+        "foot_note",
+        "will"
       ],
       "type": "object"
     },
     "MissingConfirm": {
       "additionalProperties": false,
-      "description": "Remove's question as the engine words it (`missing.confirm_for`): the plural for several songs.",
+      "description": "Don't want it's question as the engine words it (`missing.confirm_for`): the plural for several songs.",
       "properties": {
         "body": {
-          "description": "What removing does.",
+          "description": "What forgetting does, and for a playlist song the way back.",
           "type": "string",
           "x-shown": true
         },
         "confirm_label": {
-          "description": "The button's words, \"Remove\".",
+          "description": "The button's words, \"Don't want it\".",
           "type": "string",
           "x-shown": true
         },
         "title": {
-          "description": "The question (\"Remove from your library?\").",
+          "description": "The question (\"Don't want this song?\").",
           "type": "string",
           "x-shown": true
         },
@@ -8257,7 +8329,19 @@
       "properties": {
         "action": {
           "$ref": "#/$defs/MissingAction",
-          "description": "The action the song gets (the song decides, not a choice).",
+          "description": "The song's main action (the song decides, not a choice).",
+          "x-shown": true
+        },
+        "also": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MissingAlso"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The second button, Don't want it, for a song whose main action is Download again; null for any other song.",
           "x-shown": true
         },
         "foot_note": {
@@ -8288,7 +8372,7 @@
           "x-shown": true
         },
         "label": {
-          "description": "The single song's button: \"Download again\" or \"Remove from library…\".",
+          "description": "The song's main button: \"Download again\" or \"Don't want it…\".",
           "type": "string",
           "x-shown": true
         },
@@ -8308,7 +8392,7 @@
           "x-shown": true
         },
         "tone": {
-          "description": "The button's tone: `filled` for Download again, `danger` for Remove (it asks first).",
+          "description": "The button's tone: `filled` for Download again, `danger` for Don't want it (it asks first).",
           "enum": [
             "filled",
             "danger"
@@ -8316,7 +8400,7 @@
           "x-shown": true
         },
         "upgrade_waiting": {
-          "description": "A parked better version waits (Download again puts it in, Remove deletes it).",
+          "description": "A parked better version waits (Download again puts it in, Don't want it deletes it).",
           "type": "boolean",
           "x-shown": true
         },
@@ -8333,7 +8417,7 @@
           "x-shown": true
         },
         "will": {
-          "description": "What the action does for this song (\"Downloads again at your next sync\", \"Gets the better version already waiting for it at your next sync; nothing is downloaded\", \"Removed from your library\").",
+          "description": "What the action does for this song (\"Downloads again at your next sync\", \"Gets the better version already waiting for it at your next sync; nothing is downloaded\", \"Forgotten, and never downloaded again\", \"Forgotten from your library\").",
           "type": "string",
           "x-shown": true
         },
@@ -8360,6 +8444,7 @@
         "words",
         "foot_note",
         "will",
+        "also",
         "upgrade_waiting",
         "in_missing_files",
         "line",
@@ -8479,7 +8564,7 @@
     },
     "MissingPreview": {
       "additionalProperties": false,
-      "description": "`missing_files_preview`: what Download again or Remove would do for these songs, one item per song in the order asked (a key that is no song is an item with `reason` `not_missing`).",
+      "description": "`missing_files_preview`: what Download again or Don't want it would do for these songs, one item per song in the order asked (a key that is no song is an item with `reason` `not_missing`).",
       "properties": {
         "action": {
           "$ref": "#/$defs/MissingAction",
@@ -8495,7 +8580,7 @@
               "type": "null"
             }
           ],
-          "description": "The selection panel's button over the `n` (\"Download again · 2\", \"Remove from library · 2…\"); null when none runs.",
+          "description": "The selection panel's button over the `n` (\"Download again · 2\", \"Don't want it · 2…\"); null when none runs.",
           "x-shown": true
         },
         "confirm": {
@@ -8507,7 +8592,7 @@
               "type": "null"
             }
           ],
-          "description": "Remove's question for them; null for Download again and for none.",
+          "description": "Don't want it's question for them; null for Download again and for none.",
           "x-shown": true
         },
         "items": {
@@ -8554,6 +8639,11 @@
           "type": "string",
           "x-shown": true
         },
+        "never": {
+          "description": "Don't want it puts the song on Never download (a song in a playlist); false for Download again, for a song in no playlist and for a song that will not run.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "place": {
           "description": "Where its file was.",
           "type": "string",
@@ -8594,7 +8684,7 @@
           "x-shown": false
         },
         "upgrade_waiting": {
-          "description": "A parked better version waits (Download again puts it in, Remove deletes it).",
+          "description": "A parked better version waits (Download again puts it in, Don't want it deletes it).",
           "type": "boolean",
           "x-shown": true
         },
@@ -8618,7 +8708,8 @@
         "will",
         "reason",
         "words",
-        "upgrade_waiting"
+        "upgrade_waiting",
+        "never"
       ],
       "type": "object"
     },
@@ -8629,7 +8720,6 @@
         "away",
         "wrong_action",
         "found_twice",
-        "never",
         "check_open",
         "place_refused",
         "asked"
@@ -8688,7 +8778,7 @@
           "x-shown": false
         },
         "words": {
-          "description": "The one line in the past (\"Removed 2 songs from your library; 1 is skipped.\").",
+          "description": "The one line in the past (\"Forgot 2 songs; 1 of them is never downloaded again; 1 is skipped.\").",
           "type": "string",
           "x-shown": true
         }
@@ -8709,7 +8799,19 @@
       "properties": {
         "action": {
           "$ref": "#/$defs/MissingAction",
-          "description": "The action the song gets (the song decides, not a choice).",
+          "description": "The song's main action (the song decides, not a choice).",
+          "x-shown": true
+        },
+        "also": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MissingAlso"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The second button, Don't want it, for a song whose main action is Download again; null for any other song.",
           "x-shown": true
         },
         "foot_note": {
@@ -8730,7 +8832,7 @@
           "x-shown": true
         },
         "label": {
-          "description": "The single song's button: \"Download again\" or \"Remove from library…\".",
+          "description": "The song's main button: \"Download again\" or \"Don't want it…\".",
           "type": "string",
           "x-shown": true
         },
@@ -8745,7 +8847,7 @@
           "x-shown": true
         },
         "tone": {
-          "description": "The button's tone: `filled` for Download again, `danger` for Remove (it asks first).",
+          "description": "The button's tone: `filled` for Download again, `danger` for Don't want it (it asks first).",
           "enum": [
             "filled",
             "danger"
@@ -8753,7 +8855,7 @@
           "x-shown": true
         },
         "upgrade_waiting": {
-          "description": "A parked better version waits (Download again puts it in, Remove deletes it).",
+          "description": "A parked better version waits (Download again puts it in, Don't want it deletes it).",
           "type": "boolean",
           "x-shown": true
         },
@@ -8770,7 +8872,7 @@
           "x-shown": true
         },
         "will": {
-          "description": "What the action does for this song (\"Downloads again at your next sync\", \"Gets the better version already waiting for it at your next sync; nothing is downloaded\", \"Removed from your library\").",
+          "description": "What the action does for this song (\"Downloads again at your next sync\", \"Gets the better version already waiting for it at your next sync; nothing is downloaded\", \"Forgotten, and never downloaded again\", \"Forgotten from your library\").",
           "type": "string",
           "x-shown": true
         },
@@ -8797,6 +8899,7 @@
         "words",
         "foot_note",
         "will",
+        "also",
         "upgrade_waiting",
         "in_missing_files"
       ],

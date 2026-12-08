@@ -14,7 +14,7 @@
   // A song in Missing files (issue 43 §7.2): the engine's line and hint as a warn NoteCard first, then the facts of the
   // file it last had (no spectrum or player: there is nothing to play; an offline drive keeps its picture, which says to
   // connect it), the drop zone for a playlist song, and the foot's one button from the engine's `missing.action`:
-  // "Download again" (filled) or "Remove from library…" (danger, it confirms first), off with the engine's reason as its
+  // "Download again" (filled) or "Don't want it…" (danger, it confirms first), off with the engine's reason as its
   // tip and a Hint under it. After the job the song leaves the group and the page's selection moves on (MissingFlow,
   // no hold: there is nothing left to decide here); one song's words come as a toast.
   import { untrack } from 'svelte';
@@ -126,7 +126,7 @@
 
   function finder() { void api.show_in_finder(track.track_id, 'current'); }
 
-  // Download again / Remove from library… for this song; the button spins only for the song it was pressed for
+  // Download again / Don't want it… for this song; the button spins only for the song it was pressed for
   const missingFlow = new MissingFlow();
   let missingFor = $state<string | null>(null);
   async function missingAct() {
@@ -134,7 +134,7 @@
     if (!foot || foot.disabled) return;
     const id = track.track_id;
     missingFor = id;
-    await (foot.action === 'remove' ? missingFlow.remove([id]) : missingFlow.downloadAgain([id]));
+    await (foot.action === 'dont_want' ? missingFlow.dontWant([id]) : missingFlow.downloadAgain([id]));
     if (missingFor === id) missingFor = null;
   }
   const missingBusy = $derived(!!missingFlow.busy && missingFor === track.track_id);

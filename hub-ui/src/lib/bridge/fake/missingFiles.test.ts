@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createFakeBridge } from './bridge';
 import {
-  ACTION_WORDS, COMES_BACK, REMOVE_CONFIRM_BODY, REMOVE_CONFIRM_BODY_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_PLACE, HINT_PLACE_LIBRARY,
-  HINT_REMOVE, HINT_REMOVE_LIBRARY, HINT_REMOVE_PARKED, HINT_TWICE, REASON_WORDS, WILL,
+  ACTION_WORDS, COMES_BACK, FORGETS_MANY, FORGETS_ONE, NEVER_ALL, NEVER_ONE, OWN_MANY, OWN_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_PLACE,
+  HINT_PLACE_LIBRARY, HINT_DONT_WANT, HINT_DONT_WANT_LIBRARY, HINT_DONT_WANT_PARKED, HINT_TWICE, REASON_WORDS, WILL, neverSome,
   missingSet, missingView, reasonWords, shortDay, summary, whyNot,
 } from './missingFiles';
 import { AUTO_REFUSED_WORDS, markRefused } from './auto';
@@ -46,14 +46,25 @@ describe('the fake speaks the engine\'s words (missing.py)', () => {
     const m = /^ACTION_WORDS = \{(.*?)\}/m.exec(py)!;
     expect(Object.values(ACTION_WORDS)).toEqual(strings(m[1]));
   });
-  it('the selection panel\'s button, Remove\'s question and the head link', () => {
-    expect(REMOVE_CONFIRM_BODY).toBe(constant('REMOVE_CONFIRM_BODY'));
-    expect(REMOVE_CONFIRM_BODY_ONE).toBe(constant('REMOVE_CONFIRM_BODY_ONE'));
-    expect(py).toContain('f"{ACTION_WORDS[action]} · {n}" + ("…" if action == REMOVE else "")');
-    expect(py).toContain('"Remove from your library?" if n == 1 else f"Remove {n} songs from your library?"');
+  it('the selection panel\'s button, Don\'t want it\'s question and the head link', () => {
+    expect(FORGETS_ONE).toBe(constant('FORGETS_ONE'));
+    expect(FORGETS_MANY).toBe(constant('FORGETS_MANY'));
+    expect(OWN_ONE).toBe(constant('OWN_ONE'));
+    expect(OWN_MANY).toBe(constant('OWN_MANY'));
+    // the sentences about the playlist songs are built from one tail in missing.py
+    const back = (one: string) => constant('NEVER_BACK').replace('{one}', one);
+    expect(NEVER_ONE).toBe(`It is in your playlists and is never downloaded again: ${back('it')}`);
+    expect(NEVER_ALL).toBe(`They are in your playlists and are never downloaded again: ${back('one')}`);
+    expect(neverSome(2)).toBe(`2 of them are in your playlists and never downloaded again: ${back('one')}`);
+    expect(neverSome(1)).toBe(`1 of them is in your playlists and never downloaded again: ${back('one')}`);
+    expect(py).toContain('NEVER_ONE = f"It is in your playlists and is never downloaded again: {NEVER_BACK.format(one=\'it\')}"');
+    expect(py).toContain('NEVER_ALL = f"They are in your playlists and are never downloaded again: {NEVER_BACK.format(one=\'one\')}"');
+    expect(py).toContain('NEVER_SOME = "{k} of them {is_are} in your playlists and never downloaded again: "');
+    expect(py).toContain('f"{ACTION_WORDS[action]} · {n}" + ("…" if action == DONT_WANT else "")');
+    expect(py).toContain('"title": "Don\'t want this song?" if n == 1 else f"Don\'t want these {n} songs?"');
     expect(py).toContain('f"Select all · {k}" if k >= 2 else None');
     expect(keysOf('preview').slice(-2)).toEqual(['button', 'confirm']);
-    expect(py).toContain('"confirm_label": "Remove", "tone": "danger"');
+    expect(py).toContain('"confirm_label": "Don\'t want it", "tone": "danger"');
   });
   it('the hints', () => {
     const comes = constant('COMES_BACK');
@@ -61,24 +72,25 @@ describe('the fake speaks the engine\'s words (missing.py)', () => {
     const built = (name: string) => constant(name).replace('{COMES_BACK}', comes);
     expect(HINT_DOWNLOAD).toBe(built('HINT_DOWNLOAD'));
     expect(HINT_PLACE).toBe(built('HINT_PLACE'));
-    expect(HINT_REMOVE).toBe(built('HINT_REMOVE'));
+    expect(HINT_DONT_WANT).toBe(built('HINT_DONT_WANT'));
     expect(HINT_DOWNLOAD_LIBRARY).toBe(built('HINT_DOWNLOAD_LIBRARY'));
     expect(HINT_PLACE_LIBRARY).toBe(built('HINT_PLACE_LIBRARY'));
-    expect(HINT_REMOVE_LIBRARY).toBe(built('HINT_REMOVE_LIBRARY'));
-    expect(HINT_REMOVE_PARKED).toBe(constant('HINT_REMOVE_PARKED'));
+    expect(HINT_DONT_WANT_LIBRARY).toBe(built('HINT_DONT_WANT_LIBRARY'));
+    expect(HINT_DONT_WANT_PARKED).toBe(constant('HINT_DONT_WANT_PARKED'));
     expect(HINT_TWICE).toBe(constant('HINT_TWICE'));
   });
   it('the hints follow why_not (M3) and the asked song says it happens at the next sync (W3)', () => {
     expect(py).toContain('return f"{COMES_BACK} {REASONS[\'asked\']}"');
     expect(py).toContain('return REASONS["away"]');
-    expect(py).toContain('elif reason in ("never", "check_open", "place_refused"):\n        return COMES_BACK');
+    expect(py).toContain('elif reason in ("check_open", "place_refused"):\n        return COMES_BACK');
     expect(py).toContain('SAID_BY_HINT = ("found_twice", "away")');
-    expect(py).toContain('"label": action_label(action), "tone": "danger" if action == REMOVE else "filled"');
-    expect(py).toContain('return ACTION_WORDS[action] + ("…" if action == REMOVE else "")');
+    expect(py).toContain('"tone": "danger" if action == DONT_WANT else "filled"');
+    expect(py).toContain('return ACTION_WORDS[action] + ("…" if action == DONT_WANT else "")');
   });
   it('the fields of the item\'s missing and of the track\'s details', () => {
-    const view = ['since', 'place', 'action', 'label', 'tone', 'why_not', 'words', 'foot_note', 'will', 'upgrade_waiting', 'in_missing_files'];
+    const view = ['since', 'place', 'also', 'upgrade_waiting', 'in_missing_files'];
     expect(keysOf('view')).toEqual(view);
+    expect(keysOf('_button')).toEqual(['action', 'label', 'tone', 'why_not', 'words', 'foot_note', 'will']);
     expect(keysOf('detail_view')).toEqual(['line', 'hint', 'hint_library']);
   });
   it('the sentences of the item and the details line', () => {
@@ -147,20 +159,31 @@ describe('the scenario missing_files', () => {
     expect(d.hint_library).toBe(HINT_TWICE);
   });
 
-  it('a song marked Never download is blocked by it', async () => {
-    const { item, set } = await setup();
-    expect((await item(set.never))!.missing).toMatchObject({ why_not: 'never', words: REASON_WORDS.never });
+  it('a song marked Never download gets Don\'t want it as its main action and no second button', async () => {
+    const { item, detail, set } = await setup();
+    expect((await item(set.never))!.missing).toMatchObject({ action: 'dont_want', label: 'Don\'t want it…', why_not: null, will: WILL.dont_want_never,
+      also: null });
+    expect((await detail(set.never)).missing!.hint).toBe(HINT_DONT_WANT);
+    expect((await detail(set.never)).missing!.hint_library).toBe(HINT_DONT_WANT_LIBRARY);
   });
 
-  it('an own song gets Remove, with the parked version\'s line, and an open check blocks it', async () => {
+  it('a playlist song gets Don\'t want it as its second button', async () => {
+    const { item, set } = await setup();
+    expect((await item(set.plain))!.missing!.also).toEqual({ action: 'dont_want', label: 'Don\'t want it…', tone: 'danger', why_not: null,
+      words: null, foot_note: null, will: WILL.dont_want_never });
+    expect((await item(set.twice))!.missing!.also).toMatchObject({ action: 'dont_want', why_not: 'found_twice' });
+    expect((await item(set.asked))).toBeUndefined();   // asked: not in the group
+  });
+
+  it('an own song gets Don\'t want it, with the parked version\'s line, and an open check blocks it', async () => {
     const { item, detail, set } = await setup();
-    expect((await item(set.own))!.missing).toMatchObject({ action: 'remove', why_not: null, will: WILL.remove });
-    expect((await detail(set.own)).missing!.hint).toBe(HINT_REMOVE);
-    expect((await detail(set.own)).missing!.hint_library).toBe(HINT_REMOVE_LIBRARY);
-    expect((await item(set.ownParked))!.missing).toMatchObject({ action: 'remove', upgrade_waiting: true, will: WILL.remove });
-    expect((await detail(set.ownParked)).missing!.hint).toBe(HINT_REMOVE + HINT_REMOVE_PARKED);
-    expect((await detail(set.ownParked)).missing!.hint_library).toBe(HINT_REMOVE_LIBRARY + HINT_REMOVE_PARKED);
-    expect((await item(set.ownCheck))!.missing).toMatchObject({ action: 'remove', why_not: 'check_open', words: REASON_WORDS.check_open });
+    expect((await item(set.own))!.missing).toMatchObject({ action: 'dont_want', why_not: null, will: WILL.dont_want, also: null });
+    expect((await detail(set.own)).missing!.hint).toBe(HINT_DONT_WANT);
+    expect((await detail(set.own)).missing!.hint_library).toBe(HINT_DONT_WANT_LIBRARY);
+    expect((await item(set.ownParked))!.missing).toMatchObject({ action: 'dont_want', upgrade_waiting: true, will: WILL.dont_want });
+    expect((await detail(set.ownParked)).missing!.hint).toBe(HINT_DONT_WANT + HINT_DONT_WANT_PARKED);
+    expect((await detail(set.ownParked)).missing!.hint_library).toBe(HINT_DONT_WANT_LIBRARY + HINT_DONT_WANT_PARKED);
+    expect((await item(set.ownCheck))!.missing).toMatchObject({ action: 'dont_want', why_not: 'check_open', words: REASON_WORDS.check_open });
   });
 
   it('an own song with an open check is in both groups and counted once', async () => {
@@ -179,8 +202,8 @@ describe('the scenario missing_files', () => {
     expect(d.file_state).toBe('offline');
     expect(d.missing).not.toBeNull();
     expect(d.audio_url).toBeNull();
-    // offline wins: neither action runs for it, and the words say why (not "Removed from your library")
-    expect((await item(set.ownOffline))!.missing).toMatchObject({ action: 'remove', why_not: 'away', words: REASON_WORDS.away });
+    // offline wins: neither action runs for it, and the words say why (not "Forgotten from your library")
+    expect((await item(set.ownOffline))!.missing).toMatchObject({ action: 'dont_want', why_not: 'away', words: REASON_WORDS.away });
     expect(REASON_WORDS.away).toBe("Its drive isn't connected; plug it in to decide.");
   });
 
@@ -190,12 +213,12 @@ describe('the scenario missing_files', () => {
     expect(shown.items.map((i) => i.track_id)).not.toContain(set.hidden);
     const all = (await group(true))!;
     expect(all.items.map((i) => i.track_id)).toContain(set.hidden);
-    const runnable = (a: string) => all.items.filter((i) => !i.hidden && i.missing!.action === a && i.missing!.why_not === null).length;
+    const runnable = (a: string) => all.items.filter((i) => !i.hidden && [i.missing!, i.missing!.also].some((b) => b?.action === a && b.why_not === null)).length;
     const label = `Select all · ${all.items.filter((i) => !i.hidden).length}`;
-    expect((all as { all: unknown }).all).toEqual({ download_again: runnable('download_again'), remove: runnable('remove'), label });
-    // plain + parked can download again; own + ownParked can be removed (ownOffline's drive is away) (twice, never and the check are blocked);
-    // the link selects every song shown, the blocked ones too
-    expect((all as { all: unknown }).all).toEqual({ download_again: 2, remove: 2, label });
+    expect((all as { all: unknown }).all).toEqual({ download_again: runnable('download_again'), dont_want: runnable('dont_want'), label });
+    // plain + parked can download again; those two (second button), never, own + ownParked can be forgotten (ownOffline's drive is away;
+    // twice and the check are blocked); the link selects every song shown, the blocked ones too
+    expect((all as { all: unknown }).all).toEqual({ download_again: 2, dont_want: 5, label });
   });
 
   it('a song whose Download again was asked leaves To-do; its details say next sync and the Library row still lists it', async () => {
@@ -256,19 +279,21 @@ describe('every other scenario stays as it was', () => {
 });
 
 describe('whyNot, as missing.why_not', () => {
-  it('names the first reason that applies, every one of the six', async () => {
+  it('names the first reason that applies, every one of the five', async () => {
     const { s, set } = await setup();
     const t = (id: string) => s.tracks.find((x: { track_id: string }) => x.track_id === id);
     expect(whyNot(s, t(set.plain), 'download_again')).toBeNull();
-    expect(whyNot(s, t(set.plain), 'remove')).toBe('wrong_action');
+    expect(whyNot(s, t(set.plain), 'dont_want')).toBeNull();
     expect(whyNot(s, t(set.own), 'download_again')).toBe('wrong_action');
+    expect(whyNot(s, t(set.never), 'download_again')).toBe('wrong_action');   // Never download: its action is Don't want it
+    expect(whyNot(s, t(set.never), 'dont_want')).toBeNull();
     expect(whyNot(s, t(set.twice), 'download_again')).toBe('found_twice');
-    expect(whyNot(s, t(set.never), 'download_again')).toBe('never');
     expect(whyNot(s, t(set.asked), 'download_again')).toBe('asked');
-    expect(whyNot(s, t(set.ownCheck), 'remove')).toBe('check_open');
-    // F5 (FB): a song found in two places gets neither action, an own one is not removed
+    expect(whyNot(s, t(set.asked), 'dont_want')).toBeNull();   // the user changed their mind
+    expect(whyNot(s, t(set.ownCheck), 'dont_want')).toBe('check_open');
+    // F5 (FB): a song found in two places gets neither action, an own one is not forgotten
     t(set.own).missing.found = ['Library/A/x.aiff', '/Volumes/Example/y.aiff'];
-    expect(whyNot(s, t(set.own), 'remove')).toBe('found_twice');
+    expect(whyNot(s, t(set.own), 'dont_want')).toBe('found_twice');
     // F3 (FB): Download again asked and the sync's phase recorded a held refusal for the placement
     const parked = t(set.askedParked);
     expect(whyNot(s, parked, 'download_again')).toBe('asked');
@@ -300,34 +325,40 @@ async function acting() {
     }
     throw new Error('the job did not finish');
   };
-  const run = async (ids: string[], action: 'download_again' | 'remove') => {
+  const run = async (ids: string[], action: 'download_again' | 'dont_want') => {
     const started = await f.missing_files(ids, action) as { ok: true; job_id: string };
     return finished(started.job_id);
   };
-  const preview = async (ids: string[], action: 'download_again' | 'remove') => val(await f.missing_files_preview(ids, action)) as MissingPreview;
+  const preview = async (ids: string[], action: 'download_again' | 'dont_want') => val(await f.missing_files_preview(ids, action)) as MissingPreview;
   const todoIds = async () => ((await f.todo('all', true)) as Todo).groups.find((g) => g.key === 'missing_file')?.items.map((i) => i.track_id) ?? [];
   return { f, s, set, run, preview, todoIds, evs };
 }
 
 describe('the summary line, as missing.summary (tests/test_missing_actions.py pins the same sentences)', () => {
   it.each([
-    ['download_again', 1, 0, 0, 0, '1 song downloads again at your next sync.'],
-    ['download_again', 2, 0, 0, 1, '2 songs download again at your next sync; 1 is skipped.'],
-    ['download_again', 0, 1, 0, 0, '1 song gets the better version already waiting for it at your next sync; nothing is downloaded.'],
-    ['download_again', 0, 2, 0, 0, '2 songs get the better version already waiting for them at your next sync; nothing is downloaded.'],
-    ['download_again', 1, 1, 0, 0, '1 song downloads again and 1 gets the better version already waiting for it, at your next sync.'],
-    ['download_again', 2, 2, 0, 0, '2 songs download again and 2 get the better version already waiting for them, at your next sync.'],
-    ['download_again', 0, 0, 0, 3, 'Nothing to do: 3 songs are skipped.'],
-    ['remove', 0, 0, 1, 0, 'Removes 1 song from your library.'],
-    ['remove', 0, 0, 3, 2, 'Removes 3 songs from your library; 2 are skipped.'],
-    ['remove', 0, 0, 0, 1, 'Nothing to remove: 1 song is skipped.'],
-  ] as const)('%s %i %i %i %i', (action, plain, placed, removed, skipped, line) => {
-    expect(summary(action, plain, placed, removed, skipped)).toBe(line);
+    ['download_again', 1, 0, 0, '1 song downloads again at your next sync.'],
+    ['download_again', 2, 0, 1, '2 songs download again at your next sync; 1 is skipped.'],
+    ['download_again', 0, 1, 0, '1 song gets the better version already waiting for it at your next sync; nothing is downloaded.'],
+    ['download_again', 0, 2, 0, '2 songs get the better version already waiting for them at your next sync; nothing is downloaded.'],
+    ['download_again', 1, 1, 0, '1 song downloads again and 1 gets the better version already waiting for it, at your next sync.'],
+    ['download_again', 2, 2, 0, '2 songs download again and 2 get the better version already waiting for them, at your next sync.'],
+    ['download_again', 0, 0, 3, 'Nothing to do: 3 songs are skipped.'],
+  ] as const)('%s plain %i placed %i skipped %i', (action, plain, placed, skipped, line) => {
+    expect(summary(action, { plain, placed, skipped })).toBe(line);
   });
-  it('says "Removed" once the run is over, and names the same fragments as missing.py', () => {
-    expect(summary('remove', 0, 0, 2, 0, true)).toBe('Removed 2 songs from your library.');
-    for (const t of ['Nothing to remove: ', 'Nothing to do: ', "'Removed' if done else 'Removes'", 'from your library', 'again and ',
-      'the better version already waiting for ', 'at your next sync; nothing is downloaded', "'is' if skipped == 1 else 'are'"]) {
+  it.each([
+    [1, 0, 0, 'Forgets 1 song.'],
+    [3, 0, 2, 'Forgets 3 songs; 2 are skipped.'],
+    [3, 2, 0, 'Forgets 3 songs; 2 of them are never downloaded again.'],
+    [2, 1, 1, 'Forgets 2 songs; 1 of them is never downloaded again; 1 is skipped.'],
+    [0, 0, 1, 'Nothing to forget: 1 song is skipped.'],
+  ])('dont_want: forgotten %i, never %i, skipped %i', (forgotten, never, skipped, line) => {
+    expect(summary('dont_want', { forgotten, never, skipped })).toBe(line);
+  });
+  it('says "Forgot" once the run is over, and names the same fragments as missing.py', () => {
+    expect(summary('dont_want', { forgotten: 2, never: 1 }, true)).toBe('Forgot 2 songs; 1 of them is never downloaded again.');
+    for (const t of ['Nothing to forget: ', 'Nothing to do: ', "'Forgot' if done else 'Forgets'", 'of them ', ' never downloaded again',
+      'again and ', 'the better version already waiting for ', 'at your next sync; nothing is downloaded', "'is' if skipped == 1 else 'are'"]) {
       expect(py).toContain(t);
     }
   });
@@ -338,30 +369,38 @@ describe('missing_files_preview', () => {
     const { preview, set } = await acting();
     const p = await preview([set.parked, 'nope', set.plain, set.own], 'download_again');
     expect(p.items.map((i) => i.track_id)).toEqual([set.parked, 'nope', set.plain, set.own]);
-    expect(p.items.map((i) => [i.will, i.reason])).toEqual([[true, null], [false, 'not_missing'], [true, null], [false, 'wrong_action']]);
+    expect(p.items.map((i) => [i.will, i.reason, i.never])).toEqual([[true, null, false], [false, 'not_missing', false], [true, null, false],
+      [false, 'wrong_action', false]]);
     expect(p.items[0]).toMatchObject({ upgrade_waiting: true, words: WILL.place });
     expect(p.items[1]).toMatchObject({ artist: '', title: '', place: '', since: null, words: REASON_WORDS.not_missing });
     expect(p.items[2]).toMatchObject({ words: WILL.download, since: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) });
-    expect(p.items[3].words).toBe('This song gets Remove from library instead.');
+    expect(p.items[3].words).toBe('This song gets Don\'t want it instead.');
     expect([p.n, p.skipped]).toEqual([2, 2]);
     expect(p.words).toBe('1 song downloads again and 1 gets the better version already waiting for it, at your next sync; 2 are skipped.');
     expect([p.button, p.confirm]).toEqual(['Download again · 2', null]);
   });
-  it('marks the parked version Remove would delete, and changes nothing', async () => {
+  it('marks the parked version Don\'t want it would delete and the songs that go on Never download, and changes nothing', async () => {
     const { preview, set, s, todoIds } = await acting();
     const before = await todoIds();
-    const p = await preview([set.own, set.ownParked, set.ownCheck], 'remove');
-    expect(p.items.map((i) => i.upgrade_waiting)).toEqual([false, true, false]);
+    const p = await preview([set.own, set.ownParked, set.ownCheck, set.plain], 'dont_want');
+    expect(p.items.map((i) => i.upgrade_waiting)).toEqual([false, true, false, false]);
+    expect(p.items.map((i) => i.never)).toEqual([false, false, false, true]);
     expect(p.items[2]).toMatchObject({ will: false, reason: 'check_open' });
-    expect(p.words).toBe('Removes 2 songs from your library; 1 is skipped.');
-    expect(p.button).toBe('Remove from library · 2…');
-    expect(p.confirm).toEqual({ title: 'Remove 2 songs from your library?', body: REMOVE_CONFIRM_BODY, confirm_label: 'Remove', tone: 'danger' });
-    const one = await preview([set.own, set.ownCheck], 'remove');
-    expect([one.button, one.confirm?.title]).toEqual(['Remove from library · 1…', 'Remove from your library?']);
-    const away = await preview([set.own, set.ownOffline], 'remove');
+    expect(p.items[3]).toMatchObject({ will: true, words: WILL.dont_want_never });
+    expect(p.words).toBe('Forgets 3 songs; 1 of them is never downloaded again; 1 is skipped.');
+    expect(p.button).toBe('Don\'t want it · 3…');
+    expect(p.confirm).toEqual({ title: 'Don\'t want these 3 songs?', confirm_label: 'Don\'t want it', tone: 'danger',
+      body: `${FORGETS_MANY} ${neverSome(1)} ${OWN_MANY}` });
+    const one = await preview([set.own, set.ownCheck], 'dont_want');
+    expect([one.button, one.confirm?.title, one.confirm?.body]).toEqual(['Don\'t want it · 1…', 'Don\'t want this song?', `${FORGETS_ONE} ${OWN_ONE}`]);
+    const playlist = await preview([set.plain], 'dont_want');
+    expect(playlist.confirm?.body).toBe(`${FORGETS_ONE} ${NEVER_ONE}`);
+    const allPlaylist = await preview([set.plain, set.never], 'dont_want');
+    expect(allPlaylist.confirm?.body).toBe(`${FORGETS_MANY} ${NEVER_ALL}`);
+    const away = await preview([set.own, set.ownOffline], 'dont_want');
     expect(away.items[1]).toMatchObject({ will: false, reason: 'away', words: REASON_WORDS.away });
-    expect([away.n, away.skipped, away.confirm?.body]).toEqual([1, 1, REMOVE_CONFIRM_BODY_ONE]);   // one song: the singular question
-    const none = await preview([set.ownCheck], 'remove');
+    expect([away.n, away.skipped, away.confirm?.body]).toEqual([1, 1, `${FORGETS_ONE} ${OWN_ONE}`]);   // one song: the singular question
+    const none = await preview([set.ownCheck], 'dont_want');
     expect([none.n, none.button, none.confirm]).toEqual([0, null, null]);
     expect(await todoIds()).toEqual(before);
     expect(s.tracks.some((t: { track_id: string }) => t.track_id === set.own)).toBe(true);
@@ -369,8 +408,8 @@ describe('missing_files_preview', () => {
   it('refuses an unknown action and no songs', async () => {
     const { f, set } = await acting();
     expect(await f.missing_files_preview([set.plain], 'forget' as never)).toMatchObject({ ok: false, kind: 'bad_args', outcome: 'bad_args',
-      message: 'action must be one of download_again, remove.' });
-    expect(await f.missing_files_preview([], 'remove')).toMatchObject({ ok: false, message: 'No tracks were chosen.' });
+      message: 'action must be one of download_again, dont_want.' });
+    expect(await f.missing_files_preview([], 'dont_want')).toMatchObject({ ok: false, message: 'No tracks were chosen.' });
   });
 });
 
@@ -398,8 +437,8 @@ describe('missing_files', () => {
     const r = e.result as MissingResult;
     expect(e.ok).toBe(true);
     expect(r.done).toEqual([set.plain]);
-    expect(r.results.map((x) => x.reason)).toEqual([null, 'wrong_action', 'found_twice', 'never', 'asked', 'not_missing']);
-    expect(r.results[1].words).toBe('This song gets Remove from library instead.');
+    expect(r.results.map((x) => x.reason)).toEqual([null, 'wrong_action', 'found_twice', 'wrong_action', 'asked', 'not_missing']);
+    expect(r.results[1].words).toBe('This song gets Don\'t want it instead.');
     expect(r.words).toBe('1 song downloads again at your next sync; 5 are skipped.');
     expect(s.tracks.find((t: { track_id: string }) => t.track_id === set.own).fileGone).toBeFalsy();
   });
@@ -411,37 +450,38 @@ describe('missing_files', () => {
     expect(e.result).toMatchObject({ action: 'download_again', done: [], skipped: [set.own] });
   });
 
-  it('Remove deletes an own song and its parked version, and only what was asked', async () => {
+  it('Don\'t want it forgets a song and its parked version, puts a playlist song on Never download, and only what was asked', async () => {
     const { run, set, s, todoIds } = await acting();
     const count = s.tracks.length;
-    const e = await run([set.own, set.ownParked, set.ownCheck, set.plain], 'remove');
+    const e = await run([set.own, set.ownParked, set.ownCheck, set.plain, set.never], 'dont_want');
     const r = e.result as MissingResult;
-    expect(r.done).toEqual([set.own, set.ownParked]);
-    expect(r.results.map((x) => x.reason)).toEqual([null, null, 'check_open', 'wrong_action']);
-    expect(r.results[0].words).toBe(WILL.remove);
-    expect(r.words).toBe('Removed 2 songs from your library; 2 are skipped.');
+    expect(r.done).toEqual([set.own, set.ownParked, set.plain, set.never]);
+    expect(r.results.map((x) => x.reason)).toEqual([null, null, 'check_open', null, null]);
+    expect(r.results.map((x) => x.words)).toEqual([WILL.dont_want, WILL.dont_want, REASON_WORDS.check_open, WILL.dont_want_never,
+      WILL.dont_want_never]);
+    expect(r.words).toBe('Forgot 4 songs; 2 of them are never downloaded again; 1 is skipped.');
     const left = s.tracks.map((t: { track_id: string }) => t.track_id);
-    expect(left).toHaveLength(count - 2);
-    expect(left).not.toContain(set.own);
-    expect(left).not.toContain(set.ownParked);
+    expect(left).toHaveLength(count - 4);
+    for (const gone of [set.own, set.ownParked, set.plain, set.never]) expect(left).not.toContain(gone);
     expect(left).toContain(set.ownCheck);
-    expect(left).toContain(set.plain);
+    expect(s.never).toContain(set.plain);
+    expect(s.never).not.toContain(set.own);
     expect(await todoIds()).not.toContain(set.own);
   });
 
-  it('Remove twice: the second finds nothing and ends changed', async () => {
+  it('Don\'t want it twice: the second finds nothing and ends changed', async () => {
     const { run, set } = await acting();
-    await run([set.own], 'remove');
-    const e = await run([set.own], 'remove');
-    expect(e).toMatchObject({ ok: false, problem: 'changed', message: 'Nothing to remove: 1 song is skipped.' });
+    await run([set.own], 'dont_want');
+    const e = await run([set.own], 'dont_want');
+    expect(e).toMatchObject({ ok: false, problem: 'changed', message: 'Nothing to forget: 1 song is skipped.' });
   });
 
   it('refuses an unknown action and no songs, and answers busy while a job runs', async () => {
     const { f, set } = await acting();
     expect(await f.missing_files([set.plain], 'forget' as never)).toMatchObject({ ok: false, kind: 'bad_args', outcome: 'bad_args' });
-    expect(await f.missing_files([], 'remove')).toMatchObject({ ok: false, message: 'No tracks were chosen.' });
+    expect(await f.missing_files([], 'dont_want')).toMatchObject({ ok: false, message: 'No tracks were chosen.' });
     expect(await f.missing_files([set.plain], 'download_again')).toMatchObject({ ok: true });
-    expect(await f.missing_files([set.own], 'remove')).toMatchObject({ ok: false, kind: 'busy' });
+    expect(await f.missing_files([set.own], 'dont_want')).toMatchObject({ ok: false, kind: 'busy' });
   });
 });
 
@@ -512,24 +552,23 @@ describe('the single song\'s button words and tone, and the note under it (M1, M
   it('label and tone follow the action', async () => {
     const { item, set } = await setup();
     expect((await item(set.plain))!.missing).toMatchObject({ label: 'Download again', tone: 'filled', foot_note: null });
-    expect((await item(set.own))!.missing).toMatchObject({ label: 'Remove from library…', tone: 'danger', foot_note: null });
+    expect((await item(set.own))!.missing).toMatchObject({ label: 'Don\'t want it…', tone: 'danger', foot_note: null });
   });
   it('foot_note is the reason\'s words, left out where the note above says them already', async () => {
     const { item, detail, set } = await setup();
-    expect((await item(set.never))!.missing!.foot_note).toBe(REASON_WORDS.never);
+    expect((await item(set.never))!.missing!.foot_note).toBeNull();   // Don't want it runs for it
     expect((await item(set.ownCheck))!.missing!.foot_note).toBe(REASON_WORDS.check_open);
     expect((await item(set.twice))!.missing).toMatchObject({ why_not: 'found_twice', foot_note: null });
     expect((await item(set.ownOffline))!.missing).toMatchObject({ why_not: 'away', foot_note: null });
-    expect((await detail(set.never)).missing!.foot_note).toBe(REASON_WORDS.never);
+    expect((await detail(set.never)).missing!.foot_note).toBeNull();
   });
   it('the hint does not advise what the disabled button refuses', async () => {
     const { detail, set } = await setup();
-    expect((await detail(set.never)).missing!.hint).toBe(COMES_BACK);
     expect((await detail(set.ownCheck)).missing!.hint).toBe(COMES_BACK);
     expect((await detail(set.ownOffline)).missing!.hint).toBe(REASON_WORDS.away);
     expect((await detail(set.twice)).missing!.hint).toBe(HINT_TWICE);
     expect((await detail(set.plain)).missing!.hint).toBe(HINT_DOWNLOAD);       // unchanged where nothing holds the button back
-    expect((await detail(set.never)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY);   // the Library's stays
+    expect((await detail(set.plain)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY);   // the Library's stays
     const { s } = await setup();
     const parked = s.tracks.find((x: { track_id: string }) => x.track_id === set.askedParked);
     markRefused(s, parked, 'space');
