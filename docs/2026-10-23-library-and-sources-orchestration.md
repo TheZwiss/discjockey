@@ -557,7 +557,11 @@ superseded ones.
   (check line format), fixed. Opus brief: plan ebdceda3 (489 lines, D1-D16; G1 split into G1a/G1b) — 254,669 tokens
   (est. ~235k on 36k material), 74 calls, cache_read 11.4M, fresh 253k, out 78k, advisor 0k. Hand-backs: Never
   download list is on Sync, not Settings (tell user); Never download on NOT FOUND rows kept (D14). Next: G1a (Sonnet).
-- **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** plan ebdceda3 on feat/issue51-dont-want (WT i51).
-  Order: G1a (Sonnet ~170k) → G1b (Sonnet ~200k) → G2 (Opus ui-build ~260k) → review (Sonnet) → fix → rehearsal on an
-  APFS clone (scratchpad, DISCJOCKEY_TRASH seam) → verify + CI → merge into main. No release without the user's word.
-  Phase 5 only on the user's go.
+- 2026-12-08: issue 51 G1a (Sonnet) done: 682bf51f + static ccadf467, suite 8246 passed — 395,333 tokens (est. ~200k
+  on 46k material: 2x), 119 calls, cache_read 28.1M, fresh 393k, out 122k, advisor 0k. Because of that, G1b (plan
+  ~200k) is split before dispatch: G1b-1 Trash engine (seam, trash.py, recovery, plist), G1b-2 bridge+views+command+fake,
+  G1b-3 docs (+ G1a's leftover docs). New estimate for issue 51 ~2.1M (was ~1.3M).
+- **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** plan ebdceda3 + G1a 682bf51f/ccadf467 on
+  feat/issue51-dont-want (WT i51). Next: G1b-1 (Trash engine) → G1b-2 (bridge/views/command/fake) → G1b-3 (docs) →
+  G2 (Opus ui-build) → review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI →
+  merge into main. No release without the user's word. Phase 5 only on the user's go.
