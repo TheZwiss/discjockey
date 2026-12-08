@@ -50,7 +50,7 @@ REASONS = {
     "check_open": missing.REASONS["check_open"],
     macos_trash.NO_TRASH: "Its drive has no Trash, so Discjockey leaves the file alone.",
     macos_trash.FINDER_REFUSED: ("macOS didn't let Discjockey ask Finder to move files to the Trash. Allow it in System "
-                                 "Settings › Privacy & Security › Automation › Discjockey › Finder, then try again."),
+                                 "Settings › Privacy & Security › Automation, then try again."),
     macos_trash.TRASH_FAILED: "Finder couldn't move it to the Trash: {detail}",
     "stopped": "Stopped before its turn.",
 }
@@ -256,6 +256,13 @@ def run_words(results: Sequence[ItemResult]) -> str:
 
 def _skip(key: str, reason: str, detail: str = "") -> ItemResult:
     return ItemResult(key, "skipped", reason, reason_words(reason, detail))
+
+
+def skipped_results(p: Mapping) -> list[ItemResult]:
+    """The results of a run in which every song is skipped, read off the dry run `p` (`preview` with `n` 0): one skipped
+    `ItemResult` per item, with the reason and words the dry run gave. What the command line answers at once, with no
+    job, when nothing would run."""
+    return [ItemResult(i["track_id"], "skipped", i["reason"], i["words"]) for i in p["items"]]
 
 
 def _log_note(where: str) -> str:

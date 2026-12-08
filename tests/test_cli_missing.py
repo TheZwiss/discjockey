@@ -187,12 +187,43 @@ def test_a_song_that_gets_the_other_action_is_skipped_and_the_run_is_partial(lib
     assert not tracks(lib)["t4"].get("file_gone")
 
 
-def test_every_song_skipped_is_refused_and_keeps_the_rows(lib, capsys):
+def jobs_folder(paths):
+    return paths.support / "jobs"
+
+
+def test_every_song_skipped_is_ok_at_once_with_no_job_and_keeps_the_rows(lib, capsys):
+    """Issue 51 X-1, the wave A rule (a write that chooses nothing makes no job): the same answer as the job's result would
+    have been, with the dry run's words, and no job record."""
     code, env = run_json(["missing", "download", "t7"], capsys)
-    assert code == REFUSED and env["outcome"] == "refused", env
-    assert env["data"]["skipped"] == ["t7"] and env["data"]["results"][0]["reason"] == "not_missing"
+    assert (code, env["outcome"], env["job"]) == (OK, "ok", None), env
+    assert env["message"] == "Nothing to do: 1 song is skipped."
+    assert env["data"]["done"] == [] and env["data"]["skipped"] == ["t7"] and env["data"]["recovered"] == []
+    assert env["data"]["action"] == "download_again" and env["data"]["words"] == env["message"]
+    assert env["data"]["results"] == [{"track_id": "t7", "action": "download_again", "state": "skipped",
+                                       "reason": "not_missing", "words": "Its file is back."}]
     code, out, err = run(["missing", "download", "t7"], capsys)
-    assert code == REFUSED and "Its file is back." in out + err
+    assert code == OK and "Its file is back." in out + err
+    assert not jobs_folder(lib).exists() and not tracks(lib)["t7"].get("file_gone")
+
+
+def test_every_song_skipped_of_dont_want_is_the_same_with_or_without_yes_and_asks_nothing(lib, capsys):
+    before, state = tree(lib), tracks(lib)
+    st = load_state(lib)
+    st["tracks"]["t5"]["rekordbox_check"] = {"batch": 1, "reason": "swap"}
+    write_state(lib, st)
+    state = tracks(lib)
+    for extra in ([], ["--yes"], ["--yes"]):
+        code, env = run_json(["missing", "dont-want", "t5", "t7", *extra], capsys)
+        assert (code, env["outcome"], env["job"]) == (OK, "ok", None), env
+        assert env["message"] == "Nothing to forget: 2 songs are skipped."
+        assert [(r["track_id"], r["state"], r["reason"]) for r in env["data"]["results"]] == [
+            ("t5", "skipped", "check_open"), ("t7", "skipped", "not_missing")]
+        assert env["data"]["done"] == [] and env["data"]["skipped"] == ["t5", "t7"]
+    assert not jobs_folder(lib).exists() and tree(lib) == before and tracks(lib) == state
+    code, env = run_json(["missing", "dont-want", "t5", "t7", "t4", "--yes"], capsys)   # one song runs: the job, as before
+    assert code == PARTIAL and env["outcome"] == "partial" and env["job"] and env["data"]["done"] == ["t4"], env
+    code, env = run_json(["missing", "dont-want", "t5", "t7", "--dry-run"], capsys)     # the dry run is its own answer
+    assert (code, env["outcome"], env["job"], env["data"]["n"], env["data"]["skipped"]) == (OK, "ok", None, 0, 2)
 
 
 def test_download_again_without_songs_is_a_usage_error(lib, capsys):
@@ -302,6 +333,21 @@ def test_track_show_words_a_missing_song_in_the_engines_lines_not_raw_keys(lib, 
     assert "download_again" in out and "Missing since 12 Nov." in out
 
 
+def test_the_second_column_says_why_not_when_dont_want_is_held_back_and_what_it_does_when_it_can_run(lib, capsys):
+    """A2-2: a song whose Don't want it is held back (an open rekordbox check) must not read as if it could run."""
+    code, out, _ = run(["missing", "list"], capsys)
+    row_of = lambda text, key: next(line for line in text.splitlines() if line.startswith(key + " "))  # noqa: E731
+    assert "Forgotten, and never downloaded again" in row_of(out, "t1")
+    st = load_state(lib)
+    st["tracks"]["t1"]["rekordbox_check"] = {"batch": 1, "reason": "swap"}
+    write_state(lib, st)
+    code, out, _ = run(["missing", "list"], capsys)
+    assert "Downloads again at your next sync" in row_of(out, "t1")             # Download again still runs
+    assert "Forgotten, and never downloaded again" not in row_of(out, "t1")
+    assert "Its rekordbox check is still open: finish it first." in row_of(out, "t1")
+    assert "Forgotten, and never downloaded again" in row_of(out, "t2")        # t2 has no check: unchanged
+
+
 def test_a_song_held_back_shows_why_and_is_left_out_of_all(lib, capsys):
     st = load_state(lib)
     st["tracks"]["t1"]["rekordbox_check"] = {"batch": 1, "reason": "swap"}
@@ -312,7 +358,7 @@ def test_a_song_held_back_shows_why_and_is_left_out_of_all(lib, capsys):
     code, env = run_json(["missing", "dont-want", "--all", "--yes"], capsys)
     assert code == OK and sorted(env["data"]["done"]) == ["t2", "t4", "t6"], env   # a check is open for t1 and t5
     code, env = run_json(["missing", "dont-want", "t5", "--yes"], capsys)
-    assert code == REFUSED and env["data"]["results"][0]["reason"] == "check_open"
+    assert (code, env["outcome"]) == (OK, "ok") and env["data"]["results"][0]["reason"] == "check_open"
     code, env = run_json(["missing", "download", "t1"], capsys)                  # Download again is not held back by it
     assert code == OK and env["data"]["done"] == ["t1"]
 
@@ -322,6 +368,6 @@ def test_a_song_on_never_download_is_let_go_not_downloaded(lib, capsys):
     st["never"] = {"t1": {}}
     write_state(lib, st)
     code, env = run_json(["missing", "download", "t1"], capsys)
-    assert code == REFUSED and env["data"]["results"][0]["reason"] == "wrong_action", env
+    assert (code, env["outcome"]) == (OK, "ok") and env["data"]["results"][0]["reason"] == "wrong_action", env
     code, env = run_json(["missing", "dont-want", "t1", "--yes"], capsys)
     assert code == OK and env["data"]["done"] == ["t1"], env

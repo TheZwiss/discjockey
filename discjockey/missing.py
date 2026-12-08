@@ -427,6 +427,13 @@ def _skip(key: str, action: str, reason: str, e: Mapping | None = None) -> ItemR
     return ItemResult(key, action, "skipped", reason, reason_words(reason, action, e))
 
 
+def skipped_results(p: Mapping) -> list[ItemResult]:
+    """The results of a run in which every song is skipped, read off the dry run `p` (`preview` with `n` 0): one skipped
+    `ItemResult` per item, with the reason and words the dry run gave. What the command line answers at once, with no
+    job, when nothing would run."""
+    return [ItemResult(i["track_id"], p["action"], "skipped", i["reason"], i["words"]) for i in p["items"]]
+
+
 def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], datetime],
                    state: dict | None = None) -> list[ItemResult]:
     """Download again (plan §4.2) for `keys`, under the caller's library lock: the records are opened fresh (or the

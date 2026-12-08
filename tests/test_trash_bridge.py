@@ -162,6 +162,21 @@ def test_the_preview_says_what_rekordbox_holds_and_changes_nothing(lib, tmp_path
     assert load_state(paths) == before and trashed() == [] and (paths.root / LOSSLESS).exists()
 
 
+def test_the_preview_reads_rekordbox_as_usual_while_it_runs_and_writes_nothing(tmp_path, monkeypatch):
+    """Issue 51 plan §5: rekordbox open is no reason to hold Move to Trash back (it is read, never written)."""
+    fake_spotify(monkeypatch)
+    paths = make_library(tmp_path)
+    master = make_master(tmp_path / "rekordbox", [{"path": str(paths.root / LOSSLESS)}])
+    monkeypatch.setenv("DISCJOCKEY_REKORDBOX", str(tmp_path / "rekordbox"))
+    api, rec = make_api(paths, rekordbox_running=lambda: True)
+    assert api._svc.rekordbox_running()
+    before = master.read_bytes()
+    got = api.move_to_trash_preview(["t1", "local:1"])
+    assert got["rekordbox"] == {"state": "ready", "writing": False, "holding": 1}
+    assert (got["n"], got["skipped"]) == (2, 0) and got["confirm"]["note"]["title"] == "In your rekordbox collection"
+    assert master.read_bytes() == before and trashed() == []
+
+
 def test_the_preview_needs_songs(lib):
     api, rec, paths = lib
     for bad in ([], "t1", [""]):
@@ -220,6 +235,14 @@ def test_a_stop_ends_the_job_stopped_with_what_went_kept(lib, monkeypatch):
     assert (paths.root / LOSSY).exists()
 
 
+def test_the_window_names_discjockey_in_the_step_to_allow_finder(lib):
+    api, _, _ = lib
+    result = {"results": [{"track_id": "t1", "reason": macos_trash.FINDER_REFUSED}]}
+    [step] = api._finder_steps(result)
+    assert step["say"].startswith("Allow Discjockey to control Finder")
+    assert api._finder_steps({"results": [{"track_id": "t1", "reason": "not_here"}]}) == []
+
+
 def test_the_job_asks_each_song_again_when_it_runs(lib):
     api, rec, paths = lib
     asked = api.move_to_trash_preview(["t1"])
@@ -273,6 +296,24 @@ def test_track_trash_with_yes_moves_the_file_and_forgets_the_song(cli_lib, capsy
     assert "t1" not in load_state(cli_lib)["tracks"] and "t1" in load_state(cli_lib)["never"]
 
 
+def test_track_trash_of_songs_that_all_stay_is_ok_at_once_with_or_without_yes_and_makes_no_job(cli_lib, capsys):
+    """Issue 51 X-1: a write that chooses nothing makes no job. The answer is the job's result with the dry run's words."""
+    before = (cli_lib.db_file.read_bytes(), sorted(p.name for p in cli_lib.root.rglob("*.aiff")))
+    for extra in ([], ["--yes"], ["--yes"]):
+        code, env = run_json(["track", "trash", "m1", "t3", *extra], capsys)
+        assert (code, env["outcome"], env["job"]) == (OK, "ok", None), env
+        assert env["message"] == "Nothing to move: 2 files are skipped." == env["data"]["words"]
+        assert env["data"]["done"] == [] and env["data"]["skipped"] == ["m1", "t3"] and env["data"]["recovered"] == []
+        assert [(r["track_id"], r["state"], r["reason"], r["trashed_to"]) for r in env["data"]["results"]] == [
+            ("m1", "skipped", "not_here", None), ("t3", "skipped", "no_file", None)]
+    assert not (cli_lib.support / "jobs").exists() and trashed() == []
+    assert before == (cli_lib.db_file.read_bytes(), sorted(p.name for p in cli_lib.root.rglob("*.aiff")))
+    code, env = run_json(["track", "trash", "m1", "t3", "--dry-run"], capsys)             # the dry run is its own answer
+    assert (code, env["outcome"], env["job"], env["data"]["n"], env["data"]["skipped"]) == (OK, "ok", None, 0, 2)
+    code, env = run_json(["track", "trash", "m1", "t1", "--yes"], capsys)                  # one song goes: the job, as before
+    assert code == 6 and env["job"] and env["data"]["done"] == ["t1"], env
+
+
 def test_track_trash_takes_the_rows_of_a_listing_and_has_no_all(cli_lib, capsys):
     code, env = run_json(["track", "trash", "--rows", "--search", "Own Song", "--dry-run"], capsys)
     assert code == OK and [i["track_id"] for i in env["data"]["items"]] == ["local:1"], env
@@ -294,10 +335,14 @@ def test_track_trash_when_macos_refuses_finder_says_what_the_person_does_and_for
     def refuse(path):
         raise macos_trash.TrashRefused(macos_trash.FINDER_REFUSED, "")
     monkeypatch.setattr(macos_trash, "send", refuse)
+    monkeypatch.delenv("__CFBundleIdentifier", raising=False)
+    monkeypatch.setenv("TERM_PROGRAM", "Apple_Terminal")
     code, env = run_json(["track", "trash", "t1", "t2", "--yes"], capsys)
     assert code == REFUSED and env["outcome"] == "refused", env
     assert [s["id"] for s in env["person_steps"]] == ["step:allow_finder"]
-    assert env["person_steps"][0]["say"].startswith("Allow Discjockey to control Finder")
+    # macOS asks for the app the command runs in (the Terminal), not for Discjockey: the step names that app
+    assert env["person_steps"][0]["say"].startswith("Allow Terminal to control Finder")
+    assert "Discjockey ›" not in env["message"] and "Automation, then try again." in env["message"]
     assert [r["reason"] for r in env["data"]["results"]] == ["finder_refused", "finder_refused"]
     assert {"t1", "t2"} <= set(load_state(cli_lib)["tracks"]) and (cli_lib.root / LOSSLESS).exists()
 

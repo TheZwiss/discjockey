@@ -3,7 +3,7 @@ groups under the window's own names (the payload's `label` and `hint`), each a t
 places what the window shows of an item: the quality words, and `detail` (the payload's own line: "Waits for rekordbox
 to be closed" for an upgrade that waits, "next try in 3 days", the question's words). A check also says what to do in
 rekordbox (`check.text`); a missing file what its button would do for it (`missing.will`), what its second button, Don't want it,
-would do (`missing.also.will`) and, when something holds the first back, why (`missing.words`). Whatever the page does not place is printed by `generic.rest`; `--verbose` prints every
+would do (`missing.also.will`, or `missing.also.words` when something holds that second button back) and, when something holds the first back, why (`missing.words`). Whatever the page does not place is printed by `generic.rest`; `--verbose` prints every
 field of every item as the generic table does."""
 from __future__ import annotations
 
@@ -23,9 +23,10 @@ GROUP_KEYS = ("key", "label", "hint", "items")  # a group's own fields besides w
 def _item(item: Mapping) -> dict:
     """An item's placed fields: the payload's own words, and for a check what to do in rekordbox. A batch of checks is
     one item whose own key (`batch:<n>`) no command takes: it shows the id `check done --batch` takes and says so."""
+    also = (item.get("missing") or {}).get("also") or {}
     placed = {**{key: item.get(key) for key, _ in ITEM_COLUMNS}, "hidden": item.get("hidden"),
               "what_to_do": (item.get("check") or {}).get("text"), "will": (item.get("missing") or {}).get("will"),
-              "or": ((item.get("missing") or {}).get("also") or {}).get("will"),
+              "or": also.get("words") if also.get("why_not") else also.get("will"),  # a second button that can't run says why
               "held_back": (item.get("missing") or {}).get("words")}
     batch = item.get("batch")
     if batch and batch.get("aiff_id"):

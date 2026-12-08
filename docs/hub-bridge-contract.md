@@ -914,7 +914,7 @@ action.
   to get their better version.") (`done` of `total` handled; `track_id` / `name` the track in work). The phase starts only when the run
   reached its end: never after Stop or a crash. A Stop during the phase ends the batch (the rest are
   `skipped` / `not_reached`, no Resume is offered for it) and the sync's `exit_code` is 130.
-- **Fake scenarios:** `missing_files` (the end of its sync holds a done `place` row, `rekordbox` open makes it wait; with the switch off a batch `download_again`), `sync:auto-done`, `sync:auto-rekordbox-open`, `sync:auto-running`, `todo:auto-waits`,
+- **Fake scenarios:** `trash_not_checked`, `trash_twelve`, `removal_not_found` (Move to Trash, below), `missing_files` (the end of its sync holds a done `place` row, `rekordbox` open makes it wait; with the switch off a batch `download_again`), `sync:auto-done`, `sync:auto-rekordbox-open`, `sync:auto-running`, `todo:auto-waits`,
   `todo:auto-refused`, `todo:auto-batch`, `settings:upgrades-on`, `settings:upgrades-off`, `setup:downloads-auto`; the
   dev toolbar's "rekordbox open" toggle sets `rekordbox_status().running`.
 
@@ -1136,7 +1136,9 @@ reason.
   one row per song with its words (a done song's `will` sentence, a skipped song's reason sentence, `wrong_action`
   naming the action the song gets instead) and the one line of the preview's grammar in the past for Don't want it
   ("Forgot 2 songs; 1 of them is never downloaded again; 1 is skipped."). **Every song skipped** ends
-  the job `changed` (`message` = `words`) with the same `MissingResult` kept in `JobFinished.result`. The sync's plan
+  the job `changed` (`message` = `words`) with the same `MissingResult` kept in `JobFinished.result` (the window never
+  sends such a call: it sends none when the preview's `confirm` / `n` say nothing runs; the command line answers it
+  before any job, see below). The sync's plan
   is made again when the job ends, so the Sync page shows the planned download at once (a song with a parked version
   plans none: the sync's last phase places it).
   Shape: `MissingResult` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
@@ -1150,7 +1152,9 @@ reason.
     the song's own file is not there, and a parked record that names a path outside `Upgrades ready/` leaves that
     file alone. The job scans the watched folders first, so a file put back since the last scan is not forgotten.
     Nothing is forgotten by a scan, a sync or the preview, only by this call. A song on Never download is left out of
-    a Library playlist view and the sidebar's count of it (`views._playlist_songs`).
+    a Library playlist view and the sidebar's count of it (`views._playlist_songs`); a song on Never download that still
+    has a file is listed under `also`, as any file of the playlist's folder whose song the playlist does not hold (no
+    file is ever hidden from the Library).
 - **Problem kinds**: `bad_args` (unknown action), `refused` (no songs), `changed` (every song skipped), and the write
   methods' `busy` / `console` / `sync_running` / `no_library`.
 - **Command line** (`discjockey missing list | download | dont-want`; `missing remove` is `bad_args`, `cli/parser.py`
@@ -1159,8 +1163,14 @@ reason.
   file) or `--all`, which is this group's `all` split by action (the songs the window's "Select all · n" selects; with
   none left the command answers `ok`, "No song whose file is missing waits for …", and starts no job; its `--dry-run` answers `ok` too, with
   the preview's own shape: `items` empty, `n` and `skipped` 0). `--dry-run` is
-  `missing_files_preview`; `missing dont-want` needs `--yes`. A run with a skipped song ends `partial` (exit 6), a run in
-  which every song was skipped `refused` (exit 7); `data` is the method's answer, its rows are `MissingItemResult`s.
+  `missing_files_preview`; `missing dont-want` needs `--yes`. A run with a skipped song ends `partial` (exit 6). A run in
+  which **every named song is skipped** is a write that chooses nothing, so it makes no job (the house rule of
+  `login sign-out`; `CliApi.prejob_missing_files`, `call._prejob`'s `nothing`): `ok` (exit 0) at once, `job` null, with
+  or without `--yes` and with no question, `message` the preview's `words` ("Nothing to forget: 2 songs are skipped.")
+  and `data` the `MissingResult` the job would have kept (`done` empty, every row `skipped` with its reason). The
+  check is made on the records as they are now; Don't want it's scan of the folders (inside the job) can still skip a
+  song that looked ready, and that ends the job `changed` as before. `data` is the method's answer, its rows are
+  `MissingItemResult`s.
 
 ### Move to Trash (issue 51; read: `move_to_trash_preview`; write job: `move_to_trash`; both in `LIBRARY_METHODS`)
 
@@ -1185,14 +1195,31 @@ only wraps them and the window shows the engine's words.
   is a `TrashResult`: one row per song (`state`, `reason`, `words`, `trashed_to`: where the file went) and the line in
   the preview's grammar in the past ("Moved 2 files to the Trash; 1 is skipped."). **Stop** ends the job `stopped` (the
   files that went stay gone and forgotten; the rest are `skipped` as `stopped`) and **every song skipped** ends it
-  `changed`, each with the `TrashResult` kept. Finder refusing the automation (`finder_refused`) stops the run: the
-  rest are skipped with the same reason, and when no file went the job's message is that reason's sentence; the
-  command line's envelope adds the person's step `step:allow_finder`.
+  `changed`, each with the `TrashResult` kept (the window never sends such a call; the command line answers it before
+  any job, see below). Finder refusing the automation (`finder_refused`) stops the run: the rest are skipped with the
+  same reason, and when no file went the job's message is that reason's sentence ("... Allow it in System Settings ›
+  Privacy & Security › Automation, then try again."); the command line's envelope adds the person's step
+  `step:allow_finder`, which names the app macOS asks about: the Terminal (iTerm, VS Code ...) a command runs in
+  (`HubApi._app_name`, as `step:full_disk_access`), Discjockey for the window.
 - **`LibraryRow.removal`** (`views.removal_of`; null or `{action, label}`): what the row's right-click offers to get rid of
   its song. `trash` ("Move to Trash…") for a song whose file is here (also with an open rekordbox check: the preview
   says why it can't run), `dont_want` ("Don't want it…") for a song whose file waits as missing, `never` ("Never
   download") for a playlist song without a file (Waiting or NOT FOUND) that the sync plan holds, else null: its drive
   isn't connected, its folder isn't found, or the plan lacks the song (`never_download` would refuse it).
 - **Command line** (`discjockey track trash <track…> | --rows …`; no `--all`): `--dry-run` is
-  `move_to_trash_preview`; `--yes` is required; a run with a skipped song ends `partial` (exit 6), a run in which every
-  song was skipped `refused` (exit 7); `data` is the method's answer.
+  `move_to_trash_preview`; `--yes` is required; a run with a skipped song ends `partial` (exit 6). A run in which no named song can go makes
+  no job, as `missing download | dont-want` (`CliApi.prejob_move_to_trash`): `ok` (exit 0) at once, `job` null, with
+  or without `--yes`, `message` the preview's `words` ("Nothing to move: 2 files are skipped.") and `data` the
+  `TrashResult` the job would have kept (`done` empty, every row `skipped` with its reason); rekordbox is not read.
+  `data` is the method's answer.
+- **Fake backend** (`hub-ui/src/lib/bridge/fake/trash.ts`): "the fake's Trash is a song that leaves the tracks" (a file
+  that goes is a song removed, as the engine forgets it). `move_to_trash_preview` and `move_to_trash` answer from the
+  fake's tracks with the engine's rules and words (`previewTrash`, `runTrash`; the words are pinned against
+  `discjockey/trash.py` by `fake/trash.test.ts`). `removal` is on every fake Library row: `removalOfFile` (`trash` /
+  `dont_want` / null by the file's state: `trash` for a file that is here, also with an open check; `dont_want` for one
+  that waits as missing; null when its drive or folder is away) and `removalOfWaiting` (`never` for a playlist song
+  without a file, null for a Not found song not yet due). Scenarios, each on the `missing_files` scenario's songs:
+  `trash_not_checked` (rekordbox's library can't be read: the question's note is "rekordbox not checked"),
+  `trash_twelve` (twelve files go at once, ten playlist songs and two of the user's own, all held by rekordbox: the
+  question's list scrolls inside the dialog) and `removal_not_found` (a Not found song whose next try is due, t3: its
+  menu offers Never download).

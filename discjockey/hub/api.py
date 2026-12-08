@@ -148,7 +148,8 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
                                  "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
                                  "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
-                                 "prejob_mark_warnings_seen", "edit_favourites"))  # `settings_view` needs none
+                                 "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash",
+                                 "edit_favourites"))  # `settings_view` needs none
 TOOL_JOBS = ("update_tools", "rollback_tools")  # the support-only jobs of `HubApi._support_job`: one at a time per support folder
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
@@ -3583,11 +3584,12 @@ class HubApi:
 
         return {"job_id": self._jobs.start("trash", work, track_id=ids[0] if len(ids) == 1 else None).id}
 
-    @staticmethod
-    def _finder_steps(result: Mapping) -> list[dict]:
-        """The step only the person can do when Finder refused a file (`macos_trash.FINDER_REFUSED`), else none."""
+    def _finder_steps(self, result: Mapping) -> list[dict]:
+        """The step only the person can do when Finder refused a file (`macos_trash.FINDER_REFUSED`), else none. macOS
+        asks for the app a command runs in (the Terminal), not for Discjockey, so the step names `_app_name`'s app, as
+        Full Disk Access does."""
         if any(r.get("reason") == macos_trash.FINDER_REFUSED for r in result.get("results") or ()):
-            return [outcomes.person_step("allow_finder", app="Discjockey")]
+            return [outcomes.person_step("allow_finder", app=self._app_name())]
         return []
 
     def _plan_run(self, plan_id: str, mode: str, ids: list[str], state: dict, typed: set[str] | None = None
@@ -5400,6 +5402,41 @@ class CliApi(HubApi):
         elif not any(key in state["tracks"] for key in ids):
             raise OpProblem(engine_words.NONE_IN_LIBRARY, "changed")
         return {}
+
+    @_answering
+    def prejob_missing_files(self, track_ids: list[str], action: str) -> dict:
+        """`missing_files` when every named song is skipped (the dry run's `n` is 0), answered before any job: a write
+        that would change nothing makes no job (the `nothing` of `call._prejob`: `ok` with the dry run's words, and the
+        result the job would have kept, every song `skipped` with its reason). A run in which some song runs is asked
+        again by the job under the lock (Don't want it scans the folders first, so a file put back since the last scan
+        may still skip its song there). The window never calls `missing_files` when its preview's `confirm` is null, so
+        only the command line comes here."""
+        action = self._missing_action(action)
+        ids = self._track_list(track_ids)
+        state = self._state()
+        p = missing.preview(state, ids, action, self._place(state), self._today())
+        if p["n"]:
+            return {}
+        results = missing.skipped_results(p)
+        return {"asks": False, "nothing": {"message": p["words"], "data": {
+            "action": action, "results": [r.to_dict() for r in results], "done": [], "skipped": [r.track_id for r in results],
+            "words": p["words"], "recovered": []}}}
+
+    @_answering
+    def prejob_move_to_trash(self, track_ids: list[str]) -> dict:
+        """`move_to_trash` when no named song can go (`trash.check` leaves a reason for each), answered before any job as
+        `prejob_missing_files` answers: `ok` with the dry run's words and the result the job would have kept. Nothing
+        is read from rekordbox then (the dry run reads it only for files that will go)."""
+        ids = self._track_list(track_ids)
+        state = self._state()
+        away = self._away_roots()
+        if any(trash.check(self._paths.root, state["tracks"].get(k), away) is None for k in ids):
+            return {}
+        p = trash.preview(state, ids, self._paths.root, self._place(state), away, self._read_rekordbox)
+        results = trash.skipped_results(p)
+        return {"asks": False, "nothing": {"message": p["words"], "data": {
+            "results": [r.to_dict() for r in results], "done": [], "skipped": [r.track_id for r in results],
+            "words": p["words"], "recovered": []}}}
 
     @_answering
     def prejob_never_download(self, track_ids: list[str], never: bool) -> dict:

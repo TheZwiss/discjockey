@@ -180,8 +180,8 @@ Pure but for `apply`: the one place that knows what "forget this song" means.
   "Its file isn't there now: choose Don't want it for it.", `away` "Its drive isn't connected; plug it in first.",
   `folder_missing` "Its folder isn't found; put it back first.", `check_open` (missing's words), `no_trash` "Its
   drive has no Trash, so Discjockey leaves the file alone.", `finder_refused` "macOS didn't let Discjockey ask
-  Finder to move files to the Trash. Allow it in System Settings › Privacy & Security › Automation › Discjockey ›
-  Finder, then try again.", `trash_failed` "Finder couldn't move it to the Trash: {detail}", `stopped` "Stopped
+  Finder to move files to the Trash. Allow it in System Settings › Privacy & Security › Automation, then try
+  again." (the app is named by the `allow_finder` step: the Terminal for a command), `trash_failed` "Finder couldn't move it to the Trash: {detail}", `stopped` "Stopped
   before its turn."
 - `why_not(key, e, state, away, exists) -> str | None` (pure; `views.file_state` decides here / offline /
   folder_missing / file_missing).
