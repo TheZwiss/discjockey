@@ -409,8 +409,9 @@ export type Actions = {
   /** the panel foot's one filled button: the to-do's own action; null when it has none in the app (a lossy file
    *  is bought and dropped: its buy links and drop zone are its actions) */
   main: 'swap' | 'add_new' | 'rekordbox' | 'find' | 'finder' | 'download_again' | 'dont_want' | null;
-  /** a `missing_file` item (issue 43): the foot's one button (Download again filled, Don't want it… danger,
-   *  disabled with the engine's reason as tip and Hint) and the note on top of the body (line + hint); null otherwise */
+  /** a `missing_file` item (issue 43): the foot's button (Download again filled, Don't want it… danger, and for a
+   *  playlist song Don't want it… also under Download again: `foot.also`, issue 51), each disabled with the engine's
+   *  reason as tip and Hint, and the note on top of the body (line + hint); null otherwise */
   missing: { foot: MissingFoot; note: MissingNote } | null;
 };
 

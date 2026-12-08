@@ -17,6 +17,10 @@
   // (filter and search apply), Esc back to the anchor, ↑ ↓ one row from the anchor. Every selected row wears the
   // picked wash (`.sel`, as `ListRow selected pick`), only the anchor scrolls into view. Right-click on a selected row
   // keeps the selection; outside it selects that row alone. Double-click and Enter play the anchor.
+  // The menu's last item, after a rule, is the row's way out (issue 51), the engine's `removal`: Move to Trash… (its file
+  // is here), Don't want it… (its file waits as missing) or Never download (a playlist song the sync would look for).
+  // It acts on the selection when the row is in it, else on the row (libraryModel.menuKeys); the table's one RemovalFlow
+  // asks, runs the job and toasts the engine's words, and the item waits, dimmed, while one runs.
   // Row signals (D6): a dimmed lead is a song that left every playlist, a file that is away (an `AwayTag` in the
   // quality column says why), or a playlist song without a file (a dashed empty cover; "Waiting" in muted words or the
   // red NOT FOUND badge in the quality column). Only a row whose file is there plays.
@@ -30,11 +34,12 @@
   import { click as clickSelection, escape as escapeSelection, isSelected, single, type Selection } from '$lib/components/selectionModel';
   import type { LibraryRow, LibrarySort } from '$lib/bridge/types';
   import { api } from '$lib/bridge/client';
+  import { RemovalFlow } from '$lib/decisions';
   import {
     NOT_FOUND_WORD, columnsAt, localDay, notFoundTip, folderCell, gridColumns, lineTop, moveSelection,
     playable, playlistCell, rowAway, rowDim, rowInTodo, rowTitleTip, centerLine, keepLine, selectedIndex, selectAllRows, tableScope,
     sortColumns, sortState, subfolderCell, tableLines, titleNote, waitWords, windowSlice, type OptionalColumn, type SortColumn,
-    type TableKind, rowMenu,
+    type TableKind, menuKeys, rowMenu, type RowMenuItem,
   } from './libraryModel';
 
   let { rows, also = null, alsoHint = '', emptyLine = null, loading = false, kind = 'library', subfolders = false,
@@ -82,7 +87,9 @@
   let hovered = $state<string | null>(null);
   let centred = false;
   // `link`: the row's `track_link` (sources round row 18), so "Open in {Service}" is there when the menu opens
-  let menu: { id: string; x: number; y: number; todo: boolean; finder: boolean; link: LibraryRow['track_link'] } | null = $state(null);
+  let menu: { id: string; x: number; y: number; todo: boolean; finder: boolean; link: LibraryRow['track_link'];
+    removal: LibraryRow['removal'] } | null = $state(null);
+  const removal = new RemovalFlow();
   // the rows' own width (the `list` container's): what the optional columns follow
   let width = $state(0);
 
@@ -168,7 +175,8 @@
     // a row inside the selection keeps it (the menu acts on this row); outside it, the row alone
     if (!isSelected(sel, r.track_id)) onselect(single(r.track_id), false);
     // a file that isn't there can't be shown in Finder (the panel offers it only for a file that is there)
-    menu = { id: r.track_id, x: e.clientX, y: e.clientY, todo: rowInTodo(r), finder: playable(r), link: r.track_link };
+    menu = { id: r.track_id, x: e.clientX, y: e.clientY, todo: rowInTodo(r), finder: playable(r), link: r.track_link,
+      removal: r.removal };
   }
   // a quality badge asks "why is this weak?": it selects its row and opens the details (a double-click on it doesn't
   // also play: the badge is a button of its own)
@@ -181,6 +189,14 @@
     const id = menu?.id;
     menu = null;
     if (id) fn(id);
+  }
+  /** what a menu item does when picked */
+  function onpick(i: RowMenuItem, link: LibraryRow['track_link']): () => void {
+    if (i.kind === 'details') return () => pick(() => ondetails());
+    if (i.kind === 'finder') return () => pick(onfinder);
+    if (i.kind === 'open') return () => pick(() => { if (link) void api.open_external(link.url); });
+    if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id)); });
+    return () => pick(ontodo);
   }
 </script>
 
@@ -204,7 +220,7 @@
     <span class="tip"><InfoTip label="Keys and clicks" data-test="library-keys">Click a header to sort, again to turn it
       round. A click or ↑ ↓ selects a row and shows its details, unless you hid them. ⌘-click and ⇧-click select
       several rows, ⌘A all of them, Esc goes back to one. Double-click, Enter or the cover plays. ⌘I shows or hides the details; a quality badge shows them. Right-click: Show details, Show in Finder, Open
-      in to-do.</InfoTip></span>
+      in to-do; its Move to Trash…, Don't want it… or Never download acts on every selected row.</InfoTip></span>
   </div>
 {/snippet}
 
@@ -275,9 +291,8 @@
 {#if menu}
   {@const link = menu.link}
   <ContextMenu x={menu.x} y={menu.y} test="library-context-menu" onclose={() => (menu = null)}
-    items={rowMenu(menu).map((i) => ({ label: i.label, test: i.test, onpick: () =>
-      i.kind === 'details' ? pick(() => ondetails()) : i.kind === 'finder' ? pick(onfinder)
-        : i.kind === 'open' && link ? pick(() => void api.open_external(link.url)) : pick(ontodo) }))} />
+    items={rowMenu(menu).map((i) => ({ label: i.label, test: i.test, separator: i.separator, onpick: onpick(i, link),
+      disabled: i.kind === 'removal' && removal.busy }))} />
 {/if}
 
 <style>

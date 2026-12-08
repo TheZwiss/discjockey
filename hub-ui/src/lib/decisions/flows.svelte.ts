@@ -296,7 +296,8 @@ export class MissingFlow {
   /** Don't want it's question for `ids`, from the engine's dry run; null when it can't be asked or no song would run (the
    *  engine's words come as a toast). */
   async #question(ids: string[]): Promise<MissingConfirm | null> {
-    const r = await api.missing_files_preview(ids, 'dont_want');
+    let r: Awaited<ReturnType<typeof api.missing_files_preview>>;
+    try { r = await api.missing_files_preview(ids, 'dont_want'); } catch { r = { ok: false, kind: 'crashed', message: '' }; }
     if (!r.ok) { toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined }); return null; }
     if (!r.confirm) toasts.show({ tone: 'problem', title: r.words });
     return r.confirm;

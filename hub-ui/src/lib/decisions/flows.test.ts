@@ -767,6 +767,14 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     expect(flow.ended).toBeNull();
     expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', body: 'Another job is running.' });
   });
+
+  it('one song\'s Don\'t want it whose question can\'t be read (a crash) is the house problem toast and asks nothing', async () => {
+    const { ids } = env();
+    vi.spyOn(api, 'missing_files_preview').mockRejectedValueOnce(new Error('boom'));
+    await new MissingFlow().dontWant([ids.own]);
+    expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', title: problemCopy('crashed').title });
+    expect(get(confirmRequest)).toBeNull();
+  });
 });
 
 describe('DuplicateFlow', () => {
