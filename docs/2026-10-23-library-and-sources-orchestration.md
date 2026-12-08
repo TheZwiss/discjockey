@@ -576,10 +576,15 @@ superseded ones.
   logged, 18 calls, cache reads 1.1M, fresh 78k, out 10k, advisor 0k. 4ea88ffa (CLAUDE.md, README, manual, AGENTS.md,
   llms.txt "permanently"/"for good", issues.md 51 removed); pytest 8351 passed. Gate refused the first dispatch (the
   checklist Read was from before the compact; re-read, then it passed). Issue 51 ~1.30M.
+- 2026-12-08: issue 51 G2a window logic (Sonnet; material 29k measured, exp. ~250k): 158.7k logged, 44 calls, cache
+  reads 5.1M, fresh 157k, out 41k, advisor 0k. f5d92ad0 + static 8a5a164d; vitest 1845 passed. Exports for G2b:
+  missingFoot().also, rowMenu({removal}) item `separator: true` (ContextMenu has no separator yet: G2b's block change),
+  menuKeys, RemovalFlow.run(action, keys), TrashFlow, confirmOptions(); scenes trash_not_checked, trash_twelve,
+  removal_not_found. Decided: Never download acts on the selection too; fake next-try fix. Issue 51 ~1.46M.
 - **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
   tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
   fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
   LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
   review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
-  Spent ~1.30M. No release without the user's word. Phase 5 only on the user's go.
+  G2a done (f5d92ad0/8a5a164d). Spent ~1.46M. No release without the user's word. Phase 5 only on the user's go.
