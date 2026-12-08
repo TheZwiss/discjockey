@@ -564,7 +564,12 @@ superseded ones.
 - 2026-12-08: issue 51 G1b-1 (Sonnet, Trash engine) done: 18ba4ad5, suite 8317 passed; G1a CI 48079892745 green —
   263,197 tokens (est. ~250k on 36k), 66 calls, cache_read 11.4M, fresh 248k, out 74k, advisor 0k. Finder branch
   tested only against a fake osascript: Put Back is the user's live check (§8).
+- 2026-12-08: issue 51 G1b-2 (Sonnet, Trash bridge/views/command/fake) done: b774a94f + static 1d5444bc, suite 8351
+  passed; G1b-1 CI 48082346518 green — 303,552 tokens (est. ~250k on 41k), 102 calls, cache_read 20.5M, fresh 289k,
+  out 69k, advisor 0k. Running total issue 51: ~1.22M. User: PAUSE after this agent + report on rule adherence
+  (G1a 2x: material half guessed, sized from the planner's number, cross-layer group not split). Dispatch nothing
+  until the user says go on.
 - **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** plan ebdceda3 + G1a 682bf51f/ccadf467 on
-  feat/issue51-dont-want (WT i51). Next: G1b-2 (bridge/views/command/fake) → G1b-3 (docs) →
+  feat/issue51-dont-want (WT i51). PAUSED by the user. Next on go: G1b-3 (docs) →
   G2 (Opus ui-build) → review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI →
   merge into main. No release without the user's word. Phase 5 only on the user's go.
