@@ -594,10 +594,18 @@ superseded ones.
   never[local:n] for a linked own song; A1-2 Finder timeout reports trash_failed when the file went; A1-3 forget.apply
   catches only ValueError from delete_parked; A1-4 six starred §5 cases without a test). Touched tests 205 passed.
   File: scratchpad i51-review-A1.md. A2 (bridge+cli, material 45k, exp. ~180k) dispatched. Issue 51 ~1.87M.
+- 2026-12-08: issue 51 review A2 bridge+cli (Sonnet; material 45k, exp. ~180k): 204.6k logged, 60 calls, cache reads
+  8.3M, fresh 191k, out 47k, advisor 0k. Verdict ready after A2-1: Important A2-1 `_finder_steps` names "Discjockey" (from
+  a Terminal macOS asks about the terminal app: use `_app_name()`, drop it from trash.py:52's words, test); Minor A2-2
+  todo render shows also.will despite why_not, A2-3 never-download song with a file moves to `also` (test + doc line),
+  A2-4 `stopped` kind missing in ops.py docstring, A2-5 contract doc lacks the fake's trash bullet. Touched tests 1208
+  passed. MINE (rule "a write that chooses nothing = no job", wave B fix S, decided 2026-11-30): `missing_files` (both
+  actions) and `move_to_trash` start a job when every named song skips → answer before any job, as `login sign-out`
+  after fix S. Into the fix round. Review B (window, material 36k, exp. ~165k) dispatched. Issue 51 ~2.07M.
 - **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
   tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
   fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
   LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
   review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
-  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. A1 done (ready, 4 Minor). Spent ~1.87M. No release without the user's word. Phase 5 only on the user's go.
+  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. A1 (ready, 4 Minor), A2 (1 Important, 4 Minor) done. Spent ~2.07M. No release without the user's word. Phase 5 only on the user's go.
