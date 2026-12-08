@@ -154,3 +154,25 @@ def test_finder_saying_nothing_is_still_a_success_when_the_file_went(monkeypatch
         return completed(0, "")
     monkeypatch.setattr(macos_trash, "_osascript", finder)
     assert macos_trash.send(file) == macos_trash.UNKNOWN_PLACE
+
+
+def test_a_timeout_after_finder_moved_the_file_is_a_success_and_a_timeout_with_the_file_there_is_a_failure(monkeypatch, tmp_path):
+    monkeypatch.delenv(macos_trash.ENV)
+    gone = tmp_path / "gone.aiff"
+    gone.write_bytes(b"x")
+
+    def late(path):
+        gone.unlink()                                  # Finder finished after osascript was given up on
+        raise subprocess.TimeoutExpired("osascript", 60)
+    monkeypatch.setattr(macos_trash, "_osascript", late)
+    assert macos_trash.send(gone) == macos_trash.UNKNOWN_PLACE
+
+    there = tmp_path / "there.aiff"
+    there.write_bytes(b"x")
+
+    def never(path):
+        raise subprocess.TimeoutExpired("osascript", 60)
+    monkeypatch.setattr(macos_trash, "_osascript", never)
+    with pytest.raises(macos_trash.TrashRefused) as e:
+        macos_trash.send(there)
+    assert e.value.reason == "trash_failed" and there.exists()

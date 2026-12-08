@@ -135,6 +135,8 @@ def send(path: Path | str) -> str:
     try:
         done = _osascript(path)
     except subprocess.TimeoutExpired:
+        if not os.path.lexists(path):  # the Apple event was with Finder and it finished: the file went
+            return UNKNOWN_PLACE
         raise TrashRefused(TRASH_FAILED, f"Finder did not answer within {TIMEOUT_S} seconds") from None
     except OSError as e:
         raise TrashRefused(TRASH_FAILED, str(e)) from None

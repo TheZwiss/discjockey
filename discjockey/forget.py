@@ -25,7 +25,7 @@ from datetime import date, datetime
 from . import library, ops, report as rep
 from .models import is_own
 
-PARKED_LEFT = "Its parked file was not in Upgrades ready, so it was left alone."
+PARKED_LEFT = "Its parked file could not be deleted, so it was left alone."
 
 
 @dataclass(frozen=True)
@@ -68,7 +68,8 @@ def never_entry(key: str, e: Mapping, today: date | str) -> tuple[str, dict] | N
 
 def forget(state: dict, keys: Sequence[str], today: date | str) -> list[Forgotten]:
     """Forgets each song of `keys` in the snapshot `state`: its entry leaves `state["tracks"]` and a song in a playlist
-    gets (or, when its key already has one, replaces and merges the tokens of) its Never download entry. Returns one
+    gets (or, when its key already has one, replaces and merges the tokens of) its Never download entry; an own song
+    linked to a playlist song that is already on Never download under its own key moves that entry to the playlist token. Returns one
     `Forgotten` per song in the order given (a key twice counts once, a key no song has is left out). Does not save."""
     out: list[Forgotten] = []
     never = state.setdefault("never", {})
@@ -81,6 +82,8 @@ def forget(state: dict, keys: Sequence[str], today: date | str) -> list[Forgotte
         if entry is not None:
             never_key, data = entry
             kept = (never.get(never_key) or {}).get("tokens") or []
+            if never_key != key and key in never:  # an own song already on Never download under its own key
+                kept = [*kept, *(never.pop(key).get("tokens") or [])]
             data["tokens"] = list(dict.fromkeys([*data["tokens"], *kept]))
             never[never_key] = data
         del state["tracks"][key]
@@ -92,8 +95,8 @@ def forget(state: dict, keys: Sequence[str], today: date | str) -> list[Forgotte
 def apply(paths: library.Paths, state: dict, forgotten: Sequence[Forgotten], *, when: datetime, what: str,
           notes: Mapping[str, str] | None = None) -> None:
     """Writes what `forget` changed, under the caller's library lock: one `save_state`, then each parked better version
-    is deleted (`library.delete_parked`; a record pointing outside `Upgrades ready/` leaves that file alone and the log
-    says so), then one `ops.log_operation` per song named `what` (`notes`: song key -> the line's message), then the
+    is deleted (`library.delete_parked`; a record pointing outside `Upgrades ready/`, or a file that cannot be deleted,
+    leaves that file alone and the log says so), then one `ops.log_operation` per song named `what` (`notes`: song key -> the line's message), then the
     not-lossless list is written again (the forgotten songs leave it). Nothing happens for no song. The save comes
     first, so a crash leaves at worst an orphan download, never a record naming a deleted file."""
     if not forgotten:
@@ -105,7 +108,7 @@ def apply(paths: library.Paths, state: dict, forgotten: Sequence[Forgotten], *, 
             continue
         try:
             library.delete_parked(paths, f.parked)
-        except ValueError:  # not Discjockey's download: the file stays where it is
+        except (ValueError, OSError):  # not Discjockey's download, or not deletable: the file stays where it is
             left_alone.add(f.key)
     for f in forgotten:
         message = " ".join(m for m in ((notes or {}).get(f.key), PARKED_LEFT if f.key in left_alone else None) if m)

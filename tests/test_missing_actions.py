@@ -185,6 +185,17 @@ def test_dont_want_it_forgets_the_song_its_row_and_its_parked_download_and_no_ot
     assert {("t4", "don't want"), ("t5", "don't want")} <= logged
 
 
+def test_a_hidden_song_is_forgotten_when_it_is_named(lib):
+    """Issue 51 plan §5: Select all leaves a hidden song out (pinned in test_missing_views); naming it is allowed."""
+    api, rec, paths = lib
+    st = load_state(paths)
+    st["tracks"]["t5"]["hidden"] = True
+    write_state(paths, st)
+    assert entries(paths)["t5"].get("hidden") is True
+    f = wait_job(api, rec, api.missing_files(["t5"], "dont_want"))
+    assert f.ok and f.result["done"] == ["t5"] and "t5" not in entries(paths)
+
+
 def test_a_playlist_song_goes_on_never_download_and_the_words_say_so(lib):
     api, rec, paths = lib
     f = wait_job(api, rec, api.missing_files(["t1", "t5"], "dont_want"))

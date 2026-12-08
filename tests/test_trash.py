@@ -19,7 +19,9 @@ from discjockey import db, events, library, macos_trash, missing, trash
 from discjockey.events import CancelToken
 from discjockey.hub import outcomes
 from discjockey.library import load_state
+from discjockey.planner import plan
 from discjockey.rekordbox import locate, match as rb_match
+from test_planner import TODAY as PLAN_DAY, pl, tr
 
 NOW = datetime(2026, 12, 8, 10, 0, 0)
 OWN = "Library/Mine/Mine - Own Song.aiff"
@@ -461,6 +463,47 @@ def test_the_step_is_journaled_before_the_first_file_goes(lib, monkeypatch):
         [OWN, "Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff"])
     with db.connect(lib.db_file, read_only=True) as conn:
         assert db.pending_ops(conn) == []
+
+
+def plan_of(paths, state, *lines):
+    return plan(list(lines), state, [e["path"] for e in state["tracks"].values() if e.get("path")], PLAN_DAY)
+
+
+def test_an_own_song_that_a_question_asks_about_leaves_to_do_when_it_is_trashed(lib):
+    """Plan §5: "Is this the same song?" names an own file; with the file gone and the song forgotten the question is stale."""
+    other = tr("n1", "Own Song", "Another Artist", 181000)               # plausibly the own song, not certainly
+    line = pl("Mine", other)
+    [q] = plan_of(lib, load_state(lib), line).questions
+    assert (q.song_key, q.own_key) == ("n1", "local:1")
+    results, state = go(lib, ["local:1"])
+    assert [r.state for r in results] == ["done"] and "local:1" not in state["tracks"]
+    assert plan_of(lib, state, line).questions == []
+
+
+def test_trashing_one_song_of_a_duplicate_pair_dissolves_the_pair_at_the_next_plan(lib):
+    state = load_state(lib)
+    state["tracks"]["local:3"] = own("Gimme Gimme", 3)                    # certainly t1's song: the same name and length
+    state["tracks"]["local:3"].update(artist="Vatoz Locoz", duration_ms=156000)
+    write(lib, state["tracks"]["local:3"]["path"], b"the same song, another copy")
+    write_state(lib, state)
+    line = pl("Hard_Bounce", tr("t1", "Gimme Gimme", "Vatoz Locoz", 156000))
+    [group] = plan_of(lib, load_state(lib), line).duplicates
+    assert group.why == "same_song" and len(group.file_ids) == 2
+    results, state = go(lib, ["local:3"])
+    assert [r.state for r in results] == ["done"]
+    assert plan_of(lib, state, line).duplicates == [] and "t1" in state["tracks"]
+
+
+def test_a_song_already_on_never_download_gets_one_entry_with_the_tokens_merged_and_todays_day(lib):
+    state = load_state(lib)
+    state["tracks"]["t1"]["aliases"] = ["alias-1"]
+    state["never"] = {"t1": {"artist": "Old", "title": "Old", "folder": "Z", "at": "2026-01-01", "tokens": ["t1", "old-2"]}}
+    write_state(lib, state)
+    results, state = go(lib, ["t1"])
+    assert [r.state for r in results] == ["done"]
+    assert list(state["never"]) == ["t1"] and state["never"]["t1"]["at"] == NOW.date().isoformat()
+    assert state["never"]["t1"]["tokens"] == ["t1", "alias-1", "old-2"] and state["never"]["t1"]["artist"] == "Vatoz Locoz"
+    assert "t1" not in load_state(lib)["tracks"] and load_state(lib)["never"] == state["never"]
 
 
 # --- crash and recovery (D11) ---

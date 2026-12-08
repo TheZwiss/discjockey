@@ -58,6 +58,20 @@ def test_an_entry_the_key_already_has_is_replaced_and_its_tokens_are_merged():
     assert entry_["at"] == "2026-12-08" and entry_["tokens"] == ["sp1", "b", "a"] and entry_["artist"] == "Artist"
 
 
+def test_an_own_song_already_on_never_download_under_its_own_key_leaves_no_ghost_entry():
+    state = {"tracks": {"local:1": e(in_playlists=True, aliases=["qobuz:9"], folder="Techno")},
+             "never": {"local:1": {"artist": "Old", "title": "Old", "folder": "Z", "at": "2026-01-01",
+                                   "tokens": ["qobuz:5"]}}}
+    [f] = forget.forget(state, ["local:1"], DAY)
+    assert f.never_key == "qobuz:9"
+    assert "local:1" not in state["never"]
+    assert state["never"]["qobuz:9"]["tokens"] == ["qobuz:9", "qobuz:5"]
+    # an own song with no playlist token has no entry to move: what is under its key stays
+    state = {"tracks": {"local:2": e(in_playlists=True, aliases=[])}, "never": {"local:2": {"at": "2026-01-01"}}}
+    forget.forget(state, ["local:2"], DAY)
+    assert state["never"] == {"local:2": {"at": "2026-01-01"}}
+
+
 def test_a_key_twice_or_no_song_is_forgotten_once_or_left_out_and_the_parked_file_is_named():
     state = {"tracks": {"x": e(upgrade={"file": "Upgrades ready/A/x.aiff"})}}
     out = forget.forget(state, ["x", "x", "nope"], DAY)
@@ -95,6 +109,33 @@ def test_apply_never_deletes_a_file_outside_upgrades_ready(tmp_path, monkeypatch
     forget.apply(paths, state, forget.forget(state, ["x"], DAY), when=NOW, what="don't want")
     assert (mine / "mine.aiff").read_bytes() == b"the user's own"
     assert logged == [forget.PARKED_LEFT]
+
+
+def test_a_parked_file_that_cannot_be_deleted_does_not_stop_the_other_songs_or_the_log(tmp_path, monkeypatch):
+    paths = library.Paths(tmp_path, support=tmp_path / '.support')
+    (tmp_path / "Upgrades ready" / "A").mkdir(parents=True)
+    first = tmp_path / "Upgrades ready" / "A" / "x.aiff"
+    second = tmp_path / "Upgrades ready" / "A" / "y.aiff"
+    first.write_bytes(b"1")
+    second.write_bytes(b"2")
+    real = forget.library.delete_parked
+
+    def locked(p, rel):
+        if rel.endswith("x.aiff"):
+            raise PermissionError("locked")
+        return real(p, rel)
+    logged: list[tuple[str, str]] = []
+    listed: list[str] = []
+    monkeypatch.setattr(forget.library, "delete_parked", locked)
+    monkeypatch.setattr(forget.library, "save_state", lambda p, s: None)
+    monkeypatch.setattr(forget.ops, "log_operation", lambda p, when, key, before, what, result, msg: logged.append((key, msg)))
+    monkeypatch.setattr(forget.rep, "write_not_lossless", lambda p, s: listed.append("list"))
+    state = {"tracks": {"x": e(upgrade={"file": "Upgrades ready/A/x.aiff"}),
+                        "y": e(upgrade={"file": "Upgrades ready/A/y.aiff"})}}
+    forget.apply(paths, state, forget.forget(state, ["x", "y"], DAY), when=NOW, what="don't want")
+    assert logged == [("x", forget.PARKED_LEFT), ("y", "")] and listed == ["list"]
+    assert first.exists() and not second.exists()
+    assert forget.PARKED_LEFT == "Its parked file could not be deleted, so it was left alone."
 
 
 def test_apply_with_no_song_does_nothing(tmp_path, monkeypatch):
@@ -195,6 +236,18 @@ def test_a_forgotten_playlist_songs_other_tokens_leave_the_view_too():
     assert [r["track_id"] for r in out["rows"]] == ["b", "c", "g", "unheard"]   # a and alias-a were one song, both gone
     files = views.library_files(state, "playlist", "Techno", lines=[TECHNO, HOUSE], records=techno_records()).keys
     assert "a" not in files
+
+
+def test_a_never_song_that_still_has_a_file_shows_under_also():
+    """D5 leaves a Never download song out of the playlist's rows and count; its file, still in the playlist's own Library
+    folder, is shown as any file of that folder whose song the playlist doesn't hold (D3: no hidden row for a file)."""
+    state = playlist_state()
+    state["never"] = {"a": {"artist": "Example Artist", "title": "One", "folder": "Techno", "at": "2026-12-01",
+                            "tokens": ["a"]}}
+    out = playlist_view(state)
+    assert [r["track_id"] for r in out["rows"]] == ["b", "c", "g", "unheard"]
+    assert sorted(r["track_id"] for r in out["also"]) == ["a", "d"]            # a: its file; d: not held by the playlist
+    assert out["songs"] == {"listed": 4, "with_file": 2}                        # the count leaves a out
 
 
 def test_a_song_not_on_never_download_stays_in_the_view():
