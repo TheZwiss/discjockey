@@ -609,10 +609,16 @@ superseded ones.
   order not table order, B-7 RemovalFlow.busy comment. PLANNED phase 6: missingFoot's disabled/tip/hint from why_not.
   File scratchpad i51-review-B.md. Fix rounds split by context: F1 Python (A1-1..4, A2-1..5, X-1; material 36k, exp.
   ~200k) dispatched, then F2 window (B-1..7, exp. ~130k). Issue 51 ~2.23M.
+- 2026-12-08: issue 51 fix F1 Python (Sonnet fix-round; material 36k, exp. ~200k): 199.7k logged, 72 calls, cache
+  reads 9.7M, fresh 186k, out 45k, advisor 0k. d681b4e1 (A1-1..4, A2-3 test), 71d12441 (A2-1 `_app_name()` in the Finder
+  step, A2-2, A2-4, A2-5, X-1: `CliApi.prejob_missing_files` / `prejob_move_to_trash` answer `ok` at once with the
+  skipped rows when every named song skips, no job, exit 0 (was 7); the window path unchanged, it never calls then).
+  pytest 8365 passed. Left: macos_trash/trash.py header words "Discjockey may control Finder" (loose for a Terminal:
+  into F2 as a comment fix). Issue 51 ~2.43M.
 - **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
   tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
   fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
   LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
   review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
-  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. Reviews A1/A2/B done; fix F1 (Python) → F2 (window) → rehearsal → verify + CI → merge. Spent ~2.23M. No release without the user's word. Phase 5 only on the user's go.
+  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. Reviews A1/A2/B done; fix F1 (Python) → F2 (window) → rehearsal → verify + CI → merge. F1 done (d681b4e1/71d12441). Spent ~2.43M. No release without the user's word. Phase 5 only on the user's go.
