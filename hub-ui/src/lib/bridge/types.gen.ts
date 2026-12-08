@@ -2400,6 +2400,35 @@ export type Stopped = {
   stopped: boolean;
 };
 /**
+ * Why a song's file can't go to the Trash (`trash.REASONS`), the first that applies: `no_song`, `no_file`,
+ * `not_here` (its file isn't there now: Don't want it is its action), `away` (its drive isn't connected),
+ * `folder_missing`, `check_open` (an open rekordbox check), `no_trash` (its drive has no Trash); a run adds
+ * `finder_refused` (macOS did not let Discjockey ask Finder: the run stops), `trash_failed` (Finder could not
+ * move that file) and `stopped` (Stop came before its turn).
+ */
+export type TrashReason =
+  | 'no_song'
+  | 'no_file'
+  | 'not_here'
+  | 'away'
+  | 'folder_missing'
+  | 'check_open'
+  | 'no_trash'
+  | 'finder_refused'
+  | 'trash_failed'
+  | 'stopped';
+/** What a Library row's right-click offers to get rid of its song (issue 51, `views.removal_of`). */
+export type RowRemoval = {
+  /**
+   * `dont_want`: the file waits as missing (Don't want it, `missing_files`); `trash`: the file is here (Move
+   * to Trash, `move_to_trash`); `never`: a playlist song without a file the sync plan holds (`never_download`,
+   * asks nothing).
+   */
+  action: 'dont_want' | 'trash' | 'never';
+  /** The menu item's words ("Don't want it…", "Move to Trash…", "Never download"). */
+  label: string;
+};
+/**
  * One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
  * folder: `folder` is empty and `in_playlists` false.
  */
@@ -2447,6 +2476,128 @@ export type LibraryRow = TrackRow & {
   in_missing_files: boolean;
   /** The song's page on its service, for the row menu's "Open in {Service}"; null: no page known. */
   track_link: TrackLink | null;
+  /**
+   * What the row's right-click offers to get rid of the song, last in the menu; null: nothing (its drive isn't
+   * connected, its folder isn't found, or a song without a file the sync plan lacks).
+   */
+  removal: RowRemoval | null;
+};
+/** One file the Move to Trash question lists. */
+export type TrashFile = {
+  /** The file's name. */
+  name: string;
+  /** Where it is, in the Folder column's words. */
+  place: string;
+};
+/** The rekordbox part of the Move to Trash question. */
+export type TrashNote = {
+  /** "In your rekordbox collection" or "rekordbox not checked". */
+  title: string;
+  /** What rekordbox will show, or why it could not be looked at. */
+  text: string;
+};
+/** The Move to Trash question as the engine words it (`trash.confirm_for`): the plural for several files. */
+export type TrashConfirm = {
+  /** The question ("Move this file to the Trash?"). */
+  title: string;
+  /** What is forgotten, what happens to a playlist song, and Put Back. */
+  body: string;
+  /** The button's words, "Move to Trash". */
+  confirm_label: string;
+  /** The button's tone. */
+  tone: 'danger';
+  /** The files that will go, in order. */
+  files: TrashFile[];
+  /**
+   * The rekordbox warning; null when rekordbox holds none of the files or this Mac has no rekordbox library.
+   */
+  note: TrashNote | null;
+};
+/** One song of `move_to_trash_preview` (`trash.preview`). */
+export type TrashPreviewItem = {
+  /** The song's key. */
+  track_id: string;
+  /** The artist. */
+  artist: string;
+  /** The title. */
+  title: string;
+  /** The file's name; empty when the song has no file. */
+  file: string;
+  /** Where the file is, in the Folder column's words. */
+  place: string;
+  /** Whether the file goes now. */
+  will: boolean;
+  /** Why not, null when `will`. */
+  reason: TrashReason | null;
+  /** What happens ("Goes to the Trash; never downloaded again"), or the reason's sentence. */
+  words: string;
+  /** The song goes on Never download (a song in a playlist); false for a song that will not run. */
+  never: boolean;
+  /** A parked better version waits; it is deleted with the song. */
+  upgrade_waiting: boolean;
+  /** How many rekordbox tracks hold the file; null when rekordbox was not read or the file will not go. */
+  in_rekordbox: number | null;
+};
+/** What `move_to_trash_preview` found in rekordbox's collection (read only). */
+export type TrashRekordbox = {
+  /**
+   * `ready`: read; `none`: no rekordbox library on this Mac (or no file will go, so none was read);
+   * `unreadable`: it could not be read, or a writer holds it (`writing`).
+   */
+  state: 'ready' | 'none' | 'unreadable';
+  /** Something that writes rekordbox's library holds it just now, so it was not opened. */
+  writing: boolean;
+  /** How many of the files that will go rekordbox's collection holds. */
+  holding: number;
+};
+/**
+ * `move_to_trash_preview`: what Move to Trash would do for these songs, one item per song in the order asked.
+ */
+export type TrashPreview = {
+  /** One item per song. */
+  items: TrashPreviewItem[];
+  /** How many will run. */
+  n: number;
+  /** How many will not. */
+  skipped: number;
+  /** The one line ("Moves 2 files to the Trash; 1 is skipped."). */
+  words: string;
+  /** The question for the songs that run; null when none runs. */
+  confirm: TrashConfirm | null;
+  /** What rekordbox's collection holds of the files that will go. */
+  rekordbox: TrashRekordbox;
+};
+/** One song of a finished `move_to_trash` job. */
+export type TrashItemResult = {
+  /** The song's key. */
+  track_id: string;
+  /** What became of it. */
+  state: 'done' | 'skipped';
+  /** Why it was skipped, null when done. */
+  reason: TrashReason | null;
+  /** A done song's `will` sentence or a skipped song's reason sentence. */
+  words: string | null;
+  /**
+   * Where the file went, an absolute path in the Trash ("the Trash" when Finder did not say where); null for a
+   * skip.
+   */
+  trashed_to: string | null;
+};
+/**
+ * `JobFinished.result` of `move_to_trash`. Stop ends the job `stopped` and every song skipped ends it
+ * `changed`, each with this result kept.
+ */
+export type TrashResult = {
+  /** One row per song, in the order asked. */
+  results: TrashItemResult[];
+  /** The keys of the songs whose file went to the Trash. */
+  done: string[];
+  /** The keys of the songs skipped. */
+  skipped: string[];
+  /** The one line in the past ("Moved 2 files to the Trash; 1 is skipped."). */
+  words: string;
+  /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
+  recovered: [string, boolean][];
 };
 /** The folder at a glance, unaffected by the search and the filter. Only the rows with a file count. */
 export type LibrarySummary = {

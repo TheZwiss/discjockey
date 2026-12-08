@@ -61,7 +61,7 @@ export const missingAction = (s: FakeState, t: FakeTrack): MissingAction =>
 /** missing.also_for: a Download again song gets Don't want it as a second button */
 const alsoAction = (s: FakeState, t: FakeTrack): MissingAction | null => (missingAction(s, t) === DOWNLOAD_AGAIN ? DONT_WANT : null);
 /** forget.goes_on_never: forgetting the song puts it on Never download (it is in a playlist) */
-const goesOnNever = (t: FakeTrack): boolean => !!t.in_playlists;
+export const goesOnNever = (t: FakeTrack): boolean => !!t.in_playlists;
 
 /** missing.place_refused: the message of the refusal the sync's phase recorded on the parked upgrade, else null */
 export const placeRefused = (t: FakeTrack): string | null => t.upgrade?.auto_refused?.message || null;

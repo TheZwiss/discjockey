@@ -679,6 +679,9 @@ DRIVERS = {
     "removal_preview": lambda api, rec: api.removal_preview(_watched_id(api, rec)),
     "missing_files": lambda api, rec: wait_job(api, rec, api.missing_files(["t3"], "download_again")),  # a skipped song: the job still takes its lock
     "missing_files_preview": lambda api, rec: api.missing_files_preview(["t2"], "download_again"),
+    "move_to_trash": lambda api, rec: wait_job(api, rec, api.move_to_trash(["t3"])),  # a skipped song (no file): the job still takes its lock
+    # a song whose file is there: the dry run reads rekordbox's library under the shared hold
+    "move_to_trash_preview": lambda api, rec: _with_rekordbox(api, lambda: api.move_to_trash_preview(["t1"])),
     "edit_favourites": lambda api, rec: api.edit_favourites("add", [sorted(api._sidebar_targets()[0])[0]]),  # a brief save: no lock
     "set_favourites": lambda api, rec: api.set_favourites([sorted(api._sidebar_targets()[0])[0]]),
     "set_crates_shown": lambda api, rec: api.set_crates_shown([_crate(api, rec)], False),

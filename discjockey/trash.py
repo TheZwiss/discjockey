@@ -60,6 +60,7 @@ NO_DETAIL = "it did not work"  # `trash_failed` when Finder said nothing
 # `views.file_state`'s answers that stop a song, as reasons
 FILE_STATE_REASON = {"offline": "away", "folder_missing": "folder_missing", "file_missing": "not_here"}
 
+MENU_LABEL = "Move to Trash…"  # the Library right-click item (it asks first, so it has the dots)
 WILL = {"never": "Goes to the Trash; never downloaded again", "plain": "Goes to the Trash"}
 
 # The question (plan §4): sentence 1 names what is forgotten, sentence 2 (the playlist songs, Don't want it's words) the

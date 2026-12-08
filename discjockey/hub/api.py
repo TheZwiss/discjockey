@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Callable
 from urllib.parse import quote
 
 from .. import __version__, align, browsers, candidates, config, db, library, ops, planner, playlists_file as pf, qobuz
-from .. import aiff_plan as plans, audio, cdj, missing, models, quality
+from .. import aiff_plan as plans, audio, cdj, macos_trash, missing, models, quality, trash
 from .. import app_update as update_check, tool_updates, tools
 from .. import folders as folders_mod, importer, scanner, sources, tidy
 from ..sources import soundcloud, spotify, youtube_music
@@ -103,7 +103,7 @@ NEWER_CHECK_STEP = "This track was changed again after this batch, so its check 
 CHECK_ENDS_UNDO = " Their undo has ended: `track undo` can't put them back any more."
 BATCH_OR_TRACKS = "Name the tracks or a batch, not both."
 NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "rekordbox restore", "library facts", "folder add", "folder remove",
-                         "missing download", "missing dont-want", "duplicate keep", "version add-file", "version reject", "version use"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file`, `version reject` and `version use`: `--if-rev`, one song)
+                         "missing download", "missing dont-want", "track trash", "duplicate keep", "version add-file", "version reject", "version use"))  # run on what is there when the write runs: no plan to run (`duplicate keep`: its `dup:` id is the guard; `version add-file`, `version reject` and `version use`: `--if-rev`, one song)
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
@@ -138,7 +138,7 @@ LIBRARY_METHODS = frozenset((
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
     "watched_folders", "set_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
-    "missing_files_preview", "missing_files",
+    "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash",
 ))
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
@@ -1471,7 +1471,8 @@ class HubApi:
                              records=records, watched=folders, fetched=prep.fetched if prep else [],
                              planned={k: t["aliases"] for k, t in (prep.state["tracks"] if prep else {}).items()
                                       if t.get("aliases")},
-                             aiff_stopped=views.stopped_batch(self._aiff_batches(), scope="library:"))
+                             aiff_stopped=views.stopped_batch(self._aiff_batches(), scope="library:"),
+                             in_plan=frozenset(a.track_id for a in prep.plan.actions) if prep else frozenset())
 
     @bridge
     def track(self, track_id: str) -> dict:
@@ -3518,6 +3519,77 @@ class HubApi:
         return {"job_id": self._jobs.start("missing_files", work,
                                            track_id=ids[0] if len(ids) == 1 else None).id}
 
+    def _read_rekordbox(self, reading: Callable) -> tuple[dict, str | None, object]:
+        """`reading(master)` on rekordbox's library, opened as `rekordbox_preview` does (read-only, `rekordbox.lock`
+        shared and without waiting: while a writer holds it master.db is never opened). Returns (the `MatchRekordbox`
+        part, the words that say why nothing was read or None, what `reading` returned or None). No library on this Mac,
+        a library that cannot be read and a writer are all answered here, never raised."""
+        def part(state: str, problem: str | None = None, writing: bool = False) -> dict:
+            return {"state": state, "state_text": rekordbox_words(state, problem)[0], "writing": writing}
+
+        place = self._svc.rekordbox_place()
+        if place is None or not place.db.is_file():
+            return part("none"), engine_words.MATCH_NO_REKORDBOX, None
+        running = bool(self._svc.rekordbox_running())
+        with rb_lock.reader_lock(self._support.support) as free:
+            if not free:
+                return part("unreadable", writing=True), engine_words.WRITING_WORDS, None
+            try:
+                return part("ready"), None, rb_match.read(place, running, reading)
+            except rekordbox.Unreadable as e:
+                state_text, problem_text = rekordbox_words("unreadable", e.problem)
+                return part("unreadable", e.problem), problem_text or state_text, None
+
+    @bridge
+    def move_to_trash_preview(self, track_ids: list[str]) -> dict:
+        """What Move to Trash would do for these songs, answered before it runs (issue 51, plan §3.2; the dry run of `track
+        trash`): `trash.preview`'s `{items, n, skipped, words, confirm, rekordbox}`, one item per song in the order asked
+        with `will` and, when it can't, its `reason` and `words`; `confirm` names the files that go and holds the rekordbox
+        note. Reads only: no library lock (rekordbox's library is read through `_read_rekordbox`, which answers a writer or
+        an unreadable library as `rekordbox.state`, never as a problem), and no file is touched."""
+        ids = self._track_list(track_ids)
+        state = self._state()
+        return trash.preview(state, ids, self._paths.root, self._place(state), self._away_roots(), self._read_rekordbox)
+
+    @bridge
+    def move_to_trash(self, track_ids: list[str]) -> dict:
+        """Move to Trash for songs whose file is there (issue 51; plan §3.2, D7-D13): a write job (kind "trash"). Each
+        song's file goes to the macOS Trash (`macos_trash.py`, Finder's Put Back returns it) and the song is forgotten as
+        Don't want it forgets it (`trash.run`; a playlist song goes on Never download). Each song is asked again when the
+        job runs: one that changed since the click is `skipped` with its reason. The result is `{results, done, skipped,
+        words, recovered}`; Stop ends the job `stopped` and every song skipped ends it `changed`, each with the result
+        kept. A `finder_refused` song carries the person's step (allow Discjockey to control Finder: `_result_words`' `person_steps`,
+        the command line's envelope) and, when no file went, its sentence is the job's message. A file is never
+        deleted: it only goes to the Trash, and only for the songs named here."""
+        ids = self._track_list(track_ids)
+
+        def work(ctx) -> dict:
+            state, recovered = self._begin()
+            results = trash.run(self._paths, ids, now=self._svc.now, state=state, cancel=ctx.token,
+                                away=self._away_roots(), emit=ctx.emit)
+            body = {"results": [r.to_dict() for r in results],
+                    "done": [r.track_id for r in results if r.state == "done"],
+                    "skipped": [r.track_id for r in results if r.state == "skipped"],
+                    "words": trash.run_words(results), "recovered": recovered}
+            if any(r.reason == trash.STOPPED for r in results):
+                ctx.failed_result = body  # what went before the Stop stays done: the result says which
+                raise OpProblem(body["words"], "stopped")
+            if not body["done"]:
+                ctx.failed_result = body
+                # Finder's refusal is what the person has to put right: the toast says it, not "2 files are skipped"
+                refused = next((r for r in results if r.reason == macos_trash.FINDER_REFUSED), None)
+                raise OpProblem(refused.words if refused else body["words"], "changed")
+            return body
+
+        return {"job_id": self._jobs.start("trash", work, track_id=ids[0] if len(ids) == 1 else None).id}
+
+    @staticmethod
+    def _finder_steps(result: Mapping) -> list[dict]:
+        """The step only the person can do when Finder refused a file (`macos_trash.FINDER_REFUSED`), else none."""
+        if any(r.get("reason") == macos_trash.FINDER_REFUSED for r in result.get("results") or ()):
+            return [outcomes.person_step("allow_finder", app="Discjockey")]
+        return []
+
     def _plan_run(self, plan_id: str, mode: str, ids: list[str], state: dict, typed: set[str] | None = None
                   ) -> tuple[list[str], list[batches.ItemResult], dict]:
         """A run with a plan (design §7.1): the songs of `ids` that still stand as the dry run saw them (`_bind_plan`
@@ -4518,7 +4590,10 @@ class HubApi:
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
-        if method in ("missing_files", "missing_files_preview", "keep_preview", "hide", "never_download",
+        if method == "move_to_trash" and isinstance(result.get("words"), str):
+            steps = self._finder_steps(result)
+            return {"message": result["words"], **({"person_steps": steps} if steps else {})}
+        if method in ("missing_files", "missing_files_preview", "move_to_trash_preview", "keep_preview", "hide", "never_download",
                   "add_file_preview", "reject_preview", "use_preview") \
                 and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
@@ -6287,27 +6362,6 @@ class CliApi(HubApi):
         return preview_words(answer)
 
     # --- does rekordbox match the library? (`rekordbox match`, `library superseded`; `doctor` calls the helpers) ---
-
-    def _read_rekordbox(self, reading: Callable) -> tuple[dict, str | None, object]:
-        """`reading(master)` on rekordbox's library, opened as `rekordbox_preview` does (read-only, `rekordbox.lock`
-        shared and without waiting: while a writer holds it master.db is never opened). Returns (the `MatchRekordbox`
-        part, the words that say why nothing was read or None, what `reading` returned or None). No library on this Mac,
-        a library that cannot be read and a writer are all answered here, never raised."""
-        def part(state: str, problem: str | None = None, writing: bool = False) -> dict:
-            return {"state": state, "state_text": rekordbox_words(state, problem)[0], "writing": writing}
-
-        place = self._svc.rekordbox_place()
-        if place is None or not place.db.is_file():
-            return part("none"), engine_words.MATCH_NO_REKORDBOX, None
-        running = bool(self._svc.rekordbox_running())
-        with rb_lock.reader_lock(self._support.support) as free:
-            if not free:
-                return part("unreadable", writing=True), engine_words.WRITING_WORDS, None
-            try:
-                return part("ready"), None, rb_match.read(place, running, reading)
-            except rekordbox.Unreadable as e:
-                state_text, problem_text = rekordbox_words("unreadable", e.problem)
-                return part("unreadable", e.problem), problem_text or state_text, None
 
     def _library_files(self, state: dict) -> dict[str, tuple[str, Path]]:
         """The folded absolute path of every song's current file -> (the song's key, the file's path)

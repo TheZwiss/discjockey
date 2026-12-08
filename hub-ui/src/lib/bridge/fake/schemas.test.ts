@@ -53,6 +53,11 @@ async function planned(b: Bridge): Promise<string> {
   const p = (await b.sync_preview()) as { groups?: { actions?: { track_id: string }[] }[]; never?: { track_id: string }[] };
   return p.groups?.flatMap((g) => g.actions ?? [])[0]?.track_id ?? p.never?.[0]?.track_id ?? 't2';
 }
+/** The last song of the Library (Move to Trash forgets it; the other samples name t2 and must still find theirs). */
+async function lastTrack(b: Bridge): Promise<string> {
+  const lib = (await b.library('all', null, '', 'all', null)) as { rows?: { track_id: string }[] };
+  return lib.rows?.[lib.rows.length - 1]?.track_id ?? 't1';
+}
 /** `start_sync(plan_id, selected)`: the plan the fake shows, with nothing ticked (a quiet sync). */
 async function startSyncArgs(b: Bridge): Promise<unknown[]> {
   return [((await b.sync_preview()) as { plan_id: string | null }).plan_id, []];
@@ -65,9 +70,9 @@ const SAMPLE_ARGS: Record<string, Args> = {
   set_crates_shown: [['/Users/you/Music/Rekordbox Library/Hardtechno'], null],
   stop_refresh: [], stop: [], stop_sign_in: [], refresh: [false], start_sync: startSyncArgs, save_limits: ['qobuz', 60, 0],
   mark_warnings_seen: ['qobuz'], rescan_library: [],
-  todo: ['all', true], track: ['t2'], missing_files_preview: [['t1', 't2'], 'download_again'],
+  todo: ['all', true], track: ['t2'], missing_files_preview: [['t1', 't2'], 'download_again'], move_to_trash_preview: [['t1', 't2']],
   hide: [['t2'], true], never_download: async (b) => [[await planned(b)], true], upgrade: [['t2'], 'same_track'], undo_upgrade: [['t2']],
-  upgrade_all: [], rekordbox_checked: [['t2']], missing_files: [['t1', 't2'], 'download_again'],
+  upgrade_all: [], rekordbox_checked: [['t2']], missing_files: [['t1', 't2'], 'download_again'], move_to_trash: async (b) => [[await lastTrack(b)]],
   add_bought_file: ['t2', '/Users/you/Downloads/t2.flac'], use_candidate: ['t2', CANDIDATE],
   use_link: ['t2', 'https://www.youtube.com/watch?v=abcdefghijk'], reject_current: ['t2'],
   // E7d: setup, settings, the music folder, watched folders and the import, tidy-up, reads with network, AIFF

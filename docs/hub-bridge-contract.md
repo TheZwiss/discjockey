@@ -695,7 +695,7 @@ a test compares them): `dashboard`, `sidebar`, `sync_preview`, `refresh`, `libra
 `undo_upgrade`, `batch_resume`, `batch_undo`, `rescan_library`, `show_in_finder`, `reveal`, `open_report`, `tidy_preview`, `move_batches`, `undo_preview`, `tidy_up`,
 `undo_moves`, `watched_folders`, `set_favourites`, `set_crate_shown`, `check_import_folder`, `removal_preview`, `add_watched_folder`,
 `remove_watched_folder`, `start_import`, `answer_same_song`, `keep_duplicates`, `keep_file`, `add_liked_music`,
-`missing_files_preview`, `missing_files`. Everything else works without a music folder, `open_licenses` included (Setup and Settings before one
+`missing_files_preview`, `missing_files`, `move_to_trash_preview`, `move_to_trash`. Everything else works without a music folder, `open_licenses` included (Setup and Settings before one
 is chosen); `downloads_view()` then counts zero tracks.
 
 **Bound but missing.** A folder that vanishes while the hub runs (an unplugged drive) behaves as an unbound one: every
@@ -1161,3 +1161,38 @@ reason.
   the preview's own shape: `items` empty, `n` and `skipped` 0). `--dry-run` is
   `missing_files_preview`; `missing dont-want` needs `--yes`. A run with a skipped song ends `partial` (exit 6), a run in
   which every song was skipped `refused` (exit 7); `data` is the method's answer, its rows are `MissingItemResult`s.
+
+### Move to Trash (issue 51; read: `move_to_trash_preview`; write job: `move_to_trash`; both in `LIBRARY_METHODS`)
+
+For a song whose file is there. Both methods take `track_ids` (a non-empty list of song keys, each once; anything else
+is `refused`). The engine is `discjockey/trash.py` (the rules, the question, the run, its journaled step and recovery)
+and `macos_trash.py` (the one place a file goes to the macOS Trash, through Finder so Put Back works); the bridge
+only wraps them and the window shows the engine's words.
+
+- **`move_to_trash_preview(track_ids)`** (read, no library lock; the dry run of `track trash`): `TrashPreview`, one item
+  per song in the order asked with `will`, `reason` (`TrashReason`: `no_song`, `no_file`, `not_here` (its file isn't
+  there: Don't want it is its action), `away`, `folder_missing`, `check_open`, `no_trash`), `words`, `never` (a playlist
+  song also goes on Never download), `upgrade_waiting`, `in_rekordbox` (how many rekordbox tracks hold the file). `n`,
+  `skipped` and `words` ("Moves 2 files to the Trash; 1 is skipped."), `confirm` (null when none runs): `title`
+  ("Move this file to the Trash?" / "Move {n} files to the Trash?"), `body`, `confirm_label` "Move to Trash", `tone`
+  "danger", `files` (name and place of each file that goes, in order) and `note` (the rekordbox warning: "In your
+  rekordbox collection" when it holds any of them, "rekordbox not checked" when it could not be looked at). `rekordbox`
+  is `{state: ready | none | unreadable, writing, holding}`: rekordbox's collection is read only (`_read_rekordbox`, the
+  shared reader hold, never raised) and only when some file will go.
+- **`move_to_trash(track_ids)`** (write job, kind `trash`; `busy`, `console` and `no_library` as every write method): each
+  song is asked again when the job runs, the songs that will run are journaled as one step before the first file goes,
+  each file goes to the Trash and its song is forgotten as Don't want it forgets it (`forget.py`). `JobFinished.result`
+  is a `TrashResult`: one row per song (`state`, `reason`, `words`, `trashed_to`: where the file went) and the line in
+  the preview's grammar in the past ("Moved 2 files to the Trash; 1 is skipped."). **Stop** ends the job `stopped` (the
+  files that went stay gone and forgotten; the rest are `skipped` as `stopped`) and **every song skipped** ends it
+  `changed`, each with the `TrashResult` kept. Finder refusing the automation (`finder_refused`) stops the run: the
+  rest are skipped with the same reason, and when no file went the job's message is that reason's sentence; the
+  command line's envelope adds the person's step `step:allow_finder`.
+- **`LibraryRow.removal`** (`views.removal_of`; null or `{action, label}`): what the row's right-click offers to get rid of
+  its song. `trash` ("Move to Trash…") for a song whose file is here (also with an open rekordbox check: the preview
+  says why it can't run), `dont_want` ("Don't want it…") for a song whose file waits as missing, `never` ("Never
+  download") for a playlist song without a file (Waiting or NOT FOUND) that the sync plan holds, else null: its drive
+  isn't connected, its folder isn't found, or the plan lacks the song (`never_download` would refuse it).
+- **Command line** (`discjockey track trash <track…> | --rows …`; no `--all`): `--dry-run` is
+  `move_to_trash_preview`; `--yes` is required; a run with a skipped song ends `partial` (exit 6), a run in which every
+  song was skipped `refused` (exit 7); `data` is the method's answer.

@@ -1,0 +1,130 @@
+// Fake mode: Move to Trash (issue 51, plan docs/2026-12-08-issue51-dont-want-plan.md §2.5, §3.2, §4): the rules and the
+// words of discjockey/trash.py, the dry run (`move_to_trash_preview`) and the job's result (`move_to_trash`), and the
+// Library's `removal` (views.removal_of). The words are the engine's; fake/trash.test.ts reads trash.py and pins them.
+// The fake's Trash is nothing: a file that goes is a song that leaves the tracks (the engine forgets it the same way).
+import type { FakeState, FakeTrack } from './data';
+import { pathOf } from './data';
+import { trackPlace } from './library';
+import { NEVER_ALL, NEVER_ONE, goesOnNever, neverSome } from './missingFiles';
+import type { RowRemoval, TrashConfirm, TrashItemResult, TrashNote, TrashPreview, TrashPreviewItem, TrashReason, TrashRekordbox,
+  TrashResult } from '../types';
+
+/** trash.REASONS (`finder_refused`, `trash_failed` and `stopped` belong to a run the fake never fails) */
+export const REASON_WORDS: Partial<Record<TrashReason, string>> = {
+  no_song: 'Discjockey has no record of this song.',
+  no_file: 'This song has no file.',
+  not_here: "Its file isn't there now: choose Don't want it for it.",
+  away: "Its drive isn't connected; plug it in first.",
+  folder_missing: "Its folder isn't found; put it back first.",
+  check_open: 'Its rekordbox check is still open: finish it first.',
+};
+/** trash.WILL */
+export const WILL = { never: 'Goes to the Trash; never downloaded again', plain: 'Goes to the Trash' };
+/** trash.MENU_LABEL and views.REMOVAL_LABELS */
+export const REMOVAL_LABELS: Record<RowRemoval['action'], string> = {
+  dont_want: "Don't want it…", trash: 'Move to Trash…', never: 'Never download',
+};
+export const FORGETS_ONE = 'Discjockey forgets its song, your answers about it and any better version waiting for it.';
+export const FORGETS_MANY = 'Discjockey forgets their songs, your answers about them and any better version waiting for them.';
+export const PUT_BACK = "Finder's Put Back returns a file to where it was; Discjockey then adds it as a song of your own.";
+export const RB_HOLDS_TITLE = 'In your rekordbox collection';
+export const RB_UNCHECKED_TITLE = 'rekordbox not checked';
+/** words.rekordbox_words for the unreadable state, as the window's fake says it */
+const RB_UNREADABLE_WHY = "rekordbox's library can't be read";
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** trash.summary: the one line of the dry run and of the finished job */
+export function summary(n: number, skipped = 0, done = false): string {
+  if (!n) return `Nothing to move: ${plural(skipped, 'file is', 'files are')} skipped.`;
+  const tail = skipped ? `; ${skipped} ${skipped === 1 ? 'is' : 'are'} skipped` : '';
+  return `${done ? 'Moved' : 'Moves'} ${plural(n, 'file', 'files')} to the Trash${tail}.`;
+}
+
+/** trash.why_not: the first reason the song's file can't go now (the fake's files are all on drives with a Trash) */
+export function whyNot(t: FakeTrack | undefined): TrashReason | null {
+  if (!t) return 'no_song';
+  if (!pathOf(t)) return 'no_file';
+  if (t.away === 'offline') return 'away';
+  if (t.away === 'folder_missing') return 'folder_missing';
+  if (t.missing || t.away) return 'not_here';
+  return t.rekordbox_check ? 'check_open' : null;
+}
+
+/** views.removal_of for a song with a file: `trash` when its file is here (also with an open check, the preview says
+ *  why not), `dont_want` when it waits as missing, none when its drive or folder is away */
+export function removalOfFile(t: FakeTrack): RowRemoval | null {
+  const reason = whyNot(t);
+  const action = reason === 'not_here' ? 'dont_want' : reason === null || reason === 'check_open' ? 'trash' : null;
+  return action ? { action, label: REMOVAL_LABELS[action] } : null;
+}
+/** views.removal_of for a playlist song without a file: Never download, as the engine offers it only for a song its sync plan
+ *  holds (a Not found song waits for its next try: the plan lacks it until it is due) */
+export const removalOfWaiting = (t: FakeTrack | null): RowRemoval | null =>
+  (t && (t.next_try_days ?? 0) > 0 ? null : { action: 'never', label: REMOVAL_LABELS.never });
+
+/** trash.rekordbox_note */
+function note(n: number, holding: number, state: TrashRekordbox['state']): TrashNote | null {
+  if (state === 'unreadable') {
+    return { title: RB_UNCHECKED_TITLE, text: `Discjockey couldn't look in rekordbox's collection just now (${RB_UNREADABLE_WHY}). If rekordbox uses these files, it will show them as missing.` };
+  }
+  if (state !== 'ready' || !holding) return null;
+  const what = n === 1 ? 'this file' : `${holding} of these files`;
+  return { title: RB_HOLDS_TITLE, text: `rekordbox has ${what} and will show ${holding === 1 ? 'it' : 'them'} as missing. Put a file back from the Trash and rekordbox finds it again with its cues. Removing a track in rekordbox deletes its beat grid and cues.` };
+}
+
+/** trash.confirm_for */
+function confirmFor(rows: { never: boolean; file: string; place: string }[], rb: TrashNote | null): TrashConfirm | null {
+  const n = rows.length;
+  if (!n) return null;
+  const k = rows.filter((r) => r.never).length;
+  const body = [n === 1 ? FORGETS_ONE : FORGETS_MANY];
+  if (k) body.push(n === 1 ? NEVER_ONE : k === n ? NEVER_ALL : neverSome(k));
+  body.push(PUT_BACK);
+  return { title: n === 1 ? 'Move this file to the Trash?' : `Move ${n} files to the Trash?`, body: body.join(' '),
+    confirm_label: 'Move to Trash', tone: 'danger', files: rows.map((r) => ({ name: r.file, place: r.place })), note: rb };
+}
+
+/** trash.preview: what Move to Trash would do for `ids`, one item per song in the order asked. Reads only. */
+export function previewTrash(s: FakeState, ids: string[]): TrashPreview {
+  const state = s.rekordbox_state ?? 'ready';
+  const found = [...new Set(ids)].map((id) => ({ id, t: s.tracks.find((x) => x.track_id === id) }));
+  const going = found.filter(({ t }) => whyNot(t) === null);
+  const asked = going.length > 0;
+  const rb: TrashRekordbox = { state: asked ? state : 'none', writing: false,
+    holding: asked && state === 'ready' ? going.filter(({ t }) => t!.inRekordbox !== false).length : 0 };
+  const items: TrashPreviewItem[] = found.map(({ id, t }) => {
+    const reason = whyNot(t);
+    const never = reason === null && goesOnNever(t!);
+    const path = t ? pathOf(t) : null;
+    return { track_id: id, artist: t?.artist ?? '', title: t?.title ?? '', file: path ? path.split('/').pop()! : '',
+      place: t && path ? trackPlace(s, t) ?? '' : '', will: reason === null, reason,
+      words: reason === null ? (never ? WILL.never : WILL.plain) : REASON_WORDS[reason]!, never,
+      upgrade_waiting: !!t?.upgrade, in_rekordbox: asked && state === 'ready' && reason === null ? (t!.inRekordbox === false ? 0 : 1) : null };
+  });
+  const rows = items.filter((i) => i.will);
+  return { items, n: rows.length, skipped: items.length - rows.length, words: summary(rows.length, items.length - rows.length),
+    confirm: confirmFor(rows, asked ? note(rows.length, rb.holding, rb.state) : null), rekordbox: rb };
+}
+
+/** trash.run, as the job runs it: each song is asked again, a song that can't go is skipped with its reason, the others'
+ *  files go to the Trash and their songs are forgotten (they leave the tracks; a playlist song goes on `never`). */
+export function runTrash(s: FakeState, ids: string[]): TrashResult {
+  const results: TrashItemResult[] = [];
+  for (const id of new Set(ids)) {
+    const t = s.tracks.find((x) => x.track_id === id);
+    const reason = whyNot(t);
+    if (!t || reason) {
+      results.push({ track_id: id, state: 'skipped', reason, words: REASON_WORDS[reason!]!, trashed_to: null });
+      continue;
+    }
+    const never = goesOnNever(t);
+    results.push({ track_id: id, state: 'done', reason: null, words: never ? WILL.never : WILL.plain,
+      trashed_to: `/Users/you/.Trash/${pathOf(t)!.split('/').pop()}` });
+    if (never && !s.never.includes(id)) s.never = [...s.never, id];
+    s.tracks.splice(s.tracks.indexOf(t), 1);
+  }
+  const done = results.filter((r) => r.state === 'done');
+  return { results, done: done.map((r) => r.track_id), skipped: results.filter((r) => r.state === 'skipped').map((r) => r.track_id),
+    words: summary(done.length, results.length - done.length, true), recovered: [] };
+}

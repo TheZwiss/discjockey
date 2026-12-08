@@ -9,7 +9,8 @@
 // rekordbox_status and set_auto_upgrade (issue 33 stage C): +2; aiff_plan, convert, rename and make_aiff (stage D): +4;
 // missing_files_preview and missing_files (issue 43): +2; select gone with the engine's memory of the window (issue 39 V2.5): -1;
 // media_url and setup_check_account gone (no caller), sync_scope and set_sync_scope (issue 39 V2.5b): -2 +2;
-// job_events (issue 39 E4a, the window's follow of another process's job): +1.)
+// job_events (issue 39 E4a, the window's follow of another process's job): +1;
+// move_to_trash_preview and move_to_trash (issue 51): +2.)
 export const CONTRACT_METHODS = [
   // read, any time
   'dashboard', 'sidebar', 'sync_preview', 'refresh', 'stop_refresh', 'job_status', 'job_events', 'library', 'track', 'todo',
@@ -20,6 +21,8 @@ export const CONTRACT_METHODS = [
   'tidy_preview', 'move_batches', 'undo_preview', 'watched_folders', 'check_import_folder', 'removal_preview',
   // what Download again or Don't want it would do for songs whose file is missing (issue 43)
   'missing_files_preview',
+  // what Move to Trash would do for songs whose file is there (issue 51)
+  'move_to_trash_preview',
   // brief saves (no job): Favourites and the crate switches
   'set_favourites', 'set_crate_shown', 'set_crates_shown',
   // read with network
@@ -28,7 +31,7 @@ export const CONTRACT_METHODS = [
   'start_sync', 'stop', 'save_playlists', 'save_limits', 'mark_warnings_seen', 'hide', 'never_download', 'add_bought_file',
   'use_candidate', 'use_link', 'reject_current', 'rekordbox_checked', 'upgrade', 'upgrade_all', 'undo_upgrade',
   'batch_resume', 'batch_undo', 'convert', 'rename', 'make_aiff', 'rescan_library',
-  'missing_files',
+  'missing_files', 'move_to_trash',
   'tidy_up', 'undo_moves',
   'add_watched_folder', 'remove_watched_folder', 'start_import', 'answer_same_song', 'keep_duplicates',
   'keep_file',
@@ -64,5 +67,5 @@ export const LIBRARY_METHODS = [
   'tidy_preview', 'move_batches', 'undo_preview', 'tidy_up', 'undo_moves',
   'watched_folders', 'set_favourites', 'set_crate_shown', 'set_crates_shown', 'check_import_folder', 'removal_preview',
   'add_watched_folder', 'remove_watched_folder', 'start_import', 'answer_same_song', 'keep_duplicates', 'keep_file',
-  'add_liked_music', 'missing_files_preview', 'missing_files',
+  'add_liked_music', 'missing_files_preview', 'missing_files', 'move_to_trash_preview', 'move_to_trash',
 ] as const satisfies readonly ContractMethod[];

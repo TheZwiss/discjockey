@@ -30,6 +30,7 @@ import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenario
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
+import { previewTrash, runTrash } from './trash';
 import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 import type { SwitchRow } from './switches';
 import {
@@ -1241,6 +1242,22 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!ids) return fail('refused', 'No tracks were chosen.');
       return startJob('missing_files', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
         const result = runMissing(s, ids, action);
+        // every song skipped ends the job `changed` with the same result kept
+        if (!result.done.length) finish(false, result, 'changed', result.words);
+        else finish(true, result);
+      }, 300 / speed));
+    },
+    // issue 51: Move to Trash, as the engine answers it (fake/trash.ts); the fake's Trash is a song that leaves the tracks
+    async move_to_trash_preview(track_ids: string[]) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
+      return ok(previewTrash(s, ids));
+    },
+    async move_to_trash(track_ids: string[]) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
+      return startJob('trash', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
+        const result = runTrash(s, ids);
         // every song skipped ends the job `changed` with the same result kept
         if (!result.done.length) finish(false, result, 'changed', result.words);
         else finish(true, result);

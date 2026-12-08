@@ -104,6 +104,8 @@ CONFIRM: dict[str, str] = {
     "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.",
     "missing dont-want": f"Don't want these songs? {missing_rule.FORGETS_MANY} Playlist songs are never downloaded again; "
                          "to get one back, say `track download <track>`.",
+    "track trash": "Move these files to the Trash? Discjockey forgets their songs, and playlist songs are never "
+                   "downloaded again. Finder's Put Back returns a file; Discjockey then adds it as a song of your own.",
     "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
                    "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
                    "folder.",
@@ -647,6 +649,13 @@ ENTRIES: tuple[Entry, ...] = (
     _e("missing_files", "missing dont-want", "J", "missing dont-want --all --dry-run", params={"track_ids": TRACKS},
        fixed={"action": "dont_want"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
        partial=MISSING_PARTIAL, answers=("changed",)),
+    # issue 51: Move to Trash for songs whose file is there (its files go to the macOS Trash, never a permanent delete);
+    # `move_to_trash_preview` is its dry run and has no command of its own. No `--all`: the window has no "trash all"
+    # button (`ALL_OF` has no row), so the songs are named or chosen with `--rows`
+    _e("move_to_trash_preview", "", "R", built=True, locks={"rekordbox_r"}),
+    _e("move_to_trash", "track trash", "J", 'track trash "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run',
+       params={"track_ids": TRACKS}, needs_yes=True, dry_run="move_to_trash_preview", built=True, locks={"library"},
+       partial=("skipped",), answers=("changed", "refused")),
     _e("add_bought_file", "version add-file", "J", 'version add-file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" "Downloads/Get Naughty (Extended).wav" --dry-run',
        params={"track_id": TRACK, "path": _positional("local_path")}, dry_run="add_file_preview", built=True,
        locks={"library"}, answers=("changed", "refused")),

@@ -575,6 +575,7 @@ T9 = {  # command -> (what to run for its `--dry-run`: the arguments and flags)
     "track undo": [({"track_ids": "all-tracks"}, {})],
     "missing download": [({"track_ids": "all-tracks"}, {})],  # (these songs' files are there: every one is skipped, nothing is stored)
     "missing dont-want": [({"track_ids": "all-tracks"}, {})],
+    "track trash": [({"track_ids": "all-tracks"}, {})],  # (their files are there: the dry run says what would go, and moves nothing)
     "batch undo": [({"batch_id": "a-batch"}, {}), ({"batch_id": "a-move-batch"}, {})],
     "tidy run": [({"every": True}, {}), ({"every": True, "with_yours": True}, {}), ({"moves": "a-file-out-of-place"}, {})],
     "rekordbox restore": [({"backup": "a-backup"}, {})],

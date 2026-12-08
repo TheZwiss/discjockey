@@ -7544,6 +7544,18 @@
           "type": "string",
           "x-shown": true
         },
+        "removal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowRemoval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the row's right-click offers to get rid of the song, last in the menu; null: nothing (its drive isn't connected, its folder isn't found, or a song without a file the sync plan lacks).",
+          "x-shown": true
+        },
         "rev": {
           "anyOf": [
             {
@@ -7674,7 +7686,8 @@
         "subfolder",
         "playlists",
         "in_missing_files",
-        "track_link"
+        "track_link",
+        "removal"
       ],
       "type": "object"
     },
@@ -12155,6 +12168,31 @@
         "cutoff_hz",
         "path",
         "error_kind"
+      ],
+      "type": "object"
+    },
+    "RowRemoval": {
+      "additionalProperties": false,
+      "description": "What a Library row's right-click offers to get rid of its song (issue 51, `views.removal_of`).",
+      "properties": {
+        "action": {
+          "description": "`dont_want`: the file waits as missing (Don't want it, `missing_files`); `trash`: the file is here (Move to Trash, `move_to_trash`); `never`: a playlist song without a file the sync plan holds (`never_download`, asks nothing).",
+          "enum": [
+            "dont_want",
+            "trash",
+            "never"
+          ],
+          "x-shown": true
+        },
+        "label": {
+          "description": "The menu item's words (\"Don't want it…\", \"Move to Trash…\", \"Never download\").",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "action",
+        "label"
       ],
       "type": "object"
     },
@@ -17674,6 +17712,418 @@
       ],
       "type": "object"
     },
+    "TrashConfirm": {
+      "additionalProperties": false,
+      "description": "The Move to Trash question as the engine words it (`trash.confirm_for`): the plural for several files.",
+      "properties": {
+        "body": {
+          "description": "What is forgotten, what happens to a playlist song, and Put Back.",
+          "type": "string",
+          "x-shown": true
+        },
+        "confirm_label": {
+          "description": "The button's words, \"Move to Trash\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "files": {
+          "description": "The files that will go, in order.",
+          "items": {
+            "$ref": "#/$defs/TrashFile"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "note": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrashNote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The rekordbox warning; null when rekordbox holds none of the files or this Mac has no rekordbox library.",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The question (\"Move this file to the Trash?\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "const": "danger",
+          "description": "The button's tone.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "confirm_label",
+        "tone",
+        "files",
+        "note"
+      ],
+      "type": "object"
+    },
+    "TrashFile": {
+      "additionalProperties": false,
+      "description": "One file the Move to Trash question lists.",
+      "properties": {
+        "name": {
+          "description": "The file's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "place": {
+          "description": "Where it is, in the Folder column's words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "name",
+        "place"
+      ],
+      "type": "object"
+    },
+    "TrashItemResult": {
+      "additionalProperties": false,
+      "description": "One song of a finished `move_to_trash` job.",
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrashReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it was skipped, null when done.",
+          "x-shown": true
+        },
+        "state": {
+          "description": "What became of it.",
+          "enum": [
+            "done",
+            "skipped"
+          ],
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key.",
+          "type": "string",
+          "x-shown": false
+        },
+        "trashed_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the file went, an absolute path in the Trash (\"the Trash\" when Finder did not say where); null for a skip.",
+          "x-shown": true
+        },
+        "words": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A done song's `will` sentence or a skipped song's reason sentence.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "state",
+        "reason",
+        "words",
+        "trashed_to"
+      ],
+      "type": "object"
+    },
+    "TrashNote": {
+      "additionalProperties": false,
+      "description": "The rekordbox part of the Move to Trash question.",
+      "properties": {
+        "text": {
+          "description": "What rekordbox will show, or why it could not be looked at.",
+          "type": "string",
+          "x-shown": true
+        },
+        "title": {
+          "description": "\"In your rekordbox collection\" or \"rekordbox not checked\".",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "title",
+        "text"
+      ],
+      "type": "object"
+    },
+    "TrashPreview": {
+      "additionalProperties": false,
+      "description": "`move_to_trash_preview`: what Move to Trash would do for these songs, one item per song in the order asked.",
+      "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrashConfirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The question for the songs that run; null when none runs.",
+          "x-shown": true
+        },
+        "items": {
+          "description": "One item per song.",
+          "items": {
+            "$ref": "#/$defs/TrashPreviewItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "n": {
+          "description": "How many will run.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "rekordbox": {
+          "$ref": "#/$defs/TrashRekordbox",
+          "description": "What rekordbox's collection holds of the files that will go.",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "How many will not.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "words": {
+          "description": "The one line (\"Moves 2 files to the Trash; 1 is skipped.\").",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "items",
+        "n",
+        "skipped",
+        "words",
+        "confirm",
+        "rekordbox"
+      ],
+      "type": "object"
+    },
+    "TrashPreviewItem": {
+      "additionalProperties": false,
+      "description": "One song of `move_to_trash_preview` (`trash.preview`).",
+      "properties": {
+        "artist": {
+          "description": "The artist.",
+          "type": "string",
+          "x-shown": true
+        },
+        "file": {
+          "description": "The file's name; empty when the song has no file.",
+          "type": "string",
+          "x-shown": true
+        },
+        "in_rekordbox": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many rekordbox tracks hold the file; null when rekordbox was not read or the file will not go.",
+          "x-shown": true
+        },
+        "never": {
+          "description": "The song goes on Never download (a song in a playlist); false for a song that will not run.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "place": {
+          "description": "Where the file is, in the Folder column's words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrashReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why not, null when `will`.",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The title.",
+          "type": "string",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key.",
+          "type": "string",
+          "x-shown": false
+        },
+        "upgrade_waiting": {
+          "description": "A parked better version waits; it is deleted with the song.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "will": {
+          "description": "Whether the file goes now.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "words": {
+          "description": "What happens (\"Goes to the Trash; never downloaded again\"), or the reason's sentence.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "track_id",
+        "artist",
+        "title",
+        "file",
+        "place",
+        "will",
+        "reason",
+        "words",
+        "never",
+        "upgrade_waiting",
+        "in_rekordbox"
+      ],
+      "type": "object"
+    },
+    "TrashReason": {
+      "description": "Why a song's file can't go to the Trash (`trash.REASONS`), the first that applies: `no_song`, `no_file`, `not_here` (its file isn't there now: Don't want it is its action), `away` (its drive isn't connected), `folder_missing`, `check_open` (an open rekordbox check), `no_trash` (its drive has no Trash); a run adds `finder_refused` (macOS did not let Discjockey ask Finder: the run stops), `trash_failed` (Finder could not move that file) and `stopped` (Stop came before its turn).",
+      "enum": [
+        "no_song",
+        "no_file",
+        "not_here",
+        "away",
+        "folder_missing",
+        "check_open",
+        "no_trash",
+        "finder_refused",
+        "trash_failed",
+        "stopped"
+      ]
+    },
+    "TrashRekordbox": {
+      "additionalProperties": false,
+      "description": "What `move_to_trash_preview` found in rekordbox's collection (read only).",
+      "properties": {
+        "holding": {
+          "description": "How many of the files that will go rekordbox's collection holds.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "state": {
+          "description": "`ready`: read; `none`: no rekordbox library on this Mac (or no file will go, so none was read); `unreadable`: it could not be read, or a writer holds it (`writing`).",
+          "enum": [
+            "ready",
+            "none",
+            "unreadable"
+          ],
+          "x-shown": true
+        },
+        "writing": {
+          "description": "Something that writes rekordbox's library holds it just now, so it was not opened.",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "state",
+        "writing",
+        "holding"
+      ],
+      "type": "object"
+    },
+    "TrashResult": {
+      "additionalProperties": false,
+      "description": "`JobFinished.result` of `move_to_trash`. Stop ends the job `stopped` and every song skipped ends it `changed`, each with this result kept.",
+      "properties": {
+        "done": {
+          "description": "The keys of the songs whose file went to the Trash.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "recovered": {
+          "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
+          "items": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "results": {
+          "description": "One row per song, in the order asked.",
+          "items": {
+            "$ref": "#/$defs/TrashItemResult"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "The keys of the songs skipped.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "words": {
+          "description": "The one line in the past (\"Moved 2 files to the Trash; 1 is skipped.\").",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "results",
+        "done",
+        "skipped",
+        "words",
+        "recovered"
+      ],
+      "type": "object"
+    },
     "UndoItem": {
       "additionalProperties": false,
       "description": "One track of an undo.",
@@ -19419,6 +19869,8 @@
     "missing_files": "MissingResult",
     "missing_files_preview": "MissingPreview",
     "move_batches": "MoveBatches",
+    "move_to_trash": "TrashResult",
+    "move_to_trash_preview": "TrashPreview",
     "never_download": "SwitchResult",
     "open_external": "Opened",
     "open_licenses": "Opened",
@@ -19559,6 +20011,7 @@
     "supersede": "KeepFileResult",
     "sync": "SyncResult",
     "tidy": "BatchResult",
+    "trash": "TrashResult",
     "undo_moves": "BatchResult",
     "undo_upgrade": "UndoResult",
     "unhide": "SwitchResult",
