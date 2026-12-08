@@ -26,7 +26,8 @@ it in the folder of its playlist and does it again every time a playlist changes
 - **Upgrades without losing your cues.** When a lossless version of a lossy track turns up, you listen to both and
   swap it in; rekordbox keeps your cue points, loops and beatgrid.
 - **Converts your own music to AIFF** (16-bit, 44.1 kHz, the format every CDJ plays) when you ask, with undo.
-- **Never deletes a music file.** Anything it replaces goes to `Superseded/`.
+- **Never deletes a music file for good.** Anything it replaces goes to `Superseded/`. A file leaves only when you
+  choose **Move to Trash**, and it goes to the macOS Trash, where Put Back returns it.
 
 ## Screenshots
 
@@ -61,7 +62,7 @@ checked and labelled. If a track is only available as a stream, you get a good f
 says so and looks again later for a lossless version. Without a Qobuz subscription, only an artist's own file can come
 in lossless.
 
-**Does it delete my files?** Never. A file that is replaced moves to `Superseded/`, and every replace can be undone.
+**Does it delete my files?** Never for good. A file that is replaced moves to `Superseded/`, and every replace can be undone. Only when you choose **Move to Trash** for a song does its file go, to the macOS Trash, and Finder's Put Back returns it.
 
 **Can I use music I already have?** Yes. Add your folders and Discjockey reads them where they are, never downloads a
 song you already own and points out duplicates. See [Your existing music](docs/manual.md#your-existing-music).

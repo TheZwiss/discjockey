@@ -42,8 +42,8 @@ library follow them.
    audibly weak and "fake lossless" (a lossless file made from a lossy source). Files are named `Artist - Title`, and
    the comment tag says where each one came from, so you can see it in rekordbox.
 5. **It keeps going.** Each sync adds what is new. Once a week it looks again for songs it couldn't find and for
-   lossless versions of the files that aren't lossless yet. It never deletes a music file: anything it replaces is
-   kept in `Superseded/`.
+   lossless versions of the files that aren't lossless yet. It never deletes a music file for good: anything it replaces
+   is kept in `Superseded/`, and a file leaves only when you choose **Move to Trash**, which uses the macOS Trash.
 
 <img src="readme/app-settings.png" alt="Settings: where your music comes from, best first: Qobuz lossless, the artist's own file, premium streams at about 256 kbps, free streams at about 130 kbps">
 
@@ -371,9 +371,12 @@ Mac or on a drive. Your `Library/` is always watched and is listed first.
   downloaded and nothing is forgotten: its upgrades, answers and rekordbox check stay with it. Put the file back
   anywhere in a watched folder, under any name, and it links up again with all of that. A song from your playlists
   has **Download again**: the next sync downloads it, and when a better version is already waiting for it, that one
-  goes in at the end of the sync with its rekordbox cues and nothing is downloaded. A song of your own has
-  **Remove from library**, which asks first. Select several, or **Select all**, to do it for all of them at once. In
-  the Terminal: `discjockey missing list`, `missing download <track>… | --all` and `missing remove <track>… | --all
+  goes in at the end of the sync with its rekordbox cues and nothing is downloaded. Any song can also be let go
+  with **Don't want it…**, which asks first. Discjockey then forgets the song, your answers about it and any better
+  version waiting for it. A song from your playlists goes on **Never download** and is never downloaded again: to get
+  it back, choose **Download** for it under **Never download** on the Sync page. If the file of a song of your own
+  comes back later, it is added as a new song. Select several, or **Select all**, to do it for all of them at once. In
+  the Terminal: `discjockey missing list`, `missing download <track>… | --all` and `missing dont-want <track>… | --all
   --yes`, the last two with `--dry-run` to see the plan first.
 - **Removing:** **Remove** asks first. Discjockey forgets the folder's files; the files stay where they are. If a
   song from your playlists had its only copy there, the dialog says so, and the next sync downloads it again.
@@ -530,7 +533,7 @@ one of them waits for you to do). `status --ready` is the check for a gig: it sa
 next.
 
 The To-do page is `discjockey todo list [--group <group>[,<group>…]] [--hidden]`: `--group fake,weak` lists only those groups (the
-keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each. `track hide|unhide <track>…` hides songs from the to-do list or shows them again, `track never|download <track>…` is **Never download** and its undo, `version add-file <track> <file>` adds a file you bought and `version reject <track> --yes` is **None of these** (add `--dry-run` to see first). `version search <track>`, `version preview <track> <version>` and `version use <track> <version>` (or `--link <link>`) are **Wrong song?**.
+keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each. `track hide|unhide <track>…` hides songs from the to-do list or shows them again, `track never|download <track>…` is **Never download** and its undo, `track trash <track>… --yes` is **Move to Trash**, `missing dont-want <track>… --yes` is **Don't want it**, `version add-file <track> <file>` adds a file you bought and `version reject <track> --yes` is **None of these** (add `--dry-run` to see first). `version search <track>`, `version preview <track> <version>` and `version use <track> <version>` (or `--link <link>`) are **Wrong song?**.
 
 ### Listening through a list
 
@@ -595,6 +598,20 @@ your own and bought files, show no second line.
   folder would do by itself).
 - **A right-click menu on every row.** **Open**, **Play**, **Add to favourites** or **Remove from favourites**,
   **Hide from sidebar** (crates only) and **Show in Finder** (where the folder is one Discjockey can open).
+- **Getting rid of a song.** Right-click a track in the list. The menu offers one of three, by what the song is:
+  - **Move to Trash…** for a song whose file is there. It asks first and lists the files. The file goes to the macOS
+    Trash, never deleted for good, and Discjockey forgets the song, your answers about it and any better version
+    waiting for it. A song from your playlists is never downloaded again. If rekordbox holds the file, the dialog
+    says so: rekordbox will show it as missing. Put the file back from the Trash (Finder's **Put Back**) and
+    rekordbox finds it again with its cues; Discjockey then adds it as a song of your own. Removing a track in
+    rekordbox deletes its beat grid and cues, so don't. A file on a drive that isn't connected, or on a network
+    drive, can't be moved; the dialog says why. The first time, macOS asks whether Discjockey may control Finder:
+    say yes.
+  - **Don't want it…** for a song whose file is missing (see [Your existing music](#your-existing-music)).
+  - **Never download** for a playlist song that has no file yet. It asks nothing; undo it on the Sync page.
+
+  In the Terminal: `track trash <track>… --yes` (with `--dry-run` first to see the files and the rekordbox note),
+  and `missing dont-want`.
 - **A playlist's view.** The line under its name says how many songs you have: **13 of 18 downloaded** means five
   are still to come. A song that has no file yet shows as **Waiting** (it downloads at the next sync), or as
   **NOT FOUND** when Discjockey found nothing usable yet (To-do has other ways to get it). Below the playlist's

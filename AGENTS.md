@@ -18,7 +18,7 @@ Music. Each playlist is a folder in the library; a track that sits in several pl
 the best version of every song (Qobuz as 16-bit AIFF first, then the artist's own file, a premium stream, a free
 stream), measures each file's spectrum to tell real lossless from lossy and "fake lossless", names files
 `Artist - Title`, and swaps in better versions later without losing the cue points the person set in rekordbox. It
-**never deletes a music file**: a file it replaces moves to `Superseded/`.
+**never deletes a music file permanently**: a file it replaces moves to `Superseded/`, and a file leaves only to the macOS Trash when the person picks Move to Trash.
 
 The things you will meet:
 
@@ -82,7 +82,7 @@ Every command follows the same rules, so you can drive all of them the same way.
   standard input; it is never a word of the line. Always add `--json`.
 - **`--dry-run`** shows what a command that changes things would do (`help` lists it in `flags`, and `dry_run` is
   true). `--yes` is the window's confirmation, taken only by the commands whose `needs_yes` is true
-  (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing remove`, `rekordbox restore`,
+  (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing dont-want`, `track trash`, `rekordbox restore`,
   `version reject`, `login sign-out`, `tools rollback`, `setup music`): without it
   they answer `refused` / `needs_yes` with what they would do, and its `next` is the line you typed (paging and output
   flags left out) plus `--yes`; a line that reads standard input names no `next`, the caller supplies that again. Any
@@ -195,7 +195,7 @@ must be closed), `rekordbox_r`, `scan` (`sync read`: the library lock for a mome
 ## Safety rules
 
 An agent's command counts as the person starting it, so everything Discjockey promises the person holds for you too:
-it never deletes a file (a replaced file moves to `Superseded/`), writes rekordbox's library only while rekordbox is
+it never deletes a file permanently (a replaced file moves to `Superseded/`; a file leaves only to the macOS Trash, on the person's pick), writes rekordbox's library only while rekordbox is
 closed, takes a backup first, can be undone, and takes the library lock like the window. On top of that, you:
 
 1. **Look, show, then change.** For every command with `writes: true` that has `dry_run: true`, run `--dry-run`
@@ -234,8 +234,12 @@ closed, takes a backup first, can be undone, and takes the library lock like the
    where every file is, and rekordbox finds files by name. Every file change goes through a command (convert, rename,
    upgrade, tidy-up, playlist change) so it is logged and undoable. Files in `Superseded/` are the person's to delete,
    once rekordbox no longer points at them (`library superseded` and `rekordbox match` say which); you only report
-   them. The one command that deletes a file is `upgrade discard` (the parked better version in `Upgrades ready/`,
-   which the person chose to throw away) and it needs `--yes` from them.
+   them. The commands that take a file away are `track trash` (the song's file goes to the macOS Trash through Finder, so
+   Finder's Put Back returns it; never a permanent delete; the song is forgotten and a playlist song is never
+   downloaded again) and `upgrade discard` (deletes the parked better version in `Upgrades ready/`, which the person
+   chose to throw away). Each needs `--yes` from the person, after you showed them the dry run (for `track trash` its
+   files and its rekordbox note). The first time, macOS asks the person to let Discjockey control Finder: if the
+   answer is `finder_refused`, relay its `step:allow_finder` and wait.
 5. **Never edit Discjockey's or rekordbox's records by hand:** not `.discjockey/library.db` (its layout changes between
    versions and a job may hold it), not `settings.json`, `config.json` or the logins in the support folder, not
    rekordbox's `master.db` or its analysis files (`USBANLZ`). Use the commands. rekordbox deletes the analysis files
@@ -300,7 +304,8 @@ command that writes (needs the person's go, dry run first where the command has 
 | **W** Mark those checks done (only after the person did them) | `check done (TRACK… \| --all \| --batch aiff:N)` |
 | Songs whose file is missing, with the day it went missing and where it was | `missing list [--hidden]` |
 | **W** Ask Download again for them (the next sync downloads them, or puts a waiting better version in) | `missing download (TRACK… \| --all) --dry-run`, then without |
-| **W** Remove them from the library (final, no undo; deletes no music file, only the better version waiting in `Upgrades ready/`; needs `--yes`) | `missing remove (TRACK… \| --all) --dry-run`, then `--yes` |
+| **W** Don't want them: forget the song, its answers and the better version waiting in `Upgrades ready/` (final, no undo; a playlist song goes on Never download and is never downloaded again, `track download` brings it back; deletes no music file; needs `--yes`) | `missing dont-want (TRACK… \| --all) --dry-run`, then `--yes` |
+| **W** Move songs' files to the macOS Trash and forget the songs (Finder's Put Back is the undo; a playlist song goes on Never download; rekordbox shows the file as missing until it is back; no `--all`; needs `--yes`) | `track trash (TRACK… \| --rows) --dry-run`, then `--yes` |
 | rekordbox on this Mac: state, version, whether its library can be opened | `rekordbox status` |
 | Does rekordbox match the files? (tracks on missing files, in `Superseded/`, on a drive that is not connected; files rekordbox lacks) | `rekordbox match [--in C]` |
 | What Same track, Convert and Rename would do for one file, and what rekordbox holds for it | `rekordbox preview TRACK` (or `--path PATH`) |
@@ -308,7 +313,7 @@ command that writes (needs the person's go, dry run first where the command has 
 | **W** Put a backup back | `rekordbox restore BACKUP --dry-run`, then `--yes` |
 
 A song is a key or the old path of its missing file. The action of `missing` follows the song: a song in a playlist
-downloads again, any other is removed, and one it does not fit is skipped with its reason; the run ends `partial` (exit
+downloads again, any other is forgotten (Don't want it; `missing remove` no longer exists and answers `bad_args`), and one it does not fit is skipped with its reason; the run ends `partial` (exit
 6), or `refused` (exit 7) when every song was skipped. `--all` is the To-do group's list for that action.
 
 Before a gig, USB sticks the person exported before a replace still play the old file: tell them to rebuild the stick in
