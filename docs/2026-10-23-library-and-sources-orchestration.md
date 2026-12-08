@@ -581,10 +581,18 @@ superseded ones.
   missingFoot().also, rowMenu({removal}) item `separator: true` (ContextMenu has no separator yet: G2b's block change),
   menuKeys, RemovalFlow.run(action, keys), TrashFlow, confirmOptions(); scenes trash_not_checked, trash_twelve,
   removal_not_found. Decided: Never download acts on the selection too; fake next-try fix. Issue 51 ~1.46M.
+- 2026-12-08: issue 51 G2b window components (Opus ui-build; material 44k measured incl. the two design skills, exp.
+  ~350k): 231.6k logged, 97 calls, cache reads 16.8M, fresh 458k, out 50k, advisor 0k. bccc70b8 (ContextMenu separator
+  + disabled item, confirm() items + note, gallery, design doc), 90a8e1c0 (To-do foot two buttons, Library menu via
+  RemovalFlow), static 5d6d485c; vitest 1846, rules todo/library/base 0 problems, CI 48102428090 green. Taste Qs for the
+  user: removal item not red (macOS style; rec. keep), menu label without count on a multi-selection. Issue 51 ~1.69M.
+- 2026-12-08: review measured: diff ~125k tokens → split A1 engine (40k, exp. ~170k) / A2 bridge+cli (37k, ~160k) / B
+  window (32k, ~150k); no shots agent (I look at verify's new shots myself). Findings in the session scratchpad
+  i51-review-*.md. A1 dispatched.
 - **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
   tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
   fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
   LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
   review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
-  G2a done (f5d92ad0/8a5a164d). Spent ~1.46M. No release without the user's word. Phase 5 only on the user's go.
+  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. Spent ~1.69M. No release without the user's word. Phase 5 only on the user's go.
