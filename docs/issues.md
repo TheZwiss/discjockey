@@ -3,6 +3,22 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 52. A rekordbox check can be marked done while rekordbox still points at the old place (user session, 2026-12-08)
+
+After a sync's Auto-upgrade put better audio into lossy AIFFs and moved them out of `not_lossless/`, the checks
+("Auto Relocate, then Reload Tag and analyse") were marked done in the app, but rekordbox still had the old paths: 24
+tracks with cues showed as missing there, and nothing in Discjockey said so any more (only `rekordbox match` did).
+Fix direction: before a check is closed, read rekordbox and say which tracks still point at the old place; or repoint
+them in the batch itself, as Convert does.
+
+## 51. A playlist song whose file the user threw out on purpose can't be removed from To-do (user, 2026-12-08)
+
+The user kept their own version of nine songs and put Discjockey's downloads in the Trash. Missing files offered only
+Download again (Remove is for songs in no playlist, D11: the next sync would add it again), and Never download does
+not take a missing file out of the group. The user's words: "no hiding stuff i want trash gone not clogging my ui".
+Wish: one action "don't want it" that forgets the file and never downloads the song, for one or several songs, in the
+window and as a command.
+
 ## 50. After the music folder is moved, read commands show the Library folder at its old path until the first write (found by the V4.5b rehearsal, 2026-12-01)
 
 When the config names a new music folder (the folder was moved, or the drive renamed), the Library row of the watched
