@@ -551,5 +551,6 @@ superseded ones.
   running. Wave B total ~11,880k (agents logged). Not released: release only on the user's word.
 - 2026-12-08: CI 47942165781 on main (ba59947d, carries 2c9fb412) green (47942088524 cancelled by the log push).
   The 21 finished cli4b-* worktrees removed (all clean and merged; branches kept).
-- **RESUME HERE (LATEST, 2026-12-08, phase 4 done on main):** wave B on main 2c9fb412, CI green, unreleased (its own
-  release on the user's word, e.g. v1.6.0). Next per plan v2: phase 5 (its detailing run), only on the user's go.
+- 2026-12-08: user "release" → v1.6.0 (phase 4 wave B) released in full: bump 8a305f53 (CI 48034607779 green), tag v1.6.0, release.yml 48036170514 green (Discjockey-1.6.0.dmg), draft published 10:13 UTC.
+- **RESUME HERE (LATEST, 2026-12-08, v1.6.0 published):** phase 4 done and released as v1.6.0 (tag on 8a305f53).
+  Next per plan v2: phase 5 (its detailing run), only on the user's go.
