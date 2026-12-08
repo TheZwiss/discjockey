@@ -552,5 +552,12 @@ superseded ones.
 - 2026-12-08: CI 47942165781 on main (ba59947d, carries 2c9fb412) green (47942088524 cancelled by the log push).
   The 21 finished cli4b-* worktrees removed (all clean and merged; branches kept).
 - 2026-12-08: user "release" → v1.6.0 (phase 4 wave B) released in full: bump 8a305f53 (CI 48034607779 green), tag v1.6.0, release.yml 48036170514 green (Discjockey-1.6.0.dmg), draft published 10:13 UTC.
-- **RESUME HERE (LATEST, 2026-12-08, v1.6.0 published):** phase 4 done and released as v1.6.0 (tag on 8a305f53).
-  Next per plan v2: phase 5 (its detailing run), only on the user's go.
+- 2026-12-08: user "Do it" → issue 51 (Don't want it for missing files + Move to Trash, never a permanent delete) on
+  `feat/issue51-dont-want` (WT .claude/worktrees/i51), before phase 5; ~1.3M est. Gate refused the first brief dispatch
+  (check line format), fixed. Opus brief: plan ebdceda3 (489 lines, D1-D16; G1 split into G1a/G1b) — 254,669 tokens
+  (est. ~235k on 36k material), 74 calls, cache_read 11.4M, fresh 253k, out 78k, advisor 0k. Hand-backs: Never
+  download list is on Sync, not Settings (tell user); Never download on NOT FOUND rows kept (D14). Next: G1a (Sonnet).
+- **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** plan ebdceda3 on feat/issue51-dont-want (WT i51).
+  Order: G1a (Sonnet ~170k) → G1b (Sonnet ~200k) → G2 (Opus ui-build ~260k) → review (Sonnet) → fix → rehearsal on an
+  APFS clone (scratchpad, DISCJOCKEY_TRASH seam) → verify + CI → merge into main. No release without the user's word.
+  Phase 5 only on the user's go.
