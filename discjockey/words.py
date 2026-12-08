@@ -253,6 +253,7 @@ OPERATION_WORDS = {
     "download allowed": "allowed to download again",
     "download again": "to be downloaded again (its file was missing)",
     "don't want": "forgotten (not wanted any more)",
+    "moved to the Trash": "file moved to the Trash, song forgotten",
     "hide": "hidden",
     "unhide": "shown again",
     "add_bought_file": "bought file added",
@@ -292,6 +293,8 @@ SUPERSEDED_CANT = "The other files are in Superseded/; move one back in the Find
 DOWNLOAD_CANT = "A download is not undone: Discjockey never deletes music."
 DONT_WANT_CANT = ("A song you don't want comes back when its file is added again; a playlist song also needs Download "
                   "for it under Never download on the Sync page.")
+TRASH_CANT = ("In Finder's Trash, choose Put Back to return the file; Discjockey then adds it as a song of your own, "
+              "and a playlist song stays on Never download until you take it off.")
 NEW_VERSION_CANT = "A new version stays: Discjockey never deletes music."
 UNKNOWN_CANT = "Discjockey can't undo this step."
 # a group of changes (`ops.log_change`), by its name: why an undo older than the group's newest open change (one no undo
@@ -812,7 +815,8 @@ def job_line(fields: dict) -> str | None:
 JOB_TITLES = {
     "sync": "Sync", "refresh": "Playlists read", "tidy": "Tidy-up", "scan": "Library scan", "import": "Import",
     "aiff_batch": "AIFF conversion", "batch_resume": "AIFF batch", "upgrade_batch": "Upgrade",
-    "auto_upgrade": "Auto-upgrade", "missing_files": "Missing files", "undo_moves": "Undo of a tidy-up",
+    "auto_upgrade": "Auto-upgrade", "missing_files": "Missing files", "trash": "Move to Trash",
+    "undo_moves": "Undo of a tidy-up",
     "undo_upgrade": "Undo of an upgrade", "use_candidate": "Download of a version", "use_link": "Download from a link",
     "supersede": "Same-song choice", "update_tools": "Tools update", "rollback_tools": "Tools rollback",
 }

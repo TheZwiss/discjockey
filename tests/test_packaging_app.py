@@ -21,6 +21,10 @@ def test_info_plist():
                 "NSDocumentsFolderUsageDescription", "NSRemovableVolumesUsageDescription",
                 "NSNetworkVolumesUsageDescription"):
         assert info[key].startswith("Discjockey ")
+    # Move to Trash asks Finder (issue 51, D8): macOS shows this text once, when Discjockey first controls Finder. The app
+    # has no hardened runtime, so no entitlement goes with it.
+    assert info["NSAppleEventsUsageDescription"] == (
+        "Discjockey asks Finder to move the files you choose to the Trash, so Finder's Put Back can return them.")
 
 
 def test_the_spec_keeps_what_the_app_relies_on():

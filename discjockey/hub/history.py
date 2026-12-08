@@ -44,6 +44,7 @@ _CANT = {
     folders.SUPERSEDE: words.SUPERSEDED_CANT,
     "download again": words.DOWNLOAD_CANT,
     "don't want": words.DONT_WANT_CANT,
+    "moved to the Trash": words.TRASH_CANT,
     "add_bought_file": words.NEW_VERSION_CANT, "use_candidate": words.NEW_VERSION_CANT, "use_link": words.NEW_VERSION_CANT,
     "reject_current": words.UNKNOWN_CANT,
 }

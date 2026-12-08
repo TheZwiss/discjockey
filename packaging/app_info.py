@@ -12,6 +12,8 @@ USAGE = {
                                           "music files you drop onto its window from there."),
     "NSRemovableVolumesUsageDescription": "Discjockey keeps your library in your music folder on this drive.",
     "NSNetworkVolumesUsageDescription": "Discjockey keeps your library in your music folder on this network drive.",
+    "NSAppleEventsUsageDescription": ("Discjockey asks Finder to move the files you choose to the Trash, so Finder's "
+                                      "Put Back can return them."),
 }
 
 
