@@ -589,10 +589,15 @@ superseded ones.
 - 2026-12-08: review measured: diff ~125k tokens → split A1 engine (40k, exp. ~170k) / A2 bridge+cli (37k, ~160k) / B
   window (32k, ~150k); no shots agent (I look at verify's new shots myself). Findings in the session scratchpad
   i51-review-*.md. A1 dispatched.
+- 2026-12-08: issue 51 review A1 engine (Sonnet; material 40k, exp. ~170k): 179.5k logged, 51 calls, cache reads
+  6.2M, fresh 179k, out 44k, advisor 0k. Verdict ready: 0 Critical/Important, 4 Minor (A1-1 forget leaves a ghost
+  never[local:n] for a linked own song; A1-2 Finder timeout reports trash_failed when the file went; A1-3 forget.apply
+  catches only ValueError from delete_parked; A1-4 six starred §5 cases without a test). Touched tests 205 passed.
+  File: scratchpad i51-review-A1.md. A2 (bridge+cli, material 45k, exp. ~180k) dispatched. Issue 51 ~1.87M.
 - **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
   tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
   fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
   LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
   review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
-  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. Spent ~1.69M. No release without the user's word. Phase 5 only on the user's go.
+  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. A1 done (ready, 4 Minor). Spent ~1.87M. No release without the user's word. Phase 5 only on the user's go.
