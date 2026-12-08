@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createFakeBridge } from './bridge';
 import { missingSet } from './missingFiles';
-import { FORGETS_MANY, FORGETS_ONE, PUT_BACK, REASON_WORDS, REMOVAL_LABELS, WILL, summary, whyNot } from './trash';
+import { FORGETS_MANY, FORGETS_ONE, PUT_BACK, REASON_WORDS, REMOVAL_LABELS, WILL, summary, trashTwelve, whyNot } from './trash';
 import type { HubEvent } from '../events';
 import type { Fail, Library, LibraryRow, TrashPreview, TrashResult } from '../types';
 
@@ -150,5 +150,48 @@ describe('the Library rows\' removal (views.removal_of)', () => {
         ? null : { action: 'never', label: 'Never download' });
     }
     expect(whyNot(undefined)).toBe('no_song');
+  });
+});
+
+describe('the scenes for the Library menu and the Move to Trash question', () => {
+  const val2 = <T>(r: T | Fail): T => val(r);
+  it('trash_not_checked: the question\'s note is "rekordbox not checked"', async () => {
+    const f = createFakeBridge('trash_not_checked');
+    const s = (f as any)._ctx.s;
+    const here = s.tracks.find((t: any) => whyNot(t) === null).track_id;
+    const p = val2(await f.move_to_trash_preview([here])) as TrashPreview;
+    expect(p.rekordbox).toMatchObject({ state: 'unreadable', holding: 0 });
+    expect(p.confirm!.note).toMatchObject({ title: 'rekordbox not checked' });
+  });
+  it('trash_twelve: twelve files, playlist and own, all in rekordbox; the question lists all twelve', async () => {
+    const f = createFakeBridge('trash_twelve');
+    const ids = trashTwelve((f as any)._ctx.s)!;
+    expect(ids).toHaveLength(12);
+    const p = val2(await f.move_to_trash_preview(ids)) as TrashPreview;
+    expect(p.n).toBe(12);
+    expect(p.confirm!.title).toBe('Move 12 files to the Trash?');
+    expect(p.confirm!.files).toHaveLength(12);
+    expect(p.confirm!.note!.title).toBe('In your rekordbox collection');
+    expect(p.items.some((i) => i.never)).toBe(true);
+    expect(p.items.some((i) => !i.never)).toBe(true);
+    expect(trashTwelve((createFakeBridge('missing_files') as any)._ctx.s)).toBeUndefined();
+  });
+  it('missing_files: the question names rekordbox holding the file (the default state)', async () => {
+    const { preview, here } = await setup();
+    expect((await preview([here])).confirm!.note).toMatchObject({ title: 'In your rekordbox collection' });
+  });
+  it('removal_not_found: a due Not found song offers Never download; the same song not due (every other scene) offers nothing', async () => {
+    const rowOf = async (scenario: string) => {
+      const f = createFakeBridge(scenario);
+      const s = (f as any)._ctx.s;
+      const lib = val2(await f.library('playlist', s.tracks.find((t: any) => t.track_id === 't3').folder, '', 'all', null)) as Library;
+      return lib.rows.find((r) => r.track_id === 't3')!;
+    };
+    const due = await rowOf('removal_not_found');
+    expect([due.wait, due.next_try]).toEqual(['not_found', 'next_sync']);
+    expect(due.removal).toEqual({ action: 'never', label: 'Never download' });
+    const later = await rowOf('missing_files');
+    expect(later.wait).toBe('not_found');
+    expect(later.removal).toBeNull();
   });
 });

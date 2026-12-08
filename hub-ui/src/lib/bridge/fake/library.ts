@@ -16,9 +16,10 @@ import {
 } from './data';
 
 /** A not-found row's `next_try` (views.next_due): the day it is looked for again, `next_try_days` from the fake's
- *  today, or the next sync (null days: never looked yet). */
+ *  today, or the next sync (null days: never looked yet; one day: the fake's plan holds it as Try again, as the track
+ *  details say it, fake/bridge.ts). */
 function nextTry(days: number | null): string {
-  if (days === null) return 'next_sync';
+  if (days === null || days === 1) return 'next_sync';
   const d = new Date(); d.setDate(d.getDate() + days);
   return dateOnly(d);
 }

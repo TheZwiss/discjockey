@@ -30,7 +30,7 @@ import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenario
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
-import { previewTrash, runTrash } from './trash';
+import { previewTrash, runTrash, trashScenarios } from './trash';
 import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 import type { SwitchRow } from './switches';
 import {
@@ -118,7 +118,7 @@ const DOWNLOAD_KINDS = ['sync', 'use_candidate', 'use_link'];
 /** Page extensions: src/pages/<page>/fake.ts may add scenarios and override handlers. */
 const pageFakes = import.meta.glob<PageFake>('/src/pages/*/fake.ts', { eager: true });
 export function pageScenarios(): Record<string, (s: FakeState) => void> {
-  const out: Record<string, (s: FakeState) => void> = { ...likedScenarios, ...missingScenarios, ...consoleScenarios };
+  const out: Record<string, (s: FakeState) => void> = { ...likedScenarios, ...missingScenarios, ...trashScenarios, ...consoleScenarios };
   for (const [path, mod] of Object.entries(pageFakes)) {
     const page = path.split('/').at(-2)!;
     for (const [name, fn] of Object.entries(mod.scenarios ?? {})) out[`${page}:${name}`] = fn;

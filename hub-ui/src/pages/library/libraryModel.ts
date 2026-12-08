@@ -1,7 +1,7 @@
 // Pure helpers for the Library page (sorting, windowing, selection, the filter segments, the columns, the row signals,
 // the words of the header and the empty states, the inspector). Tested in libraryModel.test.ts.
 import type { Decision } from '$lib/decisions/decisionModel';
-import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Quality, Sidebar, TrackDetail,
+import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Quality, RowRemoval, Sidebar, TrackDetail,
   TrackRow } from '$lib/bridge/types';
 import { resolveTarget, type LibraryTarget } from '$lib/router';
 import type { SegOption } from '$lib/components/segmentedModel';
@@ -556,13 +556,21 @@ export function playQueue(lib: Pick<Library, 'rows' | 'also'>): LibraryRow[] {
 /** The row menu's items in their order, worked out from the row alone when the menu opens (`link`: the row's own
  *  `track_link`, so "Open in {Service}" is in the menu from its first frame and nothing joins it later). `todo`: the
  *  row is on the to-do list; `finder`: its file can be shown in Finder. */
-export type MenuKind = 'details' | 'finder' | 'open' | 'todo';
-export function rowMenu(m: { todo: boolean; finder: boolean; link: LibraryRow['track_link'] }):
-  { kind: MenuKind; label: string; test?: string }[] {
+export type MenuKind = 'details' | 'finder' | 'open' | 'todo' | 'removal';
+/** One item of the row menu. The `removal` item (issue 51) is the engine's: its `label` and its `action` come from the
+ *  row's `removal`, it is always the last item, and `separator` marks it as the start of a block of its own (a line above
+ *  it, where the menu can draw one). */
+export type RowMenuItem = { kind: MenuKind; label: string; test?: string; action?: RowRemoval['action']; separator?: true };
+export function rowMenu(m: { todo: boolean; finder: boolean; link: LibraryRow['track_link']; removal?: RowRemoval | null }): RowMenuItem[] {
   return [{ kind: 'details', label: 'Show details', test: 'menu-details' },
     ...(m.finder ? [{ kind: 'finder' as const, label: 'Show in Finder' }] : []),
     ...(m.link ? [{ kind: 'open' as const, label: m.link.label, test: 'menu-open-in' }] : []),
-    ...(m.todo ? [{ kind: 'todo' as const, label: 'Open in to-do', test: 'menu-todo' }] : [])];
+    ...(m.todo ? [{ kind: 'todo' as const, label: 'Open in to-do', test: 'menu-todo' }] : []),
+    ...(m.removal ? [{ kind: 'removal' as const, label: m.removal.label, action: m.removal.action, test: 'menu-removal', separator: true as const }] : [])];
+}
+/** The songs the row menu acts on: the whole selection when the clicked row is in it, else the row alone. */
+export function menuKeys(sel: Selection, id: string): string[] {
+  return sel.keys.includes(id) ? sel.keys : [id];
 }
 
 // ---------- multi-select and the AIFF batch (issue 33 stage D, plan §6.0.1, §6.2) ----------

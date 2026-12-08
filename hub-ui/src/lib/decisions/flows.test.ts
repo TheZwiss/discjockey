@@ -9,9 +9,11 @@ import type { AiffBatchResult, DuplicateItem, JobSnap, Todo, TodoItem } from '..
 import { answerConfirm, confirmRequest } from '../components/confirm';
 import { _resetJobs, waitForJob } from '../stores/jobs';
 import { toasts } from '../stores/toasts';
+import { problemCopy } from '../copy';
 import { artistTitle } from '../format';
-import { AiffBatchFlow, AiffFlow, ChecksFlow, DuplicateFlow, MissingFlow, UpgradeBatchFlow, UpgradeFlow } from './flows.svelte';
+import { AiffBatchFlow, AiffFlow, ChecksFlow, DuplicateFlow, MissingFlow, RemovalFlow, TrashFlow, UpgradeBatchFlow, UpgradeFlow } from './flows.svelte';
 import { missingSet } from '../bridge/fake/missingFiles';
+import { trashTwelve } from '../bridge/fake/trash';
 import type { AiffScope } from '../bridge/types';
 import type { RunRow } from './decisionModel';
 
@@ -780,6 +782,141 @@ describe('DuplicateFlow', () => {
     const other = pair.files.find((f) => f.file_id !== keep)!;
     expect(get(toasts).map((t) => t.title)).toEqual([expect.stringMatching(/^Moved to Superseded\//)]);
     expect(get(toasts)[0].title).toContain(other.title);
+    expect(flow.busy).toBe(false);
+  });
+});
+
+describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never download from a Library row, issue 51)', () => {
+  const yes = () => { const stop = confirmRequest.subscribe((p) => { if (p) queueMicrotask(() => { stop(); answerConfirm(true); }); }); };
+  const no = () => { const stop = confirmRequest.subscribe((p) => { if (p) queueMicrotask(() => { stop(); answerConfirm(false); }); }); };
+  const env = (scenario = 'missing_files') => {
+    const e = setup(scenario);
+    const ids = missingSet(e.s);
+    const here = e.s.tracks.filter((t: any) => !t.missing && !t.away && !t.own && t.in_playlists && t.status === 'lossless' && !t.rekordbox_check && !t.upgrade
+      && !t.hidden && !Object.values(ids ?? {}).includes(t.track_id)).map((t: any) => t.track_id as string);
+    return { ...e, ids, here };
+  };
+  const titles = () => get(toasts).map((t) => t.title);
+
+  it('asks with the engine\'s question (title, body, files, rekordbox note), then moves the file and says the job\'s words', async () => {
+    const { here, s } = env();
+    const flow = new TrashFlow();
+    const asked = vi.spyOn(api, 'move_to_trash_preview');
+    const ran = vi.spyOn(api, 'move_to_trash');
+    const q: { p?: any } = {};
+    const stop = confirmRequest.subscribe((p) => { if (p) { q.p = p; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
+    const run = flow.run([here[0]]);
+    expect(flow.busy).toBe(true);
+    await run;
+    expect(flow.busy).toBe(false);
+    const engine = (await asked.mock.results[0].value).confirm;
+    expect(asked).toHaveBeenCalledWith([here[0]]);
+    expect(q.p).toMatchObject({ title: engine.title, body: engine.body, confirmLabel: engine.confirm_label, tone: 'danger',
+      items: engine.files, note: engine.note });
+    expect(q.p.title).toBe('Move this file to the Trash?');
+    expect(ran).toHaveBeenCalledWith([here[0]]);
+    expect(titles()).toEqual(['Moved 1 file to the Trash.']);
+    expect(s.tracks.some((t: any) => t.track_id === here[0])).toBe(false);
+  });
+
+  it('a no moves nothing and says nothing', async () => {
+    const { here, s } = env();
+    const ran = vi.spyOn(api, 'move_to_trash');
+    no();
+    await new TrashFlow().run([here[0]]);
+    expect(ran).not.toHaveBeenCalled();
+    expect(titles()).toEqual([]);
+    expect(s.tracks.some((t: any) => t.track_id === here[0])).toBe(true);
+  });
+
+  it('twelve files: one question listing all twelve, one job', async () => {
+    const { s } = env('trash_twelve');
+    const ids = trashTwelve(s)!;
+    const q: { p?: any } = {};
+    const stop = confirmRequest.subscribe((p) => { if (p) { q.p = p; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
+    await new TrashFlow().run(ids);
+    expect(q.p.items).toHaveLength(12);
+    expect(q.p.title).toBe('Move 12 files to the Trash?');
+    expect(titles()).toEqual(['Moved 12 files to the Trash.']);
+  });
+
+  it('nothing to run: the engine\'s line (and, for one song, its reason) is the toast; no question, no job', async () => {
+    const { ids } = env();
+    const ran = vi.spyOn(api, 'move_to_trash');
+    const flow = new TrashFlow();
+    await flow.run([ids!.plain]);   // its file waits as missing
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: 'Nothing to move: 1 file is skipped.',
+      body: "Its file isn't there now: choose Don't want it for it." }]);
+    toasts.clear();
+    await flow.run([ids!.plain, ids!.own]);
+    expect(get(toasts)).toMatchObject([{ title: 'Nothing to move: 2 files are skipped.' }]);
+    expect(get(toasts)[0].body).toBeUndefined();
+    expect(ran).not.toHaveBeenCalled();
+    expect(get(confirmRequest)).toBeNull();
+  });
+
+  it('a bridge problem (the answer or a crash) is the house problem toast; a second press while it runs does nothing', async () => {
+    const { here } = env();
+    const flow = new TrashFlow();
+    const asked = vi.spyOn(api, 'move_to_trash_preview');
+    asked.mockResolvedValueOnce({ ok: false, kind: 'busy', message: 'Wait.' } as never);
+    await flow.run([here[0]]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('busy').title, body: 'Wait.' }]);
+    toasts.clear();
+    asked.mockRejectedValueOnce(new Error('boom'));
+    await flow.run([here[0]]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('crashed').title }]);
+    expect(flow.busy).toBe(false);
+    toasts.clear();
+    yes();
+    const first = flow.run([here[0]]);
+    await flow.run([here[1]]);
+    await first;
+    expect(asked).toHaveBeenCalledTimes(3);
+    expect(await flow.run([])).toBeUndefined();
+  });
+
+  it('the job refused before it starts: a problem toast with the engine\'s message, nothing moved', async () => {
+    const { here, s } = env();
+    vi.spyOn(api, 'move_to_trash').mockResolvedValueOnce({ ok: false, kind: 'busy', message: 'Another change is running.' } as never);
+    yes();
+    await new TrashFlow().run([here[0]]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('busy').title, body: 'Another change is running.' }]);
+    expect(s.tracks.some((t: any) => t.track_id === here[0])).toBe(true);
+  });
+
+  it('RemovalFlow sends each action where it belongs; Never download asks nothing and says the job\'s words', async () => {
+    const { ids, here } = env('removal_not_found');
+    const flow = new RemovalFlow();
+    const dont = vi.spyOn(flow.missing, 'dontWant');
+    const trash = vi.spyOn(flow.trash, 'run');
+    const never = vi.spyOn(api, 'never_download');
+    no();
+    await flow.run('dont_want', [ids!.own]);
+    expect(dont).toHaveBeenCalledWith([ids!.own]);
+    no();
+    await flow.run('trash', [here[0]]);
+    expect(trash).toHaveBeenCalledWith([here[0]]);
+    toasts.clear();
+    await flow.run('never', ['t3']);   // the due Not found song of the scene
+    expect(never).toHaveBeenCalledWith(['t3'], true);
+    expect(get(confirmRequest)).toBeNull();
+    expect(get(toasts)).toMatchObject([{ tone: 'success', title: '1 song is left out of every sync.' }]);
+    expect(flow.busy).toBe(false);
+  });
+
+  it('RemovalFlow: an empty list does nothing; Never download that is refused or skipped says why', async () => {
+    const { here } = env();
+    const flow = new RemovalFlow();
+    const never = vi.spyOn(api, 'never_download');
+    await flow.run('never', []);
+    expect(never).not.toHaveBeenCalled();
+    await flow.run('never', [here[0]]);   // a song the sync plan does not hold: the engine refuses with its words
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', body: 'This track is not in the sync plan any more.' }]);
+    toasts.clear();
+    never.mockResolvedValueOnce({ ok: false, kind: 'busy', message: 'Wait.' } as never);
+    await flow.run('never', [here[0]]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('busy').title, body: 'Wait.' }]);
     expect(flow.busy).toBe(false);
   });
 });

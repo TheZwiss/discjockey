@@ -27,8 +27,35 @@ describe('the labels (§5.4)', () => {
 describe('one song: the foot and the note', () => {
   it('a playlist song: Download again, filled, enabled, no reason', async () => {
     const { ids, detail } = await scene();
-    expect(missingFoot(await detail(ids.plain))).toEqual({ action: 'download_again', label: 'Download again', variant: 'filled',
+    expect(missingFoot(await detail(ids.plain))).toMatchObject({ action: 'download_again', label: 'Download again', variant: 'filled',
       disabled: false, tip: null, hint: null });
+  });
+  it('a playlist song has a second button, Don\'t want it…, from the engine\'s `also`; any other song has none', async () => {
+    const { ids, detail } = await scene();
+    for (const id of [ids.plain, ids.parked]) {
+      const d = await detail(id);
+      expect(missingFoot(d)!.also).toEqual({ action: 'dont_want', label: d.missing!.also!.label, variant: 'danger', disabled: false,
+        tip: null, hint: null });
+      expect(missingFoot(d)!.also!.label).toBe('Don\'t want it…');
+    }
+    // a Never download song and an own song: Don't want it is the main button, nothing second
+    expect(missingFoot(await detail(ids.never))).toMatchObject({ action: 'dont_want', also: null });
+    expect(missingFoot(await detail(ids.own))).toMatchObject({ action: 'dont_want', also: null });
+  });
+  it('each button has its own state and tip: a song Download again can\'t take can still be let go, and the other way round', async () => {
+    const { ids, detail } = await scene();
+    // Download again was asked already: it can't run again, but the song can still be let go
+    const asked = missingFoot(await detail(ids.asked))!;
+    expect(asked).toMatchObject({ action: 'download_again', disabled: true });
+    expect(asked.tip).not.toBeNull();
+    expect(asked.also).toMatchObject({ action: 'dont_want', disabled: false, tip: null });
+    // found in two places: both are held back, and the note above says why, so neither button repeats it
+    expect(missingFoot(await detail(ids.twice))).toMatchObject({ disabled: true, tip: null, also: { disabled: true, tip: null, hint: null } });
+    const d = await detail(ids.plain);
+    const m = d.missing!;
+    const foot = missingFoot({ missing: { ...m, why_not: null, also: { ...m.also!, why_not: 'check_open', foot_note: 'ALSO!' } } })!;
+    expect(foot).toMatchObject({ disabled: false, tip: null });
+    expect(foot.also).toEqual({ action: 'dont_want', label: m.also!.label, variant: m.also!.tone, disabled: true, tip: 'ALSO!', hint: 'ALSO!' });
   });
   it('an own song: Don\'t want it… in the danger variant', async () => {
     const { ids, detail } = await scene();
@@ -51,9 +78,9 @@ describe('one song: the foot and the note', () => {
     const d = await detail(ids.own);
     const m = d.missing!;
     expect(missingFoot({ missing: { ...m, label: 'L!', tone: 'filled', why_not: 'check_open', foot_note: 'N!' } }))
-      .toEqual({ action: m.action, label: 'L!', variant: 'filled', disabled: true, tip: 'N!', hint: 'N!' });
+      .toMatchObject({ action: m.action, label: 'L!', variant: 'filled', disabled: true, tip: 'N!', hint: 'N!' });
     expect(missingFoot({ missing: { ...m, label: 'L!', tone: 'danger', why_not: 'found_twice', words: 'said above', foot_note: null } }))
-      .toEqual({ action: m.action, label: 'L!', variant: 'danger', disabled: true, tip: null, hint: null });
+      .toMatchObject({ action: m.action, label: 'L!', variant: 'danger', disabled: true, tip: null, hint: null });
   });
   it('the note is the engine\'s line and hint, nothing built here; none for a song that is not missing', async () => {
     const { ids, detail } = await scene();

@@ -5,7 +5,7 @@
 import type { FakeState, FakeTrack } from './data';
 import { pathOf } from './data';
 import { trackPlace } from './library';
-import { NEVER_ALL, NEVER_ONE, goesOnNever, neverSome } from './missingFiles';
+import { NEVER_ALL, NEVER_ONE, goesOnNever, missingScenario, neverSome } from './missingFiles';
 import type { RowRemoval, TrashConfirm, TrashItemResult, TrashNote, TrashPreview, TrashPreviewItem, TrashReason, TrashRekordbox,
   TrashResult } from '../types';
 
@@ -59,9 +59,10 @@ export function removalOfFile(t: FakeTrack): RowRemoval | null {
   return action ? { action, label: REMOVAL_LABELS[action] } : null;
 }
 /** views.removal_of for a playlist song without a file: Never download, as the engine offers it only for a song its sync plan
- *  holds (a Not found song waits for its next try: the plan lacks it until it is due) */
+ *  holds (a Not found song waits for its next try: the plan lacks it until it is due; the fake's plan holds a song one day
+ *  from its next try, `acquire:retry`) */
 export const removalOfWaiting = (t: FakeTrack | null): RowRemoval | null =>
-  (t && (t.next_try_days ?? 0) > 0 ? null : { action: 'never', label: REMOVAL_LABELS.never });
+  (t && (t.next_try_days ?? 0) > 1 ? null : { action: 'never', label: REMOVAL_LABELS.never });
 
 /** trash.rekordbox_note */
 function note(n: number, holding: number, state: TrashRekordbox['state']): TrashNote | null {
@@ -128,3 +129,35 @@ export function runTrash(s: FakeState, ids: string[]): TrashResult {
   return { results, done: done.map((r) => r.track_id), skipped: results.filter((r) => r.state === 'skipped').map((r) => r.track_id),
     words: summary(done.length, results.length - done.length, true), recovered: [] };
 }
+
+// ---------- scenes (`?scenario=…`) for the Library's menu and the Move to Trash question ----------
+// All three start from `missing_files`: its songs are the states the menu and the question have words for (a playlist song
+// and an own song whose file waits as missing, an away drive, a Never download song, the rest with their file here).
+const twelve = new WeakMap<FakeState, string[]>();
+/** The scene `trash_twelve`'s files: twelve songs with a file that goes (the question lists all of them). */
+export const trashTwelve = (s: FakeState): string[] | undefined => twelve.get(s);
+
+export const trashScenarios: Record<string, (s: FakeState) => void> = {
+  /** rekordbox's library can't be read: the question's note is "rekordbox not checked". */
+  trash_not_checked(s) {
+    missingScenario(s);
+    s.rekordbox_state = 'unreadable';
+  },
+  /** Twelve songs go at once (select them all): the list under the question scrolls, and rekordbox holds each. */
+  trash_twelve(s) {
+    missingScenario(s);
+    const going = s.tracks.filter((t) => whyNot(t) === null);
+    // ten playlist songs and two of the user's own: the question's body names both
+    const ids = [...going.filter((t) => !t.own).slice(0, 10), ...going.filter((t) => t.own).slice(0, 2)].map((t) => t.track_id);
+    if (ids.length < 12) throw new Error('trash_twelve: the scenario has too few files that go');
+    twelve.set(s, ids);
+  },
+  /** A Not found playlist song whose next try is due (the sync's Try again holds it): its menu offers Never download (t3).
+   *  In every other scene t3 is five days from its next try and has no item. */
+  removal_not_found(s) {
+    missingScenario(s);
+    const t3 = s.tracks.find((t) => t.track_id === 't3');
+    if (!t3) throw new Error('removal_not_found: the plain scenario has no t3');
+    t3.next_try_days = 1;
+  },
+};

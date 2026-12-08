@@ -49,15 +49,20 @@ export function currentPreviews(previews: MissingPreviews | null, ids: string[])
   return previews && previews.ids.length === ids.length && previews.ids.every((id, i) => id === ids[i]) ? previews : null;
 }
 
-/** One row of the foot of a single song's details: the engine's button words and tone (`label`, `tone`), and when it
+/** One button of the foot of a single song's details: the engine's button words and tone (`label`, `tone`), and when it
  *  can't run the engine's `foot_note` as its tip and as the Hint under it (the Upgrade ready reasons' pattern; null
  *  when the note above already says the reason). */
-export type MissingFoot = { action: MissingAction; label: string; variant: 'filled' | 'danger'; disabled: boolean;
+export type MissingFootButton = { action: MissingAction; label: string; variant: 'filled' | 'danger'; disabled: boolean;
   tip: string | null; hint: string | null };
+/** The foot: the song's main button and, for a playlist song whose main action is Download again, the second one, Don't
+ *  want it… (`missing.also`, danger, its own reason); null for any other song. */
+export type MissingFoot = MissingFootButton & { also: MissingFootButton | null };
 export function missingFoot(track: Pick<TrackDetail, 'missing'>): MissingFoot | null {
   const m = track.missing;
   if (!m) return null;
-  return { action: m.action, label: m.label, variant: m.tone, disabled: m.why_not !== null, tip: m.foot_note, hint: m.foot_note };
+  const a = m.also;
+  return { action: m.action, label: m.label, variant: m.tone, disabled: m.why_not !== null, tip: m.foot_note, hint: m.foot_note,
+    also: a ? { action: a.action, label: a.label, variant: a.tone, disabled: a.why_not !== null, tip: a.foot_note, hint: a.foot_note } : null };
 }
 
 /** The details' note for a missing file: the engine's `line` as its title and, as its text, `hint` (To-do, where the
