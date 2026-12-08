@@ -572,9 +572,14 @@ superseded ones.
 - 2026-12-08: user asked why G1a ran 2x and whether the rules were kept: no (material half guessed after a failed wc,
   sized from the planner, cross-layer group not split). Checklist rule 10b added (measured-only material, layer records,
   4+ layers split). User: stay on the full route, no measuring script; PAUSE ENDED.
-- **RESUME HERE (LATEST, 2026-12-08, issue 51 building, pause ended):** on feat/issue51-dont-want (WT i51): plan
-  ebdceda3, G1a 682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc (CI green on all). Next: G1b-3 docs (Sonnet;
-  §6 + G1a's leftovers: manual ~375, AGENTS.md ~85/~303, CLAUDE.md `missing remove`, issues.md 51, contract doc's new
-  Move to Trash section) → G2 (Opus ui-build, plan §7 G2 + G1b-2's bridge interface) → review (Sonnet) → fix →
-  rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main. Size each by checklist 10b.
-  Spent ~1.22M; ~900k to go. No release without the user's word. Phase 5 only on the user's go.
+- 2026-12-08: issue 51 G1b-3 docs (Sonnet; material 29k measured by wc, exp. ~190k by the docs-pass record): 78.8k
+  logged, 18 calls, cache reads 1.1M, fresh 78k, out 10k, advisor 0k. 4ea88ffa (CLAUDE.md, README, manual, AGENTS.md,
+  llms.txt "permanently"/"for good", issues.md 51 removed); pytest 8351 passed. Gate refused the first dispatch (the
+  checklist Read was from before the compact; re-read, then it passed). Issue 51 ~1.30M.
+- **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
+  682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
+  tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
+  fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
+  LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
+  review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
+  Spent ~1.30M. No release without the user's word. Phase 5 only on the user's go.
