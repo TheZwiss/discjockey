@@ -602,10 +602,17 @@ superseded ones.
   passed. MINE (rule "a write that chooses nothing = no job", wave B fix S, decided 2026-11-30): `missing_files` (both
   actions) and `move_to_trash` start a job when every named song skips → answer before any job, as `login sign-out`
   after fix S. Into the fix round. Review B (window, material 36k, exp. ~165k) dispatched. Issue 51 ~2.07M.
+- 2026-12-08: issue 51 review B window (Sonnet; material 36k, exp. ~165k): 157.4k logged, 25 calls, cache reads 2.8M,
+  fresh 143k, out 26k, advisor 0k. §9.1: no window-computed fact added. Ready after B-1 (Important: Don't want it from
+  a Library row with nothing to run shows no reason; shared helper with TrashFlow + test) + Minor B-2 list not keyboard
+  scrollable/unnamed, B-3 no shot for arrow-key skip, B-4 dead guard, B-5 keys tip repeats labels, B-6 keys in pick
+  order not table order, B-7 RemovalFlow.busy comment. PLANNED phase 6: missingFoot's disabled/tip/hint from why_not.
+  File scratchpad i51-review-B.md. Fix rounds split by context: F1 Python (A1-1..4, A2-1..5, X-1; material 36k, exp.
+  ~200k) dispatched, then F2 window (B-1..7, exp. ~130k). Issue 51 ~2.23M.
 - **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
   tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
   fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
   LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
   review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
-  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. A1 (ready, 4 Minor), A2 (1 Important, 4 Minor) done. Spent ~2.07M. No release without the user's word. Phase 5 only on the user's go.
+  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. Reviews A1/A2/B done; fix F1 (Python) → F2 (window) → rehearsal → verify + CI → merge. Spent ~2.23M. No release without the user's word. Phase 5 only on the user's go.
