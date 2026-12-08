@@ -26,10 +26,11 @@
     Hint, InfoTip, KeyValue, ListRow, ListLine, ListSection, MiddleText, MiniPlayer, NavIcon, NAV_ICONS, NoteCard, ServiceMark, LOGO_KEYS, LOGO_NAMES, tip, SummaryStrip, ShareBar, PageHeader, PathText, ProblemCard, ProgressBar, QualityBadge, QualityBar, RiskScale, Ring, SearchField,
     Segmented, SectionLabel, SelectCard, Skeleton, SortHeader, SourceLadder, Spectrum, Spinner, SplitView, StatCard, StatusMark, Surface, Switch, TextField, Tile, Toast,
     ToggleGroup, ToggleRow, TrackHead, TrackRow, WriteButton, setOn, type DayBarInput, type SegOption, type ToggleItem,
-    confirm, envelope, ImportCard, UnreadableList, WatchedFolderList,
+    confirm, envelope, ImportCard, UnreadableList, WatchedFolderList, ContextMenu,
   } from '../components';
   import { click as clickSelect, isSelected, selectScope, type Selection } from '../components/selectionModel';
   import Tick from '../components/Tick.svelte';
+  import type { MenuItem } from '../components/ContextMenu.svelte';
   import NeverButton from '../../pages/sync/plan/NeverButton.svelte';
   import Why from '../../pages/sync/plan/Why.svelte';
   import WhyMark from '../../pages/sync/plan/WhyMark.svelte';
@@ -303,6 +304,22 @@
   let tipDialogOpen = $state(false);
   let selected = $state('t1');
   let answer = $state<string>('');
+  // ContextMenu: a Library row's menu, its last block after a rule; `busy` dims that item as while its action runs
+  let rowMenuAt = $state<{ x: number; y: number; busy: boolean } | null>(null);
+  const rowMenuItems = (busy: boolean): MenuItem[] => [
+    { label: 'Show details', onpick: () => (rowMenuAt = null) }, { label: 'Show in Finder', onpick: () => (rowMenuAt = null) },
+    { label: 'Open in to-do', onpick: () => (rowMenuAt = null) },
+    { label: 'Move to Trash…', onpick: () => (rowMenuAt = null), separator: true, disabled: busy, test: 'g-menu-removal' }];
+  function openRowMenu(e: MouseEvent, busy: boolean) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    rowMenuAt = { x: r.left, y: r.bottom + 4, busy };
+  }
+  // confirm() with a list and a note: Move to Trash's question over twelve files, rekordbox holding them
+  const TRASH_FILES = sampleTracks(now).slice(0, 12).map((x) => ({ name: `${x.artist} - ${x.title}.aiff`, place: x.folder || 'Music' }));
+  const trashQuestion = () => confirm({ title: 'Move 12 files to the Trash?', tone: 'danger', confirmLabel: 'Move to Trash',
+    body: "Discjockey forgets their songs, your answers about them and any better version waiting for them. Finder's Put Back returns a file to where it was; Discjockey then adds it as a song of your own.",
+    items: TRASH_FILES, note: { title: 'In your rekordbox collection', text: 'rekordbox has 12 of these files and will show them as missing. Put a file back from the Trash and rekordbox finds it again with its cues. Removing a track in rekordbox deletes its beat grid and cues.' } });
   let folded = $state(false);
   // the sortable table demo (Surface `columns` + SortHeader) and the playable cover
   let gSort = $state<{ col: 'track' | 'length'; desc: boolean }>({ col: 'track', desc: false });
@@ -1400,6 +1417,7 @@
       <Button onclick={() => (dialogOpen = true)} data-test="open-dialog">Open dialog</Button>
       <Button onclick={async () => (answer = (await confirm({ title: 'Swap the file?', body: 'The old file goes to Superseded.', confirmLabel: 'Swap' })) ? 'yes' : 'no')}>confirm()</Button>
       <Button variant="danger" onclick={async () => (answer = (await confirm({ title: 'Discard the upgrade?', confirmLabel: 'Discard', tone: 'danger' })) ? 'yes' : 'no')}>confirm() danger</Button>
+      <Button variant="danger" onclick={async () => (answer = (await trashQuestion()) ? 'yes' : 'no')} data-test="g-confirm-list">confirm() list + note</Button>
       {#if answer}<span class="note">answer: {answer}</span>{/if}
     </div>
     <Dialog bind:open={dialogOpen} title="Wrong song?" width={760} busy={dialogBusy}>
@@ -1410,6 +1428,17 @@
         <Button variant="filled" onclick={() => (dialogOpen = false)}>Use this one</Button>
       {/snippet}
     </Dialog>
+  </section>
+
+  <section data-test="gallery-contextmenu">
+    {@render head('ContextMenu', 'At the pointer or under its button; a rule sets a destructive item apart from the everyday ones; an item whose action runs waits dimmed')}
+    <div class="row">
+      <Button onclick={(e) => openRowMenu(e, false)} aria-expanded={!!rowMenuAt && !rowMenuAt.busy} data-test="g-menu-open">Row menu ▾</Button>
+      <Button onclick={(e) => openRowMenu(e, true)} aria-expanded={!!rowMenuAt?.busy} data-test="g-menu-open-busy">Row menu, Trash running ▾</Button>
+    </div>
+    {#if rowMenuAt}
+      <ContextMenu x={rowMenuAt.x} y={rowMenuAt.y} items={rowMenuItems(rowMenuAt.busy)} onclose={() => (rowMenuAt = null)} test="g-menu" />
+    {/if}
   </section>
 
   <section data-test="gallery-ring">

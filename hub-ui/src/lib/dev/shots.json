@@ -333,6 +333,66 @@
   ]
  },
  {
+  "name": "base-gallery-contextmenu",
+  "route": "#/dev/gallery",
+  "scenario": "normal",
+  "settle": 400,
+  "steps": [
+   {
+    "eval": "document.querySelector('[data-test=g-menu-open]').scrollIntoView({ block: 'center' })"
+   },
+   {
+    "click": "[data-test=g-menu-open]"
+   },
+   {
+    "wait": "[data-test=g-menu]"
+   },
+   {
+    "eval": "const m = document.querySelector('[data-test=g-menu]'); const kids = [...m.children]; const sep = kids.findIndex((k) => k.getAttribute('role') === 'separator'); if (sep < 0 || kids[sep + 1]?.dataset.test !== 'g-menu-removal' || sep !== kids.length - 2) throw new Error('the rule stands right above the last item, Move to Trash…'); if (document.querySelector('[data-test=g-menu-removal]').disabled) throw new Error('the item is pickable while nothing runs'); const r = m.querySelector('[role=separator]').getBoundingClientRect(); if (Math.round(r.height) !== 1) throw new Error('the rule is a hairline: ' + r.height)"
+   }
+  ]
+ },
+ {
+  "name": "base-gallery-contextmenu-busy",
+  "route": "#/dev/gallery",
+  "scenario": "normal",
+  "settle": 400,
+  "steps": [
+   {
+    "eval": "document.querySelector('[data-test=g-menu-open-busy]').scrollIntoView({ block: 'center' })"
+   },
+   {
+    "click": "[data-test=g-menu-open-busy]"
+   },
+   {
+    "wait": "[data-test=g-menu]"
+   },
+   {
+    "eval": "const b = document.querySelector('[data-test=g-menu-removal]'); if (!b.disabled) throw new Error('Move to Trash… waits while its action runs'); if (getComputedStyle(b).opacity === '1') throw new Error('a waiting item is dimmed')"
+   }
+  ]
+ },
+ {
+  "name": "base-gallery-confirm-list",
+  "route": "#/dev/gallery",
+  "scenario": "normal",
+  "settle": 500,
+  "steps": [
+   {
+    "eval": "document.querySelector('[data-test=g-confirm-list]').scrollIntoView({ block: 'center' })"
+   },
+   {
+    "click": "[data-test=g-confirm-list]"
+   },
+   {
+    "wait": "[data-test=confirm-items]"
+   },
+   {
+    "eval": "const l = document.querySelector('[data-test=confirm-items] .rows'); if (document.querySelectorAll('[data-test=confirm-item]').length !== 12) throw new Error('twelve files listed'); if (l.scrollHeight <= l.clientHeight) throw new Error('twelve files scroll inside the list'); const n = document.querySelector('[data-test=confirm-note]'); if (!n || n.dataset.note !== 'warn') throw new Error('the note is a warn NoteCard'); const f = document.querySelector('dialog[open] .foot'); if (n.getBoundingClientRect().bottom > f.getBoundingClientRect().top) throw new Error('the note sits above the buttons'); if (document.querySelectorAll('dialog[open] [data-primary]').length > 1) throw new Error('at most one filled button in the dialog'); if (!document.querySelector('dialog[open] [data-autofocus]').textContent.includes('Move to Trash')) throw new Error('the confirm button')"
+   }
+  ]
+ },
+ {
   "name": "base-frame-todo",
   "route": "#/todo",
   "scenario": "normal"
