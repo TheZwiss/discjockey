@@ -3,6 +3,13 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 53. A context menu opened with the mouse doesn't take the arrow keys (found by issue 51's fix round F2, 2026-12-09)
+
+`hub-ui/src/lib/components/ContextMenu.svelte`: only a menu opened from the keyboard (`focusFirst`) moves focus into
+itself. A right-click menu leaves focus where it was, so the arrow keys, Home/End and Return do nothing until a Tab or
+a click puts focus in the menu. A Mac menu opened by mouse takes the arrow keys at once. Fix in the block (focus the
+menu itself on open, no item highlighted until a key is pressed), with its gallery shot pressing a key after a click.
+
 ## 52. Files from watched folders are second-class: To-do and the sync treat them differently (user, 2026-12-09)
 
 Found in a real library: a sync's upgrade checks covered 32 lossy files, "no better version found yet" for most, while To-do's

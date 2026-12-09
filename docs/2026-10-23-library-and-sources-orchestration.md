@@ -620,8 +620,17 @@ superseded ones.
   review B 7.3k, flows.svelte.ts 249-414 9.5k, flows.test 622-779 + 797-930 15.8k, ConfirmHost 2.4k, Surface 12.9k,
   ContextMenu 5.7k, LibraryTable parts 2.6k, menuKeys + test 2.4k, shots 2.6k, trash headers 5.6k, agent def 3.3k =
   70.2k chars; exp. ~150k by the fix-round record 115-200k) dispatched.
+- 2026-12-09: issue 51 fix F2 window (Sonnet fix-round; material 18k, exp. ~150k): 90.0k logged, 29 calls, cache reads
+  2.0M, fresh 88k, out 16k, advisor 0k. 806e26c8 (B-1 `nothingToRun` shared by MissingFlow/TrashFlow + test; B-2 Surface
+  binds `scroller` on a fade list, ConfirmHost list tabIndex/region/label + design-doc line + shot eval; B-3 shot presses
+  End (focus step added: a mouse-opened menu takes no keys → issues.md 53); B-4; B-5; B-6 `menuKeys(sel,id,order)` table
+  order + test; B-7 `RemovalFlow.#running` + test; Finder words true from a Terminal incl. trash.py:52 + test), static
+  1207934f. vitest 153, pytest 8365, rules base(--force)/library-keys 0 problems. Left: shapes/library.py:648 dev
+  description "did not let Discjockey ask Finder" (generated; into a later fix round if one comes). Issue 51 ~2.52M.
+- 2026-12-09: issue 51 rehearsal (Sonnet; material 4k measured, exp. ~140k by the rehearsal records 111-162k)
+  dispatched: R1-R9 of plan §7 + R10 (all skipped → ok, no job) + R11 (needs_yes), seam DISCJOCKEY_TRASH, guard T1.
 - **RESUME HERE (LATEST, 2026-12-09, issue 51 fixing):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 4ea88ffa, G2a f5d92ad0/8a5a164d, G2b
-  bccc70b8/90a8e1c0/5d6d485c, reviews A1/A2/B (scratchpad i51-review-*.md), F1 d681b4e1/71d12441 (CI green). Next: F2
-  window (running) → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam, Sonnet) → npm run verify + CI (I look at the
-  new shots) → merge into main + CI. Spent ~2.43M before F2. No release without the user's word. Phase 5 only on go.
+  bccc70b8/90a8e1c0/5d6d485c, reviews A1/A2/B (scratchpad i51-review-*.md), F1 d681b4e1/71d12441 (CI green), F2 806e26c8/1207934f.
+  Next: rehearsal (running) on an APFS clone (DISCJOCKEY_TRASH seam, Sonnet) → npm run verify + CI (I look at the
+  new shots) → merge into main + CI. Spent ~2.52M. No release without the user's word. Phase 5 only on go.
