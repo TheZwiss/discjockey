@@ -18017,7 +18017,7 @@
       "type": "object"
     },
     "TrashReason": {
-      "description": "Why a song's file can't go to the Trash (`trash.REASONS`), the first that applies: `no_song`, `no_file`, `not_here` (its file isn't there now: Don't want it is its action), `away` (its drive isn't connected), `folder_missing`, `check_open` (an open rekordbox check), `no_trash` (its drive has no Trash); a run adds `finder_refused` (macOS did not let Discjockey ask Finder: the run stops), `trash_failed` (Finder could not move that file) and `stopped` (Stop came before its turn).",
+      "description": "Why a song's file can't go to the Trash (`trash.REASONS`), the first that applies: `no_song`, `no_file`, `not_here` (its file isn't there now: Don't want it is its action), `away` (its drive isn't connected), `folder_missing`, `check_open` (an open rekordbox check), `no_trash` (its drive has no Trash); a run adds `finder_refused` (macOS did not let the app the step runs in ask Finder: Discjockey for the window, the terminal app for a command; the run stops), `trash_failed` (Finder could not move that file) and `stopped` (Stop came before its turn).",
       "enum": [
         "no_song",
         "no_file",
