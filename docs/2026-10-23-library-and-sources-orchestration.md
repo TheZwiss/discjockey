@@ -637,8 +637,15 @@ superseded ones.
   check true every run), G1/B1/B2 PASS, clone deleted. Nits: forget history line of an own song without artist has no
   name. DECIDED (mine, open-scope): Library-kind new files get 'new' too (real library: 0 such rows). Fix round R
   (Sonnet; material 9k, exp. ~150k) dispatched: R5/R6 + the nit + shapes/library.py:648 words. Issue 51 ~2.68M.
+- 2026-12-10: issue 51 fix round R (Sonnet fix-round; material 9k, exp. ~150k): 138.8k logged, 63 calls, cache reads
+  6.0M, fresh 125k, out 29k, advisor 0k. fa3a036f (apply_scan: every new/copied file and unopenable entry gets
+  import_state 'new'/'unreadable' in any watched folder, so Put Back into Library/ and files dropped there by hand become
+  own songs; downloads write in .discjockey/.tmp, Superseded/ and Upgrades ready/ unscanned, every app placement inserts
+  linked; docs incl. manual + CLAUDE.md importer row; 3 Library-folder put-back tests; 2 test_db_import tests that
+  pinned the old rule renamed/updated), 875c14c0 (history._step names a song by its non-empty parts), 7d48dd1c (shapes
+  words + regenerated). pytest 8373 passed; static unchanged. npm run verify + CI started. Issue 51 ~2.82M.
 - **RESUME HERE (LATEST, 2026-12-09, issue 51 fixing):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
   682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 4ea88ffa, G2a f5d92ad0/8a5a164d, G2b
   bccc70b8/90a8e1c0/5d6d485c, reviews A1/A2/B (scratchpad i51-review-*.md), F1 d681b4e1/71d12441 (CI green), F2 806e26c8/1207934f.
-  Rehearsal done (R5/R6 FAIL). Next: fix round R (running) → npm run verify + CI (I look at the
-  new shots) → merge into main + CI. Spent ~2.68M. No release without the user's word. Phase 5 only on go.
+  Rehearsal done (R5/R6 FAIL). R fa3a036f/875c14c0/7d48dd1c. Next: npm run verify (running) + CI (I look at the
+  new shots) → merge into main + CI. Spent ~2.82M. No release without the user's word. Phase 5 only on go.
