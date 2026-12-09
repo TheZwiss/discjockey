@@ -615,10 +615,13 @@ superseded ones.
   skipped rows when every named song skips, no job, exit 0 (was 7); the window path unchanged, it never calls then).
   pytest 8365 passed. Left: macos_trash/trash.py header words "Discjockey may control Finder" (loose for a Terminal:
   into F2 as a comment fix). Issue 51 ~2.43M.
-- **RESUME HERE (LATEST, 2026-12-08, issue 51 building):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
-  682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 docs 4ea88ffa. Next: G2 split by rule 3 (model/fake/
-  tests vs component): G2a Sonnet (missingFoot both buttons, rowMenu removal, TrashFlow, ConfirmOptions items/note,
-  fake trash scenarios, tests; material 29k, exp. ~250k) → G2b Opus ui-build (Details foot, MissingSelection,
-  LibraryTable menu, ConfirmHost list+note block + gallery + design doc, shots.json; material 30k, exp. ~330k) →
-  review (Sonnet) → fix → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam) → verify + CI → merge into main.
-  G2a f5d92ad0/8a5a164d, G2b bccc70b8/90a8e1c0/5d6d485c done; reviews A1 → A2 → B, then one fix round. Reviews A1/A2/B done; fix F1 (Python) → F2 (window) → rehearsal → verify + CI → merge. F1 done (d681b4e1/71d12441). Spent ~2.43M. No release without the user's word. Phase 5 only on the user's go.
+- 2026-12-09: user "continue" after the compact that followed "pause here": pause ended. F1's CI 48110938224 green.
+  F2 window fixes (Sonnet fix-round: B-1..7 + macos_trash/trash.py header words; material 18k measured this turn:
+  review B 7.3k, flows.svelte.ts 249-414 9.5k, flows.test 622-779 + 797-930 15.8k, ConfirmHost 2.4k, Surface 12.9k,
+  ContextMenu 5.7k, LibraryTable parts 2.6k, menuKeys + test 2.4k, shots 2.6k, trash headers 5.6k, agent def 3.3k =
+  70.2k chars; exp. ~150k by the fix-round record 115-200k) dispatched.
+- **RESUME HERE (LATEST, 2026-12-09, issue 51 fixing):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
+  682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 4ea88ffa, G2a f5d92ad0/8a5a164d, G2b
+  bccc70b8/90a8e1c0/5d6d485c, reviews A1/A2/B (scratchpad i51-review-*.md), F1 d681b4e1/71d12441 (CI green). Next: F2
+  window (running) → rehearsal on an APFS clone (DISCJOCKEY_TRASH seam, Sonnet) → npm run verify + CI (I look at the
+  new shots) → merge into main + CI. Spent ~2.43M before F2. No release without the user's word. Phase 5 only on go.
