@@ -18,8 +18,13 @@ TEXT = "_text"
 VERBOSE_ONLY = frozenset({"rev"})  # a field with no words of its own that only `--verbose` prints (a record's revision)
 
 
+LABELS = {"dont_want": "Don't want it"}  # a field name whose words an apostrophe makes: Missing files' `all.dont_want`
+
+
 def label(key: str) -> str:
     """A field name in words: `scanned_at` is "Scanned at"."""
+    if key in LABELS:
+        return LABELS[key]
     words = key.replace("_", " ").strip()
     return words[:1].upper() + words[1:]
 

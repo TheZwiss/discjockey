@@ -638,6 +638,28 @@ class Stopped(TypedDict):
 
 # --- the Library ---
 
+TrashReason = alias(
+    "TrashReason",
+    Literal["no_song", "no_file", "not_here", "away", "folder_missing", "check_open", "no_trash", "finder_refused",
+            "trash_failed", "stopped"],
+    doc="Why a song's file can't go to the Trash (`trash.REASONS`), the first that applies: `no_song`, `no_file`, "
+        "`not_here` (its file isn't there now: Don't want it is its action), `away` (its drive isn't connected), "
+        "`folder_missing`, `check_open` (an open rekordbox check), `no_trash` (its drive has no Trash); a run adds "
+        "`finder_refused` (macOS did not let the app the step runs in ask Finder: Discjockey for the window, the "
+        "terminal app for a command; the run stops), `trash_failed` (Finder could not "
+        "move that file) and `stopped` (Stop came before its turn).")
+
+
+@shape
+class RowRemoval(TypedDict):
+    """What a Library row's right-click offers to get rid of its song (issue 51, `views.removal_of`)."""
+    action: Annotated[Literal["dont_want", "trash", "never"], F(
+        "`dont_want`: the file waits as missing (Don't want it, `missing_files`); `trash`: the file is here (Move to "
+        "Trash, `move_to_trash`); `never`: a playlist song without a file the sync plan holds (`never_download`, "
+        "asks nothing).")]
+    label: Annotated[str, F("The menu item's words (\"Don't want it…\", \"Move to Trash…\", \"Never download\").")]
+
+
 @shape
 class LibraryRow(TrackRow):
     """One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
@@ -670,6 +692,98 @@ class LibraryRow(TrackRow):
         "group lists; false for every other row, and for a song whose Download again is asked.")]
     track_link: Annotated[TrackLink | None, F(
         "The song's page on its service, for the row menu's \"Open in {Service}\"; null: no page known.")]
+    removal: Annotated[RowRemoval | None, F(
+        "What the row's right-click offers to get rid of the song, last in the menu; null: nothing (its drive isn't "
+        "connected, its folder isn't found, or a song without a file the sync plan lacks).")]
+
+
+# --- Move to Trash (issue 51) ---
+
+@shape
+class TrashFile(TypedDict):
+    """One file the Move to Trash question lists."""
+    name: Annotated[str, F("The file's name.")]
+    place: Annotated[str, F("Where it is, in the Folder column's words.")]
+
+
+@shape
+class TrashNote(TypedDict):
+    """The rekordbox part of the Move to Trash question."""
+    title: Annotated[str, F("\"In your rekordbox collection\" or \"rekordbox not checked\".")]
+    text: Annotated[str, F("What rekordbox will show, or why it could not be looked at.")]
+
+
+@shape
+class TrashConfirm(TypedDict):
+    """The Move to Trash question as the engine words it (`trash.confirm_for`): the plural for several files."""
+    title: Annotated[str, F("The question (\"Move this file to the Trash?\").")]
+    body: Annotated[str, F("What is forgotten, what happens to a playlist song, and Put Back.")]
+    confirm_label: Annotated[str, F("The button's words, \"Move to Trash\".")]
+    tone: Annotated[Literal["danger"], F("The button's tone.")]
+    files: Annotated[list[TrashFile], F("The files that will go, in order.")]
+    note: Annotated[TrashNote | None, F("The rekordbox warning; null when rekordbox holds none of the files or this Mac "
+                                        "has no rekordbox library.")]
+
+
+@shape
+class TrashPreviewItem(TypedDict):
+    """One song of `move_to_trash_preview` (`trash.preview`)."""
+    track_id: Annotated[str, F("The song's key.", shown=False)]
+    artist: Annotated[str, F("The artist.")]
+    title: Annotated[str, F("The title.")]
+    file: Annotated[str, F("The file's name; empty when the song has no file.")]
+    place: Annotated[str, F("Where the file is, in the Folder column's words.")]
+    will: Annotated[bool, F("Whether the file goes now.")]
+    reason: Annotated[TrashReason | None, F("Why not, null when `will`.")]
+    words: Annotated[str, F("What happens (\"Goes to the Trash; never downloaded again\"), or the reason's sentence.")]
+    never: Annotated[bool, F("The song goes on Never download (a song in a playlist); false for a song that will not run.")]
+    upgrade_waiting: Annotated[bool, F("A parked better version waits; it is deleted with the song.")]
+    in_rekordbox: Annotated[int | None, F("How many rekordbox tracks hold the file; null when rekordbox was not read "
+                                          "or the file will not go.")]
+
+
+@shape
+class TrashRekordbox(TypedDict):
+    """What `move_to_trash_preview` found in rekordbox's collection (read only)."""
+    state: Annotated[Literal["ready", "none", "unreadable"], F(
+        "`ready`: read; `none`: no rekordbox library on this Mac (or no file will go, so none was read); `unreadable`: "
+        "it could not be read, or a writer holds it (`writing`).")]
+    writing: Annotated[bool, F("Something that writes rekordbox's library holds it just now, so it was not opened.")]
+    holding: Annotated[int, F("How many of the files that will go rekordbox's collection holds.")]
+
+
+@shape
+class TrashPreview(TypedDict):
+    """`move_to_trash_preview`: what Move to Trash would do for these songs, one item per song in the order asked."""
+    items: Annotated[list[TrashPreviewItem], F("One item per song.")]
+    n: Annotated[int, F("How many will run.")]
+    skipped: Annotated[int, F("How many will not.")]
+    words: Annotated[str, F("The one line (\"Moves 2 files to the Trash; 1 is skipped.\").")]
+    confirm: Annotated[TrashConfirm | None, F("The question for the songs that run; null when none runs.")]
+    rekordbox: Annotated[TrashRekordbox, F("What rekordbox's collection holds of the files that will go.")]
+
+
+@shape
+class TrashItemResult(TypedDict):
+    """One song of a finished `move_to_trash` job."""
+    track_id: Annotated[str, F("The song's key.", shown=False)]
+    state: Annotated[Literal["done", "skipped"], F("What became of it.")]
+    reason: Annotated[TrashReason | None, F("Why it was skipped, null when done.")]
+    words: Annotated[str | None, F("A done song's `will` sentence or a skipped song's reason sentence.")]
+    trashed_to: Annotated[str | None, F(
+        "Where the file went, an absolute path in the Trash (\"the Trash\" when Finder did not say where); null for a skip.")]
+
+
+@shape
+class TrashResult(TypedDict):
+    """`JobFinished.result` of `move_to_trash`. Stop ends the job `stopped` and every song skipped ends it `changed`,
+    each with this result kept."""
+    results: Annotated[list[TrashItemResult], F("One row per song, in the order asked.")]
+    done: Annotated[list[str], F("The keys of the songs whose file went to the Trash.", shown=False)]
+    skipped: Annotated[list[str], F("The keys of the songs skipped.", shown=False)]
+    words: Annotated[str, F("The one line in the past (\"Moved 2 files to the Trash; 1 is skipped.\").")]
+    recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
+                                                   "line.")]
 
 
 @shape
@@ -1041,6 +1155,7 @@ class SyncScope(TypedDict):
 
 
 ANSWERS: dict[str, str] = {
+    "move_to_trash_preview": "TrashPreview", "move_to_trash": "TrashResult",
     "sync_scope": "SyncScope", "set_sync_scope": "SyncScope",
     "dashboard": "Dashboard", "sidebar": "Sidebar", "library": "Library", "sync_preview": "SyncPreview",
     "job_status": "JobStatus", "job_events": "JobEvents", "playlists": "Playlists", "limits": "Limits", "limits_what_if": "WhatIf",
@@ -1050,7 +1165,7 @@ ANSWERS: dict[str, str] = {
     "save_limits": "SaveLimitsResult", "mark_warnings_seen": "WarningsSeenResult", "rescan_library": "ScanResult",
 }
 RESULTS: dict[str, str] = {
-    "set_sync_scope": "SyncScope",
+    "trash": "TrashResult", "set_sync_scope": "SyncScope",
     "refresh": "RefreshResult", "sync": "SyncResult", "save_limits": "SaveLimitsResult",
     "mark_warnings_seen": "WarningsSeenResult", "scan": "ScanResult",
 }

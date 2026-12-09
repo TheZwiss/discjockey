@@ -312,15 +312,34 @@ def _take_file(e: dict, own: dict) -> None:
         e["file_gone"] = None
 
 
-def _resolve(fetched: list[FetchedPlaylist], tracks: dict, notes: list[str], own: _Own) -> dict[str, _Wanted]:
+def never_tokens(tracks: Mapping, never: Mapping | None) -> dict[str, str]:
+    """Playlist token -> the Never download key it belongs to, for every entry of a forgotten song (issue 51 D4: the
+    entry carries `tokens`, every playlist token the song was known by, and no record holds them any more). An entry
+    whose key a record has is left out (the record's aliases name its tokens), and so is a token a record holds
+    (records win). An old entry without `tokens` names none: its key is a token like any other. `views._resolver` seeds
+    its resolver with the same map."""
+    out: dict[str, str] = {}
+    held = {t for key, e in tracks.items() for t in (key, *(e.get("aliases") or []))}
+    for key, entry in (never or {}).items():
+        if key in tracks:
+            continue
+        for token in (entry or {}).get("tokens") or ():
+            if token not in held:
+                out.setdefault(token, key)
+    return out
+
+
+def _resolve(fetched: list[FetchedPlaylist], tracks: dict, notes: list[str], own: _Own,
+             never: Mapping | None = None) -> dict[str, _Wanted]:
     """Links every fetched track to a song (spec §9.2), in this order: its token is a song's key or alias; else a
     song with the same ISRC and a length within SAME_LENGTH_MS; else, only for a track without an ISRC, a song with
     the same artist, title and length; else a song of the user's own that `identify.compare` finds certain, or
     that the user answered is the same (stage 4, I4 rule 1); else it is a new song keyed by its token. A link by
     ISRC, name or to an own song adds the track's token to the song's aliases (with a note for a stored song).
     Candidates are the stored songs and the songs this read already resolved; own songs only through `own`. A new
-    song an own song plausibly is gets a question and is held (D4). Returns the wanted songs by key, in the order
-    they were first met."""
+    song an own song plausibly is gets a question and is held (D4). A token of a forgotten song (its Never download
+    entry's `tokens`, `never_tokens`) is that entry's song: it is never linked to another song, an own file included,
+    and never planned for under another token. Returns the wanted songs by key, in the order they were first met."""
     index: dict[str, str] = {}
     by_isrc: dict[str, Lengths] = {}
     by_name: dict[tuple[str, str], Lengths] = {}
@@ -335,6 +354,8 @@ def _resolve(fetched: list[FetchedPlaylist], tracks: dict, notes: list[str], own
         name = _song_name(e.get("artist"), e.get("title"), e["duration_ms"])
         if name:
             by_name.setdefault(name, []).append((key, e["duration_ms"]))
+    for token, never_key in never_tokens(tracks, never).items():
+        index.setdefault(token, never_key)
 
     wanted: dict[str, _Wanted] = {}
     for li, fp in enumerate(fetched):
@@ -389,7 +410,7 @@ def desired_folders(fetched: list[FetchedPlaylist], state: dict) -> dict[str, st
     """Pure: the folder every wanted track belongs in (state key -> folder), after identity resolution."""
     tracks = copy.deepcopy(state["tracks"])
     own = _Own(tracks, state.get("decisions"), state.get("ambiguous") or {})
-    return {key: w.folder for key, w in _resolve(fetched, tracks, [], own).items()}
+    return {key: w.folder for key, w in _resolve(fetched, tracks, [], own, state.get("never")).items()}
 
 
 def plan(fetched: list[FetchedPlaylist], state: dict, files: list[str], today: date, *,
@@ -408,7 +429,7 @@ def plan(fetched: list[FetchedPlaylist], state: dict, files: list[str], today: d
     tracks: dict = new_state["tracks"]
     notes: list[str] = []
     own = _Own(tracks, new_state.get("decisions"), new_state.get("ambiguous") or {})
-    wanted = _resolve(fetched, tracks, notes, own)
+    wanted = _resolve(fetched, tracks, notes, own, new_state.get("never"))
 
     unread_members = unread_members or {}
     by_name = {}

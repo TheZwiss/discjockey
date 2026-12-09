@@ -695,7 +695,7 @@ a test compares them): `dashboard`, `sidebar`, `sync_preview`, `refresh`, `libra
 `undo_upgrade`, `batch_resume`, `batch_undo`, `rescan_library`, `show_in_finder`, `reveal`, `open_report`, `tidy_preview`, `move_batches`, `undo_preview`, `tidy_up`,
 `undo_moves`, `watched_folders`, `set_favourites`, `set_crate_shown`, `check_import_folder`, `removal_preview`, `add_watched_folder`,
 `remove_watched_folder`, `start_import`, `answer_same_song`, `keep_duplicates`, `keep_file`, `add_liked_music`,
-`missing_files_preview`, `missing_files`. Everything else works without a music folder, `open_licenses` included (Setup and Settings before one
+`missing_files_preview`, `missing_files`, `move_to_trash_preview`, `move_to_trash`. Everything else works without a music folder, `open_licenses` included (Setup and Settings before one
 is chosen); `downloads_view()` then counts zero tracks.
 
 **Bound but missing.** A folder that vanishes while the hub runs (an unplugged drive) behaves as an unbound one: every
@@ -914,7 +914,7 @@ action.
   to get their better version.") (`done` of `total` handled; `track_id` / `name` the track in work). The phase starts only when the run
   reached its end: never after Stop or a crash. A Stop during the phase ends the batch (the rest are
   `skipped` / `not_reached`, no Resume is offered for it) and the sync's `exit_code` is 130.
-- **Fake scenarios:** `missing_files` (the end of its sync holds a done `place` row, `rekordbox` open makes it wait; with the switch off a batch `download_again`), `sync:auto-done`, `sync:auto-rekordbox-open`, `sync:auto-running`, `todo:auto-waits`,
+- **Fake scenarios:** `trash_not_checked`, `trash_twelve`, `removal_not_found` (Move to Trash, below), `missing_files` (the end of its sync holds a done `place` row, `rekordbox` open makes it wait; with the switch off a batch `download_again`), `sync:auto-done`, `sync:auto-rekordbox-open`, `sync:auto-running`, `todo:auto-waits`,
   `todo:auto-refused`, `todo:auto-batch`, `settings:upgrades-on`, `settings:upgrades-off`, `setup:downloads-auto`; the
   dev toolbar's "rekordbox open" toggle sets `rekordbox_status().running`.
 
@@ -1049,26 +1049,27 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   Missing files, `why_not` is `place_refused` with the record's own message as `words`, and `next_qobuz_check` is null
   (amended at FB). A song with no file row and
   `file_gone` (after `folder remove`) is no Not found either; its Library row says `wait: "waiting"`.
-- **A missing item** is a `TodoItem` (`group: "missing_file"`, `free` false, `file_state` `file_missing`, or `offline` / `folder_missing` when its drive or folder is away) whose `detail` is "Missing since 12 Nov · was in Techno 2019" (in several places: "In 2 places now · keep one and it links again") and whose `missing` is a `MissingView`. The song decides the action, never a choice: `download_again` for a song in a playlist (an own key linked to one included), `remove` for any other. The single song's button is "Download again" (tone `filled`) or "Remove from library…" (tone `danger`: the dots because Remove asks first). `why_not` is the first reason that applies (below). `foot_note` is `words`, null when `why_not` is null or the note above says them already, which is the case for `found_twice` and `away`: `hint` is those very words. `will` is what the action does for this song: "Downloads again at your next sync", "Gets the better version already waiting for it at your next sync; nothing is downloaded" (Download again with a parked upgrade: the parked version goes in) or "Removed from your library". `in_missing_files` is true unless Download again was asked and no held refusal keeps the song in the group (one rule, `missing.in_group`, for the group, this field and the Library's). The window shows these words and decides nothing.
+- **A missing item** is a `TodoItem` (`group: "missing_file"`, `free` false, `file_state` `file_missing`, or `offline` / `folder_missing` when its drive or folder is away) whose `detail` is "Missing since 12 Nov · was in Techno 2019" (in several places: "In 2 places now · keep one and it links again") and whose `missing` is a `MissingView`. The song decides its main action, never a choice (issue 51 D2): `download_again` for a song in a playlist (an own key linked to one included) that is not on Never download, `dont_want` for any other (an own song, a song on Never download: it is never downloaded, so Download again could only be a disabled button). The single song's button is "Download again" (tone `filled`) or "Don't want it…" (tone `danger`: the dots because it asks first). A song whose main action is Download again also has `also`, a second button with the same fields (`action` `dont_want`, `label`, `tone` `danger`, `why_not`, `words`, `foot_note`, `will`: a `MissingAlso`); null for any other song. `why_not` is the first reason that applies (below). `foot_note` is `words`, null when `why_not` is null or the note above says them already, which is the case for `found_twice` and `away`: `hint` is those very words. `will` is what the action does for this song: "Downloads again at your next sync", "Gets the better version already waiting for it at your next sync; nothing is downloaded" (Download again with a parked upgrade: the parked version goes in), "Forgotten, and never downloaded again" (Don't want it for a playlist song) or "Forgotten from your library" (any other). `in_missing_files` is true unless Download again was asked and no held refusal keeps the song in the group (one rule, `missing.in_group`, for the group, this field and the Library's). The window shows these words and decides nothing.
   Shape: `MissingView` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
-- **The group carries `all: {download_again: n, remove: m, label}`**: `n` and `m` count the items not hidden whose
-  `missing.why_not` is null, by action: what the commands' `--all` act on. `label` is the head link's words,
+- **The group carries `all: {download_again: n, dont_want: m, label}`**: `n` and `m` count the items not hidden whose
+  main button (or, for `m`, `also` button) of that action has `why_not` null: what the commands' `--all` act on (a
+  Download again song is in both counts: the person picks the action). `label` is the head link's words,
   "Select all · {k}", where `k` counts what Select all selects: every item of the group that is not hidden (a song that
   can't act now too; the selection panel says why); null when `k` is under 2 (with one, the row's own button does it).
   The window shows it as it is.
 - **`track()`** gains `missing` (`MissingDetail`: the item's `MissingView` plus `line`, `hint` and `hint_library`; null
   when the song's file isn't marked missing). `line` is "Missing since 12 Nov. It was in Techno 2019." (in several
   places "Found in 2 places: Techno 2019 and Old crates."). `hint` is what can be done, by
-  action; with `upgrade_waiting` the placement's or Remove's variant; amended at FC: by `why_not` first, so it never
-  advises what the disabled button under it refuses: `never`, `check_open` and `place_refused` say the first sentence
+  action; with `upgrade_waiting` the placement's or Don't want it's variant; amended at FC: by `why_not` first, so it never
+  advises what the disabled button under it refuses: `check_open` and `place_refused` say the first sentence
   only ("Put the file back in any watched folder and it links again with everything it had."), `away` says its reason's
   words ("Its drive isn't connected; plug it in to decide."), `asked` the first sentence and "You asked for it already:
   it happens at your next sync."; in several places "Delete or move away the copies
   you don't want; the one left links again.") and `hint_library` (the same first sentence, for the Library, whose foot
-  has no such buttons and only opens To-do: "... Or open it in To-do to download it again." / with `upgrade_waiting`
-  "... Or open it in To-do to download it again: the better version already waiting for it goes in, and nothing is
-  downloaded." / "... Or open it in To-do to remove it from your library." (Remove's parked-version sentence follows
-  as in `hint`); the several-places hint is the same in both; amended at FC: for a song already asked for (`asked`, which
+  has no such buttons and only opens To-do: "... Or open it in To-do to download it again, or right-click it and choose
+  Don't want it." / with `upgrade_waiting` "... Or open it in To-do to download it again: the better version already
+  waiting for it goes in, and nothing is downloaded. Or right-click it and choose Don't want it." / "... Or right-click
+  it and choose Don't want it." (Don't want it's parked-version sentence follows as in `hint`); the several-places hint is the same in both; amended at FC: for a song already asked for (`asked`, which
   To-do doesn't list) it is the same as `hint`, the first sentence and "You asked for it already: it happens at your next
   sync.", never "open it in To-do"). A file gone since the last scan shows `file_state: "file_missing"` from the
   live check, without `missing`. `next_qobuz_check` is `"next_sync"` for a song whose Download again was asked.
@@ -1077,14 +1078,14 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   that To-do's Missing files group lists, by `missing.in_group`: false for every other row and for a song whose Download
   again was asked; the window decides nothing about whether To-do lists a song); `summary.to_do` counts a missing song (own ones too). A `not_found` row's `next_try` is `"next_sync"` after
   Download again, and a song with no file row and `file_gone` is `waiting`, not `not_found`.
-- **Reasons**: the eight `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
+- **Reasons**: the seven `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
   them; `away` keeps the row the rekordbox flows have). Offline wins: a missing song whose drive isn't connected is
   skipped by both actions (its drive isn't there to tell), checked right after `not_missing`.
   Words (`wrong_action` names the action the song gets instead): `not_missing` "Its file is back."; `away` "Its drive
-  isn't connected; plug it in to decide."; `wrong_action` "This
-  song gets {Download again | Remove from library} instead."; `found_twice` "Delete or move away the copies you don't
+  isn't connected; plug it in to decide."; `wrong_action` (Download again only: the song's main action is Don't want it)
+  "This song gets {Download again | Don't want it} instead."; `found_twice` "Delete or move away the copies you don't
   want; the one left links again." (the same sentence as the details' hint; refused for both actions, amended at FB: a song
-  whose file is in several places isn't removed, both copies are there); `never` "You chose Never download for it."; `check_open` "Its rekordbox check is still open:
+  whose file is in several places isn't forgotten, both copies are there); `check_open` (Don't want it only) "Its rekordbox check is still open:
   finish it first."; `place_refused` "The sync couldn't put its better version in; it tries again when that changes." (the fallback;
   the item says the refusal record's own message instead, e.g. "Not enough free space on that drive."); `asked` "You asked for it already: it happens at your next sync."
 - **Fake backend**: scenario `missing_files` (`hub-ui/src/lib/bridge/fake/missingFiles.ts`): the plain scenario with eleven
@@ -1096,7 +1097,7 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   `discjockey/missing.py` by `missingFiles.test.ts`. `missing_files_preview` and `missing_files` answer from the same
   state with the engine's rules and words (`previewMissing`, `runMissing`, `summary`; the summary line's sentences are
   pinned against `tests/test_missing_actions.py`): Download again sets `fileGone` (the song leaves To-do, its parked
-  version stays), Remove deletes an own song and its parked version, a song the action does not fit is a `skipped` row
+  version stays), Don't want it forgets the song and its parked version (a playlist song goes on `never`; the fake's Sync page lists its never songs from the tracks, so a forgotten one is not listed there), a song the action does not fit is a `skipped` row
   with its reason, and every song skipped ends the job `changed` with the result kept. An unknown action is `bad_args` in
   the fake as in the engine (`outcome` and `kind` `bad_args`, `reason` `usage`; the window sends only the two words). The
   fake's Sync plan lists the download that Download again asks for (group `acquire:redownload` "Download again", rows
@@ -1106,49 +1107,119 @@ song or downloads a playlist song again. This section is the read side (E3a) and
 
 ### The two actions (read: `missing_files_preview`; write job: `missing_files`; both in `LIBRARY_METHODS`)
 
-The action follows the song (`missing.action_for`), never a choice: `download_again` for a song in a playlist, `remove`
-for any other. Both methods take `track_ids` (a non-empty list of song keys, each once; a lone string or an empty list is
-`refused`) and `action` (`download_again` | `remove`; any other word is `bad_args`, "action must be one of
-download_again, remove."). A song the action does not fit is not switched to the other action: it is skipped with its
+A song's main action follows the song (`missing.action_for`), never a choice: `download_again` for a song in a playlist
+that is not on Never download, `dont_want` for any other; a Download again song may also be let go (`also_for`). Both
+methods take `track_ids` (a non-empty list of song keys, each once; a lone string or an empty list is `refused`) and
+`action` (`download_again` | `dont_want`; any other word, `remove` included, is `bad_args`, "action must be one of
+download_again, dont_want."). A song the action does not fit is not switched to the other action: it is skipped with its
 reason.
 
 - **`missing_files_preview(track_ids, action)`** (read, the dry run of both commands): one item per song, in the order
   asked. `will` says the action runs for it now; `words` is the action's `will` sentence when `will`, else the
-  reason's sentence. A key that is no song is an item with `reason: "not_missing"`. `words` of the preview is the one
-  line ("2 songs download again at your next sync; 1 is skipped." / "Removes 1 song from your library." / with
-  parked versions among them: "1 song downloads again and 1 gets the better version already waiting for it, at
-  your next sync."). `button` is the selection panel's button over the `n` that run ("Download again · {n}" /
-  "Remove from library · {n}…"; null when `n` is 0) and `confirm` Remove's question for them: "Remove from your
-  library?" for one, "Remove {n} songs from your library?" for several, body "Their files aren't in your watched
-  folders. …" (for one song, singular: "Its file isn't in your watched folders. Discjockey forgets this song, your
-  answers about it and any better version waiting for it. If the file comes back later, it is added as a new
-  song."), `confirm_label` "Remove", `tone` "danger"; null for Download again and for `n` 0. The window sends the
+  reason's sentence; `never` says Don't want it puts the song on Never download (a song in a playlist that will run).
+  A key that is no song is an item with `reason: "not_missing"`. `words` of the preview is the one
+  line ("2 songs download again at your next sync; 1 is skipped." / "Forgets 3 songs; 2 of them are never downloaded
+  again; 1 is skipped." / with parked versions among them: "1 song downloads again and 1 gets the better version
+  already waiting for it, at your next sync."). `button` is the selection panel's button over the `n` that run
+  ("Download again · {n}" / "Don't want it · {n}…"; null when `n` is 0) and `confirm` Don't want it's question for
+  them: "Don't want this song?" for one, "Don't want these {n} songs?" for several, a body of up to three sentences in
+  this order, each only when it applies (what is forgotten; the playlist songs, which are never downloaded again, and
+  the way back under Never download on the Sync page; the own songs, whose file would come back as a new song),
+  `confirm_label` "Don't want it", `tone` "danger"; null for Download again and for `n` 0. The window sends the
   ids whose item has `will` and shows these words as they are. Reads only: no lock beyond the hub's read, nothing
   is stored.
   Shape: `MissingPreview` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 - **`missing_files(track_ids, action)`** (write job, kind `missing_files`; answers `busy`, `console` and `sync_running`
   as every write method): each song is asked again when the job runs under the library lock, so a song that changed
-  since the click (its file came back, the other action became its own, Never download, an open rekordbox check, Download
-  again asked already) is `skipped` with its reason. `JobFinished.result` is a `MissingResult`:
+  since the click (its file came back, Download again's action is not its own any more (Never download), an open rekordbox
+  check, Download again asked already) is `skipped` with its reason. `JobFinished.result` is a `MissingResult`:
   one row per song with its words (a done song's `will` sentence, a skipped song's reason sentence, `wrong_action`
-  naming the action the song gets instead) and the one line of the preview's grammar in the past for Remove
-  ("Removed 2 songs from your library; 1 is skipped."). **Every song skipped** ends
-  the job `changed` (`message` = `words`) with the same `MissingResult` kept in `JobFinished.result`. The sync's plan
+  naming the action the song gets instead) and the one line of the preview's grammar in the past for Don't want it
+  ("Forgot 2 songs; 1 of them is never downloaded again; 1 is skipped."). **Every song skipped** ends
+  the job `changed` (`message` = `words`) with the same `MissingResult` kept in `JobFinished.result` (the window never
+  sends such a call: it sends none when the preview's `confirm` / `n` say nothing runs; the command line answers it
+  before any job, see below). The sync's plan
   is made again when the job ends, so the Sync page shows the planned download at once (a song with a parked version
   plans none: the sync's last phase places it).
   Shape: `MissingResult` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
   - **Download again** sets `file_gone` and changes nothing else: the file row, the parked upgrade and its file, every
     answer. The next sync downloads the song, or puts its parked version in.
-  - **Remove from library** is final (no undo; the window asks first): it deletes the song's records (its missing file
-    row, the song, its aliases, the answers naming it) and the parked download in `Upgrades ready/` its song had. It
-    deletes no music file: the song's own file is not there, and a parked record that names a path outside `Upgrades
-    ready/` leaves that file alone. Nothing is removed by a scan, a sync or the preview, only by this call.
+  - **Don't want it** (issue 51) is final (the window asks first; `forget.py` does it for this and for Move to Trash):
+    it deletes the song's records (its missing file row, the song, its aliases, the answers naming it) and the parked
+    download in `Upgrades ready/` its song had, and puts a song in a playlist on Never download under its playlist
+    token with every token it was known by (`tokens`, so the sync and the Library's playlist views still know them for
+    one song; taking it off Never download makes the next sync download it as a new song). It deletes no music file:
+    the song's own file is not there, and a parked record that names a path outside `Upgrades ready/` leaves that
+    file alone. The job scans the watched folders first, so a file put back since the last scan is not forgotten.
+    Nothing is forgotten by a scan, a sync or the preview, only by this call. A song on Never download is left out of
+    a Library playlist view and the sidebar's count of it (`views._playlist_songs`); a song on Never download that still
+    has a file is listed under `also`, as any file of the playlist's folder whose song the playlist does not hold (no
+    file is ever hidden from the Library).
 - **Problem kinds**: `bad_args` (unknown action), `refused` (no songs), `changed` (every song skipped), and the write
   methods' `busy` / `console` / `sync_running` / `no_library`.
-- **Command line** (`discjockey missing list | download | remove`): `missing list [--hidden]` is `todo` with the filter
-  `missing_file`; `missing download` and `missing remove` take songs (a song key, or the path of a missing row's old
+- **Command line** (`discjockey missing list | download | dont-want`; `missing remove` is `bad_args`, `cli/parser.py`
+  `MOVED`): `missing list [--hidden]` is `todo` with the filter
+  `missing_file`; `missing download` and `missing dont-want` take songs (a song key, or the path of a missing row's old
   file) or `--all`, which is this group's `all` split by action (the songs the window's "Select all · n" selects; with
   none left the command answers `ok`, "No song whose file is missing waits for …", and starts no job; its `--dry-run` answers `ok` too, with
   the preview's own shape: `items` empty, `n` and `skipped` 0). `--dry-run` is
-  `missing_files_preview`; `missing remove` needs `--yes`. A run with a skipped song ends `partial` (exit 6), a run in
-  which every song was skipped `refused` (exit 7); `data` is the method's answer, its rows are `MissingItemResult`s.
+  `missing_files_preview`; `missing dont-want` needs `--yes`. A run with a skipped song ends `partial` (exit 6). A run in
+  which **every named song is skipped** is a write that chooses nothing, so it makes no job (the house rule of
+  `login sign-out`; `CliApi.prejob_missing_files`, `call._prejob`'s `nothing`): `ok` (exit 0) at once, `job` null, with
+  or without `--yes` and with no question, `message` the preview's `words` ("Nothing to forget: 2 songs are skipped.")
+  and `data` the `MissingResult` the job would have kept (`done` empty, every row `skipped` with its reason). The
+  check is made on the records as they are now; Don't want it's scan of the folders (inside the job) can still skip a
+  song that looked ready, and that ends the job `changed` as before. `data` is the method's answer, its rows are
+  `MissingItemResult`s.
+
+### Move to Trash (issue 51; read: `move_to_trash_preview`; write job: `move_to_trash`; both in `LIBRARY_METHODS`)
+
+For a song whose file is there. Both methods take `track_ids` (a non-empty list of song keys, each once; anything else
+is `refused`). The engine is `discjockey/trash.py` (the rules, the question, the run, its journaled step and recovery)
+and `macos_trash.py` (the one place a file goes to the macOS Trash, through Finder so Put Back works); the bridge
+only wraps them and the window shows the engine's words.
+
+- **`move_to_trash_preview(track_ids)`** (read, no library lock; the dry run of `track trash`): `TrashPreview`, one item
+  per song in the order asked with `will`, `reason` (`TrashReason`: `no_song`, `no_file`, `not_here` (its file isn't
+  there: Don't want it is its action), `away`, `folder_missing`, `check_open`, `no_trash`), `words`, `never` (a playlist
+  song also goes on Never download), `upgrade_waiting`, `in_rekordbox` (how many rekordbox tracks hold the file). `n`,
+  `skipped` and `words` ("Moves 2 files to the Trash; 1 is skipped."), `confirm` (null when none runs): `title`
+  ("Move this file to the Trash?" / "Move {n} files to the Trash?"), `body`, `confirm_label` "Move to Trash", `tone`
+  "danger", `files` (name and place of each file that goes, in order) and `note` (the rekordbox warning: "In your
+  rekordbox collection" when it holds any of them, "rekordbox not checked" when it could not be looked at). `rekordbox`
+  is `{state: ready | none | unreadable, writing, holding}`: rekordbox's collection is read only (`_read_rekordbox`, the
+  shared reader hold, never raised) and only when some file will go.
+- **`move_to_trash(track_ids)`** (write job, kind `trash`; `busy`, `console` and `no_library` as every write method): each
+  song is asked again when the job runs, the songs that will run are journaled as one step before the first file goes,
+  each file goes to the Trash and its song is forgotten as Don't want it forgets it (`forget.py`). `JobFinished.result`
+  is a `TrashResult`: one row per song (`state`, `reason`, `words`, `trashed_to`: where the file went) and the line in
+  the preview's grammar in the past ("Moved 2 files to the Trash; 1 is skipped."). **Stop** ends the job `stopped` (the
+  files that went stay gone and forgotten; the rest are `skipped` as `stopped`) and **every song skipped** ends it
+  `changed`, each with the `TrashResult` kept (the window never sends such a call; the command line answers it before
+  any job, see below). Finder refusing the automation (`finder_refused`) stops the run: the rest are skipped with the
+  same reason, and when no file went the job's message is that reason's sentence ("... Allow it in System Settings ›
+  Privacy & Security › Automation, then try again."); the command line's envelope adds the person's step
+  `step:allow_finder`, which names the app macOS asks about: the Terminal (iTerm, VS Code ...) a command runs in
+  (`HubApi._app_name`, as `step:full_disk_access`), Discjockey for the window.
+- **`LibraryRow.removal`** (`views.removal_of`; null or `{action, label}`): what the row's right-click offers to get rid of
+  its song. `trash` ("Move to Trash…") for a song whose file is here (also with an open rekordbox check: the preview
+  says why it can't run), `dont_want` ("Don't want it…") for a song whose file waits as missing, `never` ("Never
+  download") for a playlist song without a file (Waiting or NOT FOUND) that the sync plan holds, else null: its drive
+  isn't connected, its folder isn't found, or the plan lacks the song (`never_download` would refuse it).
+- **Command line** (`discjockey track trash <track…> | --rows …`; no `--all`): `--dry-run` is
+  `move_to_trash_preview`; `--yes` is required; a run with a skipped song ends `partial` (exit 6). A run in which no named song can go makes
+  no job, as `missing download | dont-want` (`CliApi.prejob_move_to_trash`): `ok` (exit 0) at once, `job` null, with
+  or without `--yes`, `message` the preview's `words` ("Nothing to move: 2 files are skipped.") and `data` the
+  `TrashResult` the job would have kept (`done` empty, every row `skipped` with its reason); rekordbox is not read.
+  `data` is the method's answer.
+- **Fake backend** (`hub-ui/src/lib/bridge/fake/trash.ts`): "the fake's Trash is a song that leaves the tracks" (a file
+  that goes is a song removed, as the engine forgets it). `move_to_trash_preview` and `move_to_trash` answer from the
+  fake's tracks with the engine's rules and words (`previewTrash`, `runTrash`; the words are pinned against
+  `discjockey/trash.py` by `fake/trash.test.ts`). `removal` is on every fake Library row: `removalOfFile` (`trash` /
+  `dont_want` / null by the file's state: `trash` for a file that is here, also with an open check; `dont_want` for one
+  that waits as missing; null when its drive or folder is away) and `removalOfWaiting` (`never` for a playlist song
+  without a file, null for a Not found song not yet due). Scenarios, each on the `missing_files` scenario's songs:
+  `trash_not_checked` (rekordbox's library can't be read: the question's note is "rekordbox not checked"),
+  `trash_twelve` (twelve files go at once, ten playlist songs and two of the user's own, all held by rekordbox: the
+  question's list scrolls inside the dialog) and `removal_not_found` (a Not found song whose next try is due, t3: its
+  menu offers Never download).

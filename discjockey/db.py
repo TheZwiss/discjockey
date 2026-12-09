@@ -121,7 +121,7 @@ SCHEMA_V2_STEP = (
 # step 2 -> 3 (plan library stage 4, I1): the import's progress per file, the answers to To-do's questions, and
 # the generation every write bumps (a stale snapshot is never saved)
 SCHEMA_V3_STEP = (
-    # NULL: not a file of an import folder; new -> identified (tags read, own song) -> done (sound judged)
+    # NULL: a file the import has nothing to do with (a song's own download); new -> identified (tags read, own song) -> done (sound judged)
     """ALTER TABLE files ADD COLUMN import_state TEXT
       CHECK (import_state IN ('new', 'identified', 'done', 'unreadable'))""",
     "ALTER TABLE files ADD COLUMN import_error TEXT",  # the reason words of an unreadable file
@@ -1089,7 +1089,10 @@ def apply_scan(conn: sqlite3.Connection, result: ScanResult, now: datetime,
     rows get the file's size, mtime and key; a moved row takes its new place (placed by the user; a file the import
     found stays 'import', it is the user's own file wherever they put it), and an unlinked row already there gives way to it;
     ambiguous rows keep their candidates; new files and copies become unlinked
-    rows (found there by a scan: placed by 'import'; in an import folder with import_state `new`, stage 4).
+    rows (found there by a scan: placed by 'import', import_state `new` for the import to make an own song of, stage 4;
+    in an import folder and in Library/ alike, issue 51 D12: a file put back from the Trash or dropped into Library/
+    by hand is the user's own file, and nothing of Discjockey's own is ever found unlinked: its steps link what they
+    place, and no scan runs while one is pending).
     A replaced file's song has its parked upgrade's `alignment` marked stale (measured against the old audio:
     `_stale_alignment`). Nothing a song has is deleted (issue 43): a `missing` or `ambiguous` row (its file isn't
     at its path) gets `missing_since` = this scan's stamp unless it has one (the first scan that missed it stays its
@@ -1098,7 +1101,7 @@ def apply_scan(conn: sqlite3.Connection, result: ScanResult, now: datetime,
     keep_both answers that named it; a `gone` id whose row is linked is marked missing instead, never deleted.
     `unjudged` rows keep everything but are marked held (the snapshot's `held`: the planner leaves their songs alone,
     as offline ones); unreadable rows stay as they are (a file the drive lists but can't open, new in an import
-    folder, gets an unreadable row with NOT_OPENABLE as its reason). `failed`: file id -> failure_stamp of a
+    folder or in Library/, gets an unreadable row with NOT_OPENABLE as its reason). `failed`: file id -> failure_stamp of a
     judgment that failed (record_judge_failure, in the same transaction). Returns the rows written."""
     stamp = now.isoformat(timespec="seconds")
     n = scanned = 0  # scanned: last_scan stamps, which no snapshot shows (they don't bump the generation)
@@ -1141,20 +1144,20 @@ def apply_scan(conn: sqlite3.Connection, result: ScanResult, now: datetime,
                                                stamp, file_id)).rowcount
         for file_id, candidates in result.ambiguous:
             n += conn.execute("UPDATE files SET ambiguous = ? WHERE id = ?", (_dumps(candidates), file_id)).rowcount
-        imports = {i for (i,) in conn.execute("SELECT id FROM watched_folders WHERE kind = 'import'")}
+        # a file nobody's row knows is the user's own music, in an import folder and in Library/ alike: every file
+        # Discjockey itself puts there is linked to its song in the step that puts it there, and a scan never runs
+        # while a step is pending (library.scan_library), so no file of the app's own is ever found unlinked
         for seen in (*result.new, *result.copies):  # a copy too is its own song to the import (D7)
             n += conn.execute(
                 "INSERT INTO files (song, folder, path, size, mtime_ns, content_key, placed_by, online, first_seen, "
-                "last_seen, import_state) VALUES (NULL, ?, ?, ?, ?, ?, 'import', 1, ?, ?, ?) "
+                "last_seen, import_state) VALUES (NULL, ?, ?, ?, ?, ?, 'import', 1, ?, ?, 'new') "
                 "ON CONFLICT (folder, path) DO NOTHING",
-                (seen.folder, seen.rel, seen.size, seen.mtime_ns, seen.content_key, stamp, stamp,
-                 "new" if seen.folder in imports else None)).rowcount
+                (seen.folder, seen.rel, seen.size, seen.mtime_ns, seen.content_key, stamp, stamp)).rowcount
         for folder, rel in result.unopenable:  # listed by the drive but not openable: shown under "Couldn't read"
-            if folder in imports:  # (a row it already has is left as it is)
-                n += conn.execute(
-                    "INSERT INTO files (song, folder, path, placed_by, online, first_seen, last_seen, import_state, "
-                    "import_error) VALUES (NULL, ?, ?, 'import', 1, ?, ?, 'unreadable', ?) "
-                    "ON CONFLICT (folder, path) DO NOTHING", (folder, rel, stamp, stamp, NOT_OPENABLE)).rowcount
+            n += conn.execute(  # (a row it already has is left as it is)
+                "INSERT INTO files (song, folder, path, placed_by, online, first_seen, last_seen, import_state, "
+                "import_error) VALUES (NULL, ?, ?, 'import', 1, ?, ?, 'unreadable', ?) "
+                "ON CONFLICT (folder, path) DO NOTHING", (folder, rel, stamp, stamp, NOT_OPENABLE)).rowcount
         for file_id in result.back:  # seen again: the song's file is there, so a Download again no longer applies
             n += conn.execute("UPDATE files SET missing_since = NULL WHERE id = ? AND missing_since IS NOT NULL",
                               (file_id,)).rowcount

@@ -1,5 +1,6 @@
-"""Issue 43 E3b: the two actions for a song whose file is missing (`missing.download_again`, `missing.remove`), their dry
-run (`missing.preview`) and the hub's `missing_files` job and `missing_files_preview` read (plan §4.2-§4.4, §6.1)."""
+"""Issue 43 E3b, issue 51 G1a: the two actions for a song whose file is missing (`missing.download_again`,
+`missing.dont_want`), their dry run (`missing.preview`) and the hub's `missing_files` job and `missing_files_preview`
+read (plan §4.2-§4.4, §6.1). What forgetting does to the records is `tests/test_forget.py`'s."""
 from __future__ import annotations
 
 import json
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 from hub_helpers import entry, fake_spotify, make_api, make_root, refreshed, wait_job, write, write_state
 
-from discjockey import db, missing
+from discjockey import db, forget, missing
 from discjockey.hub import shapes
 from discjockey.library import load_state
 
@@ -34,7 +35,7 @@ def parked(rel):
 @pytest.fixture
 def lib(tmp_path, monkeypatch):
     """t1 a playlist song with its file missing, t2 a playlist song with a parked better version (its lossy file
-    missing), t4 a song no playlist lists any more with a parked version (Remove), t5 the same with none, t6 one whose
+    missing), t4 a song no playlist lists any more with a parked version (Don't want it), t5 the same with none, t6 one whose
     parked record names a file of the user's, t7 a playlist song whose file is there. Their files are gone from disk
     where the row says missing."""
     fake_spotify(monkeypatch)
@@ -116,13 +117,12 @@ def test_download_again_logs_each_song_and_uses_the_hub_clock(lib):
     ("t7", "download_again", "not_missing"),             # its file is there
     ("t3", "download_again", "not_missing"),             # no file row at all
     ("nope", "download_again", "not_missing"),           # no such song
-    ("t4", "download_again", "wrong_action"),            # a song no playlist lists gets Remove
-    ("t1", "remove", "wrong_action"),                    # a playlist song gets no Remove
+    ("t4", "download_again", "wrong_action"),            # a song no playlist lists gets Don't want it
 ])
 def test_a_song_the_action_does_not_fit_is_skipped_with_its_reason_not_switched(lib, key, action, reason):
     api, rec, paths = lib
     before = entries(paths)
-    f = wait_job(api, rec, api.missing_files([key, "t5" if action == "remove" else "t1"], action))
+    f = wait_job(api, rec, api.missing_files([key, "t1"], action))
     skipped = next(r for r in f.result["results"] if r["track_id"] == key)
     assert (skipped["state"], skipped["reason"]) == ("skipped", reason)
     assert skipped["words"] == missing.reason_words(reason, action)
@@ -140,9 +140,9 @@ def test_download_again_twice_and_after_a_change_since_the_click_are_skipped(lib
     st["never"] = {"t2": {"at": "2026-11-18"}}
     st["tracks"]["t2"]["file_gone"] = None
     write_state(paths, st)
-    f = wait_job(api, rec, api.missing_files(["t2"], "download_again"))
+    f = wait_job(api, rec, api.missing_files(["t2"], "download_again"))    # on Never download since: Download again can't run
     assert (f.ok, f.problem) == (False, "changed")
-    assert f.result["results"][0]["reason"] == "never"
+    assert f.result["results"][0]["reason"] == "wrong_action"
 
 
 def test_a_song_found_in_several_places_is_skipped_for_download_again(lib):
@@ -165,25 +165,48 @@ def test_all_songs_skipped_ends_the_job_changed_with_the_results_kept(lib):
     assert not any(e.get("file_gone") for e in entries(paths).values())
 
 
-# --- Remove from library (plan §4.3) ---
+# --- Don't want it (issue 51 §2.2) ---
 
-def test_remove_deletes_the_song_its_row_and_its_parked_download_and_no_other_file(lib):
+def test_dont_want_it_forgets_the_song_its_row_and_its_parked_download_and_no_other_file(lib):
     api, rec, paths = lib
     kept = tree(paths)
-    f = wait_job(api, rec, api.missing_files(["t4", "t5"], "remove"))
-    assert f.ok and f.result["done"] == ["t4", "t5"] and f.result["words"] == "Removed 2 songs from your library."
-    assert {r["words"] for r in f.result["results"]} == {"Removed from your library"}
+    f = wait_job(api, rec, api.missing_files(["t4", "t5"], "dont_want"))
+    assert f.ok and f.result["done"] == ["t4", "t5"] and f.result["words"] == "Forgot 2 songs."
+    assert {r["words"] for r in f.result["results"]} == {"Forgotten from your library"}
+    assert set(f.result["results"][0]) == {"track_id", "action", "state", "reason", "words"}        # the shape's fields
     after = entries(paths)
     assert "t4" not in after and "t5" not in after and {"t1", "t2", "t3", "t6", "t7"} <= set(after)
+    assert load_state(paths)["never"] == {}                                    # in no playlist: nothing to leave out
     assert [r[2] for r in rows(paths) if r[2] in ("Hard_Bounce/Old Artist - Old Song.aiff",
                                                   "Hard_Bounce/Plain Artist - Plain Song.aiff")] == []
     assert tree(paths) == [p for p in kept if p != PARKED_OLD]                  # the parked download, nothing else
     assert (paths.root / DECOY).exists()
     logged = {(line["track_id"], line["operation"]) for line in log(paths)}
-    assert {("t4", "removed from library"), ("t5", "removed from library")} <= logged
+    assert {("t4", "don't want"), ("t5", "don't want")} <= logged
 
 
-def test_remove_scans_first_so_a_file_put_back_since_the_last_scan_is_not_forgotten(lib):
+def test_a_hidden_song_is_forgotten_when_it_is_named(lib):
+    """Issue 51 plan §5: Select all leaves a hidden song out (pinned in test_missing_views); naming it is allowed."""
+    api, rec, paths = lib
+    st = load_state(paths)
+    st["tracks"]["t5"]["hidden"] = True
+    write_state(paths, st)
+    assert entries(paths)["t5"].get("hidden") is True
+    f = wait_job(api, rec, api.missing_files(["t5"], "dont_want"))
+    assert f.ok and f.result["done"] == ["t5"] and "t5" not in entries(paths)
+
+
+def test_a_playlist_song_goes_on_never_download_and_the_words_say_so(lib):
+    api, rec, paths = lib
+    f = wait_job(api, rec, api.missing_files(["t1", "t5"], "dont_want"))
+    assert f.ok and f.result["done"] == ["t1", "t5"]
+    assert [r["words"] for r in f.result["results"]] == ["Forgotten, and never downloaded again", "Forgotten from your library"]
+    assert f.result["words"] == "Forgot 2 songs; 1 of them is never downloaded again."
+    assert "t1" not in entries(paths) and set(load_state(paths)["never"]) == {"t1"}
+    assert log(paths)[-2]["message"] == "Forgotten, and never downloaded again"
+
+
+def test_dont_want_it_scans_first_so_a_file_put_back_since_the_last_scan_is_not_forgotten(lib):
     """Issue 43, FA (F6): the mark is only as new as the last scan; the file of t5 came back under another name."""
     api, rec, paths = lib
     st = load_state(paths)
@@ -194,7 +217,7 @@ def test_remove_scans_first_so_a_file_put_back_since_the_last_scan_is_not_forgot
     with db.connect(paths.db_file) as conn:
         db.set_decision(conn, "same_song", "t1", "t5", "not_same", NOW)
         conn.commit()
-    f = wait_job(api, rec, api.missing_files(["t4", "t5"], "remove"))
+    f = wait_job(api, rec, api.missing_files(["t4", "t5"], "dont_want"))
     assert f.ok and f.result["done"] == ["t4"] and f.result["skipped"] == ["t5"]
     assert [r["reason"] for r in f.result["results"] if r["track_id"] == "t5"] == ["not_missing"]
     kept = entries(paths)["t5"]
@@ -204,15 +227,15 @@ def test_remove_scans_first_so_a_file_put_back_since_the_last_scan_is_not_forgot
         assert db.decisions(conn)["same_song"] == [["t1", "t5", "not_same"]]
 
 
-def test_remove_never_deletes_a_file_that_is_not_discjockeys_parked_download(lib):
+def test_dont_want_it_never_deletes_a_file_that_is_not_discjockeys_parked_download(lib):
     api, rec, paths = lib
-    f = wait_job(api, rec, api.missing_files(["t6"], "remove"))
+    f = wait_job(api, rec, api.missing_files(["t6"], "dont_want"))
     assert f.ok and "t6" not in entries(paths)
     assert (paths.root / DECOY).read_bytes() == b"the user's own file"             # the record named it; it stays
     assert "left alone" in log(paths)[-1]["message"]
 
 
-def test_remove_drops_the_answers_naming_the_song(lib):
+def test_dont_want_it_drops_the_answers_naming_the_song(lib):
     api, rec, paths = lib
     st = load_state(paths)
     own = {**song("Own Song", "Own Artist", in_playlists=False), "folder": "Hard_Bounce"}
@@ -224,13 +247,13 @@ def test_remove_drops_the_answers_naming_the_song(lib):
         db.set_decision(conn, "same_song", "t1", "local:9", "not_same", NOW)
         conn.commit()
     (paths.root / own["path"]).unlink()
-    f = wait_job(api, rec, api.missing_files(["local:9"], "remove"))
+    f = wait_job(api, rec, api.missing_files(["local:9"], "dont_want"))
     assert f.ok
     with db.connect(paths.db_file, read_only=True) as conn:
         assert db.decisions(conn)["same_song"] == []
 
 
-def test_remove_deletes_the_parked_download_only_after_the_records_are_saved(lib, monkeypatch):
+def test_dont_want_it_deletes_the_parked_download_only_after_the_records_are_saved(lib, monkeypatch):
     """A save that fails leaves the song, its record of the parked file and the file itself; a crash after the save can
     leave at worst an orphan download, never a record naming a deleted file (plan §4.3)."""
     api, rec, paths = lib
@@ -238,46 +261,64 @@ def test_remove_deletes_the_parked_download_only_after_the_records_are_saved(lib
 
     def refuse(*a, **kw):
         raise RuntimeError("the save did not commit")
-    monkeypatch.setattr(missing.library, "save_state", refuse)
+    monkeypatch.setattr(forget.library, "save_state", refuse)
     with pytest.raises(RuntimeError):
-        missing.remove(paths, ["t4"], now=lambda: NOW)
+        missing.dont_want(paths, ["t4"], now=lambda: NOW)
     assert (paths.root / PARKED_OLD).exists() and tree(paths) == kept and entries(paths) == before
     monkeypatch.undo()
     seen = []
-    real = missing.library.delete_parked
-    monkeypatch.setattr(missing.library, "delete_parked", lambda p, rel: seen.append(("t4" in entries(paths), rel)) or real(p, rel))
-    assert [r.state for r in missing.remove(paths, ["t4"], now=lambda: NOW)] == ["done"]
+    real = forget.library.delete_parked
+    monkeypatch.setattr(forget.library, "delete_parked", lambda p, rel: seen.append(("t4" in entries(paths), rel)) or real(p, rel))
+    assert [r.state for r in missing.dont_want(paths, ["t4"], now=lambda: NOW)] == ["done"]
     assert seen == [(False, PARKED_OLD)]                                        # the song's record was gone when the file went
 
 
-def test_remove_is_refused_for_a_song_found_in_several_places(lib):
-    # F5 (amended at FB): both copies are there; after Remove they would be unlinked rows the import makes new songs of
+def test_dont_want_it_is_refused_for_a_song_found_in_several_places(lib):
+    # F5 (amended at FB): both copies are there; after it they would be unlinked rows the import makes new songs of
     api, rec, paths = lib
     st = load_state(paths)
     st["ambiguous"] = {"t5": ["Library/Hard_Bounce/Copy a.aiff", "Library/Hard_Bounce/Copy b.aiff"]}
-    r = missing.remove(paths, ["t5"], now=lambda: NOW, state=st)
+    r = missing.dont_want(paths, ["t5"], now=lambda: NOW, state=st)
     assert [(x.state, x.reason) for x in r] == [("skipped", "found_twice")] and "t5" in entries(paths)
 
 
-def test_remove_skips_a_song_whose_rekordbox_check_is_open_and_one_that_is_back(lib):
+def test_dont_want_it_skips_a_song_whose_rekordbox_check_is_open_and_one_that_is_back(lib):
     api, rec, paths = lib
     st = load_state(paths)
     st["tracks"]["t5"]["rekordbox_check"] = {"batch": 1, "reason": "swap"}
     write_state(paths, st)
-    f = wait_job(api, rec, api.missing_files(["t5", "t7", "t4"], "remove"))
+    f = wait_job(api, rec, api.missing_files(["t5", "t7", "t4"], "dont_want"))
     assert [(r["track_id"], r["reason"]) for r in f.result["results"]] == [
         ("t5", "check_open"), ("t7", "not_missing"), ("t4", None)]
-    assert f.result["words"] == "Removed 1 song from your library; 2 are skipped."
+    assert f.result["words"] == "Forgot 1 song; 2 are skipped."
     assert {"t5", "t7"} <= set(entries(paths)) and "t4" not in entries(paths)
     assert (paths.root / PARKED_OLD).exists() is False
 
 
-def test_nothing_is_removed_without_the_action(lib):
+def test_a_song_changed_since_the_press_is_skipped_with_its_reason_and_all_skipped_ends_changed(lib):
+    api, rec, paths = lib
+    f = wait_job(api, rec, api.missing_files(["t7", "t3"], "dont_want"))
+    assert (f.ok, f.problem) == (False, "changed")
+    assert f.result["done"] == [] and f.result["skipped"] == ["t7", "t3"]
+    assert [r["reason"] for r in f.result["results"]] == ["not_missing", "not_missing"]
+    assert f.message == "Nothing to forget: 2 songs are skipped."
+    assert {"t7", "t3"} <= set(entries(paths)) and load_state(paths)["never"] == {}
+
+
+def test_a_song_whose_download_again_was_asked_can_still_be_let_go(lib):
+    api, rec, paths = lib
+    assert wait_job(api, rec, api.missing_files(["t1"], "download_again")).ok
+    f = wait_job(api, rec, api.missing_files(["t1"], "dont_want"))              # the user changed their mind
+    assert f.ok and f.result["done"] == ["t1"] and "t1" not in entries(paths) and "t1" in load_state(paths)["never"]
+
+
+def test_nothing_is_forgotten_without_the_action(lib):
     api, rec, paths = lib
     before, kept, files = entries(paths), tree(paths), rows(paths)
-    assert api.missing_files_preview(["t4", "t5"], "remove")["ok"]               # a dry run removes nothing
-    assert api.missing_files(["t4"], "delete")["kind"] == "bad_args"             # an unknown word does nothing
-    assert api.missing_files([], "remove")["ok"] is False
+    assert api.missing_files_preview(["t4", "t5"], "dont_want")["ok"]            # a dry run forgets nothing
+    assert api.missing_files(["t4"], "remove")["kind"] == "bad_args"             # the old word does nothing
+    assert api.missing_files(["t4"], "delete")["kind"] == "bad_args"             # nor does an unknown one
+    assert api.missing_files([], "dont_want")["ok"] is False
     wait_job(api, rec, api.rescan_library())                                     # a scan decides nothing about a song
     assert entries(paths).keys() == before.keys() and tree(paths) == kept and rows(paths) == files
 
@@ -291,10 +332,10 @@ def test_the_preview_says_per_song_what_would_happen(lib):
     by = {i["track_id"]: i for i in out["items"]}
     assert by["t1"] == {"track_id": "t1", "artist": "Vatoz Locoz", "title": "Gimme Gimme", "place": "Hard_Bounce",
                         "since": "2026-11-12", "will": True, "reason": None, "words": "Downloads again at your next sync",
-                        "upgrade_waiting": False}
+                        "upgrade_waiting": False, "never": False}
     assert by["t2"]["upgrade_waiting"] is True and by["t2"]["words"].startswith("Gets the better version")
     assert (by["t4"]["will"], by["t4"]["reason"]) == (False, "wrong_action")
-    assert by["t4"]["words"] == "This song gets Remove from library instead."
+    assert by["t4"]["words"] == "This song gets Don't want it instead."
     assert (by["t7"]["reason"], by["t7"]["since"]) == ("not_missing", None)
     assert out["words"] == ("1 song downloads again and 1 gets the better version already waiting for it, at your next "
                             "sync; 2 are skipped.")
@@ -303,25 +344,44 @@ def test_the_preview_says_per_song_what_would_happen(lib):
     assert load_state(paths)["generation"] == gen and not any(e.get("file_gone") for e in entries(paths).values())
 
 
-def test_the_preview_of_remove_marks_the_parked_version_it_would_delete(lib):
+def test_the_preview_of_dont_want_it_marks_the_parked_version_it_would_delete_and_the_songs_it_leaves_out(lib):
     api, rec, paths = lib
-    out = api.missing_files_preview(["t4", "t5", "t1"], "remove")
-    assert (out["n"], out["skipped"]) == (2, 1) and out["words"] == "Removes 2 songs from your library; 1 is skipped."
-    assert [(i["track_id"], i["upgrade_waiting"]) for i in out["items"]] == [("t4", True), ("t5", False), ("t1", False)]
-    assert out["items"][0]["words"] == "Removed from your library"
-    assert out["button"] == "Remove from library · 2…"
-    assert out["confirm"] == {"title": "Remove 2 songs from your library?", "body": missing.REMOVE_CONFIRM_BODY,
-                              "confirm_label": "Remove", "tone": "danger"}
-    assert out["confirm"]["body"].startswith("Their files aren't in your watched folders. Discjockey forgets these songs")
+    out = api.missing_files_preview(["t4", "t5", "t1", "t7"], "dont_want")
+    assert (out["n"], out["skipped"]) == (3, 1)
+    assert out["words"] == "Forgets 3 songs; 1 of them is never downloaded again; 1 is skipped."
+    assert [(i["track_id"], i["upgrade_waiting"], i["never"]) for i in out["items"]] == [
+        ("t4", True, False), ("t5", False, False), ("t1", False, True), ("t7", False, False)]
+    assert [i["words"] for i in out["items"][:3]] == ["Forgotten from your library", "Forgotten from your library",
+                                                       "Forgotten, and never downloaded again"]
+    assert out["button"] == "Don't want it · 3…"
+    assert out["confirm"] == {"title": "Don't want these 3 songs?", "confirm_label": "Don't want it", "tone": "danger",
+                              "body": missing.FORGETS_MANY + " " + missing.NEVER_SOME.format(k=1, is_are="is") + " "
+                              + missing.OWN_MANY}
 
 
-def test_the_confirm_of_one_song_is_singular_and_means_the_same(lib):
+def test_the_confirm_words_for_one_several_and_mixed_songs_are_exact(lib):
     api, rec, paths = lib
-    one = api.missing_files_preview(["t4"], "remove")["confirm"]
-    assert one["title"] == "Remove from your library?" and one["body"] == missing.REMOVE_CONFIRM_BODY_ONE == (
-        "Its file isn't in your watched folders. Discjockey forgets this song, your answers about it and any better "
-        "version waiting for it. If the file comes back later, it is added as a new song.")
-    assert api.missing_files_preview(["t4", "t5"], "remove")["confirm"]["body"] == missing.REMOVE_CONFIRM_BODY
+    back = "to get {} back, choose Download for it under Never download on the Sync page."
+    own_one = api.missing_files_preview(["t4"], "dont_want")["confirm"]
+    assert own_one["title"] == "Don't want this song?" and own_one["body"] == (
+        "Discjockey forgets this song, your answers about it and any better version waiting for it. "
+        "If its file comes back later, it is added as a new song.")
+    playlist_one = api.missing_files_preview(["t1"], "dont_want")["confirm"]
+    assert playlist_one["body"] == ("Discjockey forgets this song, your answers about it and any better version waiting "
+                                    "for it. It is in your playlists and is never downloaded again: " + back.format("it"))
+    own_many = api.missing_files_preview(["t4", "t5"], "dont_want")["confirm"]
+    assert own_many["title"] == "Don't want these 2 songs?" and own_many["body"] == (
+        "Discjockey forgets these songs, your answers about them and any better version waiting for them. "
+        "If a file comes back later, it is added as a new song.")
+    playlist_many = api.missing_files_preview(["t1", "t2"], "dont_want")["confirm"]
+    assert playlist_many["body"] == ("Discjockey forgets these songs, your answers about them and any better version "
+                                     "waiting for them. They are in your playlists and are never downloaded again: "
+                                     + back.format("one"))
+    mixed = api.missing_files_preview(["t1", "t2", "t4"], "dont_want")["confirm"]
+    assert mixed["body"] == ("Discjockey forgets these songs, your answers about them and any better version waiting "
+                             "for them. 2 of them are in your playlists and never downloaded again: " + back.format("one")
+                             + " If a file comes back later, it is added as a new song.")
+    assert api.missing_files_preview(["t1"], "download_again")["confirm"] is None
 
 
 def test_a_song_on_a_drive_that_is_not_connected_is_skipped_by_both_actions_and_the_preview_says_why(lib, monkeypatch):
@@ -334,7 +394,7 @@ def test_a_song_on_a_drive_that_is_not_connected_is_skipped_by_both_actions_and_
                          (entries(paths)[key]["path"].removeprefix("Library/"),))
         conn.commit()
     away = "Its drive isn't connected; plug it in to decide."
-    for action, key, other in (("download_again", "t1", "t2"), ("remove", "t5", "t4")):
+    for action, key, other in (("download_again", "t1", "t2"), ("dont_want", "t5", "t4")):
         out = api.missing_files_preview([key, other], action)
         by = {i["track_id"]: i for i in out["items"]}
         assert (by[key]["will"], by[key]["reason"], by[key]["words"]) == (False, "away", away)
@@ -348,41 +408,51 @@ def test_a_song_on_a_drive_that_is_not_connected_is_skipped_by_both_actions_and_
 
 def test_the_preview_sends_the_button_and_the_confirm_for_the_songs_that_run_only(lib):
     api, rec, paths = lib
-    one = api.missing_files_preview(["t4", "t1"], "remove")                         # t1 is a playlist song: skipped
-    assert (one["n"], one["button"], one["confirm"]["title"]) == (1, "Remove from library · 1…", "Remove from your library?")
-    none = api.missing_files_preview(["t1"], "remove")
+    one = api.missing_files_preview(["t4", "t7"], "dont_want")                      # t7's file is there: skipped
+    assert (one["n"], one["button"], one["confirm"]["title"]) == (1, "Don't want it · 1…", "Don't want this song?")
+    none = api.missing_files_preview(["t7"], "dont_want")
     assert (none["n"], none["button"], none["confirm"]) == (0, None, None)
-    assert none["words"] == "Nothing to remove: 1 song is skipped."
+    assert none["words"] == "Nothing to forget: 1 song is skipped."
     assert api.missing_files_preview(["t4"], "download_again")["button"] is None
 
 
-def test_the_command_lines_question_is_the_windows_body():
+def test_the_command_lines_question_names_the_forgetting_and_the_way_back():
     from discjockey.hub import catalog
-    assert catalog.CONFIRM["missing remove"].endswith(missing.REMOVE_CONFIRM_BODY)
+    assert catalog.CONFIRM["missing dont-want"] == (
+        "Don't want these songs? Discjockey forgets these songs, your answers about them and any better version "
+        "waiting for them. Playlist songs are never downloaded again; to get one back, say `track download <track>`.")
 
 
 def test_the_preview_refuses_an_unknown_action_and_an_empty_list(lib):
     api, rec, paths = lib
     bad = api.missing_files_preview(["t1"], "forget")
     assert (bad["ok"], bad["kind"], bad["outcome"]) == (False, "bad_args", "bad_args")
-    assert api.missing_files_preview([], "remove")["ok"] is False
-    assert api.missing_files_preview("t1", "remove")["ok"] is False
+    assert api.missing_files_preview(["t1"], "remove")["kind"] == "bad_args"
+    assert api.missing_files_preview([], "dont_want")["ok"] is False
+    assert api.missing_files_preview("t1", "dont_want")["ok"] is False
 
 
-@pytest.mark.parametrize("action,plain,placed,removed,skipped,words", [
-    ("download_again", 1, 0, 0, 0, "1 song downloads again at your next sync."),
-    ("download_again", 2, 0, 0, 1, "2 songs download again at your next sync; 1 is skipped."),
-    ("download_again", 0, 1, 0, 0, "1 song gets the better version already waiting for it at your next sync; nothing is downloaded."),
-    ("download_again", 0, 2, 0, 0, "2 songs get the better version already waiting for them at your next sync; nothing is downloaded."),
-    ("download_again", 1, 1, 0, 0, "1 song downloads again and 1 gets the better version already waiting for it, at your next sync."),
-    ("download_again", 2, 2, 0, 0, "2 songs download again and 2 get the better version already waiting for them, at your next sync."),
-    ("download_again", 0, 0, 0, 3, "Nothing to do: 3 songs are skipped."),
-    ("remove", 0, 0, 1, 0, "Removes 1 song from your library."),
-    ("remove", 0, 0, 3, 2, "Removes 3 songs from your library; 2 are skipped."),
-    ("remove", 0, 0, 0, 1, "Nothing to remove: 1 song is skipped."),
+@pytest.mark.parametrize("action,counts,words", [
+    ("download_again", {"plain": 1}, "1 song downloads again at your next sync."),
+    ("download_again", {"plain": 2, "skipped": 1}, "2 songs download again at your next sync; 1 is skipped."),
+    ("download_again", {"placed": 1}, "1 song gets the better version already waiting for it at your next sync; nothing is downloaded."),
+    ("download_again", {"placed": 2}, "2 songs get the better version already waiting for them at your next sync; nothing is downloaded."),
+    ("download_again", {"plain": 1, "placed": 1}, "1 song downloads again and 1 gets the better version already waiting for it, at your next sync."),
+    ("download_again", {"plain": 2, "placed": 2}, "2 songs download again and 2 get the better version already waiting for them, at your next sync."),
+    ("download_again", {"skipped": 3}, "Nothing to do: 3 songs are skipped."),
+    ("dont_want", {"forgotten": 1}, "Forgets 1 song."),
+    ("dont_want", {"forgotten": 3, "skipped": 2}, "Forgets 3 songs; 2 are skipped."),
+    ("dont_want", {"forgotten": 3, "never": 1}, "Forgets 3 songs; 1 of them is never downloaded again."),
+    ("dont_want", {"forgotten": 3, "never": 3, "skipped": 1}, "Forgets 3 songs; 3 of them are never downloaded again; 1 is skipped."),
+    ("dont_want", {"skipped": 1}, "Nothing to forget: 1 song is skipped."),
 ])
-def test_the_summary_line(action, plain, placed, removed, skipped, words):
-    assert missing.summary(action, plain, placed, removed, skipped) == words
+def test_the_summary_line(action, counts, words):
+    assert missing.summary(action, **counts) == words
+
+
+def test_the_summary_of_a_finished_run_says_forgot():
+    assert missing.summary("dont_want", forgotten=2, never=1, skipped=1, done=True) == (
+        "Forgot 2 songs; 1 of them is never downloaded again; 1 is skipped.")
 
 
 # --- the hub: the job, the plan made again ---

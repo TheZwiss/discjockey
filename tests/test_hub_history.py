@@ -178,11 +178,21 @@ def test_a_step_that_is_not_the_latest_or_cannot_be_undone_says_why():
         command="track undo t1")
 
 
+@pytest.mark.parametrize("artist, title, text", [
+    ("Example Artist", "Example Song", "Example Artist - Example Song: forgotten (not wanted any more)"),
+    ("", "Example Song", "Example Song: forgotten (not wanted any more)"),   # an own song with no artist tag: its title
+    (None, "Example Song", "Example Song: forgotten (not wanted any more)"),
+    ("Example Artist", "", "Example Artist: forgotten (not wanted any more)"),
+    ("", "", "forgotten (not wanted any more)")])
+def test_a_step_names_its_song_the_way_the_library_does_never_with_an_empty_prefix(artist, title, text):
+    assert one(make(operations=[op("don't want", artist=artist, title=title)]))["text"] == text
+
+
 @pytest.mark.parametrize("name, cant", [
     ("upgrade_discard", words.DISCARD_CANT), ("undo_upgrade", words.WAS_UNDO), ("undo_convert", words.WAS_UNDO),
     ("undo_rename", words.WAS_UNDO), ("rekordbox_checked", words.CHECKED_CANT),
     ("move_to_superseded", words.SUPERSEDED_CANT), ("download again", words.DOWNLOAD_CANT),
-    ("removed from library", words.REMOVED_CANT), ("add_bought_file", words.NEW_VERSION_CANT),
+    ("don't want", words.DONT_WANT_CANT), ("add_bought_file", words.NEW_VERSION_CANT),
     ("use_candidate", words.NEW_VERSION_CANT), ("use_link", words.NEW_VERSION_CANT),
     ("reject_current", words.UNKNOWN_CANT), ("not a name anyone writes", words.UNKNOWN_CANT)])
 def test_a_step_nothing_undoes_says_why(name, cant):

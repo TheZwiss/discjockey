@@ -30,8 +30,8 @@ UPGRADE_ALL = "upgrade_all"  # Upgrade all: Same track for every parked upgrade 
 CHECK_DONE = "check_done"    # "Done, checked" for every check To-do lists
 RENAME_ALL = "rename_all"    # Give it its clean name for every own clean AIFF whose name isn't clean, in a collection
 DOWNLOAD_AGAIN = "download_again"    # Download again for every playlist song whose file is missing and gets it (issue 43)
-REMOVE_MISSING = "remove_missing"    # Remove from library for every other song whose file is missing and gets it (issue 43)
-VERB_ALL = (UPGRADE_ALL, CHECK_DONE, RENAME_ALL, DOWNLOAD_AGAIN, REMOVE_MISSING)
+DONT_WANT = "dont_want"    # Don't want it for every song whose file is missing and that can run it (issues 43, 51)
+VERB_ALL = (UPGRADE_ALL, CHECK_DONE, RENAME_ALL, DOWNLOAD_AGAIN, DONT_WANT)
 NO_ROWS = "No song is in that list, so there is nothing to do."
 
 CONFLICT = "conflicting_flags"
@@ -158,8 +158,9 @@ def check_done_ids(answer: Mapping) -> list[str]:
 
 
 def _missing_ids(answer: Mapping, action: str) -> list[str]:
+    """The Missing files songs not hidden whose button for `action` (the main one, or `also`) can run now."""
     return _once(i["track_id"] for i in _group(answer, "missing_file")
-                 if i["missing"]["action"] == action and i["missing"]["why_not"] is None)
+                 for b in (i["missing"], i["missing"].get("also")) if b and b["action"] == action and b["why_not"] is None)
 
 
 def download_again_ids(answer: Mapping) -> list[str]:
@@ -169,7 +170,8 @@ def download_again_ids(answer: Mapping) -> list[str]:
     return _missing_ids(answer, "download_again")
 
 
-def remove_missing_ids(answer: Mapping) -> list[str]:
-    """What the "Select all" of the Missing files group asks Remove from library for (`all.remove`): as
-    `download_again_ids`, for the songs whose action is Remove."""
-    return _missing_ids(answer, "remove")
+def dont_want_ids(answer: Mapping) -> list[str]:
+    """What the "Select all" of the Missing files group asks Don't want it for (`all.dont_want`): the songs whose main
+    action or `also` button is Don't want it and nothing keeps from it. A song that also has Download again is in both
+    lists: the person picks the action."""
+    return _missing_ids(answer, "dont_want")

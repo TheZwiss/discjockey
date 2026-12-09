@@ -40,14 +40,6 @@ To solve (a later agent, after a design round for what is a product choice):
   file's quality. This is window wording that plan v2 phase 6 owns: check `.claude/scope-check.sh` first.
 - README (To-do), `docs/hub-bridge-contract.md` (the "own songs are on To-do only under …" line) and tests follow.
 
-## 51. A playlist song whose file the user threw out on purpose can't be removed from To-do (user, 2026-12-08)
-
-The user kept their own version of nine songs and put Discjockey's downloads in the Trash. Missing files offered only
-Download again (Remove is for songs in no playlist, D11: the next sync would add it again), and Never download does
-not take a missing file out of the group. The user's words: "no hiding stuff i want trash gone not clogging my ui".
-Wish: one action "don't want it" that forgets the file and never downloads the song, for one or several songs, in the
-window and as a command.
-
 ## 50. After the music folder is moved, read commands show the Library folder at its old path until the first write (found by the V4.5b rehearsal, 2026-12-01)
 
 When the config names a new music folder (the folder was moved, or the drive renamed), the Library row of the watched

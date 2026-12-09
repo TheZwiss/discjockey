@@ -97,7 +97,7 @@ export function keepSelection(key: string | null, before: TodoItem[], after: Tod
 // ---------- multi-select (issue 33 stage B §6.1) ----------
 /** The groups whose items can be selected several at once (their actions run on a selection): Upgrade ready,
  *  Check in rekordbox (a batch item among single checks: Done and Undo for all their tracks, stage B §6.4), the CDJ
- *  group (Convert for several, stage D §6.3) and Missing files (Download again / Remove for several, issue 43 §7.4);
+ *  group (Convert for several, stage D §6.3) and Missing files (Download again / Don't want it for several, issue 43 §7.4);
  *  the other groups' actions are one track's. */
 export const MULTI_GROUPS: TodoGroupKey[] = ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'];
 /** Two or more items selected, all of the Missing files group: its selection panel (MissingSelection). */
@@ -408,9 +408,10 @@ export type Actions = {
   rekordboxDone: boolean;                   // "Check in rekordbox" items
   /** the panel foot's one filled button: the to-do's own action; null when it has none in the app (a lossy file
    *  is bought and dropped: its buy links and drop zone are its actions) */
-  main: 'swap' | 'add_new' | 'rekordbox' | 'find' | 'finder' | 'download_again' | 'remove' | null;
-  /** a `missing_file` item (issue 43): the foot's one button (Download again filled, Remove from library… danger,
-   *  disabled with the engine's reason as tip and Hint) and the note on top of the body (line + hint); null otherwise */
+  main: 'swap' | 'add_new' | 'rekordbox' | 'find' | 'finder' | 'download_again' | 'dont_want' | null;
+  /** a `missing_file` item (issue 43): the foot's button (Download again filled, Don't want it… danger, and for a
+   *  playlist song Don't want it… also under Download again: `foot.also`, issue 51), each disabled with the engine's
+   *  reason as tip and Hint, and the note on top of the body (line + hint); null otherwise */
   missing: { foot: MissingFoot; note: MissingNote } | null;
 };
 

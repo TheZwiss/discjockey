@@ -22,12 +22,13 @@ FileState = alias(
         "folder is not found); `file_missing` (the folder is there, the file's path is not: it went since the last "
         "scan, or its row waits as missing).")
 MissingAction = alias(
-    "MissingAction", Literal["download_again", "remove"],
-    doc="What the user can do for a song whose file waits as missing: Download again for a song in a playlist, Remove "
-        "from library for any other (the song decides, `missing.action_for`).")
+    "MissingAction", Literal["download_again", "dont_want"],
+    doc="What the user can do for a song whose file waits as missing: Download again for a song in a playlist that is "
+        "not on Never download, Don't want it for any other (the song decides, `missing.action_for`); a Download "
+        "again song gets Don't want it as a second button (`MissingView.also`).")
 MissingReason = alias(
     "MissingReason",
-    Literal["not_missing", "away", "wrong_action", "found_twice", "never", "check_open", "place_refused", "asked"],
+    Literal["not_missing", "away", "wrong_action", "found_twice", "check_open", "place_refused", "asked"],
     doc="Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies.")
 
 
@@ -153,15 +154,29 @@ shape(TrackAiff)
 
 
 @shape
+class MissingAlso(TypedDict):
+    """The second button of a song whose main action is Download again (`missing.view`'s `also`): Don't want it, with
+    its own reason and words."""
+    action: Annotated[Literal["dont_want"], F("Always Don't want it.")]
+    label: Annotated[str, F("The button's words, \"Don't want it…\" (it asks first).")]
+    tone: Annotated[Literal["danger"], F("The button's tone.")]
+    why_not: Annotated[MissingReason | None, F("Why it can't run now, null when it can.")]
+    words: Annotated[str | None, F("The reason's sentence, null when `why_not` is null.")]
+    foot_note: Annotated[str | None, F("The words to show under a disabled button, as the main button's.")]
+    will: Annotated[str, F("What it does for this song (\"Forgotten, and never downloaded again\" for a playlist "
+                           "song).")]
+
+
+@shape
 class MissingView(TypedDict):
     """What the user can do for a song whose file waits as missing (`missing.view`): the single song's button, why it
     can't run, and what it does."""
     since: Annotated[str, F("The ISO day of the first scan that missed the file.")]
     place: Annotated[str, F("Where the file was (the Folder column's words); empty without a path.")]
-    action: Annotated[MissingAction, F("The action the song gets (the song decides, not a choice).")]
-    label: Annotated[str, F("The single song's button: \"Download again\" or \"Remove from library…\".")]
+    action: Annotated[MissingAction, F("The song's main action (the song decides, not a choice).")]
+    label: Annotated[str, F("The song's main button: \"Download again\" or \"Don't want it…\".")]
     tone: Annotated[Literal["filled", "danger"], F("The button's tone: `filled` for Download again, `danger` for "
-                                                   "Remove (it asks first).")]
+                                                   "Don't want it (it asks first).")]
     why_not: Annotated[MissingReason | None, F("Why the action can't run now, null when it can.")]
     words: Annotated[str | None, F("The reason's sentence, null when `why_not` is null.")]
     foot_note: Annotated[str | None, F("The words to show under a disabled button: `words`, null when nothing holds "
@@ -169,9 +184,11 @@ class MissingView(TypedDict):
                                        "places, its drive away).")]
     will: Annotated[str, F("What the action does for this song (\"Downloads again at your next sync\", \"Gets the "
                            "better version already waiting for it at your next sync; nothing is downloaded\", "
-                           "\"Removed from your library\").")]
-    upgrade_waiting: Annotated[bool, F("A parked better version waits (Download again puts it in, Remove deletes "
-                                       "it).")]
+                           "\"Forgotten, and never downloaded again\", \"Forgotten from your library\").")]
+    also: Annotated[MissingAlso | None, F("The second button, Don't want it, for a song whose main action is Download "
+                                          "again; null for any other song.")]
+    upgrade_waiting: Annotated[bool, F("A parked better version waits (Download again puts it in, Don't want it "
+                                       "deletes it).")]
     in_missing_files: Annotated[bool, F("To-do's Missing files group lists the song: true unless Download again was "
                                         "asked and no held refusal keeps it there.")]
 
@@ -447,7 +464,8 @@ class BatchCheckItem(TodoItemBase):
 class MissingAll(TypedDict):
     """The `missing_file` group's `all`: what the head link and the commands' `--all` act on."""
     download_again: Annotated[int, F("Items not hidden whose action is Download again and can run now.")]
-    remove: Annotated[int, F("Items not hidden whose action is Remove and can run now.")]
+    dont_want: Annotated[int, F("Items not hidden whose main action or second button is Don't want it and can run "
+                                "now.")]
     label: Annotated[str | None, F("The head link's words, \"Select all · {k}\" over the group's items that are not "
                                    "hidden; null under two.")]
 
@@ -531,31 +549,33 @@ class MissingPreviewItem(TypedDict):
     will: Annotated[bool, F("Whether the action runs for it now.")]
     reason: Annotated[MissingReason | None, F("Why not, null when `will`.")]
     words: Annotated[str, F("The action's `will` sentence when it does, else the reason's sentence.")]
-    upgrade_waiting: Annotated[bool, F("A parked better version waits (Download again puts it in, Remove deletes "
-                                       "it).")]
+    upgrade_waiting: Annotated[bool, F("A parked better version waits (Download again puts it in, Don't want it "
+                                       "deletes it).")]
+    never: Annotated[bool, F("Don't want it puts the song on Never download (a song in a playlist); false for Download "
+                             "again, for a song in no playlist and for a song that will not run.")]
 
 
 @shape
 class MissingConfirm(TypedDict):
-    """Remove's question as the engine words it (`missing.confirm_for`): the plural for several songs."""
-    title: Annotated[str, F("The question (\"Remove from your library?\").")]
-    body: Annotated[str, F("What removing does.")]
-    confirm_label: Annotated[str, F("The button's words, \"Remove\".")]
+    """Don't want it's question as the engine words it (`missing.confirm_for`): the plural for several songs."""
+    title: Annotated[str, F("The question (\"Don't want this song?\").")]
+    body: Annotated[str, F("What forgetting does, and for a playlist song the way back.")]
+    confirm_label: Annotated[str, F("The button's words, \"Don't want it\".")]
     tone: Annotated[Literal["danger"], F("The button's tone.")]
 
 
 @shape
 class MissingPreview(TypedDict):
-    """`missing_files_preview`: what Download again or Remove would do for these songs, one item per song in the order
+    """`missing_files_preview`: what Download again or Don't want it would do for these songs, one item per song in the order
     asked (a key that is no song is an item with `reason` `not_missing`)."""
     action: Annotated[MissingAction, F("The action asked.")]
     items: Annotated[list[MissingPreviewItem], F("One item per song.")]
     n: Annotated[int, F("How many will run.")]
     skipped: Annotated[int, F("How many will not.")]
     words: Annotated[str, F("The one line (\"2 songs download again at your next sync; 1 is skipped.\").")]
-    button: Annotated[str | None, F("The selection panel's button over the `n` (\"Download again · 2\", \"Remove from "
-                                    "library · 2…\"); null when none runs.")]
-    confirm: Annotated[MissingConfirm | None, F("Remove's question for them; null for Download again and for none.")]
+    button: Annotated[str | None, F("The selection panel's button over the `n` (\"Download again · 2\", \"Don't want it · "
+                                    "2…\"); null when none runs.")]
+    confirm: Annotated[MissingConfirm | None, F("Don't want it's question for them; null for Download again and for none.")]
 
 
 @shape
@@ -575,7 +595,8 @@ class MissingResult(TypedDict):
     results: Annotated[list[MissingItemResult], F("One row per song.")]
     done: Annotated[list[str], F("The keys of the songs done.", shown=False)]
     skipped: Annotated[list[str], F("The keys of the songs skipped.", shown=False)]
-    words: Annotated[str, F("The one line in the past (\"Removed 2 songs from your library; 1 is skipped.\").")]
+    words: Annotated[str, F("The one line in the past (\"Forgot 2 songs; 1 of them is never downloaded again; 1 is "
+                            "skipped.\").")]
     recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
                                                    "line.")]
 

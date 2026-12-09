@@ -8,7 +8,7 @@ import webbrowser
 import pytest
 import yt_dlp
 
-from discjockey import app_update, tool_updates
+from discjockey import app_update, macos_trash, tool_updates
 from discjockey.hub import shapes
 from discjockey.rekordbox import process as rekordbox_process
 
@@ -113,6 +113,18 @@ def _no_real_rekordbox_library(tmp_path_factory, monkeypatch):
     library: state "none"). A test that needs one builds it there or elsewhere with rekordbox_helpers.make_master."""
     monkeypatch.setenv("DISCJOCKEY_REKORDBOX", str(tmp_path_factory.mktemp("rekordbox")))
     monkeypatch.setenv("DISCJOCKEY_REKORDBOX_SHARE", "")  # a worker that ran in this process leaves none behind
+
+
+@pytest.fixture(autouse=True)
+def _no_real_trash(tmp_path_factory, monkeypatch):
+    """No test reaches the user's Trash or Finder (issue 51): DISCJOCKEY_TRASH makes `macos_trash.send` move a file into
+    this folder (D10), and `macos_trash._osascript`, the one place a process asks Finder, raises. A test of the Finder
+    branch puts its own fake in its place."""
+    monkeypatch.setenv(macos_trash.ENV, str(tmp_path_factory.mktemp("trash")))
+
+    def never(path):
+        raise AssertionError(f"a test asked Finder to trash {path}")
+    monkeypatch.setattr(macos_trash, "_osascript", never)
 
 
 @pytest.fixture(autouse=True)

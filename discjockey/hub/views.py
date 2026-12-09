@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, NamedTuple
 from urllib.parse import quote_plus
 
-from .. import batches, cdj as cdj_rule, missing as missing_rule, playlists_file as pf
+from .. import batches, cdj as cdj_rule, missing as missing_rule, playlists_file as pf, trash as trash_rule
 from ..accounts import (ACCOUNTS, BROWSERS, DEFAULT_LIMITS, MAX_LIMIT, PREMIUM_MIN_KBPS, SERVICES, SERVICE_NAMES,
                         SERVICE_SIGNALS)
 from ..accounts import assessment as service_assessment, zones as service_zones
@@ -25,7 +25,7 @@ from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as 
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
                       PlaylistRecord, Question, WatchedFolder, file_missing, is_own, rev as record_rev, split_token, track_link as key_link)
 from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
-from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, out_of_place, tidy_rows
+from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, tidy_rows
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import Settings
@@ -981,6 +981,27 @@ def row_file_state(e: dict | None, away: Mapping[str, str] | None = None) -> str
     return file_state(e, away) if e is not None and e.get("path") else "no_file"
 
 
+# What a Library row's right-click offers to get rid of the song (issue 51, plan D14): the action and its menu label.
+REMOVAL_LABELS = {"dont_want": missing_rule.action_label(missing_rule.DONT_WANT), "trash": trash_rule.MENU_LABEL,
+                  "never": "Never download"}
+
+
+def removal_of(key: str, e: dict | None, away: Mapping[str, str] | None, in_plan: Collection[str]) -> dict | None:
+    """The row's `removal` (`{action, label}` or None), decided from what the row itself knows (no disk look):
+    - a song with a file: what `trash.why_not` says of that file as the row's `file_state` has it. It is `trash` ("Move to
+      Trash…") when the file is here, also with an open rekordbox check (the preview says why it can't run now, so the
+      item doesn't come and go with the check); `dont_want` ("Don't want it…") when the file waits as missing (`not_here`);
+      None when its drive isn't connected or its folder isn't found (nothing to do until it is back).
+    - a playlist song with no file (Waiting, NOT FOUND): `never` ("Never download": it asks nothing and is undone on the
+      Sync page), only while the sync plan holds the song (`in_plan`: `never_download` refuses a song the plan lacks, a
+      NOT FOUND song that is not due for another look may be such a song), else None."""
+    if e is None or not e.get("path"):
+        return {"action": "never", "label": REMOVAL_LABELS["never"]} if key in in_plan else None
+    reason = trash_rule.why_not(e, away or {}, True)
+    action = "dont_want" if reason == "not_here" else "trash" if reason in (None, "check_open") else None
+    return {"action": action, "label": REMOVAL_LABELS[action]} if action else None
+
+
 def file_online(e: dict, away: Mapping[str, str] | None = None) -> bool:
     """Whether the file of entry `e` is in a watched folder that is there (file_state without the file check)."""
     return file_state(e, away) == "here"
@@ -1067,12 +1088,15 @@ def _nfc(text: str) -> str:
 
 
 def _resolver(state: dict) -> Callable[[str], str]:
-    """A fetched token -> the song it names: a song's key, else the alias a later relink added; a token no song has
-    stays as it is (D2)."""
+    """A fetched token -> the song it names: a song's key, else the alias a later relink added, else the Never download
+    entry of a forgotten song that lists the token (issue 51 D4: no record holds it any more; `planner.never_tokens`,
+    which the planner's `_resolve` seeds the same way); a token no song has stays as it is (D2)."""
     by_token = {key: key for key in state["tracks"]}
     for key, e in state["tracks"].items():
         for alias in e.get("aliases") or []:
             by_token.setdefault(alias, key)
+    for token, never_key in never_tokens(state["tracks"], state.get("never")).items():
+        by_token.setdefault(token, never_key)
     return lambda token: by_token.get(token, token)
 
 
@@ -1151,13 +1175,16 @@ class _Listing(NamedTuple):
     gone: bool = False
 
 
-def _playlist_songs(record: PlaylistRecord | None, resolve: Callable[[str], str]) -> list[tuple[str, object]]:
-    """A playlist's read songs in order, each once, as (the song's key or the token no song has, its read track)."""
+def _playlist_songs(record: PlaylistRecord | None, resolve: Callable[[str], str],
+                    never: Collection[str] = ()) -> list[tuple[str, object]]:
+    """A playlist's read songs in order, each once, as (the song's key or the token no song has, its read track), leaving
+    out every song on Never download (`never`: the keys; issue 51 D5): it is never downloaded, so a Library view and
+    the sidebar's count don't list it. The way back is the Sync page's Never download list."""
     songs: list[tuple[str, object]] = []
     held: set[str] = set()
     for t in record.tracks if record else ():
         k = resolve(t.token)
-        if k not in held:
+        if k not in held and k not in never:
             held.add(k)
             songs.append((k, t))
     return songs
@@ -1171,7 +1198,8 @@ def _also_keys(line: pf.Row, held: Collection[str], with_file: Mapping[str, dict
 
 def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, with_file: Mapping[str, dict], found: Sites,
                    resolve: Callable[[str], str], holders: Mapping[str, list], row: Callable[..., dict],
-                   link_of: Callable[[str, dict], dict | None], cover: Url | None) -> _Listing:
+                   link_of: Callable[[str, dict], dict | None], removal: Callable[[str, dict | None], dict | None],
+                   cover: Url | None) -> _Listing:
     """A playlist's view (D9): its read record's songs in order, each once, one without a file a row too, then `also`:
     the files in its own Library folder whose song it doesn't hold. `record` None: not read yet."""
     rows: list[dict] = []
@@ -1179,7 +1207,7 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
     label = f"{PLAYLIST_SERVICES[line.service]} playlist" if line.service else "playlist"
     subtitle = ((lambda n: [label, "not read yet"]) if record is None else
                 (lambda n: [label, n, *(["switched off"] if not line.enabled else []), f"Library › {line.folder}"]))
-    songs_read = _playlist_songs(record, resolve)
+    songs_read = _playlist_songs(record, resolve, state.get("never") or {})
     held = {k for k, _ in songs_read}
     for k, t in songs_read:
         e = state["tracks"].get(k)
@@ -1192,7 +1220,7 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
                 "duration_ms": (e or {}).get("duration_ms") or t.duration_ms,
                 "status": "missing", "path": None, "source": None, "cutoff_hz": None, "upgrade": None}
         rows.append({**track_row(k, base, cover), "rev": None, "sound_checked": True, "file_state": "no_file",
-                     "in_missing_files": False,
+                     "in_missing_files": False, "removal": removal(k, e),
                      "wait": "not_found" if e is not None and _group(e) == "not_found" else "waiting",
                      # when a song nothing usable was found for is looked for again (To-do's next-try line)
                      "next_try": next_due(e) if e is not None and _group(e) == "not_found" else None,
@@ -1297,7 +1325,7 @@ def library_files(state: dict, view: str, key: str | None, *, lines: Sequence[pf
         line = next((r for r in lines if fold(r.folder) == fold(key or "")), None)
         if line is None:
             return LibraryFiles(key or "", [])
-        songs = _playlist_songs((records or {}).get(line.ref), _resolver(state))
+        songs = _playlist_songs((records or {}).get(line.ref), _resolver(state), state.get("never") or {})
         held = {k for k, _ in songs}
         return LibraryFiles(line.folder, [*(k for k, _ in songs if k in with_file),
                                           *_also_keys(line, held, with_file, found)])
@@ -1322,7 +1350,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
             away: Mapping[str, str] | None = None, *, lines: Sequence[pf.Row],
             records: Mapping[str, PlaylistRecord] | None = None, watched: Sequence[WatchedFolder] = (),
             fetched: list = (), planned: Mapping[str, Sequence[str]] | None = None,
-            aiff_stopped: tuple[int, int] | None = None) -> dict:
+            aiff_stopped: tuple[int, int] | None = None, in_plan: Collection[str] = ()) -> dict:
     """One view of the library (plan library stage 5, I4, D9-D12). `view`: LIBRARY_VIEWS; `key`: the playlist's folder
     name (as playlists.txt spells it, any case) for "playlist", a folder's snapshot path (`Library/<name>`, or the
     absolute path in an import folder) for "folder", else ignored. filt: LIBRARY_FILTERS. sort: a SORTS key, "-" in
@@ -1348,7 +1376,11 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     carry no AIFF answer.
 
     Issue 43 FC: every row carries `in_missing_files`, whether To-do's Missing files group lists the song
-    (`missing.in_group`; true only for a row whose file waits as missing, false for every other row)."""
+    (`missing.in_group`; true only for a row whose file waits as missing, false for every other row).
+
+    Issue 51: every row carries `removal`, what its right-click offers to get rid of the song (`removal_of`). `in_plan`:
+    the keys of the songs the sync plan holds (HubApi's prep: the actions' `track_id`s), the only songs without a file
+    that offer Never download."""
     records = records or {}
     with_file = files_with_file(state)
     found = sites(state, lines, watched)
@@ -1359,9 +1391,12 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     def link_of(k: str, e: dict) -> dict | None:  # the aliases the last read's linking added count too, as in track()
         return find_link(k, {**e, "aliases": [*(e.get("aliases") or []), *((planned or {}).get(k) or ())]})
 
+    def removal(k: str, e: dict | None) -> dict | None:
+        return removal_of(k, e, away, in_plan)
+
     def row(k: str, e: dict, **extra) -> dict:
         return {**track_row(k, e, cover), "sound_checked": sound_checked(e), "file_state": file_state(e, away),
-                "in_missing_files": file_missing(e) and missing_rule.in_group(e),
+                "in_missing_files": file_missing(e) and missing_rule.in_group(e), "removal": removal(k, e),
                 "wait": None, "next_try": None, "position": None, "place": found.place(e["path"]), "subfolder": None,
                 "playlists": holders.get(k, []), "track_link": link_of(k, e), **extra}
 
@@ -1382,7 +1417,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
         gone = line is None
         if line is not None:
             listing = _playlist_rows(line, records.get(line.ref), state, with_file, found, resolve, holders, row,
-                                     link_of, cover)
+                                     link_of, removal, cover)
             rows, also, songs, subtitle = listing.rows, listing.also, listing.songs, listing.subtitle
             read_at, enabled, service = listing.read_at, line.enabled, line.service
     else:  # a folder
@@ -1532,7 +1567,7 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
 
     def songs(ref: str) -> int | None:
         record = records.get(ref)
-        return None if record is None else len({resolve(t.token) for t in record.tracks})
+        return None if record is None else len(_playlist_songs(record, resolve, state.get("never") or {}))
 
     used = {fold(r.folder) for r in lines}
     playlists = [{"name": r.folder, "ref": r.ref, "service": r.service, "enabled": r.enabled, "songs": songs(r.ref)}
@@ -2101,8 +2136,9 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     as missing (`models.file_missing`), an own song or one no playlist lists any more included, unless Download again
     was asked (`file_gone`: it leaves To-do). It wins over every group but Check in rekordbox. An item is a row with
     `detail` ("Missing since 12 Nov · was in Techno 2019") and `missing` (`missing.view`: action, why not, words, what
-    it will do). `place` (Sites.place) words where the file was. The group carries `all: {download_again, remove}`:
-    the items not hidden whose action can run now, by action (what the head link and `--all` act on)."""
+    it will do). `place` (Sites.place) words where the file was. The group carries `all: {download_again, dont_want}`:
+    the items not hidden whose main action or `also` button (Don't want it, issue 51) can run now, by action (what the
+    head link and `--all` act on)."""
     not_a_string(filt)
     members = cdj_rule.group_members(state, include_hidden=True, held=decided)
     items: dict[str, list] = {g: [] for g, _, _ in TODO_GROUPS}
@@ -2189,8 +2225,9 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         rows.sort(key=lambda r: ("batch" not in r, fold(r["folder"]), fold(r["artist"]), fold(r["title"])))
     chips = {"all": len(listed), **{g: len(v) for g, v in items.items()}}
     shown = [r for r in items["missing_file"] if not r["hidden"]]  # what the head link selects (a song that can't act too)
-    extra = {"missing_file": {"all": {**{a: sum(1 for r in shown if r["missing"]["action"] == a
-                                                and r["missing"]["why_not"] is None) for a in missing_rule.ACTIONS},
+    extra = {"missing_file": {"all": {**{a: sum(1 for r in shown for b in (r["missing"], r["missing"]["also"])
+                                                if b and b["action"] == a and b["why_not"] is None)
+                                         for a in missing_rule.ACTIONS},
                                       "label": missing_rule.select_all_label(len(shown))}},
              "upgrade_ready": _upgrade_all(items["upgrade_ready"], stopped),
              "cdj": {"all": {"n": cdj_all[0], "k": cdj_all[1]},

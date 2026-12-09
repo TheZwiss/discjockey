@@ -14,7 +14,7 @@ import pytest
 
 from batch_helpers import D, DIFFERENT, Lib, PowerOff, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, FIXTURES, NOW, never, song
-from discjockey import batches, convert, db, library, ops, quality, upgrades
+from discjockey import batches, convert, db, library, ops, quality, trash, upgrades
 from discjockey.align import Alignment
 from discjockey.audio import write_tags
 from discjockey.events import BatchProgress, CancelToken
@@ -253,6 +253,23 @@ def test_resume_asks_eligibility_again(tmp_path, monkeypatch):
     library.save_state(lib.paths, state)
     result = go(lib, batch_id, resume=True)
     assert [(i.state, i.reason) for i in result.results] == [("done", None), ("skipped", "no_upgrade")]
+
+
+def test_resume_skips_a_song_that_was_moved_to_the_trash_since(tmp_path, monkeypatch):
+    """Issue 51 plan §5: a stopped batch that names a forgotten song (Move to Trash forgets it) leaves that song out."""
+    lib = make_lib(tmp_path, monkeypatch, ["mp3", "mp3"])
+    token = CancelToken()
+    token.cancel()                               # Stop pressed before the first item
+    batch_id = start(lib)
+    with pytest.raises(batches.Stopped):
+        go(lib, batch_id, token=token)
+    [went] = trash.run(lib.paths, [lib.tracks[1]], now=lambda: NOW, state=library.open_state(lib.paths),
+                       cancel=CancelToken(), away={})
+    assert went.state == "done" and lib.tracks[1] not in load_state(lib.paths)["tracks"]
+    result = go(lib, batch_id, resume=True)
+    assert [i.state for i in result.results] == ["done", "skipped"]
+    assert result.results[1].reason == "no_upgrade"            # no record, so no parked version: nothing is done for it
+    assert not (lib.paths.root / lib.olds[1]).exists()         # its file is in the Trash, not put back by the batch
 
 
 def test_rekordbox_opening_while_an_item_is_in_work_rolls_it_back(tmp_path, monkeypatch):

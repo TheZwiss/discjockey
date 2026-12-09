@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from .. import missing
+from .. import missing, trash
 from ..problem import Problem
 from ..rekordbox.eligible import REASONS as ITEM_REASONS
 from ..rekordbox.preview import REASON_WORDS as ITEM_REASON_WORDS
@@ -118,6 +118,12 @@ for _key, _text in missing.REASONS.items():
     if _key != "away":  # `away` is the rekordbox rows' key too (its words stay: this module's row is the same outcome)
         REASONS[_key] = Reason("refused", _text.format(other="the other action"))
 
+# The reasons a song can't go to the Trash (issue 51, `trash.REASONS`): `refused` for that song. `finder_refused` is the one
+# the person can fix: its step is `allow_finder`. A key above keeps its row (`away`, `check_open`).
+for _key, _text in trash.REASONS.items():
+    if _key not in REASONS:
+        REASONS[_key] = Reason("refused", _text.format(detail=trash.NO_DETAIL + "."))
+
 # Every bridge ProblemKind (types.ts PROBLEM_KINDS) is one row, and the kind is that row's reason (`KIND_REASON`).
 KIND_OUTCOME = {
     "busy": "busy", "console": "busy", "sync_running": "busy",
@@ -163,6 +169,8 @@ STEPS: dict[str, Step] = {
                         "save. Then copy the Client ID from the app's Settings.", "login spotify --client-id '<Client ID>'"),
     "keychain": Step("When macOS asks about “{browser} Safe Storage”, click Always Allow.", None),
     "full_disk_access": Step("Turn on {app} in System Settings › Privacy & Security › Full Disk Access.", None),
+    "allow_finder": Step("Allow {app} to control Finder: turn it on in System Settings › Privacy & Security › "
+                         "Automation.", None),
     "add_to_path": Step('Add this line to ~/.zprofile, then open a new Terminal tab: `export PATH="{folder}:$PATH"`.',
                         "where"),
 }

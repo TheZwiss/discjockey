@@ -102,7 +102,10 @@ CONFIRM: dict[str, str] = {
     "batch undo": "Undo every step this batch did? Your old files go back where they were.",
     "folder remove": "Stop watching this folder? Discjockey forgets its files; the files stay where they are.",
     "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.",
-    "missing remove": f"Remove these songs from your library? {missing_rule.REMOVE_CONFIRM_BODY}",
+    "missing dont-want": f"Don't want these songs? {missing_rule.FORGETS_MANY} Playlist songs are never downloaded again; "
+                         "to get one back, say `track download <track>`.",
+    "track trash": "Move these files to the Trash? Discjockey forgets their songs, and playlist songs are never "
+                   "downloaded again. Finder's Put Back returns a file; Discjockey then adds it as a song of your own.",
     "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
                    "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
                    "folder.",
@@ -120,10 +123,10 @@ CONFIRM: dict[str, str] = {
 # theirs (`aiff convert --all` is a scope, not a list of songs: it is not here, `ALL_METHOD` has it).
 ALL_OF: dict[str, str] = {"upgrade apply": select.UPGRADE_ALL, "check done": select.CHECK_DONE,
                           "aiff rename": select.RENAME_ALL, "missing download": select.DOWNLOAD_AGAIN,
-                          "missing remove": select.REMOVE_MISSING}
+                          "missing dont-want": select.DONT_WANT}
 
 # The commands for songs whose file is missing (issue 43): their `--all` is the Missing files group's, `all` split by action.
-MISSING = ("missing download", "missing remove")
+MISSING = ("missing download", "missing dont-want")
 
 
 # The method that runs a verb's `--all` when it has one of its own (the window's button: `upgrade_all`), `<command> ->
@@ -210,7 +213,7 @@ UPGRADE_PARTIAL = ("skipped", "failed")
 AUTO_UPGRADE_PARTIAL = ("failed",)
 # ... of an undo: a track whose undo was refused (a file changed since, nothing to undo) or failed
 UNDO_PARTIAL = ("refused", "failed")
-# ... of Download again / Remove from library: a song that was skipped (its file came back, it gets the other action, ...)
+# ... of Download again / Don't want it: a song that was skipped (its file came back, it gets the other action, ...)
 MISSING_PARTIAL = ("skipped",)
 # ... of the four switches (`track hide|unhide|never|download`): a song that was gone, or not in the sync plan
 SWITCH_PARTIAL = ("skipped",)
@@ -637,15 +640,22 @@ ENTRIES: tuple[Entry, ...] = (
     _e("rekordbox_checked", "check done", "J", "check done --batch aiff:1",
        params={"track_ids": TRACKS, "batch_id": Arg("--batch", resolve="aiff")}, built=True, locks={"library"},
        partial=UPGRADE_PARTIAL, answers=("changed",)),
-    # issue 43: Download again / Remove from library for songs whose file is missing; `missing_files_preview` is their dry run
+    # issue 43, 51: Download again / Don't want it for songs whose file is missing; `missing_files_preview` is their dry run
     # and has no command of its own
     _e("missing_files_preview", "", "R", built=True),
     _e("missing_files", "missing download", "J", "missing download --all --dry-run", params={"track_ids": TRACKS},
        fixed={"action": "download_again"}, dry_run="missing_files_preview", built=True, locks={"library"},
        partial=MISSING_PARTIAL, answers=("changed",)),
-    _e("missing_files", "missing remove", "J", "missing remove --all --yes", params={"track_ids": TRACKS},
-       fixed={"action": "remove"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
+    _e("missing_files", "missing dont-want", "J", "missing dont-want --all --dry-run", params={"track_ids": TRACKS},
+       fixed={"action": "dont_want"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
        partial=MISSING_PARTIAL, answers=("changed",)),
+    # issue 51: Move to Trash for songs whose file is there (its files go to the macOS Trash, never a permanent delete);
+    # `move_to_trash_preview` is its dry run and has no command of its own. No `--all`: the window has no "trash all"
+    # button (`ALL_OF` has no row), so the songs are named or chosen with `--rows`
+    _e("move_to_trash_preview", "", "R", built=True, locks={"rekordbox_r"}),
+    _e("move_to_trash", "track trash", "J", 'track trash "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run',
+       params={"track_ids": TRACKS}, needs_yes=True, dry_run="move_to_trash_preview", built=True, locks={"library"},
+       partial=("skipped",), answers=("changed", "refused")),
     _e("add_bought_file", "version add-file", "J", 'version add-file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" "Downloads/Get Naughty (Extended).wav" --dry-run',
        params={"track_id": TRACK, "path": _positional("local_path")}, dry_run="add_file_preview", built=True,
        locks={"library"}, answers=("changed", "refused")),

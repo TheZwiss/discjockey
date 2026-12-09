@@ -30,6 +30,7 @@ import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenario
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
+import { previewTrash, runTrash, trashScenarios } from './trash';
 import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 import type { SwitchRow } from './switches';
 import {
@@ -117,7 +118,7 @@ const DOWNLOAD_KINDS = ['sync', 'use_candidate', 'use_link'];
 /** Page extensions: src/pages/<page>/fake.ts may add scenarios and override handlers. */
 const pageFakes = import.meta.glob<PageFake>('/src/pages/*/fake.ts', { eager: true });
 export function pageScenarios(): Record<string, (s: FakeState) => void> {
-  const out: Record<string, (s: FakeState) => void> = { ...likedScenarios, ...missingScenarios, ...consoleScenarios };
+  const out: Record<string, (s: FakeState) => void> = { ...likedScenarios, ...missingScenarios, ...trashScenarios, ...consoleScenarios };
   for (const [path, mod] of Object.entries(pageFakes)) {
     const page = path.split('/').at(-2)!;
     for (const [name, fn] of Object.entries(mod.scenarios ?? {})) out[`${page}:${name}`] = fn;
@@ -1227,7 +1228,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         [await runBatch(s, emit, run, 250 / speed, 'undo', planUndo(s, b), { undoes: b.id })],
       (batches) => batches[0]));
     },
-    // issue 43: Download again / Remove from library, as the engine answers them (fake/missingFiles.ts); an unknown action
+    // issue 43, 51: Download again / Don't want it, as the engine answers them (fake/missingFiles.ts); an unknown action
     // is `bad_args` as there (the window sends only the two words)
     async missing_files_preview(track_ids: string[], action: MissingAction) {
       if (!MISSING_ACTIONS.includes(action)) return badArgs(BAD_MISSING_ACTION);
@@ -1241,6 +1242,22 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!ids) return fail('refused', 'No tracks were chosen.');
       return startJob('missing_files', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
         const result = runMissing(s, ids, action);
+        // every song skipped ends the job `changed` with the same result kept
+        if (!result.done.length) finish(false, result, 'changed', result.words);
+        else finish(true, result);
+      }, 300 / speed));
+    },
+    // issue 51: Move to Trash, as the engine answers it (fake/trash.ts); the fake's Trash is a song that leaves the tracks
+    async move_to_trash_preview(track_ids: string[]) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
+      return ok(previewTrash(s, ids));
+    },
+    async move_to_trash(track_ids: string[]) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
+      return startJob('trash', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
+        const result = runTrash(s, ids);
         // every song skipped ends the job `changed` with the same result kept
         if (!result.done.length) finish(false, result, 'changed', result.words);
         else finish(true, result);

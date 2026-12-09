@@ -560,10 +560,12 @@ RENAME_PATH_KEYS = ("old", "new")
 def op_paths(op: dict) -> list[str]:
     """Every file a pending step names: its renames, for a swap (and its undo) also target, staged, backup, parked,
     held and home, for a convert step (and its undo) its CONVERT_PATH_KEYS, for a rename step (and its undo) its
-    RENAME_PATH_KEYS, and for a step that crosses drives
+    RENAME_PATH_KEYS, for a Move to Trash step (trash.py) the files of its songs, and for a step that crosses drives
     (run_op, move_files: `staged` maps a rename's index to its copy) the staged copies."""
     out = [p for pair in op.get("renames", []) for p in pair]
     kind = op.get("kind")
+    if kind == "trash":
+        return [s["path"] for s in (op.get("songs") or {}).values()]
     keys = (CONVERT_PATH_KEYS if kind in ("convert", "convert_undo")
             else RENAME_PATH_KEYS if kind in ("rename", "rename_undo") else SWAP_PATH_KEYS)
     for k in keys:
@@ -1326,7 +1328,8 @@ def waits_offline(op: dict, root: Path, roots: Collection[Path]) -> bool:
 def recover_pending(paths: Paths, state: dict) -> list[tuple[str, bool]]:
     """Finish or drop steps an earlier run was interrupted in, then close the move batches a crash left open
     (tidy.recover). Returns (message, ok) per step and per batch. A step with a file on a drive that isn't
-    connected waits for it. A `files` step (move_files), a `step` (run_op) and tidy.recover write library.db past `state`, so after
+    connected waits for it. A `trash` step (Move to Trash, issue 51) is decided by the disk, file by file (`trash.recover_trash`):
+    a song whose file is gone is forgotten, one whose file is still there is kept; it writes through `state`. A `files` step (move_files), a `step` (run_op) and tidy.recover write library.db past `state`, so after
     either `state`'s contents are replaced in place with a fresh snapshot: the caller goes on saving a current one. A
     `swap` / `swap_undo` / `convert` / `convert_undo` / `rename` / `rename_undo` step writes past it too (end_op), and `state`
     follows each of its writes. A convert or rename step (or a convert's undo) whose analysis files must come back
@@ -1358,6 +1361,10 @@ def recover_pending(paths: Paths, state: dict) -> list[tuple[str, bool]]:
         if op.get("kind") == "rename_undo":
             from .rename import recover_rename_undo  # rename builds on this module
             messages.append(recover_rename_undo(paths, state, op, roots))
+            continue
+        if op.get("kind") == "trash":
+            from .trash import recover_trash  # trash builds on this module
+            messages.append(recover_trash(paths, state, op, roots))
             continue
         if op.get("kind") in ("files", "step"):
             message, wrote = (_recover_files if op["kind"] == "files" else _recover_step)(paths, op, roots)

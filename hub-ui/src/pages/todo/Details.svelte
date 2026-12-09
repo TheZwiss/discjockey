@@ -13,10 +13,11 @@
   // refuse, and "Convert to AIFF" as the foot's filled button (AiffCard + AiffFoot, one AiffFlow); Hide stays at the title's end.
   // A song in Missing files (issue 43 §7.2): the engine's line and hint as a warn NoteCard first, then the facts of the
   // file it last had (no spectrum or player: there is nothing to play; an offline drive keeps its picture, which says to
-  // connect it), the drop zone for a playlist song, and the foot's one button from the engine's `missing.action`:
-  // "Download again" (filled) or "Remove from library…" (danger, it confirms first), off with the engine's reason as its
-  // tip and a Hint under it. After the job the song leaves the group and the page's selection moves on (MissingFlow,
-  // no hold: there is nothing left to decide here); one song's words come as a toast.
+  // connect it), the drop zone for a playlist song, and the foot's buttons from the engine's `missing`: its `action`,
+  // "Download again" (filled) or "Don't want it…" (danger, it confirms first), and for a playlist song whose action is
+  // Download again its `also`, "Don't want it…" under it (issue 51); each off with its own engine reason as its tip and
+  // a Hint under it. After the job the song leaves the group and the page's selection moves on (MissingFlow, no hold:
+  // there is nothing left to decide here); one song's words come as a toast.
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { dropTarget } from '$lib/stores/drag';
@@ -35,7 +36,7 @@
     AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
   } from '$lib/decisions';
   import { aiffShown } from '$lib/decisions/aiffModel';
-  import { PUT_BACK_TITLE } from '$lib/decisions/missingModel';
+  import { PUT_BACK_TITLE, type MissingFootButton } from '$lib/decisions/missingModel';
   import { fileName } from '$lib/decisions/decisionModel';
   import { Panel } from '$lib/frames';
   import { actionsFor, cutoffStat, dropDecision, freeHint, qobuzText, upgradeWays } from './todoModel';
@@ -126,18 +127,17 @@
 
   function finder() { void api.show_in_finder(track.track_id, 'current'); }
 
-  // Download again / Remove from library… for this song; the button spins only for the song it was pressed for
+  // Download again / Don't want it… for this song; the pressed button spins, and only for the song it was pressed for
   const missingFlow = new MissingFlow();
   let missingFor = $state<string | null>(null);
-  async function missingAct() {
-    const foot = act.missing?.foot;
-    if (!foot || foot.disabled) return;
+  async function missingAct(b: MissingFootButton) {
+    if (b.disabled || missingFlow.busy) return;
     const id = track.track_id;
     missingFor = id;
-    await (foot.action === 'remove' ? missingFlow.remove([id]) : missingFlow.downloadAgain([id]));
+    await (b.action === 'dont_want' ? missingFlow.dontWant([id]) : missingFlow.downloadAgain([id]));
     if (missingFor === id) missingFor = null;
   }
-  const missingBusy = $derived(!!missingFlow.busy && missingFor === track.track_id);
+  const missingBusy = $derived(missingFor === track.track_id ? missingFlow.busy : null);
   const offline = $derived($networkReadsAllowed ? undefined : NOT_WHILE_SYNC);
 </script>
 
@@ -260,12 +260,18 @@
   </div>
 {/snippet}
 
+<!-- one of the missing song's buttons with its reason under it; while one runs the other waits -->
+{#snippet missingButton(b: MissingFootButton, test: string, whyTest: string)}
+  <WriteButton variant={b.variant} wide busy={missingBusy === b.action} disabled={b.disabled || (!!missingBusy && missingBusy !== b.action)}
+    title={b.tip ?? undefined} onclick={() => missingAct(b)} data-test={test} data-action={b.action}>{b.label}</WriteButton>
+  {#if b.hint}<div class="reason"><Hint text={b.hint} wrap data-test={whyTest} /></div>{/if}
+{/snippet}
+
 {#snippet foot()}
   {#if gone}
     {@const f = gone.foot}
-    <WriteButton variant={f.variant} wide busy={missingBusy} disabled={f.disabled} title={f.tip ?? undefined}
-      onclick={missingAct} data-test="missing-action" data-action={f.action}>{f.label}</WriteButton>
-    {#if f.hint}<div class="reason"><Hint text={f.hint} wrap data-test="missing-why" /></div>{/if}
+    {@render missingButton(f, 'missing-action', 'missing-why')}
+    {#if f.also}{@render missingButton(f.also, 'missing-also', 'missing-also-why')}{/if}
   {:else if (act.main === 'swap' || act.main === 'add_new') && track.upgrade}
     <UpgradeFoot track_id={track.track_id} rev={track.rev} upgrade={track.upgrade} {way} {flow} />
   {:else if act.main === 'rekordbox' && item}

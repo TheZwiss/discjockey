@@ -49,8 +49,8 @@ NO_ACCESS = ("macOS didn't let Discjockey read this file. Move it to Downloads, 
 
 
 class OpProblem(Problem):
-    """The operation was not done; the message is for the user. kind: changed | refused | failed | busy (a problem
-    kind of the bridge contract). `reason`, `next`, `person_steps` and `data` are `Problem`'s (design §4.3)."""
+    """The operation was not done; the message is for the user. kind: changed | refused | failed | busy | stopped (a
+    problem kind of the bridge contract; `stopped`: a job that was stopped and keeps its result, `failed_result`). `reason`, `next`, `person_steps` and `data` are `Problem`'s (design §4.3)."""
 
     def __init__(self, message: str, kind: str = "refused", *, reason: str | None = None,
                  next: Iterable[Mapping] = (), person_steps: Iterable[Mapping] = (), data: Mapping | None = None):

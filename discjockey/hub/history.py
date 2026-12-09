@@ -43,7 +43,8 @@ _CANT = {
     "rekordbox_checked": words.CHECKED_CANT,
     folders.SUPERSEDE: words.SUPERSEDED_CANT,
     "download again": words.DOWNLOAD_CANT,
-    "removed from library": words.REMOVED_CANT,
+    "don't want": words.DONT_WANT_CANT,
+    "moved to the Trash": words.TRASH_CANT,
     "add_bought_file": words.NEW_VERSION_CANT, "use_candidate": words.NEW_VERSION_CANT, "use_link": words.NEW_VERSION_CANT,
     "reject_current": words.UNKNOWN_CANT,
 }
@@ -238,7 +239,8 @@ def _step(n: int, op: Mapping, tracks: Mapping[str, Mapping], finished_order: Ma
         text = op.get("message") or said
         undo, cant = _change_undo(n, op, built, changes, current)
         return _entry("operation", None, op.get("time") or "", text, undo, cant)
-    text = f"{artist} - {title}: {said}" if artist and title else said
+    song = " - ".join(part for part in (artist, title) if part)  # an own song without an artist has its title alone
+    text = f"{song}: {said}" if song else said
     undo, cant = _step_undo(name, n, track_id, tracks, finished_order, built, undone, latest_switch)
     return _entry("operation", None, op.get("time") or "", text, undo, cant, track_id=track_id, artist=artist, title=title)
 

@@ -1,0 +1,12 @@
+Moved 2 files to the Trash.
+
+Done       t1, local:1
+Skipped    none
+Words      Moved 2 files to the Trash.
+Recovered  none
+
+Results
+Track id  State  Reason  Words                                      Trashed to
+t1        done   none    Goes to the Trash; never downloaded again  <trash>/Vatoz Locoz - Gimme Gimme.aiff
+local:1   done   none    Goes to the Trash                          <trash>/Mine - Own Song.aiff
+2 of 2 shown

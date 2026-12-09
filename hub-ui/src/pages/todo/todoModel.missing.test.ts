@@ -103,11 +103,11 @@ describe('one item (actionsFor)', () => {
     expect(a.main).toBe('download_again');
     expect(a.dropZone).toBe(false);
   });
-  it('an own song: Remove from library…, no drop zone', async () => {
+  it('an own song: Don\'t want it…, no drop zone', async () => {
     const { ids, detail } = await scene();
     const a = actionsFor(await detail(ids.ownParked), 'missing_file');
-    expect(a.main).toBe('remove');
-    expect(a.missing!.foot).toMatchObject({ label: 'Remove from library…', variant: 'danger' });
+    expect(a.main).toBe('dont_want');
+    expect(a.missing!.foot).toMatchObject({ label: 'Don\'t want it…', variant: 'danger' });
     expect(a.dropZone).toBe(false);
   });
   it('a song the action can\'t run for: the button disabled with the engine\'s reason as tip and hint', async () => {

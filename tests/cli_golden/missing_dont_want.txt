@@ -1,0 +1,14 @@
+Forgot 3 songs; 1 of them is never downloaded again.
+
+Action     dont_want
+Done       t1, t4, t5
+Skipped    none
+Words      Forgot 3 songs; 1 of them is never downloaded again.
+Recovered  none
+
+Results
+Track id  Action     State  Reason  Words
+t1        dont_want  done   none    Forgotten, and never downloaded again
+t4        dont_want  done   none    Forgotten from your library
+t5        dont_want  done   none    Forgotten from your library
+3 of 3 shown

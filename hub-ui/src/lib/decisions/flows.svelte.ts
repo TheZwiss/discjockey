@@ -7,12 +7,12 @@ import { onEvent } from '$lib/bridge/events';
 import { waitForJob } from '$lib/stores/jobs';
 import type {
   AiffBatchResult, AiffPlan, AiffScope, DuplicatePair, JobSnap, JobStart, MissingAction, MissingConfirm, MissingPreview, MissingResult, RekordboxCheckView,
-  RekordboxStatus, TodoItem, UndoResult,
+  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult,
 } from '$lib/bridge/types';
 import { latestOnly } from '$lib/latest';
 import { aiffProblem } from './aiffModel';
 import { scopeKey } from './aiffBatchModel';
-import { confirm } from '$lib/components/confirm';
+import { confirm, confirmOptions } from '$lib/components/confirm';
 import { toasts } from '$lib/stores/toasts';
 import { problemCopy, successCopy } from '$lib/copy';
 import {
@@ -233,13 +233,13 @@ export class ChecksFlow {
 /** What the selection panel reads of the engine before a press: `missing_files_preview` once per action over the
  *  selection (`ids` are the songs asked; null: not read yet). `loading` with an answer is a read again (the selection
  *  changed): the words stay on screen meanwhile, the buttons wait. */
-export type MissingPreviews = { ids: string[]; download_again: MissingPreview | null; remove: MissingPreview | null;
+export type MissingPreviews = { ids: string[]; download_again: MissingPreview | null; dont_want: MissingPreview | null;
   phase: 'loading' | 'ready' | 'error'; message: string };
 
-/** Download again and Remove from library for songs whose file waits as missing (issue 43, plan §7.4): one job per
+/** Download again and Don't want it for songs whose file waits as missing (issue 43, plan §7.4): one job per
  *  press (`missing_files(ids, action)`), shared by To-do's details (one song) and the selection panel (several). The
- *  panel reads the engine's previews first (`read`: the button words, the songs that run and Remove's question);
- *  Remove asks first with the engine's `confirm` (the panel hands over the one it read; a single song's press reads
+ *  panel reads the engine's previews first (`read`: the button words, the songs that run and Don't want it's question);
+ *  Don't want it asks first with the engine's `confirm` (the panel hands over the one it read; a single song's press reads
  *  it then). Nothing is lost by Download again, so it runs at once.
  *  After the job the songs have left the Missing files group: the page's selection follows as after a Discard (its
  *  `onact` is called as the job starts, after the confirm, so it keeps the panel). Where the words go depends on
@@ -268,16 +268,16 @@ export class MissingFlow {
   async read(ids: string[]): Promise<void> {
     const ticket = this.#reads.next();
     const keep = this.previews;
-    this.previews = { ids, download_again: keep?.download_again ?? null, remove: keep?.remove ?? null, phase: 'loading', message: '' };
+    this.previews = { ids, download_again: keep?.download_again ?? null, dont_want: keep?.dont_want ?? null, phase: 'loading', message: '' };
     const ask = async (action: MissingAction) => {
       try { return await api.missing_files_preview(ids, action); } catch { return { ok: false as const, kind: 'crashed' as const, message: '' }; }
     };
-    const [d, r] = await Promise.all([ask('download_again'), ask('remove')]);
+    const [d, r] = await Promise.all([ask('download_again'), ask('dont_want')]);
     if (!this.#reads.isLatest(ticket)) return;
-    if (d.ok && r.ok) { this.previews = { ids, download_again: d, remove: r, phase: 'ready', message: '' }; return; }
+    if (d.ok && r.ok) { this.previews = { ids, download_again: d, dont_want: r, phase: 'ready', message: '' }; return; }
     const bad = d.ok ? r : d;
     // no stale buttons: the engine's message shows in the Hint instead
-    this.previews = { ids, download_again: null, remove: null, phase: 'error',
+    this.previews = { ids, download_again: null, dont_want: null, phase: 'error',
       message: (!bad.ok && bad.message) || problemCopy(!bad.ok ? bad.kind : 'crashed').title };
   }
   /** `panel`: pressed in the selection panel (the end stays there), else the words are a toast. */
@@ -286,19 +286,20 @@ export class MissingFlow {
   }
   /** Asks first, with the engine's words: `opts.confirm` is the question the panel read (null: the engine has none to
    *  ask, so nothing runs); without it the engine is asked for these songs now. */
-  async remove(ids: string[], opts: { panel?: boolean; confirm?: MissingConfirm | null } = {}): Promise<void> {
+  async dontWant(ids: string[], opts: { panel?: boolean; confirm?: MissingConfirm | null } = {}): Promise<void> {
     if (!ids.length || this.busy) return;
     const q = opts.confirm !== undefined ? opts.confirm : await this.#question(ids);
     if (!q) return;
-    if (!(await confirm({ title: q.title, body: q.body, confirmLabel: q.confirm_label, tone: q.tone }))) return;
-    await this.#run(ids, 'remove', !!opts.panel);
+    if (!(await confirm(confirmOptions(q)))) return;
+    await this.#run(ids, 'dont_want', !!opts.panel);
   }
-  /** Remove's question for `ids`, from the engine's dry run; null when it can't be asked or no song would run (the
+  /** Don't want it's question for `ids`, from the engine's dry run; null when it can't be asked or no song would run (the
    *  engine's words come as a toast). */
   async #question(ids: string[]): Promise<MissingConfirm | null> {
-    const r = await api.missing_files_preview(ids, 'remove');
+    let r: Awaited<ReturnType<typeof api.missing_files_preview>>;
+    try { r = await api.missing_files_preview(ids, 'dont_want'); } catch { r = { ok: false, kind: 'crashed', message: '' }; }
     if (!r.ok) { toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined }); return null; }
-    if (!r.confirm) toasts.show({ tone: 'problem', title: r.words });
+    if (!r.confirm) nothingToRun(r);
     return r.confirm;
   }
 
@@ -320,11 +321,74 @@ export class MissingFlow {
       if (!this.ended && !out.ok) toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: out.message || undefined });
       return;
     }
-    // the details' button: the words as a toast; every song skipped (the job ends `changed`) says the song's reason
-    const words = result?.words || (out.ok ? '' : out.message);
-    if (out.ok) { if (words) toasts.show({ tone: 'success', title: words }); return; }
-    const why = result?.results.find((r) => r.state === 'skipped')?.words;
-    toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: why || words || undefined });
+    jobToast(out);   // the details' button: the words as a toast
+  }
+}
+
+/** The ended write job of one of the row's removals as a toast: the engine's `words` (a good end); every song skipped
+ *  ends the job `changed`, and the song's own reason says why; a job refused before it started has none of those. */
+type EndedResult = { words: string; results: { state: string; words: string | null }[] };
+function jobToast(out: JobOutcome<EndedResult>): void {
+  const result = out.result ?? null;
+  const words = result?.words || (out.ok ? '' : out.message);
+  if (out.ok) { if (words) toasts.show({ tone: 'success', title: words }); return; }
+  const why = result?.results.find((r) => r.state === 'skipped')?.words;
+  toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: why || words || undefined });
+}
+
+/** A dry run with no question (every picked song would be skipped): the engine's line is the toast, and for one song
+ *  that song's own reason says why. Both removal flows say it the same way. */
+function nothingToRun(p: { words: string; items: { words: string }[] }): void {
+  toasts.show({ tone: 'problem', title: p.words, body: p.items.length === 1 ? p.items[0].words : undefined });
+}
+
+/** Move to Trash for the Library's rows (issue 51): the engine's dry run (`move_to_trash_preview`) → its question with the
+ *  list of files and the rekordbox note → the job (`move_to_trash`) → the job's `words` as a toast. When nothing would go
+ *  the engine's line is the toast (one song: with its own reason); a bridge problem is the house problem toast. */
+export class TrashFlow {
+  busy = $state(false);
+
+  async run(keys: string[]): Promise<void> {
+    if (!keys.length || this.busy) return;
+    this.busy = true;
+    try {
+      let p: Awaited<ReturnType<typeof api.move_to_trash_preview>>;
+      try { p = await api.move_to_trash_preview(keys); } catch { p = { ok: false, kind: 'crashed', message: '' }; }
+      if (!p.ok) { toasts.show({ tone: 'problem', title: problemCopy(p.kind).title, body: p.message || undefined }); return; }
+      if (!p.confirm) { nothingToRun(p); return; }
+      if (!(await confirm(confirmOptions(p.confirm)))) return;
+      jobToast(await runJob<TrashResult>(api.move_to_trash(keys), { quiet: true, success: false }));
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+/** What a Library row's removal does on its pick (`LibraryRow.removal.action`, the engine's): Don't want it… asks first
+ *  (`MissingFlow`), Move to Trash… asks first (`TrashFlow`), Never download asks nothing (`never_download`, undone on the
+ *  Sync page). `keys` are the songs the menu acts on (`menuKeys`); the engine skips, with its words, any that the
+ *  action does not fit. One object per table, so a second press waits for the first. */
+export class RemovalFlow {
+  readonly missing: MissingFlow;
+  readonly trash = new TrashFlow();
+  #running = $state(false);
+  constructor(opts: { missing?: MissingFlow } = {}) {
+    this.missing = opts.missing ?? new MissingFlow();
+  }
+  get busy(): boolean {
+    return this.#running || this.trash.busy || !!this.missing.busy;
+  }
+  /** `#running` covers the whole pick (preview, question, job) of any action, so a second pick waits for the first. */
+  async run(action: RowRemoval['action'], keys: string[]): Promise<void> {
+    if (!keys.length || this.busy) return;
+    this.#running = true;
+    try {
+      if (action === 'dont_want') await this.missing.dontWant(keys);
+      else if (action === 'trash') await this.trash.run(keys);
+      else jobToast(await runJob<SwitchResult>(api.never_download(keys, true), { quiet: true, success: false }));
+    } finally {
+      this.#running = false;
+    }
   }
 }
 

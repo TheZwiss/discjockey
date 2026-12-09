@@ -7,7 +7,7 @@ import {
   playlistCell, playlistsLine, libraryCalls, filterKey, nextTryLine, notFoundTip, localDay, nextSort, offTable, optionalColumns, rowAway, rowDim, rowInTodo, rowOf, rowOff,
   rowTitleTip, segOptions, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, subtitleParts, tableKind, tableLines,
   titleNote, viewSort, waitWords, windowSlice, alsoHint, playlistColumnFor, artistColumnFor, shownSort, tooManyFor,
-  heldRow, holdApplies, withHeld, rowMenu, FILES_SCOPE, MAKE_AIFF, aiffHeader, inspectorSubject, isBatchSubject,
+  heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, MAKE_AIFF, aiffHeader, inspectorSubject, isBatchSubject,
   keepTableSelection, selectAllRows, tableScope, missingNote, missingTodoHref,
 } from './libraryModel';
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
@@ -303,7 +303,7 @@ describe('the cells', () => {
 });
 
 const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): LibraryRow => ({ ...r, sound_checked: true, file_state,
-  wait: null, next_try: null, position: null, place: null, subfolder: null, playlists: [], in_missing_files: false, track_link: null });
+  wait: null, next_try: null, position: null, place: null, subfolder: null, playlists: [], in_missing_files: false, track_link: null, removal: null });
 
 describe('a dimmed row', () => {
   it('is a downloaded song that left every playlist', () => {
@@ -644,6 +644,31 @@ describe('rowMenu (the row context menu)', () => {
   it('leaves the item out from the start when the row has no link', () => {
     expect(rowMenu({ todo: true, finder: true, link: null }).map((i) => i.label))
       .toEqual(['Show details', 'Show in Finder', 'Open in to-do']);
+  });
+  it('the removal is the last item, with the engine\'s label and action and a separator above it; null adds nothing', () => {
+    const m = { todo: true, finder: true, link };
+    for (const removal of [{ action: 'dont_want', label: 'WORDS A' }, { action: 'trash', label: 'WORDS B' }, { action: 'never', label: 'WORDS C' }] as const) {
+      const items = rowMenu({ ...m, removal });
+      expect(items.map((i) => i.label)).toEqual(['Show details', 'Show in Finder', 'Open in Qobuz', 'Open in to-do', removal.label]);
+      expect(items.at(-1)).toMatchObject({ kind: 'removal', action: removal.action, label: removal.label, separator: true });
+      expect(items.slice(0, -1).some((i) => i.separator || i.action)).toBe(false);
+    }
+    expect(rowMenu({ ...m, removal: null })).toEqual(rowMenu(m));
+    expect(rowMenu({ todo: false, finder: false, link: null, removal: { action: 'trash', label: 'T' } }).map((i) => i.label))
+      .toEqual(['Show details', 'T']);
+  });
+  it('the menu acts on the selection when the clicked row is in it, else on the row alone', () => {
+    const sel = { keys: ['a', 'b', 'c'], anchor: 'c' };
+    const order = ['a', 'b', 'c', 'z'];
+    expect(menuKeys(sel, 'b', order)).toEqual(['a', 'b', 'c']);
+    expect(menuKeys(sel, 'z', order)).toEqual(['z']);
+    expect(menuKeys({ keys: [], anchor: null }, 'z', order)).toEqual(['z']);
+    expect(menuKeys({ keys: ['z'], anchor: 'z' }, 'z', order)).toEqual(['z']);
+  });
+  it('a selection reaches the menu in the table\'s order, not the order it was picked in; a row the table no longer shows is left out', () => {
+    const order = ['t1', 't2', 't3'];
+    expect(menuKeys({ keys: ['t3', 't1'], anchor: 't1' }, 't1', order)).toEqual(['t1', 't3']);
+    expect(menuKeys({ keys: ['t3', 'gone', 't1'], anchor: 't1' }, 't3', order)).toEqual(['t1', 't3']);
   });
   it('is fixed by the row: the same input always gives the same items, nothing is asked later', () => {
     const m = { todo: false, finder: true, link };

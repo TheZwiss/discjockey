@@ -355,17 +355,17 @@ export type TodoGroupKey =
  */
 export type FileState = 'here' | 'offline' | 'folder_missing' | 'file_missing';
 /**
- * What the user can do for a song whose file waits as missing: Download again for a song in a playlist, Remove
- * from library for any other (the song decides, `missing.action_for`).
+ * What the user can do for a song whose file waits as missing: Download again for a song in a playlist that is
+ * not on Never download, Don't want it for any other (the song decides, `missing.action_for`); a Download
+ * again song gets Don't want it as a second button (`MissingView.also`).
  */
-export type MissingAction = 'download_again' | 'remove';
+export type MissingAction = 'download_again' | 'dont_want';
 /** Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies. */
 export type MissingReason =
   | 'not_missing'
   | 'away'
   | 'wrong_action'
   | 'found_twice'
-  | 'never'
   | 'check_open'
   | 'place_refused'
   | 'asked';
@@ -519,6 +519,26 @@ export type TrackAiff = {
   cdj: CdjWords | null;
 };
 /**
+ * The second button of a song whose main action is Download again (`missing.view`'s `also`): Don't want it,
+ * with its own reason and words.
+ */
+export type MissingAlso = {
+  /** Always Don't want it. */
+  action: 'dont_want';
+  /** The button's words, "Don't want it…" (it asks first). */
+  label: string;
+  /** The button's tone. */
+  tone: 'danger';
+  /** Why it can't run now, null when it can. */
+  why_not: MissingReason | null;
+  /** The reason's sentence, null when `why_not` is null. */
+  words: string | null;
+  /** The words to show under a disabled button, as the main button's. */
+  foot_note: string | null;
+  /** What it does for this song ("Forgotten, and never downloaded again" for a playlist song). */
+  will: string;
+};
+/**
  * What the user can do for a song whose file waits as missing (`missing.view`): the single song's button, why
  * it can't run, and what it does.
  */
@@ -527,11 +547,11 @@ export type MissingView = {
   since: string;
   /** Where the file was (the Folder column's words); empty without a path. */
   place: string;
-  /** The action the song gets (the song decides, not a choice). */
+  /** The song's main action (the song decides, not a choice). */
   action: MissingAction;
-  /** The single song's button: "Download again" or "Remove from library…". */
+  /** The song's main button: "Download again" or "Don't want it…". */
   label: string;
-  /** The button's tone: `filled` for Download again, `danger` for Remove (it asks first). */
+  /** The button's tone: `filled` for Download again, `danger` for Don't want it (it asks first). */
   tone: 'filled' | 'danger';
   /** Why the action can't run now, null when it can. */
   why_not: MissingReason | null;
@@ -544,10 +564,15 @@ export type MissingView = {
   foot_note: string | null;
   /**
    * What the action does for this song ("Downloads again at your next sync", "Gets the better version already
-   * waiting for it at your next sync; nothing is downloaded", "Removed from your library").
+   * waiting for it at your next sync; nothing is downloaded", "Forgotten, and never downloaded again",
+   * "Forgotten from your library").
    */
   will: string;
-  /** A parked better version waits (Download again puts it in, Remove deletes it). */
+  /**
+   * The second button, Don't want it, for a song whose main action is Download again; null for any other song.
+   */
+  also: MissingAlso | null;
+  /** A parked better version waits (Download again puts it in, Don't want it deletes it). */
   upgrade_waiting: boolean;
   /**
    * To-do's Missing files group lists the song: true unless Download again was asked and no held refusal keeps
@@ -896,8 +921,8 @@ export type BatchCheckItem = TodoItemBase & {
 export type MissingAll = {
   /** Items not hidden whose action is Download again and can run now. */
   download_again: number;
-  /** Items not hidden whose action is Remove and can run now. */
-  remove: number;
+  /** Items not hidden whose main action or second button is Don't want it and can run now. */
+  dont_want: number;
   /** The head link's words, "Select all · {k}" over the group's items that are not hidden; null under two. */
   label: string | null;
 };
@@ -1001,23 +1026,28 @@ export type MissingPreviewItem = {
   reason: MissingReason | null;
   /** The action's `will` sentence when it does, else the reason's sentence. */
   words: string;
-  /** A parked better version waits (Download again puts it in, Remove deletes it). */
+  /** A parked better version waits (Download again puts it in, Don't want it deletes it). */
   upgrade_waiting: boolean;
+  /**
+   * Don't want it puts the song on Never download (a song in a playlist); false for Download again, for a song
+   * in no playlist and for a song that will not run.
+   */
+  never: boolean;
 };
-/** Remove's question as the engine words it (`missing.confirm_for`): the plural for several songs. */
+/** Don't want it's question as the engine words it (`missing.confirm_for`): the plural for several songs. */
 export type MissingConfirm = {
-  /** The question ("Remove from your library?"). */
+  /** The question ("Don't want this song?"). */
   title: string;
-  /** What removing does. */
+  /** What forgetting does, and for a playlist song the way back. */
   body: string;
-  /** The button's words, "Remove". */
+  /** The button's words, "Don't want it". */
   confirm_label: string;
   /** The button's tone. */
   tone: 'danger';
 };
 /**
- * `missing_files_preview`: what Download again or Remove would do for these songs, one item per song in the
- * order asked (a key that is no song is an item with `reason` `not_missing`).
+ * `missing_files_preview`: what Download again or Don't want it would do for these songs, one item per song in
+ * the order asked (a key that is no song is an item with `reason` `not_missing`).
  */
 export type MissingPreview = {
   /** The action asked. */
@@ -1031,11 +1061,11 @@ export type MissingPreview = {
   /** The one line ("2 songs download again at your next sync; 1 is skipped."). */
   words: string;
   /**
-   * The selection panel's button over the `n` ("Download again · 2", "Remove from library · 2…"); null when
-   * none runs.
+   * The selection panel's button over the `n` ("Download again · 2", "Don't want it · 2…"); null when none
+   * runs.
    */
   button: string | null;
-  /** Remove's question for them; null for Download again and for none. */
+  /** Don't want it's question for them; null for Download again and for none. */
   confirm: MissingConfirm | null;
 };
 /** One song of a finished `missing_files` job. */
@@ -1061,7 +1091,7 @@ export type MissingResult = {
   done: string[];
   /** The keys of the songs skipped. */
   skipped: string[];
-  /** The one line in the past ("Removed 2 songs from your library; 1 is skipped."). */
+  /** The one line in the past ("Forgot 2 songs; 1 of them is never downloaded again; 1 is skipped."). */
   words: string;
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
@@ -2370,6 +2400,36 @@ export type Stopped = {
   stopped: boolean;
 };
 /**
+ * Why a song's file can't go to the Trash (`trash.REASONS`), the first that applies: `no_song`, `no_file`,
+ * `not_here` (its file isn't there now: Don't want it is its action), `away` (its drive isn't connected),
+ * `folder_missing`, `check_open` (an open rekordbox check), `no_trash` (its drive has no Trash); a run adds
+ * `finder_refused` (macOS did not let the app the step runs in ask Finder: Discjockey for the window, the
+ * terminal app for a command; the run stops), `trash_failed` (Finder could not move that file) and `stopped`
+ * (Stop came before its turn).
+ */
+export type TrashReason =
+  | 'no_song'
+  | 'no_file'
+  | 'not_here'
+  | 'away'
+  | 'folder_missing'
+  | 'check_open'
+  | 'no_trash'
+  | 'finder_refused'
+  | 'trash_failed'
+  | 'stopped';
+/** What a Library row's right-click offers to get rid of its song (issue 51, `views.removal_of`). */
+export type RowRemoval = {
+  /**
+   * `dont_want`: the file waits as missing (Don't want it, `missing_files`); `trash`: the file is here (Move
+   * to Trash, `move_to_trash`); `never`: a playlist song without a file the sync plan holds (`never_download`,
+   * asks nothing).
+   */
+  action: 'dont_want' | 'trash' | 'never';
+  /** The menu item's words ("Don't want it…", "Move to Trash…", "Never download"). */
+  label: string;
+};
+/**
  * One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
  * folder: `folder` is empty and `in_playlists` false.
  */
@@ -2417,6 +2477,128 @@ export type LibraryRow = TrackRow & {
   in_missing_files: boolean;
   /** The song's page on its service, for the row menu's "Open in {Service}"; null: no page known. */
   track_link: TrackLink | null;
+  /**
+   * What the row's right-click offers to get rid of the song, last in the menu; null: nothing (its drive isn't
+   * connected, its folder isn't found, or a song without a file the sync plan lacks).
+   */
+  removal: RowRemoval | null;
+};
+/** One file the Move to Trash question lists. */
+export type TrashFile = {
+  /** The file's name. */
+  name: string;
+  /** Where it is, in the Folder column's words. */
+  place: string;
+};
+/** The rekordbox part of the Move to Trash question. */
+export type TrashNote = {
+  /** "In your rekordbox collection" or "rekordbox not checked". */
+  title: string;
+  /** What rekordbox will show, or why it could not be looked at. */
+  text: string;
+};
+/** The Move to Trash question as the engine words it (`trash.confirm_for`): the plural for several files. */
+export type TrashConfirm = {
+  /** The question ("Move this file to the Trash?"). */
+  title: string;
+  /** What is forgotten, what happens to a playlist song, and Put Back. */
+  body: string;
+  /** The button's words, "Move to Trash". */
+  confirm_label: string;
+  /** The button's tone. */
+  tone: 'danger';
+  /** The files that will go, in order. */
+  files: TrashFile[];
+  /**
+   * The rekordbox warning; null when rekordbox holds none of the files or this Mac has no rekordbox library.
+   */
+  note: TrashNote | null;
+};
+/** One song of `move_to_trash_preview` (`trash.preview`). */
+export type TrashPreviewItem = {
+  /** The song's key. */
+  track_id: string;
+  /** The artist. */
+  artist: string;
+  /** The title. */
+  title: string;
+  /** The file's name; empty when the song has no file. */
+  file: string;
+  /** Where the file is, in the Folder column's words. */
+  place: string;
+  /** Whether the file goes now. */
+  will: boolean;
+  /** Why not, null when `will`. */
+  reason: TrashReason | null;
+  /** What happens ("Goes to the Trash; never downloaded again"), or the reason's sentence. */
+  words: string;
+  /** The song goes on Never download (a song in a playlist); false for a song that will not run. */
+  never: boolean;
+  /** A parked better version waits; it is deleted with the song. */
+  upgrade_waiting: boolean;
+  /** How many rekordbox tracks hold the file; null when rekordbox was not read or the file will not go. */
+  in_rekordbox: number | null;
+};
+/** What `move_to_trash_preview` found in rekordbox's collection (read only). */
+export type TrashRekordbox = {
+  /**
+   * `ready`: read; `none`: no rekordbox library on this Mac (or no file will go, so none was read);
+   * `unreadable`: it could not be read, or a writer holds it (`writing`).
+   */
+  state: 'ready' | 'none' | 'unreadable';
+  /** Something that writes rekordbox's library holds it just now, so it was not opened. */
+  writing: boolean;
+  /** How many of the files that will go rekordbox's collection holds. */
+  holding: number;
+};
+/**
+ * `move_to_trash_preview`: what Move to Trash would do for these songs, one item per song in the order asked.
+ */
+export type TrashPreview = {
+  /** One item per song. */
+  items: TrashPreviewItem[];
+  /** How many will run. */
+  n: number;
+  /** How many will not. */
+  skipped: number;
+  /** The one line ("Moves 2 files to the Trash; 1 is skipped."). */
+  words: string;
+  /** The question for the songs that run; null when none runs. */
+  confirm: TrashConfirm | null;
+  /** What rekordbox's collection holds of the files that will go. */
+  rekordbox: TrashRekordbox;
+};
+/** One song of a finished `move_to_trash` job. */
+export type TrashItemResult = {
+  /** The song's key. */
+  track_id: string;
+  /** What became of it. */
+  state: 'done' | 'skipped';
+  /** Why it was skipped, null when done. */
+  reason: TrashReason | null;
+  /** A done song's `will` sentence or a skipped song's reason sentence. */
+  words: string | null;
+  /**
+   * Where the file went, an absolute path in the Trash ("the Trash" when Finder did not say where); null for a
+   * skip.
+   */
+  trashed_to: string | null;
+};
+/**
+ * `JobFinished.result` of `move_to_trash`. Stop ends the job `stopped` and every song skipped ends it
+ * `changed`, each with this result kept.
+ */
+export type TrashResult = {
+  /** One row per song, in the order asked. */
+  results: TrashItemResult[];
+  /** The keys of the songs whose file went to the Trash. */
+  done: string[];
+  /** The keys of the songs skipped. */
+  skipped: string[];
+  /** The one line in the past ("Moved 2 files to the Trash; 1 is skipped."). */
+  words: string;
+  /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
+  recovered: [string, boolean][];
 };
 /** The folder at a glance, unaffected by the search and the filter. Only the rows with a file count. */
 export type LibrarySummary = {

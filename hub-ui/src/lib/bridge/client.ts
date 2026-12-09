@@ -4,7 +4,7 @@ import type {
   Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, QobuzUsage, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
-  RemovalPreview, MissingAction, MissingPreview, WatchedFolders, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
+  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
   AiffPlanAnswer, PreviewAnswer, DownloadsViewAnswer, MusicFolderSet, MusicFolderAnswer,
 } from './types';
 import { CONTRACT_METHODS } from './contract';
@@ -33,9 +33,13 @@ export interface Bridge {
   watched_folders(): Promise<Res<WatchedFolders>>;
   check_import_folder(path: string): Promise<Res<ImportFolderCheck>>;
   removal_preview(folder_id: number): Promise<Res<RemovalPreview>>;
-  /** What Download again (`download_again`) or Remove from library (`remove`) would do for songs whose file is missing
+  /** What Download again (`download_again`) or Don't want it (`dont_want`) would do for songs whose file is missing
    *  (issue 43): one item per song, `will` and the sentence; reads only. An unknown action is `bad_args` */
   missing_files_preview(track_ids: string[], action: MissingAction): Promise<Res<MissingPreview>>;
+  /** What Move to Trash would do for songs whose file is there (issue 51): one item per song, `will` and the sentence, the
+   *  question to ask (`confirm`: the files that go and the rekordbox note) and what rekordbox's collection holds of them.
+   *  Reads only; no library lock */
+  move_to_trash_preview(track_ids: string[]): Promise<Res<TrashPreview>>;
   // Favourites and crate switches: brief saves in library.db, no job and no engine lock (D15); `busy` when a running
   // job's write holds the file for too long
   set_favourites(keys: string[]): Promise<Res<FavouritesSaved>>;
@@ -116,11 +120,16 @@ export interface Bridge {
   /** "Undo" on "Check in rekordbox" items with `can_undo`: puts swaps, added files and Same tracks back, newest first */
   undo_upgrade(track_ids: string[]): Promise<JobStart>;
   rescan_library(): Promise<JobStart>;
-  /** Download again or Remove from library for songs whose file is missing (job `missing_files`, result `MissingResult`):
+  /** Download again or Don't want it for songs whose file is missing (job `missing_files`, result `MissingResult`):
    *  each song is asked again when the job runs and a changed one is `skipped` with its reason; every song skipped ends
-   *  the job `changed`. Remove is final: no undo, no music file deleted. The plan is made again, so the Sync page shows
+   *  the job `changed`. Don't want it is final: no music file deleted, a playlist song goes on Never download. The plan is made again, so the Sync page shows
    *  the planned download at once */
   missing_files(track_ids: string[], action: MissingAction): Promise<JobStart>;
+  /** Move to Trash for songs whose file is there (job `trash`, result `TrashResult`): each file goes to the macOS Trash
+   *  (Finder's Put Back returns it), never a permanent delete, and the song is forgotten as Don't want it forgets it
+   *  (a playlist song goes on Never download). Each song is asked again when the job runs; Stop ends the job `stopped`
+   *  and every song skipped ends it `changed`, each with the result kept */
+  move_to_trash(track_ids: string[]): Promise<JobStart>;
   // other
   /** The six openers answer what they opened (`Opened`); the window never sends `print_only`, which only the Terminal's `--print` sets */
   show_in_finder(track_id: string, which: Which): Promise<Res<Opened>>;   reveal(rel_path: string): Promise<Res<Opened>>;

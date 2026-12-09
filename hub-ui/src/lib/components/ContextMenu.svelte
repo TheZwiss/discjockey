@@ -1,9 +1,11 @@
 <script lang="ts" module>
   /** `key`: unique among the items when two labels can be the same (two profiles named "Person 1"; the label is the
    *  default key). `note`: a quiet mark after the label, in its own column ("signed in", "default browser"); `good`
-   *  colours it as a working state. */
+   *  colours it as a working state. `separator`: a hairline above the item, so it starts a block of its own (a destructive
+   *  item stands apart from the everyday ones: the Library row's Move to Trash…). `disabled`: shown, dimmed, not
+   *  pickable and skipped by the arrow keys (its action is running). */
   export type MenuItem = { label: string; onpick: () => void; test?: string; key?: string; note?: string | null;
-    good?: boolean };
+    good?: boolean; separator?: boolean; disabled?: boolean };
 </script>
 
 <script lang="ts">
@@ -18,7 +20,9 @@
   let el: HTMLDivElement | undefined = $state();
   let size = $state({ w: 0, h: 0 });
   $effect(() => { if (el) size = { w: el.offsetWidth, h: el.offsetHeight }; });
-  $effect(() => { if (el && focusFirst) el.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus(); });
+  // the items the keys move between: a disabled one is skipped, as macOS's menus skip it
+  const ITEM = '[role=menuitem]:not(:disabled)';
+  $effect(() => { if (el && focusFirst) el.querySelector<HTMLButtonElement>(ITEM)?.focus(); });
   // capture: a scroll of any list or column, not only the window's own
   $effect(() => {
     const close = () => onclose();
@@ -26,7 +30,7 @@
     return () => window.removeEventListener('scroll', close, true);
   });
   function key(e: KeyboardEvent) {
-    const all = Array.from(el?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? []);
+    const all = Array.from(el?.querySelectorAll<HTMLButtonElement>(ITEM) ?? []);
     if (!all.length) return;
     const i = all.indexOf(document.activeElement as HTMLButtonElement);
     const to = e.key === 'ArrowDown' ? (i + 1) % all.length : e.key === 'ArrowUp' ? (i - 1 + all.length) % all.length
@@ -46,8 +50,9 @@
 
 <div class="menu" class:instant={focusFirst} role="menu" tabindex="-1" bind:this={el} onkeydown={key} style:left="{left}px" style:top="{top}px"
   style:transform-origin={origin} data-test={test}>
-  {#each items as it (it.key ?? it.label)}
-    <button type="button" role="menuitem" data-test={it.test} class:noted={!!it.note}
+  {#each items as it, i (it.key ?? it.label)}
+    {#if it.separator && i > 0}<div class="sep" role="separator"></div>{/if}
+    <button type="button" role="menuitem" data-test={it.test} class:noted={!!it.note} disabled={it.disabled}
       onclick={(e) => { e.stopPropagation(); it.onpick(); }}><span class="label">{it.label}</span>{#if it.note}<span
         class="note" class:good={it.good}>{it.note}</span>{/if}</button>
   {/each}
@@ -65,7 +70,11 @@
   /* items are rows: they light up (never darker than the menu) and stay lit while held, without shrinking */
   button { color: var(--text); text-align: left; padding: var(--s-1) var(--s-2); border-radius: var(--r-ctl);
     font-size: var(--fs-small); }
-  button:hover, button:focus-visible, button:active { background: var(--ctl-press); }
+  button:not(:disabled):is(:hover, :focus-visible, :active) { background: var(--ctl-press); }
+  /* an item whose action is running: there, in its place, with the house dim for "can't use right now" */
+  button:disabled { opacity: var(--dim-locked); }
+  /* a block's rule: the menu's own hairline, inset to the items' text and centred in the gap between the blocks */
+  .sep { height: var(--bw); margin: var(--s-1) var(--s-2); background: var(--popover-line); flex: none; }
   button:active { transform: none; }
   button:focus-visible { outline-offset: -2px; }
   /* a noted item: the label, then its note at the right edge (a column, so notes line up down the menu) */

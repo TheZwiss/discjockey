@@ -1,7 +1,7 @@
 // Pure helpers for the Library page (sorting, windowing, selection, the filter segments, the columns, the row signals,
 // the words of the header and the empty states, the inspector). Tested in libraryModel.test.ts.
 import type { Decision } from '$lib/decisions/decisionModel';
-import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Quality, Sidebar, TrackDetail,
+import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Quality, RowRemoval, Sidebar, TrackDetail,
   TrackRow } from '$lib/bridge/types';
 import { resolveTarget, type LibraryTarget } from '$lib/router';
 import type { SegOption } from '$lib/components/segmentedModel';
@@ -463,7 +463,7 @@ export function alsoHint(folder: string, neverRead = false): string {
  *  A file the CDJs refuse is To-do's CDJ item, so the AIFF button stands in for Open in to-do; any other file keeps
  *  both, the filled one first (`aiff_todo`: Convert above Open in to-do; `todo_aiff`: the outlined Convert under it).
  *  A song whose file waits as missing and that the Missing files group lists (`missing.in_missing_files`, issue 43)
- *  has `missing`: Open in to-do to its item (`missingTodoHref`), where Download again or Remove is decided; the Library
+ *  has `missing`: Open in to-do to its item (`missingTodoHref`), where Download again or Don't want it is decided; the Library
  *  offers no action of its own for it. A song already asked for is in no group, so it has no such button. */
 export type FootKind = NonNullable<Decision>['kind'] | 'todo' | 'aiff' | 'aiff_todo' | 'todo_aiff' | 'missing';
 export function footAction(t: Pick<TrackDetail, 'status' | 'upgrade_ready' | 'in_playlists' | 'hidden'> & Partial<Pick<TrackDetail, 'missing'>>,
@@ -556,13 +556,23 @@ export function playQueue(lib: Pick<Library, 'rows' | 'also'>): LibraryRow[] {
 /** The row menu's items in their order, worked out from the row alone when the menu opens (`link`: the row's own
  *  `track_link`, so "Open in {Service}" is in the menu from its first frame and nothing joins it later). `todo`: the
  *  row is on the to-do list; `finder`: its file can be shown in Finder. */
-export type MenuKind = 'details' | 'finder' | 'open' | 'todo';
-export function rowMenu(m: { todo: boolean; finder: boolean; link: LibraryRow['track_link'] }):
-  { kind: MenuKind; label: string; test?: string }[] {
+export type MenuKind = 'details' | 'finder' | 'open' | 'todo' | 'removal';
+/** One item of the row menu. The `removal` item (issue 51) is the engine's: its `label` and its `action` come from the
+ *  row's `removal`, it is always the last item, and `separator` marks it as the start of a block of its own (a line above
+ *  it, where the menu can draw one). */
+export type RowMenuItem = { kind: MenuKind; label: string; test?: string; action?: RowRemoval['action']; separator?: true };
+export function rowMenu(m: { todo: boolean; finder: boolean; link: LibraryRow['track_link']; removal?: RowRemoval | null }): RowMenuItem[] {
   return [{ kind: 'details', label: 'Show details', test: 'menu-details' },
     ...(m.finder ? [{ kind: 'finder' as const, label: 'Show in Finder' }] : []),
     ...(m.link ? [{ kind: 'open' as const, label: m.link.label, test: 'menu-open-in' }] : []),
-    ...(m.todo ? [{ kind: 'todo' as const, label: 'Open in to-do', test: 'menu-todo' }] : [])];
+    ...(m.todo ? [{ kind: 'todo' as const, label: 'Open in to-do', test: 'menu-todo' }] : []),
+    ...(m.removal ? [{ kind: 'removal' as const, label: m.removal.label, action: m.removal.action, test: 'menu-removal', separator: true as const }] : [])];
+}
+/** The songs the row menu acts on: the whole selection when the clicked row is in it, else the row alone. A selection
+ *  comes in the table's order (`order`, the rows on screen), not the order the rows were picked in, so a confirm's list
+ *  and the job read like the table; a selected row the table no longer shows is left out. */
+export function menuKeys(sel: Selection, id: string, order: string[]): string[] {
+  return sel.keys.includes(id) ? order.filter((k) => sel.keys.includes(k)) : [id];
 }
 
 // ---------- multi-select and the AIFF batch (issue 33 stage D, plan §6.0.1, §6.2) ----------
