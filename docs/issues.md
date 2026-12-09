@@ -3,6 +3,31 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 52. Files from watched folders are second-class: To-do and the sync treat them differently (user, 2026-12-09)
+
+Found in a real library: a sync's upgrade checks covered 32 lossy files, "no better version found yet" for most, while To-do's
+"Fake lossless" group showed only 7. Of the library's 64 fake lossless files, 57 are the user's own (imported from
+watched folders, `local:<n>`, in no playlist); only the 7 playlist songs are listed. The user's point: a file on the drive
+is a track in the library like any other, so it must not be treated as a lesser class.
+
+What differs today: `views.todo_listed` lists a song only if it is in a playlist, or is an own song with a parked upgrade
+(`upgrade_ready`), or waits as missing (issue 43). So an own lossy, weak or fake file is checked by every sync
+(`planner` rule 4, weekly upgrade check, Auto-upgrade swaps it) but never shows as a to-do, not even after the sync
+found nothing. No design note gives a reason for the filter (it dates from the watched-folders work, `a9480aa5`).
+The sync's result rows add to it: a checked file reads "FAKE · —" (the old file's quality, no cutoff, no "nothing found"
+word) and an upgraded one still reads "UPGRADE READY" after the swap.
+
+To solve (a later agent, after a design round for what is a product choice):
+- Make own files first-class wherever a playlist song is: To-do's quality groups (Not found excepted: an own file has
+  nothing to find), their counts and sub line, `todo list` and the other commands that read the same engine answer, the
+  Dashboard and the Library's "Open in to-do". One rule in the engine, not a window copy.
+- Audit every place that branches on `in_playlists` or `is_own` (`rg "in_playlists|is_own"` in `discjockey/` and
+  `hub-ui/src`) and, for each, either remove the difference or write down why an own file must differ (for example
+  "Find a version" has no playlist to take the Qobuz id from; hiding; the dim rule in Library `rowOff`).
+- Say in the sync's result rows what the check found (nothing better / better version parked / upgraded), not only the old
+  file's quality. This is window wording that plan v2 phase 6 owns: check `.claude/scope-check.sh` first.
+- README (To-do), `docs/hub-bridge-contract.md` (the "own songs are on To-do only under …" line) and tests follow.
+
 ## 51. A playlist song whose file the user threw out on purpose can't be removed from To-do (user, 2026-12-08)
 
 The user kept their own version of nine songs and put Discjockey's downloads in the Trash. Missing files offered only
