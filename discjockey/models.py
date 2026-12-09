@@ -410,7 +410,7 @@ class ScanResult:
     # check failed: left as they are and marked held (library.scan_library fills it)
     unreadable: list[tuple[int, str, str]] = field(default_factory=list)  # folder id, rel, reason; tried next scan
     unopenable: list[tuple[int, str]] = field(default_factory=list)  # folder id, rel: listed, but its entry can't be
-    # looked at (a broken entry on the drive); db.apply_scan lists a new one in an import folder as unreadable
+    # looked at (a broken entry on the drive); db.apply_scan lists a new one as unreadable
 
 
 @dataclass(frozen=True)

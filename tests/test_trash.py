@@ -633,6 +633,76 @@ def test_a_file_put_back_from_the_trash_becomes_a_new_own_song_at_its_old_place(
     assert len(again) == 1 and next(iter(again.values()))["path"] == old and not next(iter(again.values()))["in_playlists"]
 
 
+def real_library(tmp_path, *names):
+    """A music folder whose Library/ holds a real AIFF at each of `names` (paths below Library/)."""
+    paths = library.Paths(tmp_path / "music", support=tmp_path / ".support")
+    paths.library.mkdir(parents=True)
+    for i, name in enumerate(names, 1):
+        (paths.library / name).parent.mkdir(parents=True, exist_ok=True)
+        write_aiff(paths.library / name, music(1, seed=i))
+    return paths
+
+
+@needs_ffmpeg
+def test_an_own_song_put_back_into_a_library_folder_becomes_an_own_song_at_its_old_place(tmp_path):
+    """D12 for the Library-kind folder: a file dropped into Library/ by hand is the user's own song, and so is one put
+    back there from the Trash (the rehearsal's R5: it stayed an invisible unlinked row)."""
+    paths = real_library(tmp_path, "Mine/Example Artist - Song 1.aiff")
+    library.save_state(paths, library.empty_state())
+    run_import(paths, Fakes())                                       # the dropped file is a song of its own
+    [(key, song)] = [(k, e) for k, e in load_state(paths)["tracks"].items() if k.startswith("local:")]
+    old = song["path"]
+    assert old == "Library/Mine/Example Artist - Song 1.aiff" and song["placed_by"] == "import"
+    results, _ = go(paths, [key])
+    assert results[0].state == "done" and not (paths.root / old).exists() and key not in load_state(paths)["tracks"]
+    shutil.move(results[0].trashed_to, paths.root / old)             # Put Back
+    run_import(paths, Fakes())
+    [(_, again)] = [(k, e) for k, e in load_state(paths)["tracks"].items() if k.startswith("local:")]
+    assert again["path"] == old and not again["in_playlists"] and again["placed_by"] == "import"
+    assert file_rows(paths) == ["Mine/Example Artist - Song 1.aiff"]    # one row, tidy-up leaves it where it is
+
+
+def trashed_playlist_song(tmp_path):
+    """A playlist song with its real file in Library/, trashed (it is on Never download), then put back: (paths, its
+    old place)."""
+    name = "Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff"
+    paths = real_library(tmp_path, name)
+    state = library.empty_state()
+    state["tracks"]["t1"] = entry(artist="Vatoz Locoz", title="Gimme Gimme", duration_ms=61000, folder="Hard_Bounce",
+                                  path=f"Library/{name}", status="lossless", source="qobuz", source_id="q1",
+                                  source_format="flac")
+    write_state(paths, state)
+    results, state = go(paths, ["t1"])
+    assert results[0].state == "done" and "t1" in state["never"] and "t1" not in state["tracks"]
+    shutil.move(results[0].trashed_to, paths.library / name)         # Put Back
+    run_import(paths, Fakes())
+    return paths, f"Library/{name}"
+
+
+@needs_ffmpeg
+def test_a_playlist_song_put_back_and_taken_off_never_download_is_linked_to_its_file_not_downloaded_again(tmp_path):
+    paths, old = trashed_playlist_song(tmp_path)
+    state = load_state(paths)
+    [own_key] = [k for k in state["tracks"] if k.startswith("local:")]
+    assert state["tracks"][own_key]["path"] == old and "t1" in state["never"]
+    state["never"].pop("t1")                                         # Download on the Sync page
+    certain = plan_of(paths, state, pl("Hard_Bounce", tr("t1", "Gimme Gimme", "Vatoz Locoz", 61000)))
+    assert [a.kind for a in certain.actions] == [] and certain.questions == []
+    linked = certain.state["tracks"][own_key]                        # the own song is the playlist song now, at its place
+    assert linked["path"] == old and linked["aliases"] == ["t1"] and linked["in_playlists"] is True
+
+
+@needs_ffmpeg
+def test_a_playlist_song_put_back_and_taken_off_never_download_asks_when_the_file_is_only_plausibly_it(tmp_path):
+    paths, old = trashed_playlist_song(tmp_path)
+    state = load_state(paths)
+    [own_key] = [k for k in state["tracks"] if k.startswith("local:")]
+    state["never"].pop("t1")
+    plausible = plan_of(paths, state, pl("Hard_Bounce", tr("t1", "Gimme Gimme", "Someone Else", 62000)))
+    [q] = plausible.questions
+    assert (q.song_key, q.own_key) == ("t1", own_key) and not [a for a in plausible.actions if a.kind == "acquire"]
+
+
 # --- the names the log and the history know ---
 
 def test_the_operation_name_is_known_to_the_history_with_its_cant_undo_words():

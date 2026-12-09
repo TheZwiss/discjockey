@@ -93,15 +93,18 @@ def lib(tmp_path):
 
 # --- 1.4 import rows and own songs ---
 
-def test_new_import_folder_rows_wait_and_library_rows_dont(lib):
+def test_new_files_of_an_import_folder_and_of_the_library_wait_for_the_import(lib):
+    """Issue 51 D12: a file put back from the Trash or dropped into Library/ is the user's own music like one found in
+    an import folder (nothing of Discjockey's own is ever found unlinked: a scan doesn't run while a step is pending)."""
     folder = lib.folder().id
     a, b = lib.add_files(folder, "A.mp3", "Sub/B.flac")
     lib.scan(ScanResult(new=[SeenFile(1, "House/New.aiff", 1, 1, "key-new")]))
-    assert lib.rows("SELECT import_state FROM files WHERE path = 'House/New.aiff'") == [(None,)]
+    assert lib.rows("SELECT import_state, placed_by FROM files WHERE path = 'House/New.aiff'") == [("new", "import")]
     with lib.conn() as conn:
         waiting = db.import_waiting(conn)
-    assert [(r.file_id, r.path, r.folder, r.state) for r in waiting] == [
-        (a, Path(DRIVE) / "A.mp3", folder, "new"), (b, Path(DRIVE) / "Sub/B.flac", folder, "new")]
+    assert [(r.file_id, r.state) for r in waiting] == [
+        (a, "new"), (b, "new"), (lib.file_id(1, "House/New.aiff"), "new")]
+    assert [(r.folder, r.path.name) for r in waiting][2:] == [(1, "New.aiff")]
 
 
 def test_copies_in_an_import_folder_wait_too(lib):
@@ -798,20 +801,23 @@ def test_a_song_rekeyed_by_a_removal_gets_the_playlists_name_back(lib):
         ("sp9", "Playlist Artist", "Playlist Title")]
 
 
-def test_a_file_the_drive_lists_but_cannot_open_is_listed_as_unreadable_in_an_import_folder(lib):
+def test_a_file_the_drive_lists_but_cannot_open_is_listed_as_unreadable_in_an_import_folder_and_in_the_library(lib):
     folder = lib.folder().id
     scan = ScanResult(unopenable=[(folder, "Example Artist - Broken.wav"), (1, "House/Broken.aiff")])
     lib.scan(scan)
     with lib.conn() as conn:
         assert db.import_unreadable(conn) == [
             (Path(DRIVE) / "Example Artist - Broken.wav", "The drive lists this file, but it can't be opened.")]
-        assert db.import_unreadable(conn, "library") == []  # Library/ is not an import folder: nothing is written
+        [(path, reason)] = db.import_unreadable(conn, "library")  # Library/ the same (issue 51 D12)
+        assert path.name == "Broken.aiff" and reason == "The drive lists this file, but it can't be opened."
         assert db.import_left(conn) == 0 and db.import_counts(conn)[folder].unreadable == 1
-        assert [r.file_id for r in db.import_waiting(conn)] == [lib.file_id(folder, "Example Artist - Broken.wav")]
+        assert [r.file_id for r in db.import_waiting(conn)] == [lib.file_id(folder, "Example Artist - Broken.wav"),
+                                                                lib.file_id(1, "House/Broken.aiff")]
     assert lib.rows("SELECT song, size, content_key, placed_by FROM files WHERE folder = ?", folder) == [
         (None, None, None, "import")]
-    lib.scan(scan, LATER)  # the next scan lists it again: still one row
+    lib.scan(scan, LATER)  # the next scan lists it again: still one row each
     assert len(lib.rows("SELECT id FROM files WHERE folder = ?", folder)) == 1
+    assert len(lib.rows("SELECT id FROM files WHERE path = 'House/Broken.aiff'")) == 1
 
 
 def test_a_row_the_import_already_knows_keeps_its_own_state_when_its_entry_cannot_be_opened(lib):

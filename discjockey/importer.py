@@ -2,7 +2,8 @@
 the watched folders, read where they are (never copied, moved, renamed or re-tagged) and given songs of their own.
 
 `run_import` is a write job (the caller holds the library lock). It works through the rows the scan made for new
-files of import folders, recording each file's progress on its own row (`files.import_state`), so a stopped import
+files of the watched folders (import folders and Library/: a file put back from the Trash or dropped into Library/
+by hand is the user's own music too), recording each file's progress on its own row (`files.import_state`), so a stopped import
 resumes by construction:
 
   scan   finish interrupted steps, empty .tmp/, scan the watched folders (new files become `new` rows);

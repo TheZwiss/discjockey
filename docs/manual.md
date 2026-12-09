@@ -357,7 +357,8 @@ you already own isn't downloaded again, and duplicates are pointed out. Discjock
 **Nothing is copied, moved, renamed or re-tagged** by the import.
 
 **Watched folders** (Settings, or Setup's "Your existing music"): click **Add folder…** and choose a folder, on this
-Mac or on a drive. Your `Library/` is always watched and is listed first.
+Mac or on a drive. Your `Library/` is always watched and is listed first. A music file you put into `Library/` yourself (or put back
+there from the Trash) is added as a song of your own and stays where you put it.
 
 - **Adding:** a folder inside your music folder or inside another watched folder is refused (it is watched already),
   and so is one that holds your music folder. A folder that holds other watched folders takes them over, and what
