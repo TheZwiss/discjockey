@@ -30,7 +30,8 @@
   // `columns` (a table's column head, Library: `SortHeader`s) sits ruled between the head and the rows and never
   // scrolls, so the rows' faded top end passes under it, not over it. It is a `list` container of the rows' width,
   // so a column the rows show by `@container list` shows in the head at the same width. `scroller` (bindable) is
-  // the rows' scrolling element of a `grow` surface, for a table that renders only its visible rows.
+  // the rows' scrolling element of a `grow` or `fade` surface, for a table that renders only its visible rows, or a
+  // caller that names the scroller and puts it on the keyboard's Tab path (ConfirmHost's file list).
   import { getContext } from 'svelte';
   import { edgeFade } from './edgeFade';
   import { growFill } from './growFill';
@@ -100,7 +101,7 @@
     {#if columns && !pad}<div class="columns">{@render columns()}</div>{/if}
     {#if pad}<div class="body" id="{uid}-body">{@render children()}</div>
     {:else if grow}<div class="rows scroll" id="{uid}-body" bind:this={scroller} use:edgeFade use:growFill={host}>{@render children()}</div>
-    {:else if fade}<div class="rows scroll" id="{uid}-body" use:edgeFade>{@render children()}</div>
+    {:else if fade}<div class="rows scroll" id="{uid}-body" bind:this={scroller} use:edgeFade>{@render children()}</div>
     {:else}<div class="rows" id="{uid}-body">{@render children()}</div>{/if}
   {/if}
 </div>

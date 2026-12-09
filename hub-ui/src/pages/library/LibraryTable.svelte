@@ -195,7 +195,7 @@
     if (i.kind === 'details') return () => pick(() => ondetails());
     if (i.kind === 'finder') return () => pick(onfinder);
     if (i.kind === 'open') return () => pick(() => { if (link) void api.open_external(link.url); });
-    if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id)); });
+    if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id, rows.map((r) => r.track_id))); });
     return () => pick(ontodo);
   }
 </script>
@@ -220,7 +220,7 @@
     <span class="tip"><InfoTip label="Keys and clicks" data-test="library-keys">Click a header to sort, again to turn it
       round. A click or ↑ ↓ selects a row and shows its details, unless you hid them. ⌘-click and ⇧-click select
       several rows, ⌘A all of them, Esc goes back to one. Double-click, Enter or the cover plays. ⌘I shows or hides the details; a quality badge shows them. Right-click: Show details, Show in Finder, Open
-      in to-do; its Move to Trash…, Don't want it… or Never download acts on every selected row.</InfoTip></span>
+      in to-do, and the last item (the row's way out) acts on every selected row.</InfoTip></span>
   </div>
 {/snippet}
 

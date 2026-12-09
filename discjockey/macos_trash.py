@@ -7,8 +7,9 @@ Why Finder and not `NSFileManager.trashItemAtURL`: that call does not record whe
 versions, so Finder offers no Put Back for it. Finder's own `delete` does, and Put Back is the undo this feature promises
 (there is no undo in Discjockey). So `send` asks Finder over Apple Events through `/usr/bin/osascript`, one file per
 call (each answer is its own, Stop works between files). The path is a script argument (`argv`), never spliced into the
-script text. macOS asks once whether Discjockey may control Finder; a refusal (error -1743 / -1744) is `finder_refused`,
-and there is no fallback to a Trash without Put Back.
+script text. macOS asks once whether the app the step runs in may control Finder (Discjockey for the window, the
+terminal app for a command); a refusal (error -1743 / -1744) is `finder_refused`, and there is no fallback to a Trash
+without Put Back.
 
 Finder deletes a file on a drive with no Trash (a network share) at once, after its own dialog: a permanent delete this
 program never does. `refusal` therefore checks, before Finder is asked, that the file's volume is local (Foundation's
@@ -48,7 +49,7 @@ SCRIPT = (
 
 
 class TrashRefused(Exception):
-    """The file was not moved to the Trash: `reason` is `finder_refused` (macOS didn't let Discjockey ask Finder) or
+    """The file was not moved to the Trash: `reason` is `finder_refused` (macOS didn't let the app this runs in ask Finder) or
     `trash_failed` (anything else; Finder's own message is `detail`). The file is where it was."""
 
     def __init__(self, reason: str, detail: str = "") -> None:

@@ -775,6 +775,25 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', title: problemCopy('crashed').title });
     expect(get(confirmRequest)).toBeNull();
   });
+
+  it('Don\'t want it with nothing to run: the engine\'s line is the toast, the one song\'s reason its body; no question, no job', async () => {
+    const { ids } = env();
+    const item = (id: string) => ({ track_id: id, will: false, words: 'This song waits for its rekordbox check.' });
+    const ask = vi.spyOn(api, 'missing_files_preview');
+    const ran = vi.spyOn(api, 'missing_files');
+    const flow = new MissingFlow();
+    ask.mockResolvedValueOnce({ ok: true, words: 'Nothing to forget: 1 song is skipped.', confirm: null, items: [item(ids.own)] } as never);
+    await flow.dontWant([ids.own]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: 'Nothing to forget: 1 song is skipped.',
+      body: 'This song waits for its rekordbox check.' }]);
+    toasts.clear();
+    ask.mockResolvedValueOnce({ ok: true, words: 'Nothing to forget: 2 songs are skipped.', confirm: null, items: [item(ids.own), item(ids.plain)] } as never);
+    await flow.dontWant([ids.own, ids.plain]);
+    expect(get(toasts)).toMatchObject([{ title: 'Nothing to forget: 2 songs are skipped.' }]);
+    expect(get(toasts)[0].body).toBeUndefined();
+    expect(ran).not.toHaveBeenCalled();
+    expect(get(confirmRequest)).toBeNull();
+  });
 });
 
 describe('DuplicateFlow', () => {
@@ -910,6 +929,19 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     expect(never).toHaveBeenCalledWith(['t3'], true);
     expect(get(confirmRequest)).toBeNull();
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: '1 song is left out of every sync.' }]);
+    expect(flow.busy).toBe(false);
+  });
+
+  it('RemovalFlow is busy from the pick on, also for Don\'t want it while its preview is read; a second pick waits', async () => {
+    const { ids } = env('removal_not_found');
+    const flow = new RemovalFlow();
+    const ask = vi.spyOn(api, 'missing_files_preview');
+    no();
+    const first = flow.run('dont_want', [ids!.own]);
+    expect(flow.busy).toBe(true);
+    await flow.run('dont_want', [ids!.own]);
+    await first;
+    expect(ask).toHaveBeenCalledTimes(1);
     expect(flow.busy).toBe(false);
   });
 

@@ -132,7 +132,7 @@ def test_every_reason_has_words_and_trash_failed_says_finders_message():
         "Finder couldn't move it to the Trash: Can't delete. (-8060)"
     assert trash.reason_words("stopped") == "Stopped before its turn."
     assert trash.reason_words("finder_refused") == (
-        "macOS didn't let Discjockey ask Finder to move files to the Trash. Allow it in System Settings › Privacy & "
+        "macOS didn't let this app ask Finder to move files to the Trash. Allow it in System Settings › Privacy & "
         "Security › Automation, then try again.")
 
 

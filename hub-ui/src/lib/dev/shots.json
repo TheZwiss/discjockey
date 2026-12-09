@@ -369,6 +369,15 @@
    },
    {
     "eval": "const b = document.querySelector('[data-test=g-menu-removal]'); if (!b.disabled) throw new Error('Move to Trash… waits while its action runs'); if (getComputedStyle(b).opacity === '1') throw new Error('a waiting item is dimmed')"
+   },
+   {
+    "eval": "document.querySelector('[data-test=g-menu] [role=menuitem]:not(:disabled)').focus()"
+   },
+   {
+    "press": "End"
+   },
+   {
+    "eval": "const a = document.activeElement; if (a.textContent.trim() !== 'Open in to-do') throw new Error('End goes to the last enabled item: ' + a.textContent); if (a.dataset.test === 'g-menu-removal') throw new Error('the arrow keys skip the waiting item')"
    }
   ]
  },
@@ -388,7 +397,7 @@
     "wait": "[data-test=confirm-items]"
    },
    {
-    "eval": "const l = document.querySelector('[data-test=confirm-items] .rows'); if (document.querySelectorAll('[data-test=confirm-item]').length !== 12) throw new Error('twelve files listed'); if (l.scrollHeight <= l.clientHeight) throw new Error('twelve files scroll inside the list'); const n = document.querySelector('[data-test=confirm-note]'); if (!n || n.dataset.note !== 'warn') throw new Error('the note is a warn NoteCard'); const f = document.querySelector('dialog[open] .foot'); if (n.getBoundingClientRect().bottom > f.getBoundingClientRect().top) throw new Error('the note sits above the buttons'); if (document.querySelectorAll('dialog[open] [data-primary]').length > 1) throw new Error('at most one filled button in the dialog'); if (!document.querySelector('dialog[open] [data-autofocus]').textContent.includes('Move to Trash')) throw new Error('the confirm button')"
+    "eval": "const l = document.querySelector('[data-test=confirm-items] .rows'); if (document.querySelectorAll('[data-test=confirm-item]').length !== 12) throw new Error('twelve files listed'); if (l.scrollHeight <= l.clientHeight) throw new Error('twelve files scroll inside the list'); const n = document.querySelector('[data-test=confirm-note]'); if (!n || n.dataset.note !== 'warn') throw new Error('the note is a warn NoteCard'); const f = document.querySelector('dialog[open] .foot'); if (n.getBoundingClientRect().bottom > f.getBoundingClientRect().top) throw new Error('the note sits above the buttons'); if (document.querySelectorAll('dialog[open] [data-primary]').length > 1) throw new Error('at most one filled button in the dialog'); if (!document.querySelector('dialog[open] [data-autofocus]').textContent.includes('Move to Trash')) throw new Error('the confirm button'); if (l.tabIndex !== 0) throw new Error('the list takes the keyboard')"
    }
   ]
  },

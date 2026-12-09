@@ -53,7 +53,7 @@
   {#each items as it, i (it.key ?? it.label)}
     {#if it.separator && i > 0}<div class="sep" role="separator"></div>{/if}
     <button type="button" role="menuitem" data-test={it.test} class:noted={!!it.note} disabled={it.disabled}
-      onclick={(e) => { e.stopPropagation(); if (!it.disabled) it.onpick(); }}><span class="label">{it.label}</span>{#if it.note}<span
+      onclick={(e) => { e.stopPropagation(); it.onpick(); }}><span class="label">{it.label}</span>{#if it.note}<span
         class="note" class:good={it.good}>{it.note}</span>{/if}</button>
   {/each}
 </div>

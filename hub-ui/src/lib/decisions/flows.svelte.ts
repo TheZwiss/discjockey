@@ -299,7 +299,7 @@ export class MissingFlow {
     let r: Awaited<ReturnType<typeof api.missing_files_preview>>;
     try { r = await api.missing_files_preview(ids, 'dont_want'); } catch { r = { ok: false, kind: 'crashed', message: '' }; }
     if (!r.ok) { toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined }); return null; }
-    if (!r.confirm) toasts.show({ tone: 'problem', title: r.words });
+    if (!r.confirm) nothingToRun(r);
     return r.confirm;
   }
 
@@ -336,6 +336,12 @@ function jobToast(out: JobOutcome<EndedResult>): void {
   toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: why || words || undefined });
 }
 
+/** A dry run with no question (every picked song would be skipped): the engine's line is the toast, and for one song
+ *  that song's own reason says why. Both removal flows say it the same way. */
+function nothingToRun(p: { words: string; items: { words: string }[] }): void {
+  toasts.show({ tone: 'problem', title: p.words, body: p.items.length === 1 ? p.items[0].words : undefined });
+}
+
 /** Move to Trash for the Library's rows (issue 51): the engine's dry run (`move_to_trash_preview`) → its question with the
  *  list of files and the rekordbox note → the job (`move_to_trash`) → the job's `words` as a toast. When nothing would go
  *  the engine's line is the toast (one song: with its own reason); a bridge problem is the house problem toast. */
@@ -349,10 +355,7 @@ export class TrashFlow {
       let p: Awaited<ReturnType<typeof api.move_to_trash_preview>>;
       try { p = await api.move_to_trash_preview(keys); } catch { p = { ok: false, kind: 'crashed', message: '' }; }
       if (!p.ok) { toasts.show({ tone: 'problem', title: problemCopy(p.kind).title, body: p.message || undefined }); return; }
-      if (!p.confirm) {
-        toasts.show({ tone: 'problem', title: p.words, body: p.items.length === 1 ? p.items[0].words : undefined });
-        return;
-      }
+      if (!p.confirm) { nothingToRun(p); return; }
       if (!(await confirm(confirmOptions(p.confirm)))) return;
       jobToast(await runJob<TrashResult>(api.move_to_trash(keys), { quiet: true, success: false }));
     } finally {
@@ -368,23 +371,24 @@ export class TrashFlow {
 export class RemovalFlow {
   readonly missing: MissingFlow;
   readonly trash = new TrashFlow();
-  #never = $state(false);
+  #running = $state(false);
   constructor(opts: { missing?: MissingFlow } = {}) {
     this.missing = opts.missing ?? new MissingFlow();
   }
   get busy(): boolean {
-    return this.#never || this.trash.busy || !!this.missing.busy;
+    return this.#running || this.trash.busy || !!this.missing.busy;
   }
+  /** `#running` covers the whole pick (preview, question, job) of any action, so a second pick waits for the first. */
   async run(action: RowRemoval['action'], keys: string[]): Promise<void> {
     if (!keys.length || this.busy) return;
-    if (action === 'dont_want') await this.missing.dontWant(keys);
-    else if (action === 'trash') await this.trash.run(keys);
-    else await this.#neverDownload(keys);
-  }
-  async #neverDownload(keys: string[]): Promise<void> {
-    this.#never = true;
-    try { jobToast(await runJob<SwitchResult>(api.never_download(keys, true), { quiet: true, success: false })); }
-    finally { this.#never = false; }
+    this.#running = true;
+    try {
+      if (action === 'dont_want') await this.missing.dontWant(keys);
+      else if (action === 'trash') await this.trash.run(keys);
+      else jobToast(await runJob<SwitchResult>(api.never_download(keys, true), { quiet: true, success: false }));
+    } finally {
+      this.#running = false;
+    }
   }
 }
 

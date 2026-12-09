@@ -568,9 +568,11 @@ export function rowMenu(m: { todo: boolean; finder: boolean; link: LibraryRow['t
     ...(m.todo ? [{ kind: 'todo' as const, label: 'Open in to-do', test: 'menu-todo' }] : []),
     ...(m.removal ? [{ kind: 'removal' as const, label: m.removal.label, action: m.removal.action, test: 'menu-removal', separator: true as const }] : [])];
 }
-/** The songs the row menu acts on: the whole selection when the clicked row is in it, else the row alone. */
-export function menuKeys(sel: Selection, id: string): string[] {
-  return sel.keys.includes(id) ? sel.keys : [id];
+/** The songs the row menu acts on: the whole selection when the clicked row is in it, else the row alone. A selection
+ *  comes in the table's order (`order`, the rows on screen), not the order the rows were picked in, so a confirm's list
+ *  and the job read like the table; a selected row the table no longer shows is left out. */
+export function menuKeys(sel: Selection, id: string, order: string[]): string[] {
+  return sel.keys.includes(id) ? order.filter((k) => sel.keys.includes(k)) : [id];
 }
 
 // ---------- multi-select and the AIFF batch (issue 33 stage D, plan §6.0.1, §6.2) ----------

@@ -49,7 +49,7 @@ REASONS = {
     "folder_missing": "Its folder isn't found; put it back first.",
     "check_open": missing.REASONS["check_open"],
     macos_trash.NO_TRASH: "Its drive has no Trash, so Discjockey leaves the file alone.",
-    macos_trash.FINDER_REFUSED: ("macOS didn't let Discjockey ask Finder to move files to the Trash. Allow it in System "
+    macos_trash.FINDER_REFUSED: ("macOS didn't let this app ask Finder to move files to the Trash. Allow it in System "
                                  "Settings › Privacy & Security › Automation, then try again."),
     macos_trash.TRASH_FAILED: "Finder couldn't move it to the Trash: {detail}",
     "stopped": "Stopped before its turn.",

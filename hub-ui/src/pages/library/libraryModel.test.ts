@@ -659,10 +659,16 @@ describe('rowMenu (the row context menu)', () => {
   });
   it('the menu acts on the selection when the clicked row is in it, else on the row alone', () => {
     const sel = { keys: ['a', 'b', 'c'], anchor: 'c' };
-    expect(menuKeys(sel, 'b')).toEqual(['a', 'b', 'c']);
-    expect(menuKeys(sel, 'z')).toEqual(['z']);
-    expect(menuKeys({ keys: [], anchor: null }, 'z')).toEqual(['z']);
-    expect(menuKeys({ keys: ['z'], anchor: 'z' }, 'z')).toEqual(['z']);
+    const order = ['a', 'b', 'c', 'z'];
+    expect(menuKeys(sel, 'b', order)).toEqual(['a', 'b', 'c']);
+    expect(menuKeys(sel, 'z', order)).toEqual(['z']);
+    expect(menuKeys({ keys: [], anchor: null }, 'z', order)).toEqual(['z']);
+    expect(menuKeys({ keys: ['z'], anchor: 'z' }, 'z', order)).toEqual(['z']);
+  });
+  it('a selection reaches the menu in the table\'s order, not the order it was picked in; a row the table no longer shows is left out', () => {
+    const order = ['t1', 't2', 't3'];
+    expect(menuKeys({ keys: ['t3', 't1'], anchor: 't1' }, 't1', order)).toEqual(['t1', 't3']);
+    expect(menuKeys({ keys: ['t3', 'gone', 't1'], anchor: 't1' }, 't3', order)).toEqual(['t1', 't3']);
   });
   it('is fixed by the row: the same input always gives the same items, nothing is asked later', () => {
     const m = { todo: false, finder: true, link };

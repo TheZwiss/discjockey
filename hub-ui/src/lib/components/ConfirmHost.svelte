@@ -12,6 +12,15 @@
   import { answerConfirm, confirmRequest } from './confirm';
   let open = $state(false);
   $effect(() => { open = !!$confirmRequest; });
+  // The file list scrolls inside a clipped region: it takes Tab (so the arrow keys scroll it) and has a name for VoiceOver,
+  // the dialog's own question ("Move 12 files to the Trash?"), which also says how many files it holds.
+  let listEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (!listEl) return;
+    listEl.tabIndex = 0;
+    listEl.setAttribute('role', 'region');
+    listEl.setAttribute('aria-label', $confirmRequest?.title ?? '');
+  });
 </script>
 
 {#if $confirmRequest}
@@ -19,7 +28,7 @@
   <Dialog bind:open title={c.title} onclose={() => answerConfirm(false)}>
     {#if c.body}<p class="body">{c.body}</p>{/if}
     {#if c.items?.length}
-      <Surface kind="list" fade class="confirm-items" style="--row-cols: minmax(0, 1fr)" data-test="confirm-items">
+      <Surface kind="list" fade bind:scroller={listEl} class="confirm-items" style="--row-cols: minmax(0, 1fr)" data-test="confirm-items">
         {#each c.items as it, i (i)}
           <ListRow title={it.place ? `${it.name}\n${it.place}` : it.name} test="confirm-item">
             {#snippet name()}{it.name}{/snippet}
@@ -42,4 +51,6 @@
   /* four and a half two-line rows (the half says there is more), as WatchedFolderList caps its list: the head-less
      list's rows, their rules and its two borders. It never shrinks: the dialog's body scrolls before the list is cut */
   :global(.surface.confirm-items) { flex-shrink: 0; max-height: calc(4.5 * var(--h-list-row-tall) + 6 * var(--bw)); }
+  /* the list is clipped by its Surface: the focus ring stays inside it */
+  :global(.surface.confirm-items .rows:focus-visible) { outline-offset: -2px; }
 </style>
