@@ -644,8 +644,13 @@ superseded ones.
   linked; docs incl. manual + CLAUDE.md importer row; 3 Library-folder put-back tests; 2 test_db_import tests that
   pinned the old rule renamed/updated), 875c14c0 (history._step names a song by its non-empty parts), 7d48dd1c (shapes
   words + regenerated). pytest 8373 passed; static unchanged. npm run verify + CI started. Issue 51 ~2.82M.
-- **RESUME HERE (LATEST, 2026-12-09, issue 51 fixing):** on feat/issue51-dont-want (WT i51): plan ebdceda3, G1a
-  682bf51f/ccadf467, G1b-1 18ba4ad5, G1b-2 b774a94f/1d5444bc, G1b-3 4ea88ffa, G2a f5d92ad0/8a5a164d, G2b
-  bccc70b8/90a8e1c0/5d6d485c, reviews A1/A2/B (scratchpad i51-review-*.md), F1 d681b4e1/71d12441 (CI green), F2 806e26c8/1207934f.
-  Rehearsal done (R5/R6 FAIL). R fa3a036f/875c14c0/7d48dd1c. Next: npm run verify (running) + CI (I look at the
-  new shots) → merge into main + CI. Spent ~2.82M. No release without the user's word. Phase 5 only on go.
+- 2026-12-10: issue 51 close: fix R CI 48429282686 green; `npm run verify` at 7d48dd1c: 1306 shots checked, 0 with
+  problems (8 redesigned pages, 1 skipped). I shot and looked at todo-missing, -confirm, -also-confirm,
+  library-menu-missing, -trash-confirm, -trash-twelve, -dont-want-confirm, -trash-done at 1280: two foot buttons,
+  menu removal item after its separator, the 12-file list (4.5 rows) + rekordbox note, the Put Back sentence now true;
+  no problem seen. MERGED into main 5d8c1725 (issues.md conflict: kept 53 + 52, dropped 51). Issue 51 ~2.82M total.
+- **RESUME HERE (LATEST, 2026-12-10, issue 51 merged):** issue 51 MERGED into main 5d8c1725 (Don't want it, Move to
+  Trash, Put Back / files dropped into Library/ become own songs); CI on main checked after the merge. Unreleased:
+  release only on the user's word. Open: the user's live check (plan §8: Move to Trash… once in the app, allow Finder,
+  Put Back in Finder, Library shows it as an own song). Next work only on the user's go: phase 5 of issue 39, or issue
+  52 (design round first), 53. Worktree i51 can go after the user's live check.
