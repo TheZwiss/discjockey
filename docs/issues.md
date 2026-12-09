@@ -21,6 +21,11 @@ To solve (a later agent, after a design round for what is a product choice):
 - Make own files first-class wherever a playlist song is: To-do's quality groups (Not found excepted: an own file has
   nothing to find), their counts and sub line, `todo list` and the other commands that read the same engine answer, the
   Dashboard and the Library's "Open in to-do". One rule in the engine, not a window copy.
+- Do not rely on the findings above: they come from one sync and one screen. Look for every other place where a file
+  from a watched folder is treated as a lesser class than a playlist song: each screen (Dashboard, Library, To-do,
+  Sync, Playlists, Settings), each command and report, the planner's rules, the quality checks, upgrades and
+  rekordbox steps, the counts and the words. Compare what a playlist song gets with what an own file gets, one
+  feature at a time, and list every difference you find in the report.
 - Audit every place that branches on `in_playlists` or `is_own` (`rg "in_playlists|is_own"` in `discjockey/` and
   `hub-ui/src`) and, for each, either remove the difference or write down why an own file must differ (for example
   "Find a version" has no playlist to take the Qobuz id from; hiding; the dim rule in Library `rowOff`).
