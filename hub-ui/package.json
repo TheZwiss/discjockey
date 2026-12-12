@@ -13,9 +13,11 @@
     "shots": "node scripts/shots.mjs",
     "rules": "node scripts/rules.mjs",
     "smoke": "node scripts/smoke-built.mjs",
-    "strings": "node scripts/strings.mjs"
+    "strings": "node scripts/strings.mjs",
+    "logic": "node scripts/logic.mjs"
   },
   "devDependencies": {
+    "@jridgewell/trace-mapping": "0.3.31",
     "@sveltejs/vite-plugin-svelte": "5.1.1",
     "@tsconfig/svelte": "5.0.8",
     "@types/node": "22.20.5",
@@ -23,6 +25,7 @@
     "playwright": "1.64.1",
     "svelte": "5.57.2",
     "svelte-check": "4.7.6",
+    "svelte2tsx": "0.7.61",
     "typescript": "5.9.3",
     "vite": "6.4.4",
     "vitest": "3.2.7"
