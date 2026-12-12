@@ -177,6 +177,31 @@ describe('freezePlaybackPosition', () => {
   }, 60_000);
 });
 
+describe('freezeAudioClock', () => {
+  it('reads 0 on a context while the page clock stands still, and counts with the page clock', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const page = await ctx.newPage();
+      await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' }));
+      await page.goto('http://shot.test/');
+      const first = await page.evaluate(async () => {
+        const c = new AudioContext();
+        const at = c.currentTime;
+        await c.resume().catch(() => undefined);
+        await new Promise((res) => setTimeout(res, 500));
+        return { at, later: c.currentTime };
+      });
+      expect(first).toEqual({ at: 0, later: 0 });
+      await page.evaluate(() => { window.c2 = new AudioContext(); return window.c2.currentTime; });
+      await runSteps(page, [{ advance: 1500 }]);
+      expect(await page.evaluate(() => window.c2.currentTime)).toBe(1.5);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
 describe('the advance step', () => {
   it('moves the fixed page time forward by exactly that much, and the next shot starts at FIXED_NOW again', async () => {
     const browser = await webkit.launch();

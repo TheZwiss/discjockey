@@ -250,8 +250,28 @@ export async function newShotContext(browser, options = {}) {
   await ctx.clock.setFixedTime(FIXED_NOW);
   await mutePlayback(ctx);
   await ctx.addInitScript(freezePlaybackPosition);
+  await ctx.addInitScript(freezeAudioClock);
   await ctx.addInitScript(seedRandom);
   return ctx;
+}
+
+// The comparison player reads its position from an AudioContext's `currentTime`, which runs in real time whatever the page
+// clock says (the progress bar and the time were wherever the machine had got to: 8 pixels of the bar between runs). In a
+// shot the context's clock is the page's own, which is fixed: it reads 0 for as long as the page clock stands still, and
+// counts with the `advance` step. The audio still plays (muted); only what the page reads is pinned. Pure page code (init
+// script), so it is exported for the test.
+export function freezeAudioClock() {
+  const proto = window.BaseAudioContext?.prototype;
+  const real = proto && Object.getOwnPropertyDescriptor(proto, 'currentTime');
+  if (!real) return;
+  const born = new WeakMap();   // context -> Date.now() when it was first asked
+  Object.defineProperty(proto, 'currentTime', {
+    ...real,
+    get() {
+      if (!born.has(this)) born.set(this, Date.now());
+      return (Date.now() - born.get(this)) / 1000;
+    },
+  });
 }
 
 // Math.random gives the same sequence on every page load of a shot (the shuffled queue's order, the only user of it, was
