@@ -4,9 +4,11 @@ import inspect
 import re
 import typing
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+from discjockey.cli.housekeeping import WRITES
 from discjockey.hub import catalog, shapes
 from discjockey.hub.api import NO_PLAN_COMMANDS, CliApi, HubApi
 from discjockey.hub.catalog import Arg, Entry
@@ -527,3 +529,21 @@ def test_every_needs_yes_command_names_a_line_that_parses_back():
         assert parsed.flags.yes and " ".join(parsed.command) == " ".join(entry.command), entry.command
         checked += 1
     assert checked >= 10
+
+
+CONTRACT_TS = Path(__file__).resolve().parents[1] / "hub-ui" / "src" / "lib" / "bridge" / "contract.ts"
+
+
+def _ts_names(text, name):  # the quoted names of `export const <name> = [ … ] as const`, comments dropped
+    body = re.search(rf"export const {name} = \[(.*?)\] as const", text, re.S)
+    assert body, f"{name} is not in contract.ts"
+    return re.findall(r"'(\w+)'", re.sub(r"//[^\n]*", "", body.group(1)))
+
+
+def test_write_methods_are_the_catalogues_writes_in_contract_order():
+    # the logic checker's `flows` rule counts the calls of WRITE_METHODS (hub-ui/scripts/logic/flows.mjs)
+    text = CONTRACT_TS.read_text()
+    contract = _ts_names(text, "CONTRACT_METHODS")
+    kinds = {m: {e.kind for e in catalog.ENTRIES if e.method == m} for m in contract}
+    assert all(len(k) == 1 for k in kinds.values()), kinds
+    assert _ts_names(text, "WRITE_METHODS") == [m for m in contract if kinds[m] & set(WRITES)]
