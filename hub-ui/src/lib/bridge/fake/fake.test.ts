@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from './bridge';
-import { STREAMS } from './replay';
+import { Replay, STREAMS, SYNC_LINES, SYNC_START_LINE, freezeLine } from './replay';
 import { minutesByDownloads } from './minutes';
 import { checkText, playlistRef } from './data';
 import { LIBRARY_METHODS } from '../contract';
@@ -970,5 +970,30 @@ describe('fake Sync scope (issue 39 V2.5b)', () => {
     expect(await f.set_sync_scope([], ['bogus'])).toMatchObject({ ok: false, kind: 'refused' });
     expect(await f.set_sync_scope(['kind:new'], [])).toMatchObject({ ok: false, kind: 'refused' });
     expect(await f.set_sync_scope(['kind:weekly'], ['kind:weekly'])).toMatchObject({ ok: false, kind: 'refused' });
+  });
+});
+
+describe('freezeLine and a frozen replay', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('reads a line number, a name of SYNC_LINES, or nothing', () => {
+    expect(freezeLine('62')).toBe(62);
+    expect(freezeLine('downloading')).toBe(SYNC_LINES.downloading);
+    expect(freezeLine('inPause')).toBe(SYNC_LINES.inPause);
+    expect(freezeLine(null)).toBeNull();
+    expect(freezeLine('')).toBeNull();
+    expect(freezeLine('0')).toBeNull();
+    expect(freezeLine('nowhere')).toBeNull();
+  });
+
+  it('the syncing scenario frozen at "downloading" stays where it started, however long it waits', () => {
+    vi.useFakeTimers();
+    const emitted: HubEvent[] = [];
+    const freeze = freezeLine('downloading');
+    new Replay({ events: STREAMS.sync, from: SYNC_LINES.downloading + 1, jobId: 'j1', speed: 1, freeze, reportPath: '/r',
+      emit: (e) => emitted.push(e) }).start();
+    vi.advanceTimersByTime(60_000);
+    expect(emitted).toEqual([]);
+    expect(SYNC_START_LINE).toBeLessThan(SYNC_LINES.downloading);
   });
 });

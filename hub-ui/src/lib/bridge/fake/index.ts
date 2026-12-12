@@ -7,6 +7,7 @@ import type { HubEvent } from '../events';
 import { DROP_BLOCKED } from '../../copy';
 import { dropTarget } from '../../stores/drag';
 import { consoleEvent, setConsole } from './console';
+import { freezeLine } from './replay';
 import { SCENARIOS, createFakeBridge, pageScenarios, type FakeContext } from './bridge';
 
 export { SCENARIOS, pageScenarios };
@@ -34,7 +35,7 @@ const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v
 export function installFake(scenario: string): FakeControl {
   const params = new URLSearchParams(location.search);
   const speed = Number(params.get('speed')) || 1;
-  const freeze = Number(params.get('freeze')) || null;
+  const freeze = freezeLine(params.get('freeze'));
   const emit = (e: HubEvent) => window.dj?.onEvent(clone(e));
   const fake = createFakeBridge(scenario, { speed, freeze, emit });
   const calls: FakeCall[] = (window.__fakeCalls = []);

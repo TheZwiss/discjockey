@@ -3,6 +3,7 @@
   "name": "base-shell-syncing",
   "route": "#/library/folder/Hard_Bounce",
   "scenario": "syncing",
+  "query": { "freeze": "downloading" },
   "steps": [
    {
     "wait": "[data-test=activity-bar]"
@@ -35,6 +36,7 @@
   "name": "base-shell-foot-sync",
   "route": "#/library/folder/Hard_Bounce",
   "scenario": "syncing",
+  "query": { "freeze": "downloading" },
   "steps": [
    {
     "wait": "[data-test=library-table] [data-test^=row-]"
@@ -62,6 +64,7 @@
   "name": "base-shell-foot-hidden-sync",
   "route": "#/library/folder/Hard_Bounce",
   "scenario": "syncing",
+  "query": { "freeze": "downloading" },
   "steps": [
    {
     "wait": "[data-test=library-table] [data-test^=row-]"

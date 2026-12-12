@@ -74,6 +74,7 @@
   "name": "dashboard-syncing",
   "route": "#/",
   "scenario": "syncing",
+  "query": { "freeze": "downloading" },
   "steps": [
    {
     "wait": "[data-test=next-running]"

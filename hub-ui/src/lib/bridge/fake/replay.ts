@@ -41,6 +41,16 @@ export const SYNC_LINES = {
   crash: lineOf(sync, (e) => e.type === 'StepChanged' && e.track_id === 't3' && e.step === 'search', 1),
 };
 
+/** The `freeze` of the fake's URL: a 1-based fixture line, or the name of one of SYNC_LINES ("downloading": the
+ *  `syncing` scenario stands still where it starts, so a screenshot doesn't depend on how long the page took to come
+ *  up). null when there is none (or it names nothing). */
+export function freezeLine(raw: string | null): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  if (Number.isFinite(n)) return n || null;
+  return (SYNC_LINES as Record<string, number>)[raw] ?? null;
+}
+
 /** What Python's job_status() keeps per job (jobs.py JobRecord). */
 export class JobRecord {
   last: Record<string, any> = {};

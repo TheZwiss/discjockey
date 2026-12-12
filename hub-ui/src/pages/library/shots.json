@@ -185,7 +185,7 @@
    "steps": [{ "wait": "[data-test=row-t2]" }, { "click": "[data-test=row-t2]" }, { "wait": "[data-test=upgrade-box]" },
      { "click": "[data-test=nav-sync]" }, { "sleep": 400 }, { "click": "[data-test=nav-library]" }, { "wait": "[data-test=upgrade-box]" },
      { "wait": "[data-panel][data-open=true]" }, { "sleep": 900 }] },
- { "name": "library-playing-sync", "route": "#/library", "scenario": "syncing", "mockup": "design-system/library-layout.html", "mockupState": "library-1100", "mockupScale": 1, "width": 1100, "height": 700,
+ { "name": "library-playing-sync", "route": "#/library", "scenario": "syncing", "query": { "freeze": "downloading" }, "mockup": "design-system/library-layout.html", "mockupState": "library-1100", "mockupScale": 1, "width": 1100, "height": 700,
    "steps": [{ "wait": "[data-test=library-table] [data-test^=row-]" }, { "click": "[data-test=row-t2] [data-test=cover-play]" },
      { "wait": "[data-test=foot-play][aria-label=Pause]" }, { "sleep": 800 }] },
  { "name": "library-closed-1280", "route": "#/library", "scenario": "normal", "width": 1280, "height": 800,
