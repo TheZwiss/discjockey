@@ -49,11 +49,12 @@ describe('pairFiles', () => {
 
 describe('classify', () => {
   it('never decodes an identical pair, and sorts the others by what pixelDiff says', async () => {
-    const pixelDiff = vi.fn(async (name) => ({ same: null, diff: '3 px differ' })[name.replace('.png', '')]);
+    const pixelDiff = vi.fn(async (name) => ({ same: null, dith: { dither: '9 px differ, by at most 2' }, diff: '3 px differ' })[name.replace('.png', '')]);
     const sameBytes = (name) => name === 'ident.png';
-    const r = await classify({ both: ['ident.png', 'same.png', 'diff.png'], onlyInA: ['a.png'], onlyInB: ['b.png'] }, sameBytes, pixelDiff);
-    expect(pixelDiff.mock.calls.map((c) => c[0])).toEqual(['same.png', 'diff.png']);
-    expect(r).toEqual({ identical: ['ident.png'], samePixels: ['same.png'], changed: [{ name: 'diff.png', note: '3 px differ' }], onlyInA: ['a.png'], onlyInB: ['b.png'] });
+    const r = await classify({ both: ['ident.png', 'same.png', 'dith.png', 'diff.png'], onlyInA: ['a.png'], onlyInB: ['b.png'] }, sameBytes, pixelDiff);
+    expect(pixelDiff.mock.calls.map((c) => c[0])).toEqual(['same.png', 'dith.png', 'diff.png']);
+    expect(r).toEqual({ identical: ['ident.png'], samePixels: ['same.png'], dither: [{ name: 'dith.png', note: '9 px differ, by at most 2' }],
+      changed: [{ name: 'diff.png', note: '3 px differ' }], onlyInA: ['a.png'], onlyInB: ['b.png'] });
   });
 });
 
@@ -69,9 +70,9 @@ describe('shots-compare CLI', () => {
     });
     const r = run(a, b, '--json');
     expect(r.status).toBe(1);
-    expect(r.stdout).toContain('1 identical · 1 same pixels · 3 changed · 1 only in A · 1 only in B');
+    expect(r.stdout).toContain('1 identical · 1 same pixels · 0 dither · 3 changed · 1 only in A · 1 only in B');
     expect(r.stdout).not.toContain('ident.png');
-    expect(r.stdout).toMatch(/changed {5}tall\.png {2}1 px differ/);
+    expect(r.stdout).toMatch(/changed {5}tall\.png {2}1 px differ, by up to 190/);
     expect(r.stdout).toMatch(/changed {5}size\.png {2}size 4×4 → 4×5/);
     expect(r.stdout).toMatch(/changed {5}bad\.png {2}cannot decode/);
     expect(r.stdout).toMatch(/only in A {3}only-a\.png/);
@@ -80,10 +81,11 @@ describe('shots-compare CLI', () => {
     const doc = JSON.parse(readFileSync(join(b, 'compare.json'), 'utf8'));
     expect(doc.a).toBe(a);
     expect(doc.b).toBe(b);
-    expect(doc.counts).toEqual({ identical: 1, samePixels: 1, changed: 3, onlyInA: 1, onlyInB: 1 });
+    expect(doc.counts).toEqual({ identical: 1, samePixels: 1, dither: 0, changed: 3, onlyInA: 1, onlyInB: 1 });
     expect(doc.samePixels).toEqual(['same.png']);
+    expect(doc.dither).toEqual([]);
     expect(doc.changed.map((c) => c.name)).toEqual(['bad.png', 'size.png', 'tall.png']);
-    expect(doc.changed.find((c) => c.name === 'tall.png').note).toBe('1 px differ');
+    expect(doc.changed.find((c) => c.name === 'tall.png').note).toBe('1 px differ, by up to 190');
     expect(doc.onlyInA).toEqual(['only-a.png']);
     expect(doc.onlyInB).toEqual(['only-b.png']);
   }, 60_000);
@@ -91,7 +93,34 @@ describe('shots-compare CLI', () => {
   it('passes (exit 0) when only identical and same-pixel pairs are left', () => {
     const [a, b] = folders('pass', { 'ident.png': png(4, 4), 'same.png': png(4, 4) }, { 'ident.png': png(4, 4), 'same.png': png(4, 4, undefined, true) });
     const r = run(a, b);
-    expect(r.stdout).toContain('1 identical · 1 same pixels · 0 changed · 0 only in A · 0 only in B');
+    expect(r.stdout).toContain('1 identical · 1 same pixels · 0 dither · 0 changed · 0 only in A · 0 only in B');
+    expect(r.status).toBe(0);
+  }, 60_000);
+
+  it('calls a pair dither when no channel of any pixel moves by more than 2, changed from 3 up, and changed for another size', () => {
+    // one pixel of the base colour [10, 20, 30] moves: by 2 in the blue channel (dither), by 3 in the green one (changed)
+    const at = (rgb) => png(4, 4, (x, y) => (x === 1 && y === 1 ? rgb : [10, 20, 30]));
+    const [a, b] = folders('dither', {
+      'two.png': at([10, 20, 30]), 'minus2.png': at([10, 20, 30]), 'three.png': at([10, 20, 30]), 'size.png': png(4, 4),
+    }, {
+      'two.png': at([12, 18, 28]), 'minus2.png': at([8, 20, 32]), 'three.png': at([10, 23, 30]), 'size.png': png(4, 5),
+    });
+    const r = run(a, b, '--json');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('0 identical · 0 same pixels · 2 dither · 2 changed · 0 only in A · 0 only in B');
+    expect(r.stdout).toMatch(/dither {6}two\.png {2}1 px differ, by at most 2/);
+    expect(r.stdout).toMatch(/dither {6}minus2\.png {2}1 px differ, by at most 2/);
+    expect(r.stdout).toMatch(/changed {5}three\.png {2}1 px differ, by up to 3/);
+    expect(r.stdout).toMatch(/changed {5}size\.png {2}size 4×4 → 4×5/);
+    const doc = JSON.parse(readFileSync(join(b, 'compare.json'), 'utf8'));
+    expect(doc.counts).toEqual({ identical: 0, samePixels: 0, dither: 2, changed: 2, onlyInA: 0, onlyInB: 0 });
+    expect(doc.dither.map((d) => d.name)).toEqual(['minus2.png', 'two.png']);
+  }, 60_000);
+
+  it('passes (exit 0) when only dither pairs differ', () => {
+    const [a, b] = folders('dither-pass', { 'g.png': png(4, 4) }, { 'g.png': png(4, 4, () => [11, 21, 31]) });
+    const r = run(a, b);
+    expect(r.stdout).toContain('0 identical · 0 same pixels · 1 dither · 0 changed · 0 only in A · 0 only in B');
     expect(r.status).toBe(0);
   }, 60_000);
 
