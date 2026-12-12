@@ -11,6 +11,12 @@
 // Every root a test uses (the real hub-ui, the fixtures of `scripts/logic-fixtures/`) is a small app of its own: its
 // `tsconfig.json`, its payload stand-in at `src/lib/bridge/types.ts`, and its cases under `src/lib/` or `src/pages/`.
 // PAYLOAD_FILES and the scope globs are relative to that root, and only `<root>/src/` is listed in `files`.
+//
+// Shared by the rules (one walker serves derive, flows and the dump): `collectReads(file)` is the traversal behind
+// `reads(file)`, each read carrying the template expression it came from (`site`, null in script code); `bridgeMethod`
+// names the bridge method a call goes to (`api.save(…)` → `save`; derive treats it as an allowed destination, flows
+// finds the writes with it); `BRIDGE_CLIENT` and `FORMAT_FILE` name the two files whose declarations the rules
+// recognise by identity; `oneLine` is the one-line, capped text of findings, dump lines and flows' lines.
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
@@ -24,12 +30,21 @@ export const VIEW_FILE = join(HUB_UI, 'src', 'lib', 'view.ts');
 
 /** The files whose types are "payload": the shapes the engine sends (D2). Relative to the program's root. */
 export const PAYLOAD_FILES = ['src/lib/bridge/types.gen.ts', 'src/lib/bridge/types.ts', 'src/lib/bridge/events.ts'];
+/** The bridge's one client (`export const api`) and the formatting helpers, root-relative like PAYLOAD_FILES. */
+export const BRIDGE_CLIENT = 'src/lib/bridge/client.ts';
+export const FORMAT_FILE = 'src/lib/format.ts';
 export const IN_SCOPE = ['src/pages/**', 'src/lib/**'];
 export const OUT_OF_SCOPE = ['src/lib/bridge/**', 'src/lib/format.ts', 'src/lib/view.ts', 'src/lib/dev/**', '**/*.test.ts'];
 
 /** Whether a root-relative, `/`-separated path is checked by the rules. */
 export function inScope(path) {
   return IN_SCOPE.some((g) => matchesGlob(path, g)) && !OUT_OF_SCOPE.some((g) => matchesGlob(path, g));
+}
+
+/** `text` on one line (whitespace runs collapsed), cut at `max` characters with an ellipsis. */
+export function oneLine(text, max = 80) {
+  const one = text.replace(/\s+/g, ' ').trim();
+  return one.length > max ? `${one.slice(0, max)}…` : one;
 }
 
 /** An internal error of the checker's input (a file svelte2tsx cannot read, a template expression the TSX lost).
@@ -435,8 +450,9 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
   // --- payload types (D2): what the engine sends, as far as the type tells
   const payloadAbs = new Set(PAYLOAD_FILES.map((f) => `${root}/${f}`));
   const declaredIn = (symbol, test) => !!symbol?.declarations?.some((d) => test(d.getSourceFile()));
-  const inPayloadFile = (symbol) => declaredIn(symbol, (sf) => payloadAbs.has(sf.fileName));
   const inLibFile = (symbol) => declaredIn(symbol, (sf) => program.isSourceFileDefaultLibrary(sf));
+  // A global the payload files only augment (`interface Window { dj?: Sink }` in events.ts) is the platform's, not payload.
+  const inPayloadFile = (symbol) => declaredIn(symbol, (sf) => payloadAbs.has(sf.fileName)) && !inLibFile(symbol);
   const nullish = (t) => (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0;
   const PAYLOAD_WRAPPERS = new Set(['Pick', 'Omit', 'Partial', 'Readonly']);
 
@@ -636,33 +652,48 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
 
   /**
    * Every distinct payload read of a file, with its original position, sorted: the script code of `scriptRoots(file)`
-   * (`where`: 'script') and each template expression's subtree (`where`: its position, `:<name>` appended when it has
-   * one: `prop:tone`, `class:dim`, `handler:click`, `other:bind:value`). A read in svelte2tsx's generated code has no
-   * position and is not the author's: left out. Rules classify these; the dump prints them.
+   * (`where`: 'script', `site`: null) and each template expression's subtree (`where`: its position, `:<name>`
+   * appended when it has one: `prop:tone`, `class:dim`, `handler:click`, `other:bind:value`; `site`: that
+   * `templateExpressions` entry). A read in svelte2tsx's generated code has no position and is not the author's: left
+   * out. Rules classify these; the dump prints them. `reads` is the cached call.
    */
-  const readsCache = new Map();
-  const reads = (file) => {
-    let out = readsCache.get(file);
-    if (out) return out;
-    out = [];
+  const collectReads = (file) => {
+    const out = [];
     const seen = new Set();
-    const collect = (start, stopAt, where) => {
+    const collect = (start, stopAt, where, site) => {
       const visit = (n) => {
         const r = payloadRead(n, stopAt);
         if (r && !seen.has(r.node)) {
           seen.add(r.node);
           const at = position(file, r.node);
-          if (at) out.push({ ...r, line: at.line, col: at.col, at: atOf(file, r.node), where });
+          if (at) out.push({ ...r, line: at.line, col: at.col, at: atOf(file, r.node), where, site });
         }
         ts.forEachChild(n, visit);
       };
       visit(start);
     };
-    for (const st of scriptRoots(file)) collect(st, undefined, 'script');
-    for (const e of templateExpressions(file)) collect(e.tsNode, e.tsNode, e.name ? `${e.position}:${e.name}` : e.position);
-    out.sort((a, b) => a.line - b.line || a.col - b.col);
-    readsCache.set(file, out);
+    for (const st of scriptRoots(file)) collect(st, undefined, 'script', null);
+    for (const e of templateExpressions(file)) collect(e.tsNode, e.tsNode, e.name ? `${e.position}:${e.name}` : e.position, e);
+    return out.sort((a, b) => a.line - b.line || a.col - b.col);
+  };
+  const readsCache = new Map();
+  const reads = (file) => {
+    let out = readsCache.get(file);
+    if (!out) readsCache.set(file, out = collectReads(file));
     return out;
+  };
+
+  // --- the bridge
+  const bridgeAbs = `${root}/${BRIDGE_CLIENT}`;
+  /** `api.<m>(…)` / `api?.<m>(…)` where `api` is the variable `api` of BRIDGE_CLIENT (an import, an alias): `m`, else null. */
+  const bridgeMethod = (call) => {
+    const callee = call?.expression;
+    if (!call || !ts.isCallExpression(call) || !callee || !ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression)) return null;
+    let symbol = symbolOfName(callee.expression);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const isApi = !!symbol?.declarations?.some((d) => ts.isVariableDeclaration(d) && ts.isIdentifier(d.name) && d.name.text === 'api'
+      && d.getSourceFile().fileName === bridgeAbs);
+    return isApi ? callee.name.text : null;
   };
 
   return {
@@ -671,6 +702,6 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
     fileOf: (sf) => bySf.get(sf),
     viewReasons,
     scriptRoots, templateExpressions, position, textOf, toOriginal, hostDiagnostics,
-    isPayloadType, payloadRead, reads, isViewCall, viewRoots, isViewSymbol, atOf,
+    isPayloadType, payloadRead, collectReads, reads, bridgeMethod, isViewCall, viewRoots, isViewSymbol, atOf,
   };
 }

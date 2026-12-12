@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The logic checker (issue 39 phase 5): rules over one TypeScript program of hub-ui/src (scripts/logic/program.mjs),
-// `.svelte` files read as svelte2tsx's TSX, positions mapped back to the .svelte source. Rules register in RULES
-// below (`derive`, `flows`); a run lists what fails, and `--dump` prints what the walker sees without judging it.
+// `.svelte` files read as svelte2tsx's TSX, positions mapped back to the .svelte source. Rules are registered in RULES
+// below (`derive`; `flows` joins it); a run lists what fails, and `--dump` prints what the walker sees without judging it.
 //
 //   node scripts/logic.mjs                       every rule, every in-scope file
 //   node scripts/logic.mjs --only derive         one rule
@@ -17,9 +17,10 @@ import { relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { HUB_UI, LogicError, loadProgram } from './logic/program.mjs';
 import { dumpFiles } from './logic/dump.mjs';
+import { deriveRule } from './logic/derive.mjs';
 
-/** name → `(logic, { file, json }) → { failing: number, lines: string[], json: object }`. Rules add themselves here. */
-export const RULES = new Map();
+/** name → `(logic, { file, json }) → { failing: number, lines: string[], json: object }`. */
+export const RULES = new Map([['derive', deriveRule]]);
 
 const USAGE = `usage: node scripts/logic.mjs [--only <rule>] [--file <path>] [--json]
        node scripts/logic.mjs --dump [<path>…] [--json]
@@ -64,7 +65,7 @@ export async function run(argv, out = (s) => process.stdout.write(s)) {
     out(`${USAGE}\n`);
     return 0;
   }
-  if (args.only && !RULES.has(args.only)) usage(`unknown rule ${args.only} (rules: ${RULES.size ? [...RULES.keys()].join(', ') : 'none'})`);
+  if (args.only && !RULES.has(args.only)) usage(`unknown rule ${args.only} (rules: ${[...RULES.keys()].join(', ')})`);
 
   const t0 = performance.now();
   const logic = loadProgram({ root: HUB_UI });
@@ -78,11 +79,6 @@ export async function run(argv, out = (s) => process.stdout.write(s)) {
 
   const file = args.file ? programPath(logic, args.file) : null;
   const names = args.only ? [args.only] : [...RULES.keys()];
-  if (names.length === 0) {
-    const svelte = logic.files.filter((f) => f.kind === 'svelte').length;
-    out(args.json ? '{}\n' : `logic: ${logic.files.length} files (${svelte} .svelte) loaded in ${Math.round(ms)} ms; no rules registered\n`);
-    return 0;
-  }
   let failing = 0;
   const json = {};
   for (const name of names) {

@@ -1,0 +1,532 @@
+// The `derive` rule of the logic checker (issue 39 phase 5, design §9.1): the window computes no fact, decision or
+// state. In every in-scope file, an expression that reads a payload value (program.mjs `reads`) may be only one of
+// the allowed forms below or a view value (state that stays in the window, `view()` in src/lib/view.ts); anything
+// else is a finding `{ rule: 'derive', file, at, kind, line, col, text }`, matched against `derive-allow.json`
+// by place (allow.mjs).
+//
+// How a read is judged: `climb` walks from the read's node to its parents, step by step, with a state:
+//   P  an allowed value (the payload value as is, formatted text, a literal)
+//   C  a condition (a boolean the payload decides: `r.state === 'a'`, `!r.note`, a payload guard)
+//   S  a selection result (`sel === r.id`, `open.has(r.id)`: view state compared with payload)
+//   X  disallowed; `kind` says the first step that made it so (KINDS)
+// and ends where the value is used: stored, returned, shown (a value position: P and S pass, C does not), tested
+// (a condition position: C and S pass, P must be a presence test), or handed to a function that is allowed to
+// receive it. Once X, the climb goes on through every expression parent: an expression holding a disallowed one is
+// not an allowed form, so the finding sits on the outermost expression (`(a.x + b.y) > 3` is one finding).
+// The table of steps is in `step`, row for row as in the design (rows 1-15).
+//
+// Template reads never climb above their site's `tsNode` (svelte2tsx's scaffolding sits there); script reads never
+// above their statement; nothing climbs into a function from its body (a read in a callback ends at the callback's
+// own statements). `climb` returns where a climb ended (`end`), for the groups that follow values through copies.
+//
+// `derive(logic)` → findings; `deriveRun` also says how many rounds ran; `deriveRule` is the registry entry of
+// logic.mjs (findings, allow file, FAIL lines and the summary).
+import { join } from 'node:path';
+import ts from 'typescript';
+import { ALLOW_FILE, allowLines, matchAllow, readAllow } from './allow.mjs';
+import { FORMAT_FILE, LogicError, PAYLOAD_FILES, oneLine } from './program.mjs';
+
+/** The kinds of finding, in the order the allow file and the reports list them. */
+export const KINDS = ['arith', 'compare', 'method', 'lookup', 'string', 'call', 'cast', 'meaning', 'view-misuse'];
+/** Attributes and props that carry a meaning (a tone, dimming, a badge): the engine decides them, the window passes them on. */
+export const MEANING_PROPS = ['tone', 'dim', 'badge'];
+/** `class:<n>` directives that carry a meaning, the design language's 20 names. */
+export const MEANING_CLASSES = ['dim', 'off', 'muted', 'bad', 'ok', 'good', 'warn', 'problem', 'risky', 'better', 'gain', 'loss',
+  'missing', 'nofile', 'gone', 'away', 'rejected', 'differs', 'invalid', 'err'];
+
+const K = ts.SyntaxKind;
+const P = 'P', C = 'C', S = 'S', X = 'X';
+const ASSIGN_VALUE = new Set([K.EqualsToken, K.QuestionQuestionEqualsToken, K.BarBarEqualsToken, K.AmpersandAmpersandEqualsToken]);
+const ARITH = new Set([K.MinusToken, K.AsteriskToken, K.SlashToken, K.PercentToken, K.AsteriskAsteriskToken, K.LessThanLessThanToken,
+  K.GreaterThanGreaterThanToken, K.GreaterThanGreaterThanGreaterThanToken, K.AmpersandToken, K.BarToken, K.CaretToken,
+  K.MinusEqualsToken, K.AsteriskEqualsToken, K.SlashEqualsToken, K.PercentEqualsToken, K.AsteriskAsteriskEqualsToken,
+  K.LessThanLessThanEqualsToken, K.GreaterThanGreaterThanEqualsToken, K.GreaterThanGreaterThanGreaterThanEqualsToken,
+  K.AmpersandEqualsToken, K.BarEqualsToken, K.CaretEqualsToken]);
+const PLUS = new Set([K.PlusToken, K.PlusEqualsToken]);
+const EQUALITY = new Set([K.EqualsEqualsToken, K.ExclamationEqualsToken, K.EqualsEqualsEqualsToken, K.ExclamationEqualsEqualsToken]);
+const COMPARE = new Set([K.LessThanToken, K.GreaterThanToken, K.LessThanEqualsToken, K.GreaterThanEqualsToken, K.InKeyword, K.InstanceOfKeyword]);
+const VIEW_READS = new Set(['has', 'includes', 'get']);
+/** Lib methods whose first argument is a lookup key (row 12 f2), by the interface that declares them. */
+const LOOKUP_METHODS = new Map([
+  ...['Map', 'WeakMap', 'ReadonlyMap', 'Set', 'WeakSet', 'ReadonlySet'].map((c) => [c, new Set(['get', 'has', 'set', 'delete'])]),
+  ...['Array', 'ReadonlyArray', 'String'].map((c) => [c, new Set(['includes', 'indexOf', 'lastIndexOf'])]),
+]);
+const STRIP = [ts.isParenthesizedExpression, ts.isNonNullExpression, ts.isSatisfiesExpression];
+
+const kindName = (node) => ts.SyntaxKind[node.kind];
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the climb asks of types and symbols; one set per loaded program.
+
+const toolsOf = new WeakMap();
+function tools(logic) {
+  let t = toolsOf.get(logic);
+  if (t) return t;
+  const { checker, program } = logic;
+  const typeAt = (n) => checker.getTypeAtLocation(n);
+  const members = (type) => (type.isUnion() ? type.types : [type]);
+  const nullish = (type) => (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0;
+  const nonNullish = (type) => members(type).filter((m) => !nullish(m));
+  const unalias = (symbol) => (symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+  const rootAbs = (rel) => `${logic.root}/${rel}`;
+  const payloadAbs = new Set(PAYLOAD_FILES.map(rootAbs));
+  const formatAbs = rootAbs(FORMAT_FILE);
+  const inFile = (decl, abs) => decl?.getSourceFile().fileName === abs;
+  const isLib = (decl) => !!decl && program.isSourceFileDefaultLibrary(decl.getSourceFile());
+  const inProgram = (decl) => !!decl && !!logic.fileOf(decl.getSourceFile());
+  const inScopeDecl = (decl) => !!decl && !!logic.fileOf(decl.getSourceFile())?.inScope;
+
+  /** The key of a literal type (`s:a`, `n:-1`, `bool:true`, `null`), by value: fresh and regular literal types are two objects. */
+  const literalKey = (type) => {
+    const f = type.flags;
+    if (f & ts.TypeFlags.StringLiteral) return `s:${type.value}`;
+    if (f & ts.TypeFlags.NumberLiteral) return `n:${type.value}`;
+    if (f & ts.TypeFlags.BigIntLiteral) return `b:${type.value.negative ? '-' : ''}${type.value.base10Value}`;
+    if (f & ts.TypeFlags.BooleanLiteral) return `bool:${type.intrinsicName}`;
+    if (f & ts.TypeFlags.Null) return 'null';
+    if (f & ts.TypeFlags.Undefined) return 'undefined';
+    return null;
+  };
+  const isBoolean = (type) => (type.flags & ts.TypeFlags.BooleanLike) !== 0 || (type.isUnion() && type.types.every((m) => m.flags & ts.TypeFlags.BooleanLike));
+  const isStringLike = (type) => (type.flags & ts.TypeFlags.StringLike) !== 0;
+  /** T (truthiness): a presence test. A number's truthiness is a zero test. */
+  const presence = (type) => nonNullish(type).every((m) => !(m.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike)));
+
+  /** fmt's "text": a string, an object whose properties are text, an array of text, or a union of those; null/undefined stripped everywhere. */
+  const isText = (type, depth = 0) => {
+    const parts = nonNullish(type);
+    if (parts.length === 0 || depth > 6) return false;
+    return parts.every((m) => {
+      if (m.flags & ts.TypeFlags.String) return true;
+      if (m.flags & ts.TypeFlags.StringLiteral) return false;
+      if (checker.isArrayType(m)) return isText(checker.getTypeArguments(m)[0], depth + 1);
+      if (m.flags & ts.TypeFlags.Object) {
+        const props = checker.getPropertiesOfType(m);
+        return props.length > 0 && props.every((p) => isText(checker.getTypeOfSymbol(p), depth + 1));
+      }
+      return false;
+    });
+  };
+
+  // --- reads in a file: "holds no read" (L) needs to know where the file's reads are
+  const readSpans = new Map();
+  const holdsRead = (file, e) => {
+    let spans = readSpans.get(file);
+    if (!spans) readSpans.set(file, spans = logic.reads(file).map((r) => [r.node.getStart(file.sf), r.node.getEnd()]));
+    const a = e.getStart(file.sf), b = e.getEnd();
+    return spans.some(([s, t]) => s >= a && t <= b);
+  };
+  /** L: an expression with no read whose type is one literal (`'a'`, `-1`, `NOT_IN_PLAYLIST`, `null`, `undefined`). */
+  const isL = (file, e) => !holdsRead(file, e) && literalKey(typeAt(e)) !== null;
+  /** V: strip parens and `!`; an identifier, property or element access whose base, at any depth, is a view symbol. */
+  const isV = (e) => {
+    while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) e = e.expression;
+    if (ts.isIdentifier(e)) return logic.isViewSymbol(checker.getSymbolAtLocation(e));
+    if (ts.isPropertyAccessExpression(e)) return logic.isViewSymbol(checker.getSymbolAtLocation(e.name)) || isV(e.expression);
+    if (ts.isElementAccessExpression(e)) return isV(e.expression);
+    return false;
+  };
+
+  /** The declaration a call resolves to: its resolved signature's, else the callee symbol's first. */
+  const calleeDecl = (call) => {
+    const sig = checker.getResolvedSignature(call);
+    if (sig?.declaration && !ts.isJSDocSignature(sig.declaration)) return { sig, decl: sig.declaration };
+    const e = call.expression;
+    const symbol = unalias(checker.getSymbolAtLocation(ts.isPropertyAccessExpression(e) ? e.name : e));
+    return { sig, decl: symbol?.declarations?.[0] ?? null };
+  };
+  const isRune = (e) => (ts.isIdentifier(e) && (e.text === '$state' || e.text === '$derived'))
+    || (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === '$state' && e.name.text === 'raw');
+
+  /**
+   * What a call does with the argument the climb comes from (row 12): 'rune' | 'view' | 'fmt' | 'bridge' | 'guard'
+   * | 'view-read' (`has`/`includes`/`get` on a view receiver) | 'view-write' | 'lookup' | 'store' | 'in-scope' | 'other'.
+   */
+  const calleeKind = (call, argIndex) => {
+    if (isRune(call.expression)) return 'rune';
+    if (logic.isViewCall(call)) return 'view';
+    const { sig, decl } = calleeDecl(call);
+    if (decl && inFile(decl, formatAbs) && sig && isText(checker.getReturnTypeOfSignature(sig))) return 'fmt';
+    if (logic.bridgeMethod(call) !== null) return 'bridge';
+    if (decl && payloadAbs.has(decl.getSourceFile().fileName) && sig && checker.getTypePredicateOfSignature(sig)) return 'guard';
+    const callee = call.expression;
+    if (ts.isPropertyAccessExpression(callee)) {
+      const name = callee.name.text;
+      if (isV(callee.expression)) return VIEW_READS.has(name) ? 'view-read' : 'view-write';
+      const owner = decl && isLib(decl) ? decl.parent?.name?.text : null;
+      if (owner && argIndex === 0 && LOOKUP_METHODS.get(owner)?.has(name)) return 'lookup';
+      if ((name === 'set' || name === 'update') && decl?.getSourceFile().fileName.includes('/node_modules/svelte/')) return 'store';
+    }
+    return inScopeDecl(decl) ? 'in-scope' : 'other';
+  };
+
+  t = { typeAt, members, nonNullish, literalKey, isBoolean, isStringLike, presence, isText, holdsRead, isL, isV, calleeKind, inProgram, checker };
+  toolsOf.set(logic, t);
+  return t;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The climb
+
+/** Where a node's parent makes the climb end (row 14, and row 8's `case`): `{ type, mode }`, mode `value` | `condition` | `switch` | `for-in` | `case`; else null. */
+function boundaryOf(logic, cur, p) {
+  switch (p.kind) {
+    case K.VariableDeclaration: case K.PropertyDeclaration: case K.Parameter: case K.BindingElement:
+      return p.initializer === cur ? { type: 'initializer', mode: 'value' } : null;
+    case K.BinaryExpression:
+      return ASSIGN_VALUE.has(p.operatorToken.kind) ? { type: 'assign', mode: 'value' } : null;
+    case K.ReturnStatement: return { type: 'return', mode: 'value' };
+    case K.ThrowStatement: return { type: 'throw', mode: 'value' };
+    case K.ExpressionStatement: return { type: 'statement', mode: 'value' };
+    case K.VoidExpression: return { type: 'void', mode: 'value' };
+    case K.DeleteExpression: return { type: 'delete', mode: 'value' };
+    case K.ExportAssignment: return { type: 'export', mode: 'value' };
+    case K.ArrowFunction: return p.body === cur ? { type: 'return', mode: 'value' } : null;
+    case K.ForStatement:
+      return p.condition === cur ? { type: 'condition', mode: 'condition' } : { type: 'statement', mode: 'value' };
+    case K.ForOfStatement: return { type: 'for-of', mode: 'value' };
+    case K.ForInStatement: return { type: 'for-in', mode: 'for-in' };
+    case K.IfStatement: case K.WhileStatement: case K.DoStatement: return { type: 'condition', mode: 'condition' };
+    case K.SwitchStatement: return { type: 'switch', mode: 'switch' };
+    case K.CaseClause: return p.expression === cur ? { type: 'case', mode: 'case' } : null;
+    case K.CallExpression:
+      return logic.isViewCall(p) && p.arguments[0] === cur ? { type: 'view', mode: 'value' } : null;
+    default: return null;
+  }
+}
+
+/** Parents the climb passes through when the state is X (anything that holds the disallowed expression). */
+const X_THROUGH = new Set([K.ParenthesizedExpression, K.NonNullExpression, K.SatisfiesExpression, K.AsExpression, K.TypeAssertionExpression,
+  K.AwaitExpression, K.TemplateExpression, K.TaggedTemplateExpression, K.BinaryExpression, K.PrefixUnaryExpression, K.PostfixUnaryExpression,
+  K.TypeOfExpression, K.ConditionalExpression, K.PropertyAccessExpression, K.ElementAccessExpression, K.CallExpression, K.NewExpression,
+  K.SpreadElement, K.ArrayLiteralExpression, K.ObjectLiteralExpression, K.ComputedPropertyName]);
+
+/**
+ * Judges one read. `file` is the read's file (a Logic `files` entry), `read` an entry of `logic.reads(file)` (with
+ * its `site`). Returns `{ ok: true, state, node, end }` (the climb ended on an allowed use: `end` = `{ type, parent,
+ * child, index }`, `type` one of 'site', 'initializer', 'assign', 'return', 'statement', 'condition', 'switch', 'for-of',
+ * 'for-in', 'void', 'delete', 'throw', 'export', 'view', 'ternary-test', 'bridge', 'view-write', 'store', 'in-scope', 'argument')
+ * or `{ ok: false, kind, node }`: `node` is where the disallowed expression ends, `kind` its first disallowed step.
+ */
+export function climb(logic, file, read) {
+  const t = tools(logic);
+  const { typeAt } = t;
+  const site = read.site ?? null;
+  const stopAt = site?.tsNode ?? null;
+  const siteMode = !site ? null
+    : site.position === 'if' || (site.position === 'class' && !MEANING_CLASSES.includes(site.name)) ? 'condition'
+      : isMeaningSite(site) ? 'free' : 'value';
+  let cur = read.node, state = P, kind = null;
+  const bad = (k) => { if (state !== X) { state = X; kind = k; } };
+  const fail = () => ({ ok: false, kind, node: cur });
+  const ok = (end) => ({ ok: true, state, node: cur, end });
+  /** The end of a climb in a value or condition position. */
+  const finish = (mode, end) => {
+    if (state === X) return fail();
+    if (mode === 'free') return ok(end);
+    if (mode === 'value' && state === C) bad('compare');
+    if (mode === 'condition' && state === P && !t.presence(typeAt(cur))) bad('compare');
+    return state === X ? fail() : ok(end);
+  };
+  /** The parent the climb goes on from: a template span is one step with its template, a property is one with its object
+   * literal (unless the property itself is the site's expression: svelte2tsx's `{ preview }` shorthand prop). */
+  const up = (p) => (p === stopAt ? p : ts.isTemplateSpan(p) || isPropertyContainer(p) ? p.parent : p);
+  const noRule = (p) => {
+    const at = logic.position(file, cur) ?? { line: read.line, col: read.col };
+    return new LogicError(`${file.path}:${at.line}:${at.col} derive: no rule for ${kindName(p)} around ${oneLine(logic.textOf(file, p))}`);
+  };
+
+  for (;;) {
+    if (cur === stopAt) return finish(siteMode, { type: 'site', parent: cur.parent, child: cur });
+    const p = cur.parent;
+    if (!p) throw new LogicError(`${file.path}: derive: a climb left the file at ${kindName(cur)}`);
+
+    // row 14: boundaries and condition positions
+    const b = boundaryOf(logic, cur, p);
+    if (b) {
+      const end = { type: b.type, parent: p, child: cur };
+      if (b.mode === 'case') { bad('compare'); return fail(); }                       // row 8
+      if (b.mode === 'switch') {
+        if (state === P && !switchCovers(t, file, p, cur)) bad('compare');
+        return state === X ? fail() : ok(end);
+      }
+      if (b.mode === 'for-in') {
+        if (state === P) bad('call');
+        return state === X ? fail() : ok(end);
+      }
+      return finish(b.mode, end);
+    }
+
+    if (state === X) {
+      if (!X_THROUGH.has(p.kind) && !isPropertyContainer(p) && !ts.isTemplateSpan(p)) throw noRule(p);
+      cur = up(p);
+      continue;
+    }
+
+    switch (p.kind) {
+      // row 1
+      case K.ParenthesizedExpression: case K.NonNullExpression: case K.SatisfiesExpression:
+        cur = p; break;
+      case K.AsExpression: case K.TypeAssertionExpression:
+        if (p.type.kind === K.AnyKeyword || p.type.kind === K.UnknownKeyword) bad('cast');
+        cur = p; break;
+      // row 2
+      case K.AwaitExpression: cur = p; break;
+      // row 3
+      case K.TemplateSpan: {
+        const te = p.parent;
+        if (!(state === P && te.templateSpans.length === 1 && te.head.text === '' && p.literal.text === '')) bad('string');
+        cur = te; break;
+      }
+      case K.TaggedTemplateExpression: bad('call'); cur = p; break;
+      case K.BinaryExpression: {
+        const op = p.operatorToken.kind, other = p.left === cur ? p.right : p.left;
+        if (op === K.QuestionQuestionToken) {                                            // row 4
+          if (state !== P) bad('compare');
+        } else if (op === K.AmpersandAmpersandToken || op === K.BarBarToken) {          // row 5
+          if (p.left === cur && state === P && !t.presence(typeAt(cur))) bad('compare');
+          else if (state === S && !t.holdsRead(file, other)) state = S;
+          else state = t.isBoolean(typeAt(p)) || state === C ? C : P;
+        } else if (EQUALITY.has(op)) {                                                   // row 7
+          if (state !== P) bad('compare');
+          else if (t.isL(file, other) && ['null', 'undefined'].includes(t.literalKey(typeAt(other)))) state = C;
+          else if (t.isL(file, other)) {
+            const key = t.literalKey(typeAt(other));
+            if (t.nonNullish(typeAt(cur)).some((m) => t.literalKey(m) === key)) state = C; else bad('compare');
+          } else if (t.isV(other)) state = S;
+          else bad('compare');
+        } else if (COMPARE.has(op)) bad('compare');                                      // row 8
+        else if (PLUS.has(op)) bad(t.isStringLike(typeAt(p.left)) || t.isStringLike(typeAt(p.right)) ? 'string' : 'arith');   // row 9
+        else if (ARITH.has(op)) bad('arith');
+        else throw noRule(p);
+        cur = p; break;
+      }
+      case K.PrefixUnaryExpression:
+        if (p.operator === K.ExclamationToken) {                                         // row 6
+          if (state === P) { if (t.presence(typeAt(cur))) state = C; else bad('compare'); }
+        } else bad('arith');                                                             // row 9
+        cur = p; break;
+      case K.PostfixUnaryExpression: bad('arith'); cur = p; break;
+      case K.TypeOfExpression: bad('compare'); cur = p; break;                           // row 8
+      case K.ConditionalExpression:                                                      // row 10
+        if (p.condition === cur) {
+          if (state === P && !t.presence(typeAt(cur))) { bad('compare'); cur = p; break; }
+          return ok({ type: 'ternary-test', parent: p, child: cur });
+        }
+        cur = p; break;
+      case K.PropertyAccessExpression: {                                                 // row 11
+        const decls = t.checker.getSymbolAtLocation(p.name)?.declarations;
+        if (!decls?.some((d) => t.inProgram(d))) bad('method');
+        cur = p; break;
+      }
+      case K.ElementAccessExpression:
+        if (p.expression === cur) {
+          const arg = p.argumentExpression;
+          if (ts.isNumericLiteral(arg) || ts.isStringLiteralLike(arg)) { /* a literal index the chain did not take: same state */ }
+          else if (t.isV(arg)) { /* the selected item */ } else bad('lookup');
+        } else if (t.isV(p.expression)) state = S;                                       // t[cur], t a view value
+        else bad('lookup');
+        cur = p; break;
+      case K.CallExpression: case K.NewExpression: {                                     // row 12
+        if (p.expression === cur) { bad('call'); cur = p; break; }
+        const index = p.arguments?.indexOf(cur) ?? -1;
+        if (index < 0) throw noRule(p);
+        const what = t.calleeKind(p, index);
+        if (what === 'rune') { cur = p; break; }
+        if (state === C) { bad('compare'); cur = p; break; }
+        if (what === 'fmt') { state = P; cur = p; break; }
+        if (what === 'guard') { state = C; cur = p; break; }
+        if (what === 'view-read') { state = S; cur = p; break; }
+        if (what === 'lookup') { bad('lookup'); cur = p; break; }
+        if (what === 'other' || what === 'view') { bad('call'); cur = p; break; }
+        return ok({ type: what === 'view-write' || what === 'store' || what === 'bridge' ? what : 'in-scope', parent: p, child: cur, index });
+      }
+      // row 13
+      case K.SpreadElement: cur = p; break;
+      case K.ArrayLiteralExpression: if (state === C) bad('compare'); cur = p; break;
+      case K.PropertyAssignment: case K.ShorthandPropertyAssignment: case K.SpreadAssignment:
+        if (state === C) bad('compare');
+        cur = up(p); break;
+      case K.ComputedPropertyName: bad('lookup'); cur = p; break;
+      default: throw noRule(p);
+    }
+  }
+}
+
+/** Property assignments climb to their object literal. */
+const isPropertyContainer = (p) => p.kind === K.PropertyAssignment || p.kind === K.ShorthandPropertyAssignment || p.kind === K.SpreadAssignment;
+
+/** `switch (P)` passes when every `case` is a literal that is a member of P's type (row 7's test, once per case). */
+function switchCovers(t, file, sw, cur) {
+  const members = t.nonNullish(t.typeAt(cur)).map((m) => t.literalKey(m));
+  return sw.caseBlock.clauses.every((c) => !ts.isCaseClause(c)
+    || (t.isL(file, c.expression) && members.includes(t.literalKey(t.typeAt(c.expression)))));
+}
+
+const isMeaningSite = (site) => ((site.position === 'attribute' || site.position === 'prop') && MEANING_PROPS.includes(site.name))
+  || (site.position === 'class' && MEANING_CLASSES.includes(site.name));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Findings
+
+/** Parens and non-`any` casts stripped: the expression a meaning position really holds. */
+function stripped(e) {
+  for (;;) {
+    if (ts.isParenthesizedExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+    else if ((ts.isAsExpression(e) || ts.isTypeAssertionExpression(e)) && e.type.kind !== K.AnyKeyword && e.type.kind !== K.UnknownKeyword) e = e.expression;
+    else return e;
+  }
+}
+
+/** Meaning positions pass a value on as is: the whole expression is a read, `<read> ?? L`, L or V. */
+function isPlainMeaning(t, file, site, siteReads) {
+  const e = stripped(site.tsNode);
+  const isRead = (n) => siteReads.some((r) => r.node === n);
+  if (isRead(e)) return true;
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === K.QuestionQuestionToken && isRead(stripped(e.left))) {
+    return t.isL(file, e.right) || t.isV(e.right);
+  }
+  return t.isL(file, e) || t.isV(e);
+}
+
+/** Every candidate of one file: `{ node, kind, line, col }` (line/col: the read's, for a node starting in generated code). */
+function candidatesOf(logic, file) {
+  const t = tools(logic);
+  const out = [];
+  const bySite = new Map();
+  for (const read of logic.reads(file)) {
+    // a payload function being called (a guard like `isA(r)`) is not a value: the call is judged by its arguments
+    const p = read.node.parent;
+    if (p && (ts.isCallExpression(p) || ts.isNewExpression(p)) && p.expression === read.node && t.typeAt(read.node).getCallSignatures().length > 0) continue;
+    const r = climb(logic, file, read);
+    if (!r.ok) out.push({ node: r.node, kind: r.kind, line: read.line, col: read.col });
+    if (read.site) {
+      if (!bySite.has(read.site)) bySite.set(read.site, []);
+      bySite.get(read.site).push(read);
+    }
+  }
+  for (const [site, siteReads] of bySite) {
+    if (isMeaningSite(site) && !isPlainMeaning(t, file, site, siteReads)) {
+      out.push({ node: site.tsNode, kind: 'meaning', line: siteReads[0].line, col: siteReads[0].col });
+    }
+  }
+  // view(): only `$state(view(…))` / `$state.raw(view(…))` declarations with a literal reason make view values
+  if (file.source.includes('view(')) {
+    const roots = new Map(logic.viewRoots(file).map((v) => [v.call, v]));
+    const seen = new Set();
+    const visit = (n) => {
+      if (logic.isViewCall(n) && !seen.has(n)) {
+        seen.add(n);
+        const root = roots.get(n);
+        if (!root || root.reason === null) out.push({ node: n, kind: 'view-misuse', line: 0, col: 0 });
+      }
+      ts.forEachChild(n, visit);
+    };
+    for (const st of logic.scriptRoots(file)) visit(st);
+    for (const e of logic.templateExpressions(file)) visit(e.tsNode);
+  }
+  return out;
+}
+
+const PRECEDENCE = (kind) => (kind === 'view-misuse' ? 0 : kind === 'meaning' ? 2 : 1);
+
+/**
+ * Equal nodes become one finding (kind: view-misuse, then the first disallowed step of the earliest read, then
+ * meaning); a candidate inside another's node is dropped. Each result: `{ node, kind, line, col, start, end }`.
+ */
+function mergeCandidates(logic, file, candidates) {
+  const byNode = new Map();
+  for (const c of candidates) {
+    if (!byNode.has(c.node)) byNode.set(c.node, []);
+    byNode.get(c.node).push(c);
+  }
+  const merged = [];
+  for (const [node, list] of byNode) {
+    const best = list.reduce((a, c) => (PRECEDENCE(c.kind) - PRECEDENCE(a.kind) || c.line - a.line || c.col - a.col) < 0 ? c : a);
+    const at = logic.position(file, node);
+    merged.push({ node, kind: best.kind, line: at?.line ?? best.line, col: at?.col ?? best.col, start: node.getStart(file.sf), end: node.getEnd() });
+  }
+  merged.sort((a, b) => a.start - b.start || b.end - a.end);
+  const kept = [];
+  let reach = -1;
+  for (const c of merged) {
+    if (c.end <= reach) continue;
+    kept.push(c);
+    reach = c.end;
+  }
+  return kept;
+}
+
+/** The derive findings of one file (see `deriveRun`). */
+function deriveFile(logic, file) {
+  return mergeCandidates(logic, file, candidatesOf(logic, file)).map((c) => ({
+    rule: 'derive',
+    file: file.path,
+    at: logic.atOf(file, c.node),
+    kind: c.kind,
+    line: c.line,
+    col: c.col,
+    text: oneLine(logic.textOf(file, c.node)),
+  }));
+}
+
+const KIND_ORDER = new Map(KINDS.map((k, i) => [k, i]));
+const byPlace = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || a.line - b.line || a.col - b.col || KIND_ORDER.get(a.kind) - KIND_ORDER.get(b.kind);
+
+/**
+ * Runs the rule over every in-scope file (or `file` alone).
+ * @returns {{ findings: object[], rounds: number, carriers: { values: number, functions: number } }}
+ */
+export function deriveRun(logic, { file = null } = {}) {
+  const findings = [];
+  for (const f of logic.files) if (f.inScope && (file === null || f.path === file)) findings.push(...deriveFile(logic, f));
+  return { findings: findings.sort(byPlace), rounds: 1, carriers: { values: 0, functions: 0 } };
+}
+
+/** @returns {object[]} the findings, sorted by file, line, column, kind */
+export function derive(logic, options) {
+  return deriveRun(logic, options).findings;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The registry entry
+
+/**
+ * `derive` as logic.mjs runs it: the findings matched against the allow file, the FAIL lines and the summary.
+ * @returns {{ failing: number, lines: string[], json: object }}
+ */
+export function deriveRule(logic, { file = null, allowPath = join(logic.root, ALLOW_FILE) } = {}) {
+  const run = deriveRun(logic, { file });
+  const allow = readAllow(allowPath, logic.viewReasons);
+  const entries = file ? allow.entries.derive.filter((e) => e.file === file) : allow.entries.derive;
+  // a file with errors matches nothing: all its findings would bury them
+  const match = allow.errors.length ? { allowed: [], failing: [], stale: [], wrongCount: [] } : matchAllow(run.findings, entries);
+  const lines = [
+    ...match.failing.map((f) => `FAIL derive ${f.file}:${f.line}:${f.col} ${f.at} ${f.kind}: ${f.text}`),
+    ...allowLines(match, allow.errors),
+  ];
+  const failing = lines.length;
+  const places = new Set(run.findings.map((f) => `${f.file}\0${f.at}`)).size;
+  const count = (pick) => match.allowed.filter(pick).reduce((n, a) => n + a.found, 0);
+  const summary = {
+    findings: run.findings.length,
+    places,
+    allowed: count(() => true),
+    debt: count((a) => a.entry.reason === 'debt'),
+    view: count((a) => a.entry.reason !== 'debt'),
+    failing,
+    missingAllow: allow.missing,
+  };
+  lines.push(`derive: ${summary.findings} findings in ${summary.places} places · ${summary.allowed} allowed (${summary.debt} debt, ${summary.view} view)`
+    + ` · ${summary.failing} failing${allow.missing ? ` · no ${ALLOW_FILE}` : ''}`);
+  return {
+    failing,
+    lines,
+    json: {
+      findings: run.findings,
+      summary,
+      allow: { errors: allow.errors, failing: match.failing, stale: match.stale, wrongCount: match.wrongCount },
+      carriers: { ...run.carriers, rounds: run.rounds },
+    },
+  };
+}

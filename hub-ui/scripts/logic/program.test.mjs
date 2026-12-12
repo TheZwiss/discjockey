@@ -533,15 +533,8 @@ describe('logic.mjs', () => {
   const script = join(HUB_UI, 'scripts', 'logic.mjs');
   const cli = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: HUB_UI, encoding: 'utf8' });
 
-  it('a plain run loads the program and says no rules are registered', () => {
-    const r = cli();
-    expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/^logic: \d+ files \(\d+ \.svelte\) loaded in \d+ ms; no rules registered\n$/);
-    expect(cli('--json').stdout).toBe('{}\n');
-  }, 60_000);
-
   it('a usage error exits 2 with the message and the usage, no stack, before the program loads', () => {
-    for (const args of [['--only', 'derive'], ['--nonsense'], ['--dump', '--only', 'x'], ['stray']]) {
+    for (const args of [['--only', 'nosuch'], ['--nonsense'], ['--dump', '--only', 'x'], ['stray']]) {
       const t0 = Date.now();
       const r = cli(...args);
       expect(r.status, args.join(' ')).toBe(2);
@@ -549,7 +542,7 @@ describe('logic.mjs', () => {
       expect(r.stderr).not.toMatch(/\n\s+at /);
       expect(Date.now() - t0, args.join(' ')).toBeLessThan(1500);
     }
-    expect(cli('--only', 'derive').stderr.split('\n')[0]).toBe('logic: unknown rule derive (rules: none)');
+    expect(cli('--only', 'nosuch').stderr.split('\n')[0]).toBe('logic: unknown rule nosuch (rules: derive)');
   }, 60_000);
 
   it('a path outside the program exits 2', () => {

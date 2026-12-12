@@ -6,14 +6,7 @@
 //     view <line>:<col> <name> <reason|->
 //     read <line>:<col> <at> <where> <chain>
 // and one totals line at the end. `view` lines come first; `read` lines are by line, then column.
-
-const CHAIN_MAX = 80;
-
-/** A chain on one line, cut at CHAIN_MAX characters with an ellipsis. */
-function shortChain(text) {
-  const one = text.replace(/\s+/g, ' ').trim();
-  return one.length > CHAIN_MAX ? `${one.slice(0, CHAIN_MAX)}…` : one;
-}
+import { oneLine } from './program.mjs';
 
 /**
  * @param {ReturnType<import('./program.mjs').loadProgram>} logic
@@ -34,7 +27,7 @@ export function dumpFiles(logic, paths, { ms }) {
   for (const file of files) {
     const views = [...logic.viewRoots(file)].sort((a, b) => a.line - b.line || a.col - b.col)
       .map((v) => ({ line: v.line, col: v.col, name: v.name, reason: v.reason }));
-    const reads = logic.reads(file).map((r) => ({ line: r.line, col: r.col, at: r.at, where: r.where, chain: shortChain(r.chain) }));
+    const reads = logic.reads(file).map((r) => ({ line: r.line, col: r.col, at: r.at, where: r.where, chain: oneLine(r.chain) }));
     totals.reads += reads.length;
     totals.scriptReads += reads.filter((r) => r.where === 'script').length;
     totals.markupReads += reads.filter((r) => r.where !== 'script').length;
