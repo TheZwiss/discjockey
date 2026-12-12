@@ -159,3 +159,25 @@ describe('the advance step', () => {
     }
   }, 60_000);
 });
+
+describe('seedRandom', () => {
+  it('gives every page of a shot context the same Math.random sequence, within [0, 1)', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const seq = [];
+      for (let i = 0; i < 2; i++) {
+        const page = await ctx.newPage();
+        await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' }));
+        await page.goto('http://shot.test/');
+        seq.push(await page.evaluate(() => Array.from({ length: 5 }, () => Math.random())));
+        await page.close();
+      }
+      expect(seq[0]).toEqual(seq[1]);
+      expect(new Set(seq[0]).size).toBe(5);
+      expect(seq[0].every((x) => x >= 0 && x < 1)).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});

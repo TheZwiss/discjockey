@@ -233,7 +233,20 @@ export async function newShotContext(browser, options = {}) {
   await ctx.clock.setFixedTime(FIXED_NOW);
   await mutePlayback(ctx);
   await ctx.addInitScript(freezePlaybackPosition);
+  await ctx.addInitScript(seedRandom);
   return ctx;
+}
+
+// Math.random gives the same sequence on every page load of a shot (the shuffled queue's order, the only user of it, was
+// different on every run). mulberry32 from a fixed seed. Pure page code (init script), exported for the test.
+export function seedRandom() {
+  let a = 0x2f6e2b1;
+  Math.random = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 // A playing media element's `currentTime` runs in real time, whatever the page clock says, so the foot's position and
