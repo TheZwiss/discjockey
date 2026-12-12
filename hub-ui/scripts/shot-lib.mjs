@@ -16,10 +16,17 @@
 // "each": "section" (also one PNG per matching element), "width"/"height" (a window of its own: with a
 // width the shot is taken once, at that size; a height alone keeps the widths up to 1280, see sizesFor), "settle": ms (default 250), "fullPage": true,
 // "reducedMotion": "reduce".
+//
+// Every shot context runs at FIXED_NOW in SHOT_TIME_ZONE: Date.now() and new Date() return that instant (timers,
+// requestAnimationFrame and performance.now keep running), so two runs of the same tree print the same times and give
+// the same PNG bytes. A script that opens shots must get its context from newShotContext. startServer (the fake dev
+// server on a free port) lives here too.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const root = resolve(here, '..');
@@ -131,6 +138,23 @@ export async function openShot(ctx, port, shot, size) {
   return { page, errors, ok };
 }
 
+// The one moment every shot lives at: a weekday morning in mid-month, away from any day, month or DST edge (the
+// Dashboard says "Good morning"), and the zone its times are printed in.
+export const FIXED_NOW = '2026-11-20T10:30:00Z';
+export const SHOT_TIME_ZONE = 'UTC';
+
+// The only way a script gets a context for shots: window 1280 × 800 at scale 2 (override with `options`), the zone,
+// the fixed wall time (set once per context; Playwright's clock is context-wide and each call adds an init script)
+// and a muted player, all before any page exists.
+export async function newShotContext(browser, options = {}) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, timezoneId: SHOT_TIME_ZONE, ...options,
+  });
+  await ctx.clock.setFixedTime(FIXED_NOW);
+  await mutePlayback(ctx);
+  return ctx;
+}
+
 // How many shots run at once: half the cores, at most 6 (each is a WebKit page; more starve the dev server).
 export const WORKERS = Math.min(6, Math.max(1, Math.floor(availableParallelism() / 2)));
 
@@ -168,9 +192,34 @@ export async function mutePlayback(target) {
 export async function pool(browser, jobs, workers, fn) {
   let next = 0;
   const worker = async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
-    await mutePlayback(ctx);
+    const ctx = await newShotContext(browser);
     try { while (next < jobs.length) await fn(ctx, jobs[next++]); } finally { await ctx.close(); }
   };
   await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, worker));
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+  });
+}
+
+// Starts the fake-mode dev server (vite --mode fake) on a free port and waits until it answers; `stop()` ends it. It
+// also dies with this process (exit, SIGINT, SIGTERM). Used by rules.mjs and shots.mjs when no --port is given.
+export async function startServer() {
+  const port = await freePort();
+  const proc = spawn(join(root, 'node_modules/.bin/vite'), ['--mode', 'fake', '--strictPort', '--port', String(port)], { cwd: root, stdio: 'ignore' });
+  let exited = false;
+  proc.once('exit', () => { exited = true; });
+  process.on('exit', () => proc.kill('SIGTERM'));   // also when the checker itself dies half-way
+  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => { proc.kill('SIGTERM'); process.exit(code); });
+  for (let i = 0; i < 150; i++) {
+    if (exited) throw new Error('The fake dev server stopped on start');
+    try { if ((await fetch(`http://localhost:${port}/`)).ok) return { port, stop: () => proc.kill('SIGTERM') }; } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  proc.kill('SIGTERM');
+  throw new Error('The fake dev server did not start within 30 s');
 }
