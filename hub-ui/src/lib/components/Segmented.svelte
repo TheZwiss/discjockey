@@ -124,8 +124,9 @@
   button:active { transform: none; }
   button:active:not(.on) { background-color: var(--ctl-press); transition: none; }
   button:focus-visible { outline-offset: -2px; }
-  /* the choice is a background image, which never transitions: a click or an arrow key moves it at once */
-  .on { background-image: linear-gradient(var(--accent-wash-strong), var(--accent-wash-strong)); color: var(--accent-text); }
+  /* the choice moves at once with a click or an arrow key (the chosen segment carries no transition). A plain colour, not
+     a constant gradient: WebKit dithers a gradient, so two shots of the same page differed by a level or two */
+  .on { background-color: var(--accent-wash-strong); color: var(--accent-text); }
   /* in a tight strip the others shorten first; the chosen label keeps up to half the strip: its automatic minimum
      is its content, capped by the max-width (flexbox §4.5), while the others (.tight) may shrink to 0. Only in a
      tight strip: elsewhere the cap would cut a chosen label wider than half the strip although everything fits */
