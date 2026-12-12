@@ -13,7 +13,8 @@
     "shots": "node scripts/shots.mjs",
     "rules": "node scripts/rules.mjs",
     "smoke": "node scripts/smoke-built.mjs",
-    "strings": "node scripts/strings.mjs"
+    "strings": "node scripts/strings.mjs",
+    "logic": "node scripts/logic.mjs"
   },
   "devDependencies": {
     "@jridgewell/trace-mapping": "0.3.31",

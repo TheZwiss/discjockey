@@ -1,9 +1,11 @@
 // The logic program (scripts/logic/program.mjs) on the fixture apps of scripts/logic-fixtures/ and on the real tree.
+import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { parse } from 'svelte/compiler';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { dumpFiles } from './dump.mjs';
 import { HUB_UI, LogicError, inScope, loadProgram, templateSites } from './program.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -457,6 +459,121 @@ describe('atOf', () => {
     expect(logic.atOf(badge, find(badge, 'document.title = tone', ts.isBinaryExpression))).toBe('effect');
     expect(logic.atOf(badge, logic.scriptRoots(badge)[0])).toBe('tone,dim');   // a destructuring `let`: its binding names
   });
+});
+
+describe('dump', () => {
+  it('prints the block of a named file: view lines first, then reads by line and column', () => {
+    const { text, json } = dumpFiles(logic, [PAGE], { ms: 12 });
+    const lines = text.trimEnd().split('\n');
+    expect(lines.slice(0, 12)).toEqual([
+      'src/pages/demo/Page.svelte (svelte, in scope)',
+      '  view 16:7 open open_panel',
+      '  view 17:7 picked selection',
+      '  read 4:46 rowName script r.name',
+      '  read 5:49 firstRow script p.rows[0]',
+      '  read 18:25 flow script row',
+      '  read 19:28 doubled script page.count',
+      '  read 23:14 toggle script row',
+      '  read 26:14 reset script flow.sel',
+      '  read 33:22 effect script page.title',
+      '  read 36:17 effect script page.rows',
+      '  read 43:57 template handler:keydown row.off',
+    ]);
+    expect(lines).toContain('  read 71:26 template other:bind:value row.name');
+    expect(lines).toContain('  read 72:15 template other:use:act row.w');
+    expect(lines).toContain('  read 77:12 template text picked?.id');
+    expect(lines).toHaveLength(1 + 2 + 32 + 1);
+    expect(lines.at(-1)).toMatch(/^dump: 1 files · 32 payload reads \(8 in scripts, 24 in markup\) · 30 template expressions · 2 view roots · \d+ ms$/);
+    // the JSON says the same
+    expect(json.files).toHaveLength(1);
+    expect(json.files[0]).toMatchObject({ path: PAGE, kind: 'svelte', inScope: true });
+    expect(json.files[0].views).toEqual([
+      { line: 16, col: 7, name: 'open', reason: 'open_panel' },
+      { line: 17, col: 7, name: 'picked', reason: 'selection' },
+    ]);
+    expect(json.files[0].reads.map((r) => `read ${r.line}:${r.col} ${r.at} ${r.where} ${r.chain}`)).toEqual(
+      lines.filter((l) => l.startsWith('  read ')).map((l) => l.trim()));
+    expect(json.totals).toMatchObject({ files: 1, reads: 32, scriptReads: 8, markupReads: 24, templateExpressions: 30, viewRoots: 2 });
+  });
+
+  it('without paths: the in-scope files, only those with reads or view roots get a block', () => {
+    const { text, json } = dumpFiles(logic, [], { ms: 1 });
+    expect(text.split('\n').filter((l) => !l.startsWith('  ') && l !== '').slice(0, -1)).toEqual([
+      'src/lib/flow.svelte.ts (ts, in scope)',
+      'src/lib/model.ts (ts, in scope)',
+      'src/pages/demo/Page.svelte (svelte, in scope)',
+    ]);
+    expect(json.totals.files).toBe(6);
+    expect(json.totals.viewRoots).toBe(3);
+  });
+
+  it('an out-of-scope file is dumped when named, and an empty named file still gets its block', () => {
+    const { text } = dumpFiles(logic, ['src/lib/dev/Tool.svelte', 'src/pages/demo/Plain.svelte'], { ms: 1 });
+    expect(text).toContain('src/lib/dev/Tool.svelte (svelte, out of scope)\n  read 7:5 template text row.name\n');
+    expect(text).toContain('src/pages/demo/Plain.svelte (svelte, in scope)\ndump:');   // named, so a block, though empty
+  });
+
+  it('a long chain is cut at 80 characters on one line; a view root without a reason has a dash', () => {
+    const long = `rows.${'a'.repeat(100)}\n  .b`;
+    const fake = {
+      file: () => ({ path: 'src/x.ts', kind: 'ts', inScope: true }),
+      viewRoots: () => [{ line: 3, col: 5, name: 'sel', reason: null }, { line: 1, col: 1, name: 'first', reason: 'hover' }],
+      reads: () => [{ line: 2, col: 2, at: 'f', where: 'script', chain: long }],
+      templateExpressions: () => [],
+    };
+    const { text, json } = dumpFiles(fake, ['src/x.ts'], { ms: 1 });
+    expect(text.split('\n').slice(0, 4)).toEqual([
+      'src/x.ts (ts, in scope)', '  view 1:1 first hover', '  view 3:5 sel -', `  read 2:2 f script rows.${'a'.repeat(75)}…`,
+    ]);
+    expect(json.files[0].reads[0].chain).toBe(`rows.${'a'.repeat(75)}…`);
+  });
+});
+
+describe('logic.mjs', () => {
+  const script = join(HUB_UI, 'scripts', 'logic.mjs');
+  const cli = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: HUB_UI, encoding: 'utf8' });
+
+  it('a plain run loads the program and says no rules are registered', () => {
+    const r = cli();
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^logic: \d+ files \(\d+ \.svelte\) loaded in \d+ ms; no rules registered\n$/);
+    expect(cli('--json').stdout).toBe('{}\n');
+  }, 60_000);
+
+  it('a usage error exits 2 with the message and the usage, no stack, before the program loads', () => {
+    for (const args of [['--only', 'derive'], ['--nonsense'], ['--dump', '--only', 'x'], ['stray']]) {
+      const t0 = Date.now();
+      const r = cli(...args);
+      expect(r.status, args.join(' ')).toBe(2);
+      expect(r.stderr).toMatch(/^logic: .+\nusage: node scripts\/logic\.mjs/);
+      expect(r.stderr).not.toMatch(/\n\s+at /);
+      expect(Date.now() - t0, args.join(' ')).toBeLessThan(1500);
+    }
+    expect(cli('--only', 'derive').stderr.split('\n')[0]).toBe('logic: unknown rule derive (rules: none)');
+  }, 60_000);
+
+  it('a path outside the program exits 2', () => {
+    const r = cli('--dump', 'src/nothing/here.ts');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/^logic: src\/nothing\/here\.ts is not a file of the program/);
+    expect(r.stderr).not.toMatch(/\n\s+at /);
+  }, 60_000);
+
+  it('--help prints the usage and exits 0', () => {
+    const r = cli('--help');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^usage: node scripts\/logic\.mjs/);
+  });
+
+  it('--dump <path> lists the reads of a real file; the JSON form has the same totals', () => {
+    const r = cli('--dump', 'src/pages/limits/limitsModel.ts');
+    expect(r.status).toBe(0);
+    expect(r.stdout.split('\n')[0]).toBe('src/pages/limits/limitsModel.ts (ts, in scope)');
+    expect(r.stdout).toMatch(/\n {2}read \d+:\d+ todayLine script u\.today\n/);   // the file changes; its shape of a read does not
+    const j = JSON.parse(cli('--dump', '--json', 'src/pages/limits/limitsModel.ts').stdout);
+    expect(j.files[0].path).toBe('src/pages/limits/limitsModel.ts');
+    expect(j.totals.reads).toBe(j.files[0].reads.length);
+  }, 60_000);
 });
 
 describe('the real tree', () => {
