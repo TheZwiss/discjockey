@@ -37,7 +37,7 @@
  { "name": "todo-all-lossless", "route": "#/todo", "scenario": "todo:all-lossless",
    "steps": [{ "wait": "[data-test=todo-empty]" }, { "sleep": 300 }] },
  { "name": "todo-console", "route": "#/todo?track=t17", "scenario": "console",
-   "steps": [{ "wait": "[data-test=details][data-track=t17]" }, { "sleep": 600 }] },
+   "steps": [{ "wait": "[data-test=details][data-track=t17]" }, { "reveal": "[data-test=todo-row][data-track=t17]" }, { "sleep": 600 }] },
  { "name": "todo-big", "route": "#/todo", "scenario": "big",
    "steps": [{ "wait": "[data-test=details]" }, { "sleep": 600 }] },
  { "name": "todo-wrong-song", "route": "#/todo?track=t17", "scenario": "normal",

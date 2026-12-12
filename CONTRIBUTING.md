@@ -74,7 +74,7 @@ page is built from and the rule checker. From `hub-ui/`:
 | Build into `discjockey/hub/static/` (committed) | `npm run build` |
 | Smoke test of the built page in WebKit | `npm run smoke` (after a build) |
 | Screenshots of a page in fake mode | `node scripts/shots.mjs (--serve \| --port <dev port>) --page <page> [--out <dir>]` → `hub-ui/screenshots/` (`--serve` needs no dev server) |
-| Compare two shot folders | `node scripts/shots-compare.mjs <dirA> <dirB> [--json]` → identical / same pixels / changed / only in A / only in B |
+| Compare two shot folders | `node scripts/shots-compare.mjs <dirA> <dirB> [--json]` → identical / same pixels / dither (byte-different, every channel within ±2: WebKit dithers gradients) / changed / only in A / only in B |
 
 The fake backend's catalogue of blocks is the gallery at `#/dev/gallery`. A change that touches the bridge between
 the engine and the page regenerates the shapes (`uv run python -m discjockey.hub.shapes --export`) and keeps the rules in

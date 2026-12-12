@@ -118,7 +118,7 @@ are leftovers of an old layout in the maintainer's checkout; nothing writes them
 | Built-app smoke test (WebKit, stub bridge) | `cd hub-ui && npm run smoke` (after build) |
 | Fake-mode dev server | `cd hub-ui && npm run dev` (fake backend, `?scenario=…`, toolbar) |
 | Screenshots | `cd hub-ui && node scripts/shots.mjs (--serve \| --port <dev port>) --page <page> [--only <name>] [--sizes min,default,large] [--compare] [--out <dir>]` or `--all` → `<dir>/<name>@<w>.png` (default `hub-ui/screenshots/`); sizes default to all three (1100×700, 1280×800, 2560×1440); every shot runs at 2026-11-20 10:30 UTC (`FIXED_NOW` in shot-lib.mjs) |
-| Compare two shot folders | `cd hub-ui && node scripts/shots-compare.mjs <dirA> <dirB> [--json]` → identical / same pixels / changed / only in A / only in B; exit 1 on a changed or missing picture, 2 on a usage error; take both folders with `--out` into empty folders |
+| Compare two shot folders | `cd hub-ui && node scripts/shots-compare.mjs <dirA> <dirB> [--json]` → identical / same pixels / dither (byte-different, every channel of every pixel within ±2: WebKit dithers gradients; passes) / changed / only in A / only in B; exit 1 on a changed or missing picture, 2 on a usage error; take both folders with `--out` into empty folders |
 | Design rule checker | `cd hub-ui && npm run rules [-- --page P --only a,b --force]` (also part of `npm run verify`) |
 | Hub window in the terminal | `DISCJOCKEY_HUB_DEBUG=1 bin/discjockey app open` |
 | Dry run of the sync (changes no music files, writes no report; plans on the stored read, `sync read` reads first) | `bin/discjockey sync run --dry-run` |
