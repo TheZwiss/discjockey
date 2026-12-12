@@ -2,7 +2,7 @@
 // Pinned here so an upgrade of Playwright or WebKit that stops honouring the clock or the zone fails loudly.
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { FIXED_NOW, newShotContext } from './shot-lib.mjs';
+import { FIXED_NOW, newShotContext, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
 
 describe('newShotContext', () => {
   it('fixes the wall time and the zone while timers keep running', async () => {
@@ -26,6 +26,69 @@ describe('newShotContext', () => {
       expect(seen.offset).toBe(0);
       expect(seen.hours).toBe(10);
       expect(seen.after).toBe(seen.before);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe('afterScrollEvents', () => {
+  const tall = '<!doctype html><body style="margin:0"><div style="height:5000px"></div><div id="box" style="position:fixed;top:0;width:100px;height:100px;overflow:auto"><div style="height:900px"></div></div>'
+    + '<script>window.seen = []; addEventListener("scroll", (e) => seen.push(e.target === document ? "document" : e.target.id), true)</script>';
+  async function open(browser) {
+    const ctx = await newShotContext(browser);
+    const page = await ctx.newPage();
+    await page.addInitScript(trackScrolls);
+    await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: tall }));
+    await page.goto('http://shot.test/');
+    return page;
+  }
+
+  it('returns only after the scroll event of every scroller the step moved has been delivered', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      await afterScrollEvents(page, () => page.evaluate(() => { window.scrollTo(0, 1000); document.getElementById('box').scrollTop = 300; }));
+      const seen = await page.evaluate(() => window.seen);
+      expect(seen).toContain('document');
+      expect(seen).toContain('box');
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('does not wait for a scroller the step left where it was', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      const t0 = Date.now();
+      await afterScrollEvents(page, () => page.evaluate(() => 1));
+      expect(Date.now() - t0).toBeLessThan(1500);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('runSteps puts the scroll event of an eval step before the next step', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      await runSteps(page, [{ eval: 'window.scrollTo(0, 1000)' }]);
+      expect(await page.evaluate(() => window.seen)).toContain('document');
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('waits for a scroll the page set on its own, after it loaded', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      await page.evaluate(() => requestAnimationFrame(() => { document.getElementById('box').scrollTop = 200; }));
+      await page.waitForFunction(() => document.getElementById('box').scrollTop === 200);
+      expect(await page.evaluate(() => window.seen.includes('box'))).toBe(false);   // moved, event not there yet
+      await page.evaluate(() => window.__scrolls.idle());
+      expect(await page.evaluate(() => window.seen.includes('box'))).toBe(true);
     } finally {
       await browser.close();
     }

@@ -72,20 +72,82 @@ export function loadShots(pages, only = null) {
   return only ? shots.filter((s) => only.includes(s.name)) : shots;
 }
 
-export async function runSteps(page, steps = []) {
-  for (const st of steps) {
-    if (st.click) await page.click(st.click);
-    else if (st.metaclick) await page.click(st.metaclick, { modifiers: ['Meta'] });
-    else if (st.shiftclick) await page.click(st.shiftclick, { modifiers: ['Shift'] });
-    else if (st.press) await page.keyboard.press(st.press);
-    else if (st.fill) await page.fill(st.fill[0], st.fill[1]);
-    else if (st.wait) await page.waitForSelector(st.wait, { timeout: 10000 });
-    else if (st.sleep) await page.waitForTimeout(st.sleep);
-    else if (st.hover) await page.hover(st.hover);
-    else if (st.rightclick) await page.click(st.rightclick, { button: 'right' });
-    else if (st.resize) await page.setViewportSize({ width: st.resize[0], height: st.resize[1] });
-    else if (st.eval) await page.evaluate(st.eval);
+// Scrolls and their events. Moving a scroller (a scrollIntoView, an element's scrollTop, a layout shift) changes its
+// position at once, but WebKit delivers the scroll event later, on its own timer (100 to 300 ms when several pages share
+// the browser), not with a frame. A step that clicks in between runs before the event: the click opens a menu, the late
+// event reaches it and the menu, which closes on any scroll, is gone (and a page's own scroll set at mount, such as the
+// Gallery's lists, comes after the page said it was ready). So a shot never goes on while a moved scroller has not
+// announced itself. Two parts: `trackScrolls` is an init script that notes every scroll the page's own code makes
+// (scrollTop, scrollTo, scrollIntoView ...) as "expected" until its event is heard; afterScrollEvents also compares the
+// scrollers before and after a step (the ones Playwright or the layout moved) and waits for all of them, 2 s at most (a
+// scroller moved and moved back sends no event).
+export const trackScrolls = () => {
+  const pending = new Set();
+  const key = (el) => (el === document.scrollingElement || el === document.documentElement || el === document.body ? document : el);
+  const here = (el) => (el === document ? [scrollX, scrollY] : [el.scrollLeft, el.scrollTop]);
+  window.addEventListener('scroll', (e) => pending.delete(e.target), true);
+  const scrollable = (el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+  const around = (el) => { const out = [document]; for (let n = el; n; n = n.parentElement) if (scrollable(n)) out.push(key(n)); return out; };
+  // runs `act`; whatever it moved of `els` is expected to announce itself
+  const watching = (els, act) => {
+    const was = els.map(here);
+    const r = act();
+    els.forEach((el, i) => { const now = here(el); if (now[0] !== was[i][0] || now[1] !== was[i][1]) pending.add(el); });
+    return r;
+  };
+  const wrap = (proto, name, scope) => {
+    const orig = proto[name];
+    proto[name] = function (...args) { return watching(scope(this), () => orig.apply(this, args)); };
+  };
+  for (const name of ['scrollIntoView', 'scrollTo', 'scroll', 'scrollBy']) wrap(Element.prototype, name, (el) => (name === 'scrollIntoView' ? around(el) : [key(el)]));
+  for (const name of ['scrollTo', 'scroll', 'scrollBy']) wrap(window, name, () => [document]);
+  for (const name of ['scrollTop', 'scrollLeft']) {
+    const d = Object.getOwnPropertyDescriptor(Element.prototype, name);
+    Object.defineProperty(Element.prototype, name, { ...d, set(v) { watching([key(this)], () => d.set.call(this, v)); } });
   }
+  window.__scrolls = {
+    pending,
+    // note where every scroller is; `moved()` adds the ones that are elsewhere now to the expected ones
+    snapshot() {
+      const els = [document.scrollingElement, ...document.querySelectorAll('*')].filter((el) => el && scrollable(el)).map(key);
+      const was = new Map(els.map((el) => [el, here(el)]));
+      return () => { for (const [el, p] of was) { const now = here(el); if (now[0] !== p[0] || now[1] !== p[1]) pending.add(el); } };
+    },
+    async idle(ms = 2000) {
+      const t0 = performance.now();
+      while (pending.size && performance.now() - t0 < ms) await new Promise((r) => setTimeout(r, 16));
+      pending.clear();
+    },
+  };
+};
+
+// Runs `step()`, then waits until every scroller that moved (by the page's own code, or during the step) has announced it.
+export async function afterScrollEvents(page, step) {
+  const handle = await page.evaluateHandle(() => window.__scrolls?.snapshot()).catch(() => null);
+  try {
+    await step();
+  } finally {
+    // a step that left the page (a reload) has nothing to wait for
+    await page.evaluate(async (moved) => { moved?.(); await window.__scrolls?.idle(); }, handle).catch(() => undefined);
+  }
+}
+
+// Runs the steps in order; each one is run by afterScrollEvents, so the next step sees the page where the last one left it.
+export async function runSteps(page, steps = []) {
+  for (const st of steps) await afterScrollEvents(page, () => runStep(page, st));
+}
+async function runStep(page, st) {
+  if (st.click) await page.click(st.click);
+  else if (st.metaclick) await page.click(st.metaclick, { modifiers: ['Meta'] });
+  else if (st.shiftclick) await page.click(st.shiftclick, { modifiers: ['Shift'] });
+  else if (st.press) await page.keyboard.press(st.press);
+  else if (st.fill) await page.fill(st.fill[0], st.fill[1]);
+  else if (st.wait) await page.waitForSelector(st.wait, { timeout: 10000 });
+  else if (st.sleep) await page.waitForTimeout(st.sleep);
+  else if (st.hover) await page.hover(st.hover);
+  else if (st.rightclick) await page.click(st.rightclick, { button: 'right' });
+  else if (st.resize) await page.setViewportSize({ width: st.resize[0], height: st.resize[1] });
+  else if (st.eval) await page.evaluate(st.eval);
 }
 
 // After the steps: pointer out of the way (no hover left over), every running finite animation and transition
@@ -118,6 +180,7 @@ export async function openShot(ctx, port, shot, size) {
       for (const [k, v] of Object.entries(prefs)) localStorage.setItem(`discjockey.${k}`, JSON.stringify(v));
     } catch { /* storage off */ }
   }, shot.prefs ?? {});
+  await page.addInitScript(trackScrolls);
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -129,6 +192,7 @@ export async function openShot(ctx, port, shot, size) {
     if (shot.reducedMotion) await page.emulateMedia({ reducedMotion: shot.reducedMotion });
     await page.goto(url);
     await page.waitForSelector('[data-page-ready]', { timeout: 15000 });
+    await page.evaluate(() => window.__scrolls.idle());   // scrolls the page set while it came up (a Gallery list's)
     await runSteps(page, shot.steps);
     await settle(page, shot.settle);
   } catch (e) {
