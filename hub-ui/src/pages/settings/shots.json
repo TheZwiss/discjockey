@@ -5,7 +5,7 @@
    "steps": [{ "wait": "[data-test=music-folder-choose]" }, { "click": "[data-test=music-folder-choose]" },
      { "wait": "dialog[open]" }, { "sleep": 400 }] },
  { "name": "settings-music-blocked", "route": "#/settings/music", "scenario": "settings:console",
-   "steps": [{ "wait": "[data-test=music-folder-why]" }, { "sleep": 400 }] },
+   "steps": [{ "wait": "[data-test=music-folder-why]" }, { "reveal": "[data-test=settings-row-music]" }, { "sleep": 400 }] },
  { "name": "settings-music-saved", "route": "#/settings/music", "scenario": "settings:music-quit-busy",
    "steps": [{ "wait": "[data-test=music-folder-choose]" }, { "click": "[data-test=music-folder-choose]" },
      { "wait": "dialog[open] [data-autofocus]" }, { "click": "dialog[open] [data-autofocus]" },

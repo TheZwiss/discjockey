@@ -7,7 +7,10 @@
 //                { "press": "Escape" }, { "fill": ["input[type=search]", "gimme"] }, { "resize": [1100, 700] }],
 //      "mockup": "todo.html", "mockupClip": null }]
 // Steps also take { "rightclick": selector } (opens a right-click menu), { "hover": selector }, { "eval": "js" } and
-// { "advance": ms } (the page's fixed clock moves forward by ms: for a countdown that has to be seen counting).
+// { "advance": ms } (the page's fixed clock moves forward by ms: for a countdown that has to be seen counting) and
+// { "reveal": selector } (waits until every running finite animation has finished, then scrolls the element into view
+// as ListRow does on mount, block "nearest": for a page that revealed its selected row while the foot was still growing,
+// which left the scroll wherever the animation had got to).
 // Optional shot keys: "prefs": { "shell.form.other": "rail" } (UI prefs seeded into localStorage, without the app's
 // "discjockey." prefix, right after the per-shot clear: a shot can start with the folded sidebar, a wider browser column
 // or an open inspector; a shot without it starts from the defaults: Library rail, other pages full),
@@ -150,6 +153,20 @@ async function runStep(page, st) {
   else if (st.resize) await page.setViewportSize({ width: st.resize[0], height: st.resize[1] });
   else if (st.eval) await page.evaluate(st.eval);
   else if (st.advance) await advanceClock(page.context(), st.advance);
+  else if (st.reveal) await revealAfterAnimations(page, st.reveal);
+}
+
+// A running finite animation (the foot growing up, 220 ms) changes the height of the scroller around a row. A page that
+// reveals its selected row on mount does it at whatever height the animation has reached, so the scroll differed from
+// run to run; revealing it again once the layout has settled gives one result. Looping animations are skipped, as in
+// `settle`.
+async function revealAfterAnimations(page, selector) {
+  await page.evaluate(async (sel) => {
+    await Promise.all(document.getAnimations()
+      .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
+      .map((a) => a.finished.catch(() => undefined)));
+    document.querySelector(sel).scrollIntoView({ block: 'nearest' });
+  }, selector);
 }
 
 // The page clock is fixed, so a countdown never counts. A shot that wants to see one count ({ "advance": ms }) moves the

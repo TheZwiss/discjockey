@@ -94,6 +94,44 @@ describe('afterScrollEvents', () => {
   }, 60_000);
 });
 
+describe('the reveal step', () => {
+  // a scroller whose height shrinks from 300 to 100 px over 600 ms (the foot growing under a page) with its last row
+  // scrolled into view at the start, while it is still tall: the row ends up below the scroller's final bottom edge
+  const html = '<!doctype html><body style="margin:0"><div id="box" style="height:300px;overflow:auto"><div style="height:700px"></div>'
+    + '<div id="row" style="height:40px">row</div></div><script>'
+    + 'const box = document.getElementById("box"); box.animate([{ height: "300px" }, { height: "100px" }], { duration: 600, fill: "forwards" });'
+    + 'document.getElementById("row").scrollIntoView({ block: "nearest" })</script>';
+
+  it('scrolls the element into view once the running animations have finished', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const page = await ctx.newPage();
+      await page.addInitScript(trackScrolls);
+      await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+      await page.goto('http://shot.test/');
+      const seen = () => page.evaluate(() => {
+        const box = document.getElementById('box').getBoundingClientRect();
+        const row = document.getElementById('row').getBoundingClientRect();
+        return { boxH: box.height, hidden: row.bottom - box.bottom };
+      });
+      // the reveal is a step that has to wait: started at once, it finds the animation running
+      const step = runSteps(page, [{ reveal: '#row' }]);
+      await page.waitForFunction(() => document.getElementById('box').getBoundingClientRect().height === 100);
+      await step;
+      expect(await seen()).toEqual({ boxH: 100, hidden: 0 });
+      // without the step the page's own, early reveal leaves the row under the new bottom edge
+      const early = await ctx.newPage();
+      await early.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+      await early.goto('http://shot.test/');
+      await early.waitForFunction(() => document.getElementById('box').getBoundingClientRect().height === 100);
+      expect((await early.evaluate(() => document.getElementById('row').getBoundingClientRect().bottom - 100))).toBeGreaterThan(0);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
 describe('freezePlaybackPosition', () => {
   // two seconds of silence as a WAV (8 kHz, 8 bit, mono)
   const wav = (() => {
