@@ -80,15 +80,14 @@ describe('afterScrollEvents', () => {
     }
   }, 60_000);
 
-  it('waits for a scroll the page set on its own, after it loaded', async () => {
+  it('waits for a scroll the page set on its own', async () => {
     const browser = await webkit.launch();
     try {
       const page = await open(browser);
-      await page.evaluate(() => requestAnimationFrame(() => { document.getElementById('box').scrollTop = 200; }));
-      await page.waitForFunction(() => document.getElementById('box').scrollTop === 200);
-      expect(await page.evaluate(() => window.seen.includes('box'))).toBe(false);   // moved, event not there yet
+      // set from the page's own code: noted as expected at once (the event can't have come yet), gone once heard
+      expect(await page.evaluate(() => { document.getElementById('box').scrollTop = 200; return window.__scrolls.pending.size; })).toBe(1);
       await page.evaluate(() => window.__scrolls.idle());
-      expect(await page.evaluate(() => window.seen.includes('box'))).toBe(true);
+      expect(await page.evaluate(() => ({ pending: window.__scrolls.pending.size, heard: window.seen.includes('box') }))).toEqual({ pending: 0, heard: true });
     } finally {
       await browser.close();
     }
@@ -123,6 +122,17 @@ describe('freezePlaybackPosition', () => {
       }, wav);
       expect(r.playing).toBe(true);
       expect(r.reported).toBe(0.5);
+      // the player's order: pause, a new src, play; the src's `emptied` comes after the play() call
+      const second = await page.evaluate(async (src) => {
+        const a = document.getElementById('a');
+        a.pause();
+        a.src = src + '#again';
+        a.play();
+        await new Promise((res) => setTimeout(res, 600));
+        return { reported: a.currentTime, playing: !a.paused };
+      }, wav);
+      expect(second.playing).toBe(true);
+      expect(second.reported).toBe(0);
     } finally {
       await browser.close();
     }

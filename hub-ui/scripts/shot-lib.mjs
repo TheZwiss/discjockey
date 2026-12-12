@@ -249,8 +249,9 @@ export function freezePlaybackPosition() {
     clock.set(this, { base: position(this), since: Date.now() });
     return pause.apply(this, args);
   };
-  // a new source starts again at 0
-  document.addEventListener('emptied', (e) => clock.delete(e.target), true);
+  // a new source starts again at 0 (its event arrives after the play() that follows the src, so it restarts the clock
+  // rather than dropping it)
+  document.addEventListener('emptied', (e) => clock.set(e.target, { base: 0, since: Date.now() }), true);
 }
 
 // How many shots run at once: half the cores, at most 6 (each is a WebKit page; more starve the dev server).
