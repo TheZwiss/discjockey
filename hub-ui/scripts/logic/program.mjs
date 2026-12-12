@@ -11,6 +11,19 @@
 // Every root a test uses (the real hub-ui, the fixtures of `scripts/logic-fixtures/`) is a small app of its own: its
 // `tsconfig.json`, its payload stand-in at `src/lib/bridge/types.ts`, and its cases under `src/lib/` or `src/pages/`.
 // PAYLOAD_FILES and the scope globs are relative to that root, and only `<root>/src/` is listed in `files`.
+//
+// Shared by the rules (one walker serves derive, flows and the dump): `collectReads(file)` is the traversal behind
+// `reads(file)`, each read carrying the template expression it came from (`site`, null in script code); `bridgeMethod`
+// names the bridge method a call goes to (`api.save(…)` → `save`; derive treats it as an allowed destination, flows
+// finds the writes with it); `BRIDGE_CLIENT` and `FORMAT_FILE` name the two files whose declarations the rules
+// recognise by identity; `oneLine` is the one-line, capped text of findings, dump lines and flows' lines.
+//
+// Carriers (derive, issue 39 phase 5 §4.4): `payloadRead(node, stopAt, carriers)` and `collectReads(file, carriers)`
+// also see the values copied out of payload: `carriers = { values, functions }`, two sets of DECLARATION nodes (never
+// `ts.Symbol`s: a property read through an instance is a transient clone of its symbol, so symbols are compared by
+// what they declare). A read may then start at a carrier (a variable, parameter, field or property holding a copy; a
+// call of a function that returns one; a getter) and its chain goes on through `.name` / `[L]` of program files.
+// Without `carriers` nothing changes; the dump never passes them.
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
@@ -24,12 +37,23 @@ export const VIEW_FILE = join(HUB_UI, 'src', 'lib', 'view.ts');
 
 /** The files whose types are "payload": the shapes the engine sends (D2). Relative to the program's root. */
 export const PAYLOAD_FILES = ['src/lib/bridge/types.gen.ts', 'src/lib/bridge/types.ts', 'src/lib/bridge/events.ts'];
+/** The bridge's one client (`export const api`) and the formatting helpers, root-relative like PAYLOAD_FILES. */
+export const BRIDGE_CLIENT = 'src/lib/bridge/client.ts';
+export const FORMAT_FILE = 'src/lib/format.ts';
 export const IN_SCOPE = ['src/pages/**', 'src/lib/**'];
-export const OUT_OF_SCOPE = ['src/lib/bridge/**', 'src/lib/format.ts', 'src/lib/view.ts', 'src/lib/dev/**', '**/*.test.ts'];
+// `src/pages/*/fake.ts` are the fake engine's page scenarios (imported only by the fake bridge and their own tests):
+// design §9.1 is about the window, and `src/lib/bridge/fake/` is out of scope for the same reason.
+export const OUT_OF_SCOPE = ['src/lib/bridge/**', 'src/lib/format.ts', 'src/lib/view.ts', 'src/lib/dev/**', 'src/pages/*/fake.ts', '**/*.test.ts'];
 
 /** Whether a root-relative, `/`-separated path is checked by the rules. */
 export function inScope(path) {
   return IN_SCOPE.some((g) => matchesGlob(path, g)) && !OUT_OF_SCOPE.some((g) => matchesGlob(path, g));
+}
+
+/** `text` on one line (whitespace runs collapsed), cut at `max` characters with an ellipsis. */
+export function oneLine(text, max = 80) {
+  const one = text.replace(/\s+/g, ' ').trim();
+  return one.length > max ? `${one.slice(0, max)}…` : one;
 }
 
 /** An internal error of the checker's input (a file svelte2tsx cannot read, a template expression the TSX lost).
@@ -435,8 +459,9 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
   // --- payload types (D2): what the engine sends, as far as the type tells
   const payloadAbs = new Set(PAYLOAD_FILES.map((f) => `${root}/${f}`));
   const declaredIn = (symbol, test) => !!symbol?.declarations?.some((d) => test(d.getSourceFile()));
-  const inPayloadFile = (symbol) => declaredIn(symbol, (sf) => payloadAbs.has(sf.fileName));
   const inLibFile = (symbol) => declaredIn(symbol, (sf) => program.isSourceFileDefaultLibrary(sf));
+  // A global the payload files only augment (`interface Window { dj?: Sink }` in events.ts) is the platform's, not payload.
+  const inPayloadFile = (symbol) => declaredIn(symbol, (sf) => payloadAbs.has(sf.fileName)) && !inLibFile(symbol);
   const nullish = (t) => (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0;
   const PAYLOAD_WRAPPERS = new Set(['Pick', 'Omit', 'Partial', 'Readonly']);
 
@@ -481,10 +506,16 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
   const symbolOfName = (n) => checker.getSymbolAtLocation(n);
   const literalIndex = (e) => !!e.argumentExpression && (ts.isNumericLiteral(e.argumentExpression) || ts.isStringLiteralLike(e.argumentExpression));
   /** Is `parent` a chain step with `child` as the expression it hangs off? (`.name`, `?.name`, `[L]`, `!`, parentheses) */
-  const isStep = (parent, child) => {
+  const isStep = (parent, child, carriers) => {
     if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) return parent.expression === child;
-    if (ts.isPropertyAccessExpression(parent)) return parent.expression === child && inPayloadFile(symbolOfName(parent.name));
-    if (ts.isElementAccessExpression(parent)) return parent.expression === child && literalIndex(parent) && isPayloadType(typeAt(child));
+    if (ts.isPropertyAccessExpression(parent)) {
+      if (parent.expression !== child) return false;
+      const name = symbolOfName(parent.name);
+      return inPayloadFile(name) || (!!carriers && inProgramFile(name) && hasCarrierRoot(child, carriers));
+    }
+    if (ts.isElementAccessExpression(parent)) {
+      return parent.expression === child && literalIndex(parent) && (isPayloadType(typeAt(child)) || (!!carriers && hasCarrierRoot(child, carriers)));
+    }
     return false;
   };
   const insideTypeNode = (n) => {
@@ -501,40 +532,84 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
     return ts.isImportClause(p) || ts.isNamespaceImport(p) || ts.isQualifiedName(p);
   };
   const ROOT_KINDS = [ts.isIdentifier, ts.isPropertyAccessExpression, ts.isElementAccessExpression, ts.isCallExpression, ts.isAwaitExpression];
-  const rootIsPayload = (root) => {
-    if (ts.isIdentifier(root) && root.text === 'undefined') return false;
-    if (isPayloadType(typeAt(root))) return true;
-    // flow narrowing turns `k: Kind` into `"a"`; the declared type of the symbol is still the payload's
+  /** The symbol an identifier / property access reads (a shorthand property's value symbol; an alias followed). */
+  const symbolOfRoot = (root) => {
     let symbol = ts.isShorthandPropertyAssignment(root.parent) && root.parent.name === root
       ? checker.getShorthandAssignmentValueSymbol(root.parent)
       : ts.isIdentifier(root) ? symbolOfName(root) : ts.isPropertyAccessExpression(root) ? symbolOfName(root.name) : undefined;
     if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return symbol;
+  };
+  const rootIsPayload = (root) => {
+    if (ts.isIdentifier(root) && root.text === 'undefined') return false;
+    if (isPayloadType(typeAt(root))) return true;
+    // flow narrowing turns `k: Kind` into `"a"`; the declared type of the symbol is still the payload's
+    const symbol = symbolOfRoot(root);
     return !!symbol && isPayloadType(checker.getTypeOfSymbol(symbol));
   };
+
+  // --- carriers: declarations (not symbols) that hold a copy of a payload value
+  /** The declaration of `set` that `symbol` stands for (an alias followed, a transient clone resolved to its roots), else undefined. */
+  const carrierDecl = (symbol, set) => {
+    if (!symbol || set.size === 0) return undefined;
+    if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    for (const root of checker.getRootSymbols(symbol)) {
+      for (const d of root.declarations ?? []) if (set.has(d)) return d;
+    }
+    return undefined;
+  };
+  const calleeSymbol = (call) => {
+    const e = call.expression;
+    return ts.isIdentifier(e) ? symbolOfName(e) : ts.isPropertyAccessExpression(e) ? symbolOfName(e.name) : undefined;
+  };
+  /** An identifier / property access of a carrier value, a property access of a carrier getter, or a call of a carrier function. */
+  const isCarrierRoot = (n, carriers) => {
+    if (ts.isCallExpression(n)) return !!carrierDecl(calleeSymbol(n), carriers.functions);
+    if (!ts.isIdentifier(n) && !ts.isPropertyAccessExpression(n)) return false;
+    const symbol = symbolOfRoot(n);
+    if (carrierDecl(symbol, carriers.values)) return true;
+    const getter = ts.isPropertyAccessExpression(n) ? carrierDecl(symbol, carriers.functions) : undefined;
+    return !!getter && ts.isGetAccessorDeclaration(getter);
+  };
+  /** Declared in a file of the program (not a lib or `node_modules` member): the members a carrier's chain may take.
+   * A property of a mapped type (`Record<Step, boolean>`) declares nothing, and belongs to the types of the program. */
+  const inProgramFile = (symbol) => !!symbol && (!symbol.declarations?.length || declaredIn(symbol, (sf) => bySf.has(sf)));
+  /** The base of an expression's chain: parentheses, `!`, payload steps and (with carriers) program-file steps off a carrier root. */
+  const descend = (start, carriers) => {
+    let root = start, stepped = false;
+    for (;;) {
+      if (ts.isParenthesizedExpression(root) || ts.isNonNullExpression(root)) root = root.expression;
+      else if (ts.isPropertyAccessExpression(root) && inPayloadFile(symbolOfName(root.name))) { root = root.expression; stepped = true; }
+      else if (ts.isElementAccessExpression(root) && literalIndex(root) && isPayloadType(typeAt(root.expression))) { root = root.expression; stepped = true; }
+      else if (carriers && ts.isPropertyAccessExpression(root) && !isCarrierRoot(root, carriers) && inProgramFile(symbolOfName(root.name))
+        && hasCarrierRoot(root.expression, carriers)) { root = root.expression; stepped = true; }
+      else if (carriers && ts.isElementAccessExpression(root) && literalIndex(root) && hasCarrierRoot(root.expression, carriers)) { root = root.expression; stepped = true; }
+      else return { root, stepped };
+    }
+  };
+  const hasCarrierRoot = (e, carriers) => isCarrierRoot(descend(e, carriers).root, carriers);
 
   /**
    * D2's payload read around `node`: the chain of `.name` / `?.name` (property declared in a payload file), `[L]` on
    * a payload object, `!` and parentheses, up to its outermost expression (`node` of the result) and down to its
    * base (`root`). A read exists only when the root is payload. Every node inside a chain returns the same result;
    * `rows.length` is the read `rows` (lib members end the chain). The chain never extends above `stopAt`: a template
-   * expression's `tsNode`, above which svelte2tsx's scaffolding sits.
+   * expression's `tsNode`, above which svelte2tsx's scaffolding sits. With `carriers` (see the header) a carrier is
+   * also a root, and a carrier call is a read by itself.
    * @returns {{ root: ts.Node, node: ts.Node, chain: string, type: ts.Type } | null}
    */
-  const payloadRead = (node, stopAt) => {
+  const payloadRead = (node, stopAt, carriers) => {
     if (!ROOT_KINDS.some((is) => is(node)) && !ts.isParenthesizedExpression(node) && !ts.isNonNullExpression(node)) return null;
     if (isNameOnly(node) || insideTypeNode(node)) return null;
     let top = node;
-    while (top !== stopAt && top.parent && isStep(top.parent, top)) top = top.parent;
-    let root = top, stepped = false;
-    for (;;) {
-      if (ts.isParenthesizedExpression(root) || ts.isNonNullExpression(root)) root = root.expression;
-      else if (ts.isPropertyAccessExpression(root) && inPayloadFile(symbolOfName(root.name))) { root = root.expression; stepped = true; }
-      else if (ts.isElementAccessExpression(root) && literalIndex(root) && isPayloadType(typeAt(root.expression))) { root = root.expression; stepped = true; }
-      else break;
-    }
-    if (!ROOT_KINDS.some((is) => is(root)) || !rootIsPayload(root)) return null;
-    // a call or an await is the base of a chain (`f().x`), not a read by itself: `$state(view(…))` is no payload read
-    if (!stepped && (ts.isCallExpression(root) || ts.isAwaitExpression(root))) return null;
+    while (top !== stopAt && top.parent && isStep(top.parent, top, carriers)) top = top.parent;
+    const { root, stepped } = descend(top, carriers);
+    if (!ROOT_KINDS.some((is) => is(root))) return null;
+    const carrier = !!carriers && isCarrierRoot(root, carriers);
+    if (!carrier && !rootIsPayload(root)) return null;
+    // a call or an await is the base of a chain (`f().x`), not a read by itself: `$state(view(…))` is no payload read.
+    // A carrier call is: `limitOf(r)` is the copy.
+    if (!stepped && (ts.isAwaitExpression(root) || (ts.isCallExpression(root) && !carrier))) return null;
     const up = top.parent;
     if (up && ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken && up.left === top) return null;
     const file = bySf.get(top.getSourceFile());
@@ -636,33 +711,48 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
 
   /**
    * Every distinct payload read of a file, with its original position, sorted: the script code of `scriptRoots(file)`
-   * (`where`: 'script') and each template expression's subtree (`where`: its position, `:<name>` appended when it has
-   * one: `prop:tone`, `class:dim`, `handler:click`, `other:bind:value`). A read in svelte2tsx's generated code has no
-   * position and is not the author's: left out. Rules classify these; the dump prints them.
+   * (`where`: 'script', `site`: null) and each template expression's subtree (`where`: its position, `:<name>`
+   * appended when it has one: `prop:tone`, `class:dim`, `handler:click`, `other:bind:value`; `site`: that
+   * `templateExpressions` entry). A read in svelte2tsx's generated code has no position and is not the author's: left
+   * out. Rules classify these; the dump prints them. `reads` is the cached call without carriers; derive passes `carriers`.
    */
-  const readsCache = new Map();
-  const reads = (file) => {
-    let out = readsCache.get(file);
-    if (out) return out;
-    out = [];
+  const collectReads = (file, carriers) => {
+    const out = [];
     const seen = new Set();
-    const collect = (start, stopAt, where) => {
+    const collect = (start, stopAt, where, site) => {
       const visit = (n) => {
-        const r = payloadRead(n, stopAt);
+        const r = payloadRead(n, stopAt, carriers);
         if (r && !seen.has(r.node)) {
           seen.add(r.node);
           const at = position(file, r.node);
-          if (at) out.push({ ...r, line: at.line, col: at.col, at: atOf(file, r.node), where });
+          if (at) out.push({ ...r, line: at.line, col: at.col, at: atOf(file, r.node), where, site });
         }
         ts.forEachChild(n, visit);
       };
       visit(start);
     };
-    for (const st of scriptRoots(file)) collect(st, undefined, 'script');
-    for (const e of templateExpressions(file)) collect(e.tsNode, e.tsNode, e.name ? `${e.position}:${e.name}` : e.position);
-    out.sort((a, b) => a.line - b.line || a.col - b.col);
-    readsCache.set(file, out);
+    for (const st of scriptRoots(file)) collect(st, undefined, 'script', null);
+    for (const e of templateExpressions(file)) collect(e.tsNode, e.tsNode, e.name ? `${e.position}:${e.name}` : e.position, e);
+    return out.sort((a, b) => a.line - b.line || a.col - b.col);
+  };
+  const readsCache = new Map();
+  const reads = (file) => {
+    let out = readsCache.get(file);
+    if (!out) readsCache.set(file, out = collectReads(file));
     return out;
+  };
+
+  // --- the bridge
+  const bridgeAbs = `${root}/${BRIDGE_CLIENT}`;
+  /** `api.<m>(…)` / `api?.<m>(…)` where `api` is the variable `api` of BRIDGE_CLIENT (an import, an alias): `m`, else null. */
+  const bridgeMethod = (call) => {
+    const callee = call?.expression;
+    if (!call || !ts.isCallExpression(call) || !callee || !ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression)) return null;
+    let symbol = symbolOfName(callee.expression);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const isApi = !!symbol?.declarations?.some((d) => ts.isVariableDeclaration(d) && ts.isIdentifier(d.name) && d.name.text === 'api'
+      && d.getSourceFile().fileName === bridgeAbs);
+    return isApi ? callee.name.text : null;
   };
 
   return {
@@ -671,6 +761,6 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
     fileOf: (sf) => bySf.get(sf),
     viewReasons,
     scriptRoots, templateExpressions, position, textOf, toOriginal, hostDiagnostics,
-    isPayloadType, payloadRead, reads, isViewCall, viewRoots, isViewSymbol, atOf,
+    isPayloadType, payloadRead, collectReads, reads, bridgeMethod, isViewCall, viewRoots, isViewSymbol, atOf,
   };
 }
