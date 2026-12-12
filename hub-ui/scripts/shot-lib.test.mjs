@@ -2,7 +2,7 @@
 // Pinned here so an upgrade of Playwright or WebKit that stops honouring the clock or the zone fails loudly.
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { FIXED_NOW, newShotContext, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
+import { FIXED_NOW, newShotContext, resetShotClock, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
 
 describe('newShotContext', () => {
   it('fixes the wall time and the zone while timers keep running', async () => {
@@ -133,6 +133,27 @@ describe('freezePlaybackPosition', () => {
       }, wav);
       expect(second.playing).toBe(true);
       expect(second.reported).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe('the advance step', () => {
+  it('moves the fixed page time forward by exactly that much, and the next shot starts at FIXED_NOW again', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const page = await ctx.newPage();
+      await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' }));
+      await page.goto('http://shot.test/');
+      await runSteps(page, [{ advance: 1200 }, { advance: 300 }]);
+      expect(await page.evaluate(() => Date.now())).toBe(new Date(FIXED_NOW).getTime() + 1500);
+      await resetShotClock(ctx);   // what openShot does first
+      const fresh = await ctx.newPage();
+      await fresh.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' }));
+      await fresh.goto('http://shot.test/');
+      expect(await fresh.evaluate(() => Date.now())).toBe(new Date(FIXED_NOW).getTime());
     } finally {
       await browser.close();
     }

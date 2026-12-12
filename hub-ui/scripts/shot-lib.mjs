@@ -6,7 +6,8 @@
 //      "steps": [{ "click": "[data-test=wrong-song]" }, { "wait": "[data-test=candidates]" }, { "sleep": 300 },
 //                { "press": "Escape" }, { "fill": ["input[type=search]", "gimme"] }, { "resize": [1100, 700] }],
 //      "mockup": "todo.html", "mockupClip": null }]
-// Steps also take { "rightclick": selector } (opens a right-click menu), { "hover": selector } and { "eval": "js" }.
+// Steps also take { "rightclick": selector } (opens a right-click menu), { "hover": selector }, { "eval": "js" } and
+// { "advance": ms } (the page's fixed clock moves forward by ms: for a countdown that has to be seen counting).
 // Optional shot keys: "prefs": { "shell.form.other": "rail" } (UI prefs seeded into localStorage, without the app's
 // "discjockey." prefix, right after the per-shot clear: a shot can start with the folded sidebar, a wider browser column
 // or an open inspector; a shot without it starts from the defaults: Library rail, other pages full),
@@ -148,6 +149,20 @@ async function runStep(page, st) {
   else if (st.rightclick) await page.click(st.rightclick, { button: 'right' });
   else if (st.resize) await page.setViewportSize({ width: st.resize[0], height: st.resize[1] });
   else if (st.eval) await page.evaluate(st.eval);
+  else if (st.advance) await advanceClock(page.context(), st.advance);
+}
+
+// The page clock is fixed, so a countdown never counts. A shot that wants to see one count ({ "advance": ms }) moves the
+// fixed time forward by exactly that much: the same new time on every run, however long the machine took. The next shot
+// in this context starts from FIXED_NOW again (openShot).
+const advancedBy = new WeakMap();   // context -> ms the fixed time has been moved
+export async function resetShotClock(ctx) {
+  if (advancedBy.get(ctx)) { advancedBy.delete(ctx); await ctx.clock.setFixedTime(FIXED_NOW); }
+}
+async function advanceClock(ctx, ms) {
+  const total = (advancedBy.get(ctx) ?? 0) + ms;
+  advancedBy.set(ctx, total);
+  await ctx.clock.setFixedTime(new Date(FIXED_NOW).getTime() + total);
 }
 
 // After the steps: pointer out of the way (no hover left over), every running finite animation and transition
@@ -167,6 +182,7 @@ export async function settle(page, ms = 250) {
 // Opens the shot in a new page at `size`, runs its steps and settles. Console errors and uncaught page errors are
 // collected in `errors`; `ok` is false when the page, a step or the settle itself failed (then `errors` says why).
 export async function openShot(ctx, port, shot, size) {
+  await resetShotClock(ctx);
   const page = await ctx.newPage();
   // every shot starts from the app's defaults: the context is shared across shots and sizes, and a shot that changes a
   // pref (Sync's playlists or amount) would otherwise carry it into the next one. Cleared once per page (its first
