@@ -94,3 +94,37 @@ describe('afterScrollEvents', () => {
     }
   }, 60_000);
 });
+
+describe('freezePlaybackPosition', () => {
+  // two seconds of silence as a WAV (8 kHz, 8 bit, mono)
+  const wav = (() => {
+    const n = 16000, b = Buffer.alloc(44 + n, 128);
+    b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20);
+    b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34);
+    b.write('data', 36); b.writeUInt32LE(n, 40);
+    return `data:audio/wav;base64,${b.toString('base64')}`;
+  })();
+
+  it('keeps a playing element at the position it started at while the real audio runs', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const page = await ctx.newPage();
+      await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><audio id="a"></audio>' }));
+      await page.goto('http://shot.test/');
+      const r = await page.evaluate(async (src) => {
+        const a = document.getElementById('a');
+        a.src = src;
+        await new Promise((res) => a.addEventListener('canplay', res, { once: true }));
+        a.currentTime = 0.5;
+        await a.play();
+        await new Promise((res) => setTimeout(res, 600));
+        return { reported: a.currentTime, playing: !a.paused };
+      }, wav);
+      expect(r.playing).toBe(true);
+      expect(r.reported).toBe(0.5);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});

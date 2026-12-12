@@ -216,7 +216,41 @@ export async function newShotContext(browser, options = {}) {
   });
   await ctx.clock.setFixedTime(FIXED_NOW);
   await mutePlayback(ctx);
+  await ctx.addInitScript(freezePlaybackPosition);
   return ctx;
+}
+
+// A playing media element's `currentTime` runs in real time, whatever the page clock says, so the foot's position and
+// its progress line were wherever the machine had got to (0:01 or 0:02 depending on the load). In a shot the position
+// is the one the page set (a seek) plus the time that went by on the page's clock, which is fixed: a track that started
+// playing shows the position it started at. The element still plays (muted) and fires its events for real. Pure page
+// code (init script), so it is exported for the test.
+export function freezePlaybackPosition() {
+  const proto = HTMLMediaElement.prototype;
+  const real = Object.getOwnPropertyDescriptor(proto, 'currentTime');
+  const clock = new WeakMap();   // element -> { base: seconds, since: Date.now() at the last play or seek }
+  const position = (el) => {
+    const c = clock.get(el);
+    if (!c) return real.get.call(el);
+    return el.paused ? c.base : c.base + (Date.now() - c.since) / 1000;
+  };
+  Object.defineProperty(proto, 'currentTime', {
+    ...real,
+    get() { return position(this); },
+    set(v) { real.set.call(this, v); clock.set(this, { base: Number(v) || 0, since: Date.now() }); },
+  });
+  const play = proto.play;
+  proto.play = function (...args) {
+    clock.set(this, { base: position(this), since: Date.now() });
+    return play.apply(this, args);
+  };
+  const pause = proto.pause;
+  proto.pause = function (...args) {
+    clock.set(this, { base: position(this), since: Date.now() });
+    return pause.apply(this, args);
+  };
+  // a new source starts again at 0
+  document.addEventListener('emptied', (e) => clock.delete(e.target), true);
 }
 
 // How many shots run at once: half the cores, at most 6 (each is a WebKit page; more starve the dev server).
