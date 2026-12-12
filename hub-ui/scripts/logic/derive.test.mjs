@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { KINDS, MEANING_CLASSES, MEANING_PROPS, derive, deriveRule } from './derive.mjs';
+import { KINDS, MEANING_CLASSES, MEANING_PROPS, derive, deriveRule, deriveRun } from './derive.mjs';
 import { HUB_UI, loadProgram } from './program.mjs';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', 'logic-fixtures');
@@ -90,6 +90,62 @@ describe('findings', () => {
   it('a payload guard is judged by its arguments, not as a value', () => {
     expect(byFile('src/pages/f/good-4-condition.svelte')).toEqual([]);
   });
+
+  it('a class member read through an instance is a carrier read at the member that computes on it', () => {
+    expect(byFile('src/lib/bad-arith--carrier-field.svelte.ts')).toEqual([
+      { rule: 'derive', file: 'src/lib/bad-arith--carrier-field.svelte.ts', at: 'Usage.double', kind: 'arith', line: 9, col: 12, text: 'this.left * 2' },
+    ]);
+  });
+});
+
+/** The cases that need carriers: no finding without them (§4.4). */
+const CARRIER_CASES = [
+  'src/lib/bad-arith--carrier-destructure.ts',
+  'src/lib/bad-arith--carrier-field.svelte.ts',
+  'src/lib/bad-arith--carrier-local.ts',
+  'src/lib/bad-arith--carrier-return.ts',
+  'src/lib/bad-compare--carrier-param.ts',
+  'src/pages/f/bad-compare--carrier-derived-by.svelte',
+  'src/pages/f/bad-compare--carrier-each.svelte',
+  'src/pages/f/bad-compare--carrier-prop.svelte',
+];
+
+describe('carriers', () => {
+  it('without them the carrier cases have no finding and every other finding is the same', () => {
+    const without = derive(logic, { carriers: false });
+    expect(without.filter((f) => CARRIER_CASES.includes(f.file))).toEqual([]);
+    expect(findings.filter((f) => !CARRIER_CASES.includes(f.file))).toEqual(without);
+    for (const path of CARRIER_CASES) expect(byFile(path), path).toHaveLength(1);
+  });
+
+  it('the fixed point takes at least two rounds, and its sets hold declaration nodes, never symbols', () => {
+    const run = deriveRun(logic);
+    expect(run.rounds).toBeGreaterThanOrEqual(2);
+    expect(deriveRun(logic, { carriers: false }).rounds).toBe(1);
+    expect(run.carriers).toEqual({ values: run.declarations.values.size, functions: run.declarations.functions.size });
+    expect(run.carriers.values).toBeGreaterThan(5);
+    expect(run.carriers.functions).toBeGreaterThan(2);
+    for (const d of [...run.declarations.values, ...run.declarations.functions]) {
+      expect(typeof d.getSourceFile, ts.SyntaxKind[d.kind]).toBe('function');
+      expect(d.escapedName).toBeUndefined();
+    }
+  });
+
+  it('a copy keeps no carrier when it only formats: `plural(n, …)` of a copied count is no finding', () => {
+    expect(byFile('src/lib/good-carrier.ts')).toEqual([]);
+    expect(deriveRun(logic).declarations.values.size).toBeGreaterThan(0);
+  });
+
+  it('a prop reaches its child by the declaration both sides share (the parent sits in another file)', () => {
+    expect(derive(logic, { file: 'src/pages/f/bad-compare--carrier-prop.svelte' })).toHaveLength(1);
+    expect(derive(logic, { file: 'src/pages/f/part-prop-parent.svelte' })).toEqual([]);
+  });
+
+  it('a computed key of a destructuring pattern is a lookup, with or without carriers', () => {
+    for (const carriers of [true, false]) {
+      expect(derive(logic, { carriers }).filter((f) => f.file === 'src/lib/bad-lookup--pattern-key.ts').map((f) => f.kind)).toEqual(['lookup']);
+    }
+  });
 });
 
 describe('the walker', () => {
@@ -107,6 +163,19 @@ describe('the walker', () => {
       expect(templateReads).toBeGreaterThan(5);
     });
   }
+
+  it('empty carriers change nothing: the same reads in the same order, for every file of both roots', () => {
+    const none = () => ({ values: new Set(), functions: new Set() });
+    let compared = 0;
+    for (const l of [logic, programLogic]) {
+      for (const file of l.files) {
+        const plain = l.reads(file).map((r) => r.node);
+        expect(l.collectReads(file, none()).map((r) => r.node), file.path).toEqual(plain);
+        compared += plain.length;
+      }
+    }
+    expect(compared).toBeGreaterThan(50);
+  });
 
   it('bridgeMethod names the method of `api.<m>(…)`, and nothing else', () => {
     const file = logic.file('src/pages/f/good-8-arguments.svelte');

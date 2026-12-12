@@ -55,6 +55,7 @@ describe('loading', () => {
     expect(inScope('src/lib/format.ts')).toBe(false);
     expect(inScope('src/lib/view.ts')).toBe(false);
     expect(inScope('src/lib/dev/Gallery.svelte')).toBe(false);
+    expect(inScope('src/pages/limits/fake.ts')).toBe(false);   // the fake engine's scenarios, not window code
     expect(inScope('src/lib/format.test.ts')).toBe(false);
     expect(inScope('src/main.ts')).toBe(false);
   });

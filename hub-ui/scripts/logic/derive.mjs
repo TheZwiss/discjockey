@@ -19,8 +19,16 @@
 // above their statement; nothing climbs into a function from its body (a read in a callback ends at the callback's
 // own statements). `climb` returns where a climb ended (`end`), for the groups that follow values through copies.
 //
-// `derive(logic)` → findings; `deriveRun` also says how many rounds ran; `deriveRule` is the registry entry of
-// logic.mjs (findings, allow file, FAIL lines and the summary).
+// Carriers (§4.4 of the phase brief; a change to D2's "payload"): a primitive copied out of a payload object has no
+// payload type, so a type-only rule would never see `const lim = u.limit; lim - used`, or `compareDays(shown.days_to_load,
+// saved)` computing on its parameters. A carrier is a declaration (a variable, parameter, field, property, binding, or a
+// function / getter that returns one) that receives a value whose climb ended ok in state P. `commitsOf` reads where a
+// climb ended and names what it fed (c1 initializers, c2 assignments, c3 arguments, c4 returns, c5 each / for-of items,
+// c6 props and object-literal properties); `deriveRun` repeats the walk with the carriers found so far until a round
+// finds none (declarations only ever join, so it ends). Reads of carriers are payload reads for every rule after that.
+//
+// `derive(logic)` → findings; `deriveRun` also says how many rounds ran and how many carriers there are; `deriveRule`
+// is the registry entry of logic.mjs (findings, allow file, FAIL lines and the summary).
 import { join } from 'node:path';
 import ts from 'typescript';
 import { ALLOW_FILE, allowLines, matchAllow, readAllow } from './allow.mjs';
@@ -110,11 +118,11 @@ function tools(logic) {
 
   // --- reads in a file: "holds no read" (L) needs to know where the file's reads are
   const readSpans = new Map();
+  /** The reads a walk of `file` found (carriers included): what "holds no read" is measured against. Set before each walk. */
+  const setReads = (file, reads) => readSpans.set(file, reads.map((r) => [r.node.getStart(file.sf), r.node.getEnd()]));
   const holdsRead = (file, e) => {
-    let spans = readSpans.get(file);
-    if (!spans) readSpans.set(file, spans = logic.reads(file).map((r) => [r.node.getStart(file.sf), r.node.getEnd()]));
     const a = e.getStart(file.sf), b = e.getEnd();
-    return spans.some(([s, t]) => s >= a && t <= b);
+    return readSpans.get(file).some(([s, t]) => s >= a && t <= b);
   };
   /** L: an expression with no read whose type is one literal (`'a'`, `-1`, `NOT_IN_PLAYLIST`, `null`, `undefined`). */
   const isL = (file, e) => !holdsRead(file, e) && literalKey(typeAt(e)) !== null;
@@ -160,7 +168,7 @@ function tools(logic) {
     return inScopeDecl(decl) ? 'in-scope' : 'other';
   };
 
-  t = { typeAt, members, nonNullish, literalKey, isBoolean, isStringLike, presence, isText, holdsRead, isL, isV, calleeKind, inProgram, checker };
+  t = { typeAt, members, nonNullish, literalKey, isBoolean, isStringLike, presence, isText, setReads, holdsRead, isL, isV, calleeDecl, calleeKind, inProgram, inScopeDecl, checker };
   toolsOf.set(logic, t);
   return t;
 }
@@ -217,9 +225,10 @@ export function climb(logic, file, read) {
     : site.position === 'if' || (site.position === 'class' && !MEANING_CLASSES.includes(site.name)) ? 'condition'
       : isMeaningSite(site) ? 'free' : 'value';
   let cur = read.node, state = P, kind = null;
+  const carries = [];
   const bad = (k) => { if (state !== X) { state = X; kind = k; } };
   const fail = () => ({ ok: false, kind, node: cur });
-  const ok = (end) => ({ ok: true, state, node: cur, end });
+  const ok = (end) => ({ ok: true, state, node: cur, end, carries });
   /** The end of a climb in a value or condition position. */
   const finish = (mode, end) => {
     if (state === X) return fail();
@@ -256,6 +265,9 @@ export function climb(logic, file, read) {
       }
       return finish(b.mode, end);
     }
+
+    // row 11, in a destructuring pattern: `const { [key]: _, ...rest } = table` looks `table` up by the key
+    if (p.kind === K.BindingElement && ts.isComputedPropertyName(cur)) { bad('lookup'); return fail(); }
 
     if (state === X) {
       if (!X_THROUGH.has(p.kind) && !isPropertyContainer(p) && !ts.isTemplateSpan(p)) throw noRule(p);
@@ -315,8 +327,9 @@ export function climb(logic, file, read) {
         }
         cur = p; break;
       case K.PropertyAccessExpression: {                                                 // row 11
-        const decls = t.checker.getSymbolAtLocation(p.name)?.declarations;
-        if (!decls?.some((d) => t.inProgram(d))) bad('method');
+        // a member of the program's own types passes; a property of a mapped type (`Record<Step, boolean>`) declares nothing and is one
+        const member = t.checker.getSymbolAtLocation(p.name);
+        if (!member || (member.declarations?.length && !member.declarations.some((d) => t.inProgram(d)))) bad('method');
         cur = p; break;
       }
       case K.ElementAccessExpression:
@@ -346,6 +359,7 @@ export function climb(logic, file, read) {
       case K.ArrayLiteralExpression: if (state === C) bad('compare'); cur = p; break;
       case K.PropertyAssignment: case K.ShorthandPropertyAssignment: case K.SpreadAssignment:
         if (state === C) bad('compare');
+        else if (state === P && p.kind !== K.SpreadAssignment) carries.push(p);
         cur = up(p); break;
       case K.ComputedPropertyName: bad('lookup'); cur = p; break;
       default: throw noRule(p);
@@ -365,6 +379,170 @@ function switchCovers(t, file, sw, cur) {
 
 const isMeaningSite = (site) => ((site.position === 'attribute' || site.position === 'prop') && MEANING_PROPS.includes(site.name))
   || (site.position === 'class' && MEANING_CLASSES.includes(site.name));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Carriers: what an allowed climb fed (c1-c6 of the brief)
+
+const FUNCTION_LIKE_VALUES = new Set([K.ArrowFunction, K.FunctionExpression]);
+
+/** The declarations a binding declares: `{ decl, name }` per identifier (a variable, parameter, field, or each leaf of a pattern). */
+function bindingTargets(decl) {
+  const out = [];
+  const visit = (owner, name) => {
+    if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) out.push({ decl: owner, name });
+    else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
+      for (const e of name.elements) if (ts.isBindingElement(e)) visit(e, e.name);
+    }
+  };
+  if (decl.name) visit(decl, decl.name);
+  return out;
+}
+
+/** A declaration may carry when it is in an in-scope file, its type is no payload and it is no view value (view state stays in the window). */
+function mayCarry(logic, decl, type, symbol) {
+  return tools(logic).inScopeDecl(decl) && !logic.isPayloadType(type) && !logic.isViewSymbol(symbol);
+}
+
+/**
+ * What a climb that ended ok in state P fed: c1 an initializer (variable, field, parameter default, binding default),
+ * c2 `t = E`, c3 an argument of a call to an in-scope function with a body, c4 a function's return, c5 the item of a
+ * `for…of` / `{#each}`, c6 an object-literal property `k: E` whose contextual type declares `k` in an in-scope file
+ * (and a component prop, svelte2tsx's `"k":E`). Pushes declaration nodes onto `fed.values` / `fed.functions`.
+ */
+function commitsOf(logic, file, read, result, fed) {
+  const t = tools(logic);
+  const { checker } = t;
+  const { end } = result;
+  const valueOfType = result.node;
+  const feedBinding = (decl) => {
+    for (const target of bindingTargets(decl)) {
+      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name), checker.getSymbolAtLocation(target.name))) fed.values.push(target.decl);
+    }
+  };
+  const feedProperty = (assignment) => {
+    const literal = assignment.parent;
+    const name = ts.isIdentifier(assignment.name) || ts.isStringLiteralLike(assignment.name) ? assignment.name.text : null;
+    if (name === null || !ts.isObjectLiteralExpression(literal)) return;
+    // `props: { … }` is typed `$$ComponentProps | undefined`: the child's own props type, so it is the very declaration its `$props()` binding reads
+    const contextual = checker.getContextualType(literal);
+    const property = contextual && checker.getNonNullableType(contextual).getProperty(name);
+    if (!property) return;
+    const propertyType = checker.getTypeOfSymbol(property);
+    for (const root of checker.getRootSymbols(property)) {
+      for (const d of root.declarations ?? []) if (mayCarry(logic, d, propertyType, undefined)) fed.values.push(d);
+    }
+  };
+  for (const assignment of result.carries) feedProperty(assignment);
+  switch (end.type) {
+    case 'initializer':                                                                // c1
+      if (ts.isVariableDeclaration(end.parent) || ts.isPropertyDeclaration(end.parent) || ts.isParameter(end.parent) || ts.isBindingElement(end.parent)) feedBinding(end.parent);
+      break;
+    case 'assign': {                                                                    // c2
+      const b = end.parent;
+      if (!ts.isBinaryExpression(b) || b.right !== end.child) break;
+      let target = b.left;
+      while (ts.isParenthesizedExpression(target) || ts.isNonNullExpression(target)) target = target.expression;
+      const symbol = ts.isIdentifier(target) ? checker.getSymbolAtLocation(target)
+        : ts.isPropertyAccessExpression(target) ? checker.getSymbolAtLocation(target.name) : undefined;
+      if (!symbol) break;
+      const type = checker.getTypeAtLocation(target);
+      for (const root of checker.getRootSymbols(symbol)) {
+        for (const d of root.declarations ?? []) if (mayCarry(logic, d, type, symbol)) fed.values.push(d);
+      }
+      break;
+    }
+    case 'in-scope': {                                                                  // c3
+      const { decl } = t.calleeDecl(end.parent);
+      if (!decl || !ts.isFunctionLike(decl) || !decl.body) break;
+      const params = decl.parameters;
+      const param = end.index < params.length ? params[end.index] : params.at(-1)?.dotDotDotToken ? params.at(-1) : null;
+      if (param) feedBinding(param);
+      break;
+    }
+    case 'return': {                                                                    // c4
+      const fn = ts.isArrowFunction(end.parent) ? end.parent : ts.findAncestor(end.parent, ts.isFunctionLike);
+      if (!fn || !t.inScopeDecl(fn) || logic.isPayloadType(t.typeAt(valueOfType))) break;
+      fed.functions.push(fn);
+      if (FUNCTION_LIKE_VALUES.has(fn.kind)) {
+        let holder = fn.parent;
+        while (ts.isParenthesizedExpression(holder)) holder = holder.parent;
+        if ((ts.isVariableDeclaration(holder) || ts.isPropertyDeclaration(holder) || ts.isPropertyAssignment(holder)) && holder.initializer) fed.functions.push(holder);
+      }
+      break;
+    }
+    case 'for-of':                                                                      // c5
+      if (end.parent.expression === end.child) feedForOf(end.parent, feedBinding);
+      break;
+    case 'site': {
+      const site = read.site;
+      const tsNode = end.child;
+      if (site?.position === 'each' && ts.isForOfStatement(tsNode.parent?.parent) && tsNode.parent.parent.expression === tsNode.parent) {
+        feedForOf(tsNode.parent.parent, feedBinding);                                    // c5: svelte2tsx's `for (let x of __sveltets_2_ensureArray(E))`
+      } else if (site?.position === 'prop') {                                            // c6: `"k":E` in `props: { … }`
+        const holder = ts.isShorthandPropertyAssignment(tsNode) ? tsNode : tsNode.parent;
+        if (holder && (ts.isPropertyAssignment(holder) || ts.isShorthandPropertyAssignment(holder))) feedProperty(holder);
+      }
+      break;
+    }
+    default: break;
+  }
+}
+
+function feedForOf(statement, feedBinding) {
+  if (ts.isVariableDeclarationList(statement.initializer)) for (const d of statement.initializer.declarations) feedBinding(d);
+}
+
+const patternsOf = new WeakMap();
+/** Per file, once: the object-pattern bindings (`let { left } = $props()`) and the `$derived.by(f)` declarations. */
+function patternsInFile(logic, file) {
+  let found = patternsOf.get(file);
+  if (found) return found;
+  found = { elements: [], derivedBy: [] };
+  const visit = (n) => {
+    if (ts.isBindingElement(n) && ts.isObjectBindingPattern(n.parent) && !n.dotDotDotToken) found.elements.push(n);
+    if ((ts.isVariableDeclaration(n) || ts.isPropertyDeclaration(n)) && n.initializer && ts.isCallExpression(n.initializer)) {
+      const c = n.initializer.expression;
+      if (ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) && c.expression.text === '$derived' && c.name.text === 'by' && n.initializer.arguments[0]) {
+        found.derivedBy.push({ decl: n, fn: n.initializer.arguments[0] });
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const st of logic.scriptRoots(file)) visit(st);
+  patternsOf.set(file, found);
+  return found;
+}
+
+/**
+ * The two carrier sources that are no climb: c6's other side (a binding element whose property is a carrier property
+ * becomes a carrier: the child's `let { left }: { left: number } = $props()`) and c1's `$derived.by(f)` with `f` a
+ * carrier function. Once per round, after all climbs, so a parent's prop reaches its child in the same round.
+ */
+function feedFromPatterns(logic, files, sets) {
+  const { checker } = tools(logic);
+  const decls = (symbol, set) => {
+    if (!symbol || set.size === 0) return false;
+    if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return checker.getRootSymbols(symbol).some((root) => root.declarations?.some((d) => set.has(d)));
+  };
+  const feed = (decl) => {
+    for (const target of bindingTargets(decl)) {
+      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name), checker.getSymbolAtLocation(target.name))) sets.values.add(target.decl);
+    }
+  };
+  for (const file of files) {
+    const { elements, derivedBy } = patternsInFile(logic, file);
+    for (const e of elements) {
+      const key = e.propertyName ?? e.name;
+      if (!ts.isIdentifier(key) && !ts.isStringLiteralLike(key)) continue;
+      if (decls(checker.getTypeAtLocation(e.parent).getProperty(key.text), sets.values)) feed(e);
+    }
+    for (const { decl, fn } of derivedBy) {
+      const symbol = ts.isIdentifier(fn) ? checker.getSymbolAtLocation(fn) : ts.isPropertyAccessExpression(fn) ? checker.getSymbolAtLocation(fn.name) : undefined;
+      if (sets.functions.has(fn) || decls(symbol, sets.functions)) feed(decl);
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Findings
@@ -389,17 +567,25 @@ function isPlainMeaning(t, file, site, siteReads) {
   return t.isL(file, e) || t.isV(e);
 }
 
-/** Every candidate of one file: `{ node, kind, line, col }` (line/col: the read's, for a node starting in generated code). */
-function candidatesOf(logic, file) {
+/**
+ * One walk of a file with the carriers known so far (null: none). Returns its candidates, `{ node, kind, line, col }`
+ * (line/col: the read's, for a node starting in generated code), and what its allowed climbs fed: `{ values, functions }`,
+ * arrays of declaration nodes (`commitsOf`).
+ */
+function candidatesOf(logic, file, carriers) {
   const t = tools(logic);
   const out = [];
+  const fed = { values: [], functions: [] };
   const bySite = new Map();
-  for (const read of logic.reads(file)) {
+  const reads = carriers ? logic.collectReads(file, carriers) : logic.reads(file);
+  t.setReads(file, reads);
+  for (const read of reads) {
     // a payload function being called (a guard like `isA(r)`) is not a value: the call is judged by its arguments
     const p = read.node.parent;
     if (p && (ts.isCallExpression(p) || ts.isNewExpression(p)) && p.expression === read.node && t.typeAt(read.node).getCallSignatures().length > 0) continue;
     const r = climb(logic, file, read);
     if (!r.ok) out.push({ node: r.node, kind: r.kind, line: read.line, col: read.col });
+    else if (carriers && r.state === P) commitsOf(logic, file, read, r, fed);
     if (read.site) {
       if (!bySite.has(read.site)) bySite.set(read.site, []);
       bySite.get(read.site).push(read);
@@ -425,7 +611,7 @@ function candidatesOf(logic, file) {
     for (const st of logic.scriptRoots(file)) visit(st);
     for (const e of logic.templateExpressions(file)) visit(e.tsNode);
   }
-  return out;
+  return { candidates: out, fed };
 }
 
 const PRECEDENCE = (kind) => (kind === 'view-misuse' ? 0 : kind === 'meaning' ? 2 : 1);
@@ -457,9 +643,9 @@ function mergeCandidates(logic, file, candidates) {
   return kept;
 }
 
-/** The derive findings of one file (see `deriveRun`). */
-function deriveFile(logic, file) {
-  return mergeCandidates(logic, file, candidatesOf(logic, file)).map((c) => ({
+/** The findings of one walked file. */
+function findingsOf(logic, file, candidates) {
+  return mergeCandidates(logic, file, candidates).map((c) => ({
     rule: 'derive',
     file: file.path,
     at: logic.atOf(file, c.node),
@@ -473,14 +659,37 @@ function deriveFile(logic, file) {
 const KIND_ORDER = new Map(KINDS.map((k, i) => [k, i]));
 const byPlace = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || a.line - b.line || a.col - b.col || KIND_ORDER.get(a.kind) - KIND_ORDER.get(b.kind);
 
+const MAX_ROUNDS = 30;
+
 /**
- * Runs the rule over every in-scope file (or `file` alone).
- * @returns {{ findings: object[], rounds: number, carriers: { values: number, functions: number } }}
+ * Runs the rule over every in-scope file (or reports `file` alone: carriers always come from the whole program).
+ * With `carriers` (the default) the walk repeats, each round with the carriers the rounds before found, until a round
+ * finds none; that round's findings are the result. `carriers: false` is the single type-only round.
+ * `declarations` holds the carrier sets themselves (declaration nodes), for tests and reports; `carriers` counts them.
+ * @returns {{ findings: object[], rounds: number, carriers: { values: number, functions: number }, declarations: { values: Set<ts.Declaration>, functions: Set<ts.Declaration> } }}
  */
-export function deriveRun(logic, { file = null } = {}) {
+export function deriveRun(logic, { file = null, carriers: follow = true } = {}) {
+  const sets = { values: new Set(), functions: new Set() };
+  // a file out of scope has no findings: nothing to walk for it
+  if (file !== null && !logic.file(file)?.inScope) return { findings: [], rounds: 0, carriers: { values: 0, functions: 0 }, declarations: sets };
+  const scoped = logic.files.filter((f) => f.inScope);
+  const walked = new Map();
+  let rounds = 0;
+  for (;;) {
+    if (++rounds > MAX_ROUNDS) throw new LogicError(`derive: carriers did not settle in ${MAX_ROUNDS} rounds (a bug of the checker)`);
+    for (const f of scoped) walked.set(f, candidatesOf(logic, f, follow ? sets : null));
+    if (!follow) break;
+    const size = sets.values.size + sets.functions.size;
+    for (const w of walked.values()) {
+      for (const d of w.fed.values) sets.values.add(d);
+      for (const d of w.fed.functions) sets.functions.add(d);
+    }
+    feedFromPatterns(logic, scoped, sets);
+    if (sets.values.size + sets.functions.size === size) break;
+  }
   const findings = [];
-  for (const f of logic.files) if (f.inScope && (file === null || f.path === file)) findings.push(...deriveFile(logic, f));
-  return { findings: findings.sort(byPlace), rounds: 1, carriers: { values: 0, functions: 0 } };
+  for (const f of scoped) if (file === null || f.path === file) findings.push(...findingsOf(logic, f, walked.get(f).candidates));
+  return { findings: findings.sort(byPlace), rounds, carriers: { values: sets.values.size, functions: sets.functions.size }, declarations: sets };
 }
 
 /** @returns {object[]} the findings, sorted by file, line, column, kind */
