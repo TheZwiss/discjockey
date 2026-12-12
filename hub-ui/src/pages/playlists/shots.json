@@ -226,6 +226,7 @@
   "name": "playlists-during-sync",
   "route": "#/playlists",
   "scenario": "syncing",
+  "query": { "freeze": "downloading" },
   "steps": [
    {
     "wait": "[data-test=row-Bouncy]"

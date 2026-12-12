@@ -2,7 +2,7 @@
 // Pinned here so an upgrade of Playwright or WebKit that stops honouring the clock or the zone fails loudly.
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { FIXED_NOW, newShotContext } from './shot-lib.mjs';
+import { FIXED_NOW, newShotContext, resetShotClock, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
 
 describe('newShotContext', () => {
   it('fixes the wall time and the zone while timers keep running', async () => {
@@ -26,6 +26,156 @@ describe('newShotContext', () => {
       expect(seen.offset).toBe(0);
       expect(seen.hours).toBe(10);
       expect(seen.after).toBe(seen.before);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe('afterScrollEvents', () => {
+  const tall = '<!doctype html><body style="margin:0"><div style="height:5000px"></div><div id="box" style="position:fixed;top:0;width:100px;height:100px;overflow:auto"><div style="height:900px"></div></div>'
+    + '<script>window.seen = []; addEventListener("scroll", (e) => seen.push(e.target === document ? "document" : e.target.id), true)</script>';
+  async function open(browser) {
+    const ctx = await newShotContext(browser);
+    const page = await ctx.newPage();
+    await page.addInitScript(trackScrolls);
+    await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: tall }));
+    await page.goto('http://shot.test/');
+    return page;
+  }
+
+  it('returns only after the scroll event of every scroller the step moved has been delivered', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      await afterScrollEvents(page, () => page.evaluate(() => { window.scrollTo(0, 1000); document.getElementById('box').scrollTop = 300; }));
+      const seen = await page.evaluate(() => window.seen);
+      expect(seen).toContain('document');
+      expect(seen).toContain('box');
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('does not wait for a scroller the step left where it was', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      const t0 = Date.now();
+      await afterScrollEvents(page, () => page.evaluate(() => 1));
+      expect(Date.now() - t0).toBeLessThan(1500);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('runSteps puts the scroll event of an eval step before the next step', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      await runSteps(page, [{ eval: 'window.scrollTo(0, 1000)' }]);
+      expect(await page.evaluate(() => window.seen)).toContain('document');
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('waits for a scroll the page set on its own', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser);
+      // set from the page's own code: noted as expected at once (the event can't have come yet), gone once heard
+      expect(await page.evaluate(() => { document.getElementById('box').scrollTop = 200; return window.__scrolls.pending.size; })).toBe(1);
+      await page.evaluate(() => window.__scrolls.idle());
+      expect(await page.evaluate(() => ({ pending: window.__scrolls.pending.size, heard: window.seen.includes('box') }))).toEqual({ pending: 0, heard: true });
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe('freezePlaybackPosition', () => {
+  // two seconds of silence as a WAV (8 kHz, 8 bit, mono)
+  const wav = (() => {
+    const n = 16000, b = Buffer.alloc(44 + n, 128);
+    b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20);
+    b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34);
+    b.write('data', 36); b.writeUInt32LE(n, 40);
+    return `data:audio/wav;base64,${b.toString('base64')}`;
+  })();
+
+  it('keeps a playing element at the position it started at while the real audio runs', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const page = await ctx.newPage();
+      await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><audio id="a"></audio>' }));
+      await page.goto('http://shot.test/');
+      const r = await page.evaluate(async (src) => {
+        const a = document.getElementById('a');
+        a.src = src;
+        await new Promise((res) => a.addEventListener('canplay', res, { once: true }));
+        a.currentTime = 0.5;
+        await a.play();
+        await new Promise((res) => setTimeout(res, 600));
+        return { reported: a.currentTime, playing: !a.paused };
+      }, wav);
+      expect(r.playing).toBe(true);
+      expect(r.reported).toBe(0.5);
+      // the player's order: pause, a new src, play; the src's `emptied` comes after the play() call
+      const second = await page.evaluate(async (src) => {
+        const a = document.getElementById('a');
+        a.pause();
+        a.src = src + '#again';
+        a.play();
+        await new Promise((res) => setTimeout(res, 600));
+        return { reported: a.currentTime, playing: !a.paused };
+      }, wav);
+      expect(second.playing).toBe(true);
+      expect(second.reported).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe('the advance step', () => {
+  it('moves the fixed page time forward by exactly that much, and the next shot starts at FIXED_NOW again', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const page = await ctx.newPage();
+      await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' }));
+      await page.goto('http://shot.test/');
+      await runSteps(page, [{ advance: 1200 }, { advance: 300 }]);
+      expect(await page.evaluate(() => Date.now())).toBe(new Date(FIXED_NOW).getTime() + 1500);
+      await resetShotClock(ctx);   // what openShot does first
+      const fresh = await ctx.newPage();
+      await fresh.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' }));
+      await fresh.goto('http://shot.test/');
+      expect(await fresh.evaluate(() => Date.now())).toBe(new Date(FIXED_NOW).getTime());
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe('seedRandom', () => {
+  it('gives every page of a shot context the same Math.random sequence, within [0, 1)', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const seq = [];
+      for (let i = 0; i < 2; i++) {
+        const page = await ctx.newPage();
+        await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' }));
+        await page.goto('http://shot.test/');
+        seq.push(await page.evaluate(() => Array.from({ length: 5 }, () => Math.random())));
+        await page.close();
+      }
+      expect(seq[0]).toEqual(seq[1]);
+      expect(new Set(seq[0]).size).toBe(5);
+      expect(seq[0].every((x) => x >= 0 && x < 1)).toBe(true);
     } finally {
       await browser.close();
     }

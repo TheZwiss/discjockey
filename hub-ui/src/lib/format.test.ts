@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, percent, plural, sizeWords,
+import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, plural, sizeWords,
   qualityWords, runIdFromReport, runWhen, upgradeLabel } from './format';
 
 describe('format', () => {
@@ -199,5 +199,16 @@ describe('formatWords', () => {
     expect(formatWords('AIFF 24-bit or above 44.1 kHz → 16-bit')).toBe('AIFF 24\u2011bit or above 44.1 kHz → 16\u2011bit');
     expect(formatWords('Artist - Title [bit-crushed]')).toBe('Artist - Title [bit-crushed]');
     expect(formatWords('Clean name only')).toBe('Clean name only');
+  });
+});
+
+describe('secondsLeft', () => {
+  it('counts down from what was left at the start, on the clock it is given', () => {
+    expect(secondsLeft(34, 1_000, 1_000)).toBe(34);
+    expect(secondsLeft(34, 1_000, 3_500)).toBe(31.5);
+  });
+  it('stops at 0 and never grows when the clock is set back', () => {
+    expect(secondsLeft(34, 1_000, 99_000)).toBe(0);
+    expect(secondsLeft(34, 5_000, 1_000)).toBe(34);
   });
 });
