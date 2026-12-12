@@ -11,12 +11,10 @@
 //   node scripts/rules.mjs --self-test           check the checker against scripts/rules-fixtures/ (good*.html pass,
 //                                                bad-<rule>[--<case>].html break exactly <rule>)
 import { webkit } from 'playwright';
-import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { WORKERS, loadShots, mutePlayback, openShot, pageNames, parseSizes, pool, root, sizesFor } from './shot-lib.mjs';
+import { WORKERS, loadShots, mutePlayback, openShot, pageNames, parseSizes, pool, root, sizesFor, startServer } from './shot-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, 'rules-fixtures');
@@ -48,30 +46,6 @@ function redesigned() {
   const m = /REDESIGNED\s*:\s*string\[\]\s*=\s*\[([^\]]*)\]/.exec(src);
   if (!m) throw new Error('src/pages/designSystem.ts: REDESIGNED list not found');
   return [...m[1].matchAll(/'([^']+)'|"([^"]+)"/g)].map((x) => x[1] ?? x[2]);
-}
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = createServer();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
-  });
-}
-
-async function startServer() {
-  const port = await freePort();
-  const proc = spawn(join(root, 'node_modules/.bin/vite'), ['--mode', 'fake', '--strictPort', '--port', String(port)], { cwd: root, stdio: 'ignore' });
-  let exited = false;
-  proc.once('exit', () => { exited = true; });
-  process.on('exit', () => proc.kill('SIGTERM'));   // also when the checker itself dies half-way
-  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => { proc.kill('SIGTERM'); process.exit(code); });
-  for (let i = 0; i < 150; i++) {
-    if (exited) throw new Error('The fake dev server stopped on start');
-    try { if ((await fetch(`http://localhost:${port}/`)).ok) return { port, stop: () => proc.kill('SIGTERM') }; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  proc.kill('SIGTERM');
-  throw new Error('The fake dev server did not start within 30 s');
 }
 
 async function selfTest() {

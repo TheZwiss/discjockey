@@ -20,6 +20,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const root = resolve(here, '..');
@@ -173,4 +175,30 @@ export async function pool(browser, jobs, workers, fn) {
     try { while (next < jobs.length) await fn(ctx, jobs[next++]); } finally { await ctx.close(); }
   };
   await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, worker));
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+  });
+}
+
+// Starts the fake-mode dev server (vite --mode fake) on a free port and waits until it answers; `stop()` ends it. It
+// also dies with this process (exit, SIGINT, SIGTERM). Used by rules.mjs and shots.mjs when no --port is given.
+export async function startServer() {
+  const port = await freePort();
+  const proc = spawn(join(root, 'node_modules/.bin/vite'), ['--mode', 'fake', '--strictPort', '--port', String(port)], { cwd: root, stdio: 'ignore' });
+  let exited = false;
+  proc.once('exit', () => { exited = true; });
+  process.on('exit', () => proc.kill('SIGTERM'));   // also when the checker itself dies half-way
+  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => { proc.kill('SIGTERM'); process.exit(code); });
+  for (let i = 0; i < 150; i++) {
+    if (exited) throw new Error('The fake dev server stopped on start');
+    try { if ((await fetch(`http://localhost:${port}/`)).ok) return { port, stop: () => proc.kill('SIGTERM') }; } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  proc.kill('SIGTERM');
+  throw new Error('The fake dev server did not start within 30 s');
 }
