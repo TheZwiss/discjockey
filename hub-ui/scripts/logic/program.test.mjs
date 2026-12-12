@@ -36,6 +36,7 @@ describe('loading', () => {
       ['src/lib/format.ts', 'ts', false],
       ['src/lib/model.ts', 'ts', true],
       ['src/lib/scope.test.ts', 'ts', false],
+      ['src/lib/shapes.ts', 'ts', true],
       ['src/pages/demo/Badge.svelte', 'svelte', true],
       ['src/pages/demo/Page.svelte', 'svelte', true],
       ['src/pages/demo/Plain.svelte', 'svelte', true],
@@ -227,6 +228,234 @@ describe('mapping back to the .svelte source', () => {
     ]);
     const model = logic.file('src/lib/model.ts');
     expect(logic.scriptRoots(model)).toBe(model.sf.statements);
+  });
+});
+
+/** The (first) node of a file whose text is `text` and that satisfies `is`. */
+function find(file, text, is = () => true) {
+  let found = null;
+  (function visit(n) {
+    if (!found && n.getText(file.sf) === text && is(n)) found = n;
+    if (!found) ts.forEachChild(n, visit);
+  })(file.sf);
+  expect(found, text).not.toBeNull();
+  return found;
+}
+const tuple = (r) => [r.line, r.col, r.at, r.where, r.chain];
+/** A read as plain text, so a failing assertion prints a line, not a TypeScript node graph. */
+const show = (r) => (r ? `${r.chain} [root ${r.root.getText()}]` : null);
+
+describe('payload reads', () => {
+  it('Page.svelte: every read, with where it sits (script, then each template position)', () => {
+    expect(logic.reads(logic.file(PAGE)).map(tuple)).toEqual([
+      [4, 46, 'rowName', 'script', 'r.name'],
+      [5, 49, 'firstRow', 'script', 'p.rows[0]'],
+      [18, 25, 'flow', 'script', 'row'],
+      [19, 28, 'doubled', 'script', 'page.count'],
+      [23, 14, 'toggle', 'script', 'row'],
+      [26, 14, 'reset', 'script', 'flow.sel'],
+      [33, 22, 'effect', 'script', 'page.title'],
+      [36, 17, 'effect', 'script', 'page.rows'],           // page.rows.length is the read page.rows
+      [43, 57, 'template', 'handler:keydown', 'row.off'],
+      [45, 5, 'template', 'text', 'row.name'],
+      [46, 15, 'template', 'attribute:title', 'row.name'],
+      [46, 29, 'template', 'attribute:title', 'page.title'],
+      [47, 16, 'template', 'attribute:data-id', 'row.id'],
+      [48, 14, 'template', 'prop:tone', 'row.tone'],
+      [49, 12, 'template', 'prop:...', 'row'],
+      [50, 20, 'template', 'attribute:...', 'row.name'],
+      [53, 18, 'template', 'class:dim', 'row.off'],
+      [54, 21, 'template', 'style:width', 'row.w'],
+      [55, 6, 'template', 'if', 'row.off'],
+      [57, 11, 'template', 'if', 'page.count'],
+      [62, 8, 'template', 'each', 'page.rows'],
+      [62, 27, 'template', 'each-key', 'r.id'],
+      [63, 17, 'template', 'other:@const', 'r.w'],           // inside the {@const}, not at its brace
+      [64, 8, 'template', 'text', 'r.name'],
+      [67, 7, 'template', 'text', 'c.name'],                  // in a snippet
+      [69, 15, 'template', 'other', 'row'],                   // {@render cell(row)}
+      [70, 20, 'template', 'other:bind:value', 'row.name'],
+      [71, 26, 'template', 'other:bind:value', 'row.name'],   // the get member; the set member only assigns
+      [72, 15, 'template', 'other:use:act', 'row.w'],
+      [73, 8, 'template', 'text', 'row.name'],
+      [75, 3, 'template', 'text', 'row'],                     // the multi-line expression
+      [77, 12, 'template', 'text', 'picked?.id'],
+    ]);
+  });
+
+  it('.ts and .svelte.ts files: reads with their top-level statement', () => {
+    expect(logic.reads(logic.file('src/lib/model.ts')).map(tuple)).toEqual([
+      [4, 13, 'rowTitle', 'script', 'r.name'],
+      [4, 24, 'rowTitle', 'script', 'r.id'],
+      [7, 36, 'stateOf', 'script', 'r.state'],
+      [13, 51, 'sampleName,sampleId', 'script', 'SAMPLE'],
+      [15, 25, 'default', 'script', 'SAMPLE'],
+      [17, 13, 'top', 'script', 'SAMPLE.name'],
+      [25, 10, 'wordOf', 'script', 'k'],                      // k: Kind | null, a flat union TypeScript keeps an origin for
+      [29, 7, 'onlyA', 'script', 'k'],                        // the condition
+      [30, 15, 'onlyA', 'script', 'k'],                       // narrowed to "a": the symbol's declared type is Kind
+    ]);
+    expect(logic.reads(logic.file('src/lib/flow.svelte.ts')).map(tuple)).toEqual([
+      [9, 16, 'Flow.constructor', 'script', 'first'],
+      [13, 12, 'Flow.#keepOne', 'script', 'r.name'],
+      [17, 12, 'Flow.names', 'script', 'this.data'],
+      [17, 24, 'Flow.names', 'script', 'this.data.rows'],
+      [17, 64, 'Flow.names', 'script', 'r'],
+      [21, 12, 'Flow.title', 'script', 'this.data?.title'],
+      [25, 9, 'Flow.firstName', 'script', 'res.ok'],         // `if (res.ok)` narrows Res<Page> to `{ ok: true } & Page`
+      [25, 24, 'Flow.firstName', 'script', 'res.rows[0].name'],
+      [29, 29, 'Flow.misplaced', 'script', 'this.sel'],
+    ]);
+  });
+
+  it('no payload, no read: a local type, primitive props, declaration names, assignment targets', () => {
+    expect(logic.reads(logic.file('src/pages/demo/Plain.svelte'))).toEqual([]);
+    expect(logic.reads(logic.file('src/pages/demo/Badge.svelte'))).toEqual([]);
+    const model = logic.file('src/lib/model.ts');
+    const none = (text, is) => expect(show(logic.payloadRead(find(model, text, is))), text).toBeNull();
+    none('r', (n) => ts.isParameter(n.parent) && n.parent.name === n);        // a parameter name
+    none('SAMPLE', (n) => ts.isVariableDeclaration(n.parent) && n.parent.name === n);
+    none('name', (n) => ts.isPropertyAccessExpression(n.parent) && n.parent.name === n);   // property name of r.name
+    none('Row', (n) => ts.isTypeReferenceNode(n.parent));                    // inside a type node
+    none('localName', (n) => ts.isFunctionDeclaration(n.parent));
+    const page = logic.file(PAGE);
+    const target = find(page, 'row.name', (n) => ts.isPropertyAccessExpression(n) && ts.isBinaryExpression(n.parent) && n.parent.left === n);
+    expect(show(logic.payloadRead(target))).toBeNull();                              // `row.name = v` of the set member
+    const picked = find(page, 'picked', (n) => ts.isBinaryExpression(n.parent) && n.parent.left === n);
+    expect(show(logic.payloadRead(picked))).toBeNull();                              // `picked = row`
+  });
+
+  it('every node of a chain returns the same read; a chain stops at a lib member', () => {
+    const page = logic.file(PAGE);
+    const len = find(page, 'page.rows.length', ts.isPropertyAccessExpression);
+    const rows = len.expression;
+    const r = logic.payloadRead(rows);
+    expect(r.chain).toBe('page.rows');
+    expect(logic.payloadRead(rows.expression).node === r.node).toBe(true);        // `page` inside the chain
+    expect(show(logic.payloadRead(len))).toBeNull();                              // `.length` is a number, not a payload value
+    expect(r.root.getText(page.sf)).toBe('page');
+    const model = logic.file('src/lib/model.ts');
+    const deep = logic.payloadRead(find(model, 'SAMPLE', (n) => ts.isIdentifier(n) && ts.isPropertyAccessExpression(n.parent)));
+    expect(deep.node.getText(model.sf)).toBe('SAMPLE.name');
+    expect(deep.root.getText(model.sf)).toBe('SAMPLE');
+  });
+
+  it('stopAt: a template expression is a root (use:act={row.w} sits in generated parentheses)', () => {
+    const page = logic.file(PAGE);
+    const use = logic.templateExpressions(page).find((e) => e.name === 'use:act');
+    const inner = use.tsNode;
+    const climbing = logic.payloadRead(inner);
+    expect(climbing.node.getText(page.sf)).toBe('(row.w)');      // through the generated parentheses…
+    expect(logic.position(page, climbing.node)).toBeNull();      // …to a node with no position of its own
+    const stopped = logic.payloadRead(inner, inner);
+    expect(stopped.node === inner).toBe(true);
+    expect(logic.position(page, stopped.node)).toEqual({ line: 72, col: 15 });
+  });
+});
+
+describe('isPayloadType', () => {
+  const shapes = () => logic.file('src/lib/shapes.ts');
+  const typeOfDeclared = (name) => {
+    const decl = find(shapes(), name, (n) => ts.isIdentifier(n) && ts.isVariableDeclaration(n.parent));
+    return logic.checker.getTypeAtLocation(decl);
+  };
+  it.each([
+    ['aRow', true],
+    ['aRows', true],
+    ['aTuple', true],
+    ['aPromise', true],
+    ['aPartial', true],
+    ['aPick', true],
+    ['aNullable', true],
+    ['aKind', true],
+    ['aKindOrNull', true],     // flattened to null | "a" | "b": only TypeScript's internal `origin` knows Kind
+    ['aRes', true],
+    ['aMixed', false],
+    ['aString', false],
+    ['aNumbers', false],
+    ['aLocal', false],
+    ['aRecord', false],
+  ])('%s: %s', (name, expected) => {
+    expect(logic.isPayloadType(typeOfDeclared(name))).toBe(expected);
+  });
+});
+
+describe('view', () => {
+  const flow = () => logic.file('src/lib/flow.svelte.ts');
+  const page = () => logic.file(PAGE);
+
+  it('viewRoots: a variable, a $state.raw variable and a class field, each with its reason and position', () => {
+    expect(logic.viewRoots(page()).map((r) => [r.name, r.reason, r.line, r.col])).toEqual([
+      ['open', 'open_panel', 16, 7],
+      ['picked', 'selection', 17, 7],
+    ]);
+    expect(logic.viewRoots(flow()).map((r) => [r.name, r.reason, r.line, r.col])).toEqual([['sel', 'selection', 5, 3]]);
+    expect(logic.viewRoots(logic.file('src/lib/model.ts'))).toEqual([]);
+    expect(logic.viewRoots(logic.file('src/pages/demo/Plain.svelte'))).toEqual([]);
+  });
+
+  it('isViewCall: the root\'s own call, a misplaced view(), never a local function named view', () => {
+    for (const f of [page(), flow()]) for (const r of logic.viewRoots(f)) expect(logic.isViewCall(r.call), r.name).toBe(true);
+    const misplaced = find(flow(), "view(this.sel, 'hover')", ts.isCallExpression);
+    expect(logic.isViewCall(misplaced)).toBe(true);
+    expect(logic.viewRoots(flow()).some((r) => r.call === misplaced)).toBe(false);   // what a rule reports as view-misuse
+    const local = find(logic.file('src/lib/model.ts'), 'view(3)', ts.isCallExpression);
+    expect(logic.isViewCall(local)).toBe(false);
+    expect(logic.isViewCall(find(page(), '$props()', ts.isCallExpression))).toBe(false);
+  });
+
+  it('isViewSymbol: the field through this.sel and through flow.sel in another file; not a plain field', () => {
+    const symbolOf = (file, text) => logic.checker.getSymbolAtLocation(find(file, text, ts.isPropertyAccessExpression).name);
+    expect(logic.isViewSymbol(symbolOf(flow(), 'this.sel'))).toBe(true);
+    expect(logic.isViewSymbol(symbolOf(page(), 'flow.sel'))).toBe(true);
+    expect(logic.isViewSymbol(symbolOf(flow(), 'this.data'))).toBe(false);
+    const open = logic.viewRoots(page()).find((r) => r.name === 'open');
+    expect(logic.isViewSymbol(open.symbol)).toBe(true);
+    expect(logic.isViewSymbol(undefined)).toBe(false);
+  });
+});
+
+describe('atOf', () => {
+  it('names the top-level statement: function, arrow const, const table, destructuring, default, top', () => {
+    const model = logic.file('src/lib/model.ts');
+    const at = (text, is = ts.isIdentifier) => logic.atOf(model, find(model, text, is));
+    expect(at('r', (n) => ts.isParameter(n.parent) && n.parent.name === n && n.parent.parent.name?.text === 'rowTitle')).toBe('rowTitle');
+    expect(at('stateOf')).toBe('stateOf');
+    expect(at('TABLE')).toBe('TABLE');
+    expect(at('sampleName', ts.isIdentifier)).toBe('sampleName,sampleId');
+    expect(at('rowTitle(SAMPLE)', ts.isCallExpression)).toBe('default');
+    expect(at('console.log(SAMPLE.name)', ts.isCallExpression)).toBe('top');
+    expect(at('import type { Kind, Row } from \'./bridge/types\';', ts.isImportDeclaration)).toBe('top');
+  });
+
+  it('names class members: private method, constructor, getter, field; the class itself', () => {
+    const flow = logic.file('src/lib/flow.svelte.ts');
+    const at = (text, is) => logic.atOf(flow, find(flow, text, is));
+    expect(at('this.#keepOne(r)', ts.isCallExpression)).toBe('Flow.names');
+    expect(at('r.name', ts.isPropertyAccessExpression)).toBe('Flow.#keepOne');
+    expect(at('this.sel = first', ts.isBinaryExpression)).toBe('Flow.constructor');
+    expect(at('this.data?.title', ts.isPropertyAccessExpression)).toBe('Flow.title');
+    expect(at("$state(view<Row | null>(null, 'selection'))", ts.isCallExpression)).toBe('Flow.sel');
+    expect(at('Flow', (n) => ts.isIdentifier(n) && ts.isClassDeclaration(n.parent))).toBe('Flow');
+  });
+
+  it('svelte: effect, onMount, a script function, the module script\'s const, markup, snippet, {@const}', () => {
+    const page = logic.file(PAGE);
+    const reads = Object.fromEntries(logic.reads(page).map((r) => [`${r.line}:${r.col}`, r.at]));
+    expect(reads['33:22']).toBe('effect');        // $effect(() => { page.title })
+    expect(reads['36:17']).toBe('effect');        // onMount(() => { page.rows.length })
+    expect(reads['23:14']).toBe('toggle');
+    expect(reads['26:14']).toBe('reset');         // export function: the TSX drops `export`
+    expect(reads['4:46']).toBe('rowName');        // the module script's const
+    expect(reads['45:5']).toBe('template');
+    expect(reads['67:7']).toBe('template');       // snippet body
+    expect(reads['63:17']).toBe('template');      // {@const}
+  });
+
+  it('svelte: a $effect.pre statement is an effect too', () => {
+    const badge = logic.file('src/pages/demo/Badge.svelte');
+    expect(logic.atOf(badge, find(badge, 'document.title = tone', ts.isBinaryExpression))).toBe('effect');
+    expect(logic.atOf(badge, logic.scriptRoots(badge)[0])).toBe('tone,dim');   // a destructuring `let`: its binding names
   });
 });
 

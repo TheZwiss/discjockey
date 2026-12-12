@@ -31,3 +31,9 @@ export function onlyA(k: Kind): string {
   }
   return 'other';
 }
+
+// a function of this file's own that is called `view`: not the marker
+function view(n: number): number {
+  return n;
+}
+export const notTheMarker = view(3);

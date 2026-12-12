@@ -432,11 +432,245 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
     return out;
   };
 
+  // --- payload types (D2): what the engine sends, as far as the type tells
+  const payloadAbs = new Set(PAYLOAD_FILES.map((f) => `${root}/${f}`));
+  const declaredIn = (symbol, test) => !!symbol?.declarations?.some((d) => test(d.getSourceFile()));
+  const inPayloadFile = (symbol) => declaredIn(symbol, (sf) => payloadAbs.has(sf.fileName));
+  const inLibFile = (symbol) => declaredIn(symbol, (sf) => program.isSourceFileDefaultLibrary(sf));
+  const nullish = (t) => (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0;
+  const PAYLOAD_WRAPPERS = new Set(['Pick', 'Omit', 'Partial', 'Readonly']);
+
+  const payloadMemo = new Map();
+  const computePayload = (type) => {
+    if (inPayloadFile(type.aliasSymbol)) return true;
+    if (type.flags & ts.TypeFlags.Union) {
+      const members = type.types.filter((t) => !nullish(t));
+      if (members.length > 0 && members.every(isPayloadType)) return true;
+      // TypeScript flattens `Kind | null` to `null | "a" | "b"` and drops the alias; only the (TypeScript-internal)
+      // `origin` still says `Kind | null`. Test 4's `Kind | null` case fails if an upgrade drops `origin`.
+      return !!type.origin && type.origin !== type && isPayloadType(type.origin);
+    }
+    if (type.flags & ts.TypeFlags.Intersection) return type.types.some(isPayloadType);
+    if (inPayloadFile(type.symbol)) return true;
+    if (checker.isArrayType(type) || checker.isTupleType(type)) {
+      const args = checker.getTypeArguments(type);
+      return args.length > 0 && args.every(isPayloadType);
+    }
+    if (type.symbol?.name === 'Promise' && inLibFile(type.symbol)) {
+      const args = checker.getTypeArguments(type);
+      return args.length > 0 && isPayloadType(args[0]);
+    }
+    if (type.aliasSymbol && PAYLOAD_WRAPPERS.has(type.aliasSymbol.name) && inLibFile(type.aliasSymbol)) {
+      return !!type.aliasTypeArguments?.[0] && isPayloadType(type.aliasTypeArguments[0]);
+    }
+    return false;
+  };
+  /** D2: is this type the engine's data? Memoised per type object. */
+  const isPayloadType = (type) => {
+    let r = payloadMemo.get(type);
+    if (r === undefined) {
+      payloadMemo.set(type, false);   // a type that contains itself is not payload because of itself
+      r = computePayload(type);
+      payloadMemo.set(type, r);
+    }
+    return r;
+  };
+
+  // --- payload reads
+  const typeAt = (n) => checker.getTypeAtLocation(n);
+  const symbolOfName = (n) => checker.getSymbolAtLocation(n);
+  const literalIndex = (e) => !!e.argumentExpression && (ts.isNumericLiteral(e.argumentExpression) || ts.isStringLiteralLike(e.argumentExpression));
+  /** Is `parent` a chain step with `child` as the expression it hangs off? (`.name`, `?.name`, `[L]`, `!`, parentheses) */
+  const isStep = (parent, child) => {
+    if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) return parent.expression === child;
+    if (ts.isPropertyAccessExpression(parent)) return parent.expression === child && inPayloadFile(symbolOfName(parent.name));
+    if (ts.isElementAccessExpression(parent)) return parent.expression === child && literalIndex(parent) && isPayloadType(typeAt(child));
+    return false;
+  };
+  const insideTypeNode = (n) => {
+    for (let a = n; a; a = a.parent) if (ts.isTypeNode(a)) return true;
+    return false;
+  };
+  /** Names that declare or label something, and keys: never a read of a value. */
+  const isNameOnly = (n) => {
+    const p = n.parent;
+    if (!ts.isIdentifier(n) || !p) return false;
+    if (p.name === n && !ts.isShorthandPropertyAssignment(p)) return true;
+    if ((ts.isBindingElement(p) || ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) && p.propertyName === n) return true;
+    if ((ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) && p.label === n) return true;
+    return ts.isImportClause(p) || ts.isNamespaceImport(p) || ts.isQualifiedName(p);
+  };
+  const ROOT_KINDS = [ts.isIdentifier, ts.isPropertyAccessExpression, ts.isElementAccessExpression, ts.isCallExpression, ts.isAwaitExpression];
+  const rootIsPayload = (root) => {
+    if (ts.isIdentifier(root) && root.text === 'undefined') return false;
+    if (isPayloadType(typeAt(root))) return true;
+    // flow narrowing turns `k: Kind` into `"a"`; the declared type of the symbol is still the payload's
+    let symbol = ts.isShorthandPropertyAssignment(root.parent) && root.parent.name === root
+      ? checker.getShorthandAssignmentValueSymbol(root.parent)
+      : ts.isIdentifier(root) ? symbolOfName(root) : ts.isPropertyAccessExpression(root) ? symbolOfName(root.name) : undefined;
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return !!symbol && isPayloadType(checker.getTypeOfSymbol(symbol));
+  };
+
+  /**
+   * D2's payload read around `node`: the chain of `.name` / `?.name` (property declared in a payload file), `[L]` on
+   * a payload object, `!` and parentheses, up to its outermost expression (`node` of the result) and down to its
+   * base (`root`). A read exists only when the root is payload. Every node inside a chain returns the same result;
+   * `rows.length` is the read `rows` (lib members end the chain). The chain never extends above `stopAt`: a template
+   * expression's `tsNode`, above which svelte2tsx's scaffolding sits.
+   * @returns {{ root: ts.Node, node: ts.Node, chain: string, type: ts.Type } | null}
+   */
+  const payloadRead = (node, stopAt) => {
+    if (!ROOT_KINDS.some((is) => is(node)) && !ts.isParenthesizedExpression(node) && !ts.isNonNullExpression(node)) return null;
+    if (isNameOnly(node) || insideTypeNode(node)) return null;
+    let top = node;
+    while (top !== stopAt && top.parent && isStep(top.parent, top)) top = top.parent;
+    let root = top, stepped = false;
+    for (;;) {
+      if (ts.isParenthesizedExpression(root) || ts.isNonNullExpression(root)) root = root.expression;
+      else if (ts.isPropertyAccessExpression(root) && inPayloadFile(symbolOfName(root.name))) { root = root.expression; stepped = true; }
+      else if (ts.isElementAccessExpression(root) && literalIndex(root) && isPayloadType(typeAt(root.expression))) { root = root.expression; stepped = true; }
+      else break;
+    }
+    if (!ROOT_KINDS.some((is) => is(root)) || !rootIsPayload(root)) return null;
+    // a call or an await is the base of a chain (`f().x`), not a read by itself: `$state(view(…))` is no payload read
+    if (!stepped && (ts.isCallExpression(root) || ts.isAwaitExpression(root))) return null;
+    const up = top.parent;
+    if (up && ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken && up.left === top) return null;
+    const file = bySf.get(top.getSourceFile());
+    const chain = file ? textOf(file, top) : top.getText();
+    return { root, node: top, chain, type: typeAt(top) };
+  };
+
+  // --- view roots
+  const viewSf = program.getSourceFile(VIEW_FILE);
+  /** A call of the `view` function declared in VIEW_FILE (an import, a namespace member, an alias). */
+  const isViewCall = (node) => {
+    if (!node || !ts.isCallExpression(node)) return false;
+    const callee = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+    if (!ts.isIdentifier(callee)) return false;
+    let symbol = symbolOfName(callee);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return !!symbol?.declarations?.some((d) => d.getSourceFile() === viewSf && ts.isFunctionDeclaration(d) && d.name?.text === 'view');
+  };
+  /** `$state(view(…))` / `$state.raw(view(…))`: the `view(…)` call, else null. */
+  const viewCallOfState = (init) => {
+    if (!init || !ts.isCallExpression(init)) return null;
+    const c = init.expression;
+    const isState = (ts.isIdentifier(c) && c.text === '$state')
+      || (ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) && c.expression.text === '$state' && c.name.text === 'raw');
+    return isState && init.arguments[0] && isViewCall(init.arguments[0]) ? init.arguments[0] : null;
+  };
+  const viewRootsCache = new Map();
+  const viewRoots = (file) => {
+    let list = viewRootsCache.get(file);
+    if (list) return list;
+    list = [];
+    // a file that never writes `view(` has no roots; cheap to know, and most files are such
+    if (file.source.includes('view(')) {
+      const visit = (n) => {
+        const named = (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) || (ts.isPropertyDeclaration(n) && (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)));
+        const call = named ? viewCallOfState(n.initializer) : null;
+        if (call) {
+          const reason = call.arguments[1] && ts.isStringLiteralLike(call.arguments[1]) ? call.arguments[1].text : null;
+          const at = position(file, n.name);
+          if (at) list.push({ symbol: symbolOfName(n.name), name: n.name.text, reason, line: at.line, col: at.col, call });
+        }
+        ts.forEachChild(n, visit);
+      };
+      for (const st of scriptRoots(file)) visit(st);
+    }
+    viewRootsCache.set(file, list);
+    return list;
+  };
+  // A property read through an instance (`flow.sel`) is a transient clone of the field's symbol, so symbols are
+  // compared by what they declare.
+  let viewDeclarations = null;
+  const isViewSymbol = (symbol) => {
+    if (!symbol) return false;
+    if (!viewDeclarations) viewDeclarations = new Set(files.flatMap((f) => viewRoots(f).flatMap((r) => r.symbol?.declarations ?? [])));
+    if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return !!symbol.declarations?.some((d) => viewDeclarations.has(d));
+  };
+
+  // --- at: where a node sits (D3)
+  const bindingNames = (name) => (ts.isIdentifier(name) ? [name.text]
+    : name.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : bindingNames(e.name))));
+  const isEffectStatement = (st) => {
+    if (!ts.isExpressionStatement(st) || !ts.isCallExpression(st.expression)) return false;
+    const c = st.expression.expression;
+    return (ts.isIdentifier(c) && (c.text === '$effect' || c.text === 'onMount'))
+      || (ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) && c.expression.text === '$effect' && c.name.text === 'pre');
+  };
+  const nameStatement = (file, st, node) => {
+    const child = (parent) => { let a = node; while (a && a.parent !== parent) a = a.parent; return a; };
+    if (ts.isFunctionDeclaration(st) || ts.isEnumDeclaration(st) || ts.isModuleDeclaration(st)) return st.name?.text ?? 'default';
+    if (ts.isClassDeclaration(st)) {
+      const cls = st.name?.text ?? 'default', m = child(st);
+      if (!m || !st.members.includes(m)) return cls;
+      return `${cls}.${ts.isConstructorDeclaration(m) ? 'constructor' : ts.isClassStaticBlockDeclaration(m) ? 'static' : m.name.getText(file.sf)}`;
+    }
+    if (ts.isVariableStatement(st)) {
+      const decls = st.declarationList.declarations, held = child(st.declarationList);
+      return bindingNames((held && decls.includes(held) ? held : decls[0]).name).join(',');
+    }
+    if (ts.isExportAssignment(st)) return 'default';
+    return 'top';
+  };
+  const rootSets = new Map();
+  /** D3's `at`: the top-level statement holding `node` (a function, class member, variable, `default`, `top`),
+   * `effect` for a svelte script's `$effect` / `onMount` statement, `template` for everything else in markup. */
+  const atOf = (file, node) => {
+    if (file.kind === 'ts') {
+      let st = node;
+      while (st.parent && !ts.isSourceFile(st.parent)) st = st.parent;
+      return nameStatement(file, st, node);
+    }
+    let set = rootSets.get(file);
+    if (!set) { set = new Set(scriptRoots(file)); rootSets.set(file, set); }
+    for (let a = node; a; a = a.parent) {
+      if (set.has(a)) return isEffectStatement(a) ? 'effect' : nameStatement(file, a, node);
+    }
+    return 'template';
+  };
+
+  /**
+   * Every distinct payload read of a file, with its original position, sorted: the script code of `scriptRoots(file)`
+   * (`where`: 'script') and each template expression's subtree (`where`: its position, `:<name>` appended when it has
+   * one: `prop:tone`, `class:dim`, `handler:click`, `other:bind:value`). A read in svelte2tsx's generated code has no
+   * position and is not the author's: left out. Rules classify these; the dump prints them.
+   */
+  const readsCache = new Map();
+  const reads = (file) => {
+    let out = readsCache.get(file);
+    if (out) return out;
+    out = [];
+    const seen = new Set();
+    const collect = (start, stopAt, where) => {
+      const visit = (n) => {
+        const r = payloadRead(n, stopAt);
+        if (r && !seen.has(r.node)) {
+          seen.add(r.node);
+          const at = position(file, r.node);
+          if (at) out.push({ ...r, line: at.line, col: at.col, at: atOf(file, r.node), where });
+        }
+        ts.forEachChild(n, visit);
+      };
+      visit(start);
+    };
+    for (const st of scriptRoots(file)) collect(st, undefined, 'script');
+    for (const e of templateExpressions(file)) collect(e.tsNode, e.tsNode, e.name ? `${e.position}:${e.name}` : e.position);
+    out.sort((a, b) => a.line - b.line || a.col - b.col);
+    readsCache.set(file, out);
+    return out;
+  };
+
   return {
     root, program, checker, files,
     file: (path) => byPath.get(path),
     fileOf: (sf) => bySf.get(sf),
     viewReasons,
     scriptRoots, templateExpressions, position, textOf, toOriginal, hostDiagnostics,
+    isPayloadType, payloadRead, reads, isViewCall, viewRoots, isViewSymbol, atOf,
   };
 }

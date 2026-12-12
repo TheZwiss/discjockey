@@ -17,6 +17,10 @@ export class Flow {
     return this.data ? this.data.rows.map((r) => this.#keepOne(r)) : [];
   }
 
+  get title(): string {
+    return this.data?.title ?? '';
+  }
+
   firstName(res: Res<Page>): string {
     if (res.ok) return res.rows[0].name;
     return '';
