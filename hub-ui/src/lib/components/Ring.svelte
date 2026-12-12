@@ -2,7 +2,7 @@
   // Qobuz "37 of 80", or a pause countdown "0:34" that keeps counting between events. `mark`: a thin ring round a
   // glyph with nothing inside (the rail's running sync round ⟳, plan library stage 5 N11): 2 px, decorative (the
   // glyph's tooltip says it in words), its arc moving linearly with the progress at the live pace.
-  import { duration } from '../format';
+  import { duration, secondsLeft } from '../format';
   let { value, max, size = 120, label, sub, tone = 'accent', countdown = false, mark = false }:
     { value: number; max: number; size?: number; label?: string; sub?: string; tone?: 'accent' | 'lossless' | 'muted';
       countdown?: boolean; mark?: boolean } = $props();
@@ -10,9 +10,10 @@
   $effect(() => {
     shown = value;
     if (!countdown) return;
-    const from = value, t0 = performance.now();
+    // on Date, like the other clocks in the window (the shell's timers): a check that fixes the page's time freezes it
+    const from = value, t0 = Date.now();
     let raf = 0;
-    const tick = () => { shown = Math.max(0, from - (performance.now() - t0) / 1000); if (shown > 0) raf = requestAnimationFrame(tick); };
+    const tick = () => { shown = secondsLeft(from, t0, Date.now()); if (shown > 0) raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   });
