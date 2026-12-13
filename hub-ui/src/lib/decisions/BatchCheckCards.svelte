@@ -69,7 +69,7 @@
 
 {#snippet row(r: CheckRow)}
   {@const why = refused[r.track_id]}
-  <ListRow wrap wrapName title={r.name} test="check-row" data-track={r.track_id} data-refused={why ? 'true' : undefined}>
+  <ListRow item={r.track_id} wrap wrapName title={r.name} test="check-row" data-track={r.track_id} data-refused={why ? 'true' : undefined}>
     {#snippet lead()}<Cover url={r.cover_url} seed={r.track_id} size={28} />{/snippet}
     {#snippet name()}{r.name}{/snippet}
     {#snippet sub()}<span class="line one" title={r.sub}>{#if batch}<MiddleText text={r.sub} />{:else}{r.sub}{/if}</span>{#each r.notes as n (n)}<span class="line note">{n}</span>{/each}{#if why}<span

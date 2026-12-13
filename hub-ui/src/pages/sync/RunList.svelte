@@ -42,7 +42,7 @@
       {#each list.problems as r, i (i)}
         {@const b = rowBadge(r)}
         {@const fix = fixHref(r)}
-        <ListRow test="sync-result" data-section={r.section} title={artistTitle(r.artist, r.title)}>
+        <ListRow item={r.track_id} test="sync-result" data-section={r.section} title={artistTitle(r.artist, r.title)}>
           {#snippet lead()}{@render cover(r.track_id, r.track_id ?? r.title)}{/snippet}
           {#snippet name()}{artistTitle(r.artist, r.title)}{/snippet}
           {#snippet trailing()}
@@ -58,7 +58,7 @@
     <Surface kind="list" label="Done" summary={String(list.done.length)} data-test="sync-done" style={COLS}>
       {#each list.done as r, i (i)}
         {@const b = rowBadge(r)}
-        <ListRow test="sync-result" data-section={r.section} title={artistTitle(r.artist, r.title)}>
+        <ListRow item={r.track_id} test="sync-result" data-section={r.section} title={artistTitle(r.artist, r.title)}>
           {#snippet lead()}{@render cover(r.track_id, r.track_id ?? r.title)}{/snippet}
           {#snippet name()}{artistTitle(r.artist, r.title)}{/snippet}
           {#snippet trailing()}<Badge tone={b.tone} text={b.text} /><span class="act"></span>{/snippet}
@@ -70,7 +70,7 @@
   {#if next.length}
     <Surface kind="list" label="Up next" summary={String(next.length)} data-test="sync-up-next" style={COLS}>
       {#each next as a (a.track_id)}
-        <ListRow title={artistTitle(a.artist, a.title)}>
+        <ListRow item={a.track_id} title={artistTitle(a.artist, a.title)}>
           {#snippet lead()}{@render cover(a.track_id, a.track_id)}{/snippet}
           {#snippet name()}<span class="waits">{artistTitle(a.artist, a.title)}</span>{/snippet}
           {#snippet trailing()}{#if a.folder}<span class="folder">{a.folder}</span>{/if}<span class="act"></span>{/snippet}

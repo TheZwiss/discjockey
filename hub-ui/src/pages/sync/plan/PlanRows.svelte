@@ -62,7 +62,7 @@
         <WhyMark {kind} {next} />
         {#if canNever(a)}<NeverButton {name} blocked={neverBlocked} onclick={() => onnever(a)} />{:else}<span class="slot"></span>{/if}
       {/snippet}
-      <ListRow {lead} name={line} optional={tag || next ? why : undefined} trailing={end}
+      <ListRow item={a.id} {lead} name={line} optional={tag || next ? why : undefined} trailing={end}
         off={!on} checked={on} onclick={() => ontoggle(a)} title={[name, whyOf(a), waits && 'next sync'].filter(Boolean).join(' · ')}
         test="sync-item" data-track={a.track_id} />
     {/each}

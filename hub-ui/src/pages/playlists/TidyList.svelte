@@ -35,7 +35,7 @@
 
 {#snippet file(r: TidyRow)}
   {@const on = ticks.has(r.file_id)}
-  <ListRow wrap off={!on} checked={on} onclick={() => ontick(r)} title={artistTitle(r.artist, r.title)}
+  <ListRow item={r.file_id} wrap off={!on} checked={on} onclick={() => ontick(r)} title={artistTitle(r.artist, r.title)}
     data-file={r.file_id} test="tidy-row">
     {#snippet lead()}<Tick {on} /><Cover url={r.cover_url} seed={r.track_id} size={28} />{/snippet}
     {#snippet name()}{artistTitle(r.artist, r.title)}{/snippet}
@@ -66,7 +66,7 @@
   {#if g.skipped.length}
     <ListSection label={CANT_MOVE} summary={String(g.skipped.length)} test="tidy-skipped" />
     {#each g.skipped as r (r.file_id)}
-      <ListRow wrap title={artistTitle(r.artist, r.title)} data-file={r.file_id} test="tidy-skip">
+      <ListRow item={r.file_id} wrap title={artistTitle(r.artist, r.title)} data-file={r.file_id} test="tidy-skip">
         {#snippet lead()}<StatusMark tone="warn" /><Cover url={r.cover_url} seed={r.track_id} size={28} />{/snippet}
         {#snippet name()}{artistTitle(r.artist, r.title)}{/snippet}
         {#snippet sub()}<span class="reason">{r.skip?.text}</span>{/snippet}

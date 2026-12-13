@@ -72,7 +72,7 @@
   {@const b = rowBadge(r)}
   {@const fix = action === 'fix' ? fixHref(r) : null}
   {@const reviewRow = action === 'review-row' ? fixHref(r) : null}
-  <ListRow test="end-row" data-section={r.section} title={artistTitle(r.artist, r.title)} height={52} {wrap}>
+  <ListRow item={r.track_id} test="end-row" data-section={r.section} title={artistTitle(r.artist, r.title)} height={52} {wrap}>
     {#snippet lead()}<Cover url={r.cover_url ?? null} seed={r.track_id ?? r.title} size={40} />{/snippet}
     {#snippet name()}{artistTitle(r.artist, r.title)}{/snippet}
     {#snippet sub()}
