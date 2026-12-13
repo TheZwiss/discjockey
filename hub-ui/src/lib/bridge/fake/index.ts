@@ -1,5 +1,7 @@
 // Fake mode only (VITE_FAKE=1): the whole backend in the browser, so every screen and state can be built and
 // screenshot-checked without Python. Reached only through `if (import.meta.env.VITE_FAKE === '1')` in main.ts.
+// Two logs, `window.__fakeCalls` (each call with its answer) and `window.__fakeEvents` (each event sent), are the pool
+// of the rendered-strings check: everything the page could show was either answered or sent by the fake. No cap.
 import { get } from 'svelte/store';
 import { installBridge } from '../client';
 import { CONTRACT_METHODS } from '../contract';
@@ -11,8 +13,9 @@ import { freezeLine } from './replay';
 import { SCENARIOS, createFakeBridge, pageScenarios, type FakeContext } from './bridge';
 
 export { SCENARIOS, pageScenarios };
-export type FakeCall = { method: string; args: unknown };
-const HIDDEN_ARGS = new Set(['setup_qobuz_login', 'setup_save_client_id']);
+export type FakeCall = { method: string; args: unknown; answer?: unknown };
+// credentials never reach the call log, neither sent nor answered
+const HIDDEN = new Set(['setup_qobuz_login', 'setup_save_client_id']);
 
 export type FakeControl = {
   scenario: string; speed: number; ctx: FakeContext;
@@ -27,7 +30,7 @@ export type FakeControl = {
   rekordboxOpen(on: boolean): void;
 };
 declare global {
-  interface Window { __fakeCalls?: FakeCall[]; __fake?: FakeControl }
+  interface Window { __fakeCalls?: FakeCall[]; __fakeEvents?: HubEvent[]; __fake?: FakeControl }
 }
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -36,16 +39,22 @@ export function installFake(scenario: string): FakeControl {
   const params = new URLSearchParams(location.search);
   const speed = Number(params.get('speed')) || 1;
   const freeze = freezeLine(params.get('freeze'));
-  const emit = (e: HubEvent) => window.dj?.onEvent(clone(e));
-  const fake = createFakeBridge(scenario, { speed, freeze, emit });
+  // both logs exist before the fake is built: an event emitted while it is built must find its log
   const calls: FakeCall[] = (window.__fakeCalls = []);
+  const events: HubEvent[] = (window.__fakeEvents = []);
+  // every event of the fake goes through here: logged first, the page gets its own clone
+  const emit = (e: HubEvent) => { events.push(clone(e)); window.dj?.onEvent(clone(e)); };
+  const fake = createFakeBridge(scenario, { speed, freeze, emit });
   const api: Record<string, (...a: unknown[]) => Promise<unknown>> = {};
   for (const m of CONTRACT_METHODS) {
     api[m] = async (...args: unknown[]) => {
-      // credentials never reach the call log
-      calls.push({ method: m, args: HIDDEN_ARGS.has(m) ? '[hidden]' : clone(args) });
+      const entry: FakeCall = { method: m, args: HIDDEN.has(m) ? '[hidden]' : clone(args) };
+      calls.push(entry);
       // JSON in, JSON out, as through pywebview (the page can't change the fake's state by reference)
-      return clone(await (fake[m] as (...a: unknown[]) => Promise<unknown>)(...clone(args)));
+      const result = await (fake[m] as (...a: unknown[]) => Promise<unknown>)(...clone(args));
+      // two clones: the log keeps what was answered even when the page changes its copy; a rejection has no answer
+      entry.answer = HIDDEN.has(m) ? '[hidden]' : clone(result);
+      return clone(result);
     };
   }
   installBridge(api);

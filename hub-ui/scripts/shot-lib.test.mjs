@@ -2,7 +2,7 @@
 // Pinned here so an upgrade of Playwright or WebKit that stops honouring the clock or the zone fails loudly.
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { FIXED_NOW, newShotContext, resetShotClock, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
+import { FIXED_NOW, collectText, newShotContext, resetShotClock, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
 
 describe('newShotContext', () => {
   it('fixes the wall time and the zone while timers keep running', async () => {
@@ -239,6 +239,66 @@ describe('seedRandom', () => {
       expect(seq[0]).toEqual(seq[1]);
       expect(new Set(seq[0]).size).toBe(5);
       expect(seq[0].every((x) => x >= 0 && x < 1)).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe('collectText', () => {
+  const body = `<!doctype html><style>.hide { display: none } .ghost { visibility: hidden } #pseudo::before { content: "\\2192  go" } #quote::after { content: "say \\"hi\\"" } #plain::before { content: counter(x) }</style>
+<aside data-test="rail">Menu <span title="Rail tip">r</span></aside>
+<main data-test="page">
+  <h1>Title   here</h1>
+  <ul data-list data-test="rows">
+    <li data-item="a" data-test="row-a" data-tone="warn" data-dim="true">Alpha <img alt="Cover a" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <ul data-list data-test="inner"><li data-item="a1">One</li><li data-item="a2">Two</li></ul></li>
+    <li data-item="b" data-badge="new">Beta <button aria-label="Play b" class="x">▶</button></li>
+    <li class="hide" data-item="h">Hidden row <i title="Hidden tip">h</i></li>
+  </ul>
+  <ul data-list data-sort-view="name" data-test="sorted"><li data-item="s1">S1</li><li data-item="s2">S2</li></ul>
+  <input placeholder="Search songs">
+  <p class="ghost">Ghost text</p>
+  <p id="pseudo">pseudo</p><p id="quote">quote</p><p id="plain">plain</p>
+  <script>window.x = "script text"</script>
+</main>
+<div data-test="fake-toolbar" data-item="t" data-tone="bad">Toolbar words <span title="Toolbar tip">t</span></div>`;
+
+  it('collects texts, attributes, pseudo content and lists, leaving out what is hidden or the toolbar', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const page = await ctx.newPage();
+      await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body }));
+      await page.goto('http://shot.test/');
+      const r = await collectText(page);
+      const find = (text, from = 'text') => r.texts.find((t) => t.text === text && t.from === from);
+
+      expect(find('Title here')).toEqual({ text: 'Title here', from: 'text', item: null, where: 'page', main: true });
+      expect(find('Alpha')).toMatchObject({ item: 'a', where: 'row-a', main: true });
+      expect(find('Menu')).toMatchObject({ item: null, where: 'rail', main: false });
+      expect(find('Rail tip', 'title')).toMatchObject({ where: 'rail', main: false });
+      expect(find('Play b', 'aria-label')).toMatchObject({ item: 'b', main: true });
+      expect(find('Search songs', 'placeholder')).toMatchObject({ where: 'page', item: null });
+      expect(find('Cover a', 'alt')).toMatchObject({ item: 'a' });
+      expect(find('→ go', '::before')).toMatchObject({ where: 'page', item: null });
+      expect(find('say "hi"', '::after')).toMatchObject({ where: 'page' });
+      expect(r.texts.filter((t) => t.text.includes('counter'))).toEqual([]);   // an unquoted `content` is no string
+
+      const shown = r.texts.map((t) => t.text).join('|');
+      for (const gone of ['Hidden row', 'Hidden tip', 'Ghost text', 'script text', 'Toolbar words', 'Toolbar tip']) expect(shown).not.toContain(gone);
+
+      expect(r.attrs).toEqual([
+        { name: 'tone', value: 'warn', item: 'a', where: 'row-a' },
+        { name: 'dim', value: 'true', item: 'a', where: 'row-a' },
+        { name: 'badge', value: 'new', item: 'b', where: 'rows' },
+      ]);
+
+      expect(r.lists).toEqual([
+        { where: 'rows', items: ['a', 'b'], sortView: null },
+        { where: 'inner', items: ['a1', 'a2'], sortView: null },
+        { where: 'sorted', items: ['s1', 's2'], sortView: 'name' },
+      ]);
     } finally {
       await browser.close();
     }

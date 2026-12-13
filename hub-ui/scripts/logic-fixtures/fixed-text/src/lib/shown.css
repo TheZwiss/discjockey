@@ -1,0 +1,6 @@
+/* content: "in a comment"; */
+.mark::before { content: "\2192  next"; }
+.pair::after { content: 'a' "b"; }
+.nothing::after { content: ''; }
+.step::before { content: counter(step); }
+.content:has([data-x="no"]) { align-content: "center"; }
