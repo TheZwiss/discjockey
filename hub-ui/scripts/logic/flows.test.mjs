@@ -1,14 +1,19 @@
 // The flows rule (scripts/logic/flows.mjs) on its fixture app, scripts/logic-fixtures/flows/: one case per file, named
 // for what it must give (`good-*`: no finding; `bad-<writes>--<case>`: one finding with that many writes (`two-…`: two);
 // `part-*`: helpers), and on the real hub-ui tree for the three units the plan names.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { ARRAY_METHODS, CONTRACT_FILE, HANDLER_KINDS, REGISTRATIONS, flows, flowsRun, writeMethodsFrom, writeMethodsOf } from './flows.mjs';
-import { LogicError, loadProgram } from './program.mjs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ARRAY_METHODS, CONTRACT_FILE, HANDLER_KINDS, REGISTRATIONS, flows, flowsRule, flowsRun, writeMethodsFrom, writeMethodsOf } from './flows.mjs';
+import { HUB_UI, LogicError, loadProgram } from './program.mjs';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', 'logic-fixtures');
+const dir = mkdtempSync(join(tmpdir(), 'flows-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** @type {ReturnType<typeof loadProgram>} */
 let logic, real;
@@ -159,4 +164,120 @@ describe('the real hub-ui tree', () => {
     expect(realMs).toBeLessThan(10_000);
     expect(realRun.outside).toEqual([]);
   });
+});
+
+describe('flowsRule', () => {
+  const entry = (p, extra = {}) => ({ ...p, reason: 'debt', group: 'V6.3/V6.4', row: null, ...extra });
+  const write = (name, flows, derive = []) => {
+    const path = join(dir, name);
+    const sorted = [...flows].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    writeFileSync(path, JSON.stringify({ derive, flows: sorted }, null, 1));
+    return path;
+  };
+  const rule = (path, extra = {}) => flowsRule(logic, { allowPath: path, ...extra });
+  /** One exact entry per place of the fixture app's findings. */
+  const places = () => rule(join(dir, 'none.json')).json.places;
+  const CALLEE = 'src/lib/bad-2--callee.ts';
+  const LINE = (f) => `FAIL flows ${f.file}:${f.line}:${f.col} ${f.at} ${f.writes} writes: ${f.methods.join(', ')}`;
+
+  it('one exact entry per place: nothing fails, every finding counts as allowed', () => {
+    const entries = places().map((p) => entry(p));
+    expect(entries.some((e) => e.writes === 'many')).toBe(true);
+    const r = rule(write('exact.json', entries));
+    expect(r.failing).toBe(0);
+    expect(r.lines).toEqual([`flows: ${r.json.summary.handlers} handlers · ${run.units.length} functions · ${run.findings.length} over one write · ${run.findings.length} allowed · 0 failing`]);
+    expect(r.json.summary).toEqual({ handlers: 29, functions: run.units.length, findings: run.findings.length, allowed: run.findings.length, failing: 0, missingAllow: false });
+    expect(r.json.findings).toEqual(run.findings);
+  });
+
+  it('places holds the writes an entry needs, many absorbing, sorted by file then at', () => {
+    const p = places();
+    expect(p.find((x) => x.at === 'a' && x.file.endsWith('two-mutual.ts'))).toEqual({ file: 'src/lib/bad-many--two-mutual.ts', at: 'a', writes: 'many' });
+    expect(p.find((x) => x.file === CALLEE)).toEqual({ file: CALLEE, at: 'twice', writes: 2 });
+    expect(p.map((x) => `${x.file}\0${x.at}`)).toEqual(p.map((x) => `${x.file}\0${x.at}`).sort());
+    // two units of one place add up (the template arrows of a file share the place `template`)
+    const sums = run.findings.filter((f) => f.file === 'src/pages/f/bad-2--bind-setter.svelte');
+    expect(p.find((x) => x.file === 'src/pages/f/bad-2--bind-setter.svelte').writes).toBe(sums.reduce((n, f) => n + f.writes, 0));
+  });
+
+  it('an entry allowing fewer writes than found fails the place: its line and the "allows" line', () => {
+    const entries = places().map((p) => entry(p, p.file === CALLEE ? { writes: 3 } : {}));
+    expect(rule(write('more.json', entries)).lines.slice(0, 1)).toEqual([`FAIL allow ${CALLEE} twice: 2 writes now: lower writes to 2`]);
+    const fewer = places().filter((p) => p.file !== CALLEE).map((p) => entry(p));
+    const r = rule(write('fewer.json', fewer));
+    expect(r.failing).toBe(1);
+    expect(r.lines[0]).toBe(LINE(run.findings.find((f) => f.file === CALLEE)));
+    expect(r.lines[0]).toBe(`FAIL flows ${CALLEE}:3:1 twice 2 writes: save, start`);
+  });
+
+  it('an entry allowing more than found asks to lower writes; one allowing less fails with the new one among the lines', () => {
+    const entries = [...places().filter((p) => p.file !== CALLEE).map((p) => entry(p)), entry({ file: CALLEE, at: 'twice', writes: 'many' })];
+    expect(rule(write('many-entry.json', entries)).lines[0]).toBe(`FAIL allow ${CALLEE} twice: 2 writes now: lower writes to 2`);
+    const under = [...places().filter((p) => p.at !== 'again').map((p) => entry(p)), entry({ file: 'src/lib/bad-many--recursion.ts', at: 'again', writes: 5 })];
+    expect(rule(write('under.json', under)).lines).toEqual([
+      'FAIL flows src/lib/bad-many--recursion.ts:3:1 again many writes: save',
+      'FAIL allow src/lib/bad-many--recursion.ts again: many writes, the entry allows 5: a new one is among the lines above',
+      expect.stringMatching(/^flows: /),
+    ]);
+  });
+
+  it('an entry matching nothing is stale; a many entry matches a many finding', () => {
+    const entries = [...places().map((p) => entry(p)), entry({ file: 'src/zzz/gone.ts', at: 'f', writes: 2 })];
+    const r = rule(write('stale.json', entries));
+    expect(r.lines[0]).toBe('FAIL allow src/zzz/gone.ts f: matches nothing: remove it');
+    expect(r.json.allow.stale).toHaveLength(1);
+    expect(r.json.summary.allowed).toBe(run.findings.length);
+  });
+
+  it('a place with no entry fails with its FAIL flows line, and the summary says no allow file', () => {
+    const r = rule(join(dir, 'missing.json'));
+    expect(r.failing).toBe(run.findings.length);
+    expect(r.lines.slice(0, -1)).toEqual(run.findings.map(LINE));
+    expect(r.lines.at(-1)).toMatch(/ · 0 allowed · \d+ failing · no derive-allow\.json$/);
+    expect(r.json.summary.missingAllow).toBe(true);
+  });
+
+  it('an error in the derive section leaves flows matching; an error in its own section gives only the errors', () => {
+    const entries = places().map((p) => entry(p));
+    const derive = [{ file: 'src/lib/a.ts', at: 'f', count: 0, reason: 'debt', group: 'V6.1/V6.2', row: null }];
+    expect(rule(write('derive-error.json', entries, derive)).failing).toBe(0);
+    const bad = rule(write('flows-error.json', [entry({ file: CALLEE, at: 'twice', writes: 1 })]));
+    expect(bad.lines.slice(0, -1)).toEqual([`FAIL allow derive-allow.json: flows[0] ${CALLEE} twice: writes must be a whole number of at least 2 or "many"`]);
+    expect(bad.json.allow.errors).toHaveLength(1);
+    expect(bad.json.summary.allowed).toBe(0);
+    expect(bad.json.findings).toEqual(run.findings);
+  });
+
+  it('`file` limits the findings, the entries and the summary to that file', () => {
+    const r = rule(write('file.json', places().map((p) => entry(p))), { file: CALLEE });
+    expect(r.lines).toEqual(['flows: 0 handlers · 1 functions · 1 over one write · 1 allowed · 0 failing']);
+  });
+});
+
+describe('logic.mjs --only flows on the real tree', () => {
+  const cli = (...args) => spawnSync(process.execPath, [join(HUB_UI, 'scripts', 'logic.mjs'), ...args], { cwd: HUB_UI, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+  it('prints FAIL lines and one summary line, and exits 0 or 1', () => {
+    const r = cli('--only', 'flows');
+    expect([0, 1]).toContain(r.status);
+    const lines = r.stdout.trimEnd().split('\n');
+    expect(lines.at(-1)).toMatch(/^flows: \d+ handlers · \d+ functions · \d+ over one write · \d+ allowed · \d+ failing( · no derive-allow\.json)?$/);
+    expect(lines.slice(0, -1).every((l) => /^FAIL (flows \S+:\d+:\d+ \S+ (\d+|many) writes: [a-z_, ]+|allow )/.test(l))).toBe(true);
+  }, 60_000);
+
+  it('--json: the keys of the interface the allow file is seeded from', () => {
+    const r = cli('--only', 'flows', '--json');
+    const { flows: f } = JSON.parse(r.stdout);
+    expect(Object.keys(f)).toEqual(['findings', 'places', 'summary', 'handlers', 'allow', 'unresolved', 'outside']);
+    for (const x of f.findings) expect(Object.keys(x)).toEqual(['rule', 'file', 'at', 'kind', 'line', 'col', 'text', 'writes', 'methods']);
+    expect(Object.keys(f.summary)).toEqual(['handlers', 'functions', 'findings', 'allowed', 'failing', 'missingAllow']);
+    expect(Object.keys(f.handlers)).toEqual(HANDLER_KINDS);
+    expect(f.places.every((p) => p.writes === 'many' || p.writes >= 2)).toBe(true);
+  }, 60_000);
+
+  it('a file out of scope has nothing to report', () => {
+    const r = cli('--only', 'flows', '--file', 'src/lib/format.ts');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^flows: 0 handlers · 0 functions · 0 over one write · 0 allowed · 0 failing( · no derive-allow\.json)?\n$/);
+  }, 60_000);
 });

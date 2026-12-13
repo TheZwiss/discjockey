@@ -543,7 +543,7 @@ describe('logic.mjs', () => {
       expect(r.stderr).not.toMatch(/\n\s+at /);
       expect(Date.now() - t0, args.join(' ')).toBeLessThan(1500);
     }
-    expect(cli('--only', 'nosuch').stderr.split('\n')[0]).toBe('logic: unknown rule nosuch (rules: derive)');
+    expect(cli('--only', 'nosuch').stderr.split('\n')[0]).toBe('logic: unknown rule nosuch (rules: derive, flows)');
   }, 60_000);
 
   it('a path outside the program exits 2', () => {

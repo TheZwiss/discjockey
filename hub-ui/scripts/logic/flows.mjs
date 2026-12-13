@@ -51,7 +51,7 @@ export const ARRAY_METHODS = ['map', 'flatMap', 'forEach', 'filter', 'find', 'fi
  */
 export const REGISTRATIONS = [
   { kind: 'effect', call: ['$effect', '$effect.pre', '$effect.root', 'onMount', 'onDestroy'] },
-  { kind: 'listener', method: ['addEventListener'], construct: ['MutationObserver', 'ResizeObserver', 'IntersectionObserver'] },
+  { kind: 'listener', call: ['addEventListener'], method: ['addEventListener'], construct: ['MutationObserver', 'ResizeObserver', 'IntersectionObserver'] },
   { kind: 'timer', call: ['setTimeout', 'setInterval', 'requestAnimationFrame', 'queueMicrotask'] },
   { kind: 'event', declared: [['src/lib/bridge/events.ts', 'onEvent'], ['src/lib/bridge/client.ts', 'onNoLibrary'], ['src/lib/router.ts', 'onRouteChange']] },
   { kind: 'store', method: ['subscribe'] },
