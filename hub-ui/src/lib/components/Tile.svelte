@@ -2,12 +2,13 @@
   // OUTDATED (design system §7): use StatCard. Kept until phase 2 ends.
   import type { Snippet } from 'svelte';
   import Skeleton from './Skeleton.svelte';
-  let { label, value, unit, sub, tone = 'default', loading = false, children }:
+  let { label, value, unit, sub, tone: toneProp, loading = false, children }:
     { label: string; value: string | number | null | undefined; unit?: string; sub?: string;
       tone?: 'default' | 'accent' | 'problem'; loading?: boolean; children?: Snippet } = $props();
+  const tone = $derived(toneProp ?? 'default'); // the tone shown; data-tone writes only the page's own (design language §6)
 </script>
 
-<div class="tile {tone}">
+<div class="tile {tone}" data-tone={toneProp}>
   <div class="caps">{label}</div>
   {#if loading}
     <div class="sk big"><Skeleton height={24} width="55%" /></div><div class="sk sub"><Skeleton height={10} width="80%" /></div>

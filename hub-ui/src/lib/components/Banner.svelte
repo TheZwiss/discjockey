@@ -1,10 +1,11 @@
 <script lang="ts">
   import { link } from '../router';
   type Action = { label: string; href?: string; onclick?: () => void };
-  let { tone = 'info', text, action }: { tone?: 'info' | 'warn'; text: string; action?: Action | null } = $props();
+  let { tone: toneProp, text, action }: { tone?: 'info' | 'warn'; text: string; action?: Action | null } = $props();
+  const tone = $derived(toneProp ?? 'info'); // the tone shown; data-tone writes only the page's own (design language §6)
 </script>
 
-<div class="banner {tone}" role="status" data-banner>
+<div class="banner {tone}" role="status" data-banner data-tone={toneProp}>
   <span class="dot" aria-hidden="true"></span>
   <span class="text">{text}</span>
   {#if action}

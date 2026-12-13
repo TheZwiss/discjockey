@@ -132,7 +132,7 @@
 </script>
 
 {#snippet track(r: FoldRow)}
-  <ListRow height={40} title={r.name}>
+  <ListRow item={r.track_id} height={40} title={r.name}>
     {#snippet lead()}<Cover url={r.cover_url} seed={r.track_id} size={28} />{/snippet}
     {#snippet name()}{r.name}{/snippet}
     {#snippet trailing()}
@@ -244,7 +244,7 @@
       <Surface kind="list" style="--row-cols: minmax(0, 1fr) var(--w-row-action)" grow={{ rows: moves.batches.length, tall: true }}
         data-test="recent-moves">
         {#each moves.batches as b (b.id)}
-          <ListRow wrap title={b.title} data-batch={b.id} test="batch">
+          <ListRow item={b.id} wrap title={b.title} data-batch={b.id} test="batch">
             {#snippet name()}{b.title}{/snippet}
             {#snippet sub()}{runWhen(b.at)} · {b.undoable ? b.summary : NOTHING_LEFT}{/snippet}
             {#snippet trailing()}

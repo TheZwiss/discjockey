@@ -26,14 +26,42 @@ export const outdatedTokensIn = (src: string): string[] =>
 export const usesGhost = (src: string): boolean => /variant\s*(=|:)\s*\{?\s*["']ghost["']/.test(src);
 
 /** The markers the rule checker trusts: a block or a frame sets each one, a page never writes it by hand. A page that
- *  wrote `data-note` on a paragraph made its own shelter from the loose-text rule (final review I5: LiveView did). */
+ *  wrote `data-note` on a paragraph made its own shelter from the loose-text rule (final review I5: LiveView did).
+ *  The rendered check's attributes (`data-item`, `-tone`, `-dim`, `-badge`, `-list`, `-sort-view`) are block markers
+ *  too: a value the page wrote by hand would pass the check unread. */
 export const BLOCK_MARKERS = ['note', 'banner', 'surface', 'infotip', 'dev', 'hint', 'row-hit', 'frame', 'frame-main',
   'frame-content', 'frame-foot', 'panel', 'panel-root', 'panel-head', 'panel-fill', 'panel-after', 'panel-foot',
-  'page-header', 'max', 'stretch', 'primary', 'read-status', 'catalogue'] as const;
+  'page-header', 'max', 'stretch', 'primary', 'read-status', 'catalogue', 'item', 'tone', 'dim', 'badge', 'list',
+  'sort-view'] as const;
 
 /** The block markers written as attributes in a file's markup. A selector that names one (`'[data-panel]'`, a
- *  `querySelector` or a shot's `wait`) reads it and is fine. */
+ *  `querySelector` or a shot's `wait`, with a value or without) reads it and is fine: a name right after `[` is a
+ *  selector, never markup. */
 export function handWrittenMarkers(src: string): string[] {
   const names = [...BLOCK_MARKERS].sort((a, b) => b.length - a.length).join('|');
-  return [...src.matchAll(new RegExp(`(?<![\\w-])data-(${names})(?=[\\s=>/{])`, 'g'))].map((m) => `data-${m[1]}`);
+  return [...src.matchAll(new RegExp(`(?<![\\w\\[-])data-(${names})(?=[\\s=>/{])`, 'g'))].map((m) => `data-${m[1]}`);
+}
+
+/** The two hand-written markers pages still carry: the watched-folder flow's note is a page-built box of Hints that
+ *  carries the flow's note tone (Settings › Folders, Setup's existing-library step). `file` is relative to
+ *  `src/pages`; `count` is how many times the file writes `marker`. Phase 6 rewrites both notes on a block and deletes
+ *  the entries; a test fails an entry that no longer matches its file. */
+const NOTE_WHY = "the watched-folder flow's note is a page-built box of Hints carrying the flow's note tone; moving it into a block now would move pixels, and phase 6 rewrites both notes on a block";
+export const MARKER_EXCEPTIONS: readonly { file: string; marker: string; count: number; why: string }[] = [
+  { file: 'settings/FoldersPanel.svelte', marker: 'data-tone', count: 1,
+    why: NOTE_WHY },
+  { file: 'setup/StepExisting.svelte', marker: 'data-tone', count: 1,
+    why: NOTE_WHY },
+];
+
+/** `found` (a page's `handWrittenMarkers`) minus what `MARKER_EXCEPTIONS` excuses for that file: per exception, at
+ *  most `count` of its marker, so a second hand-written one in the same file still fails. Order kept. */
+export function unexcusedMarkers(file: string, found: string[]): string[] {
+  const left = new Map<string, number>();
+  for (const e of MARKER_EXCEPTIONS) if (e.file === file) left.set(e.marker, (left.get(e.marker) ?? 0) + e.count);
+  return found.filter((m) => {
+    const n = left.get(m) ?? 0;
+    if (n > 0) left.set(m, n - 1);
+    return n === 0;
+  });
 }

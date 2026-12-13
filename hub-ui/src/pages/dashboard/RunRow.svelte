@@ -20,7 +20,7 @@
 <!-- the row's button is mark + name; the chevron is the same link, out of the tab order -->
 {#snippet trailing()}<a class="go" href={l.href} use:link tabindex="-1" aria-hidden="true"><svg class="chev" viewBox="0 0 16 16"><path
   d="M6 4l4 4-4 4" /></svg></a>{/snippet}
-<ListRow {lead} {name} {sub} {trailing} onclick={() => void go(l.href.slice(1))} title="{l.title} · {said}" test="run-row"
+<ListRow item={run.run_id} {lead} {name} {sub} {trailing} onclick={() => void go(l.href.slice(1))} title="{l.title} · {said}" test="run-row"
   data-run={run.run_id} />
 
 <style>

@@ -7,10 +7,10 @@
   // yellow, the colour of "needs a step from you" (design language §2); everywhere else they stay neutral grey, as
   // instructions that report no state (issue 30).
   import type { Snippet } from 'svelte';
-  let { children, test, tone = 'neutral' }: { children: Snippet; test?: string; tone?: 'neutral' | 'warn' } = $props();
+  let { children, test, tone }: { children: Snippet; test?: string; tone?: 'neutral' | 'warn' } = $props();
 </script>
 
-<ol class="steps" class:warn={tone === 'warn'} data-test={test}>{@render children()}</ol>
+<ol class="steps" class:warn={tone === 'warn'} data-test={test} data-tone={tone}>{@render children()}</ol>
 
 <style>
   .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3);

@@ -231,7 +231,7 @@
       style="--row-cols: 52px minmax(0, 1fr)" grow={{ rows: moving.items.length, tall: true }} data-test="moves-list">
       {#each moving.items as it, i (it.key)}
         {@const isDone = i < done}
-        <ListRow wrap title={it.label} data-done={isDone || undefined} test="moving-row">
+        <ListRow item={it.track_id} wrap title={it.label} data-done={isDone || undefined} test="moving-row">
           {#snippet lead()}
             {#if isDone}<StatusMark tone="good" quiet />
             {:else if moving.back}<StatusMark tone="back" />

@@ -151,7 +151,7 @@
 
 {#snippet runRowsOf(rows: RunRow[])}
   {#each rows as r (r.track_id)}
-    <ListRow wrap wrapName title={nameOf(r.track_id, r.name)} test="run-row" data-track={r.track_id} data-state={r.state}>
+    <ListRow item={r.track_id} wrap wrapName title={nameOf(r.track_id, r.name)} test="run-row" data-track={r.track_id} data-state={r.state}>
       {#snippet lead()}<span class="lead">{@render mark(r)}<Cover url={coverOf(r.track_id, r.cover_url)} seed={r.track_id} size={28} /></span>{/snippet}
       {#snippet name()}{nameOf(r.track_id, r.name)}{/snippet}
       {#snippet sub()}{#if r.text}<span class={r.state === 'failed' ? 'bad' : 'warn'}>{r.text}</span>{:else}{r.sub}{/if}{/snippet}
@@ -170,7 +170,7 @@
 {/snippet}
 
 {#snippet fileRow(i: AiffPlan['items'][number], p: AiffPlan)}
-  <ListRow wrap title={nameOf(i.track, i.name)} test="aiff-file" data-track={i.track} data-action={i.action} style="--row-cols: 28px minmax(0, 1fr)">
+  <ListRow item={i.track} wrap title={nameOf(i.track, i.name)} test="aiff-file" data-track={i.track} data-action={i.action} style="--row-cols: 28px minmax(0, 1fr)">
     {#snippet lead()}<Cover url={coverOf(i.track)} seed={i.track} size={28} />{/snippet}
     {#snippet name()}{nameOf(i.track, i.name)}{/snippet}
     {#snippet sub()}{kindLabel(p, i.kind)}{/snippet}
@@ -179,7 +179,7 @@
 {#snippet leftRow(r: LeftRow)}
   {#if r.track}
     {@const track = r.track}
-    <ListRow wrap title={nameOf(track, r.name)} test="aiff-left" data-track={track} style="--row-cols: 28px minmax(0, 1fr)">
+    <ListRow item={track} wrap title={nameOf(track, r.name)} test="aiff-left" data-track={track} style="--row-cols: 28px minmax(0, 1fr)">
       {#snippet lead()}<Cover url={coverOf(track)} seed={track} size={28} />{/snippet}
       {#snippet name()}{nameOf(track, r.name)}{/snippet}
       {#snippet sub()}{r.text}{/snippet}

@@ -3,9 +3,10 @@
   // glyph with nothing inside (the rail's running sync round ⟳, plan library stage 5 N11): 2 px, decorative (the
   // glyph's tooltip says it in words), its arc moving linearly with the progress at the live pace.
   import { duration, secondsLeft } from '../format';
-  let { value, max, size = 120, label, sub, tone = 'accent', countdown = false, mark = false }:
+  let { value, max, size = 120, label, sub, tone: toneProp, countdown = false, mark = false }:
     { value: number; max: number; size?: number; label?: string; sub?: string; tone?: 'accent' | 'lossless' | 'muted';
       countdown?: boolean; mark?: boolean } = $props();
+  const tone = $derived(toneProp ?? 'accent'); // the tone shown; data-tone writes only the page's own (design language §6)
   let shown = $state(0);
   $effect(() => {
     shown = value;
@@ -26,7 +27,7 @@
 
 <div class="ring" class:mark style:width="{size}px" style:height="{size}px" role={mark ? undefined : 'img'}
   aria-hidden={mark || undefined}
-  aria-label={mark ? undefined : countdown ? `${duration(Math.ceil(shown))} left` : `${Math.round(value)} of ${max}`}>
+  aria-label={mark ? undefined : countdown ? `${duration(Math.ceil(shown))} left` : `${Math.round(value)} of ${max}`} data-tone={toneProp}>
   <svg width={size} height={size} viewBox="0 0 {size} {size}">
     <circle class="track" cx={size / 2} cy={size / 2} {r} stroke-width={stroke} />
     <circle class="val {tone}" cx={size / 2} cy={size / 2} {r} stroke-width={stroke} stroke-dasharray={circ}

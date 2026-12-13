@@ -98,7 +98,7 @@
 
 {#snippet runRows(rows: RunRow[])}
   {#each rows as r (r.track_id)}
-    <ListRow wrap wrapName title={r.name} test="run-row" data-track={r.track_id} data-state={r.state}>
+    <ListRow item={r.track_id} wrap wrapName title={r.name} test="run-row" data-track={r.track_id} data-state={r.state}>
       {#snippet lead()}<span class="lead">{@render mark(r)}<Cover url={r.cover_url} seed={r.track_id} size={28} /></span>{/snippet}
       {#snippet name()}{r.name}{/snippet}
       {#snippet sub()}{#if r.text}<span class={r.state === 'failed' ? 'bad' : 'warn'}>{r.text}</span>{:else}{r.sub}{/if}{/snippet}
@@ -151,7 +151,7 @@
       grow={{ rows: items.length, tall: true }} data-test="selection-rows">
       {#each items as i (i.track_id)}
         {@const going = goes(i, way)}
-        <ListRow off={!going} title={nameOf(i)} test="selection-row" data-track={i.track_id} data-goes={going}>
+        <ListRow item={i.track_id} off={!going} title={nameOf(i)} test="selection-row" data-track={i.track_id} data-goes={going}>
           {#snippet lead()}<Cover url={i.cover_url} seed={i.track_id} size={28} />{/snippet}
           {#snippet name()}{nameOf(i)}{/snippet}
           {#snippet sub()}{going ? (way === 'swap' ? 'Same track' : 'New track') : sameTrackWhy(i.same_track)}{/snippet}

@@ -13,7 +13,7 @@
   function changed(e: Event) { oninput?.((e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value); }
 </script>
 
-<div class="box" class:ok={tone === 'ok'} class:bad={tone === 'bad'} class:multi={multiline}>
+<div class="box" class:ok={tone === 'ok'} class:bad={tone === 'bad'} class:multi={multiline} data-tone={tone}>
   {#if multiline}
     <textarea bind:this={el} {placeholder} aria-label={label ?? placeholder} autocomplete="off" spellcheck="false"
       rows="3" class="mono" data-test={test} oninput={changed}></textarea>

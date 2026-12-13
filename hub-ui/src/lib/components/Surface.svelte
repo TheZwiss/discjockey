@@ -1,7 +1,9 @@
 <script lang="ts">
   // The raised container (design system §5, §7): everything on screen sits in one. `card` is padded, `list` holds
   // grouped rows (separated by hairlines, no inner padding), `table` is a bare shell for a table. Sets
-  // `data-surface` for the rule checker (long text and row buttons are allowed inside). `label` is the group's
+  // `data-surface` for the rule checker (long text and row buttons are allowed inside). It also writes `data-tone` (the tone the
+  // caller passed; a caller's own `data-tone` wins: NoteCard), `data-list` on a `list` and `data-sort-view` from `sortView`,
+  // for the rendered check. `label` is the group's
   // title (sentence case, see below), `summary` the "N of M on" count after it, `header` extra controls at the right of the head, `bulk` the
   // group's "All · None" links there (spec §11: one spelling for every list that turns many rows on or off; `all`
   // renames the first link, "Tick all"; `test` prefixes `-all` / `-none`); `summaryTest` is the summary's `data-test`. `tone` colours only the border, with the quality colours' outline. Other attributes
@@ -39,6 +41,7 @@
   import { GROW_SPARE, type GrowSpareHost } from './toggleModel';
   import type { Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
+  import type { ViewReason } from '../view';
   import Button from './Button.svelte';
 
   /** "All · None" in the head: each link is off when it would change nothing; `onall(true)` is All. */
@@ -53,9 +56,13 @@
     foldable?: boolean; open?: boolean; sticky?: boolean; summaryTest?: string; bulk?: Bulk;
     grow?: { rows: number; tall?: boolean }; columns?: Snippet; scroller?: HTMLElement | null;
     fade?: boolean;
+    /** the rows' order is the window's own (a sort the user picked; design §9.1's reason), written as data-sort-view;
+     *  without it a list's data-item rows keep the payload's order (rendered check) */
+    sortView?: ViewReason;
   };
-  let { kind = 'card', label, summary, hint, wrapHint = false, fitLabel, tone = 'default', header, action, children, padded, foldable = false, open = $bindable(true),
-    sticky = false, summaryTest, bulk, grow, columns, scroller = $bindable(null), fade = false, class: className, ...rest }: Props = $props();
+  let { kind = 'card', label, summary, hint, wrapHint = false, fitLabel, tone: toneProp, header, action, children, padded, foldable = false, open = $bindable(true),
+    sticky = false, summaryTest, bulk, grow, columns, scroller = $bindable(null), fade = false, sortView, class: className, ...rest }: Props = $props();
+  const tone = $derived(toneProp ?? 'default'); // the tone shown; data-tone writes only the page's own (design language §6)
   // a card is padded, a list or table runs edge to edge unless asked otherwise
   const pad = $derived(padded ?? kind === 'card');
   const hasHead = $derived(!!(label || summary || header || action || bulk));
@@ -95,7 +102,8 @@
 
 <div {...rest} class="surface {kind} tone-{tone} {className ?? ''}" class:pad class:grow={!!grow}
   style={[growStyle, rest.style].filter(Boolean).join('; ') || undefined} data-scrolls-itself={grow ? '' : undefined} role={rest.role ?? (label ? 'group' : undefined)}
-  aria-labelledby={rest['aria-labelledby'] ?? (label ? `${uid}-label` : undefined)} data-surface={kind}>
+  aria-labelledby={rest['aria-labelledby'] ?? (label ? `${uid}-label` : undefined)} data-surface={kind}
+  data-tone={rest['data-tone'] ?? toneProp} data-list={kind === 'list' ? '' : undefined} data-sort-view={sortView}>
   {#if hasHead}{@render head()}{/if}
   {#if shown}
     {#if columns && !pad}<div class="columns">{@render columns()}</div>{/if}
