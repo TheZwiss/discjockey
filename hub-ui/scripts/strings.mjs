@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Every visible string per page of the fake-mode app, for the wording review (Task 72).
 // For each page it opens the shots of src/pages/<page>/shots.json (or just #/<page> when there are none), runs
-// their steps, and collects the visible text plus aria-label / placeholder / title attributes. Strings outside
-// <main> (sidebar, banners, toasts) go to "shell". Writes screenshots/strings.json and prints a count per page.
+// their steps, and collects (shot-lib's collectText) the visible text plus aria-label / placeholder / title
+// attributes. Strings outside <main> (sidebar, banners, toasts) go to "shell". Writes screenshots/strings.json and prints a count per page.
 // Without --port it starts the fake-mode dev server on a free port and stops it at the end.
 //
 //   node scripts/strings.mjs [--page todo]          start its own dev server
@@ -11,7 +11,7 @@ import { webkit } from 'playwright';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newShotContext, runSteps, startServer } from './shot-lib.mjs';
+import { collectText, newShotContext, runSteps, startServer } from './shot-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -28,29 +28,14 @@ function visits(page) {
   return shots.length ? shots : [{ name: page, route: `#/${page === 'dashboard' ? '' : page}`, scenario: 'normal' }];
 }
 
-// Runs in the page: visible text nodes and labelling attributes, split into inside/outside <main>.
-function collect() {
+// Which collected strings the wording review lists: text nodes and the labelling attributes (not `alt`, not CSS
+// content), minus pure numbers and separators; those outside <main> are the shell's.
+const WORDING = ['text', 'title', 'aria-label', 'placeholder'];
+const SKIP = /^[\d\s.,:%×·–—/+-]*$/;
+function wording(collected) {
   const res = { main: [], shell: [] };
-  const visible = (el) => {
-    for (let e = el; e; e = e.parentElement) {
-      const cs = getComputedStyle(e);
-      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
-    }
-    return true;
-  };
-  const add = (el, text) => {
-    const t = text.replace(/\s+/g, ' ').trim();
-    if (!t || /^[\d\s.,:%×·–—/+-]*$/.test(t)) return;   // skip pure numbers and separators
-    (el.closest('main') ? res.main : res.shell).push(t);
-  };
-  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    const p = n.parentElement;
-    if (p && !['SCRIPT', 'STYLE'].includes(p.tagName) && !p.closest('[data-test=fake-toolbar]') && visible(p)) add(p, n.textContent);
-  }
-  for (const el of document.querySelectorAll('[aria-label],[placeholder],[title]')) {
-    if (!visible(el) || el.closest('[data-test=fake-toolbar]')) continue;
-    for (const a of ['aria-label', 'placeholder', 'title']) if (el.getAttribute(a)) add(el, el.getAttribute(a));
+  for (const t of collected.texts) {
+    if (WORDING.includes(t.from) && !SKIP.test(t.text)) (t.main ? res.main : res.shell).push(t.text);
   }
   return res;
 }
@@ -72,7 +57,7 @@ for (const p of pages) {
       await page.waitForSelector('[data-page-ready]', { timeout: 15000 });
       await runSteps(page, v.steps);
       await page.waitForTimeout(v.settle ?? 250);
-      const r = await page.evaluate(collect);
+      const r = wording(await collectText(page));
       r.main.forEach((s) => set.add(s));
       r.shell.forEach((s) => shell.add(s));
     } catch (e) {

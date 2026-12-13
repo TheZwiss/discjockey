@@ -24,7 +24,8 @@
 // Every shot context runs at FIXED_NOW in SHOT_TIME_ZONE: Date.now() and new Date() return that instant (timers,
 // requestAnimationFrame and performance.now keep running), so two runs of the same tree print the same times and give
 // the same PNG bytes. A script that opens shots must get its context from newShotContext. startServer (the fake dev
-// server on a free port) lives here too.
+// server on a free port) lives here too, and so does collectText (every string a shot shows, for strings.mjs and the
+// rendered-strings check).
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -388,3 +389,59 @@ export async function startServer() {
   proc.kill('SIGTERM');
   throw new Error('The fake dev server did not start within 30 s');
 }
+
+// Everything a shot shows as text, collected in the page for the rendered-strings check (trace.mjs) and the wording
+// review (strings.mjs). Pure page code (exported for its test, like freezeAudioClock): it must stay self-contained,
+// since it is injected by `page.evaluate`. Returns
+//   texts: { text, from, item, where, main }[]   `from` is 'text' (a text node), the attribute name (title,
+//          aria-label, placeholder, alt) or '::before' / '::after' (a quoted CSS `content`); `item` the `data-item` of
+//          the row it sits in, `where` the rule of rules-page.js (the nearest data-test, else the tag), `main` whether
+//          it is inside <main>; whitespace normalised, empty ones dropped, nothing else filtered: consumers filter
+//   attrs: { name, value, item, where }[]        data-tone, data-dim, data-badge as `tone`, `dim`, `badge`
+//   lists: { where, items, sortView }[]          every [data-list] with the data-item values of its own rows
+// Visible means no element up to <html> has display: none or visibility: hidden; the fake's toolbar is left out.
+export function collectInPage() {
+  const visibility = new Map();
+  const visible = (el) => {
+    if (!el) return true;
+    if (!visibility.has(el)) {
+      const cs = getComputedStyle(el);
+      visibility.set(el, cs.display !== 'none' && cs.visibility !== 'hidden' && visible(el.parentElement));
+    }
+    return visibility.get(el);
+  };
+  const shown = (el) => !el.closest('[data-test=fake-toolbar]') && visible(el);
+  const where = (el) => el.closest('[data-test]')?.getAttribute('data-test') ?? el.tagName.toLowerCase();
+  const itemOf = (el) => el.closest('[data-item]')?.getAttribute('data-item') ?? null;
+  const res = { texts: [], attrs: [], lists: [] };
+  const addText = (el, from, raw) => {
+    const text = raw.replace(/\s+/g, ' ').trim();
+    if (text) res.texts.push({ text, from, item: itemOf(el), where: where(el), main: !!el.closest('main') });
+  };
+
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const p = n.parentElement;
+    if (p && !['SCRIPT', 'STYLE'].includes(p.tagName) && shown(p)) addText(p, 'text', n.textContent);
+  }
+  for (const el of document.querySelectorAll('*')) {
+    if (!shown(el)) continue;
+    for (const a of ['title', 'aria-label', 'placeholder', 'alt']) if (el.hasAttribute(a)) addText(el, a, el.getAttribute(a));
+    for (const pseudo of ['::before', '::after']) {   // WebKit: `none`, `counter(x)` or a quoted string with \" and \\ escaped
+      const m = /^"(.*)"$/s.exec(getComputedStyle(el, pseudo).content);
+      if (m) addText(el, pseudo, m[1].replace(/\\(["\\])/g, '$1'));
+    }
+    for (const a of ['data-tone', 'data-dim', 'data-badge']) {
+      if (el.hasAttribute(a)) res.attrs.push({ name: a.slice(5), value: el.getAttribute(a), item: itemOf(el), where: where(el) });
+    }
+  }
+  for (const list of document.querySelectorAll('[data-list]')) {
+    if (!shown(list)) continue;
+    const items = [...list.querySelectorAll('[data-item]')]
+      .filter((i) => shown(i) && i.parentElement.closest('[data-list]') === list)
+      .map((i) => i.getAttribute('data-item'));
+    res.lists.push({ where: where(list), items, sortView: list.getAttribute('data-sort-view') });
+  }
+  return res;
+}
+export const collectText = (page) => page.evaluate(collectInPage);
