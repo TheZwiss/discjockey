@@ -119,6 +119,7 @@ are leftovers of an old layout in the maintainer's checkout; nothing writes them
 | Fake-mode dev server | `cd hub-ui && npm run dev` (fake backend, `?scenario=…`, toolbar) |
 | Screenshots | `cd hub-ui && node scripts/shots.mjs (--serve \| --port <dev port>) --page <page> [--only <name>] [--sizes min,default,large] [--compare] [--out <dir>]` or `--all` → `<dir>/<name>@<w>.png` (default `hub-ui/screenshots/`); sizes default to all three (1100×700, 1280×800, 2560×1440); every shot runs at 2026-11-20 10:30 UTC (`FIXED_NOW` in shot-lib.mjs) |
 | Compare two shot folders | `cd hub-ui && node scripts/shots-compare.mjs <dirA> <dirB> [--json]` → identical / same pixels / dither (byte-different, every channel of every pixel within ±2: WebKit dithers gradients; passes) / changed / only in A / only in B; exit 1 on a changed or missing picture, 2 on a usage error; take both folders with `--out` into empty folders |
+| Logic check (derive, flows) | `cd hub-ui && npm run logic [-- --only derive\|flows] [--file <path>] [--json]` → FAIL lines and one summary line per rule; exit 1 on a finding or an allow-file problem, 2 on a usage error or a checker error; part of `npm run check` with the ratchet; `node scripts/logic.mjs --dump <path>…` prints what it sees |
 | Design rule checker | `cd hub-ui && npm run rules [-- --page P --only a,b --force]` (also part of `npm run verify`) |
 | Hub window in the terminal | `DISCJOCKEY_HUB_DEBUG=1 bin/discjockey app open` |
 | Dry run of the sync (changes no music files, writes no report; plans on the stored read, `sync read` reads first) | `bin/discjockey sync run --dry-run` |
@@ -222,8 +223,12 @@ their Qobuz daily limit. Long commands run in the background with a status line.
   the user will run the app. Anything over a minute goes in the background with a status line.
 - New behaviour gets tests: new engine logic in `tests/`; the window's formatting in a pure `*Model.ts` / `*.ts` with a
   `*.test.ts` next to it; a fake scenario + `shots.json` entry for each new screen state. The window computes no fact,
-  decision or state (design §9.1): a `*Model.ts` only formats what the engine sent, and the `derive` and `flows` checks
-  enforce it from phase 5. Design §9.1 in words: a computation the window does today **moves into the engine**
+  decision or state (design §9.1): a `*Model.ts` only formats what the engine sent. `npm run check` enforces
+  it (`node scripts/logic.mjs`, design §8.4 items 1-2): every read of a payload value is an allowed form (the value
+  as sent, a shared format helper on it, …), a `view()` value, or under an entry of `hub-ui/derive-allow.json`, and
+  one action makes at most one bridge write. A view entry names its §9.1 item in `why`; `debt` only shrinks (the
+  ratchet against `main`), and the commit that moves logic into the engine lowers or removes its entry (`count` and
+  `writes` are exact: the check fails until it does). Design §9.1 in words: a computation the window does today **moves into the engine**
   (`HubApi`, the pure `views.py`, `words.py`) when it does any of: (a) decides which items an action applies to, what it
   will do, or whether it may run; (b) produces a fact, count, order, state, colour/tone or dimming the person reads; (c)
   produces a sentence that carries data. It **stays in the window** only when it is: layout and geometry; which panel,

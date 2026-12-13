@@ -1,7 +1,8 @@
 # The checks every push and pull request must pass: the public check, the Python tests (with the pinned ffmpeg,
 # ffprobe and deno the app ships, so nothing skips), and that the committed hub/static is what hub-ui builds. The
 # hub-ui checks (svelte-check, vitest, the design rules) run locally before a release (CONTRIBUTING.md), not here:
-# the design-rules pass alone takes 15+ minutes on a runner. Runs only in the public repository.
+# the design-rules pass alone takes 15+ minutes on a runner; only the logic check (`node scripts/logic.mjs`, ~10 s)
+# runs here. Runs only in the public repository.
 # Actions are pinned by commit SHA (version in the comment): a moved tag must not run new code here.
 # The setup steps (public check, uv, tools, node) are written twice on purpose: release.yml repeats them (and
 # tests/test_workflows.py pins both copies). Change one, change the other.
@@ -84,6 +85,12 @@ jobs:
       - name: hub-ui packages
         working-directory: hub-ui
         run: npm ci
+
+      # The logic check (design §8.4 items 1-2) against the committed hub-ui/derive-allow.json: exact counts, so a
+      # merge whose code and allow file disagree fails here. Its ratchet needs main's history and runs locally.
+      - name: hub-ui logic check
+        working-directory: hub-ui
+        run: node scripts/logic.mjs
 
       # The check build_app.sh does in its step 1, here too, so a stale discjockey/hub/static fails the push and not
       # only the release: build hub-ui into a temporary folder and compare it with the committed output.

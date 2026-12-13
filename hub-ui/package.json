@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite --mode fake --strictPort",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && node scripts/logic.mjs && vitest run scripts/logic/ratchet.test.mjs",
     "test": "vitest run",
     "verify": "npm run check && npm run test && vite build --outDir .verify-dist --emptyOutDir && node scripts/rules.mjs --self-test && node scripts/rules.mjs",
     "shots": "node scripts/shots.mjs",
