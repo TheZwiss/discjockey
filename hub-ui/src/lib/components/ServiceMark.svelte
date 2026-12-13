@@ -7,11 +7,11 @@
   // ("{Service} playlist" by default). `data-service-mark` marks it for the rule checker and for reviews.
   import { LOGO_NAMES, SERVICE_LOGOS, type LogoKey } from './serviceLogos';
 
-  let { service, dim = false, label }: { service: LogoKey; dim?: boolean; label?: string } = $props();
+  let { service, dim, label }: { service: LogoKey; dim?: boolean; label?: string } = $props();
 </script>
 
 <span class="mark" class:dim role="img" aria-label={label ?? `${LOGO_NAMES[service]} playlist`}
-  data-service-mark={service}>{@html SERVICE_LOGOS[service]}</span>
+  data-service-mark={service} data-dim={dim}>{@html SERVICE_LOGOS[service]}</span>
 
 <style>
   .mark { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; line-height: 0; }

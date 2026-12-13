@@ -8,7 +8,7 @@
   const GLYPH = { good: '✓', warn: '!', problem: '▪', none: '', back: '↩' } as const;
 </script>
 
-<span class="mark {tone}" class:quiet aria-hidden="true">{GLYPH[tone]}</span>
+<span class="mark {tone}" class:quiet aria-hidden="true" data-tone={tone}>{GLYPH[tone]}</span>
 
 <style>
   .mark { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%;

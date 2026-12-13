@@ -8,7 +8,7 @@
   let { items, test }: { items: Outcome[]; test?: string } = $props();
 </script>
 
-<span class="outcomes" role="list" data-test={test}>
+<span class="outcomes" role="list" data-test={test} data-list>
   {#each items as o, i (i)}
     <span class="o {o.tone}" role="listitem" data-tone={o.tone}>
       <svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"

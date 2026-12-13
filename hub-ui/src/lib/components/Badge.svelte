@@ -9,15 +9,16 @@
   // `tip`: the house Tip on the badge itself (what the word means, or every name behind "+n"); `test`: its data-test.
   import type { Quality } from '../bridge/types';
   import { tip as tipAction, type TipParams } from './tip';
-  let { tone = 'muted', text, more, tip = null, test }: { tone?: Quality | 'accent' | 'muted' | 'other' | 'quiet'; text: string;
+  let { tone: toneProp, text, more, tip = null, test }: { tone?: Quality | 'accent' | 'muted' | 'other' | 'quiet'; text: string;
     more?: number; tip?: TipParams; test?: string } = $props();
+  const tone = $derived(toneProp ?? 'muted'); // the tone shown; data-tone writes only the page's own (design language §6)
 </script>
 
 {#if more !== undefined}
-  <span class="badge {tone} parts" use:tipAction={tip} data-test={test}><span class="text">{text}</span>{#if more > 0}<span
+  <span class="badge {tone} parts" use:tipAction={tip} data-test={test} data-tone={toneProp}><span class="text">{text}</span>{#if more > 0}<span
     class="more">+{more}</span>{/if}</span>
 {:else}
-  <span class="badge {tone}" use:tipAction={tip} data-test={test}>{text}</span>
+  <span class="badge {tone}" use:tipAction={tip} data-test={test} data-tone={toneProp}>{text}</span>
 {/if}
 
 <style>

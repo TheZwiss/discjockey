@@ -1,12 +1,13 @@
 <script lang="ts">
   // OUTDATED (design system §7): use Surface. Kept until phase 2 ends.
   import type { Snippet } from 'svelte';
-  let { label, title, tone = 'default', padded = true, header, children, footer }:
+  let { label, title, tone: toneProp, padded = true, header, children, footer }:
     { label?: string; title?: string; tone?: 'default' | 'accent' | 'problem'; padded?: boolean;
       header?: Snippet; children?: Snippet; footer?: Snippet } = $props();
+  const tone = $derived(toneProp ?? 'default'); // the tone shown; data-tone writes only the page's own (design language §6)
 </script>
 
-<section class="card {tone}" class:padded>
+<section class="card {tone}" class:padded data-tone={toneProp}>
   {#if label || title || header}
     <div class="head">
       <div class="titles">
