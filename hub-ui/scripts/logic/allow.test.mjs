@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ALLOW_FILE, DEBT_GROUPS, DEBT_ROWS, allowLines, matchAllow, parseAllow, readAllow } from './allow.mjs';
+import { ALLOW_FILE, DEBT_GROUPS, DEBT_ROWS, allowLines, matchAllow, parseAllow, readAllow, sectionErrors } from './allow.mjs';
 
 const REASONS = ['layout', 'width', 'open_panel', 'selection', 'focus', 'hover', 'scroll', 'player', 'timer', 'draft', 'view_pref', 'loading'];
 const REASON_LIST = REASONS.join(', ');
@@ -212,5 +212,29 @@ describe('allowLines', () => {
 
   it('nothing wrong, no lines', () => {
     expect(allowLines(matchAllow([], []), [])).toEqual([]);
+  });
+});
+
+describe('sectionErrors', () => {
+  it('keeps the whole-file errors and the section\'s own, in order', () => {
+    const errors = ['derive[0] src/a.ts f: count must be a whole number of at least 1', 'unknown key extra', 'flows[1] src/b.ts g: listed twice'];
+    expect(sectionErrors(errors, 'derive')).toEqual([errors[0], errors[1]]);
+    expect(sectionErrors(errors, 'flows')).toEqual([errors[1], errors[2]]);
+    expect(sectionErrors([], 'flows')).toEqual([]);
+  });
+
+  it('a file that is not JSON, or has the wrong top level, concerns both sections', () => {
+    for (const bad of ['{', '[]']) {
+      const { errors } = parseAllow(bad, REASONS);
+      expect(errors).toHaveLength(1);
+      expect(sectionErrors(errors, 'derive')).toEqual(errors);
+      expect(sectionErrors(errors, 'flows')).toEqual(errors);
+    }
+  });
+
+  it('an error in one section\'s entry is that section\'s alone', () => {
+    const { errors } = parseAllow(text([debt(A, 'f', 0)], [flowsDebt(B, 'g', 2)]), REASONS);
+    expect(sectionErrors(errors, 'derive')).toHaveLength(1);
+    expect(sectionErrors(errors, 'flows')).toEqual([]);
   });
 });

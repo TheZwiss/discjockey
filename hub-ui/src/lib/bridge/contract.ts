@@ -69,3 +69,20 @@ export const LIBRARY_METHODS = [
   'add_watched_folder', 'remove_watched_folder', 'start_import', 'answer_same_song', 'keep_duplicates', 'keep_file',
   'add_liked_music', 'missing_files_preview', 'missing_files', 'move_to_trash_preview', 'move_to_trash',
 ] as const satisfies readonly ContractMethod[];
+
+/**
+ * The methods that change something: the catalogue's kinds J, J-control and B (discjockey/cli/housekeeping.py `WRITES`),
+ * in contract order. The `flows` rule of the logic checker (scripts/logic/flows.mjs) counts the calls of these, so one
+ * user action calls at most one of them; tests/test_hub_catalog.py compares this list to the catalogue.
+ */
+export const WRITE_METHODS = [
+  'refresh', 'stop_refresh', 'set_favourites', 'set_crate_shown', 'set_crates_shown', 'start_sync', 'stop',
+  'save_playlists', 'save_limits', 'mark_warnings_seen', 'hide', 'never_download', 'add_bought_file',
+  'use_candidate', 'use_link', 'reject_current', 'rekordbox_checked', 'upgrade', 'upgrade_all', 'undo_upgrade',
+  'batch_resume', 'batch_undo', 'convert', 'rename', 'make_aiff', 'rescan_library', 'missing_files', 'move_to_trash',
+  'tidy_up', 'undo_moves', 'add_watched_folder', 'remove_watched_folder', 'start_import', 'answer_same_song',
+  'keep_duplicates', 'keep_file', 'set_read_liked_music', 'add_liked_music', 'set_auto_upgrade', 'set_sync_scope',
+  'setup_save_client_id', 'setup_spotify_login', 'setup_qobuz_login', 'update_tools', 'rollback_tools',
+  'setup_skip_qobuz', 'setup_skip_spotify', 'setup_skip_import', 'setup_account', 'setup_forget_account',
+  'account_sign_in', 'stop_sign_in', 'qobuz_check_login', 'spotify_sign_out', 'set_music_folder',
+] as const satisfies readonly ContractMethod[];

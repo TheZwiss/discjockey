@@ -31,7 +31,7 @@
 // is the registry entry of logic.mjs (findings, allow file, FAIL lines and the summary).
 import { join } from 'node:path';
 import ts from 'typescript';
-import { ALLOW_FILE, allowLines, matchAllow, readAllow } from './allow.mjs';
+import { ALLOW_FILE, allowLines, matchAllow, readAllow, sectionErrors } from './allow.mjs';
 import { FORMAT_FILE, LogicError, PAYLOAD_FILES, oneLine } from './program.mjs';
 
 /** The kinds of finding, in the order the allow file and the reports list them. */
@@ -707,12 +707,13 @@ export function derive(logic, options) {
 export function deriveRule(logic, { file = null, allowPath = join(logic.root, ALLOW_FILE) } = {}) {
   const run = deriveRun(logic, { file });
   const allow = readAllow(allowPath, logic.viewReasons);
+  const errors = sectionErrors(allow.errors, 'derive');
   const entries = file ? allow.entries.derive.filter((e) => e.file === file) : allow.entries.derive;
-  // a file with errors matches nothing: all its findings would bury them
-  const match = allow.errors.length ? { allowed: [], failing: [], stale: [], wrongCount: [] } : matchAllow(run.findings, entries);
+  // a section with errors matches nothing: all its findings would bury them
+  const match = errors.length ? { allowed: [], failing: [], stale: [], wrongCount: [] } : matchAllow(run.findings, entries);
   const lines = [
     ...match.failing.map((f) => `FAIL derive ${f.file}:${f.line}:${f.col} ${f.at} ${f.kind}: ${f.text}`),
-    ...allowLines(match, allow.errors),
+    ...allowLines(match, errors),
   ];
   const failing = lines.length;
   const places = new Set(run.findings.map((f) => `${f.file}\0${f.at}`)).size;
@@ -734,7 +735,7 @@ export function deriveRule(logic, { file = null, allowPath = join(logic.root, AL
     json: {
       findings: run.findings,
       summary,
-      allow: { errors: allow.errors, failing: match.failing, stale: match.stale, wrongCount: match.wrongCount },
+      allow: { errors, failing: match.failing, stale: match.stale, wrongCount: match.wrongCount },
       carriers: { ...run.carriers, rounds: run.rounds },
     },
   };

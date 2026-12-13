@@ -256,6 +256,17 @@ describe('deriveRule', () => {
     expect(r.json.summary.allowed).toBe(0);
   });
 
+  it('an error in the flows section leaves derive matching; a whole-file error stops it', () => {
+    const entries = places().map((p) => entry(p));
+    const path = join(dir, 'flows-error.json');
+    writeFileSync(path, JSON.stringify({ derive: entries, flows: [{ file: 'src/lib/a.ts', at: 'f', writes: 1, reason: 'debt', group: 'V6.1/V6.2', row: null }] }, null, 1));
+    const r = run(path);
+    expect(r.failing).toBe(0);
+    expect(r.json.allow.errors).toEqual([]);
+    writeFileSync(path, '{');
+    expect(run(path).json.allow.errors).toHaveLength(1);
+  });
+
   it('a missing allow file: every finding fails and the summary says so', () => {
     const r = run(join(dir, 'missing.json'));
     expect(r.failing).toBe(findings.length);
