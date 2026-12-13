@@ -1,22 +1,23 @@
 #!/usr/bin/env node
-// Every visible string per page of the fake-mode app, for the wording review (Task 72). Needs `npm run dev`.
+// Every visible string per page of the fake-mode app, for the wording review (Task 72).
 // For each page it opens the shots of src/pages/<page>/shots.json (or just #/<page> when there are none), runs
 // their steps, and collects the visible text plus aria-label / placeholder / title attributes. Strings outside
 // <main> (sidebar, banners, toasts) go to "shell". Writes screenshots/strings.json and prints a count per page.
+// Without --port it starts the fake-mode dev server on a free port and stops it at the end.
 //
-//   node scripts/strings.mjs --port 5170 [--page todo]
+//   node scripts/strings.mjs [--page todo]          start its own dev server
+//   node scripts/strings.mjs --port 5170 [--page todo]   use a dev server that is already running
 import { webkit } from 'playwright';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newShotContext, runSteps } from './shot-lib.mjs';
+import { newShotContext, runSteps, startServer } from './shot-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const out = join(root, 'screenshots');
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
-const port = Number(opt('--port', 5170));
 const only = opt('--page', null);
 
 const pages = readdirSync(join(root, 'src/pages'), { withFileTypes: true }).filter((d) => d.isDirectory())
@@ -54,6 +55,8 @@ function collect() {
   return res;
 }
 
+const server = opt('--port', null) ? null : await startServer();
+const port = server ? server.port : Number(opt('--port', null));
 const browser = await webkit.launch();
 const ctx = await newShotContext(browser, { deviceScaleFactor: 1 });
 const result = {};
@@ -84,6 +87,7 @@ for (const p of pages) {
 result.shell = [...shell].sort();
 console.log(`shell: ${result.shell.length} strings`);
 await browser.close();
+server?.stop();
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'strings.json'), JSON.stringify(result, null, 1));
 console.log(`wrote screenshots/strings.json${failed ? ` (${failed} visits failed)` : ''}`);
