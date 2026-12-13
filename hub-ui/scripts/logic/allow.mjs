@@ -148,6 +148,18 @@ export function matchAllow(findings, entries, measure = (group) => group.length)
 }
 
 /**
+ * The allow-file errors that concern one rule: the whole-file ones (not valid JSON, a wrong top level, an unknown
+ * top-level key: no `<section>[` prefix) and that section's own. A typo in one section must not bury the other
+ * rule's findings, nor the reverse.
+ * @param {string[]} errors from `readAllow`
+ * @param {'derive' | 'flows'} section
+ */
+export function sectionErrors(errors, section) {
+  const ofSection = (e) => SECTIONS.some((s) => e.startsWith(`${s}[`));
+  return errors.filter((e) => !ofSection(e) || e.startsWith(`${section}[`));
+}
+
+/**
  * The FAIL lines of an allow problem: the file's errors, then the counts that are wrong, then the stale entries.
  * @param {ReturnType<typeof matchAllow>} match
  * @param {string[]} errors from `readAllow`
