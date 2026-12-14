@@ -578,5 +578,10 @@
     "wait": "[data-test=sidebar-fav]"
    }
   ]
+ },
+ {
+  "name": "base-shell-not-found",
+  "route": "#/no-such-page",
+  "scenario": "normal"
  }
 ]
