@@ -94,3 +94,60 @@ export function mountPlugin() {
     },
   };
 }
+
+// ---- the verdict of a run ----------------------------------------------------------------------------------
+
+/** What a run collects: screen: path → the first shot that mounted it; gallery: paths only gallery shots mounted. */
+export function emptyMounts() {
+  return { screen: new Map(), gallery: new Set(), opened: 0, unopened: 0 };
+}
+
+/** One shot's `{ mounted: string[], catalogue: boolean }`. A gallery shot (catalogue) never counts for a screen. */
+export function addMounts(acc, { mounted, catalogue }, shot) {
+  acc.opened++;
+  for (const path of mounted) {
+    if (catalogue) acc.gallery.add(path);
+    else if (!acc.screen.has(path)) acc.screen.set(path, shot);
+  }
+}
+
+/**
+ * The `mounted` rule on a full run → { lines, summary }. `files`: scopeFiles(root); `skippedPages`: pages the run did
+ * not run (their own components cannot be judged; shared ones still are); `lists`: the two lists (tests pass small ones).
+ */
+export function mountVerdict(acc, files, skippedPages, lists = { GALLERY_ONLY, TO_DELETE }) {
+  if (acc.unopened > 0) return { lines: [], summary: `mounted: not judged (${acc.unopened} jobs did not open)` };
+  if (acc.opened > 0 && !acc.screen.size && !acc.gallery.size) {
+    return {
+      lines: ['FAIL mounted: no shot recorded a mount (the dev server runs without the mount plugin: vite.config.ts, fake mode)'],
+      summary: 'mounted: not judged (no mount recorded)',
+    };
+  }
+  const skipped = (rel) => skippedPages.some((p) => rel.startsWith(`src/pages/${p}/`));
+  const scope = files.filter((f) => !skipped(f));
+  const lines = [];
+  const n = { screen: 0, gallery: 0, delete: 0, unmounted: 0 };
+  for (const path of scope) {
+    const shot = acc.screen.get(path);
+    const inGallery = path in lists.GALLERY_ONLY;
+    const inDelete = path in lists.TO_DELETE;
+    if (shot !== undefined) {
+      n.screen++;
+      if (inGallery || inDelete) lines.push(`FAIL mounted: ${path} is in ${inGallery ? 'GALLERY_ONLY' : 'TO_DELETE'} but ${shot} mounts it: drop it from the list`);
+    } else if (inDelete) n.delete++;
+    else if (inGallery && acc.gallery.has(path)) n.gallery++;
+    else {
+      n.unmounted++;
+      lines.push(inGallery ? `FAIL mounted: ${path} is in GALLERY_ONLY but no gallery shot mounts it` : `FAIL mounted: ${path}`);
+    }
+  }
+  for (const [name, list] of Object.entries(lists)) {
+    for (const path of Object.keys(list).sort()) {
+      if (!files.includes(path)) lines.push(`FAIL mounted: ${path} is in ${name} but is no component in scope`);
+    }
+  }
+  const notJudged = files.length - scope.length;
+  const summary = `mounted: ${n.screen} of ${scope.length} components in a screen shot · ${n.gallery} gallery only · ${n.delete} to delete · ${n.unmounted} unmounted`
+    + (notJudged ? ` · ${notJudged} files of skipped pages not judged` : '');
+  return { lines, summary };
+}
