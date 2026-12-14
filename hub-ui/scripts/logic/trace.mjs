@@ -24,8 +24,9 @@
 // `value` hole takes '' (Svelte prints null as nothing), any fixed literal or an atom in scope, a `view` hole takes
 // anything; every split is tried. A text with no letter or digit (separators) is skipped; numbers are kept, a
 // computed "3" is what this check exists for. An attribute (`data-tone`, `data-dim`, `data-badge`) passes when its
-// value is a scalar of its scope. A list passes when some payload array holds every shown id in the shown order
-// (skipped: fewer than two rows, or a list whose own sort the user picks, `sortView`).
+// value is a scalar of its scope (rules.mjs runs attr-site.mjs first: an attribute a static site wrote never reaches
+// this check, and it judges only what the site pass left to the payload). A list passes when some payload array holds
+// every shown id in the shown order (skipped: fewer than two rows, or a list whose own sort the user picks, `sortView`).
 //
 // Known limits (the plan's design, not bugs): a small number may pass by coincidence, since outside a row every
 // scalar of the pool is in scope and inside one the page-level scalars are ("3 tracks" counted from an array passes
