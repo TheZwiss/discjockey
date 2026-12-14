@@ -3,6 +3,7 @@
   "name": "playlists-reorder",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -25,6 +26,7 @@
   "name": "playlists-add-unreadable",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -47,6 +49,7 @@
   "name": "playlists-rename",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -78,6 +81,7 @@
   "name": "playlists-changed-elsewhere",
   "route": "#/playlists",
   "scenario": "playlists:changed-elsewhere",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Bouncy]"
@@ -97,6 +101,7 @@
   "name": "playlists-first-run",
   "route": "#/playlists",
   "scenario": "playlists:empty",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=playlists-empty]"
@@ -112,6 +117,7 @@
   "name": "playlists-big",
   "route": "#/playlists",
   "scenario": "big",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Set_08]"
@@ -128,6 +134,7 @@
   "name": "playlists-saved",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Bouncy]"
@@ -150,6 +157,7 @@
   "name": "playlists-overlaps",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -163,6 +171,7 @@
   "name": "playlists-add-preview",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -191,6 +200,7 @@
   "name": "playlists-switch-off",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Bouncy]"
@@ -207,6 +217,7 @@
   "name": "playlists-problem",
   "route": "#/playlists",
   "scenario": "playlists:preview-problem",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Bouncy]"
@@ -226,6 +237,7 @@
   "name": "playlists-during-sync",
   "route": "#/playlists",
   "scenario": "syncing",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "query": { "freeze": "downloading" },
   "steps": [
    {
@@ -243,6 +255,7 @@
   "name": "playlists-big-move",
   "route": "#/playlists",
   "scenario": "playlists:many-overlaps",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-03_06_2026]"
@@ -274,6 +287,7 @@
   "name": "playlists-many-overlaps",
   "route": "#/playlists",
   "scenario": "playlists:many-overlaps",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=overlap-list]"
@@ -287,6 +301,7 @@
   "name": "playlists-menu",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Bouncy]"
@@ -306,6 +321,7 @@
   "name": "playlists-add-found",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -328,6 +344,7 @@
   "name": "playlists-tidy-mixed",
   "route": "#/playlists",
   "scenario": "playlists:tidy-mixed",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar", "tidy_preview"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -347,6 +364,7 @@
   "name": "playlists-tidy-many",
   "route": "#/playlists",
   "scenario": "playlists:tidy-many",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar", "tidy_preview"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -366,6 +384,7 @@
   "name": "playlists-tidy-empty",
   "route": "#/playlists",
   "scenario": "playlists:tidy-empty",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar", "tidy_preview"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -385,6 +404,7 @@
   "name": "playlists-tidy-only-yours",
   "route": "#/playlists",
   "scenario": "playlists:tidy-only-yours",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar", "tidy_preview"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -410,6 +430,7 @@
   "name": "playlists-tidy-moving",
   "route": "#/playlists",
   "scenario": "playlists:tidy-many",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar", "tidy_preview"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -438,6 +459,7 @@
   "name": "playlists-move-fails",
   "route": "#/playlists",
   "scenario": "playlists:move-fails",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar", "tidy_preview"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -463,6 +485,7 @@
   "name": "playlists-rename-offered",
   "route": "#/playlists",
   "scenario": "playlists:rename-offered",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -497,6 +520,7 @@
   "name": "playlists-rename-leave",
   "route": "#/playlists",
   "scenario": "playlists:rename-offered",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -534,6 +558,7 @@
   "name": "playlists-rename-taken",
   "route": "#/playlists",
   "scenario": "playlists:rename-taken",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -568,6 +593,7 @@
   "name": "playlists-batches",
   "route": "#/playlists",
   "scenario": "playlists:batches",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -587,6 +613,7 @@
   "name": "playlists-undo-skips",
   "route": "#/playlists",
   "scenario": "playlists:undo-skips",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar", "undo_preview"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -612,6 +639,7 @@
   "name": "playlists-qobuz-row",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Qobuz_Picks]"
@@ -628,6 +656,7 @@
   "name": "playlists-qobuz-unreadable",
   "route": "#/playlists",
   "scenario": "qobuz_unreadable",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Qobuz_Picks]"
@@ -650,6 +679,7 @@
   "name": "playlists-qobuz-not-connected",
   "route": "#/playlists",
   "scenario": "qobuz_not_connected",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Qobuz_Picks]"
@@ -672,6 +702,7 @@
   "name": "playlists-soundcloud-row",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Example_Label]"
@@ -688,6 +719,7 @@
   "name": "playlists-soundcloud-likes-row",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Example_DJ_likes]"
@@ -704,6 +736,7 @@
   "name": "playlists-youtube-music-row",
   "route": "#/playlists",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Example_Channel]"
@@ -720,6 +753,7 @@
   "name": "playlists-soundcloud-unreadable",
   "route": "#/playlists",
   "scenario": "soundcloud_unreadable",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Example_Label]"
@@ -742,6 +776,7 @@
   "name": "playlists-youtube-mix-refused",
   "route": "#/playlists",
   "scenario": "youtube_mix_refused",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Example_Channel]"
@@ -764,6 +799,7 @@
   "name": "playlists-liked-off",
   "route": "#/playlists",
   "scenario": "settings:liked-off",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -788,6 +824,7 @@
   "name": "playlists-liked-on",
   "route": "#/playlists",
   "scenario": "settings:liked-on",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -812,6 +849,7 @@
   "name": "playlists-liked-listed-off",
   "route": "#/playlists",
   "scenario": "playlists:liked-listed-off",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Liked_music]"
