@@ -1,7 +1,10 @@
 // The logic checker's program: one TypeScript program over every .ts and .svelte file of an app, with each .svelte
 // file seen as svelte2tsx's TSX (the same TSX `svelte-check` type-checks, built the way svelte-check builds it), and
 // positions mapped back from that TSX to the .svelte source. Rules (`derive`, `flows`) and `logic.mjs --dump` read the
-// program through `loadProgram()`; nothing here decides what is allowed.
+// program through `loadProgram()`; nothing here decides what is allowed (that is the rules' job). It decides only what
+// is payload (`isPayloadType`, D2's payload) and what carries a copy of payload (`carrierDecl`, `isCarrierRoot`,
+// `descend`, `hasCarrierRoot`, `payloadRead(…, carriers)`, `collectReads(file, carriers)`: the machinery behind derive's
+// carriers; it sits here because it is part of the walk, not of a rule).
 //
 // A template expression's `tsNode` is a root. Its TSX parents are svelte2tsx's scaffolding (`svelteHTML.
 // createElement(…, { "tone": … })`, `__sveltets_2_ensureType(…)`, `for (let r of __sveltets_2_ensureArray(…))`), so
@@ -18,7 +21,7 @@
 // finds the writes with it); `BRIDGE_CLIENT` and `FORMAT_FILE` name the two files whose declarations the rules
 // recognise by identity; `oneLine` is the one-line, capped text of findings, dump lines and flows' lines.
 //
-// Carriers (derive, issue 39 phase 5 §4.4): `payloadRead(node, stopAt, carriers)` and `collectReads(file, carriers)`
+// Carriers (derive, issue 39 phase 5): `payloadRead(node, stopAt, carriers)` and `collectReads(file, carriers)`
 // also see the values copied out of payload: `carriers = { values, functions }`, two sets of DECLARATION nodes (never
 // `ts.Symbol`s: a property read through an instance is a transient clone of its symbol, so symbols are compared by
 // what they declare). A read may then start at a carrier (a variable, parameter, field or property holding a copy; a

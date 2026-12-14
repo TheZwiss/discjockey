@@ -13,19 +13,25 @@
 // (a condition position: C and S pass, P must be a presence test), or handed to a function that is allowed to
 // receive it. Once X, the climb goes on through every expression parent: an expression holding a disallowed one is
 // not an allowed form, so the finding sits on the outermost expression (`(a.x + b.y) > 3` is one finding).
-// The table of steps is in `step`, row for row as in the design (rows 1-15).
+// The table of steps is the `switch` in `climb` (rows 1-14, listed in the comment above `climb`; a `// row N` comment
+// names the row a case or a boundary implements).
 //
 // Template reads never climb above their site's `tsNode` (svelte2tsx's scaffolding sits there); script reads never
 // above their statement; nothing climbs into a function from its body (a read in a callback ends at the callback's
-// own statements). `climb` returns where a climb ended (`end`), for the groups that follow values through copies.
+// own statements). `climb` returns where a climb ended (`end`); `commitsOf` follows values through copies with it.
 //
-// Carriers (§4.4 of the phase brief; a change to D2's "payload"): a primitive copied out of a payload object has no
+// Carriers (a change to D2's "payload"): a primitive copied out of a payload object has no
 // payload type, so a type-only rule would never see `const lim = u.limit; lim - used`, or `compareDays(shown.days_to_load,
 // saved)` computing on its parameters. A carrier is a declaration (a variable, parameter, field, property, binding, or a
 // function / getter that returns one) that receives a value whose climb ended ok in state P. `commitsOf` reads where a
 // climb ended and names what it fed (c1 initializers, c2 assignments, c3 arguments, c4 returns, c5 each / for-of items,
 // c6 props and object-literal properties); `deriveRun` repeats the walk with the carriers found so far until a round
 // finds none (declarations only ever join, so it ends). Reads of carriers are payload reads for every rule after that.
+//
+// Limits (what the rule does not see; the rendered check T5b is the backstop for these): a payload copy stored in a Svelte
+// store (`part.set(r.name)`) and computed on after `get(part)` / `$part` (a store's `set` ends a climb, it commits no carrier);
+// a callback reached through a function-typed value (`handlers['a'](r.n)` with `(n) => n + 1`: the callee's body is not
+// followed, c3 needs the `decl.body` of the resolved signature).
 //
 // `derive(logic)` → findings; `deriveRun` also says how many rounds ran and how many carriers there are; `deriveRule`
 // is the registry entry of logic.mjs (findings, allow file, FAIL lines and the summary).
@@ -59,7 +65,6 @@ const LOOKUP_METHODS = new Map([
   ...['Map', 'WeakMap', 'ReadonlyMap', 'Set', 'WeakSet', 'ReadonlySet'].map((c) => [c, new Set(['get', 'has', 'set', 'delete'])]),
   ...['Array', 'ReadonlyArray', 'String'].map((c) => [c, new Set(['includes', 'indexOf', 'lastIndexOf'])]),
 ]);
-const STRIP = [ts.isParenthesizedExpression, ts.isNonNullExpression, ts.isSatisfiesExpression];
 
 const kindName = (node) => ts.SyntaxKind[node.kind];
 
@@ -209,6 +214,14 @@ const X_THROUGH = new Set([K.ParenthesizedExpression, K.NonNullExpression, K.Sat
   K.TypeOfExpression, K.ConditionalExpression, K.PropertyAccessExpression, K.ElementAccessExpression, K.CallExpression, K.NewExpression,
   K.SpreadElement, K.ArrayLiteralExpression, K.ObjectLiteralExpression, K.ComputedPropertyName]);
 
+/*
+ * The rows of the climb (design §8.4's forms 1-9 and §9.1's disallowed steps), in the order `climb` implements them:
+ *   1 parentheses, non-null `!`, `satisfies`, a cast (to `any`/`unknown`: `cast`)   2 `await`   3 template strings, tagged templates
+ *   4 `??`   5 `&&` / `||`   6 `!`   7 `===` / `!==` / `==` / `!=` (literal, null, view selection)   8 `<` `>` `in`
+ *   `instanceof` `typeof` and a `case`   9 `+` and arithmetic   10 `?:`   11 `.name` / `[k]` member reads   12 calls and
+ *   `new` (what the callee does with the argument)   13 spread, array and object literals   14 boundaries: where a
+ *   value is stored, returned, tested or handed on, which end the climb (`boundaryOf`).
+ */
 /**
  * Judges one read. `file` is the read's file (a Logic `files` entry), `read` an entry of `logic.reads(file)` (with
  * its `site`). Returns `{ ok: true, state, node, end }` (the climb ended on an allowed use: `end` = `{ type, parent,
@@ -216,7 +229,7 @@ const X_THROUGH = new Set([K.ParenthesizedExpression, K.NonNullExpression, K.Sat
  * 'for-in', 'void', 'delete', 'throw', 'export', 'view', 'ternary-test', 'bridge', 'view-write', 'store', 'in-scope', 'argument')
  * or `{ ok: false, kind, node }`: `node` is where the disallowed expression ends, `kind` its first disallowed step.
  */
-export function climb(logic, file, read) {
+function climb(logic, file, read) {
   const t = tools(logic);
   const { typeAt } = t;
   const site = read.site ?? null;
@@ -381,7 +394,7 @@ const isMeaningSite = (site) => ((site.position === 'attribute' || site.position
   || (site.position === 'class' && MEANING_CLASSES.includes(site.name));
 
 // ---------------------------------------------------------------------------------------------------------------
-// Carriers: what an allowed climb fed (c1-c6 of the brief)
+// Carriers: what an allowed climb fed (c1-c6, listed at `commitsOf`)
 
 const FUNCTION_LIKE_VALUES = new Set([K.ArrowFunction, K.FunctionExpression]);
 
