@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Every visible string per page of the fake-mode app, for the wording review (Task 72).
-// For each page it opens the shots of src/pages/<page>/shots.json (or just #/<page> when there are none), runs
-// their steps, and collects (shot-lib's collectText) the visible text plus aria-label / placeholder / title
+// For each page it opens the shots of src/pages/<page>/shots.json (or just #/<page> when there are none) the way every
+// shot script does (shot-lib's openShot: the shot's prefs, the clock, its steps), and collects (shot-lib's collectText) the visible text plus aria-label / placeholder / title
 // attributes. Strings outside <main> (sidebar, banners, toasts) go to "shell". Writes screenshots/strings.json and prints a count per page.
 // Without --port it starts the fake-mode dev server on a free port and stops it at the end.
 //
 //   node scripts/strings.mjs [--page todo]          start its own dev server
 //   node scripts/strings.mjs --port 5170 [--page todo]   use a dev server that is already running
 import { webkit } from 'playwright';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectText, newShotContext, runSteps, startServer } from './shot-lib.mjs';
+import { collectText, loadShots, newShotContext, openShot, startServer } from './shot-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -23,8 +23,7 @@ const only = opt('--page', null);
 const pages = readdirSync(join(root, 'src/pages'), { withFileTypes: true }).filter((d) => d.isDirectory())
   .map((d) => d.name).filter((p) => !only || p === only);
 function visits(page) {
-  const f = join(root, 'src/pages', page, 'shots.json');
-  const shots = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : [];
+  const shots = loadShots([page]);
   return shots.length ? shots : [{ name: page, route: `#/${page === 'dashboard' ? '' : page}`, scenario: 'normal' }];
 }
 
@@ -50,13 +49,10 @@ let failed = 0;
 for (const p of pages) {
   const set = new Set();
   for (const v of visits(p)) {
-    const page = await ctx.newPage();
-    const q = new URLSearchParams({ scenario: v.scenario ?? 'normal', ...(v.query ?? {}) });
+    // a visit is a shot: the context is shared, so each page must start from the app's defaults and the shot's prefs
+    const { page, errors, ok } = await openShot(ctx, port, v, { w: 1280, h: 800 });
     try {
-      await page.goto(`http://localhost:${port}/?${q}${v.route ?? '#/'}`);
-      await page.waitForSelector('[data-page-ready]', { timeout: 15000 });
-      await runSteps(page, v.steps);
-      await page.waitForTimeout(v.settle ?? 250);
+      if (!ok) throw new Error(errors.at(-1));
       const r = wording(await collectText(page));
       r.main.forEach((s) => set.add(s));
       r.shell.forEach((s) => shell.add(s));
