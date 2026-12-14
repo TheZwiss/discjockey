@@ -13,12 +13,15 @@
 // a registered callback adds nothing to the function that registers it (it is counted alone).
 //
 // The count of a unit (path rules). Counts are whole numbers or `many` (Infinity: it absorbs). A statement is
-// `{ through, exit }`: the most writes on paths that go on to the next statement, and on paths that leave the
-// function (`return`, `throw`); either may be `none` (null: no path of that sort). A sequence adds `through` along
-// the way and keeps the best `exit`, so a write before a `return` and a write after the `if` are two paths, not one
-// sequence. Branches (`if`, `switch`, `?:`) take the larger branch after their condition; `a && b`, `a ?? b`, `?.()` add
-// both sides; a loop whose body writes on a path that goes round again is `many` (a write only on paths that leave
-// the function happens once); `try`, `catch` and `finally` add. Every other expression adds its sub-expressions,
+// `{ through, exit, leave }`: the most writes on paths that go on to the next statement, on paths that leave the
+// function (`return`, `throw`) and on paths that `break` out of the innermost loop or `switch`; each may be `none`
+// (null: no path of that sort). A sequence adds `through` along the way and keeps the best `exit` and `leave`, so a
+// write before a `return` and a write after the `if` are two paths, not one sequence. Branches (`if`, `switch`, `?:`)
+// take the larger branch after their condition; `a && b`, `a ?? b`, `?.()` add both sides; a loop whose body writes on
+// a path that goes round again is `many` (a write only on paths that leave the function or the loop, by `return` or
+// an unlabelled `break`, happens once; a labelled `break` counts as going round again, and `do … while (false)` runs
+// its body once); a `try` block is followed by its `catch` (which can run after any part of it) and its `finally`
+// (which runs on every path, even one that left by `return` or `throw`). Every other expression adds its sub-expressions,
 // left to right. A function literal adds nothing where it sits (called later, if at all), except as a direct
 // argument of a call: there it adds its count, `many` for the callback of an array method, and nothing for a
 // registered callback. A reference passed as an argument that resolves to a unit counts like a literal.
@@ -27,10 +30,14 @@
 // fields and variables holding functions, an alias, a shorthand property, and a member of the object literal a typed
 // store was built from), through any number of files and any depth. A callee declared under src/ with no body to find
 // (a parameter, a prop, an interface member) is `unresolved`: it counts 0 and is listed; one declared outside src/
-// (the DOM, svelte, the libs) is external. Recursion: the units are the nodes of a call graph whose strongly connected
+// (the DOM, svelte, the libs) is external; a callee no symbol names (`t[k]()`, `f()()`, `(a || b)()`) is listed the same
+// way. Recursion: the units are the nodes of a call graph whose strongly connected
 // parts are counted callees first; a cycle is `many` when any member writes, whatever is counted first. A unit over
 // one write that sits in an in-scope file is a finding of its own and counts 1 for the units that use it, so one
 // sequence is one finding.
+//
+// A write outside any function (a script's or a module's top level, a template expression that is no handler) belongs
+// to no action and has no count: `flowsRule` fails each one (`outside`), and the allow file cannot excuse it.
 import { join } from 'node:path';
 import ts from 'typescript';
 import { ALLOW_FILE, allowLines, matchAllow, readAllow, sectionErrors } from './allow.mjs';
@@ -100,16 +107,21 @@ const add = (a, b) => (a === NONE || b === NONE ? NONE : a + b);
 const max = (a, b) => (a === NONE ? b : b === NONE ? a : Math.max(a, b));
 const shown = (n) => (n === MANY ? 'many' : n);
 const seq = (parts) => {
-  let through = 0, exit = NONE;
+  let through = 0, exit = NONE, leave = NONE;
   for (const p of parts) {
     exit = max(exit, add(through, p.exit));
+    leave = max(leave, add(through, p.leave));
     through = add(through, p.through);
   }
-  return { through, exit };
+  return { through, exit, leave };
 };
-const plain = (n) => ({ through: n, exit: NONE });
+const plain = (n) => ({ through: n, exit: NONE, leave: NONE });
+/** What stops running where a `break` leaves: the paths that leave a loop or `switch` go on after it. */
+const afterBreak = (p) => ({ through: max(p.through, p.leave), exit: p.exit, leave: NONE });
 /** A loop: a body that writes on a path that goes round again runs the write again and again. */
-const loopOf = (body) => (body.through !== NONE && body.through >= 1 ? { through: MANY, exit: MANY } : { through: 0, exit: body.exit });
+const loopOf = (body) => (body.through !== NONE && body.through >= 1
+  ? { through: MANY, exit: MANY, leave: NONE }
+  : { through: max(0, body.leave), exit: body.exit, leave: NONE });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Syntax helpers
@@ -130,16 +142,15 @@ function dotted(e) {
   }
   return null;
 }
+/** A callee no symbol names: `t[k]()`, `f()()`, `(a ? b : c)()`, `(await load())()`, `(a || b)()`. It cannot be followed, so the call is listed as unresolved. */
+const isDynamicCallee = (e) => {
+  const c = strip(e);
+  return ts.isElementAccessExpression(c) || ts.isCallExpression(c) || ts.isConditionalExpression(c) || ts.isAwaitExpression(c) || ts.isBinaryExpression(c);
+};
 const methodNameOf = (call) => {
   const callee = strip(call.expression);
   return ts.isPropertyAccessExpression(callee) ? callee.name.text : null;
 };
-/** A switch clause that stops there (its last statement is `break`), so it does not run into the next clause. */
-function endsInBreak(clause) {
-  let last = clause.statements[clause.statements.length - 1];
-  while (last && ts.isBlock(last)) last = last.statements[last.statements.length - 1];
-  return !!last && ts.isBreakStatement(last) && !last.label;
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The run
@@ -320,18 +331,19 @@ export function flowsRun(logic, { file = null, writeMethods = writeMethodsOf(log
     if (resolved?.units.length) {
       n += resolved.units.reduce((m, u) => Math.max(m, ctx.value(u)), 0);
       ctx.first ??= call;
-    } else if (resolved?.declared && !isNew) ctx.unresolved?.(call);
+    } else if (resolved && !isNew && (resolved.declared || isDynamicCallee(call.expression))) ctx.unresolved?.(call);
     return n;
   };
 
   const stmt = (n, ctx) => {
     if (ts.isBlock(n)) return seq(n.statements.map((s) => stmt(s, ctx)));
-    if (ts.isReturnStatement(n) || ts.isThrowStatement(n)) return { through: NONE, exit: expr(n.expression, ctx) };
+    if (ts.isReturnStatement(n) || ts.isThrowStatement(n)) return { through: NONE, exit: expr(n.expression, ctx), leave: NONE };
+    if (ts.isBreakStatement(n) && !n.label) return { through: NONE, exit: NONE, leave: 0 };
     if (ts.isBreakStatement(n) || ts.isContinueStatement(n) || ts.isEmptyStatement(n)) return plain(0);
     if (ts.isLabeledStatement(n)) return stmt(n.statement, ctx);
     if (ts.isIfStatement(n)) {
       const c = expr(n.expression, ctx), a = stmt(n.thenStatement, ctx), b = n.elseStatement ? stmt(n.elseStatement, ctx) : plain(0);
-      return { through: add(c, max(a.through, b.through)), exit: add(c, max(a.exit, b.exit)) };
+      return { through: add(c, max(a.through, b.through)), exit: add(c, max(a.exit, b.exit)), leave: add(c, max(a.leave, b.leave)) };
     }
     if (ts.isSwitchStatement(n)) {
       const clauses = n.caseBlock.clauses;
@@ -340,20 +352,35 @@ export function flowsRun(logic, { file = null, writeMethods = writeMethodsOf(log
       for (let i = clauses.length - 1; i >= 0; i--) {
         const c = clauses[i];
         let p = seq([plain(ts.isCaseClause(c) ? expr(c.expression, ctx) : 0), ...c.statements.map((s) => stmt(s, ctx))]);
-        if (next && !endsInBreak(c)) p = seq([p, next]);   // a clause that does not stop runs into the next one
+        if (next) p = seq([p, next]);   // a clause that does not stop (no `break` on the path) runs into the next one
         starts.push(next = p);
       }
       if (!clauses.some(ts.isDefaultClause)) starts.push(plain(0));
-      return seq([plain(expr(n.expression, ctx)), starts.reduce((m, p) => ({ through: max(m.through, p.through), exit: max(m.exit, p.exit) }), { through: NONE, exit: NONE })]);
+      const best = starts.map(afterBreak).reduce((m, p) => ({ through: max(m.through, p.through), exit: max(m.exit, p.exit), leave: NONE }), { through: NONE, exit: NONE, leave: NONE });
+      return seq([plain(expr(n.expression, ctx)), best]);
     }
     if (ts.isForStatement(n)) {
       const body = seq([plain(expr(n.condition, ctx)), plain(expr(n.incrementor, ctx)), stmt(n.statement, ctx)]);
       return seq([plain(expr(n.initializer, ctx)), loopOf(body)]);
     }
     if (ts.isForOfStatement(n) || ts.isForInStatement(n)) return seq([plain(expr(n.expression, ctx)), loopOf(stmt(n.statement, ctx))]);
-    if (ts.isWhileStatement(n) || ts.isDoStatement(n)) return loopOf(seq([plain(expr(n.expression, ctx)), stmt(n.statement, ctx)]));
+    if (ts.isWhileStatement(n) || ts.isDoStatement(n)) {
+      const body = seq([plain(expr(n.expression, ctx)), stmt(n.statement, ctx)]);
+      return ts.isDoStatement(n) && n.expression.kind === ts.SyntaxKind.FalseKeyword ? afterBreak(body) : loopOf(body);
+    }
     if (ts.isTryStatement(n)) {
-      return seq([stmt(n.tryBlock, ctx), n.catchClause ? stmt(n.catchClause.block, ctx) : plain(0), n.finallyBlock ? stmt(n.finallyBlock, ctx) : plain(0)]);
+      const t = stmt(n.tryBlock, ctx);
+      const c = n.catchClause ? stmt(n.catchClause.block, ctx) : null, f = n.finallyBlock ? stmt(n.finallyBlock, ctx) : plain(0);
+      const done = max(max(t.through, t.exit), t.leave);   // the most the try block wrote when it threw
+      // the catch runs after any part of the try block; without one, a throw leaves the function (`t.exit`)
+      const u = c ? { through: max(t.through, add(done, c.through)), exit: max(t.exit, add(done, c.exit)), leave: max(t.leave, add(done, c.leave)) } : t;
+      const any = max(max(u.through, u.exit), u.leave);
+      // the finally runs on every path; its own `return` replaces the way out
+      return {
+        through: add(u.through, f.through),
+        exit: max(add(u.exit, f.through), add(any, f.exit)),
+        leave: max(add(u.leave, f.through), add(any, f.leave)),
+      };
     }
     return plain(expr(n, ctx));   // an expression statement, a declaration, an import…
   };
@@ -551,6 +578,8 @@ export function flowsRule(logic, { file = null, allowPath = join(logic.root, ALL
   const match = errors.length ? { allowed: [], failing: [], stale: [], wrongCount: [] } : matchAllow(run.findings, entries, measureWrites);
   const lines = [
     ...match.failing.map((f) => `FAIL flows ${f.file}:${f.line}:${f.col} ${f.at} ${f.writes} writes: ${f.methods.join(', ')}`),
+    // a write that runs when a file loads belongs to no action and has no count to allow: the allow file cannot excuse it
+    ...run.outside.map((o) => `FAIL flows ${o.file}:${o.line}:${o.col} ${o.method} a write outside any function: put it in a handler or an effect`),
     ...allowLines(match, errors, 'writes'),
   ];
   const failing = lines.length;
