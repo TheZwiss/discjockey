@@ -509,7 +509,7 @@ block that needs a stay is listed there with its reason, and the test fails if a
 starts itself, on every shot of every page in `REDESIGNED` (`hub-ui/src/pages/designSystem.ts`), at all three sizes.
 Other pages are skipped and counted. The `base` page (the gallery and the shell's frame shots) is no composed screen
 at three sizes: it runs the `rendered` rule only, at one size. Every shot has one **render job** (its 1280-wide size,
-else its only size) that also runs `rendered`; the other sizes run the design rules only. `npm run verify` runs it (after `--self-test` against `scripts/rules-fixtures/`:
+else its only size) that also runs `rendered` and the reads check; the other sizes run the design rules only. `npm run verify` runs it (after `--self-test` against `scripts/rules-fixtures/`:
 `good*.html` pass every rule, `bad-<rule>[--<case>].html` break exactly that rule; `<html data-viewport="WxH">` sets
 a fixture's window).
 
@@ -536,6 +536,7 @@ npm run rules -- --rendered-only --page todo                 # only the rendered
 | `error` | the page logged an error while the shot loaded |
 | `rendered` | a string the shot shows traces to neither the source nor the payload the page was given; a `data-tone`, `data-badge` or `data-dim` is neither written as that literal by the site that decided it nor a value of the payload; or a `[data-list]`'s order is no payload array's order. Only findings not in `rendered-allow.json` fail |
 | `mounted` | a full run (no `--page`, no `--only`) where a component under `src/pages` or `src/lib` (not `lib/dev`) is mounted by no shot outside the gallery, unless `mount-plugin.mjs` lists it in `GALLERY_ONLY` or `TO_DELETE` with why |
+| `reads` | on a shot's render job, the bridge reads its call log recorded differ from the `reads` its `shots.json` entry declares (a `view` entry declares none). Every run checks it |
 
 Anything marked `data-dev` (the fake toolbar) is ignored. The gallery is marked `data-catalogue` (only
 `lib/dev/Gallery.svelte` may write it, `lib/guards.test.ts`): it lays many screens' parts side by side with their
@@ -584,6 +585,20 @@ another size shows it); never list a screen component as gallery-only. Two lists
 entry with its why: `GALLERY_ONLY` for a block no screen imports that the gallery shows on purpose (the gallery must
 still mount it), `TO_DELETE` for a component a later group deletes. An entry a screen shot mounts, or whose file is
 gone, fails too: drop it.
+
+**The `reads` rule** (`scripts/logic/reads.mjs`) asks what the bridge did for a shot. Every entry of a `shots.json`
+declares exactly one of `"reads": ["job_status", "sidebar", …]` or `"view": "<ViewReason>"` (`VIEW_REASONS` in
+`src/lib/view.ts`). A shot's reads are the distinct bridge read methods its render job called, read from the fake's call
+log as the first thing after the shot opened: the contract's methods without `WRITE_METHODS` and `WINDOW_ONLY_METHODS`
+(`src/lib/bridge/contract.ts`), each once, sorted; the shell's own reads (`sidebar`, `job_status`, …) are in, so a read
+that appears or vanishes changes the list. Never write `reads` by hand: `node scripts/shots-reads.mjs --page P [--only
+a,b]` records them and edits only that key of the page's `shots.json` (it writes nothing for a page while a shot did not
+open, and lists a shot that read nothing). `view` is by hand and only for a shot that reads nothing (none does today: the
+gallery's routes mount inside the shell). Two checks hold it: `rules.mjs` on every run, which prints `FAIL <shot>@<w>
+reads: declared […] recorded […]` (or `reads: no call log`) and ends its `reads` line `reads: N shots checked · D declared
+≠ recorded` (above the `rendered` line), and a vitest in `npm run check` (`scripts/logic/shots-declared.test.mjs`), which
+fails an entry with neither key, both, an unknown, write or window-only method, an unsorted or repeated list, or a `view`
+outside the closed set, so a new shot without a declaration fails before `verify`.
 
 Fix the page, never the checker. If a rule seems wrong for a real case, stop and report it (§12 safeguard 2).
 

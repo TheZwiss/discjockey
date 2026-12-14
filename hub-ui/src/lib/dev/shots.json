@@ -3,6 +3,7 @@
   "name": "base-shell-syncing",
   "route": "#/library/folder/Hard_Bounce",
   "scenario": "syncing",
+  "reads": ["app_update", "job_status", "library", "setup_status", "sidebar"],
   "query": { "freeze": "downloading" },
   "steps": [
    {
@@ -19,6 +20,7 @@
   "name": "base-shell-dashboard",
   "route": "#/",
   "scenario": "normal",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "mockup": "visual-style-oled.html",
   "mockupClip": "[data-choice=booth-oled] .app"
  },
@@ -26,6 +28,7 @@
   "name": "base-shell-pause",
   "route": "#/todo",
   "scenario": "pause",
+  "reads": ["app_update", "job_status", "setup_status", "sidebar", "spectrum", "todo", "track"],
   "steps": [
    {
     "wait": "[data-test=activity-bar]"
@@ -36,6 +39,7 @@
   "name": "base-shell-foot-sync",
   "route": "#/library/folder/Hard_Bounce",
   "scenario": "syncing",
+  "reads": ["app_update", "dashboard", "job_status", "library", "setup_status", "sidebar", "track"],
   "query": { "freeze": "downloading" },
   "steps": [
    {
@@ -64,6 +68,7 @@
   "name": "base-shell-foot-hidden-sync",
   "route": "#/library/folder/Hard_Bounce",
   "scenario": "syncing",
+  "reads": ["app_update", "dashboard", "job_status", "library", "setup_status", "sidebar", "track"],
   "query": { "freeze": "downloading" },
   "steps": [
    {
@@ -95,6 +100,7 @@
   "name": "base-shell-folded",
   "route": "#/library/folder/Hard_Bounce",
   "scenario": "normal",
+  "reads": ["app_update", "dashboard", "job_status", "library", "setup_status", "sidebar", "track"],
   "prefs": {
    "shell.form.other": "rail"
   },
@@ -132,6 +138,7 @@
   "name": "base-shell-console",
   "route": "#/playlists",
   "scenario": "console",
+  "reads": ["app_update", "job_events", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=banner-console]"
@@ -142,6 +149,7 @@
   "name": "base-shell-first-run",
   "route": "#/",
   "scenario": "first_run",
+  "reads": ["app_update", "dashboard", "job_status", "setup_check_tools", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-page=setup]"
@@ -161,6 +169,7 @@
   "name": "base-shell-toasts",
   "route": "#/limits/qobuz",
   "scenario": "normal",
+  "reads": ["app_update", "job_status", "limits", "setup_status", "sidebar"],
   "steps": [
    {
     "click": "[data-test=fake-toolbar] .pill"
@@ -183,6 +192,7 @@
   "name": "base-gallery",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 900,
   "height": 12000,
   "each": ".gallery > section",
@@ -199,6 +209,7 @@
   "name": "base-gallery-toggles",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -211,6 +222,7 @@
   "name": "base-gallery-foot",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -225,6 +237,7 @@
   "name": "base-gallery-sourceladder",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 600,
   "height": 1900,
   "steps": [
@@ -241,6 +254,7 @@
   "name": "base-gallery-accountpanel",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 600,
   "height": 1400,
   "steps": [
@@ -257,6 +271,7 @@
   "name": "base-gallery-accountpanel-menu",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -277,6 +292,7 @@
   "name": "base-gallery-secrets",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -289,6 +305,7 @@
   "name": "base-gallery-guide",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -301,6 +318,7 @@
   "name": "base-gallery-explain",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -319,6 +337,7 @@
   "name": "base-gallery-dialog-tip",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -339,6 +358,7 @@
   "name": "base-gallery-contextmenu",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -359,6 +379,7 @@
   "name": "base-gallery-contextmenu-busy",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -388,6 +409,7 @@
   "name": "base-gallery-confirm-list",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 500,
   "steps": [
    {
@@ -407,20 +429,24 @@
  {
   "name": "base-frame-todo",
   "route": "#/todo",
-  "scenario": "normal"
+  "scenario": "normal",
+  "reads": ["app_update", "job_status", "setup_status", "sidebar", "spectrum", "todo", "track"]
  },
  {
   "name": "base-frame-library",
   "route": "#/library",
-  "scenario": "normal"
+  "scenario": "normal",
+  "reads": ["app_update", "job_status", "library", "setup_status", "sidebar"]
  },
  {
   "name": "base-frame-playlists",
   "route": "#/playlists",
-  "scenario": "normal"
+  "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"]
  },
  {
   "name": "base-frame-step",
+  "reads": ["app_update", "job_status", "setup_status", "sidebar", "spectrum", "todo", "track"],
   "route": "#/todo",
   "width": 1280,
   "height": 700,
@@ -452,6 +478,7 @@
   "name": "base-shell-music-missing",
   "route": "#/library",
   "scenario": "music_missing",
+  "reads": ["app_update", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=music-missing]"
@@ -465,6 +492,7 @@
   "name": "base-shell-music-missing-still",
   "route": "#/",
   "scenario": "music_missing",
+  "reads": ["app_update", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=music-missing]"
@@ -484,6 +512,7 @@
   "name": "base-shell-no-music-redirect",
   "route": "#/library",
   "scenario": "no_music",
+  "reads": ["app_update", "check_music_folder", "job_status", "setup_check_tools", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=music-choose]"
@@ -497,6 +526,7 @@
   "name": "base-gallery-folderfield",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -509,6 +539,7 @@
   "name": "base-gallery-badge",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -521,6 +552,7 @@
   "name": "base-gallery-columns",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -533,6 +565,7 @@
   "name": "base-gallery-listline",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -545,6 +578,7 @@
   "name": "base-gallery-watchedfolders",
   "route": "#/dev/gallery",
   "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -557,6 +591,7 @@
   "name": "base-shell-update",
   "route": "#/",
   "scenario": "update_available",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=update-line]"
@@ -570,6 +605,7 @@
   "name": "base-shell-favourites",
   "route": "#/",
   "scenario": "library:crates",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "mockup": "design-system/library-layout.html",
   "mockupState": "dashboard",
   "mockupScale": 1,
@@ -582,6 +618,7 @@
  {
   "name": "base-shell-not-found",
   "route": "#/no-such-page",
-  "scenario": "normal"
+  "scenario": "normal",
+  "reads": ["app_update", "job_status", "setup_status", "sidebar"]
  }
 ]

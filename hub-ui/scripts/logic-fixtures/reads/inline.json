@@ -1,0 +1,7 @@
+[
+ {"name": "a-one", "route": "#/", "scenario": "normal", "mockup": "x.html"},
+ { "name": "limits-form", "route": "#/limits", "scenario": "normal",
+   "steps": [{ "wait": "[data-test=today-card]" }, { "sleep": 500 }] },
+ { "name": "only-name" },
+ {"name": "untouched", "route": "#/", "scenario": "normal"}
+]

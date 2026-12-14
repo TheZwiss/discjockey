@@ -896,8 +896,10 @@ TypeScript. Four checks make that fail (C4, R41, R42), from the cheapest to the 
    says why one does not run or is not one action).
 3. **The rendered check (T5b; `npm run verify`, every shot).** The fake bridge records each shot's read answers. In
    every shot, every visible string (text plus `title`, `aria-label`, `placeholder`, `alt`, collected as
-   `scripts/strings.mjs` does today) must be either a `words.json` entry filled with values of the shot's payloads or
-   its named view fields, or a payload value **in scope**, as is or through a shared format helper. Scope: blocks emit
+   `scripts/strings.mjs` does today) must be a literal of the source or fit a markup pattern (`fixed-text.mjs`), instead
+   of a `words.json` entry, or be a payload value **in scope**, as is or through a shared format helper. Today's debt
+   sits in the per-page baseline `rendered-allow.json`, which only shrinks; the base page's gallery and shell shots are
+   in. Scope: blocks emit
    `data-item="<id>"` from the item's `id` prop, so a string inside an item must come from that item's payload object
    or the page-level fields; a computed "3" can't pass because some other field happens to hold 3. Every
    `[data-tone]`, `[data-dim]` and `[data-badge]` must equal its item's payload field, and every `[data-list]` shows
@@ -907,8 +909,11 @@ TypeScript. Four checks make that fail (C4, R41, R42), from the cheapest to the 
    the static rule misses (R41).
 4. **Every component is seen.** In fake mode a Vite plugin marks each component when it mounts; after the shots run,
    a component under `pages/` or `lib/components` that mounted in no shot fails (gallery-only blocks excepted by a list
-   in the plugin), so a new screen part can't skip check 3 by having no shot. Every `shots.json` entry declares
-   `reads: [...]` (the bridge reads behind it) or `view: "<reason>"` from the closed set; a vitest fails on neither.
+   in the plugin: the `GALLERY_ONLY` and `TO_DELETE` lists), so a new screen part can't skip check 3 by having no shot.
+   Every `shots.json` entry declares `reads: [...]` or `view: "<reason>"` from the closed set. `reads` are the
+   catalogue's R and RJ methods the shot called (`WINDOW_ONLY_METHODS` and `WRITE_METHODS` left out), written by
+   `scripts/shots-reads.mjs`, checked declared = recorded by `rules.mjs`; a vitest in `npm run check` fails an entry
+   with neither, both or a name outside the closed sets.
 
 On the Python side the same promise rests on: T1, which now maps every parameter and dict key of every bridge method,
 so the window can't gain a choice the CLI lacks (R40); T6, every real output and every fake payload valid against its

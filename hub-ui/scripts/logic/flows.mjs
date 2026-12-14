@@ -61,22 +61,28 @@ export const REGISTRATIONS = [
 // ---------------------------------------------------------------------------------------------------------------
 // WRITE_METHODS
 
-/** The string literals of `export const WRITE_METHODS = [ … ]` (`as const` / `satisfies` / parentheses unwrapped). */
-export function writeMethodsFrom(sf, where = CONTRACT_FILE) {
+/**
+ * The string literals of `export const <name> = [ … ]` (`as const` / `satisfies` / parentheses unwrapped) in the source
+ * file `sf`, which is `where` in messages. Used for `WRITE_METHODS` here and for `WINDOW_ONLY_METHODS` in reads.mjs.
+ */
+export function stringListFrom(sf, name, where = CONTRACT_FILE) {
   let init = null;
   for (const st of sf.statements) {
     if (!ts.isVariableStatement(st)) continue;
-    for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.name.text === 'WRITE_METHODS') init = d.initializer ?? null;
+    for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.name.text === name) init = d.initializer ?? null;
   }
-  if (!init) throw new LogicError(`${where}: no WRITE_METHODS declaration`);
+  if (!init) throw new LogicError(`${where}: no ${name} declaration`);
   let e = init;
   while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
-  if (!ts.isArrayLiteralExpression(e)) throw new LogicError(`${where}: WRITE_METHODS is not an array literal`);
+  if (!ts.isArrayLiteralExpression(e)) throw new LogicError(`${where}: ${name} is not an array literal`);
   return e.elements.map((el) => {
-    if (!ts.isStringLiteralLike(el)) throw new LogicError(`${where}: WRITE_METHODS holds something but string literals`);
+    if (!ts.isStringLiteralLike(el)) throw new LogicError(`${where}: ${name} holds something but string literals`);
     return el.text;
   });
 }
+
+/** The string literals of `export const WRITE_METHODS = [ … ]`. */
+export const writeMethodsFrom = (sf, where = CONTRACT_FILE) => stringListFrom(sf, 'WRITE_METHODS', where);
 
 /** The write methods of the checked program, in contract order. */
 export function writeMethodsOf(logic) {

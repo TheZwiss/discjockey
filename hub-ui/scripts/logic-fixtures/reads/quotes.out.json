@@ -1,0 +1,9 @@
+[
+ {"name": "q-one", "steps": [{ "eval": "x = \"scenario\": {[, \\ \\\\ \"name\": 1" }, { "wait": "[a=\"b\"]" }], "scenario": "normal", "reads": ["sidebar"], "route": "#/q"},
+ {
+  "name": "q-two",
+  "steps": [{ "eval": "}]\",\"scenario\":\"fake\"" }],
+  "scenario": "normal",
+  "reads": ["a", "b"]
+ }
+]

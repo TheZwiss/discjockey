@@ -547,3 +547,12 @@ def test_write_methods_are_the_catalogues_writes_in_contract_order():
     kinds = {m: {e.kind for e in catalog.ENTRIES if e.method == m} for m in contract}
     assert all(len(k) == 1 for k in kinds.values()), kinds
     assert _ts_names(text, "WRITE_METHODS") == [m for m in contract if kinds[m] & set(WRITES)]
+
+
+def test_window_only_methods_are_the_catalogues_w_kind_in_contract_order():
+    # a shot's `reads` leave them out (hub-ui/scripts/logic/reads.mjs): they are neither a read nor a write
+    text = CONTRACT_TS.read_text()
+    contract = _ts_names(text, "CONTRACT_METHODS")
+    kinds = {m: {e.kind for e in catalog.ENTRIES if e.method == m} for m in contract}
+    assert all(len(k) == 1 for k in kinds.values()), kinds
+    assert _ts_names(text, "WINDOW_ONLY_METHODS") == [m for m in contract if kinds[m] == {"W"}]

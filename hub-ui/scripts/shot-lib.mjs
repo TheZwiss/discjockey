@@ -20,6 +20,10 @@
 // "each": "section" (also one PNG per matching element), "width"/"height" (a window of its own: with a
 // width the shot is taken once, at that size; a height alone keeps the widths up to 1280, see sizesFor), "settle": ms (default 250), "fullPage": true,
 // "reducedMotion": "reduce".
+// Every entry also declares what the bridge did for it, exactly one of "reads": ["sidebar", "job_status", ...] (the
+// bridge reads the shot makes: written by scripts/shots-reads.mjs from the fake's call log, checked by rules.mjs) or
+// "view": "layout" (a ViewReason of src/lib/view.ts, by hand, only for a shot that reads nothing); a vitest holds every
+// entry to it (scripts/logic/shots-declared.test.mjs).
 //
 // Every shot context runs at FIXED_NOW in SHOT_TIME_ZONE: Date.now() and new Date() return that instant (timers,
 // requestAnimationFrame and performance.now keep running), so two runs of the same tree print the same times and give
@@ -58,6 +62,13 @@ export function sizesFor(shot, sizes) {
   if (!shot.height) return sizes;
   const narrow = sizes.filter((s) => s.w <= 1280).map((s) => ({ w: s.w, h: shot.height }));
   return narrow.length ? narrow : [{ w: 1280, h: shot.height }];
+}
+
+// The one job of a shot that runs the pass of the rendered and reads rules: its 1280-wide size, else its only size.
+// Strings and reads come from the payload, not from the width, so one size is enough.
+export function renderSize(shot) {
+  const sizes = sizesFor(shot, parseSizes(null));
+  return sizes.find((s) => s.w === 1280) ?? sizes[0];
 }
 
 export function pageNames() {
@@ -454,3 +465,13 @@ export function collectInPage() {
   return res;
 }
 export const collectText = (page) => page.evaluate(collectInPage);
+
+// The method names the page's bridge was called with, in call order (the fake's `window.__fakeCalls`); null when the
+// page has no log or is gone, so one broken page never stops a pool.
+export async function recordedCalls(page) {
+  try {
+    return await page.evaluate(() => (window.__fakeCalls ? window.__fakeCalls.map((c) => c.method) : null));
+  } catch {
+    return null;
+  }
+}

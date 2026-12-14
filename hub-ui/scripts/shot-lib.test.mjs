@@ -2,7 +2,16 @@
 // Pinned here so an upgrade of Playwright or WebKit that stops honouring the clock or the zone fails loudly.
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { FIXED_NOW, collectText, newShotContext, resetShotClock, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
+import { FIXED_NOW, collectText, newShotContext, renderSize, resetShotClock, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
+
+describe('renderSize', () => {
+  it('a shot with a width is taken at its own size, one with only a height at 1280 wide, the others at 1280 x 800', () => {
+    expect(renderSize({ width: 900, height: 600 })).toEqual({ w: 900, h: 600 });
+    expect(renderSize({ width: 900 })).toEqual({ w: 900, h: 800 });
+    expect(renderSize({ height: 1500 })).toEqual({ w: 1280, h: 1500 });
+    expect(renderSize({})).toEqual({ w: 1280, h: 800 });
+  });
+});
 
 describe('newShotContext', () => {
   it('fixes the wall time and the zone while timers keep running', async () => {

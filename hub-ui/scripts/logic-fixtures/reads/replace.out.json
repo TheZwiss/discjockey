@@ -1,0 +1,11 @@
+[
+ {"name": "r-inline", "reads": ["sidebar", "track"], "scenario": "normal"},
+ {
+  "name": "r-lines",
+  "scenario": "normal",
+  "reads": ["sidebar"],
+  "route": "#/z"
+ },
+ { "name": "r-last", "scenario": "normal", "reads": ["library", "sidebar"] },
+ {"name": "r-same", "scenario": "normal", "reads": ["x", "y"], "route": "#/"}
+]
