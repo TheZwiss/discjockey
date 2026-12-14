@@ -41,24 +41,28 @@ describe('the guards on source fixtures', () => {
     expect(handWrittenMarkers(`q('[data-test=a][data-tone=warn]')`)).toEqual([]);
   });
   it('unexcusedMarkers keeps an exception up to its count, in its file and for its marker only', () => {
-    expect(unexcusedMarkers('settings/FoldersPanel.svelte', ['data-tone'])).toEqual([]);
-    expect(unexcusedMarkers('settings/FoldersPanel.svelte', ['data-tone', 'data-tone'])).toEqual(['data-tone']);
-    expect(unexcusedMarkers('settings/Other.svelte', ['data-tone'])).toEqual(['data-tone']);
-    expect(unexcusedMarkers('settings/FoldersPanel.svelte', ['data-dim'])).toEqual(['data-dim']);
-    expect(unexcusedMarkers('setup/StepExisting.svelte', ['data-note', 'data-tone'])).toEqual(['data-note']);
+    expect(unexcusedMarkers('pages/settings/FoldersPanel.svelte', ['data-tone'])).toEqual([]);
+    expect(unexcusedMarkers('pages/settings/FoldersPanel.svelte', ['data-tone', 'data-tone'])).toEqual(['data-tone']);
+    expect(unexcusedMarkers('pages/settings/Other.svelte', ['data-tone'])).toEqual(['data-tone']);
+    expect(unexcusedMarkers('pages/settings/FoldersPanel.svelte', ['data-dim'])).toEqual(['data-dim']);
+    expect(unexcusedMarkers('pages/setup/StepExisting.svelte', ['data-note', 'data-tone'])).toEqual(['data-note']);
+    expect(unexcusedMarkers('lib/decisions/UpgradeCards.svelte', ['data-tone'])).toEqual([]);
   });
 });
 
-describe('pages never write a block marker by hand (final review I5)', () => {
-  it('src/pages', () => {
-    const pages = join(__dirname, '../pages');
-    const bad = files(pages).flatMap((f) => unexcusedMarkers(relative(pages, f), handWrittenMarkers(readFileSync(f, 'utf8')))
-      .map((m) => `${relative(pages, f)}: ${m}`));
+describe('nothing outside the blocks writes a block marker by hand (final review I5, R2-7)', () => {
+  const src = join(__dirname, '..');
+  // the pages and every other place that composes blocks; lib/components holds the blocks themselves
+  const scanned = [...files(join(src, 'pages')), ...files(join(src, 'lib/decisions')), ...files(join(src, 'lib/shell')), join(src, 'App.svelte')];
+  it('src/pages, src/lib/decisions, src/lib/shell and src/App.svelte', () => {
+    expect(scanned.length).toBeGreaterThan(50);
+    const bad = scanned.flatMap((f) => unexcusedMarkers(relative(src, f), handWrittenMarkers(readFileSync(f, 'utf8')))
+      .map((m) => `${relative(src, f)}: ${m}`));
     expect(bad).toEqual([]);
   });
   it('each exception is still needed (phase 6 removes them by deleting the entries)', () => {
     for (const e of MARKER_EXCEPTIONS) {
-      const found = handWrittenMarkers(readFileSync(join(__dirname, '../pages', e.file), 'utf8')).filter((m) => m === e.marker);
+      const found = handWrittenMarkers(readFileSync(join(src, e.file), 'utf8')).filter((m) => m === e.marker);
       expect(found.length, e.file).toBe(e.count);
     }
   });

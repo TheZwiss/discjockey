@@ -3,6 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HubEvent } from '../events';
 import { installFake } from './index';
 
+// createFakeBridge as it is, unless a test sets `around`: a scenario whose build emits, a method that rejects
+const around = vi.hoisted(() => ({ build: null as null | ((opts: { emit(e: unknown): void }) => void), fake: null as null | ((f: Record<string, unknown>) => void) }));
+vi.mock('./bridge', async (original) => {
+  const real = await original<typeof import('./bridge')>();
+  return {
+    ...real,
+    createFakeBridge: (...args: Parameters<typeof real.createFakeBridge>) => {
+      around.build?.(args[1] as { emit(e: unknown): void });
+      const fake = real.createFakeBridge(...args);
+      around.fake?.(fake as unknown as Record<string, unknown>);
+      return fake;
+    },
+  };
+});
+
 type Api = Record<string, (...a: unknown[]) => Promise<unknown>>;
 let onEvent: ReturnType<typeof vi.fn>;
 
@@ -14,6 +29,8 @@ beforeEach(() => {
   vi.stubGlobal('location', { search: '' });
 });
 afterEach(() => {
+  around.build = null;
+  around.fake = null;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -49,6 +66,17 @@ describe('the fake call log', () => {
   });
 });
 
+describe('the fake call log of a rejected call', () => {
+  it('keeps the entry with no answer, and the page gets the rejection', async () => {
+    around.fake = (f) => { f.dashboard = async () => { throw new Error('boom'); }; };
+    installFake('normal');
+    await expect(api().dashboard()).rejects.toThrow('boom');
+    const entry = window.__fakeCalls!.find((c) => c.method === 'dashboard')!;
+    expect(entry).toBeDefined();
+    expect('answer' in entry).toBe(false);
+  });
+});
+
 describe('the fake event log', () => {
   it('holds an emitted event, equal to what the page got and not the same object', () => {
     installFake('normal');
@@ -60,5 +88,13 @@ describe('the fake event log', () => {
     expect(logged[0]).toEqual(sent);
     expect(logged[0]).not.toBe(sent);
     expect(logged[0].type).toBe('DrivesChanged');
+  });
+
+  it('holds an event emitted while the fake is built (the log exists before the build)', () => {
+    const e = { type: 'ReadingPlaylist', index: 1, total: 1, folder: 'built' };
+    around.build = (opts) => opts.emit(e);
+    installFake('normal');
+    expect(window.__fakeEvents![0]).toEqual(e);
+    expect(onEvent).toHaveBeenCalledWith(e);
   });
 });
