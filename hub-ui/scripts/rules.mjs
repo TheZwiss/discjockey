@@ -24,7 +24,7 @@ import { webkit } from 'playwright';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { WORKERS, collectInPage, loadShots, mutePlayback, openShot, pageNames, parseSizes, pool, root, sizesFor, startServer } from './shot-lib.mjs';
+import { WORKERS, collectInPage, loadShots, mutePlayback, openShot, pageNames, parseSizes, pool, renderSize, root, sizesFor, startServer } from './shot-lib.mjs';
 import { resolveAttrs } from './logic/attr-site.mjs';
 import { BASELINE_FILE, emptySeen, filterKnown, keyOf, readBaseline, stale, writePage } from './logic/baseline.mjs';
 import { fixedText } from './logic/fixed-text.mjs';
@@ -95,13 +95,6 @@ async function selfTest() {
 // (collectInPage), judges every data-tone/-badge/-dim at the site that wrote it (attr-site.mjs), and traces the rest
 // (strings, attributes a site left to the payload, list orders) against the fixed text of the source and the fake's
 // recorded answers (trace.mjs). Node adds the baseline (rendered-allow.json) and the checker-miss test.
-
-// The one job of a shot that runs the pass: its 1280-wide size, else its only size. Strings come from the payload,
-// not from the width, so one size is enough.
-function renderSize(shot) {
-  const sizes = sizesFor(shot, parseSizes(null));
-  return sizes.find((s) => s.w === 1280) ?? sizes[0];
-}
 
 // Self-contained, injected into the page as text (see renderedScript): no import, no module-level name. Its four
 // arguments are `collectInPage`, `fmtAtoms`, `trace` and `resolveAttrs`, each of them self-contained too.
