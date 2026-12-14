@@ -11,19 +11,22 @@
 //                                                Every run also compares each shot's declared `reads` (shots.json) with the bridge
 //                                                reads its render job recorded (the reads rule; written by scripts/shots-reads.mjs)
 //   node scripts/rules.mjs --page sync --force   one page, even if it isn't flagged yet (while it is being built)
-//   node scripts/rules.mjs --rendered-only       only the `rendered` rule (and, on a full run, `mounted`) (every shown string, tone, dim and list order
-//                                                traces to the source or the payload, else it stands in
-//                                                rendered-allow.json), once per shot at 1280 wide; no design rules
+//   node scripts/rules.mjs --rendered-only       only the `rendered`, `reads` and (full run) `mounted` rules, no design rules (the rendered
+//                                                rule: every shown string, tone, dim and list order traces to the source or the
+//                                                payload, else it stands in rendered-allow.json), once per shot at 1280 wide
 //   node scripts/rules.mjs --rendered-only --page todo --write-rendered-baseline
 //                                                rewrite that page's part of rendered-allow.json from what the run
-//                                                found (the baseline of today's debt; it only shrinks against main)
+//                                                found (the baseline of today's debt; it only shrinks against main);
+//                                                needs --page and refuses --only. A full run also fails a stale entry
+//                                                of the baseline (seen by no render job any more)
 //   node scripts/rules.mjs --only a,b            only the named shots
 //   node scripts/rules.mjs --port 5173           use a dev server that is already running
 //   node scripts/rules.mjs --jobs 1              shots checked at once (default: half the cores, at most 6)
 //   node scripts/rules.mjs --self-test           check the checker against scripts/rules-fixtures/ (good*.html pass,
 //                                                bad-<rule>[--<case>].html break exactly <rule>)
+// Exit 0 clean, 1 a finding, 2 a usage or checker error (rules-args.test.mjs pins the usage errors).
 import { webkit } from 'playwright';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WORKERS, collectInPage, loadShots, mutePlayback, openShot, pageNames, parseSizes, pool, recordedCalls, renderSize, root, sizesFor, startServer } from './shot-lib.mjs';
@@ -38,23 +41,25 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, 'rules-fixtures');
 const rulesPage = join(here, 'rules-page.js');
 
+// A usage or checker error: exit 2 (findings are exit 1, like logic.mjs).
 function fail(message) {
   console.error(`rules: ${message}`);
-  process.exit(1);
+  process.exit(2);
 }
 
 function args(argv) {
   const a = { port: null, page: null, only: null, force: false, selfTest: false, jobs: WORKERS, renderedOnly: false, writeRendered: false };
+  const value = (i) => argv[i + 1] ?? fail(`${argv[i]} needs a value`);
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (k === '--port') a.port = Number(argv[++i]);
-    else if (k === '--page') a.page = argv[++i];
-    else if (k === '--only') a.only = argv[++i].split(',');
+    if (k === '--port') a.port = Number(value(i++));
+    else if (k === '--page') a.page = value(i++);
+    else if (k === '--only') a.only = value(i++).split(',');
     else if (k === '--force') a.force = true;
     else if (k === '--self-test') a.selfTest = true;
     else if (k === '--rendered-only') a.renderedOnly = true;
     else if (k === '--write-rendered-baseline') a.writeRendered = true;
-    else if (k === '--jobs') a.jobs = Math.max(1, Number(argv[++i]) || 1);
+    else if (k === '--jobs') a.jobs = Math.max(1, Number(value(i++)) || 1);
     else fail(`unknown argument ${k}`);
   }
   return a;
@@ -102,7 +107,7 @@ async function selfTest() {
 // Self-contained, injected into the page as text (see renderedScript): no import, no module-level name. Its four
 // arguments are `collectInPage`, `fmtAtoms`, `trace` and `resolveAttrs`, each of them self-contained too.
 function renderedInPage(collect, fmtAtoms, trace, resolveAttrs) {
-  return async ({ fixed, meaning }) => {
+  return async ({ fixed, meaning, root }) => {
     const c = collect();
     // the pool: the fake's recorded answers and events (an answer that is not data, or hidden, is no payload)
     const pool = [
@@ -117,7 +122,7 @@ function renderedInPage(collect, fmtAtoms, trace, resolveAttrs) {
     const unknown = [];
     let bySite = 0;
     for (const attr of c.attrs) {
-      const r = resolveAttrs([attr], meaning);
+      const r = resolveAttrs([attr], meaning, root);
       siteProblems.push(...r.problems);
       rest.push(...r.rest);
       bySite += r.bySite;
@@ -153,6 +158,117 @@ function fixedSets(shots) {
   } catch (e) {
     fail(`fixed text: ${e.message.split('\n')[0]}`);
   }
+}
+
+// ---- the passes of one run: the rendered pass and the ends of a run (issue 39 phase 5, X2b) -----------------------------
+// `state` is built once per run by `check`: { a, sets, baseline, seen, incomplete, unsafe, tally }.
+//   sets        fixedSets(shots): the fixed text the page and the checker-miss test use
+//   baseline    readBaseline(): the allowed debt (rendered-allow.json)
+//   seen        page → emptySeen(): every rendered problem its render jobs found, known or not
+//   incomplete  pages with a render job that did not open or threw (their stale entries are not judged)
+//   unsafe      pages with a site mismatch or a checker miss: never written to the baseline
+//   tally       the counts of the run's last line (`foreign`: attributes whose site names a file outside the source,
+//               `foreignAt` the first of them)
+
+// The rendered pass of one shot: its FAIL lines (empty when it is clean or when it only collects for the baseline).
+export async function renderedPass(state, page, shot, label) {
+  const { a, sets, baseline, seen, incomplete, unsafe, tally } = state;
+  const set = (shot.route ?? '').startsWith('#/dev/') ? sets.dev : sets.app;
+  const found = (seen[shot.page] ??= emptySeen());
+  const t0 = performance.now();
+  let res;
+  try {
+    await page.addScriptTag({ content: renderedScript });
+    res = await page.evaluate((arg) => window.__rendered(arg), { fixed: set.fixed, meaning: set.meaning, root });
+  } catch (e) {
+    tally.ms += performance.now() - t0;
+    incomplete.add(shot.page);
+    return [`FAIL ${label} rendered: error: ${e.message.split('\n')[0]}`];
+  }
+  tally.ms += performance.now() - t0;
+  tally.traced++;
+  tally.bySite += res.bySite;
+  tally.byPayload += res.byPayload;
+  const lines = [];
+  // site mismatches (a block or the checker is wrong) and checker misses are never debt: always printed, never kept
+  for (const p of res.problems.filter((x) => x.site)) lines.push(`FAIL ${label} rendered: ${p.where}: ${p.detail}`);
+  const missed = new Set();
+  for (const u of res.unknown) {
+    const file = u.key.replace(/:\d+:\d+$/, '');
+    if (!set.files.has(file)) {   // a file the source scan never read: the page's paths are not this checkout's (see sitesEnd)
+      tally.foreign++;
+      tally.foreignAt ??= u.key;
+      continue;
+    }
+    if ((!u.own && set.tags.has(u.key)) || missed.has(u.key)) continue;
+    missed.add(u.key);
+    lines.push(`FAIL ${label} rendered: ${u.where}: no data-${u.name} at ${u.key} in the source (a spread wrote it, or svelte's positions and fixed-text's disagree)`);
+  }
+  if (lines.length) unsafe.add(shot.page);
+  const debt = res.problems.filter((x) => !x.site);
+  for (const p of debt) { const { section, key } = keyOf(p); found[section].add(key); }
+  const fresh = filterKnown(debt, baseline.pages[shot.page]);
+  tally.fresh += fresh.length;
+  if (!a.writeRendered) for (const p of fresh) lines.push(`FAIL ${label} rendered: ${p.where}: ${p.detail}`);
+  return lines;
+}
+
+// The attribute sites of a run. Svelte's dev build names each element's file in the page; if the dev server runs from
+// another folder the names are not this checkout's, no attribute is judged by its site and every tone, badge and dim
+// falls through to the payload check as a "new" finding. A run that saw attributes but judged none by their site says
+// so in one line (and keeps every page out of the baseline) instead of printing thousands of false ones.
+export function sitesEnd(state, run) {
+  const { tally, unsafe } = state;
+  if (tally.bySite || !tally.foreign) return 0;
+  console.log(`FAIL rendered: ${tally.foreign} attributes name a file outside this checkout's source (first: ${tally.foreignAt}) and none matched by its site: start the dev server from ${root} (or drop --port)`);
+  for (const p of run) unsafe.add(p);
+  return 1;
+}
+
+// The end of the rendered rule: write the baseline of --page (--write-rendered-baseline) or judge it stale. Returns the
+// exit code it contributes (0 or 1) and prints as it goes.
+export function baselineEnd(state, run, known, baselineFile) {
+  const { a, baseline, seen, incomplete, unsafe, tally } = state;
+  let exit = 0;
+  if (a.writeRendered) {
+    if (incomplete.has(a.page) || unsafe.has(a.page)) {
+      console.log(`FAIL ${a.page} rendered: ${BASELINE_FILE} not written (${incomplete.has(a.page) ? 'a shot did not open or its check threw' : 'a site mismatch or a checker miss'}: fix it first)`);
+      exit = 1;
+    } else {
+      const { before: b, after: n } = writePage(baselineFile, a.page, seen[a.page] ?? emptySeen());
+      console.log(`${BASELINE_FILE}: ${a.page}: ${n.strings} strings, ${n.attrs} attrs, ${n.lists} lists (was ${b.strings}/${b.attrs}/${b.lists})`);
+    }
+  } else if (!a.only) {
+    // an entry no render job saw again is stale (a fixed string left in the file would let it come back unnoticed)
+    for (const p of run) {
+      if (incomplete.has(p)) continue;
+      for (const { section, key } of stale(baseline.pages[p], seen[p] ?? emptySeen())) {
+        console.log(`FAIL ${p} rendered: stale ${section} entry: ${key} (seen nowhere: drop it with --rendered-only --page ${p} --write-rendered-baseline)`);
+        tally.stale++;
+      }
+    }
+    if (!a.page) {
+      for (const p of Object.keys(baseline.pages).filter((p) => !known.includes(p) || !loadShots([p]).length)) {
+        console.log(`FAIL ${p} rendered: stale page`);
+        tally.stale++;
+      }
+    }
+    if (tally.stale) exit = 1;
+  }
+  return exit;
+}
+
+// The mounted rule: judged on a full run only (a page or a shot subset cannot mount everything). Returns the exit code
+// it contributes.
+export function mountedEnd(a, mounts, run, known) {
+  if (a.page || a.only) {
+    console.log(`mounted: ${mounts.screen.size} components in these shots (judged on a full run only)`);
+    return 0;
+  }
+  const verdict = mountVerdict(mounts, scopeFiles(root), known.filter((p) => !run.includes(p)));
+  for (const l of verdict.lines) console.log(l);
+  console.log(verdict.summary);
+  return verdict.lines.length ? 1 : 0;
 }
 
 // ---- the mounted rule (issue 39 phase 5, group H1) -------------------------------------------------------------------
@@ -219,18 +335,17 @@ async function check(a) {
   const designPages = run.filter((p) => p !== 'base').length;
   if (!shots.length) { console.log(`${designPages} redesigned pages · ${skipped} skipped`); return; }
 
-  const sets = fixedSets(shots);
   let notReads;
   try {
     notReads = notReadMethods(root);
   } catch (e) {
     fail(`contract: ${e.message.split('\n')[0]}`);
   }
+  const state = {
+    a, baseline, sets: fixedSets(shots), seen: {}, incomplete: new Set(), unsafe: new Set(),
+    tally: { traced: 0, fresh: 0, stale: 0, bySite: 0, byPayload: 0, foreign: 0, foreignAt: null, ms: 0 },
+  };
   const readsTally = { checked: 0, differ: 0 };
-  const seen = {};         // page → emptySeen(): every rendered problem its render jobs found, known or not
-  const incomplete = new Set();   // pages with a render job that did not open or threw
-  const unsafe = new Set();       // pages with a site mismatch or a checker miss: never written
-  const tally = { traced: 0, fresh: 0, stale: 0, bySite: 0, byPayload: 0, ms: 0 };
   const mounts = emptyMounts();
   const server = a.port ? null : await startServer();
   const port = a.port ?? server.port;
@@ -254,8 +369,8 @@ async function check(a) {
         if (m) addMounts(mounts, m, s.name);
         else mounts.unopened++;
       }
-      if (render && ok) lines.push(...await renderedPass(page, s, label));
-      else if (render) incomplete.add(s.page);
+      if (render && ok) lines.push(...await renderedPass(state, page, s, label));
+      else if (render) state.incomplete.add(s.page);
       for (const l of lines) console.log(l);
       if (lines.length) failed++;
       await page.close();
@@ -267,84 +382,18 @@ async function check(a) {
     server?.stop();
   }
 
-  // The rendered pass of one shot: its FAIL lines (empty when it is clean or when it only collects for the baseline).
-  async function renderedPass(page, shot, label) {
-    const set = (shot.route ?? '').startsWith('#/dev/') ? sets.dev : sets.app;
-    const found = (seen[shot.page] ??= emptySeen());
-    const t0 = performance.now();
-    let res;
-    try {
-      await page.addScriptTag({ content: renderedScript });
-      res = await page.evaluate((arg) => window.__rendered(arg), { fixed: set.fixed, meaning: set.meaning });
-    } catch (e) {
-      tally.ms += performance.now() - t0;
-      incomplete.add(shot.page);
-      return [`FAIL ${label} rendered: error: ${e.message.split('\n')[0]}`];
-    }
-    tally.ms += performance.now() - t0;
-    tally.traced++;
-    tally.bySite += res.bySite;
-    tally.byPayload += res.byPayload;
-    const lines = [];
-    // site mismatches (a block or the checker is wrong) and checker misses are never debt: always printed, never kept
-    for (const p of res.problems.filter((x) => x.site)) lines.push(`FAIL ${label} rendered: ${p.where}: ${p.detail}`);
-    const missed = new Set();
-    for (const u of res.unknown) {
-      const file = u.key.replace(/:\d+:\d+$/, '');
-      if (!set.files.has(file) || (!u.own && set.tags.has(u.key)) || missed.has(u.key)) continue;
-      missed.add(u.key);
-      lines.push(`FAIL ${label} rendered: ${u.where}: no data-${u.name} at ${u.key} in the source (a spread wrote it, or svelte's positions and fixed-text's disagree)`);
-    }
-    if (lines.length) unsafe.add(shot.page);
-    const debt = res.problems.filter((x) => !x.site);
-    for (const p of debt) { const { section, key } = keyOf(p); found[section].add(key); }
-    const fresh = filterKnown(debt, baseline.pages[shot.page]);
-    tally.fresh += fresh.length;
-    if (!a.writeRendered) for (const p of fresh) lines.push(`FAIL ${label} rendered: ${p.where}: ${p.detail}`);
-    return lines;
-  }
-
   if (!a.renderedOnly) console.log(`${designPages} redesigned pages · ${skipped} skipped · ${jobs.length} shots checked, ${failed} with problems`);
-  let exit = failed ? 1 : 0;
-
-  if (a.writeRendered) {
-    if (incomplete.has(a.page) || unsafe.has(a.page)) {
-      console.log(`FAIL ${a.page} rendered: ${BASELINE_FILE} not written (${incomplete.has(a.page) ? 'a shot did not open or its check threw' : 'a site mismatch or a checker miss'}: fix it first)`);
-      exit = 1;
-    } else {
-      const { before: b, after: n } = writePage(baselineFile, a.page, seen[a.page] ?? emptySeen());
-      console.log(`${BASELINE_FILE}: ${a.page}: ${n.strings} strings, ${n.attrs} attrs, ${n.lists} lists (was ${b.strings}/${b.attrs}/${b.lists})`);
-    }
-  } else if (!a.only) {
-    // an entry no render job saw again is stale (a fixed string left in the file would let it come back unnoticed)
-    for (const p of run) {
-      if (incomplete.has(p)) continue;
-      for (const { section, key } of stale(baseline.pages[p], seen[p] ?? emptySeen())) {
-        console.log(`FAIL ${p} rendered: stale ${section} entry: ${key} (seen nowhere: drop it with --rendered-only --page ${p} --write-rendered-baseline)`);
-        tally.stale++;
-      }
-    }
-    if (!a.page) {
-      for (const p of Object.keys(baseline.pages).filter((p) => !known.includes(p) || !loadShots([p]).length)) {
-        console.log(`FAIL ${p} rendered: stale page`);
-        tally.stale++;
-      }
-    }
-    if (tally.stale) exit = 1;
-  }
-  // the mounted rule: judged on a full run only (a page or a shot subset cannot mount everything)
-  if (!a.page && !a.only) {
-    const verdict = mountVerdict(mounts, scopeFiles(root), known.filter((p) => !run.includes(p)));
-    for (const l of verdict.lines) console.log(l);
-    console.log(verdict.summary);
-    if (verdict.lines.length) exit = 1;
-  } else console.log(`mounted: ${mounts.screen.size} components in these shots (judged on a full run only)`);
+  const { tally } = state;
+  const exit = (failed ? 1 : 0) | sitesEnd(state, run) | baselineEnd(state, run, known, baselineFile) | mountedEnd(a, mounts, run, known);
   console.log(`reads: ${readsTally.checked} shots checked · ${readsTally.differ} declared ≠ recorded`);
   const mean = tally.traced ? Math.round(tally.ms / tally.traced) : 0;
   console.log(`rendered: ${tally.traced} shots traced · ${tally.fresh} new · ${tally.stale} stale · attrs ${tally.bySite} by their site, ${tally.byPayload} by the payload · ${(tally.ms / 1000).toFixed(1)} s in the pass, ${mean} ms per shot`);
   if (exit) process.exit(1);
 }
 
-const a = args(process.argv.slice(2));
-if (a.selfTest) await selfTest();
-else await check(a);
+// Run as a script; imported (rules.test.mjs) it only exposes the passes above.
+if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
+  const a = args(process.argv.slice(2));
+  if (a.selfTest) await selfTest();
+  else await check(a);
+}

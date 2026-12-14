@@ -550,7 +550,7 @@ FAIL todo-big@1100 loose-text: todo-list: 112 characters: "This track now plays 
      └ shot @ width └ rule      └ where     └ detail
 ```
 - *where* is the nearest `data-test` above the element (or its tag name). Search for it in the page's `.svelte`.
-- The run ends with `N redesigned pages · M skipped · T shots checked, F with problems` and exits 1 on any failure.
+- The run ends with `N redesigned pages · M skipped · T shots checked, F with problems` and exits 1 on any failure (2 on a usage or checker error: an unknown argument, a refused combination, an unreadable baseline).
 
 **The `rendered` rule** (`scripts/logic/trace.mjs`, `attr-site.mjs`, `fixed-text.mjs`) asks of every string a shot shows:
 did the engine or the markup write it, or did the window make it up? A string passes when it is a literal of the source,

@@ -139,6 +139,37 @@ describe('everything else', () => {
   });
 });
 
+describe('a dev server started from another folder (absolute site files)', () => {
+  const ROOT = '/work/with space/hub-ui';
+  const meaning = {
+    [`${NOTE}:5:1`]: { 'data-tone': through },
+    [`${SURFACE}:9:2`]: { 'data-tone': stat('warn') },
+  };
+
+  it('reads a site under the root as the hub-ui-relative path, own element and component entries alike', () => {
+    const a = attr('tone', 'warn', [`${ROOT}/${NOTE}:5:1`, `NoteCard@${ROOT}/${P}:3:0`]);
+    const m = { ...meaning, [`${P}:3:0`]: { 'data-tone': stat('warn') } };
+    expect(resolveAttrs([a], m, ROOT)).toEqual({ problems: [], rest: [], unknown: [], bySite: 1 });
+    const t = attr('tone', 'warn', [`${ROOT}/${BADGE}:2:2`, `Badge@${ROOT}/${SURFACE}:9:2`]);
+    const m2 = { [`${BADGE}:2:2`]: { 'data-tone': through }, ...meaning };
+    expect(resolveAttrs([t], m2, ROOT).bySite).toBe(1);
+  });
+
+  it('without the root the same sites find no record (the unknown keys name the absolute files)', () => {
+    const a = attr('tone', 'warn', [`${ROOT}/${P}:3:0`]);
+    const got = resolveAttrs([a], { [`${P}:3:0`]: { 'data-tone': stat('warn') } });
+    expect(got.bySite).toBe(0);
+    expect(got.unknown).toEqual([`${ROOT}/${P}:3:0`]);
+  });
+
+  it('leaves a site outside the root as given', () => {
+    const a = attr('tone', 'warn', ['/elsewhere/src/pages/p/F.svelte:3:0']);
+    const got = resolveAttrs([a], { [`${P}:3:0`]: { 'data-tone': stat('warn') } }, ROOT);
+    expect(got.bySite).toBe(0);
+    expect(got.unknown).toEqual(['/elsewhere/src/pages/p/F.svelte:3:0']);
+  });
+});
+
 describe('as injected into the page', () => {
   it('rebuilt from its source it gives the same result (self-contained)', () => {
     const rebuild = (f) => new Function(`return ${f.toString()}`)();
@@ -158,5 +189,8 @@ describe('as injected into the page', () => {
     expect(got.problems).toHaveLength(1);
     expect(got.rest).toHaveLength(3);
     expect(rebuild(resolveAttrs)(attrs, meaning)).toEqual(got);
+    const abs = attrs.map((x) => ({ ...x, sites: x.sites.map((k) => k.replace(/^(?:([^/@]+@))?/, '$1/r/hub-ui/')) }));
+    const viaRoot = rebuild(resolveAttrs)(abs, meaning, '/r/hub-ui');
+    expect({ ...viaRoot, rest: viaRoot.rest.length }).toEqual({ ...got, rest: got.rest.length });
   });
 });

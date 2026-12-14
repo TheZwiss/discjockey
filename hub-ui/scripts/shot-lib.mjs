@@ -33,7 +33,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 
@@ -74,7 +75,8 @@ export function renderSize(shot) {
 export function pageNames() {
   return ['base', ...readdirSync(join(root, 'src/pages'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)];
 }
-function shotFile(page) {
+// The shots.json of a page (`base` is the gallery and shell shots in src/lib/dev).
+export function shotFile(page) {
   return page === 'base' ? join(root, 'src/lib/dev/shots.json') : join(root, 'src/pages', page, 'shots.json');
 }
 // pages: names to read; only: one or several shot names (array) or null.
@@ -383,22 +385,34 @@ function freePort() {
   });
 }
 
+// The cache folder of this checkout's dev servers (vite.config.ts reads it from DJ_VITE_CACHE_DIR). A worktree's
+// node_modules is a link to the main checkout's, so Vite's default cache (node_modules/.vite) is one folder for every
+// worktree and every server; two servers on it made shots fail. One folder per checkout, kept between runs (starts stay
+// warm); a second server of the same checkout is not meant to run (one at a time).
+export const viteCacheDir = (checkout = root) => join(tmpdir(), `discjockey-vite-${createHash('sha1').update(checkout).digest('hex').slice(0, 12)}`);
+
 // Starts the fake-mode dev server (vite --mode fake) on a free port and waits until it answers; `stop()` ends it. It
-// also dies with this process (exit, SIGINT, SIGTERM). Used by rules.mjs and shots.mjs when no --port is given.
+// also dies with this process (exit, SIGINT, SIGTERM). Used by rules.mjs and shots.mjs when no --port is given. When it
+// does not start, the error carries the last line it wrote to stderr.
 export async function startServer() {
   const port = await freePort();
-  const proc = spawn(join(root, 'node_modules/.bin/vite'), ['--mode', 'fake', '--strictPort', '--port', String(port)], { cwd: root, stdio: 'ignore' });
+  const proc = spawn(join(root, 'node_modules/.bin/vite'), ['--mode', 'fake', '--strictPort', '--port', String(port)], {
+    cwd: root, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, DJ_VITE_CACHE_DIR: viteCacheDir() },
+  });
   let exited = false;
+  let lastErr = '';
+  proc.stderr.on('data', (chunk) => { lastErr = String(chunk).trim().split('\n').at(-1) || lastErr; });
+  const why = () => (lastErr ? `: ${lastErr}` : '');
   proc.once('exit', () => { exited = true; });
   process.on('exit', () => proc.kill('SIGTERM'));   // also when the checker itself dies half-way
   for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => { proc.kill('SIGTERM'); process.exit(code); });
   for (let i = 0; i < 150; i++) {
-    if (exited) throw new Error('The fake dev server stopped on start');
+    if (exited) throw new Error(`The fake dev server stopped on start${why()}`);
     try { if ((await fetch(`http://localhost:${port}/`)).ok) return { port, stop: () => proc.kill('SIGTERM') }; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 200));
   }
   proc.kill('SIGTERM');
-  throw new Error('The fake dev server did not start within 30 s');
+  throw new Error(`The fake dev server did not start within 30 s${why()}`);
 }
 
 // Everything a shot shows as text, collected in the page for the rendered-strings check (trace.mjs) and the wording
