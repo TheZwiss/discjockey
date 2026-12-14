@@ -397,7 +397,9 @@ export async function startServer() {
 //          aria-label, placeholder, alt) or '::before' / '::after' (a quoted CSS `content`); `item` the `data-item` of
 //          the row it sits in, `where` the rule of rules-page.js (the nearest data-test, else the tag), `main` whether
 //          it is inside <main>; whitespace normalised, empty ones dropped, nothing else filtered: consumers filter
-//   attrs: { name, value, item, where }[]        data-tone, data-dim, data-badge as `tone`, `dim`, `badge`
+//   attrs: { name, value, item, where, sites }[]  data-tone, data-dim, data-badge as `tone`, `dim`, `badge`; `sites` from
+//          Svelte's dev metadata (`el.__svelte_meta`): [`<file>:<line>:<col>` of the element, then for every
+//          `component` entry of its render stack, nearest first, `<componentTag>@<file>:<line>:<col>`]; [] without meta
 //   lists: { where, items, sortView }[]          every [data-list] with the data-item values of its own rows
 // Visible means no element up to <html> has display: none or visibility: hidden; the fake's toolbar is left out.
 export function collectInPage() {
@@ -413,6 +415,13 @@ export function collectInPage() {
   const shown = (el) => !el.closest('[data-test=fake-toolbar]') && visible(el);
   const where = (el) => el.closest('[data-test]')?.getAttribute('data-test') ?? el.tagName.toLowerCase();
   const itemOf = (el) => el.closest('[data-item]')?.getAttribute('data-item') ?? null;
+  const sitesOf = (el) => {
+    const meta = el.__svelte_meta;
+    if (!meta?.loc) return [];
+    const sites = [`${meta.loc.file}:${meta.loc.line}:${meta.loc.column}`];
+    for (let p = meta.parent; p; p = p.parent) if (p.type === 'component' && p.componentTag) sites.push(`${p.componentTag}@${p.file}:${p.line}:${p.column}`);
+    return sites;
+  };
   const res = { texts: [], attrs: [], lists: [] };
   const addText = (el, from, raw) => {
     const text = raw.replace(/\s+/g, ' ').trim();
@@ -432,7 +441,7 @@ export function collectInPage() {
       if (m) addText(el, pseudo, m[1].replace(/\\(["\\])/g, '$1'));
     }
     for (const a of ['data-tone', 'data-dim', 'data-badge']) {
-      if (el.hasAttribute(a)) res.attrs.push({ name: a.slice(5), value: el.getAttribute(a), item: itemOf(el), where: where(el) });
+      if (el.hasAttribute(a)) res.attrs.push({ name: a.slice(5), value: el.getAttribute(a), item: itemOf(el), where: where(el), sites: sitesOf(el) });
     }
   }
   for (const list of document.querySelectorAll('[data-list]')) {
