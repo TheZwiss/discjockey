@@ -86,3 +86,11 @@ export const WRITE_METHODS = [
   'setup_skip_qobuz', 'setup_skip_spotify', 'setup_skip_import', 'setup_account', 'setup_forget_account',
   'account_sign_in', 'stop_sign_in', 'qobuz_check_login', 'spotify_sign_out', 'set_music_folder',
 ] as const satisfies readonly ContractMethod[];
+
+/**
+ * The methods that are neither a read nor a write: the catalogue's kind W (discjockey/hub/catalog.py `WINDOW_ONLY`:
+ * no command), in contract order. A shot's declared `reads` (scripts/shots-reads.mjs, scripts/logic/reads.mjs) leave
+ * them out, so `reads` are exactly the catalogue's R and RJ methods; tests/test_hub_catalog.py compares this list to the
+ * catalogue. Nothing in the app imports it.
+ */
+export const WINDOW_ONLY_METHODS = ['quit', 'pick_folder', 'retry_music_folder'] as const satisfies readonly ContractMethod[];
