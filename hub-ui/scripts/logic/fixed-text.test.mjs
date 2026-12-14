@@ -1,11 +1,14 @@
 // fixedText (scripts/logic/fixed-text.mjs) on its fixture app, scripts/logic-fixtures/fixed-text/, and on the real tree.
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compile } from 'svelte/compiler';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fixedText } from './fixed-text.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'logic-fixtures', 'fixed-text');
 const PAGE = 'src/pages/p/Page.svelte';
+const SITES_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'logic-fixtures', 'attr-sites');
 
 /** @type {ReturnType<typeof fixedText>} */
 let r;
@@ -107,14 +110,6 @@ describe('attributes and props', () => {
     for (const s of ['plain-class', 'skip-me', 'skip-me-too', 'skip-data', 'x-1']) expect(r.literals).not.toContain(s);
     expect(shapes(PAGE).some((s) => s.includes('plain'))).toBe(false);
   });
-
-  it('lists every static value under its name as written, whatever the skip list says', () => {
-    expect(r.attrValues.tone).toEqual(['good', 'quiet', 'warn']);
-    expect(r.attrValues['data-tone']).toEqual(['info']);
-    expect(r.attrValues.test).toEqual(['skip-me']);
-    expect(r.attrValues.hidden).toEqual(['true']);
-    expect(Object.keys(r.attrValues)).toEqual([...Object.keys(r.attrValues)].sort());
-  });
 });
 
 describe('holes', () => {
@@ -177,6 +172,96 @@ describe('the real tree', () => {
     expect(real.dropped.lone).toBeGreaterThan(300);
     expect(real.fmtCalls.some((c) => c.name === 'plural')).toBe(true);
     expect(real.fmtCalls.some((c) => c.name === 'foundText')).toBe(true);   // reached through todoModel's re-export
-    expect(real.attrValues.tone).toEqual(expect.arrayContaining(['warn', 'good']));
+    const records = (file) => Object.entries(real.attrSites.meaning).filter(([k]) => k.startsWith(`${file}:`)).flatMap(([, r]) => Object.values(r));
+    expect(Object.values(real.attrSites.meaning).some((r) => r.tone?.kind === 'static')).toBe(true);
+    expect(records('src/lib/components/Badge.svelte')).toContainEqual({ kind: 'through' });
+    expect(records('src/lib/components/Surface.svelte')).toContainEqual({ kind: 'through' });   // data-tone={rest['data-tone'] ?? toneProp}
+    expect(real.attrSites.tags.length).toBeGreaterThan(500);
+  });
+});
+
+describe('attrSites: where tone, badge and dim are written', () => {
+  const SITES = 'src/pages/p/Sites.svelte';
+  const BOX = 'src/lib/components/Box.svelte';
+  const at = (file, line) => `${file}:${line}:0`;
+  const staticOf = (value) => ({ kind: 'static', value });
+  const through = { kind: 'through' };
+  const expr = { kind: 'expr' };
+  /** @type {ReturnType<typeof fixedText>['attrSites']} */
+  let sites;
+  beforeAll(() => { sites = fixedText(SITES_ROOT).attrSites; });
+
+  it('reads the .svelte files, sorted', () => {
+    expect(sites.files).toEqual([BOX, 'src/pages/p/Moved.svelte', 'src/pages/p/Shadowed.svelte', SITES]);
+  });
+
+  it('keys every component tag by file:line:column, <Panel /> included', () => {
+    expect(sites.tags).toEqual([
+      at(BOX, 8), at(BOX, 9), at('src/pages/p/Moved.svelte', 8), at('src/pages/p/Shadowed.svelte', 10), 'src/pages/p/Shadowed.svelte:8:2',
+      ...[11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((l) => at(SITES, l)),
+    ]);
+  });
+
+  it('records a static value as written, a bare attribute as "true", a literal in braces as its string', () => {
+    expect(sites.meaning[at(SITES, 11)]).toEqual({ tone: staticOf('warn') });
+    expect(sites.meaning[at(SITES, 12)]).toEqual({ tone: staticOf('warn') });
+    expect(sites.meaning[at(SITES, 17)]).toEqual({ dim: staticOf('true') });
+    expect(sites.meaning[at(SITES, 19)]).toEqual({ dim: staticOf('false') });
+    expect(sites.meaning[at(SITES, 23)]).toEqual({ 'data-tone': staticOf('good') });
+  });
+
+  it('records what a file only hands on as through, under the external name of the attribute', () => {
+    expect(sites.meaning[at(SITES, 13)]).toEqual({ tone: through });         // {tone}
+    expect(sites.meaning[at(SITES, 16)]).toEqual({ badge: through });        // badge={b}, `badge: b` in $props()
+    expect(sites.meaning[at(SITES, 18)]).toEqual({ dim: through });          // dim={d}
+    expect(sites.meaning[at(SITES, 22)]).toEqual({ 'data-tone': through });
+    expect(sites.meaning[at(SITES, 24)]).toEqual({ 'data-dim': through });
+    expect(sites.meaning[at(SITES, 25)]).toEqual({ 'data-tone': through });  // rest['data-tone'] ?? tone
+    expect(sites.meaning[at(BOX, 8)]).toEqual({ tone: through });            // `tone: toneProp`
+    expect(sites.meaning[at(BOX, 10)]).toEqual({ 'data-tone': through });
+  });
+
+  it('records a tag\'s data-tone and tone apart', () => {
+    expect(sites.meaning[at(SITES, 21)]).toEqual({ 'data-tone': through, tone: staticOf('info') });
+  });
+
+  it('records anything else as expr: another prop, a conditional, a local that is bound again or assigned', () => {
+    expect(sites.meaning[at(SITES, 14)]).toEqual({ tone: expr });   // tone={other}: no hand-on of `tone`
+    expect(sites.meaning[at(SITES, 15)]).toEqual({ tone: expr });
+    expect(sites.meaning['src/pages/p/Shadowed.svelte:8:2']).toEqual({ tone: expr });    // inside {#each xs as tone}
+    expect(sites.meaning[at('src/pages/p/Shadowed.svelte', 10)]).toEqual({ tone: expr }); // outside it: the rule goes by file
+    expect(sites.meaning[at('src/pages/p/Moved.svelte', 8)]).toEqual({ tone: expr });      // `tone = 'x'`
+  });
+
+  it('leaves out a tag that writes none of the six names, and a spread', () => {
+    expect(sites.meaning).not.toHaveProperty(at(SITES, 20));   // <Panel />
+    expect(sites.meaning).not.toHaveProperty(at(SITES, 26));   // <div {...rest}>
+    expect(Object.keys(sites.meaning)).toHaveLength(20);
+  });
+
+  describe('positions equal the ones svelte compiles into its dev build', () => {
+    const compiled = (file) => compile(readFileSync(join(SITES_ROOT, file), 'utf8'), { dev: true, filename: file }).js.code;
+    /** Every `[line, column` pair inside the `$.add_locations(…)` calls of a compiled file (nested arrays included). */
+    const locations = (code) => {
+      const pairs = new Set();
+      for (let i = code.indexOf('$.add_locations('); i !== -1; i = code.indexOf('$.add_locations(', i + 1)) {
+        let depth = 0, j = i + '$.add_locations'.length;
+        do { depth += code[j] === '(' ? 1 : code[j] === ')' ? -1 : 0; j++; } while (depth > 0);
+        for (const m of code.slice(i, j).matchAll(/\[(\d+),\s*(\d+)/g)) pairs.add(`${m[1]}:${m[2]}`);
+      }
+      return pairs;
+    };
+
+    for (const file of [SITES, BOX]) {
+      it(`${file}: component tags and elements sit where fixed-text says`, () => {
+        const code = compiled(file);
+        const tags = [...code.matchAll(/'component',\s*\w+,\s*(\d+),\s*(\d+),\s*\{\s*componentTag:\s*'\w+'\s*\}/g)].map((m) => `${file}:${m[1]}:${m[2]}`);
+        expect(tags.sort()).toEqual(sites.tags.filter((k) => k.startsWith(`${file}:`)));
+        const placed = locations(code);
+        const elements = Object.keys(sites.meaning).filter((k) => k.startsWith(`${file}:`) && !sites.tags.includes(k));
+        expect(elements.length).toBeGreaterThan(0);
+        for (const key of elements) expect(placed, key).toContain(key.slice(file.length + 1));
+      });
+    }
   });
 });
