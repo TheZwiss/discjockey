@@ -196,10 +196,21 @@ async function advanceClock(ctx, ms) {
   await ctx.clock.setFixedTime(new Date(FIXED_NOW).getTime() + total);
 }
 
+// A fake replay with a freeze line (`?freeze=`, a Terminal sync of `console:sync-reading`/`-running`) runs up to it on real
+// timers, so a step that waits for a state the replay passes on its way (a card that says "downloading") can return before
+// the freeze line is out, and the picture would be wherever the replay had got. The fake says so on <html data-fake-replay>:
+// "heading" until the line is out. Every shot waits for it to leave "heading" before it settles, so a frozen shot shows the
+// freeze line on every run. A page without the fake's marker (a built app, a shot of no replay) has nothing to wait for.
+export async function waitForFrozen(page, timeout = 10000) {
+  await page.waitForFunction(() => document.documentElement.dataset.fakeReplay !== 'heading', null, { timeout })
+    .catch((e) => { throw new Error(`the fake's replay did not reach its freeze line: ${e.message.split('\n')[0]}`); });
+}
+
 // After the steps: pointer out of the way (no hover left over), every running finite animation and transition
 // finished (looping and paused ones skipped), then the shot's own settle time. Without it the colour rule sees
 // hover and state transitions half-way. The wait for animations gives up after 3 s so a stuck one can't hang a run.
 export async function settle(page, ms = 250) {
+  await waitForFrozen(page);
   await page.mouse.move(0, 0);
   await Promise.race([
     page.evaluate(() => Promise.all(document.getAnimations()

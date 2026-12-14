@@ -96,6 +96,15 @@ no Favourites. The other scenarios are listed in the toolbar. Songs of the user'
 deterministic generator): `normal` and the scenarios built on it have a watched Music folder with 24 of them, the
 `folders_*` scenarios thousands, the crate scenarios their own folders, and one function (`listedCounts`) gives the sidebar, Settings and the folder's page the same count.
 
+**A replay that stands still for a screenshot.** The fake replays the recorded sync on real timers. `?freeze=<line or name>`
+stops a replay after that line of the recorded stream (a number, or a name of `SYNC_LINES`: `downloading`), and a Terminal sync
+started from a shot is frozen by its mode: `window.__fake.consoleBusy(true, 'sync', 'reading')` (or `'running'`) stands it
+where the `console:sync-*` scenarios do, while `consoleBusy(true)` lets it run. A replay with a freeze says where it stands
+on `<html data-fake-replay>`: `heading` until the freeze line is out, `frozen` after. `settle` in `scripts/shot-lib.mjs`
+waits for it to leave `heading` before every screenshot, so a step that waits for a state the replay passes on its way (a
+card that says "downloading") can't take the picture early. A shot that needs one fixed moment of a replay therefore sets a
+freeze; it never sleeps for the replay.
+
 ## Building the app
 
 ```

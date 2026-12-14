@@ -8,8 +8,8 @@ import { CONTRACT_METHODS } from '../contract';
 import type { HubEvent } from '../events';
 import { DROP_BLOCKED } from '../../copy';
 import { dropTarget } from '../../stores/drag';
-import { consoleEvent, setConsole } from './console';
-import { freezeLine } from './replay';
+import { consoleEvent, setConsole, type TerminalMode } from './console';
+import { freezeLine, type FreezeState } from './replay';
 import { SCENARIOS, createFakeBridge, pageScenarios, type FakeContext } from './bridge';
 
 export { SCENARIOS, pageScenarios };
@@ -19,8 +19,11 @@ const HIDDEN = new Set(['setup_qobuz_login', 'setup_save_client_id']);
 
 export type FakeControl = {
   scenario: string; speed: number; ctx: FakeContext;
-  dropFile(readable: boolean): void; /** another process's `kind` job (`sync` or `tidy`) holds the library (true) or has ended (false): `ConsoleBusy` goes out */
-  consoleBusy(running: boolean, kind?: string): void; readPlaylists(): void;
+  dropFile(readable: boolean): void;
+  /** another process's `kind` job (`sync` or `tidy`) holds the library (true) or has ended (false): `ConsoleBusy` goes out.
+   *  A Terminal sync runs on the fake's clock, or stands still at the moment its `mode` names (`console:sync-*`'s: a
+   *  screenshot shows one fixed moment of it). */
+  consoleBusy(running: boolean, kind?: string, mode?: TerminalMode): void; readPlaylists(): void;
   /** plugs the ejected drive back in (true) or ejects it again (false): its folders and files change state and
    *  DrivesChanged goes out, as the engine's drives watch sends it */
   drive(plugged: boolean): void;
@@ -46,7 +49,14 @@ export function installFake(scenario: string): FakeControl {
   const events: HubEvent[] = (window.__fakeEvents = []);
   // every event of the fake goes through here: logged first, the page gets its own clone
   const emit = (e: HubEvent) => { events.push(clone(e)); window.dj?.onEvent(clone(e)); };
-  const fake = createFakeBridge(scenario, { speed, freeze, holdImport, emit });
+  // a replay with a freeze line says where it stands on <html data-fake-replay>: "heading" until the line is out, "frozen"
+  // after; the attribute is gone for a replay that ended before. The screenshots wait for it (shot-lib `settle`), so a
+  // frozen picture is the one at the freeze line and not wherever the replay had got on its real timers.
+  const onFreeze = (state: FreezeState | null) => {
+    if (state) document.documentElement.dataset.fakeReplay = state;
+    else delete document.documentElement.dataset.fakeReplay;
+  };
+  const fake = createFakeBridge(scenario, { speed, freeze, holdImport, emit, onFreeze });
   const api: Record<string, (...a: unknown[]) => Promise<unknown>> = {};
   for (const m of CONTRACT_METHODS) {
     api[m] = async (...args: unknown[]) => {
@@ -71,9 +81,9 @@ export function installFake(scenario: string): FakeControl {
       const path = `/Users/you/Downloads/${name}`;
       emit({ type: 'FileDropped', name, path, readable, message: readable ? '' : DROP_BLOCKED });
     },
-    consoleBusy(running: boolean, kind = 'sync') {
+    consoleBusy(running: boolean, kind = 'sync', mode?: TerminalMode) {
       setConsole(ctx.s, running, kind);
-      if (running && kind === 'sync') ctx.startTerminal();   // the job is in the registry before its ConsoleBusy goes out
+      if (running && kind === 'sync') ctx.startTerminal(mode);   // the job is in the registry before its ConsoleBusy goes out
       emit(consoleEvent(ctx.s));
     },
     readPlaylists() { void api.refresh(); },

@@ -13,7 +13,7 @@ import type { FakeState } from './data';
 import type { HubEvent } from '../events';
 import type { JobEvents } from '../types';
 import { consoleEvent, JOB, setConsole, type TerminalMode } from './console';
-import { Replay, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
+import { Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
 
 /** The most lines one `job_events` answer carries (HubApi: JOB_EVENTS_PAGE) */
 export const PAGE = 500;
@@ -22,7 +22,9 @@ const RUN_STARTED_LINE = lineOf(STREAMS.sync, (e) => e.type === 'RunStarted');
 
 export type TerminalOpts = { s: FakeState; speed: number; emit: (e: HubEvent) => void; reportPath: string; mode: TerminalMode;
   /** the job's whole file, once its last line is in: the fake files its run */
-  onEnded?: (lines: readonly HubEvent[]) => void };
+  onEnded?: (lines: readonly HubEvent[]) => void;
+  /** where the replay stands when its mode freezes it (`ReplayOpts.onFreeze`) */
+  onFreeze?: (state: FreezeState | null) => void };
 
 export class TerminalJob {
   /** the job's events.jsonl so far, one event a line */
@@ -38,7 +40,7 @@ export class TerminalJob {
     for (let i = SYNC_START_LINE - 1; i < upTo; i++) this.push(rewrite(sync[i], JOB, o.reportPath), false);
     if (o.mode === 'ended') { this.status = 'done'; o.onEnded?.(this.lines); return; }
     this.replay = new Replay({ events: sync, from: upTo + 1, jobId: JOB, speed: o.speed,
-      freeze: o.mode === 'live' ? null : upTo, reportPath: o.reportPath, emit: (e) => this.push(e, true),
+      freeze: o.mode === 'live' ? null : upTo, reportPath: o.reportPath, onFreeze: o.onFreeze, emit: (e) => this.push(e, true),
       onDone: () => { this.status = 'done'; o.onEnded?.(this.lines); this.report(); } });
     this.replay.start();
   }

@@ -109,4 +109,43 @@ describe('the fake event log', () => {
     expect(held('?holdImport=24')).toBe(24);
     for (const bad of ['', '?holdImport=', '?holdImport=0', '?holdImport=-3', '?holdImport=1.5', '?holdImport=abc']) expect(held(bad), bad).toBeNull();
   });
+
+  // <html data-fake-replay>: what the screenshots wait for (shot-lib `settle`), so a frozen picture is the one at its freeze line
+  describe('the freeze marker on <html>', () => {
+    let dataset: Record<string, string>;
+    beforeEach(() => { dataset = {}; vi.stubGlobal('document', { documentElement: { dataset } }); });
+
+    it('is "heading" while the syncing scenario runs up to its freeze line, "frozen" once it is out', () => {
+      vi.stubGlobal('location', { search: '?freeze=62' });
+      installFake('syncing');
+      expect(dataset.fakeReplay).toBe('heading');
+      vi.advanceTimersByTime(60_000);
+      expect(dataset.fakeReplay).toBe('frozen');
+    });
+
+    it('is "frozen" at once for a scenario that starts at its freeze line, absent without a freeze', () => {
+      vi.stubGlobal('location', { search: '?freeze=downloading' });
+      installFake('syncing');
+      expect(dataset.fakeReplay).toBe('frozen');
+      delete dataset.fakeReplay;
+      vi.stubGlobal('location', { search: '' });
+      installFake('syncing');
+      vi.advanceTimersByTime(60_000);
+      expect(dataset.fakeReplay).toBeUndefined();
+    });
+
+    it('consoleBusy(true, "sync", "reading") stands the Terminal sync still at its reading moment; without a mode it runs', () => {
+      installFake('normal');
+      window.__fake!.consoleBusy(true, 'sync', 'reading');
+      expect(dataset.fakeReplay).toBe('frozen');
+      vi.advanceTimersByTime(60_000);
+      expect(window.__fakeEvents!.filter((e) => e.type === 'ActionStarted')).toEqual([]);   // no track started: it stands before RunStarted
+    });
+
+    it('a Terminal sync without a mode runs on the fake clock and marks nothing', () => {
+      installFake('normal');
+      window.__fake!.consoleBusy(true);
+      expect(dataset.fakeReplay).toBeUndefined();
+    });
+  });
 });

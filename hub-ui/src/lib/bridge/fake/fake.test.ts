@@ -998,4 +998,45 @@ describe('freezeLine and a frozen replay', () => {
     expect(emitted).toEqual([]);
     expect(SYNC_START_LINE).toBeLessThan(SYNC_LINES.downloading);
   });
+
+  // a shot waits for the freeze line to be out, not for a state the replay passes on its way (sync-downloading, issue 39 Y)
+  it('says "heading" until the freeze line is out, then "frozen", at any speed of the replay', () => {
+    vi.useFakeTimers();
+    const states: (string | null)[] = [], emitted: HubEvent[] = [];
+    const freeze = SYNC_LINES.downloading + 3;
+    new Replay({ events: STREAMS.sync, from: SYNC_LINES.downloading + 1, jobId: 'j1', speed: 1, freeze, reportPath: '/r',
+      emit: (e) => emitted.push(e), onFreeze: (st) => states.push(st) }).start();
+    expect(states).toEqual(['heading']);
+    vi.advanceTimersByTime(2100);
+    expect(emitted).toHaveLength(2);              // two of its three lines are out
+    expect(states).toEqual(['heading']);
+    vi.advanceTimersByTime(60_000);
+    expect(emitted).toHaveLength(3);
+    expect(states).toEqual(['heading', 'frozen']);
+  });
+
+  it('is frozen at once when it starts at its freeze line, and says nothing without a freeze', () => {
+    vi.useFakeTimers();
+    const states: (string | null)[] = [];
+    new Replay({ events: STREAMS.sync, from: SYNC_LINES.downloading + 1, jobId: 'j1', speed: 1, freeze: SYNC_LINES.downloading,
+      reportPath: '/r', emit: () => {}, onFreeze: (st) => states.push(st) }).start();
+    expect(states).toEqual(['heading', 'frozen']);
+    const none: (string | null)[] = [];
+    const free = new Replay({ events: STREAMS.sync, from: SYNC_LINES.downloading + 1, jobId: 'j1', speed: 1, reportPath: '/r',
+      emit: () => {}, onFreeze: (st) => none.push(st) });
+    free.start();
+    vi.advanceTimersByTime(5000);
+    free.cancel();
+    expect(none).toEqual([]);
+  });
+
+  it('is no longer heading when it ends before its freeze line (Stop)', () => {
+    vi.useFakeTimers();
+    const states: (string | null)[] = [];
+    const r = new Replay({ events: STREAMS.sync, from: SYNC_LINES.downloading + 1, jobId: 'j1', speed: 1,
+      freeze: SYNC_LINES.downloading + 3, reportPath: '/r', emit: () => {}, onFreeze: (st) => states.push(st) });
+    r.start();
+    r.cancel();
+    expect(states).toEqual(['heading', null]);
+  });
 });
