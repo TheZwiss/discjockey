@@ -628,7 +628,7 @@
   {
    "file": "src/lib/components/SourceLadder.svelte",
    "at": "rungs",
-   "count": 1,
+   "count": 4,
    "reason": "debt",
    "row": 36,
    "group": "V6.11/V6.12"
@@ -1229,7 +1229,7 @@
   {
    "file": "src/lib/components/summaryStripModel.ts",
    "at": "stripView",
-   "count": 8,
+   "count": 10,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"
@@ -1580,7 +1580,7 @@
   {
    "file": "src/lib/decisions/DuplicateChoice.svelte",
    "at": "options",
-   "count": 1,
+   "count": 3,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -1896,7 +1896,7 @@
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "batchCheckCard",
-   "count": 3,
+   "count": 4,
    "reason": "debt",
    "row": 20,
    "group": "V6.5/V6.6"
@@ -2000,7 +2000,7 @@
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "endGroups",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -2056,7 +2056,7 @@
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "fileQueue",
-   "count": 3,
+   "count": 4,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -2216,7 +2216,7 @@
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "restCard",
-   "count": 15,
+   "count": 18,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -2527,7 +2527,7 @@
   {
    "file": "src/lib/decisions/hold.ts",
    "at": "putAt",
-   "count": 2,
+   "count": 3,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
   },
@@ -2558,7 +2558,7 @@
   {
    "file": "src/lib/decisions/missingModel.ts",
    "at": "missingFoot",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -2944,7 +2944,7 @@
   {
    "file": "src/lib/shell/activity.ts",
    "at": "activityText",
-   "count": 5,
+   "count": 7,
    "reason": "debt",
    "row": 29,
    "group": "V6.7/V6.8"
@@ -3228,7 +3228,7 @@
   {
    "file": "src/lib/shell/footModel.ts",
    "at": "footPlayer",
-   "count": 2,
+   "count": 5,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -3433,7 +3433,7 @@
   {
    "file": "src/lib/stores/queueModel.ts",
    "at": "setShuffle",
-   "count": 4,
+   "count": 5,
    "reason": "player",
    "why": "L D17: the play queue itself stays in the window (design §9.3 L D17)"
   },
@@ -3462,7 +3462,7 @@
   {
    "file": "src/lib/stores/run.ts",
    "at": "reduceRun",
-   "count": 14,
+   "count": 15,
    "reason": "debt",
    "row": 29,
    "group": "V6.7/V6.8"
@@ -3486,7 +3486,7 @@
   {
    "file": "src/lib/stores/syncScope.ts",
    "at": "fromEngine",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -3542,7 +3542,7 @@
   {
    "file": "src/pages/dashboard/dashboardModel.ts",
    "at": "dayInput",
-   "count": 4,
+   "count": 5,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"
@@ -3550,7 +3550,7 @@
   {
    "file": "src/pages/dashboard/dashboardModel.ts",
    "at": "folderLine",
-   "count": 3,
+   "count": 4,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"
@@ -3566,7 +3566,7 @@
   {
    "file": "src/pages/dashboard/dashboardModel.ts",
    "at": "healthCard",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"
@@ -3574,7 +3574,7 @@
   {
    "file": "src/pages/dashboard/dashboardModel.ts",
    "at": "limitsLine",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"
@@ -3752,7 +3752,7 @@
   {
    "file": "src/pages/library/Page.svelte",
    "at": "pending",
-   "count": 1,
+   "count": 3,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -4075,7 +4075,7 @@
   {
    "file": "src/pages/library/libraryModel.ts",
    "at": "playlistCell",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -4371,7 +4371,7 @@
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "backlog",
-   "count": 5,
+   "count": 6,
    "reason": "debt",
    "row": 33,
    "group": "V6.9/V6.10"
@@ -4395,7 +4395,7 @@
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "compareDays",
-   "count": 1,
+   "count": 4,
    "reason": "debt",
    "row": null,
    "group": "V6.9/V6.10"
@@ -4403,7 +4403,7 @@
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "compareRun",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.9/V6.10"
@@ -4435,7 +4435,7 @@
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "extraOptions",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 33,
    "group": "V6.9/V6.10"
@@ -4443,7 +4443,7 @@
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "footerLabels",
-   "count": 4,
+   "count": 5,
    "reason": "debt",
    "row": 33,
    "group": "V6.9/V6.10"
@@ -4499,7 +4499,7 @@
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "todayLine",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": null,
    "group": "V6.9/V6.10"
@@ -4555,7 +4555,7 @@
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "template",
-   "count": 31,
+   "count": 32,
    "reason": "debt",
    "row": null,
    "group": "V6.9/V6.10"
@@ -4659,7 +4659,7 @@
   {
    "file": "src/pages/playlists/Row.svelte",
    "at": "items",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.9/V6.10"
@@ -4899,7 +4899,7 @@
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "groups",
-   "count": 1,
+   "count": 3,
    "reason": "debt",
    "row": 16,
    "group": "V6.11/V6.12"
@@ -4923,7 +4923,7 @@
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "itemOfRow",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 16,
    "group": "V6.11/V6.12"
@@ -4931,7 +4931,7 @@
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "outcomeOf",
-   "count": 1,
+   "count": 3,
    "reason": "debt",
    "row": 16,
    "group": "V6.11/V6.12"
@@ -5395,7 +5395,7 @@
   {
    "file": "src/pages/setup/setupModel.ts",
    "at": "stepsDone",
-   "count": 1,
+   "count": 5,
    "reason": "debt",
    "row": 37,
    "group": "V6.11/V6.12"
@@ -5403,7 +5403,7 @@
   {
    "file": "src/pages/setup/setupModel.ts",
    "at": "stripSteps",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.11/V6.12"
@@ -5742,7 +5742,7 @@
   {
    "file": "src/pages/sync/SyncCard.svelte",
    "at": "dlTail",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 29,
    "group": "V6.7/V6.8"
@@ -5782,7 +5782,7 @@
   {
    "file": "src/pages/sync/cardState.ts",
    "at": "cardState",
-   "count": 12,
+   "count": 13,
    "reason": "debt",
    "row": null,
    "group": "V6.7/V6.8"
@@ -5798,7 +5798,7 @@
   {
    "file": "src/pages/sync/cardState.ts",
    "at": "fromLine",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": null,
    "group": "V6.7/V6.8"
@@ -5862,7 +5862,7 @@
   {
    "file": "src/pages/sync/cardState.ts",
    "at": "upgradeProgress",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.7/V6.8"
@@ -5886,7 +5886,7 @@
   {
    "file": "src/pages/sync/endModel.ts",
    "at": "endModel",
-   "count": 12,
+   "count": 16,
    "reason": "debt",
    "row": 31,
    "group": "V6.7/V6.8"
@@ -5918,7 +5918,7 @@
   {
    "file": "src/pages/sync/endModel.ts",
    "at": "lastSyncStats",
-   "count": 6,
+   "count": 7,
    "reason": "debt",
    "row": 31,
    "group": "V6.7/V6.8"
@@ -6276,7 +6276,7 @@
   {
    "file": "src/pages/sync/planModel.ts",
    "at": "runTotals",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": 27,
    "group": "V6.7/V6.8"
@@ -6284,7 +6284,7 @@
   {
    "file": "src/pages/sync/planModel.ts",
    "at": "sectionCounts",
-   "count": 2,
+   "count": 5,
    "reason": "debt",
    "row": null,
    "group": "V6.7/V6.8"
@@ -6388,7 +6388,7 @@
   {
    "file": "src/pages/sync/results.ts",
    "at": "chipCounts",
-   "count": 1,
+   "count": 4,
    "reason": "debt",
    "row": 31,
    "group": "V6.7/V6.8"
@@ -6436,7 +6436,7 @@
   {
    "file": "src/pages/sync/results.ts",
    "at": "listFor",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": 29,
    "group": "V6.7/V6.8"
@@ -6912,7 +6912,7 @@
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "actionsFor",
-   "count": 8,
+   "count": 9,
    "reason": "debt",
    "row": 4,
    "group": "V6.1/V6.2"

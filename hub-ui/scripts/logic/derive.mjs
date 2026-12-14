@@ -60,6 +60,13 @@ const PLUS = new Set([K.PlusToken, K.PlusEqualsToken]);
 const EQUALITY = new Set([K.EqualsEqualsToken, K.ExclamationEqualsToken, K.EqualsEqualsEqualsToken, K.ExclamationEqualsEqualsToken]);
 const COMPARE = new Set([K.LessThanToken, K.GreaterThanToken, K.LessThanEqualsToken, K.GreaterThanEqualsToken, K.InKeyword, K.InstanceOfKeyword]);
 const VIEW_READS = new Set(['has', 'includes', 'get']);
+/** Lib methods that put their argument into a collection (row 12 f2'): a list or set built from payload is a filter, an order, a
+ * membership the window decides, the `.filter` / `.map` / `.sort` of the design spelled with a loop (`Map.set`'s key is a lookup). */
+const COLLECT_METHODS = new Map([
+  ['Array', new Set(['push', 'unshift', 'splice'])],
+  ...['Set', 'WeakSet'].map((c) => [c, new Set(['add'])]),
+  ...['Map', 'WeakMap'].map((c) => [c, new Set(['set'])]),
+]);
 /** Lib methods whose first argument is a lookup key (row 12 f2), by the interface that declares them. */
 const LOOKUP_METHODS = new Map([
   ...['Map', 'WeakMap', 'ReadonlyMap', 'Set', 'WeakSet', 'ReadonlySet'].map((c) => [c, new Set(['get', 'has', 'set', 'delete'])]),
@@ -153,7 +160,8 @@ function tools(logic) {
 
   /**
    * What a call does with the argument the climb comes from (row 12): 'rune' | 'view' | 'fmt' | 'bridge' | 'guard'
-   * | 'view-read' (`has`/`includes`/`get` on a view receiver) | 'view-write' | 'lookup' | 'store' | 'in-scope' | 'other'.
+   * | 'view-read' (`has`/`includes`/`get` on a view receiver) | 'view-write' | 'lookup' | 'collect' (`push`, `add`, `Map.set`'s
+   * value on a local collection) | 'store' | 'in-scope' | 'other'.
    */
   const calleeKind = (call, argIndex) => {
     if (isRune(call.expression)) return 'rune';
@@ -168,6 +176,7 @@ function tools(logic) {
       if (isV(callee.expression)) return VIEW_READS.has(name) ? 'view-read' : 'view-write';
       const owner = decl && isLib(decl) ? decl.parent?.name?.text : null;
       if (owner && argIndex === 0 && LOOKUP_METHODS.get(owner)?.has(name)) return 'lookup';
+      if (owner && COLLECT_METHODS.get(owner)?.has(name)) return 'collect';
       if ((name === 'set' || name === 'update') && decl?.getSourceFile().fileName.includes('/node_modules/svelte/')) return 'store';
     }
     return inScopeDecl(decl) ? 'in-scope' : 'other';
@@ -283,6 +292,7 @@ function climb(logic, file, read) {
     if (p.kind === K.BindingElement && ts.isComputedPropertyName(cur)) { bad('lookup'); return fail(); }
 
     if (state === X) {
+      if (p !== stopAt && isLiteralMember(p, cur)) return fail();                    // row 13: a member is an expression of its own
       if (!X_THROUGH.has(p.kind) && !isPropertyContainer(p) && !ts.isTemplateSpan(p)) throw noRule(p);
       cur = up(p);
       continue;
@@ -367,21 +377,34 @@ function climb(logic, file, read) {
         if (what === 'guard') { state = C; cur = p; break; }
         if (what === 'view-read') { state = S; cur = p; break; }
         if (what === 'lookup') { bad('lookup'); cur = p; break; }
+        if (what === 'collect') { bad('method'); cur = p; break; }
         if (what === 'other' || what === 'view') { bad('call'); cur = p; break; }
         return ok({ type: what === 'view-write' || what === 'store' || what === 'bridge' ? what : 'in-scope', parent: p, child: cur, index });
       }
       // row 13
       case K.SpreadElement: cur = p; break;
-      case K.ArrayLiteralExpression: if (state === C) bad('compare'); cur = p; break;
+      case K.ArrayLiteralExpression:
+        if (state === C) bad('compare');
+        if (state === X && p !== stopAt) return fail();
+        cur = p; break;
       case K.PropertyAssignment: case K.ShorthandPropertyAssignment: case K.SpreadAssignment:
         if (state === C) bad('compare');
         else if (state === P && p.kind !== K.SpreadAssignment) carries.push(p);
+        if (state === X && p !== stopAt) return fail();
         cur = up(p); break;
       case K.ComputedPropertyName: bad('lookup'); cur = p; break;
       default: throw noRule(p);
     }
   }
 }
+
+/**
+ * Row 13: the members of an object or array literal (a property's value, a spread, an element) are expressions of their own:
+ * a disallowed member is a finding at the member, so the others, and members added later, are counted on their own and no
+ * kind of one hides the kind of another (`{ unit: n === 1 ? 'day' : 'days', better: n < saved }` is two findings).
+ */
+const isLiteralMember = (p, cur) => (p.kind === K.PropertyAssignment && p.initializer === cur)
+  || (p.kind === K.SpreadAssignment && p.expression === cur) || ts.isArrayLiteralExpression(p);
 
 /** Property assignments climb to their object literal. */
 const isPropertyContainer = (p) => p.kind === K.PropertyAssignment || p.kind === K.ShorthandPropertyAssignment || p.kind === K.SpreadAssignment;
