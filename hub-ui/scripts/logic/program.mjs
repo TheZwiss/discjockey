@@ -1,7 +1,10 @@
 // The logic checker's program: one TypeScript program over every .ts and .svelte file of an app, with each .svelte
 // file seen as svelte2tsx's TSX (the same TSX `svelte-check` type-checks, built the way svelte-check builds it), and
 // positions mapped back from that TSX to the .svelte source. Rules (`derive`, `flows`) and `logic.mjs --dump` read the
-// program through `loadProgram()`; nothing here decides what is allowed.
+// program through `loadProgram()`; nothing here decides what is allowed (that is the rules' job). It decides only what
+// is payload (`isPayloadType`, D2's payload) and what carries a copy of payload (`carrierDecl`, `isCarrierRoot`,
+// `descend`, `hasCarrierRoot`, `payloadRead(…, carriers)`, `collectReads(file, carriers)`: the machinery behind derive's
+// carriers; it sits here because it is part of the walk, not of a rule).
 //
 // A template expression's `tsNode` is a root. Its TSX parents are svelte2tsx's scaffolding (`svelteHTML.
 // createElement(…, { "tone": … })`, `__sveltets_2_ensureType(…)`, `for (let r of __sveltets_2_ensureArray(…))`), so
@@ -18,7 +21,7 @@
 // finds the writes with it); `BRIDGE_CLIENT` and `FORMAT_FILE` name the two files whose declarations the rules
 // recognise by identity; `oneLine` is the one-line, capped text of findings, dump lines and flows' lines.
 //
-// Carriers (derive, issue 39 phase 5 §4.4): `payloadRead(node, stopAt, carriers)` and `collectReads(file, carriers)`
+// Carriers (derive, issue 39 phase 5): `payloadRead(node, stopAt, carriers)` and `collectReads(file, carriers)`
 // also see the values copied out of payload: `carriers = { values, functions }`, two sets of DECLARATION nodes (never
 // `ts.Symbol`s: a property read through an instance is a transient clone of its symbol, so symbols are compared by
 // what they declare). A read may then start at a carrier (a variable, parameter, field or property holding a copy; a
@@ -40,7 +43,9 @@ export const PAYLOAD_FILES = ['src/lib/bridge/types.gen.ts', 'src/lib/bridge/typ
 /** The bridge's one client (`export const api`) and the formatting helpers, root-relative like PAYLOAD_FILES. */
 export const BRIDGE_CLIENT = 'src/lib/bridge/client.ts';
 export const FORMAT_FILE = 'src/lib/format.ts';
-export const IN_SCOPE = ['src/pages/**', 'src/lib/**'];
+// The window is the pages, the lib and the two shell files that hold payload-conditioned logic (`main.ts`: the first-run
+// route; `App.svelte`: the toasts of a dropped file).
+export const IN_SCOPE = ['src/pages/**', 'src/lib/**', 'src/App.svelte', 'src/main.ts'];
 // `src/pages/*/fake.ts` are the fake engine's page scenarios (imported only by the fake bridge and their own tests):
 // design §9.1 is about the window, and `src/lib/bridge/fake/` is out of scope for the same reason.
 export const OUT_OF_SCOPE = ['src/lib/bridge/**', 'src/lib/format.ts', 'src/lib/view.ts', 'src/lib/dev/**', 'src/pages/*/fake.ts', '**/*.test.ts'];
@@ -641,20 +646,17 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
     let list = viewRootsCache.get(file);
     if (list) return list;
     list = [];
-    // a file that never writes `view(` has no roots; cheap to know, and most files are such
-    if (file.source.includes('view(')) {
-      const visit = (n) => {
-        const named = (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) || (ts.isPropertyDeclaration(n) && (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)));
-        const call = named ? viewCallOfState(n.initializer) : null;
-        if (call) {
-          const reason = call.arguments[1] && ts.isStringLiteralLike(call.arguments[1]) ? call.arguments[1].text : null;
-          const at = position(file, n.name);
-          if (at) list.push({ symbol: symbolOfName(n.name), name: n.name.text, reason, line: at.line, col: at.col, call });
-        }
-        ts.forEachChild(n, visit);
-      };
-      for (const st of scriptRoots(file)) visit(st);
-    }
+    const visit = (n) => {
+      const named = (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) || (ts.isPropertyDeclaration(n) && (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)));
+      const call = named ? viewCallOfState(n.initializer) : null;
+      if (call) {
+        const reason = call.arguments[1] && ts.isStringLiteralLike(call.arguments[1]) ? call.arguments[1].text : null;
+        const at = position(file, n.name);
+        if (at) list.push({ symbol: symbolOfName(n.name), name: n.name.text, reason, line: at.line, col: at.col, call });
+      }
+      ts.forEachChild(n, visit);
+    };
+    for (const st of scriptRoots(file)) visit(st);
     viewRootsCache.set(file, list);
     return list;
   };

@@ -13,19 +13,34 @@
 // (a condition position: C and S pass, P must be a presence test), or handed to a function that is allowed to
 // receive it. Once X, the climb goes on through every expression parent: an expression holding a disallowed one is
 // not an allowed form, so the finding sits on the outermost expression (`(a.x + b.y) > 3` is one finding).
-// The table of steps is in `step`, row for row as in the design (rows 1-15).
+// The table of steps is the `switch` in `climb` (rows 1-14, listed in the comment above `climb`; a `// row N` comment
+// names the row a case or a boundary implements).
 //
 // Template reads never climb above their site's `tsNode` (svelte2tsx's scaffolding sits there); script reads never
 // above their statement; nothing climbs into a function from its body (a read in a callback ends at the callback's
-// own statements). `climb` returns where a climb ended (`end`), for the groups that follow values through copies.
+// own statements). `climb` returns where a climb ended (`end`); `commitsOf` follows values through copies with it.
 //
-// Carriers (§4.4 of the phase brief; a change to D2's "payload"): a primitive copied out of a payload object has no
+// Carriers (a change to D2's "payload"): a primitive copied out of a payload object has no
 // payload type, so a type-only rule would never see `const lim = u.limit; lim - used`, or `compareDays(shown.days_to_load,
 // saved)` computing on its parameters. A carrier is a declaration (a variable, parameter, field, property, binding, or a
 // function / getter that returns one) that receives a value whose climb ended ok in state P. `commitsOf` reads where a
 // climb ended and names what it fed (c1 initializers, c2 assignments, c3 arguments, c4 returns, c5 each / for-of items,
 // c6 props and object-literal properties); `deriveRun` repeats the walk with the carriers found so far until a round
 // finds none (declarations only ever join, so it ends). Reads of carriers are payload reads for every rule after that.
+//
+// Implicit flow: a counter or sum built by control flow (`if (x.on) c++`, `n += 5` in a payload-conditioned branch or loop)
+// holds no read of its own, so `implicitCounts` looks for it by its shape and reports it as `arith`; a literal assigned in
+// such a branch (`label = 'Alpha'`) is form 4's presentation per value and stays allowed.
+//
+// Derived meanings (`derivedMeaning`): a tone, dim, badge or off chosen from payload outside the meaning position itself (a
+// variable, a `$derived`, a model's `{ tone: on ? 'good' : 'none' }`, a function that returns by a payload test) is a
+// `meaning` finding where it is used as the prop or set as the property. The `class="… {c ? 'bad' : ''}"` string route is
+// left out (`class=` strings carry classes that mean nothing); `class:<meaning>` directives are judged.
+//
+// Limits (what the rule does not see; the rendered check T5b is the backstop for these): a payload copy stored in a Svelte
+// store (`part.set(r.name)`) and computed on after `get(part)` / `$part` (a store's `set` ends a climb, it commits no carrier);
+// a callback reached through a function-typed value (`handlers['a'](r.n)` with `(n) => n + 1`: the callee's body is not
+// followed, c3 needs the `decl.body` of the resolved signature).
 //
 // `derive(logic)` → findings; `deriveRun` also says how many rounds ran and how many carriers there are; `deriveRule`
 // is the registry entry of logic.mjs (findings, allow file, FAIL lines and the summary).
@@ -37,7 +52,7 @@ import { FORMAT_FILE, LogicError, PAYLOAD_FILES, oneLine } from './program.mjs';
 /** The kinds of finding, in the order the allow file and the reports list them. */
 export const KINDS = ['arith', 'compare', 'method', 'lookup', 'string', 'call', 'cast', 'meaning', 'view-misuse'];
 /** Attributes and props that carry a meaning (a tone, dimming, a badge): the engine decides them, the window passes them on. */
-export const MEANING_PROPS = ['tone', 'dim', 'badge'];
+export const MEANING_PROPS = ['tone', 'dim', 'badge', 'off'];
 /** `class:<n>` directives that carry a meaning, the design language's 20 names. */
 export const MEANING_CLASSES = ['dim', 'off', 'muted', 'bad', 'ok', 'good', 'warn', 'problem', 'risky', 'better', 'gain', 'loss',
   'missing', 'nofile', 'gone', 'away', 'rejected', 'differs', 'invalid', 'err'];
@@ -54,12 +69,18 @@ const PLUS = new Set([K.PlusToken, K.PlusEqualsToken]);
 const EQUALITY = new Set([K.EqualsEqualsToken, K.ExclamationEqualsToken, K.EqualsEqualsEqualsToken, K.ExclamationEqualsEqualsToken]);
 const COMPARE = new Set([K.LessThanToken, K.GreaterThanToken, K.LessThanEqualsToken, K.GreaterThanEqualsToken, K.InKeyword, K.InstanceOfKeyword]);
 const VIEW_READS = new Set(['has', 'includes', 'get']);
+/** Lib methods that put their argument into a collection (row 12 f2'): a list or set built from payload is a filter, an order, a
+ * membership the window decides, the `.filter` / `.map` / `.sort` of the design spelled with a loop (`Map.set`'s key is a lookup). */
+const COLLECT_METHODS = new Map([
+  ['Array', new Set(['push', 'unshift', 'splice'])],
+  ...['Set', 'WeakSet'].map((c) => [c, new Set(['add'])]),
+  ...['Map', 'WeakMap'].map((c) => [c, new Set(['set'])]),
+]);
 /** Lib methods whose first argument is a lookup key (row 12 f2), by the interface that declares them. */
 const LOOKUP_METHODS = new Map([
   ...['Map', 'WeakMap', 'ReadonlyMap', 'Set', 'WeakSet', 'ReadonlySet'].map((c) => [c, new Set(['get', 'has', 'set', 'delete'])]),
   ...['Array', 'ReadonlyArray', 'String'].map((c) => [c, new Set(['includes', 'indexOf', 'lastIndexOf'])]),
 ]);
-const STRIP = [ts.isParenthesizedExpression, ts.isNonNullExpression, ts.isSatisfiesExpression];
 
 const kindName = (node) => ts.SyntaxKind[node.kind];
 
@@ -148,7 +169,8 @@ function tools(logic) {
 
   /**
    * What a call does with the argument the climb comes from (row 12): 'rune' | 'view' | 'fmt' | 'bridge' | 'guard'
-   * | 'view-read' (`has`/`includes`/`get` on a view receiver) | 'view-write' | 'lookup' | 'store' | 'in-scope' | 'other'.
+   * | 'view-read' (`has`/`includes`/`get` on a view receiver) | 'view-write' | 'lookup' | 'collect' (`push`, `add`, `Map.set`'s
+   * value on a local collection) | 'store' | 'in-scope' | 'other'.
    */
   const calleeKind = (call, argIndex) => {
     if (isRune(call.expression)) return 'rune';
@@ -163,6 +185,7 @@ function tools(logic) {
       if (isV(callee.expression)) return VIEW_READS.has(name) ? 'view-read' : 'view-write';
       const owner = decl && isLib(decl) ? decl.parent?.name?.text : null;
       if (owner && argIndex === 0 && LOOKUP_METHODS.get(owner)?.has(name)) return 'lookup';
+      if (owner && COLLECT_METHODS.get(owner)?.has(name)) return 'collect';
       if ((name === 'set' || name === 'update') && decl?.getSourceFile().fileName.includes('/node_modules/svelte/')) return 'store';
     }
     return inScopeDecl(decl) ? 'in-scope' : 'other';
@@ -183,7 +206,7 @@ function boundaryOf(logic, cur, p) {
       return p.initializer === cur ? { type: 'initializer', mode: 'value' } : null;
     case K.BinaryExpression:
       return ASSIGN_VALUE.has(p.operatorToken.kind) ? { type: 'assign', mode: 'value' } : null;
-    case K.ReturnStatement: return { type: 'return', mode: 'value' };
+    case K.ReturnStatement: case K.YieldExpression: return { type: 'return', mode: 'value' };
     case K.ThrowStatement: return { type: 'throw', mode: 'value' };
     case K.ExpressionStatement: return { type: 'statement', mode: 'value' };
     case K.VoidExpression: return { type: 'void', mode: 'value' };
@@ -209,6 +232,14 @@ const X_THROUGH = new Set([K.ParenthesizedExpression, K.NonNullExpression, K.Sat
   K.TypeOfExpression, K.ConditionalExpression, K.PropertyAccessExpression, K.ElementAccessExpression, K.CallExpression, K.NewExpression,
   K.SpreadElement, K.ArrayLiteralExpression, K.ObjectLiteralExpression, K.ComputedPropertyName]);
 
+/*
+ * The rows of the climb (design §8.4's forms 1-9 and §9.1's disallowed steps), in the order `climb` implements them:
+ *   1 parentheses, non-null `!`, `satisfies`, a cast (to `any`/`unknown`: `cast`)   2 `await`   3 template strings, tagged templates
+ *   4 `??`   5 `&&` / `||`   6 `!`   7 `===` / `!==` / `==` / `!=` (literal, null, view selection)   8 `<` `>` `in`
+ *   `instanceof` `typeof` and a `case`   9 `+` and arithmetic   10 `?:`   11 `.name` / `[k]` member reads   12 calls and
+ *   `new` (what the callee does with the argument)   13 spread, array and object literals   14 boundaries: where a
+ *   value is stored, returned, tested or handed on, which end the climb (`boundaryOf`).
+ */
 /**
  * Judges one read. `file` is the read's file (a Logic `files` entry), `read` an entry of `logic.reads(file)` (with
  * its `site`). Returns `{ ok: true, state, node, end }` (the climb ended on an allowed use: `end` = `{ type, parent,
@@ -216,7 +247,7 @@ const X_THROUGH = new Set([K.ParenthesizedExpression, K.NonNullExpression, K.Sat
  * 'for-in', 'void', 'delete', 'throw', 'export', 'view', 'ternary-test', 'bridge', 'view-write', 'store', 'in-scope', 'argument')
  * or `{ ok: false, kind, node }`: `node` is where the disallowed expression ends, `kind` its first disallowed step.
  */
-export function climb(logic, file, read) {
+function climb(logic, file, read) {
   const t = tools(logic);
   const { typeAt } = t;
   const site = read.site ?? null;
@@ -270,6 +301,7 @@ export function climb(logic, file, read) {
     if (p.kind === K.BindingElement && ts.isComputedPropertyName(cur)) { bad('lookup'); return fail(); }
 
     if (state === X) {
+      if (p !== stopAt && isLiteralMember(p, cur)) return fail();                    // row 13: a member is an expression of its own
       if (!X_THROUGH.has(p.kind) && !isPropertyContainer(p) && !ts.isTemplateSpan(p)) throw noRule(p);
       cur = up(p);
       continue;
@@ -293,14 +325,17 @@ export function climb(logic, file, read) {
       case K.TaggedTemplateExpression: bad('call'); cur = p; break;
       case K.BinaryExpression: {
         const op = p.operatorToken.kind, other = p.left === cur ? p.right : p.left;
-        if (op === K.QuestionQuestionToken) {                                            // row 4
+        if (op === K.CommaToken) {                                                       // row 9: the left value is discarded, the right is the value
+          if (p.left === cur) return ok({ type: 'void', parent: p, child: cur });
+        } else if (op === K.QuestionQuestionToken) {                                     // row 4
           if (state !== P) bad('compare');
         } else if (op === K.AmpersandAmpersandToken || op === K.BarBarToken) {          // row 5
           if (p.left === cur && state === P && !t.presence(typeAt(cur))) bad('compare');
           else if (state === S && !t.holdsRead(file, other)) state = S;
           else state = t.isBoolean(typeAt(p)) || state === C ? C : P;
         } else if (EQUALITY.has(op)) {                                                   // row 7
-          if (state !== P) bad('compare');
+          if (state === P && t.isV(cur)) state = S;                                      // a view value (a carrier once a payload copy was put in) is the selection side
+          else if (state !== P) bad('compare');
           else if (t.isL(file, other) && ['null', 'undefined'].includes(t.literalKey(typeAt(other)))) state = C;
           else if (t.isL(file, other)) {
             const key = t.literalKey(typeAt(other));
@@ -351,21 +386,34 @@ export function climb(logic, file, read) {
         if (what === 'guard') { state = C; cur = p; break; }
         if (what === 'view-read') { state = S; cur = p; break; }
         if (what === 'lookup') { bad('lookup'); cur = p; break; }
+        if (what === 'collect') { bad('method'); cur = p; break; }
         if (what === 'other' || what === 'view') { bad('call'); cur = p; break; }
         return ok({ type: what === 'view-write' || what === 'store' || what === 'bridge' ? what : 'in-scope', parent: p, child: cur, index });
       }
       // row 13
       case K.SpreadElement: cur = p; break;
-      case K.ArrayLiteralExpression: if (state === C) bad('compare'); cur = p; break;
+      case K.ArrayLiteralExpression:
+        if (state === C) bad('compare');
+        if (state === X && p !== stopAt) return fail();
+        cur = p; break;
       case K.PropertyAssignment: case K.ShorthandPropertyAssignment: case K.SpreadAssignment:
         if (state === C) bad('compare');
         else if (state === P && p.kind !== K.SpreadAssignment) carries.push(p);
+        if (state === X && p !== stopAt) return fail();
         cur = up(p); break;
       case K.ComputedPropertyName: bad('lookup'); cur = p; break;
       default: throw noRule(p);
     }
   }
 }
+
+/**
+ * Row 13: the members of an object or array literal (a property's value, a spread, an element) are expressions of their own:
+ * a disallowed member is a finding at the member, so the others, and members added later, are counted on their own and no
+ * kind of one hides the kind of another (`{ unit: n === 1 ? 'day' : 'days', better: n < saved }` is two findings).
+ */
+const isLiteralMember = (p, cur) => (p.kind === K.PropertyAssignment && p.initializer === cur)
+  || (p.kind === K.SpreadAssignment && p.expression === cur) || ts.isArrayLiteralExpression(p);
 
 /** Property assignments climb to their object literal. */
 const isPropertyContainer = (p) => p.kind === K.PropertyAssignment || p.kind === K.ShorthandPropertyAssignment || p.kind === K.SpreadAssignment;
@@ -381,7 +429,7 @@ const isMeaningSite = (site) => ((site.position === 'attribute' || site.position
   || (site.position === 'class' && MEANING_CLASSES.includes(site.name));
 
 // ---------------------------------------------------------------------------------------------------------------
-// Carriers: what an allowed climb fed (c1-c6 of the brief)
+// Carriers: what an allowed climb fed (c1-c6, listed at `commitsOf`)
 
 const FUNCTION_LIKE_VALUES = new Set([K.ArrowFunction, K.FunctionExpression]);
 
@@ -398,9 +446,13 @@ function bindingTargets(decl) {
   return out;
 }
 
-/** A declaration may carry when it is in an in-scope file, its type is no payload and it is no view value (view state stays in the window). */
-function mayCarry(logic, decl, type, symbol) {
-  return tools(logic).inScopeDecl(decl) && !logic.isPayloadType(type) && !logic.isViewSymbol(symbol);
+/**
+ * A declaration may carry when it is in an in-scope file and its type is no payload (a payload-typed declaration is read
+ * through its type already). A view value may carry too: a payload copy put into view state is still a payload value
+ * where it is read (view.ts's header), only a read of the view value as is stays allowed.
+ */
+function mayCarry(logic, decl, type) {
+  return tools(logic).inScopeDecl(decl) && !logic.isPayloadType(type);
 }
 
 /**
@@ -414,9 +466,14 @@ function commitsOf(logic, file, read, result, fed) {
   const { checker } = t;
   const { end } = result;
   const valueOfType = result.node;
+  /** An object literal whose carried members are all payload objects (`menu = { row, x: e.clientX }`) holds no copy: `row` is
+   * read through its payload type, and the holder must not become a carrier, or the members beside it (a pointer position)
+   * would read as payload (R1a-6). A member that is a copy (`{ row, n: r.count }`) keeps the whole holder a carrier: an
+   * object passed on whole cannot be followed property by property (a different type declares its properties). */
+  const holdsNoCopy = result.carries.length > 0 && result.carries.every((a) => logic.isPayloadType(t.typeAt(ts.isShorthandPropertyAssignment(a) ? a.name : a.initializer)));
   const feedBinding = (decl) => {
     for (const target of bindingTargets(decl)) {
-      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name), checker.getSymbolAtLocation(target.name))) fed.values.push(target.decl);
+      if (!holdsNoCopy && mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name))) fed.values.push(target.decl);
     }
   };
   const feedProperty = (assignment) => {
@@ -429,7 +486,7 @@ function commitsOf(logic, file, read, result, fed) {
     if (!property) return;
     const propertyType = checker.getTypeOfSymbol(property);
     for (const root of checker.getRootSymbols(property)) {
-      for (const d of root.declarations ?? []) if (mayCarry(logic, d, propertyType, undefined)) fed.values.push(d);
+      for (const d of root.declarations ?? []) if (mayCarry(logic, d, propertyType)) fed.values.push(d);
     }
   };
   for (const assignment of result.carries) feedProperty(assignment);
@@ -446,8 +503,9 @@ function commitsOf(logic, file, read, result, fed) {
         : ts.isPropertyAccessExpression(target) ? checker.getSymbolAtLocation(target.name) : undefined;
       if (!symbol) break;
       const type = checker.getTypeAtLocation(target);
+      if (holdsNoCopy) break;
       for (const root of checker.getRootSymbols(symbol)) {
-        for (const d of root.declarations ?? []) if (mayCarry(logic, d, type, symbol)) fed.values.push(d);
+        for (const d of root.declarations ?? []) if (mayCarry(logic, d, type)) fed.values.push(d);
       }
       break;
     }
@@ -527,7 +585,7 @@ function feedFromPatterns(logic, files, sets) {
   };
   const feed = (decl) => {
     for (const target of bindingTargets(decl)) {
-      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name), checker.getSymbolAtLocation(target.name))) sets.values.add(target.decl);
+      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name))) sets.values.add(target.decl);
     }
   };
   for (const file of files) {
@@ -596,22 +654,174 @@ function candidatesOf(logic, file, carriers) {
       out.push({ node: site.tsNode, kind: 'meaning', line: siteReads[0].line, col: siteReads[0].col });
     }
   }
+  implicitCounts(t, logic, file, out);
   // view(): only `$state(view(…))` / `$state.raw(view(…))` declarations with a literal reason make view values
-  if (file.source.includes('view(')) {
-    const roots = new Map(logic.viewRoots(file).map((v) => [v.call, v]));
-    const seen = new Set();
+  // (every file is walked: `view` may be imported under another name, which only the symbol tells)
+  const roots = new Map(logic.viewRoots(file).map((v) => [v.call, v]));
+  const seen = new Set();
+  const visit = (n) => {
+    if (logic.isViewCall(n) && !seen.has(n)) {
+      seen.add(n);
+      const root = roots.get(n);
+      if (!root || root.reason === null) out.push({ node: n, kind: 'view-misuse', line: 0, col: 0 });
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const st of logic.scriptRoots(file)) visit(st);
+  for (const e of logic.templateExpressions(file)) visit(e.tsNode);
+  return { candidates: out, fed };
+}
+
+/** `++`, `--` and the arithmetic compound assignments (`+=`, `-=` …; `??=` and the logical ones set a value, they count nothing). */
+const COUNTING = new Set([K.PlusEqualsToken, K.MinusEqualsToken, K.AsteriskEqualsToken, K.SlashEqualsToken, K.PercentEqualsToken,
+  K.AsteriskAsteriskEqualsToken, K.LessThanLessThanEqualsToken, K.GreaterThanGreaterThanEqualsToken,
+  K.GreaterThanGreaterThanGreaterThanEqualsToken, K.AmpersandEqualsToken, K.BarEqualsToken, K.CaretEqualsToken]);
+
+/**
+ * Implicit flow (§9.1 b, a count the person reads): `c++` / `n += 2` of a variable or field declared outside the control
+ * statement, inside the body of a `for…of`, `for`, `while` or `do` or a branch of an `if` / `switch` whose condition (or
+ * list) holds a payload or carrier read. The count is then a function of the payload though no read stands in it, so
+ * neither `p.rows.filter(…).length` nor `c += x.n` (which holds a read) is the only spelling. A plain assignment of a
+ * literal in such a branch (`label = 'Alpha'`) stays allowed, as the presentation per value of form 4, and so does a view
+ * value (a selection or a page counter that stays in the window).
+ */
+function implicitCounts(t, logic, file, out) {
+  const { checker } = t;
+  const controlOf = (n) => {
+    for (let c = n, a = n.parent; a && !ts.isFunctionLike(a); c = a, a = a.parent) {
+      const test = ts.isIfStatement(a) && (c === a.thenStatement || c === a.elseStatement) ? a.expression
+        : (ts.isWhileStatement(a) || ts.isDoStatement(a) || ts.isForOfStatement(a) || ts.isForInStatement(a)) && c === a.statement ? a.expression
+          : ts.isForStatement(a) && c === a.statement ? a.condition
+            : ts.isCaseBlock(a) ? a.parent.expression : null;
+      if (test && t.holdsRead(file, test)) return ts.isCaseBlock(a) ? a.parent : a;
+    }
+    return null;
+  };
+  const visit = (n) => {
+    let target = null;
+    if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === K.PlusPlusToken || n.operator === K.MinusMinusToken)) target = n.operand;
+    else if (ts.isBinaryExpression(n) && COUNTING.has(n.operatorToken.kind)) target = n.left;
+    if (target) {
+      while (ts.isParenthesizedExpression(target) || ts.isNonNullExpression(target)) target = target.expression;
+      const control = controlOf(n);
+      const symbol = ts.isIdentifier(target) ? checker.getSymbolAtLocation(target) : ts.isPropertyAccessExpression(target) ? checker.getSymbolAtLocation(target.name) : undefined;
+      const decl = symbol?.valueDeclaration;
+      const declaredInside = !!control && !!decl && decl.getSourceFile() === file.sf && decl.pos >= control.pos && decl.end <= control.end;
+      if (control && !declaredInside && !logic.isViewSymbol(symbol) && !t.isV(target)) out.push({ node: n, kind: 'arith', line: 0, col: 0 });
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const st of logic.scriptRoots(file)) visit(st);
+}
+
+/**
+ * R1a-1: a tone, dim, badge or off a model or a template chooses from payload without the choice standing in the meaning
+ * position itself: `const t = r.state === 'a' ? 'good' : 'bad'` then `tone={t}`, `tone={toneOf(r)}` with a function that
+ * returns by a payload test, `{ tone: on ? 'good' : 'none' }` in a model. The choice is a "derived" value: a conditional whose
+ * test holds a payload read, a variable / field / `$derived` initialised with one, or a call of an in-scope function that
+ * returns one (or returns inside a branch or `case` of a payload test). A derived value in a meaning position (a template
+ * `tone` / `dim` / `badge` / `off` prop or a meaning `class:`, or a script property, variable or field of that name) is a
+ * `meaning` finding at that expression. A value passed on as is (a prop, a parameter, `r.tone`) is not derived. The
+ * `class="… {c ? 'bad' : ''}"` string route is left out: `class=` strings carry classes that mean nothing.
+ */
+function derivedMeaning(logic, file) {
+  const t = tools(logic);
+  const out = [];
+  const memo = new Map();
+  const tainted = new Map();
+  /** A test "holds payload": it holds a read, or names a variable initialised by an expression that does (`const on = f(c.x)`
+   * is a finding of its own, so its value is no carrier, yet `on ? 'good' : 'none'` still chooses by the payload). */
+  const readsIn = (node) => {
+    const f = logic.fileOf(node.getSourceFile());
+    if (!f || !f.inScope) return false;
+    if (t.holdsRead(f, node)) return true;
+    if (tainted.has(node)) return tainted.get(node);
+    tainted.set(node, false);
+    let found = false;
     const visit = (n) => {
-      if (logic.isViewCall(n) && !seen.has(n)) {
-        seen.add(n);
-        const root = roots.get(n);
-        if (!root || root.reason === null) out.push({ node: n, kind: 'view-misuse', line: 0, col: 0 });
+      if (found || ts.isFunctionLike(n)) return;
+      if (ts.isIdentifier(n)) {
+        const decl = t.checker.getSymbolAtLocation(n)?.valueDeclaration;
+        if (decl && ts.isVariableDeclaration(decl) && decl.initializer && t.inScopeDecl(decl) && readsIn(decl.initializer)) found = true;
       }
       ts.forEachChild(n, visit);
     };
-    for (const st of logic.scriptRoots(file)) visit(st);
-    for (const e of logic.templateExpressions(file)) visit(e.tsNode);
+    visit(node);
+    tainted.set(node, found);
+    return found;
+  };
+  /** A `return` in `fn`'s own body (not a nested function's), with whether a payload test guards it. */
+  const returnsOf = (fn) => {
+    const found = [];
+    const visit = (n, guarded) => {
+      if (ts.isFunctionLike(n) && n !== fn) return;
+      if (ts.isReturnStatement(n) && n.expression) found.push({ expression: n.expression, guarded });
+      if (ts.isIfStatement(n)) {
+        const g = guarded || readsIn(n.expression);
+        visit(n.thenStatement, g);
+        if (n.elseStatement) visit(n.elseStatement, g);
+        return;
+      }
+      if (ts.isSwitchStatement(n)) {
+        const g = guarded || readsIn(n.expression);
+        for (const c of n.caseBlock.clauses) for (const st of c.statements) visit(st, g);
+        return;
+      }
+      ts.forEachChild(n, (c) => visit(c, guarded));
+    };
+    if (fn.body && ts.isBlock(fn.body)) visit(fn.body, false);
+    else if (fn.body) found.push({ expression: fn.body, guarded: false });
+    return found;
+  };
+  const derivedFn = (fn) => {
+    if (memo.has(fn)) return memo.get(fn);
+    memo.set(fn, false);                                                  // a function that calls itself is no choice by itself
+    const result = returnsOf(fn).some((r) => (r.guarded && !readAsIs(r.expression)) || isDerived(r.expression));
+    memo.set(fn, result);
+    return result;
+  };
+  /** Whether `e` (stripped) is a payload read as is, a literal or a view value: the allowed forms of a returned value. */
+  const readAsIs = (e) => {
+    e = stripped(e);
+    return !!logic.fileOf(e.getSourceFile()) && (ts.isIdentifier(e) || ts.isPropertyAccessExpression(e)) && t.holdsRead(logic.fileOf(e.getSourceFile()), e)
+      && !ts.isConditionalExpression(e);
+  };
+  const isDerived = (e) => {
+    e = stripped(e);
+    if (ts.isConditionalExpression(e)) return readsIn(e.condition);
+    if (ts.isCallExpression(e)) {
+      const c = e.expression;
+      if (ts.isIdentifier(c) && c.text === '$derived') return e.arguments[0] ? isDerived(e.arguments[0]) : false;
+      if (ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) && c.expression.text === '$derived' && c.name.text === 'by') {
+        const f = e.arguments[0];
+        return !!f && ts.isFunctionLike(f) && derivedFn(f);
+      }
+      const { decl } = t.calleeDecl(e);
+      return !!decl && ts.isFunctionLike(decl) && !!decl.body && t.inScopeDecl(decl) && derivedFn(decl);
+    }
+    if (ts.isIdentifier(e) || ts.isPropertyAccessExpression(e)) {
+      const symbol = t.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(e) ? e.name : e);
+      const decl = symbol?.valueDeclaration;
+      if (!decl || !t.inScopeDecl(decl) || !(ts.isVariableDeclaration(decl) || ts.isPropertyDeclaration(decl)) || !decl.initializer) return false;
+      if (memo.has(decl)) return memo.get(decl);
+      memo.set(decl, false);
+      const result = isDerived(decl.initializer);
+      memo.set(decl, result);
+      return result;
+    }
+    return false;
+  };
+  const meaningName = (name) => !!name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) && MEANING_PROPS.includes(name.text);
+  for (const e of logic.templateExpressions(file)) {
+    if (isMeaningSite(e) && isDerived(e.tsNode)) out.push({ node: e.tsNode, kind: 'meaning', line: e.line, col: e.col });
   }
-  return { candidates: out, fed };
+  const visit = (n) => {
+    const initializer = (ts.isPropertyAssignment(n) || ts.isVariableDeclaration(n) || ts.isPropertyDeclaration(n)) && meaningName(n.name) ? n.initializer : null;
+    if (initializer && isDerived(initializer)) out.push({ node: stripped(initializer), kind: 'meaning', line: 0, col: 0 });
+    ts.forEachChild(n, visit);
+  };
+  for (const st of logic.scriptRoots(file)) visit(st);
+  return out;
 }
 
 const PRECEDENCE = (kind) => (kind === 'view-misuse' ? 0 : kind === 'meaning' ? 2 : 1);
@@ -687,6 +897,7 @@ export function deriveRun(logic, { file = null, carriers: follow = true } = {}) 
     feedFromPatterns(logic, scoped, sets);
     if (sets.values.size + sets.functions.size === size) break;
   }
+  for (const f of scoped) walked.get(f).candidates.push(...derivedMeaning(logic, f));
   const findings = [];
   for (const f of scoped) if (file === null || f.path === file) findings.push(...findingsOf(logic, f, walked.get(f).candidates));
   return { findings: findings.sort(byPlace), rounds, carriers: { values: sets.values.size, functions: sets.functions.size }, declarations: sets };

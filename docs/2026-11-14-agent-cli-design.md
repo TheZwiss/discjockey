@@ -857,6 +857,8 @@ The CLI prints the payloads whole (§8.1), so the window can show more than the 
 TypeScript. Four checks make that fail (C4, R41, R42), from the cheapest to the most complete:
 
 1. **`derive` (static and type-aware; `scripts/logic.mjs`, part of `npm run check`).** In `hub-ui/src/{pages,lib}`
+   and the two shell files `src/App.svelte` and `src/main.ts` (§9.1 speaks of the window, not of two directories; the
+   routing and toast choices they make from payload are window logic too)
    (except `lib/bridge/**`, `lib/format.ts`, `lib/view.ts`, `lib/dev/**`, `pages/*/fake.ts` and tests: `program.mjs`'s
    `IN_SCOPE` minus `OUT_OF_SCOPE`), every expression that **reads** a payload value (not only those that reach the
    screen: a text node, an attribute, a block's prop, a `class:` or `style:` directive, an `{#if}` condition, an

@@ -50,7 +50,7 @@ describe('the fixture app', () => {
 
   it('names its constants: the kinds, the meaning props and the twenty meaning classes', () => {
     expect(KINDS).toEqual(['arith', 'compare', 'method', 'lookup', 'string', 'call', 'cast', 'meaning', 'view-misuse']);
-    expect(MEANING_PROPS).toEqual(['tone', 'dim', 'badge']);
+    expect(MEANING_PROPS).toEqual(['tone', 'dim', 'badge', 'off']);
     expect(MEANING_CLASSES).toHaveLength(20);
   });
 });
@@ -103,7 +103,9 @@ const CARRIER_CASES = [
   'src/lib/bad-arith--carrier-destructure.ts',
   'src/lib/bad-arith--carrier-field.svelte.ts',
   'src/lib/bad-arith--carrier-local.ts',
+  'src/lib/bad-arith--carrier-object-copy.ts',
   'src/lib/bad-arith--carrier-return.ts',
+  'src/lib/bad-arith--carrier-view-sink.svelte.ts',
   'src/lib/bad-compare--carrier-param.ts',
   'src/pages/f/bad-compare--carrier-derived-by.svelte',
   'src/pages/f/bad-compare--carrier-each.svelte',
@@ -208,8 +210,8 @@ describe('deriveRule', () => {
 
   it('one exact entry per place: nothing fails and the summary counts debt and view', () => {
     const entries = places().map((p, i) => (i % 9 === 0 ? { file: p.file, at: p.at, count: p.count, reason: 'width', why: 'a bar width' } : entry(p)));
-    const views = entries.filter((e) => e.reason === 'width').length;   // each of them holds one finding
-    expect(views).toBeGreaterThan(2);
+    const views = entries.filter((e) => e.reason === 'width').reduce((n, e) => n + e.count, 0);   // the findings of the view places
+    expect(entries.filter((e) => e.reason === 'width').length).toBeGreaterThan(2);
     const r = run(write('exact.json', entries));
     expect(r.failing).toBe(0);
     expect(r.lines).toEqual([`derive: ${findings.length} findings in ${entries.length} places · ${findings.length} allowed (${findings.length - views} debt, ${views} view) · 0 failing`]);
