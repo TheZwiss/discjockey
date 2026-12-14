@@ -8,6 +8,8 @@
 //                                                gallery and shell shots: the rendered rule only, no design rules); a full
 //                                                run also fails a component no screen shot mounts (the `mounted` rule: the
 //                                                fake-mode plugin logic/mount-plugin.mjs records each mount)
+//                                                Every run also compares each shot's declared `reads` (shots.json) with the bridge
+//                                                reads its render job recorded (the reads rule; written by scripts/shots-reads.mjs)
 //   node scripts/rules.mjs --page sync --force   one page, even if it isn't flagged yet (while it is being built)
 //   node scripts/rules.mjs --rendered-only       only the `rendered` rule (and, on a full run, `mounted`) (every shown string, tone, dim and list order
 //                                                traces to the source or the payload, else it stands in
@@ -24,12 +26,13 @@ import { webkit } from 'playwright';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { WORKERS, collectInPage, loadShots, mutePlayback, openShot, pageNames, parseSizes, pool, renderSize, root, sizesFor, startServer } from './shot-lib.mjs';
+import { WORKERS, collectInPage, loadShots, mutePlayback, openShot, pageNames, parseSizes, pool, recordedCalls, renderSize, root, sizesFor, startServer } from './shot-lib.mjs';
 import { resolveAttrs } from './logic/attr-site.mjs';
 import { BASELINE_FILE, emptySeen, filterKnown, keyOf, readBaseline, stale, writePage } from './logic/baseline.mjs';
 import { fixedText } from './logic/fixed-text.mjs';
 import { fmtAtoms, trace } from './logic/trace.mjs';
 import { addMounts, emptyMounts, mountVerdict, scopeFiles } from './logic/mount-plugin.mjs';
+import { notReadMethods, readsOf, readsVerdict } from './logic/reads.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, 'rules-fixtures');
@@ -165,6 +168,25 @@ async function readMounts(page) {
   }
 }
 
+// ---- the reads declarations (issue 39 phase 5, group H2) -------------------------------------------------------------
+// On each shot's render job of every run (a full run, --rendered-only, --page, --only, --write-rendered-baseline: a
+// declaration is never debt) the fake's call log is read as the first thing after openShot (before the design rules or
+// any other evaluate, so the writer, scripts/shots-reads.mjs, and this check see the same page at the same moment).
+// Its distinct bridge reads (logic/reads.mjs: no writes, no window-only methods) must equal the shot's declared `reads`.
+
+// The FAIL lines of one render job's log (`calls`: the method names, or null when the page had none) and its tally.
+function readsLines(shot, label, calls, notReads, tally) {
+  tally.checked++;
+  if (!calls) {
+    tally.differ++;
+    return [`FAIL ${label} reads: no call log`];
+  }
+  const verdict = readsVerdict(shot, readsOf(calls, notReads));
+  if (!verdict) return [];
+  tally.differ++;
+  return [`FAIL ${label} ${verdict}`];
+}
+
 async function check(a) {
   const flagged = redesigned();
   const known = pageNames();
@@ -198,6 +220,13 @@ async function check(a) {
   if (!shots.length) { console.log(`${designPages} redesigned pages · ${skipped} skipped`); return; }
 
   const sets = fixedSets(shots);
+  let notReads;
+  try {
+    notReads = notReadMethods(root);
+  } catch (e) {
+    fail(`contract: ${e.message.split('\n')[0]}`);
+  }
+  const readsTally = { checked: 0, differ: 0 };
   const seen = {};         // page → emptySeen(): every rendered problem its render jobs found, known or not
   const incomplete = new Set();   // pages with a render job that did not open or threw
   const unsafe = new Set();       // pages with a site mismatch or a checker miss: never written
@@ -213,7 +242,9 @@ async function check(a) {
     await pool(browser, jobs, a.jobs, async (ctx, { s, size, design, render }) => {
       const label = `${s.name}@${size.w}`;
       const { page, errors, ok } = await openShot(ctx, port, s, size);
+      const calls = render && ok ? await recordedCalls(page) : undefined;
       const lines = errors.map((e) => `FAIL ${label} error: ${e.slice(0, 200)}`);
+      if (calls !== undefined) lines.push(...readsLines(s, label, calls, notReads, readsTally));
       if (ok && design) {
         await page.addScriptTag({ path: rulesPage });
         for (const v of await page.evaluate(() => window.__rules())) lines.push(`FAIL ${label} ${v.rule}: ${v.where}: ${v.detail}`);
@@ -308,6 +339,7 @@ async function check(a) {
     console.log(verdict.summary);
     if (verdict.lines.length) exit = 1;
   } else console.log(`mounted: ${mounts.screen.size} components in these shots (judged on a full run only)`);
+  console.log(`reads: ${readsTally.checked} shots checked · ${readsTally.differ} declared ≠ recorded`);
   const mean = tally.traced ? Math.round(tally.ms / tally.traced) : 0;
   console.log(`rendered: ${tally.traced} shots traced · ${tally.fresh} new · ${tally.stale} stale · attrs ${tally.bySite} by their site, ${tally.byPayload} by the payload · ${(tally.ms / 1000).toFixed(1)} s in the pass, ${mean} ms per shot`);
   if (exit) process.exit(1);
