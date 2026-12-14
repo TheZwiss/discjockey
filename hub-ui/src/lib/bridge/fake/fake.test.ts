@@ -982,6 +982,8 @@ describe('freezeLine and a frozen replay', () => {
     expect(freezeLine('inPause')).toBe(SYNC_LINES.inPause);
     expect(freezeLine(null)).toBeNull();
     expect(freezeLine('')).toBeNull();
+    // not a line: a prototype name, a negative or fractional number (R2-8)
+    for (const raw of ['constructor', 'toString', '__proto__', '-3', '1.5', '0']) expect(freezeLine(raw), raw).toBeNull();
     expect(freezeLine('0')).toBeNull();
     expect(freezeLine('nowhere')).toBeNull();
   });

@@ -94,9 +94,9 @@
    "steps": [{ "wait": "[data-test=existing-list-row-library]" }, { "sleep": 400 }] },
  { "name": "setup-existing-added", "route": "#/setup/existing", "scenario": "setup_existing_added", "reads": ["app_update", "job_status", "setup_check_tools", "setup_status", "sidebar", "watched_folders"],
    "steps": [{ "wait": "[data-test=existing-list-row-2]" }, { "sleep": 400 }] },
- { "name": "setup-existing-importing", "route": "#/setup/existing", "scenario": "setup_existing_empty", "reads": ["app_update", "check_import_folder", "job_status", "setup_check_tools", "setup_status", "sidebar", "watched_folders"],
+ { "name": "setup-existing-importing", "route": "#/setup/existing", "scenario": "setup_existing_empty", "query": { "holdImport": "24" }, "reads": ["app_update", "check_import_folder", "job_status", "setup_check_tools", "setup_status", "sidebar", "watched_folders"],
    "steps": [{ "wait": "[data-test=existing-add]" }, { "click": "[data-test=existing-add]" },
-     { "wait": "[data-test=existing-import-line]" }, { "sleep": 400 }] },
+     { "wait": "[data-test=existing-import-line]:has-text('24 of 180')" }] },
  {"name": "setup-downloads-auto", "route": "#/setup/downloads", "scenario": "setup:downloads-auto", "reads": ["app_update", "downloads_view", "find_logins", "job_status", "setup_check_tools", "setup_status", "sidebar"], "steps": [{"wait": "[data-test=setup-card-upgrades] [data-test=auto-upgrade-switch][aria-checked=true]"}, {"wait": "[data-test=setup-card-soundcloud] [data-compact]"}, {"sleep": 400}]},
  {"name": "setup-downloads-auto-off", "route": "#/setup/downloads", "scenario": "setup:downloads-auto", "reads": ["app_update", "downloads_view", "find_logins", "job_status", "setup_check_tools", "setup_status", "sidebar"], "steps": [{"wait": "[data-test=setup-card-upgrades] [data-test=auto-upgrade-switch][aria-checked=true]"}, {"click": "[data-test=setup-card-upgrades] [data-test=auto-upgrade-switch]"}, {"wait": "[data-test=setup-card-upgrades] [data-test=auto-upgrade-switch][aria-checked=false]"}, {"sleep": 400}]}
 ]

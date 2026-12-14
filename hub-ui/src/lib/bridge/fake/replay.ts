@@ -47,8 +47,8 @@ export const SYNC_LINES = {
 export function freezeLine(raw: string | null): number | null {
   if (!raw) return null;
   const n = Number(raw);
-  if (Number.isFinite(n)) return n || null;
-  return (SYNC_LINES as Record<string, number>)[raw] ?? null;
+  if (Number.isFinite(n)) return Number.isInteger(n) && n > 0 ? n : null;
+  return Object.hasOwn(SYNC_LINES, raw) ? (SYNC_LINES as Record<string, number>)[raw] : null;
 }
 
 /** What Python's job_status() keeps per job (jobs.py JobRecord). */

@@ -77,6 +77,16 @@ describe('scope of a row', () => {
   it('reads an event like an answer', () => {
     expect(strings([['Event word']], [{ type: 'Thing', label: 'Event word' }])).toEqual([]);
   });
+
+  it('known limit: an id shared by two kinds scopes both (R2-5)', () => {
+    const pool = [{ tracks: [{ id: 1, title: 'Track one' }], playlists: [{ id: 1, name: 'Hard Bounce' }] }];
+    expect(strings([['Hard Bounce', '1'], ['Track one', '1']], pool)).toEqual([]);
+  });
+
+  it('known limit: a foreign key makes the referring object part of the item scope (R2-5)', () => {
+    const pool = [{ sources: [{ id: 'qobuz' }], tracks: [{ id: 't1', source_id: 'qobuz', plays: 9001 }] }];
+    expect(strings([['9001', 'qobuz']], pool)).toEqual([]);
+  });
 });
 
 describe('patterns', () => {
@@ -168,6 +178,12 @@ describe('attributes', () => {
     const pool = [{ rows: [{ id: 'a', tone: 'warn' }, { id: 'b', tone: 'good' }] }];
     const got = run([attr('warn', 'a'), attr('warn', 'b')], pool);
     expect(got).toEqual([{ kind: 'attr', where: 'row', name: 'tone', value: 'warn', detail: 'data-tone="warn" is no field of its item' }]);
+  });
+
+  it('known limit: it passes on the word, not the field (R2-2)', () => {
+    const pool = [{ rows: [{ id: 'a', status: 'ok', ready: true }] }];
+    // a tone the window chose from another field still passes when the item's payload holds that word
+    expect(run([attr('ok', 'a'), attr('ok', null), { ...attr('true', 'a'), name: 'dim' }], pool)).toEqual([]);
   });
 
   it('reads outside any item against the whole pool', () => {

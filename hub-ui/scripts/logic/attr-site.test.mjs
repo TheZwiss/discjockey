@@ -97,7 +97,42 @@ describe('through sites', () => {
   });
 });
 
+describe('a ListRow dim is written as off (R2-1)', () => {
+  const ROW = 'src/lib/components/ListRow.svelte';
+  const meaning = (off) => ({ [`${ROW}:57:0`]: { 'data-dim': through }, [`${P}:20:2`]: { off } });
+  const sites = [`${ROW}:57:0`, `ListRow@${P}:20:2`];
+
+  it('a dim through ending in a tag\'s off static passes when equal', () => {
+    expect(run([attr('dim', 'false', sites)], meaning(stat('false')))).toEqual({ problems: [], rest: [], unknown: [], bySite: 1 });
+  });
+
+  it('is a problem when the tag\'s off static says another value', () => {
+    const r = run([attr('dim', 'true', sites)], meaning(stat('false')));
+    expect(r.problems).toHaveLength(1);
+    expect(r.problems[0].detail).toBe(`data-dim="true", but its site ${P}:20 writes "false"`);
+  });
+
+  it('an off={expr} goes to the payload pass', () => {
+    const a = attr('dim', 'true', sites);
+    expect(run([a], meaning(expr))).toEqual({ problems: [], rest: [a], unknown: [], bySite: 0 });
+  });
+
+  it('only a dim reads off: a tone does not', () => {
+    const m = { [`${BADGE}:18:2`]: { 'data-tone': through }, [`${P}:30:4`]: { off: stat('warn') } };
+    const a = attr('tone', 'warn', [`${BADGE}:18:2`, `Badge@${P}:30:4`]);
+    expect(run([a], m).unknown).toEqual([`${P}:30:4`]);
+  });
+});
+
 describe('everything else', () => {
+  it('known limit: a tag with no stack entry lets the search end at an outer tag of the same name (R2-4)', () => {
+    // the inner `<Surface tone={expr}>` has no entry in the stack; the outer one writes "warn", the shown value
+    const meaning = { [`${SURFACE}:106:0`]: { 'data-tone': through }, [`${P}:10:2`]: { tone: stat('warn') } };
+    const a = attr('tone', 'warn', [`${SURFACE}:106:0`, `Surface@${P}:10:2`]);
+    expect(run([a], meaning)).toEqual({ problems: [], rest: [], unknown: [], bySite: 1 });
+  });
+
+
   it('an expr site goes to the payload pass', () => {
     const meaning = { 'a:1:0': { 'data-tone': expr } };
     const a = attr('tone', 'good', ['a:1:0']);

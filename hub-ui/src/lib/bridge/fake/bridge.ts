@@ -72,7 +72,7 @@ function accountCheck(service: 'youtube' | 'soundcloud', browser: Browser): Acco
 }
 
 /** `prepare` (tests): sets data on the state after the scenario did, before the bridge reads it */
-export type FakeOptions = { speed?: number; freeze?: number | null; emit?: (e: HubEvent) => void; prepare?: (s: FakeState) => void };
+export type FakeOptions = { speed?: number; freeze?: number | null; holdImport?: number | null; emit?: (e: HubEvent) => void; prepare?: (s: FakeState) => void };
 export type FakeContext = {
   s: FakeState;
   speed: number;
@@ -144,6 +144,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   pageScenarios()[scenario]?.(s);
   opts.prepare?.(s);
   const speed = opts.speed ?? 1;
+  const holdImport = opts.holdImport ?? null;   // an import stands still after this many files are read (see runImport)
   const emitRaw = opts.emit ?? (() => {});
   let nextJob = 1;
   let lastRead = s.previewRead ? 1 : 0;        // the newest stored read (`read:<n>`): a refresh and a sync's own read raise it
@@ -278,7 +279,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const run: ImportRun = { stopped: false, hold: !!opts.hold };
     return startJob('import', null, (finish) => {
       importRun = run;
-      void runImport(ctx, run, (...args) => { importRun = null; finish(...args); }, opts);
+      void runImport(ctx, run, (...args) => { importRun = null; finish(...args); }, { ...opts, holdAt: holdImport });
     });
   }
 

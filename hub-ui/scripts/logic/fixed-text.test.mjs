@@ -176,11 +176,12 @@ describe('the real tree', () => {
     expect(Object.values(real.attrSites.meaning).some((r) => r.tone?.kind === 'static')).toBe(true);
     expect(records('src/lib/components/Badge.svelte')).toContainEqual({ kind: 'through' });
     expect(records('src/lib/components/Surface.svelte')).toContainEqual({ kind: 'through' });   // data-tone={rest['data-tone'] ?? toneProp}
+    expect(records('src/lib/components/ListRow.svelte')).toContainEqual({ kind: 'through' });   // data-dim={off} (R2-1)
     expect(real.attrSites.tags.length).toBeGreaterThan(500);
   });
 });
 
-describe('attrSites: where tone, badge and dim are written', () => {
+describe('attrSites: where tone, badge, dim and off are written', () => {
   const SITES = 'src/pages/p/Sites.svelte';
   const BOX = 'src/lib/components/Box.svelte';
   const at = (file, line) => `${file}:${line}:0`;
@@ -198,7 +199,7 @@ describe('attrSites: where tone, badge and dim are written', () => {
   it('keys every component tag by file:line:column, <Panel /> included', () => {
     expect(sites.tags).toEqual([
       at(BOX, 8), at(BOX, 9), at('src/pages/p/Moved.svelte', 8), at('src/pages/p/Shadowed.svelte', 10), 'src/pages/p/Shadowed.svelte:8:2',
-      ...[11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((l) => at(SITES, l)),
+      ...[11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 27, 28].map((l) => at(SITES, l)),
     ]);
   });
 
@@ -208,6 +209,12 @@ describe('attrSites: where tone, badge and dim are written', () => {
     expect(sites.meaning[at(SITES, 17)]).toEqual({ dim: staticOf('true') });
     expect(sites.meaning[at(SITES, 19)]).toEqual({ dim: staticOf('false') });
     expect(sites.meaning[at(SITES, 23)]).toEqual({ 'data-tone': staticOf('good') });
+    expect(sites.meaning[at(SITES, 27)]).toEqual({ off: staticOf('false') });   // <ListRow off={false}>
+  });
+
+  it('a bare attribute is "true" on a component and the empty string on an element (Svelte renders data-dim="")', () => {
+    expect(sites.meaning[at(SITES, 17)]).toEqual({ dim: staticOf('true') });       // <Chip dim />
+    expect(sites.meaning[at(SITES, 30)]).toEqual({ 'data-dim': staticOf('') });    // <div data-dim>
   });
 
   it('records what a file only hands on as through, under the external name of the attribute', () => {
@@ -217,6 +224,8 @@ describe('attrSites: where tone, badge and dim are written', () => {
     expect(sites.meaning[at(SITES, 22)]).toEqual({ 'data-tone': through });
     expect(sites.meaning[at(SITES, 24)]).toEqual({ 'data-dim': through });
     expect(sites.meaning[at(SITES, 25)]).toEqual({ 'data-tone': through });  // rest['data-tone'] ?? tone
+    expect(sites.meaning[at(SITES, 29)]).toEqual({ 'data-dim': through });   // data-dim={off}: ListRow's name for a dim
+    expect(sites.meaning[at(SITES, 28)]).toEqual({ off: expr });             // <ListRow off={d}>: `d` is the dim prop, not `off`
     expect(sites.meaning[at(BOX, 8)]).toEqual({ tone: through });            // `tone: toneProp`
     expect(sites.meaning[at(BOX, 10)]).toEqual({ 'data-tone': through });
   });
@@ -233,10 +242,10 @@ describe('attrSites: where tone, badge and dim are written', () => {
     expect(sites.meaning[at('src/pages/p/Moved.svelte', 8)]).toEqual({ tone: expr });      // `tone = 'x'`
   });
 
-  it('leaves out a tag that writes none of the six names, and a spread', () => {
+  it('leaves out a tag that writes none of those names, and a spread', () => {
     expect(sites.meaning).not.toHaveProperty(at(SITES, 20));   // <Panel />
     expect(sites.meaning).not.toHaveProperty(at(SITES, 26));   // <div {...rest}>
-    expect(Object.keys(sites.meaning)).toHaveLength(20);
+    expect(Object.keys(sites.meaning)).toHaveLength(24);
   });
 
   describe('positions equal the ones svelte compiles into its dev build', () => {

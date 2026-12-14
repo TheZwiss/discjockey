@@ -72,6 +72,10 @@ async function compose(ctx, leftPng, rightPng, file, name, scale = 1.15) {
 const a = args(process.argv.slice(2));
 const sizes = parseSizes(a.sizes);
 const shots = loadShots(a.all ? pageNames() : [a.page], a.only);
+if (a.only) {   // a shot named on no page is a typo, not an empty run
+  const missing = a.only.filter((n) => !shots.some((x) => x.name === n));
+  if (missing.length) usage(`no shot named ${missing.join(', ')} in ${a.all ? 'any page' : `page "${a.page}"`}`);
+}
 if (!shots.length) { console.log('No shots.'); process.exit(0); }
 mkdirSync(a.out, { recursive: true });
 const server = a.serve ? await startServer() : null;

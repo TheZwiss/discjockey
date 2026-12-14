@@ -38,6 +38,8 @@ describe('shots.mjs usage errors', () => {
     [[], 'Give --page <page> or --all'],
     [['--page'], '--page needs a value'],
     [['--page', 'limits', '--serve', '--port', '5170'], 'Give --serve or --port, not both'],
+    [['--page', 'limits', '--only', 'nosuch'], 'no shot named nosuch in page "limits"'],
+    [['--all', '--only', 'nosuch,nope'], 'no shot named nosuch, nope in any page'],
   ])('%j exits 2 saying "%s"', (argv, text) => {
     const r = run('shots.mjs', ...argv);
     expect(r.err).toBe(`shots: ${text}`);

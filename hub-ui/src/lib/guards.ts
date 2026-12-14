@@ -33,6 +33,8 @@ export const BLOCK_MARKERS = ['note', 'banner', 'surface', 'infotip', 'dev', 'hi
   'frame-content', 'frame-foot', 'panel', 'panel-root', 'panel-head', 'panel-fill', 'panel-after', 'panel-foot',
   'page-header', 'max', 'stretch', 'primary', 'read-status', 'catalogue', 'item', 'tone', 'dim', 'badge', 'list',
   'sort-view'] as const;
+// Scanned for them (guards.test.ts): `src/pages`, `src/lib/decisions`, `src/lib/shell`, `src/App.svelte`. `src/lib/components`
+// is not: the blocks are where the six names are written.
 
 /** The block markers written as attributes in a file's markup. A selector that names one (`'[data-panel]'`, a
  *  `querySelector` or a shot's `wait`, with a value or without) reads it and is fine: a name right after `[` is a
@@ -42,16 +44,19 @@ export function handWrittenMarkers(src: string): string[] {
   return [...src.matchAll(new RegExp(`(?<![\\w\\[-])data-(${names})(?=[\\s=>/{])`, 'g'))].map((m) => `data-${m[1]}`);
 }
 
-/** The two hand-written markers pages still carry: the watched-folder flow's note is a page-built box of Hints that
- *  carries the flow's note tone (Settings › Folders, Setup's existing-library step). `file` is relative to
- *  `src/pages`; `count` is how many times the file writes `marker`. Phase 6 rewrites both notes on a block and deletes
- *  the entries; a test fails an entry that no longer matches its file. */
+/** The hand-written markers still carried outside the blocks. `file` is relative to `src`; `count` is how many times
+ *  the file writes `marker`. Phase 6 deletes the entries; a test fails an entry that no longer matches its file. */
 const NOTE_WHY = "the watched-folder flow's note is a page-built box of Hints carrying the flow's note tone; moving it into a block now would move pixels, and phase 6 rewrites both notes on a block";
+const MODEL_TONE_WHY = 'carries a tone a model chose (editLine / checkLine); phase 6 moves it into the engine';
 export const MARKER_EXCEPTIONS: readonly { file: string; marker: string; count: number; why: string }[] = [
-  { file: 'settings/FoldersPanel.svelte', marker: 'data-tone', count: 1,
+  { file: 'pages/settings/FoldersPanel.svelte', marker: 'data-tone', count: 1,
     why: NOTE_WHY },
-  { file: 'setup/StepExisting.svelte', marker: 'data-tone', count: 1,
+  { file: 'pages/setup/StepExisting.svelte', marker: 'data-tone', count: 1,
     why: NOTE_WHY },
+  { file: 'lib/decisions/UpgradeCards.svelte', marker: 'data-tone', count: 1, why: MODEL_TONE_WHY },
+  { file: 'lib/components/FolderField.svelte', marker: 'data-tone', count: 1, why: MODEL_TONE_WHY },
+  { file: 'lib/shell/NowPlayingRow.svelte', marker: 'data-row-hit', count: 1,
+    why: "the foot's now-playing row is its own row, not a ListRow: its title button is the row's hit target, marked by hand (found by R2-7's wider scan; no tone, dim or badge)" },
 ];
 
 /** `found` (a page's `handWrittenMarkers`) minus what `MARKER_EXCEPTIONS` excuses for that file: per exception, at
