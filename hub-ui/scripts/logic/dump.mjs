@@ -6,7 +6,7 @@
 //     view <line>:<col> <name> <reason|->
 //     read <line>:<col> <at> <where> <chain>
 // and one totals line at the end. `view` lines come first; `read` lines are by line, then column.
-import { oneLine } from './program.mjs';
+import { LogicError, oneLine } from './program.mjs';
 
 /**
  * @param {ReturnType<import('./program.mjs').loadProgram>} logic
@@ -18,7 +18,7 @@ export function dumpFiles(logic, paths, { ms }) {
   const t0 = performance.now();
   const named = paths.length > 0;
   const files = named
-    ? paths.map((p) => logic.file(p) ?? (() => { throw new Error(`dumpFiles: ${p} is not in the program`); })())
+    ? paths.map((p) => logic.file(p) ?? (() => { throw new LogicError(`dumpFiles: ${p} is not in the program`); })())
     : logic.files.filter((f) => f.inScope);
 
   const totals = { files: files.length, reads: 0, scriptReads: 0, markupReads: 0, templateExpressions: 0, viewRoots: 0, ms: 0 };

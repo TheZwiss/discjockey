@@ -532,6 +532,12 @@ describe('dump', () => {
   });
 });
 
+describe('dumpFiles refuses a path outside the program', () => {
+  it('with a LogicError (a usage line, never "internal error"), if anything but the CLI ever asks', () => {
+    expect(() => dumpFiles(logic, ['src/none.ts'], { ms: 1 })).toThrow(LogicError);
+  });
+});
+
 describe('logic.mjs', () => {
   const script = join(HUB_UI, 'scripts', 'logic.mjs');
   const cli = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: HUB_UI, encoding: 'utf8' });
