@@ -43,7 +43,9 @@ export const PAYLOAD_FILES = ['src/lib/bridge/types.gen.ts', 'src/lib/bridge/typ
 /** The bridge's one client (`export const api`) and the formatting helpers, root-relative like PAYLOAD_FILES. */
 export const BRIDGE_CLIENT = 'src/lib/bridge/client.ts';
 export const FORMAT_FILE = 'src/lib/format.ts';
-export const IN_SCOPE = ['src/pages/**', 'src/lib/**'];
+// The window is the pages, the lib and the two shell files that hold payload-conditioned logic (`main.ts`: the first-run
+// route; `App.svelte`: the toasts of a dropped file).
+export const IN_SCOPE = ['src/pages/**', 'src/lib/**', 'src/App.svelte', 'src/main.ts'];
 // `src/pages/*/fake.ts` are the fake engine's page scenarios (imported only by the fake bridge and their own tests):
 // design §9.1 is about the window, and `src/lib/bridge/fake/` is out of scope for the same reason.
 export const OUT_OF_SCOPE = ['src/lib/bridge/**', 'src/lib/format.ts', 'src/lib/view.ts', 'src/lib/dev/**', 'src/pages/*/fake.ts', '**/*.test.ts'];

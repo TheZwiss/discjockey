@@ -20,7 +20,7 @@
 // gives nothing: derive owns it. A pure number ("0", "60", "12,5%") is no literal: the check exists to catch a
 // computed number, and `padStart(2, '0')` or `width="60%"` must not let a shown "0" or "60" pass.
 //
-// Files: the files of the rules' scope (`inScope`), `src/App.svelte`, the `extra` globs (the base page's gallery),
+// Files: the files of the rules' scope (`inScope`: pages, lib, `src/App.svelte`, `src/main.ts`), the `extra` globs (the base page's gallery),
 // and `src/lib/format.ts` for its literals only (its constants and fixed returns are shown as they stand). Never
 // `src/lib/bridge/**` (the fake's data would pass as "fixed") and never tests, not even through `extra`.
 //
@@ -76,7 +76,6 @@ import ts from 'typescript';
 import { parse } from 'svelte/compiler';
 import { FORMAT_FILE, HUB_UI, LogicError, inScope, templateSites } from './program.mjs';
 
-const APP_FILE = 'src/App.svelte';
 const BRIDGE_GLOB = 'src/lib/bridge/**';
 const TEST_GLOB = '**/*.test.ts';
 const TEXT_ATTRS = new Set(['title', 'aria-label', 'placeholder', 'alt']);
@@ -93,7 +92,7 @@ const hasWord = (s) => /[\p{L}\p{N}]/u.test(s);
 function readable(rel, extra) {
   if (rel.endsWith('.d.ts')) return false;
   if (matchesGlob(rel, BRIDGE_GLOB) || matchesGlob(rel, TEST_GLOB)) return false;
-  return inScope(rel) || rel === APP_FILE || extra.some((g) => matchesGlob(rel, g));
+  return inScope(rel) || extra.some((g) => matchesGlob(rel, g));
 }
 
 /** Every file under `dir`, root-relative with `/`, sorted. */

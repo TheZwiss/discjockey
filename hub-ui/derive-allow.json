@@ -3500,6 +3500,14 @@
    "group": "V6.1/V6.2"
   },
   {
+   "file": "src/main.ts",
+   "at": "boot",
+   "count": 1,
+   "reason": "debt",
+   "row": 37,
+   "group": "V6.11/V6.12"
+  },
+  {
    "file": "src/pages/dashboard/Page.svelte",
    "at": "next",
    "count": 1,

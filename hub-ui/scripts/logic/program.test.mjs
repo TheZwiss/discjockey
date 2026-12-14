@@ -57,7 +57,9 @@ describe('loading', () => {
     expect(inScope('src/lib/dev/Gallery.svelte')).toBe(false);
     expect(inScope('src/pages/limits/fake.ts')).toBe(false);   // the fake engine's scenarios, not window code
     expect(inScope('src/lib/format.test.ts')).toBe(false);
-    expect(inScope('src/main.ts')).toBe(false);
+    expect(inScope('src/main.ts')).toBe(true);   // the shell files are window code too (design §8.4)
+    expect(inScope('src/App.svelte')).toBe(true);
+    expect(inScope('src/vite-env.d.ts')).toBe(false);
   });
 
   it('viewReasons: the twelve of view.ts, in its order', () => {
