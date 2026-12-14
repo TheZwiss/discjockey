@@ -4,13 +4,13 @@ import type { HubEvent } from '../events';
 import { installFake } from './index';
 
 // createFakeBridge as it is, unless a test sets `around`: a scenario whose build emits, a method that rejects
-const around = vi.hoisted(() => ({ build: null as null | ((opts: { emit(e: unknown): void }) => void), fake: null as null | ((f: Record<string, unknown>) => void) }));
+const around = vi.hoisted(() => ({ build: null as null | ((opts: { emit(e: unknown): void; holdImport?: number | null }) => void), fake: null as null | ((f: Record<string, unknown>) => void) }));
 vi.mock('./bridge', async (original) => {
   const real = await original<typeof import('./bridge')>();
   return {
     ...real,
     createFakeBridge: (...args: Parameters<typeof real.createFakeBridge>) => {
-      around.build?.(args[1] as { emit(e: unknown): void });
+      around.build?.(args[1] as { emit(e: unknown): void; holdImport?: number | null });
       const fake = real.createFakeBridge(...args);
       around.fake?.(fake as unknown as Record<string, unknown>);
       return fake;
@@ -96,5 +96,17 @@ describe('the fake event log', () => {
     installFake('normal');
     expect(window.__fakeEvents![0]).toEqual(e);
     expect(onEvent).toHaveBeenCalledWith(e);
+  });
+
+  it('reads ?holdImport as a whole positive number of files, else none', () => {
+    const held = (search: string) => {
+      let got: number | null | undefined;
+      vi.stubGlobal('location', { search });
+      around.build = (opts) => { got = opts.holdImport; };
+      installFake('normal');
+      return got;
+    };
+    expect(held('?holdImport=24')).toBe(24);
+    for (const bad of ['', '?holdImport=', '?holdImport=0', '?holdImport=-3', '?holdImport=1.5', '?holdImport=abc']) expect(held(bad), bad).toBeNull();
   });
 });

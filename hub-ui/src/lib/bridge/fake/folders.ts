@@ -221,9 +221,11 @@ export function keepFile(ctx: FakeContext, group_id: unknown, file_id: unknown, 
 export type ImportRun = { stopped: boolean; hold: boolean };
 
 /** Runs an import as the body of a write job: scan, tags, sound, link, with `ImportProgress` on a timer. `adding`
- *  is a folder just watched (its files turn up in the scan). `resume` starts mid-way (scenario folders_importing). */
+ *  is a folder just watched (its files turn up in the scan). `resume` starts mid-way (scenario folders_importing).
+ *  `holdAt` (the fake's `holdImport` query) stands still once that many files are read, until Stop: a screenshot of an
+ *  import that is under way does not depend on how fast the machine ran the timer. */
 export async function runImport(ctx: FakeContext, run: ImportRun, finish: Finish,
-  opts: { adding?: FakeFolder; resume?: { phase: 'tags' | 'sound'; done: number } } = {}): Promise<void> {
+  opts: { adding?: FakeFolder; resume?: { phase: 'tags' | 'sound'; done: number }; holdAt?: number | null } = {}): Promise<void> {
   const { s, emit } = ctx;
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms / ctx.speed));
   const progress = (phase: ImportPhase, done: number, total: number) => {
@@ -274,6 +276,10 @@ export async function runImport(ctx: FakeContext, run: ImportRun, finish: Finish
         for (const f of targets) { const part = Math.min(initial.get(f)!, spent); spent -= part; f.waiting = initial.get(f)! - part; }
       }
       progress(phase, done, total);
+      if (phase === 'tags' && opts.holdAt && done >= opts.holdAt && done < total) {
+        while (!run.stopped) await sleep(100);
+        return end(true);
+      }
       if (run.stopped && done < total) return end(true);
     }
   }

@@ -39,12 +39,14 @@ export function installFake(scenario: string): FakeControl {
   const params = new URLSearchParams(location.search);
   const speed = Number(params.get('speed')) || 1;
   const freeze = freezeLine(params.get('freeze'));
+  const held = Number(params.get('holdImport'));   // files read when an import stands still (a screenshot), none when absent
+  const holdImport = Number.isInteger(held) && held > 0 ? held : null;
   // both logs exist before the fake is built: an event emitted while it is built must find its log
   const calls: FakeCall[] = (window.__fakeCalls = []);
   const events: HubEvent[] = (window.__fakeEvents = []);
   // every event of the fake goes through here: logged first, the page gets its own clone
   const emit = (e: HubEvent) => { events.push(clone(e)); window.dj?.onEvent(clone(e)); };
-  const fake = createFakeBridge(scenario, { speed, freeze, emit });
+  const fake = createFakeBridge(scenario, { speed, freeze, holdImport, emit });
   const api: Record<string, (...a: unknown[]) => Promise<unknown>> = {};
   for (const m of CONTRACT_METHODS) {
     api[m] = async (...args: unknown[]) => {
