@@ -457,9 +457,14 @@ function commitsOf(logic, file, read, result, fed) {
   const { checker } = t;
   const { end } = result;
   const valueOfType = result.node;
+  /** An object literal whose carried members are all payload objects (`menu = { row, x: e.clientX }`) holds no copy: `row` is
+   * read through its payload type, and the holder must not become a carrier, or the members beside it (a pointer position)
+   * would read as payload (R1a-6). A member that is a copy (`{ row, n: r.count }`) keeps the whole holder a carrier: an
+   * object passed on whole cannot be followed property by property (a different type declares its properties). */
+  const holdsNoCopy = result.carries.length > 0 && result.carries.every((a) => logic.isPayloadType(t.typeAt(ts.isShorthandPropertyAssignment(a) ? a.name : a.initializer)));
   const feedBinding = (decl) => {
     for (const target of bindingTargets(decl)) {
-      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name))) fed.values.push(target.decl);
+      if (!holdsNoCopy && mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name))) fed.values.push(target.decl);
     }
   };
   const feedProperty = (assignment) => {
@@ -489,6 +494,7 @@ function commitsOf(logic, file, read, result, fed) {
         : ts.isPropertyAccessExpression(target) ? checker.getSymbolAtLocation(target.name) : undefined;
       if (!symbol) break;
       const type = checker.getTypeAtLocation(target);
+      if (holdsNoCopy) break;
       for (const root of checker.getRootSymbols(symbol)) {
         for (const d of root.declarations ?? []) if (mayCarry(logic, d, type)) fed.values.push(d);
       }

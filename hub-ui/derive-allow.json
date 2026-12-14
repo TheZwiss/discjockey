@@ -2423,7 +2423,7 @@
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "MissingFlow.dontWant",
-   "count": 2,
+   "count": 1,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -2968,7 +2968,7 @@
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "browserList",
-   "count": 16,
+   "count": 13,
    "reason": "debt",
    "row": 12,
    "group": "V6.1/V6.2"
@@ -3023,14 +3023,6 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "filterText",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "foldChar",
    "count": 1,
    "reason": "debt",
@@ -3065,14 +3057,6 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldersAround",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "handoff",
-   "count": 1,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -3119,14 +3103,6 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "nameParts",
    "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "noMatch",
-   "count": 1,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"

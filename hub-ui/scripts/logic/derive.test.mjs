@@ -103,6 +103,7 @@ const CARRIER_CASES = [
   'src/lib/bad-arith--carrier-destructure.ts',
   'src/lib/bad-arith--carrier-field.svelte.ts',
   'src/lib/bad-arith--carrier-local.ts',
+  'src/lib/bad-arith--carrier-object-copy.ts',
   'src/lib/bad-arith--carrier-return.ts',
   'src/lib/bad-arith--carrier-view-sink.svelte.ts',
   'src/lib/bad-compare--carrier-param.ts',
