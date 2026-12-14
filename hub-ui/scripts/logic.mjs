@@ -59,8 +59,13 @@ function programPath(logic, arg) {
   return rel;
 }
 
-/** @param {string[]} argv @returns {Promise<number>} the exit code */
-export async function run(argv, out = (s) => process.stdout.write(s)) {
+/**
+ * @param {string[]} argv
+ * @param {(s: string) => void} [out] where the text goes
+ * @param {{ root?: string }} [options] the app to check (the tests use a fixture app); the allow file is the root's
+ * @returns {Promise<number>} the exit code
+ */
+export async function run(argv, out = (s) => process.stdout.write(s), { root = HUB_UI } = {}) {
   const args = parseArgs(argv);
   if (args.help) {
     out(`${USAGE}\n`);
@@ -69,7 +74,7 @@ export async function run(argv, out = (s) => process.stdout.write(s)) {
   if (args.only && !RULES.has(args.only)) usage(`unknown rule ${args.only} (rules: ${[...RULES.keys()].join(', ')})`);
 
   const t0 = performance.now();
-  const logic = loadProgram({ root: HUB_UI });
+  const logic = loadProgram({ root });
   const ms = performance.now() - t0;
 
   if (args.dump) {
@@ -82,11 +87,12 @@ export async function run(argv, out = (s) => process.stdout.write(s)) {
   const names = args.only ? [args.only] : [...RULES.keys()];
   let failing = 0;
   const json = {};
+  const printed = new Set();   // an allow problem of the whole file is every rule's: print it once (each rule still counts it)
   for (const name of names) {
     const r = RULES.get(name)(logic, { file, json: args.json });
     failing += r.failing;
     json[name] = r.json;
-    if (!args.json) for (const line of r.lines) out(`${line}\n`);
+    if (!args.json) for (const line of r.lines) if (!printed.has(line)) { printed.add(line); out(`${line}\n`); }
   }
   if (args.json) out(`${JSON.stringify(json, null, 2)}\n`);
   return failing > 0 ? 1 : 0;

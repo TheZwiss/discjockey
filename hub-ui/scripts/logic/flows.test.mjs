@@ -104,6 +104,15 @@ describe('what the run reports', () => {
     }
   });
 
+  it('a write after a return or throw inside try still meets the catch and finally; a break ends the loop it leaves', () => {
+    const w = (name) => run.units.filter((u) => u.file === `src/lib/${name}.ts`).map((u) => u.writes);
+    expect(w('bad-2--try-return-finally')).toEqual([2]);
+    expect(w('bad-2--try-throw-catch')).toEqual([2]);
+    for (const name of ['good-try-catch-shows', 'good-try-return-catch', 'good-loop-break', 'good-while-break', 'good-do-while-false']) expect(Math.max(...w(name)), name).toBe(1);
+    expect(w('good-switch-break-in-if')).toEqual([1]);
+    expect(w('bad-many--labelled-break')).toEqual(['many']);
+  });
+
   it('a recursive pair is many in both members, whichever is counted first', () => {
     const found = byFile('src/lib/bad-many--two-mutual.ts');
     expect(found.map((f) => [f.at, f.writes, f.methods])).toEqual([['a', 'many', ['save']], ['b', 'many', ['save']]]);
@@ -115,12 +124,13 @@ describe('what the run reports', () => {
     expect(own).toEqual([['inner', 2], ['outer', 1]]);
   });
 
-  it('lists the calls that resolve to no body and not the typed store\'s, and the writes outside any unit', () => {
+  it('lists the calls that resolve to no body (a dispatch table too) and not the typed store\'s', () => {
     const sites = run.unresolved.map((u) => `${u.file.replace('src/', '')}:${u.line} ${u.text}`);
     expect(sites).toContain('lib/good-param-call.ts:4 start()');
     expect(sites).toContain('lib/good-interface-call.ts:7 source.stop()');
+    expect(sites).toContain('lib/part-unresolved-element.ts:7 table[k]()');
     expect(sites.filter((s) => s.includes('good-typed-store') || s.includes('part-store'))).toEqual([]);
-    expect(run.outside).toEqual([{ file: 'src/lib/good-top-level.ts', line: 4, col: 21, method: 'save' }]);
+    expect(run.outside).toEqual([]);
   });
 
   it('counts the handlers of each kind', () => {
@@ -133,6 +143,48 @@ describe('what the run reports', () => {
     expect(one.findings.map((f) => f.at)).toEqual(['twice']);
     expect(one.units.map((u) => u.at)).toEqual(['twice']);
     expect(one.handlers).toEqual({ template: 0, effect: 0, listener: 0, timer: 0, event: 0, store: 0 });
+  });
+});
+
+describe('a write outside any function (the flows-outside fixture app)', () => {
+  const app = loadProgram({ root: join(FIXTURES, 'flows-outside') });
+  const outsideRun = flowsRun(app);
+  const r = flowsRule(app, { allowPath: join(dir, 'none-outside.json') });
+
+  it('has no diagnostics', () => {
+    expect(app.hostDiagnostics()).toEqual([]);
+  });
+
+  it('every bad-outside-- file is one FAIL line per write, never a finding; good-* has neither', () => {
+    const cases = app.files.filter((f) => f.inScope);
+    expect(cases.filter((f) => f.path.split('/').pop().startsWith('bad-outside--')).length).toBe(3);
+    expect(outsideRun.findings).toEqual([]);
+    for (const file of cases) {
+      const name = file.path.split('/').pop();
+      const mine = outsideRun.outside.filter((o) => o.file === file.path);
+      const lines = r.lines.filter((l) => l.startsWith(`FAIL flows ${file.path}:`));
+      expect(lines.length, name).toBe(mine.length);
+      expect(mine.length > 0, name).toBe(name.startsWith('bad-outside--'));
+    }
+    expect(outsideRun.outside.map((o) => [o.file, o.method])).toEqual([
+      ['src/lib/bad-outside--top-level.ts', 'save'],
+      ['src/pages/o/bad-outside--markup.svelte', 'save'],
+      ['src/pages/o/bad-outside--markup.svelte', 'start'],
+      ['src/pages/o/bad-outside--script.svelte', 'save'],
+      ['src/pages/o/bad-outside--script.svelte', 'start'],
+    ]);
+  });
+
+  it('fails with the line the rule prints, counts in failing, lists them in the JSON, and no allow file excuses them', () => {
+    expect(r.failing).toBe(5);
+    expect(r.lines[0]).toBe('FAIL flows src/lib/bad-outside--top-level.ts:4:21 save a write outside any function: put it in a handler or an effect');
+    expect(r.json.outside).toHaveLength(5);
+    expect(r.json.summary.failing).toBe(5);
+    const entries = [{ file: 'src/lib/bad-outside--top-level.ts', at: 'boot', writes: 2, reason: 'debt', group: 'V6.3/V6.4', row: null }];
+    const path = join(dir, 'excuse-outside.json');
+    writeFileSync(path, JSON.stringify({ derive: [], flows: entries }, null, 1));
+    const again = flowsRule(app, { allowPath: path });
+    expect(again.lines.filter((l) => l.includes('outside any function'))).toHaveLength(5);
   });
 });
 

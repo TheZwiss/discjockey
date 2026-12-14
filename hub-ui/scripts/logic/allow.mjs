@@ -106,12 +106,10 @@ export function readAllow(path, viewReasons) {
   return { ...parseAllow(readFileSync(path, 'utf8'), viewReasons), missing: false };
 }
 
-/** An entry's expected number; `"many"` is `Infinity`. */
-const expectedOf = (entry) => {
-  const n = entry.count ?? entry.writes;
-  return n === 'many' ? Infinity : n;
-};
+/** A count as a number: `"many"` is `Infinity`. */
 const sizeOf = (n) => (n === 'many' ? Infinity : n);
+/** An entry's expected number (`count` of a derive entry, `writes` of a flows entry). */
+const expectedOf = (entry) => sizeOf(entry.count ?? entry.writes);
 
 /**
  * Findings grouped by place (`file`, `at`) against the entries of one section.

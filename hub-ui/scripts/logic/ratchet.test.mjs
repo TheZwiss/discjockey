@@ -2,9 +2,9 @@
 // `ratchetRendered` for rendered-allow.json), `atBase` on a scratch git repo, and the real repo against its own
 // `main`. This file is part of `npm run check`.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { VIEW_REASONS } from '../../src/lib/view.ts';
@@ -234,5 +234,16 @@ describe('atBase', () => {
     git(trunk, 'init', '-q', '-b', 'trunk');
     commit(trunk, 'readme', 'x');
     expect(() => atBase(PATH, trunk)).toThrow(/needs a local main/);
+  });
+});
+
+describe('npm run check', () => {
+  it('runs the type check, the logic checker, then the two checks of this folder, each only if the one before passed', () => {
+    const pkg = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8'));
+    const parts = pkg.scripts.check.split(' && ');
+    expect(parts).toHaveLength(3);
+    expect(parts[0]).toMatch(/^svelte-check /);
+    expect(parts[1]).toBe('node scripts/logic.mjs');
+    expect(parts[2]).toBe('vitest run scripts/logic/ratchet.test.mjs scripts/logic/shots-declared.test.mjs');
   });
 });
