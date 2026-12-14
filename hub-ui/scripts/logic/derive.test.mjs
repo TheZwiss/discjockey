@@ -50,7 +50,7 @@ describe('the fixture app', () => {
 
   it('names its constants: the kinds, the meaning props and the twenty meaning classes', () => {
     expect(KINDS).toEqual(['arith', 'compare', 'method', 'lookup', 'string', 'call', 'cast', 'meaning', 'view-misuse']);
-    expect(MEANING_PROPS).toEqual(['tone', 'dim', 'badge']);
+    expect(MEANING_PROPS).toEqual(['tone', 'dim', 'badge', 'off']);
     expect(MEANING_CLASSES).toHaveLength(20);
   });
 });
@@ -104,6 +104,7 @@ const CARRIER_CASES = [
   'src/lib/bad-arith--carrier-field.svelte.ts',
   'src/lib/bad-arith--carrier-local.ts',
   'src/lib/bad-arith--carrier-return.ts',
+  'src/lib/bad-arith--carrier-view-sink.svelte.ts',
   'src/lib/bad-compare--carrier-param.ts',
   'src/pages/f/bad-compare--carrier-derived-by.svelte',
   'src/pages/f/bad-compare--carrier-each.svelte',

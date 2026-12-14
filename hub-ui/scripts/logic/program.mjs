@@ -644,20 +644,17 @@ export function loadProgram({ root = HUB_UI, tsconfig = 'tsconfig.json' } = {}) 
     let list = viewRootsCache.get(file);
     if (list) return list;
     list = [];
-    // a file that never writes `view(` has no roots; cheap to know, and most files are such
-    if (file.source.includes('view(')) {
-      const visit = (n) => {
-        const named = (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) || (ts.isPropertyDeclaration(n) && (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)));
-        const call = named ? viewCallOfState(n.initializer) : null;
-        if (call) {
-          const reason = call.arguments[1] && ts.isStringLiteralLike(call.arguments[1]) ? call.arguments[1].text : null;
-          const at = position(file, n.name);
-          if (at) list.push({ symbol: symbolOfName(n.name), name: n.name.text, reason, line: at.line, col: at.col, call });
-        }
-        ts.forEachChild(n, visit);
-      };
-      for (const st of scriptRoots(file)) visit(st);
-    }
+    const visit = (n) => {
+      const named = (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) || (ts.isPropertyDeclaration(n) && (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)));
+      const call = named ? viewCallOfState(n.initializer) : null;
+      if (call) {
+        const reason = call.arguments[1] && ts.isStringLiteralLike(call.arguments[1]) ? call.arguments[1].text : null;
+        const at = position(file, n.name);
+        if (at) list.push({ symbol: symbolOfName(n.name), name: n.name.text, reason, line: at.line, col: at.col, call });
+      }
+      ts.forEachChild(n, visit);
+    };
+    for (const st of scriptRoots(file)) visit(st);
     viewRootsCache.set(file, list);
     return list;
   };

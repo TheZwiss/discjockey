@@ -43,7 +43,7 @@ import { FORMAT_FILE, LogicError, PAYLOAD_FILES, oneLine } from './program.mjs';
 /** The kinds of finding, in the order the allow file and the reports list them. */
 export const KINDS = ['arith', 'compare', 'method', 'lookup', 'string', 'call', 'cast', 'meaning', 'view-misuse'];
 /** Attributes and props that carry a meaning (a tone, dimming, a badge): the engine decides them, the window passes them on. */
-export const MEANING_PROPS = ['tone', 'dim', 'badge'];
+export const MEANING_PROPS = ['tone', 'dim', 'badge', 'off'];
 /** `class:<n>` directives that carry a meaning, the design language's 20 names. */
 export const MEANING_CLASSES = ['dim', 'off', 'muted', 'bad', 'ok', 'good', 'warn', 'problem', 'risky', 'better', 'gain', 'loss',
   'missing', 'nofile', 'gone', 'away', 'rejected', 'differs', 'invalid', 'err'];
@@ -188,7 +188,7 @@ function boundaryOf(logic, cur, p) {
       return p.initializer === cur ? { type: 'initializer', mode: 'value' } : null;
     case K.BinaryExpression:
       return ASSIGN_VALUE.has(p.operatorToken.kind) ? { type: 'assign', mode: 'value' } : null;
-    case K.ReturnStatement: return { type: 'return', mode: 'value' };
+    case K.ReturnStatement: case K.YieldExpression: return { type: 'return', mode: 'value' };
     case K.ThrowStatement: return { type: 'throw', mode: 'value' };
     case K.ExpressionStatement: return { type: 'statement', mode: 'value' };
     case K.VoidExpression: return { type: 'void', mode: 'value' };
@@ -306,14 +306,17 @@ function climb(logic, file, read) {
       case K.TaggedTemplateExpression: bad('call'); cur = p; break;
       case K.BinaryExpression: {
         const op = p.operatorToken.kind, other = p.left === cur ? p.right : p.left;
-        if (op === K.QuestionQuestionToken) {                                            // row 4
+        if (op === K.CommaToken) {                                                       // row 9: the left value is discarded, the right is the value
+          if (p.left === cur) return ok({ type: 'void', parent: p, child: cur });
+        } else if (op === K.QuestionQuestionToken) {                                     // row 4
           if (state !== P) bad('compare');
         } else if (op === K.AmpersandAmpersandToken || op === K.BarBarToken) {          // row 5
           if (p.left === cur && state === P && !t.presence(typeAt(cur))) bad('compare');
           else if (state === S && !t.holdsRead(file, other)) state = S;
           else state = t.isBoolean(typeAt(p)) || state === C ? C : P;
         } else if (EQUALITY.has(op)) {                                                   // row 7
-          if (state !== P) bad('compare');
+          if (state === P && t.isV(cur)) state = S;                                      // a view value (a carrier once a payload copy was put in) is the selection side
+          else if (state !== P) bad('compare');
           else if (t.isL(file, other) && ['null', 'undefined'].includes(t.literalKey(typeAt(other)))) state = C;
           else if (t.isL(file, other)) {
             const key = t.literalKey(typeAt(other));
@@ -411,9 +414,13 @@ function bindingTargets(decl) {
   return out;
 }
 
-/** A declaration may carry when it is in an in-scope file, its type is no payload and it is no view value (view state stays in the window). */
-function mayCarry(logic, decl, type, symbol) {
-  return tools(logic).inScopeDecl(decl) && !logic.isPayloadType(type) && !logic.isViewSymbol(symbol);
+/**
+ * A declaration may carry when it is in an in-scope file and its type is no payload (a payload-typed declaration is read
+ * through its type already). A view value may carry too: a payload copy put into view state is still a payload value
+ * where it is read (view.ts's header), only a read of the view value as is stays allowed.
+ */
+function mayCarry(logic, decl, type) {
+  return tools(logic).inScopeDecl(decl) && !logic.isPayloadType(type);
 }
 
 /**
@@ -429,7 +436,7 @@ function commitsOf(logic, file, read, result, fed) {
   const valueOfType = result.node;
   const feedBinding = (decl) => {
     for (const target of bindingTargets(decl)) {
-      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name), checker.getSymbolAtLocation(target.name))) fed.values.push(target.decl);
+      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name))) fed.values.push(target.decl);
     }
   };
   const feedProperty = (assignment) => {
@@ -442,7 +449,7 @@ function commitsOf(logic, file, read, result, fed) {
     if (!property) return;
     const propertyType = checker.getTypeOfSymbol(property);
     for (const root of checker.getRootSymbols(property)) {
-      for (const d of root.declarations ?? []) if (mayCarry(logic, d, propertyType, undefined)) fed.values.push(d);
+      for (const d of root.declarations ?? []) if (mayCarry(logic, d, propertyType)) fed.values.push(d);
     }
   };
   for (const assignment of result.carries) feedProperty(assignment);
@@ -460,7 +467,7 @@ function commitsOf(logic, file, read, result, fed) {
       if (!symbol) break;
       const type = checker.getTypeAtLocation(target);
       for (const root of checker.getRootSymbols(symbol)) {
-        for (const d of root.declarations ?? []) if (mayCarry(logic, d, type, symbol)) fed.values.push(d);
+        for (const d of root.declarations ?? []) if (mayCarry(logic, d, type)) fed.values.push(d);
       }
       break;
     }
@@ -540,7 +547,7 @@ function feedFromPatterns(logic, files, sets) {
   };
   const feed = (decl) => {
     for (const target of bindingTargets(decl)) {
-      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name), checker.getSymbolAtLocation(target.name))) sets.values.add(target.decl);
+      if (mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name))) sets.values.add(target.decl);
     }
   };
   for (const file of files) {
@@ -610,20 +617,19 @@ function candidatesOf(logic, file, carriers) {
     }
   }
   // view(): only `$state(view(…))` / `$state.raw(view(…))` declarations with a literal reason make view values
-  if (file.source.includes('view(')) {
-    const roots = new Map(logic.viewRoots(file).map((v) => [v.call, v]));
-    const seen = new Set();
-    const visit = (n) => {
-      if (logic.isViewCall(n) && !seen.has(n)) {
-        seen.add(n);
-        const root = roots.get(n);
-        if (!root || root.reason === null) out.push({ node: n, kind: 'view-misuse', line: 0, col: 0 });
-      }
-      ts.forEachChild(n, visit);
-    };
-    for (const st of logic.scriptRoots(file)) visit(st);
-    for (const e of logic.templateExpressions(file)) visit(e.tsNode);
-  }
+  // (every file is walked: `view` may be imported under another name, which only the symbol tells)
+  const roots = new Map(logic.viewRoots(file).map((v) => [v.call, v]));
+  const seen = new Set();
+  const visit = (n) => {
+    if (logic.isViewCall(n) && !seen.has(n)) {
+      seen.add(n);
+      const root = roots.get(n);
+      if (!root || root.reason === null) out.push({ node: n, kind: 'view-misuse', line: 0, col: 0 });
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const st of logic.scriptRoots(file)) visit(st);
+  for (const e of logic.templateExpressions(file)) visit(e.tsNode);
   return { candidates: out, fed };
 }
 
