@@ -3032,7 +3032,7 @@
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldMap",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -3676,7 +3676,7 @@
   {
    "file": "src/pages/library/Page.svelte",
    "at": "effect",
-   "count": 8,
+   "count": 9,
    "reason": "selection",
    "why": "L D2/D3/D16: sort and filter prefs, the held row and the inspector follow the selection (plan v2 §8.2, stays)"
   },
@@ -4243,7 +4243,7 @@
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "effect",
-   "count": 3,
+   "count": 4,
    "reason": "debt",
    "row": null,
    "group": "V6.9/V6.10"
@@ -6188,7 +6188,7 @@
   {
    "file": "src/pages/sync/planModel.ts",
    "at": "nextSyncSet",
-   "count": 2,
+   "count": 3,
    "reason": "debt",
    "row": 27,
    "group": "V6.7/V6.8"

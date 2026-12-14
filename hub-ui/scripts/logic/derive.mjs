@@ -28,6 +28,10 @@
 // c6 props and object-literal properties); `deriveRun` repeats the walk with the carriers found so far until a round
 // finds none (declarations only ever join, so it ends). Reads of carriers are payload reads for every rule after that.
 //
+// Implicit flow: a counter or sum built by control flow (`if (x.on) c++`, `n += 5` in a payload-conditioned branch or loop)
+// holds no read of its own, so `implicitCounts` looks for it by its shape and reports it as `arith`; a literal assigned in
+// such a branch (`label = 'Alpha'`) is form 4's presentation per value and stays allowed.
+//
 // Limits (what the rule does not see; the rendered check T5b is the backstop for these): a payload copy stored in a Svelte
 // store (`part.set(r.name)`) and computed on after `get(part)` / `$part` (a store's `set` ends a climb, it commits no carrier);
 // a callback reached through a function-typed value (`handlers['a'](r.n)` with `(n) => n + 1`: the callee's body is not
@@ -645,6 +649,7 @@ function candidatesOf(logic, file, carriers) {
       out.push({ node: site.tsNode, kind: 'meaning', line: siteReads[0].line, col: siteReads[0].col });
     }
   }
+  implicitCounts(t, logic, file, out);
   // view(): only `$state(view(…))` / `$state.raw(view(…))` declarations with a literal reason make view values
   // (every file is walked: `view` may be imported under another name, which only the symbol tells)
   const roots = new Map(logic.viewRoots(file).map((v) => [v.call, v]));
@@ -660,6 +665,48 @@ function candidatesOf(logic, file, carriers) {
   for (const st of logic.scriptRoots(file)) visit(st);
   for (const e of logic.templateExpressions(file)) visit(e.tsNode);
   return { candidates: out, fed };
+}
+
+/** `++`, `--` and the arithmetic compound assignments (`+=`, `-=` …; `??=` and the logical ones set a value, they count nothing). */
+const COUNTING = new Set([K.PlusEqualsToken, K.MinusEqualsToken, K.AsteriskEqualsToken, K.SlashEqualsToken, K.PercentEqualsToken,
+  K.AsteriskAsteriskEqualsToken, K.LessThanLessThanEqualsToken, K.GreaterThanGreaterThanEqualsToken,
+  K.GreaterThanGreaterThanGreaterThanEqualsToken, K.AmpersandEqualsToken, K.BarEqualsToken, K.CaretEqualsToken]);
+
+/**
+ * Implicit flow (§9.1 b, a count the person reads): `c++` / `n += 2` of a variable or field declared outside the control
+ * statement, inside the body of a `for…of`, `for`, `while` or `do` or a branch of an `if` / `switch` whose condition (or
+ * list) holds a payload or carrier read. The count is then a function of the payload though no read stands in it, so
+ * neither `p.rows.filter(…).length` nor `c += x.n` (which holds a read) is the only spelling. A plain assignment of a
+ * literal in such a branch (`label = 'Alpha'`) stays allowed, as the presentation per value of form 4, and so does a view
+ * value (a selection or a page counter that stays in the window).
+ */
+function implicitCounts(t, logic, file, out) {
+  const { checker } = t;
+  const controlOf = (n) => {
+    for (let c = n, a = n.parent; a && !ts.isFunctionLike(a); c = a, a = a.parent) {
+      const test = ts.isIfStatement(a) && (c === a.thenStatement || c === a.elseStatement) ? a.expression
+        : (ts.isWhileStatement(a) || ts.isDoStatement(a) || ts.isForOfStatement(a) || ts.isForInStatement(a)) && c === a.statement ? a.expression
+          : ts.isForStatement(a) && c === a.statement ? a.condition
+            : ts.isCaseBlock(a) ? a.parent.expression : null;
+      if (test && t.holdsRead(file, test)) return ts.isCaseBlock(a) ? a.parent : a;
+    }
+    return null;
+  };
+  const visit = (n) => {
+    let target = null;
+    if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === K.PlusPlusToken || n.operator === K.MinusMinusToken)) target = n.operand;
+    else if (ts.isBinaryExpression(n) && COUNTING.has(n.operatorToken.kind)) target = n.left;
+    if (target) {
+      while (ts.isParenthesizedExpression(target) || ts.isNonNullExpression(target)) target = target.expression;
+      const control = controlOf(n);
+      const symbol = ts.isIdentifier(target) ? checker.getSymbolAtLocation(target) : ts.isPropertyAccessExpression(target) ? checker.getSymbolAtLocation(target.name) : undefined;
+      const decl = symbol?.valueDeclaration;
+      const declaredInside = !!control && !!decl && decl.getSourceFile() === file.sf && decl.pos >= control.pos && decl.end <= control.end;
+      if (control && !declaredInside && !logic.isViewSymbol(symbol) && !t.isV(target)) out.push({ node: n, kind: 'arith', line: 0, col: 0 });
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const st of logic.scriptRoots(file)) visit(st);
 }
 
 const PRECEDENCE = (kind) => (kind === 'view-misuse' ? 0 : kind === 'meaning' ? 2 : 1);
