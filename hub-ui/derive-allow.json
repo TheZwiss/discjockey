@@ -239,17 +239,15 @@
    "file": "src/lib/components/Cover.svelte",
    "at": "failed",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "the webview's own image load: which URL loaded or failed; the engine cannot know"
   },
   {
    "file": "src/lib/components/Cover.svelte",
    "at": "loaded",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "the webview's own image load: which URL loaded or failed; the engine cannot know"
   },
   {
    "file": "src/lib/components/Cover.svelte",
@@ -3702,7 +3700,7 @@
    "at": "effect",
    "count": 9,
    "reason": "selection",
-   "why": "L D2/D3/D16: sort and filter prefs, the held row and the inspector follow the selection (plan v2 §8.2, stays)"
+   "why": "L D2/D3/D16: sort and filter prefs, held row, inspector follow the selection; plus the reload counter per batch file (loading)"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -6406,7 +6404,7 @@
    "at": "chipCounts",
    "count": 4,
    "reason": "debt",
-   "row": 31,
+   "row": 29,
    "group": "V6.7/V6.8"
   },
   {
@@ -6430,7 +6428,7 @@
    "at": "isLossless",
    "count": 1,
    "reason": "debt",
-   "row": 31,
+   "row": 29,
    "group": "V6.7/V6.8"
   },
   {
@@ -6438,7 +6436,7 @@
    "at": "isLossy",
    "count": 1,
    "reason": "debt",
-   "row": 31,
+   "row": 29,
    "group": "V6.7/V6.8"
   },
   {
