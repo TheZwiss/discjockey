@@ -106,6 +106,14 @@
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
+   "at": "tone",
+   "count": 1,
+   "reason": "debt",
+   "row": 36,
+   "group": "V6.11/V6.12"
+  },
+  {
+   "file": "src/lib/components/AccountPanel.svelte",
    "at": "works",
    "count": 1,
    "reason": "debt",
@@ -298,6 +306,14 @@
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
+  },
+  {
+   "file": "src/lib/components/ImportCard.svelte",
+   "at": "tone",
+   "count": 1,
+   "reason": "debt",
+   "row": 15,
+   "group": "V6.11/V6.12"
   },
   {
    "file": "src/lib/components/LinkGuide.svelte",
@@ -771,7 +787,7 @@
   {
    "file": "src/lib/components/WatchedFolderList.svelte",
    "at": "template",
-   "count": 5,
+   "count": 6,
    "reason": "debt",
    "row": 15,
    "group": "V6.11/V6.12"
@@ -870,6 +886,14 @@
    "count": 1,
    "reason": "debt",
    "row": 36,
+   "group": "V6.11/V6.12"
+  },
+  {
+   "file": "src/lib/components/accountModel.ts",
+   "at": "checkPhase",
+   "count": 1,
+   "reason": "debt",
+   "row": null,
    "group": "V6.11/V6.12"
   },
   {
@@ -2280,7 +2304,7 @@
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "undoProblem",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -4291,7 +4315,7 @@
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "template",
-   "count": 14,
+   "count": 16,
    "reason": "debt",
    "row": null,
    "group": "V6.9/V6.10"
@@ -4675,6 +4699,14 @@
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "draftFrom",
+   "count": 1,
+   "reason": "debt",
+   "row": null,
+   "group": "V6.9/V6.10"
+  },
+  {
+   "file": "src/pages/playlists/changeModel.ts",
+   "at": "foldTrack",
    "count": 1,
    "reason": "debt",
    "row": null,
@@ -5067,7 +5099,7 @@
   {
    "file": "src/pages/settings/RowPanel.svelte",
    "at": "template",
-   "count": 4,
+   "count": 6,
    "reason": "debt",
    "row": 36,
    "group": "V6.11/V6.12"
@@ -5171,7 +5203,7 @@
   {
    "file": "src/pages/settings/settingsModel.ts",
    "at": "rowLine",
-   "count": 6,
+   "count": 7,
    "reason": "debt",
    "row": 36,
    "group": "V6.11/V6.12"
@@ -5219,7 +5251,7 @@
   {
    "file": "src/pages/setup/StepExisting.svelte",
    "at": "template",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 37,
    "group": "V6.11/V6.12"
@@ -5259,7 +5291,7 @@
   {
    "file": "src/pages/setup/StepMusic.svelte",
    "at": "template",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 38,
    "group": "V6.11/V6.12"
@@ -5307,7 +5339,7 @@
   {
    "file": "src/pages/setup/StepSpotify.svelte",
    "at": "template",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 37,
    "group": "V6.11/V6.12"
@@ -5323,7 +5355,7 @@
   {
    "file": "src/pages/setup/StepTools.svelte",
    "at": "template",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": 37,
    "group": "V6.11/V6.12"
@@ -5652,6 +5684,14 @@
    "group": "V6.7/V6.8"
   },
   {
+   "file": "src/pages/sync/LiveView.svelte",
+   "at": "template",
+   "count": 1,
+   "reason": "debt",
+   "row": null,
+   "group": "V6.7/V6.8"
+  },
+  {
    "file": "src/pages/sync/Page.svelte",
    "at": "template",
    "count": 2,
@@ -5846,7 +5886,7 @@
   {
    "file": "src/pages/sync/cardState.ts",
    "at": "verdict",
-   "count": 9,
+   "count": 11,
    "reason": "debt",
    "row": 30,
    "group": "V6.7/V6.8"

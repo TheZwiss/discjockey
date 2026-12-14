@@ -32,6 +32,11 @@
 // holds no read of its own, so `implicitCounts` looks for it by its shape and reports it as `arith`; a literal assigned in
 // such a branch (`label = 'Alpha'`) is form 4's presentation per value and stays allowed.
 //
+// Derived meanings (`derivedMeaning`): a tone, dim, badge or off chosen from payload outside the meaning position itself (a
+// variable, a `$derived`, a model's `{ tone: on ? 'good' : 'none' }`, a function that returns by a payload test) is a
+// `meaning` finding where it is used as the prop or set as the property. The `class="… {c ? 'bad' : ''}"` string route is
+// left out (`class=` strings carry classes that mean nothing); `class:<meaning>` directives are judged.
+//
 // Limits (what the rule does not see; the rendered check T5b is the backstop for these): a payload copy stored in a Svelte
 // store (`part.set(r.name)`) and computed on after `get(part)` / `$part` (a store's `set` ends a climb, it commits no carrier);
 // a callback reached through a function-typed value (`handlers['a'](r.n)` with `(n) => n + 1`: the callee's body is not
@@ -709,6 +714,116 @@ function implicitCounts(t, logic, file, out) {
   for (const st of logic.scriptRoots(file)) visit(st);
 }
 
+/**
+ * R1a-1: a tone, dim, badge or off a model or a template chooses from payload without the choice standing in the meaning
+ * position itself: `const t = r.state === 'a' ? 'good' : 'bad'` then `tone={t}`, `tone={toneOf(r)}` with a function that
+ * returns by a payload test, `{ tone: on ? 'good' : 'none' }` in a model. The choice is a "derived" value: a conditional whose
+ * test holds a payload read, a variable / field / `$derived` initialised with one, or a call of an in-scope function that
+ * returns one (or returns inside a branch or `case` of a payload test). A derived value in a meaning position (a template
+ * `tone` / `dim` / `badge` / `off` prop or a meaning `class:`, or a script property, variable or field of that name) is a
+ * `meaning` finding at that expression. A value passed on as is (a prop, a parameter, `r.tone`) is not derived. The
+ * `class="… {c ? 'bad' : ''}"` string route is left out: `class=` strings carry classes that mean nothing.
+ */
+function derivedMeaning(logic, file) {
+  const t = tools(logic);
+  const out = [];
+  const memo = new Map();
+  const tainted = new Map();
+  /** A test "holds payload": it holds a read, or names a variable initialised by an expression that does (`const on = f(c.x)`
+   * is a finding of its own, so its value is no carrier, yet `on ? 'good' : 'none'` still chooses by the payload). */
+  const readsIn = (node) => {
+    const f = logic.fileOf(node.getSourceFile());
+    if (!f || !f.inScope) return false;
+    if (t.holdsRead(f, node)) return true;
+    if (tainted.has(node)) return tainted.get(node);
+    tainted.set(node, false);
+    let found = false;
+    const visit = (n) => {
+      if (found || ts.isFunctionLike(n)) return;
+      if (ts.isIdentifier(n)) {
+        const decl = t.checker.getSymbolAtLocation(n)?.valueDeclaration;
+        if (decl && ts.isVariableDeclaration(decl) && decl.initializer && t.inScopeDecl(decl) && readsIn(decl.initializer)) found = true;
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(node);
+    tainted.set(node, found);
+    return found;
+  };
+  /** A `return` in `fn`'s own body (not a nested function's), with whether a payload test guards it. */
+  const returnsOf = (fn) => {
+    const found = [];
+    const visit = (n, guarded) => {
+      if (ts.isFunctionLike(n) && n !== fn) return;
+      if (ts.isReturnStatement(n) && n.expression) found.push({ expression: n.expression, guarded });
+      if (ts.isIfStatement(n)) {
+        const g = guarded || readsIn(n.expression);
+        visit(n.thenStatement, g);
+        if (n.elseStatement) visit(n.elseStatement, g);
+        return;
+      }
+      if (ts.isSwitchStatement(n)) {
+        const g = guarded || readsIn(n.expression);
+        for (const c of n.caseBlock.clauses) for (const st of c.statements) visit(st, g);
+        return;
+      }
+      ts.forEachChild(n, (c) => visit(c, guarded));
+    };
+    if (fn.body && ts.isBlock(fn.body)) visit(fn.body, false);
+    else if (fn.body) found.push({ expression: fn.body, guarded: false });
+    return found;
+  };
+  const derivedFn = (fn) => {
+    if (memo.has(fn)) return memo.get(fn);
+    memo.set(fn, false);                                                  // a function that calls itself is no choice by itself
+    const result = returnsOf(fn).some((r) => (r.guarded && !readAsIs(r.expression)) || isDerived(r.expression));
+    memo.set(fn, result);
+    return result;
+  };
+  /** Whether `e` (stripped) is a payload read as is, a literal or a view value: the allowed forms of a returned value. */
+  const readAsIs = (e) => {
+    e = stripped(e);
+    return !!logic.fileOf(e.getSourceFile()) && (ts.isIdentifier(e) || ts.isPropertyAccessExpression(e)) && t.holdsRead(logic.fileOf(e.getSourceFile()), e)
+      && !ts.isConditionalExpression(e);
+  };
+  const isDerived = (e) => {
+    e = stripped(e);
+    if (ts.isConditionalExpression(e)) return readsIn(e.condition);
+    if (ts.isCallExpression(e)) {
+      const c = e.expression;
+      if (ts.isIdentifier(c) && c.text === '$derived') return e.arguments[0] ? isDerived(e.arguments[0]) : false;
+      if (ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) && c.expression.text === '$derived' && c.name.text === 'by') {
+        const f = e.arguments[0];
+        return !!f && ts.isFunctionLike(f) && derivedFn(f);
+      }
+      const { decl } = t.calleeDecl(e);
+      return !!decl && ts.isFunctionLike(decl) && !!decl.body && t.inScopeDecl(decl) && derivedFn(decl);
+    }
+    if (ts.isIdentifier(e) || ts.isPropertyAccessExpression(e)) {
+      const symbol = t.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(e) ? e.name : e);
+      const decl = symbol?.valueDeclaration;
+      if (!decl || !t.inScopeDecl(decl) || !(ts.isVariableDeclaration(decl) || ts.isPropertyDeclaration(decl)) || !decl.initializer) return false;
+      if (memo.has(decl)) return memo.get(decl);
+      memo.set(decl, false);
+      const result = isDerived(decl.initializer);
+      memo.set(decl, result);
+      return result;
+    }
+    return false;
+  };
+  const meaningName = (name) => !!name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) && MEANING_PROPS.includes(name.text);
+  for (const e of logic.templateExpressions(file)) {
+    if (isMeaningSite(e) && isDerived(e.tsNode)) out.push({ node: e.tsNode, kind: 'meaning', line: e.line, col: e.col });
+  }
+  const visit = (n) => {
+    const initializer = (ts.isPropertyAssignment(n) || ts.isVariableDeclaration(n) || ts.isPropertyDeclaration(n)) && meaningName(n.name) ? n.initializer : null;
+    if (initializer && isDerived(initializer)) out.push({ node: stripped(initializer), kind: 'meaning', line: 0, col: 0 });
+    ts.forEachChild(n, visit);
+  };
+  for (const st of logic.scriptRoots(file)) visit(st);
+  return out;
+}
+
 const PRECEDENCE = (kind) => (kind === 'view-misuse' ? 0 : kind === 'meaning' ? 2 : 1);
 
 /**
@@ -782,6 +897,7 @@ export function deriveRun(logic, { file = null, carriers: follow = true } = {}) 
     feedFromPatterns(logic, scoped, sets);
     if (sets.values.size + sets.functions.size === size) break;
   }
+  for (const f of scoped) walked.get(f).candidates.push(...derivedMeaning(logic, f));
   const findings = [];
   for (const f of scoped) if (file === null || f.path === file) findings.push(...findingsOf(logic, f, walked.get(f).candidates));
   return { findings: findings.sort(byPlace), rounds, carriers: { values: sets.values.size, functions: sets.functions.size }, declarations: sets };
