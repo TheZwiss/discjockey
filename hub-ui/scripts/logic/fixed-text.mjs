@@ -8,7 +8,7 @@
 //       patterns:   { parts: (string | { hole: 'value' | 'view' })[], file, line }[]
 //       fmtCalls:   { name, args: (string | number | boolean | null | '$' | { field: string })[] }[]
 //       attrSites:  { files: string[], tags: string[], meaning: Record<string, Record<string, AttrSite>> }
-//                                       where tone, badge and dim are written (see attrSites below)
+//                                       where tone, badge, dim and off are written (see attrSites below)
 //       dropped:    { lone: number, viewSeparators: number }
 //     }
 //
@@ -17,8 +17,10 @@
 // without an expression; the static value of `title`, `aria-label`, `placeholder`, `alt` on elements and of every
 // prop on a component (a prop may be shown as text) except the props that are never shown (`class`, `style`, `id`,
 // `test`, names ending in `Test`, `data-*`); the quoted strings of CSS `content`. A template literal with `${…}`
-// gives nothing: derive owns it. A pure number ("0", "60", "12,5%") is no literal: the check exists to catch a
-// computed number, and `padStart(2, '0')` or `width="60%"` must not let a shown "0" or "60" pass.
+// gives nothing: derive owns it. Not read: the defaults of binding patterns in markup (`{#each rows as { a = 'x' }}`,
+// `{#snippet s(x = 'x')}`, `{:then { a = 'x' }}`): a missed literal is debt, never a false pass, and the tree has none.
+// A pure number ("0", "60", "12,5%") is no literal: the check exists to catch a computed number,
+// and `padStart(2, '0')` or `width="60%"` must not let a shown "0" or "60" pass.
 //
 // Files: the files of the rules' scope (`inScope`: pages, lib, `src/App.svelte`, `src/main.ts`), the `extra` globs (the base page's gallery),
 // and `src/lib/format.ts` for its literals only (its constants and fixed returns are shown as they stand). Never
@@ -50,26 +52,27 @@
 // `'$'`. Module specifiers resolve syntactically (`$lib/`, `./`, `../`; `.ts`, `.js`, `/index.ts`); a local
 // declaration that shadows an imported name is not noticed.
 //
-// attrSites (group G, rule `rendered`): where the six names `tone`, `badge`, `dim`, `data-tone`, `data-badge`,
+// attrSites (group G, rule `rendered`): where the names `tone`, `badge`, `dim`, `off`, `data-tone`, `data-badge`,
 // `data-dim` are written, so that the check can judge a shown `data-tone="warn"` at the site that decided it (see
 // attr-site.mjs). Svelte's dev build names the site of every element and component tag as `<file>:<line>:<column>`
 // (1-based line, 0-based column of the `<`, the file root-relative); the same keys are made here from the AST.
 //   files    the `.svelte` files read (root-relative, sorted): a key whose file is not among them is not ours
 //   tags     the key of every component tag (`Component`, `SvelteComponent`, `SvelteSelf`) of those files, sorted
 //   meaning  per key, for every element (`RegularElement`, `SvelteElement`) or component tag that writes one of the
-//            six names (spread attributes skipped), per attribute name as written, one `AttrSite`:
-//              { kind: 'static', value }   an all-Text value, a bare attribute ('true'), or one `{…}` that is a
+//            names above (spread attributes skipped), per attribute name as written, one `AttrSite`:
+//              { kind: 'static', value }   an all-Text value, a bare attribute ('true' on a component, '' on an
+//                                          element), or one `{…}` that is a
 //                                          string, number or boolean literal (`String(value)`)
 //              { kind: 'through' }         one `{…}` that only hands on what the file's instantiating tag gave it: an
 //                                          identifier destructured from the file's `$props()` under the external name
 //                                          of the attribute's base name (`tone` for `tone` and `data-tone`, likewise
-//                                          `badge`, `dim`), or a `??` chain of such identifiers and `<rest>['data-
+//                                          `badge`; `dim` or `off` for `data-dim`: ListRow calls its dim `off`), or a `??` chain of such identifiers and `<rest>['data-
 //                                          <base>']` (`<rest>` the `$props()` rest element)
 //              { kind: 'expr' }            anything else. Also a would-be `through` whose local name is assigned
 //                                          anywhere in the file (`=`, `??=`, `++`, `bind:`) or bound again in the
 //                                          markup (`{@const}`, `{#each … as x}`, a snippet or `{:then}` parameter,
 //                                          `let:`): syntax cannot tell which one the tag reads, so it does not guess
-//            A tag writing none of the six names has no entry. The extractor holds no policy: it records every file.
+//            A tag writing none of those names has no entry. The extractor holds no policy: it records every file.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { matchesGlob, posix, resolve } from 'node:path';
 import ts from 'typescript';
@@ -210,7 +213,11 @@ function exportedFunctions(sf) {
 // ---------------------------------------------------------------------------------------------------------------
 // attrSites (see the header comment)
 
-const SITE_NAMES = new Set(['tone', 'badge', 'dim', 'data-tone', 'data-badge', 'data-dim']);
+// `off` is ListRow's name for its `data-dim` (`data-dim={off}`): a `<ListRow off={…}>` tag is the site of that dim.
+const SITE_NAMES = new Set(['tone', 'badge', 'dim', 'off', 'data-tone', 'data-badge', 'data-dim']);
+// The external prop names under which a file may be handed the value of a `data-<base>` attribute. The same fact as
+// derive.mjs's `MEANING_PROPS` (`tone`, `dim`, `badge`, `off`): keep the two lists in step.
+const EXTERNAL = { tone: ['tone'], badge: ['badge'], dim: ['dim', 'off'] };
 const ELEMENT_LIKE = new Set(['RegularElement', 'SvelteElement']);
 
 /** The names a binding pattern (ESTree) declares: `x`, `{ a, b: c, ...d }`, `[a, b = 1, ...c]`. */
@@ -270,9 +277,12 @@ function propsOf(ast) {
   return { locals, rest, rebound };
 }
 
-/** The `AttrSite` of one attribute of an element or component tag; null when it is no plain Attribute. */
-function attrSite(a, props) {
-  if (a.value === true) return { kind: 'static', value: 'true' };
+/**
+ * The `AttrSite` of one attribute of an element or component tag. A bare attribute is `'true'` on a component (a prop)
+ * and the empty string on an element (Svelte renders `<div data-dim>` as `data-dim=""`).
+ */
+function attrSite(a, props, component) {
+  if (a.value === true) return { kind: 'static', value: component ? 'true' : '' };
   const nodes = Array.isArray(a.value) ? a.value : [a.value];
   if (nodes.every((x) => x.type === 'Text')) return { kind: 'static', value: nodes.map((x) => x.data).join('') };
   if (nodes.length !== 1) return { kind: 'expr' };   // text mixed with `{…}`
@@ -280,7 +290,7 @@ function attrSite(a, props) {
   if (e.type === 'Literal' && ['string', 'number', 'boolean'].includes(typeof e.value)) return { kind: 'static', value: String(e.value) };
   const base = a.name.replace(/^data-/, '');
   const handedOn = (x) => {
-    if (x.type === 'Identifier') return props.locals.get(x.name) === base && !props.rebound.has(x.name);
+    if (x.type === 'Identifier') return EXTERNAL[base]?.includes(props.locals.get(x.name)) && !props.rebound.has(x.name);
     if (x.type === 'LogicalExpression' && x.operator === '??') return handedOn(x.left) && handedOn(x.right);
     return x.type === 'MemberExpression' && x.computed && x.object.type === 'Identifier' && x.object.name === props.rest
       && !props.rebound.has(props.rest) && x.property.type === 'Literal' && x.property.value === `data-${base}`;
@@ -453,7 +463,7 @@ export function fixedText(root = HUB_UI, { extra = [] } = {}) {
     const key = `${info.rel}:${line}:${n.start - starts[line - 1]}`;
     if (component) attrTags.push(key);
     const record = {};
-    for (const a of n.attributes) if (a.type === 'Attribute' && SITE_NAMES.has(a.name)) record[a.name] = attrSite(a, props);
+    for (const a of n.attributes) if (a.type === 'Attribute' && SITE_NAMES.has(a.name)) record[a.name] = attrSite(a, props, component);
     if (Object.keys(record).length) attrMeaning.set(key, record);
   };
 

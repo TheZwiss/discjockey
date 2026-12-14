@@ -30,8 +30,12 @@
 //
 // Known limits (the plan's design, not bugs): a small number may pass by coincidence, since outside a row every
 // scalar of the pool is in scope and inside one the page-level scalars are ("3 tracks" counted from an array passes
-// when any page-level 3 exists); a pattern with only separators between value holes (`{a} {b}`, 20 of the 42 text
-// patterns) accepts any two atoms or literals joined that way; the view-hole rule goes by name (see fixed-text.mjs).
+// when any page-level 3 exists); a pattern with only separators between value holes (`{a} {b}`) accepts any two
+// atoms or literals joined that way; the view-hole rule goes by name (see fixed-text.mjs); an attribute passes on the
+// word, not the field: a tone the window chose passes when the item's payload holds that word (the tone words are
+// also the payload's `quality`/`state` words; a dim, `true`/`false`, nearly always); the item match is by the id's
+// value alone, across kinds: an id shared by two kinds (track 1, playlist 1) scopes both objects, and a foreign key
+// makes the referring object part of the item's scope (a list's order passes on any array holding its ids in order).
 //
 // Both functions are injected into the page alone (`page.evaluate`, `new Function('return ' + f.toString())`): each
 // is one self-contained function with every helper inside its body, no import, no module-level name. The pool

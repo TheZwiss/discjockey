@@ -3,8 +3,8 @@
   import Chip from '../../lib/components/Chip.svelte';
   import Panel from '../../lib/components/Panel.svelte';
   import Surface from '../../lib/components/Surface.svelte';
-
-  let { tone, badge: b, other, dim: d, ...rest } = $props();
+  import ListRow from '../../lib/components/ListRow.svelte';
+  let { tone, badge: b, other, dim: d, off, ...rest } = $props();
   let x = $state(false);
 </script>
 
@@ -24,3 +24,7 @@
 <div data-dim={d}>c</div>
 <div data-tone={rest['data-tone'] ?? tone}>d</div>
 <div {...rest}>e</div>
+<ListRow off={false} />
+<ListRow off={d} />
+<div data-dim={off}>f</div>
+<div data-dim>g</div>

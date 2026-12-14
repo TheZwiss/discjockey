@@ -24,6 +24,9 @@ export const SECTIONS = ['strings', 'attrs', 'lists'];
 
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const short = (s) => JSON.stringify(s.length > 60 ? `${s.slice(0, 60)}…` : s);
+// A file that is out of order or lists an entry twice was edited by hand: the run refuses it before any write (rules.mjs),
+// so `--write-rendered-baseline` cannot repair it. The way back is the committed file, then a re-seed of the page.
+const HAND_EDITED = `the file is generated and never edited by hand: \`git checkout hub-ui/${BASELINE_FILE}\`, then re-seed the page with \`node scripts/rules.mjs --rendered-only --page <page> --write-rendered-baseline\``;
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 /** Three empty Sets, one per section: what a page's render jobs found. */
@@ -60,13 +63,13 @@ export function parseBaseline(text) {
       const kept = [];
       list.forEach((e, i) => {
         if (typeof e !== 'string') { errors.push(`${page}: ${section}[${i}]: entries must be strings`); return; }
-        if (seen.has(e)) errors.push(`${page}: ${section}: ${short(e)} listed twice`);
+        if (seen.has(e)) errors.push(`${page}: ${section}: ${short(e)} listed twice: ${HAND_EDITED}`);
         else if (previous !== null && previous > e) unsorted = true;
         seen.add(e);
         previous = e;
         kept.push(e);
       });
-      if (unsorted) errors.push(`${page}: ${section}: not sorted: rewrite it with --write-rendered-baseline`);
+      if (unsorted) errors.push(`${page}: ${section}: not sorted: ${HAND_EDITED}`);
       sections[section] = kept;
     }
     if (ok) pages[page] = sections;

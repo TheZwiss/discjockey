@@ -23,14 +23,16 @@
 //   - the own element's record `meaning[ownKey]['data-<name>']`: `static` → equal passes, different is a problem;
 //     `expr` → rest; `through` → the file's own value came from the tag that instantiated the file: the next component
 //     entry (searching on from the last one used) whose tag is the file's name (`Badge` for `Badge.svelte`) and
-//     whose own record, `data-<name>` first (a caller's own `data-tone` wins, as in Surface) then `<name>`, is
-//     judged the same way; its file is then the current file.
+//     whose own record, `data-<name>` first (a caller's own `data-tone` wins, as in Surface) then `<name>`
+//     (`off` for a dim: ListRow's name for it), is judged the same way; its file is then the current file.
 //   - no record at a key (the element or a tag writes none of the names) → rest, and the key goes to `unknown`.
 // The search goes by tag name, not by position: the stack is the render stack, not the lexical one, so a snippet
 // rendered inside a frame puts tags of other files between a tag and the tag that instantiated its file.
 //
-// Known limits (never a false pass; the value goes to the payload check): a tag compiled without its stack entry
-// (CSS custom props, `<X --w="1px">`) or a component imported under another name than its file is not found by name.
+// Known limits: a tag compiled without its stack entry (CSS custom props, `<X --w="1px">`) or a component imported
+// under another name than its file is not found by name. The value then goes to the payload check, or the search
+// ends at an outer tag of the same name (a false pass needs that outer tag's static value to equal the shown one;
+// no such tag exists in the tree today).
 //
 // `resolveAttrs` is injected into the page alone (`page.evaluate`, `rebuild(f)` in the test): one self-contained
 // function, every helper inside its body, no import and no module-level name.
@@ -61,7 +63,8 @@ export function resolveAttrs(attrs, meaning, root) {
     let cursor = 0;
     let own = true;
     for (;;) {
-      const rec = meaning[key]?.[`data-${name}`] ?? (own ? undefined : meaning[key]?.[name]);
+      // a tag's own prop is `<name>`; ListRow calls its dim `off`
+      const rec = meaning[key]?.[`data-${name}`] ?? (own ? undefined : meaning[key]?.[name] ?? (name === 'dim' ? meaning[key]?.off : undefined));
       if (!rec) { rest.push(attr); if (!unknown.includes(key)) unknown.push(key); break; }
       if (rec.kind === 'static') {
         bySite++;

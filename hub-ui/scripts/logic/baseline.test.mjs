@@ -30,11 +30,18 @@ describe('parseBaseline', () => {
   });
 
   it('names the page and section of an unsorted section', () => {
-    expect(parseBaseline(text('unsorted.json')).errors).toEqual(['todo: strings: not sorted: rewrite it with --write-rendered-baseline']);
+    const { errors } = parseBaseline(text('unsorted.json'));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^todo: strings: not sorted: /);
+    expect(errors[0]).toMatch(/never edited by hand/);
+    expect(errors[0]).toMatch(/git checkout hub-ui\/rendered-allow\.json/);
   });
 
   it('names an entry listed twice', () => {
-    expect(parseBaseline(text('twice.json')).errors).toEqual(['todo: strings: "a" listed twice']);
+    const { errors } = parseBaseline(text('twice.json'));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^todo: strings: "a" listed twice: /);
+    expect(errors[0]).toMatch(/never edited by hand/);
   });
 
   it('reports an unknown and a missing section, and leaves that page out', () => {
