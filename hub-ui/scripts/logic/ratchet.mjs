@@ -1,13 +1,19 @@
-// The ratchet of the logic checker (issue 39 phase 5): `debt` in `derive-allow.json` only shrinks against `main`.
+// The ratchets of the checkers (issue 39 phase 5): `debt` in `derive-allow.json` and the entries of
+// `rendered-allow.json` only shrink against `main`.
 //
 // `ratchet(base, head)` compares the allow file's entries at the base with the entries now. Why `main` and not the
 // previous commit: anyone can raise a committed number in the same commit that adds the code; `main` is the one
 // baseline a branch can't edit. Why the fork point (`atBase`): main moving on must not count against a branch.
 // View entries are not ratcheted: they carry a `why` and are reviewed like code. Pure; `atBase` is the git half.
 //
+// `ratchetRendered(base, head)` does the same for the rendered check's baseline (group G, baseline.mjs): every entry
+// of the head (page, section, key) must be in the base's same page and section; removals say nothing. A page new on
+// the branch starts with no debt, so all its keys are new, as for derive ("a renamed file or at counts as new").
+//
 // Used by `ratchet.test.mjs` (part of `npm run check`). CI does not run it: it needs main's history, and on a push
 // to main it would compare main with itself.
 import { execFileSync } from 'node:child_process';
+import { SECTIONS as RENDERED_SECTIONS } from './baseline.mjs';
 
 const SECTIONS = ['derive', 'flows'];
 const COUNT_KEY = { derive: 'count', flows: 'writes' };
@@ -51,6 +57,27 @@ export function ratchet(base, head) {
   }
   const order = (a, b) => byString(a.section, b.section) || byString(a.e.file, b.e.file) || byString(a.e.at, b.e.at);
   return { problems: problems.sort(order).map((p) => p.text), notes: notes.sort(order).map((n) => n.text) };
+}
+
+/**
+ * @param {Record<string, Record<string, string[]>> | null} base `parseBaseline(...).pages` at the base, or null when
+ *   the base has no `rendered-allow.json`
+ * @param {Record<string, Record<string, string[]>>} head the pages now
+ * @returns {{ problems: string[], notes: string[] }} problems fail the check
+ */
+export function ratchetRendered(base, head) {
+  if (base === null) return { problems: [], notes: ['no rendered-allow.json at the base: nothing to compare'] };
+  const problems = [];
+  for (const page of Object.keys(head).sort(byString)) {
+    for (const section of RENDERED_SECTIONS) {
+      const before = new Set(base[page]?.[section] ?? []);
+      for (const key of [...(head[page][section] ?? [])].sort(byString)) {
+        if (before.has(key)) continue;
+        problems.push(`new rendered entry: ${page} ${section}: ${key}: rendered-allow.json only shrinks against main (a changed text or a renamed data-test counts as new: fix the string instead)`);
+      }
+    }
+  }
+  return { problems, notes: [] };
 }
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
