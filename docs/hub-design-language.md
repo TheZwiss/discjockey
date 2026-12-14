@@ -535,6 +535,7 @@ npm run rules -- --rendered-only --page todo                 # only the rendered
 | `chrome-edge` | with the sidebar showing: the page frame's left edge is not `--sidebar-w` (the chrome's whole width, which the foot's line follows) |
 | `error` | the page logged an error while the shot loaded |
 | `rendered` | a string the shot shows traces to neither the source nor the payload the page was given; a `data-tone`, `data-badge` or `data-dim` is neither written as that literal by the site that decided it nor a value of the payload; or a `[data-list]`'s order is no payload array's order. Only findings not in `rendered-allow.json` fail |
+| `mounted` | a full run (no `--page`, no `--only`) where a component under `src/pages` or `src/lib` (not `lib/dev`) is mounted by no shot outside the gallery, unless `mount-plugin.mjs` lists it in `GALLERY_ONLY` or `TO_DELETE` with why |
 
 Anything marked `data-dev` (the fake toolbar) is ignored. The gallery is marked `data-catalogue` (only
 `lib/dev/Gallery.svelte` may write it, `lib/guards.test.ts`): it lays many screens' parts side by side with their
@@ -571,6 +572,18 @@ send the word or number from the engine, or write it as a literal or a pattern i
 checker miss (`no data-<name> at <file>:<line>:<col> in the source`) is a bug in a block or the checker, never debt.
 The run ends with a line `rendered: N shots traced · F new · S stale · attrs A by their site, B by the payload · T s
 in the pass, M ms per shot`.
+
+**The `mounted` rule** (`scripts/logic/mount-plugin.mjs`) asks whether the checker ever looks at a component. In fake
+mode only (`npm run dev`, the checker's own server; the build and vitest never see it) a Vite plugin makes every
+component under `src/pages` and `src/lib` (not `lib/dev`) add its path to `window.__mounted` when it mounts; nothing
+reaches the DOM. `rules.mjs` reads that set on each shot's render job, so `npm run verify` and `--rendered-only` judge
+the same jobs, and a gallery shot (`[data-catalogue]`) never counts for a screen. A full run ends with `FAIL mounted:
+<path>` for a component no screen shot mounted, and the line `mounted: S of N components in a screen shot · G gallery
+only · D to delete · U unmounted`. The fix is a shot that reaches it (a `shots.json` entry, with a `width` when only
+another size shows it); never list a screen component as gallery-only. Two lists in the plugin name the exceptions, each
+entry with its why: `GALLERY_ONLY` for a block no screen imports that the gallery shows on purpose (the gallery must
+still mount it), `TO_DELETE` for a component a later group deletes. An entry a screen shot mounts, or whose file is
+gone, fails too: drop it.
 
 Fix the page, never the checker. If a rule seems wrong for a real case, stop and report it (§12 safeguard 2).
 

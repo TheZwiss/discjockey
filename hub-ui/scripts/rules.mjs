@@ -5,9 +5,11 @@
 // free port and stops it at the end.
 //
 //   node scripts/rules.mjs                       every page listed in REDESIGNED (src/pages/designSystem.ts) and `base` (the
-//                                                gallery and shell shots: the rendered rule only, no design rules)
+//                                                gallery and shell shots: the rendered rule only, no design rules); a full
+//                                                run also fails a component no screen shot mounts (the `mounted` rule: the
+//                                                fake-mode plugin logic/mount-plugin.mjs records each mount)
 //   node scripts/rules.mjs --page sync --force   one page, even if it isn't flagged yet (while it is being built)
-//   node scripts/rules.mjs --rendered-only       only the `rendered` rule (every shown string, tone, dim and list order
+//   node scripts/rules.mjs --rendered-only       only the `rendered` rule (and, on a full run, `mounted`) (every shown string, tone, dim and list order
 //                                                traces to the source or the payload, else it stands in
 //                                                rendered-allow.json), once per shot at 1280 wide; no design rules
 //   node scripts/rules.mjs --rendered-only --page todo --write-rendered-baseline
@@ -27,6 +29,7 @@ import { resolveAttrs } from './logic/attr-site.mjs';
 import { BASELINE_FILE, emptySeen, filterKnown, keyOf, readBaseline, stale, writePage } from './logic/baseline.mjs';
 import { fixedText } from './logic/fixed-text.mjs';
 import { fmtAtoms, trace } from './logic/trace.mjs';
+import { addMounts, emptyMounts, mountVerdict, scopeFiles } from './logic/mount-plugin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, 'rules-fixtures');
@@ -156,6 +159,19 @@ function fixedSets(shots) {
   }
 }
 
+// ---- the mounted rule (issue 39 phase 5, group H1) -------------------------------------------------------------------
+// The fake-mode plugin (logic/mount-plugin.mjs) makes each screen component record its path in window.__mounted. After
+// a shot's render job this reads it; `mountVerdict` judges the union on a full run.
+
+// What the page mounted and whether it is a gallery shot; null when the page is gone (it then counts as not opened).
+async function readMounts(page) {
+  try {
+    return await page.evaluate(() => ({ mounted: [...(window.__mounted ?? [])], catalogue: document.querySelector('[data-catalogue]') !== null }));
+  } catch {
+    return null;
+  }
+}
+
 async function check(a) {
   const flagged = redesigned();
   const known = pageNames();
@@ -193,6 +209,7 @@ async function check(a) {
   const incomplete = new Set();   // pages with a render job that did not open or threw
   const unsafe = new Set();       // pages with a site mismatch or a checker miss: never written
   const tally = { traced: 0, fresh: 0, stale: 0, bySite: 0, byPayload: 0, ms: 0 };
+  const mounts = emptyMounts();
   const server = a.port ? null : await startServer();
   const port = a.port ?? server.port;
   let failed = 0;
@@ -207,6 +224,11 @@ async function check(a) {
       if (ok && design) {
         await page.addScriptTag({ path: rulesPage });
         for (const v of await page.evaluate(() => window.__rules())) lines.push(`FAIL ${label} ${v.rule}: ${v.where}: ${v.detail}`);
+      }
+      if (render) {
+        const m = ok ? await readMounts(page) : null;
+        if (m) addMounts(mounts, m, s.name);
+        else mounts.unopened++;
       }
       if (render && ok) lines.push(...await renderedPass(page, s, label));
       else if (render) incomplete.add(s.page);
@@ -286,6 +308,13 @@ async function check(a) {
     }
     if (tally.stale) exit = 1;
   }
+  // the mounted rule: judged on a full run only (a page or a shot subset cannot mount everything)
+  if (!a.page && !a.only) {
+    const verdict = mountVerdict(mounts, scopeFiles(root), known.filter((p) => !run.includes(p)));
+    for (const l of verdict.lines) console.log(l);
+    console.log(verdict.summary);
+    if (verdict.lines.length) exit = 1;
+  } else console.log(`mounted: ${mounts.screen.size} components in these shots (judged on a full run only)`);
   const mean = tally.traced ? Math.round(tally.ms / tally.traced) : 0;
   console.log(`rendered: ${tally.traced} shots traced · ${tally.fresh} new · ${tally.stale} stale · attrs ${tally.bySite} by their site, ${tally.byPayload} by the payload · ${(tally.ms / 1000).toFixed(1)} s in the pass, ${mean} ms per shot`);
   if (exit) process.exit(1);
