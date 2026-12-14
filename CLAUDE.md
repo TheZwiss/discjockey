@@ -259,7 +259,7 @@ their Qobuz daily limit. Long commands run in the background with a status line.
 - **Contract:** a change to an answer of `api.py`, a shape of `views.py` or a job result changes its TypedDict in
   `discjockey/hub/shapes/` and regenerates (`uv run python -m discjockey.hub.shapes --export`), and the fake's builder
   of that payload, in the same commit; `client.ts` (the `Bridge` signature and its answer type) when a method's
-  parameters or answer shape change, and `contract.ts` when a bridge method is added or removed;
+  parameters or answer shape change, and `contract.ts` when a bridge method is added or removed: a method whose catalogue kind (`discjockey/hub/catalog.py`) is J, J-control or B goes into `WRITE_METHODS`, one of kind W into `WINDOW_ONLY_METHODS`, each in contract order; the logic checker's `flows` rule and the shots' `reads` use these lists, and `tests/test_hub_catalog.py` compares them with the catalogue;
   `docs/hub-bridge-contract.md` when a rule changes. An event changes its dataclass,
   `tests/fixtures/hub_events.schema.json`, `hub-ui/src/lib/bridge/events.ts` (type and `EVENT_FIELDS`), the fake's
   emitter and the doc's Events section, in the same commit.
