@@ -1,0 +1,20 @@
+{
+ "base": {
+  "strings": [
+   "Hard_Bounce · 11 tracks",
+   "clears in 12 days"
+  ],
+  "attrs": [
+   "tone|badge-row|good"
+  ],
+  "lists": []
+ },
+ "todo": {
+  "strings": [],
+  "attrs": [],
+  "lists": [
+   "queue",
+   "rows"
+  ]
+ }
+}
