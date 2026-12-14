@@ -49,7 +49,7 @@
      { "sleep": 900 }, { "eval": "if (document.querySelector(\"[data-key='soundcloud:drm6']\")) throw new Error('protected row still listed')" }]},
  { "name": "todo-wrong-song-during-sync", "route": "#/todo?track=t17", "scenario": "normal", "reads": ["app_update", "job_events", "job_status", "search_candidates", "setup_status", "sidebar", "spectrum", "todo", "track"],
    "steps": [{ "wait": "[data-test=details][data-track=t17]" }, { "click": "[data-test=wrong-song]" },
-     { "wait": "[data-test=candidates]" }, { "eval": "window.__fake.consoleBusy(true)" },
+     { "wait": "[data-test=candidates]" }, { "eval": "window.__fake.consoleBusy(true, 'sync', 'reading')" },
      { "wait": "[data-test=search-blocked]" }, { "sleep": 400 }] },
  { "name": "todo-wrong-song-offline", "route": "#/todo?track=t17", "scenario": "offline", "reads": ["app_update", "job_status", "search_candidates", "setup_status", "sidebar", "spectrum", "todo", "track"],
    "steps": [{ "wait": "[data-test=details][data-track=t17]" }, { "click": "[data-test=wrong-song]" },

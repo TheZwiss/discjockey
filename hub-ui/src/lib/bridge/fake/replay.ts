@@ -79,12 +79,18 @@ export function delayOf(e: HubEvent, speed: number): number {
   return ((e.type === 'Waiting' || e.type === 'Progress') ? 1000 : e.type === 'BatchProgress' ? 700 : 150) / Math.max(0.01, speed);
 }
 
+export type FreezeState = 'heading' | 'frozen';
+
 export type ReplayOpts = {
   events: HubEvent[];          // the whole stream
   from: number;                // 1-based line to start with
   jobId: string;
   speed: number;
   freeze?: number | null;      // stop after this 1-based line and wait (screenshots)
+  /** Where a replay with a `freeze` stands, so a screenshot can wait for its picture: 'heading' from its start until the
+   *  freeze line is out, 'frozen' once it is, null when it ends (a Stop, its end) before it got there. Never called for
+   *  a replay without a freeze. */
+  onFreeze?: (state: FreezeState | null) => void;
   reportPath: string;
   emit: (e: HubEvent) => void;
   onDone?: () => void;
@@ -119,8 +125,16 @@ export class Replay {
   /** The run got as far as its last phase (a Stop before it means no phase; a Stop in it ends the batch). */
   get phaseReached(): boolean { return this.o.phaseFrom != null && this.i > this.o.phaseFrom; }
 
-  start(): void { this.schedule(); }
-  cancel(): void { if (this.timer) clearTimeout(this.timer); this.timer = null; this.done = true; }
+  start(): void { this.mark(this.o.freeze ? 'heading' : null); this.schedule(); }
+  cancel(): void { if (this.timer) clearTimeout(this.timer); this.timer = null; this.done = true; this.mark(null); }
+
+  /** Tells `onFreeze` where the replay stands, once per change (a replay without a freeze says nothing) */
+  private marked: FreezeState | null = null;
+  private mark(state: FreezeState | null): void {
+    if (!this.o.freeze || state === this.marked) return;
+    this.marked = state;
+    this.o.onFreeze?.(state);
+  }
 
   /** Stop safely: ends after the current action (at once when it hasn't started downloading yet). */
   stop(): void {
@@ -132,7 +146,7 @@ export class Replay {
     if (this.done) return;
     const e = this.o.events[this.i];
     if (!e) return this.finish();
-    if (this.o.freeze && this.i + 1 > this.o.freeze) return;      // frozen: wait forever
+    if (this.o.freeze && this.i + 1 > this.o.freeze) return this.mark('frozen');      // frozen: wait forever
     this.timer = setTimeout(() => this.step(), delayOf(e, this.o.speed));
   }
 
@@ -177,6 +191,7 @@ export class Replay {
   private finish(): void {
     if (this.done) return;
     this.done = true;
+    this.mark(null);
     this.o.onDone?.();
   }
 }

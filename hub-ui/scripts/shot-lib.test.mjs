@@ -3,7 +3,7 @@
 import { tmpdir } from 'node:os';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { FIXED_NOW, collectText, newShotContext, recordedCalls, renderSize, resetShotClock, afterScrollEvents, runSteps, trackScrolls, viteCacheDir } from './shot-lib.mjs';
+import { FIXED_NOW, collectText, newShotContext, recordedCalls, renderSize, resetShotClock, afterScrollEvents, runSteps, settle, trackScrolls, viteCacheDir, waitForFrozen } from './shot-lib.mjs';
 
 describe('renderSize', () => {
   it('a shot with a width is taken at its own size, one with only a height at 1280 wide, the others at 1280 x 800', () => {
@@ -353,4 +353,39 @@ describe('recordedCalls', () => {
       await browser.close();
     }
   });
+});
+
+describe('waitForFrozen (the settle of a shot with a frozen fake replay)', () => {
+  const open = async (browser, html) => {
+    const page = await (await newShotContext(browser)).newPage();
+    await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.goto('http://shot.test/');
+    return page;
+  };
+
+  it('waits while <html data-fake-replay> says "heading", and goes on at "frozen" and at no marker at all', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser, '<!doctype html><html data-fake-replay="heading"><body><p>x</p></body></html>');
+      await page.evaluate(() => setTimeout(() => { document.documentElement.dataset.fakeReplay = 'frozen'; }, 600));
+      const t0 = Date.now();
+      await settle(page, 10);
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(500);                      // it waited for the marker
+      expect(await page.evaluate(() => document.documentElement.dataset.fakeReplay)).toBe('frozen');
+      await page.evaluate(() => { delete document.documentElement.dataset.fakeReplay; });
+      await waitForFrozen(page, 200);                                           // no marker: nothing to wait for
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('fails with a message of its own when the replay never gets to its freeze line', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser, '<!doctype html><html data-fake-replay="heading"><body><p>x</p></body></html>');
+      await expect(waitForFrozen(page, 300)).rejects.toThrow(/did not reach its freeze line/);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 });

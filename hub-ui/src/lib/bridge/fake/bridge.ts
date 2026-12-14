@@ -18,7 +18,7 @@ import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { numberPlan } from './plan';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_LISTED, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
-import { JobRecord, Replay, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
+import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
 import { daysToLoad } from '../../days';
 import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
@@ -26,7 +26,7 @@ import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, spotifyView } from './downloads';
-import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios } from './console';
+import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
@@ -72,7 +72,9 @@ function accountCheck(service: 'youtube' | 'soundcloud', browser: Browser): Acco
 }
 
 /** `prepare` (tests): sets data on the state after the scenario did, before the bridge reads it */
-export type FakeOptions = { speed?: number; freeze?: number | null; holdImport?: number | null; emit?: (e: HubEvent) => void; prepare?: (s: FakeState) => void };
+export type FakeOptions = { speed?: number; freeze?: number | null; holdImport?: number | null; emit?: (e: HubEvent) => void; prepare?: (s: FakeState) => void;
+  /** where a replay with a freeze stands (see `ReplayOpts.onFreeze`): the window's dev page marks it for the screenshots */
+  onFreeze?: (state: FreezeState | null) => void };
 export type FakeContext = {
   s: FakeState;
   speed: number;
@@ -87,7 +89,7 @@ export type FakeContext = {
   knowPlan(id: string, actionIds: string[]): void;
   /** the Terminal's sync as a job the window can follow, in the registry from the moment its ConsoleBusy goes out (the engine
    *  has the job before the watch sees it): `last_sync` names it, `job_events` serves it. A scenario's own console already has it. */
-  startTerminal(): void;
+  startTerminal(mode?: TerminalMode): void;
   /** a login check's outcome saved / recorded as the engine does it (HubApi._account_result) */
   accountResult(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null, check: AccountCheck):
     { service: 'youtube' | 'soundcloud'; browser: Browser; profile: string | null; saved: boolean; check: AccountCheck };
@@ -159,7 +161,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   let replay: Replay | null = null;
   /** The Terminal's sync as a job the window follows (`job_events`): made by its console scenario, else at the first call */
   let terminal: TerminalJob | null = null;
-  const terminalJob = (mode: 'live' | 'reading' | 'running' | 'ended' = 'live'): TerminalJob => {
+  const terminalJob = (mode: TerminalMode = 'live'): TerminalJob => {
     if (terminal) return terminal;
     const started = new Date(), rid = runId(started);
     // its run goes into the reports as the window's own sync's does (afterSync), from the job's file
@@ -168,7 +170,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       for (const e of lines) rec.record(e);
       afterSync(rid, rec);
     };
-    terminal = new TerminalJob({ s, speed, emit, mode, reportPath: reportPath(rid), onEnded });
+    terminal = new TerminalJob({ s, speed, emit, mode, reportPath: reportPath(rid), onEnded, onFreeze: opts.onFreeze });
     // the newest sync of the folder is now the Terminal's, as the registry has it (any `via`): the plan it ran, every row ticked
     const p = preview();
     const plan = numberPlan(p, s.scope);
@@ -270,7 +272,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   }
   const knowPlan = (id: string, ids: string[]) => { shownPlan = { id, ids: new Set(ids) }; };
   const ctx: FakeContext = { s, speed, emit, startJob, networkBlock, fail, later, accountResult, knowPlan,
-    startTerminal() { terminalJob(); } };
+    startTerminal(mode) { terminalJob(mode); } };
 
   /** The import as a write job (kind "import"): `adding` is a folder just watched, `resume`/`hold` start it mid-way and
    *  keep it there until Stop (scenario folders_importing). */
@@ -634,7 +636,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       for (let i = from - 1; i < opts2.preRun; i++) me.record(rewrite(events[i], id, path));
     }
     const rp: Replay = new Replay({ events, from: opts2.preRun ? opts2.preRun + 1 : from, jobId: id, speed,
-      freeze: opts2.freeze ?? opts.freeze ?? null, reportPath: path, emit, crashAfter: opts2.crashAfter ?? null,
+      freeze: opts2.freeze ?? opts.freeze ?? null, onFreeze: opts.onFreeze, reportPath: path, emit, crashAfter: opts2.crashAfter ?? null,
       phaseFrom: opts2.phaseFrom ?? null,
       onDone: () => { me.running = false; me.stopping = false; replay = null; afterSync(rid, me, opts2.phase ?? null, rp.phaseReached); } });
     replay = rp;
