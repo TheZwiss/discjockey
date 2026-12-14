@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as format from '../../src/lib/format.ts';
 import { fmtAtoms, trace } from './trace.mjs';
 
-const fixedBase = { literals: [], patterns: [], fmtCalls: [], attrValues: {}, dropped: { lone: 0, viewSeparators: 0 } };
+const fixedBase = { literals: [], patterns: [], fmtCalls: [], attrSites: { files: [], tags: [], meaning: {} }, dropped: { lone: 0, viewSeparators: 0 } };
 /** Runs trace on texts `[text, item?]` against a pool, a fixed result and fmt atoms; returns the failing strings. */
 function strings(texts, pool, fixed = {}, atoms = []) {
   return trace({

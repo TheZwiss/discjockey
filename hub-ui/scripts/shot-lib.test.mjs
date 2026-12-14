@@ -246,6 +246,7 @@ describe('seedRandom', () => {
 });
 
 describe('collectText', () => {
+  const ROW_A_SITES = ['src/lib/components/Row.svelte:7:4', 'Row@src/lib/components/List.svelte:12:6', 'List@src/pages/p/Page.svelte:30:0'];
   const body = `<!doctype html><style>.hide { display: none } .ghost { visibility: hidden } #pseudo::before { content: "\\2192  go" } #quote::after { content: "say \\"hi\\"" } #plain::before { content: counter(x) }</style>
 <aside data-test="rail">Menu <span title="Rail tip">r</span></aside>
 <main data-test="page">
@@ -262,7 +263,13 @@ describe('collectText', () => {
   <p id="pseudo">pseudo</p><p id="quote">quote</p><p id="plain">plain</p>
   <script>window.x = "script text"</script>
 </main>
-<div data-test="fake-toolbar" data-item="t" data-tone="bad">Toolbar words <span title="Toolbar tip">t</span></div>`;
+<div data-test="fake-toolbar" data-item="t" data-tone="bad">Toolbar words <span title="Toolbar tip">t</span></div>
+<script>   // what Svelte's dev build sets on an element: the site of its tag and the render stack above it
+  document.querySelector('[data-test=row-a]').__svelte_meta = { loc: { file: 'src/lib/components/Row.svelte', line: 7, column: 4 },
+    parent: { type: 'if', file: 'src/lib/components/Row.svelte', line: 5, column: 2,
+      parent: { type: 'component', componentTag: 'Row', file: 'src/lib/components/List.svelte', line: 12, column: 6,
+        parent: { type: 'component', componentTag: 'List', file: 'src/pages/p/Page.svelte', line: 30, column: 0, parent: null } } } };
+</script>`;
 
   it('collects texts, attributes, pseudo content and lists, leaving out what is hidden or the toolbar', async () => {
     const browser = await webkit.launch();
@@ -289,9 +296,9 @@ describe('collectText', () => {
       for (const gone of ['Hidden row', 'Hidden tip', 'Ghost text', 'script text', 'Toolbar words', 'Toolbar tip']) expect(shown).not.toContain(gone);
 
       expect(r.attrs).toEqual([
-        { name: 'tone', value: 'warn', item: 'a', where: 'row-a' },
-        { name: 'dim', value: 'true', item: 'a', where: 'row-a' },
-        { name: 'badge', value: 'new', item: 'b', where: 'rows' },
+        { name: 'tone', value: 'warn', item: 'a', where: 'row-a', sites: ROW_A_SITES },
+        { name: 'dim', value: 'true', item: 'a', where: 'row-a', sites: ROW_A_SITES },
+        { name: 'badge', value: 'new', item: 'b', where: 'rows', sites: [] },
       ]);
 
       expect(r.lists).toEqual([

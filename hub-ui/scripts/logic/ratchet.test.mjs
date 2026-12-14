@@ -1,5 +1,6 @@
-// The ratchet (scripts/logic/ratchet.mjs): pure comparisons on inline entries, `atBase` on a scratch git repo, and the
-// real repo against its own `main`. This file is part of `npm run check`.
+// The ratchets (scripts/logic/ratchet.mjs): pure comparisons on inline entries (`ratchet` for derive-allow.json,
+// `ratchetRendered` for rendered-allow.json), `atBase` on a scratch git repo, and the real repo against its own
+// `main`. This file is part of `npm run check`.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { VIEW_REASONS } from '../../src/lib/view.ts';
 import { ALLOW_FILE, parseAllow, readAllow } from './allow.mjs';
-import { atBase, ratchet } from './ratchet.mjs';
+import { BASELINE_FILE, parseBaseline, readBaseline } from './baseline.mjs';
+import { atBase, ratchet, ratchetRendered } from './ratchet.mjs';
 
 const F = 'src/lib/a.ts';
 const debt = (at, count, extra = {}) => ({ file: F, at, count, reason: 'debt', group: 'V6.1/V6.2', row: 3, ...extra });
@@ -95,6 +97,57 @@ describe('ratchet', () => {
   });
 });
 
+describe('ratchetRendered', () => {
+  const page = (strings = [], attrs = [], lists = []) => ({ strings, attrs, lists });
+  const NEW = (p, section, key) => `new rendered entry: ${p} ${section}: ${key}: rendered-allow.json only shrinks against main (a changed text or a renamed data-test counts as new: fix the string instead)`;
+
+  it('no file at the base: nothing to compare', () => {
+    expect(ratchetRendered(null, { todo: page(['a']) })).toEqual({
+      problems: [],
+      notes: ['no rendered-allow.json at the base: nothing to compare'],
+    });
+  });
+
+  it('equal files say nothing', () => {
+    const both = { todo: page(['a', 'b'], ['tone|w|good'], ['rows']), sync: page() };
+    expect(ratchetRendered(both, both)).toEqual({ problems: [], notes: [] });
+  });
+
+  it('a removed key, a removed page and an empty head say nothing', () => {
+    const base = { todo: page(['a', 'b'], [], ['rows']), sync: page(['x']) };
+    expect(ratchetRendered(base, { todo: page(['b']) })).toEqual({ problems: [], notes: [] });
+    expect(ratchetRendered(base, {})).toEqual({ problems: [], notes: [] });
+  });
+
+  it('a new key is a problem; a changed text counts as a new key', () => {
+    expect(ratchetRendered({ todo: page(['a']) }, { todo: page(['a', 'b']) }).problems).toEqual([NEW('todo', 'strings', 'b')]);
+    expect(ratchetRendered({ todo: page(['3 tracks']) }, { todo: page(['4 tracks']) }).problems).toEqual([NEW('todo', 'strings', '4 tracks')]);
+  });
+
+  it('a new page has every key new, one problem per key', () => {
+    const { problems } = ratchetRendered({ todo: page(['a']) }, { sync: page(['x', 'y'], ['tone|w|good'], ['rows']) });
+    expect(problems).toEqual([
+      NEW('sync', 'strings', 'x'), NEW('sync', 'strings', 'y'), NEW('sync', 'attrs', 'tone|w|good'), NEW('sync', 'lists', 'rows'),
+    ]);
+  });
+
+  it('the same key moved to another section is new', () => {
+    expect(ratchetRendered({ todo: page(['rows']) }, { todo: page([], [], ['rows']) }).problems).toEqual([NEW('todo', 'lists', 'rows')]);
+  });
+
+  it('a section the base page lacks counts as empty', () => {
+    expect(ratchetRendered({ todo: { strings: ['a'] } }, { todo: page(['a'], ['x|w|v']) }).problems).toEqual([NEW('todo', 'attrs', 'x|w|v')]);
+  });
+
+  it('goes by page, then section, then key', () => {
+    const head = { zed: page(['b', 'a']), alpha: page([], ['k'], ['l']), mid: page(['Z', 'a']) };
+    expect(ratchetRendered({}, head).problems).toEqual([
+      NEW('alpha', 'attrs', 'k'), NEW('alpha', 'lists', 'l'), NEW('mid', 'strings', 'Z'), NEW('mid', 'strings', 'a'),
+      NEW('zed', 'strings', 'a'), NEW('zed', 'strings', 'b'),
+    ]);
+  });
+});
+
 describe('the real repo against main', () => {
   it('debt in derive-allow.json did not grow since the fork point', () => {
     const cwd = fileURLToPath(new URL('../..', import.meta.url)); // hub-ui/
@@ -108,6 +161,25 @@ describe('the real repo against main', () => {
     // the head's own errors are logic.mjs's to report
     const head = readAllow(join(cwd, ALLOW_FILE), VIEW_REASONS).entries;
     const { problems, notes } = ratchet(baseEntries, head);
+    for (const note of notes) console.log(note);
+    expect(problems).toEqual([]);
+  });
+});
+
+describe('the real repo against main (rendered)', () => {
+  it('rendered-allow.json has no entry main did not have at the fork point', () => {
+    const cwd = fileURLToPath(new URL('../..', import.meta.url)); // hub-ui/
+    const { base, text } = atBase(`hub-ui/${BASELINE_FILE}`, cwd);
+    let basePages = null;
+    if (text !== null) {
+      const parsed = parseBaseline(text);
+      if (parsed.errors.length) expect.fail(`${BASELINE_FILE} at ${base.slice(0, 8)} has errors: ${parsed.errors[0]}`);
+      basePages = parsed.pages;
+    }
+    // `npm run check` is the only place that reads the file without a browser, so its own errors fail here
+    const head = readBaseline(join(cwd, BASELINE_FILE));
+    if (head.errors.length) expect.fail(`${BASELINE_FILE} has errors: ${head.errors[0]}`);
+    const { problems, notes } = ratchetRendered(basePages, head.pages);
     for (const note of notes) console.log(note);
     expect(problems).toEqual([]);
   });

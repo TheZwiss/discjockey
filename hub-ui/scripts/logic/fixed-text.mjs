@@ -7,7 +7,8 @@
 //       literals:   string[]            every fixed string, whitespace-normalised, unique, sorted
 //       patterns:   { parts: (string | { hole: 'value' | 'view' })[], file, line }[]
 //       fmtCalls:   { name, args: (string | number | boolean | null | '$' | { field: string })[] }[]
-//       attrValues: Record<string, string[]>   the static values of every attribute or prop, by name as written
+//       attrSites:  { files: string[], tags: string[], meaning: Record<string, Record<string, AttrSite>> }
+//                                       where tone, badge and dim are written (see attrSites below)
 //       dropped:    { lone: number, viewSeparators: number }
 //     }
 //
@@ -49,8 +50,26 @@
 // `'$'`. Module specifiers resolve syntactically (`$lib/`, `./`, `../`; `.ts`, `.js`, `/index.ts`); a local
 // declaration that shadows an imported name is not noticed.
 //
-// attrValues: every static attribute or prop value under its name as written at the site (a bare attribute is
-// 'true'; empty values are left out), on elements and components alike: the skip list above does not apply.
+// attrSites (group G, rule `rendered`): where the six names `tone`, `badge`, `dim`, `data-tone`, `data-badge`,
+// `data-dim` are written, so that the check can judge a shown `data-tone="warn"` at the site that decided it (see
+// attr-site.mjs). Svelte's dev build names the site of every element and component tag as `<file>:<line>:<column>`
+// (1-based line, 0-based column of the `<`, the file root-relative); the same keys are made here from the AST.
+//   files    the `.svelte` files read (root-relative, sorted): a key whose file is not among them is not ours
+//   tags     the key of every component tag (`Component`, `SvelteComponent`, `SvelteSelf`) of those files, sorted
+//   meaning  per key, for every element (`RegularElement`, `SvelteElement`) or component tag that writes one of the
+//            six names (spread attributes skipped), per attribute name as written, one `AttrSite`:
+//              { kind: 'static', value }   an all-Text value, a bare attribute ('true'), or one `{…}` that is a
+//                                          string, number or boolean literal (`String(value)`)
+//              { kind: 'through' }         one `{…}` that only hands on what the file's instantiating tag gave it: an
+//                                          identifier destructured from the file's `$props()` under the external name
+//                                          of the attribute's base name (`tone` for `tone` and `data-tone`, likewise
+//                                          `badge`, `dim`), or a `??` chain of such identifiers and `<rest>['data-
+//                                          <base>']` (`<rest>` the `$props()` rest element)
+//              { kind: 'expr' }            anything else. Also a would-be `through` whose local name is assigned
+//                                          anywhere in the file (`=`, `??=`, `++`, `bind:`) or bound again in the
+//                                          markup (`{@const}`, `{#each … as x}`, a snippet or `{:then}` parameter,
+//                                          `let:`): syntax cannot tell which one the tag reads, so it does not guess
+//            A tag writing none of the six names has no entry. The extractor holds no policy: it records every file.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { matchesGlob, posix, resolve } from 'node:path';
 import ts from 'typescript';
@@ -190,6 +209,87 @@ function exportedFunctions(sf) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// attrSites (see the header comment)
+
+const SITE_NAMES = new Set(['tone', 'badge', 'dim', 'data-tone', 'data-badge', 'data-dim']);
+const ELEMENT_LIKE = new Set(['RegularElement', 'SvelteElement']);
+
+/** The names a binding pattern (ESTree) declares: `x`, `{ a, b: c, ...d }`, `[a, b = 1, ...c]`. */
+function patternNames(p, into = []) {
+  if (!p) return into;
+  if (p.type === 'Identifier') into.push(p.name);
+  else if (p.type === 'ObjectPattern') for (const x of p.properties) patternNames(x.type === 'RestElement' ? x.argument : x.value, into);
+  else if (p.type === 'ArrayPattern') for (const x of p.elements) patternNames(x, into);
+  else if (p.type === 'AssignmentPattern') patternNames(p.left, into);
+  else if (p.type === 'RestElement') patternNames(p.argument, into);
+  return into;
+}
+
+/**
+ * What a `.svelte` file's `$props()` gives its markup: `locals` maps each destructured local name to the external
+ * property name (`let { tone: toneProp, badge } = $props()` → toneProp → tone, badge → badge), `rest` is the rest
+ * element's name or null. `rebound` holds every name the file assigns (`=`, `??=`, `++`, destructuring assignment,
+ * `bind:`) or binds again in the markup (`{@const}`, each, snippet and `{:then}` parameters, `let:`).
+ */
+function propsOf(ast) {
+  const locals = new Map();
+  let rest = null;
+  for (const st of ast.instance?.content.body ?? []) {
+    if (st.type !== 'VariableDeclaration') continue;
+    for (const d of st.declarations) {
+      const call = d.init;
+      if (call?.type !== 'CallExpression' || call.callee.type !== 'Identifier' || call.callee.name !== '$props' || d.id.type !== 'ObjectPattern') continue;
+      for (const p of d.id.properties) {
+        if (p.type === 'RestElement') { if (p.argument.type === 'Identifier') rest = p.argument.name; continue; }
+        const external = p.key.type === 'Identifier' && !p.computed ? p.key.name : p.key.type === 'Literal' ? String(p.key.value) : null;
+        const [local] = patternNames(p.value);
+        if (external !== null && local) locals.set(local, external);
+      }
+    }
+  }
+  const rebound = new Set();
+  const seen = new WeakSet();
+  const visit = (n) => {
+    if (!n || typeof n !== 'object' || seen.has(n)) return;
+    seen.add(n);
+    if (Array.isArray(n)) { for (const x of n) visit(x); return; }
+    switch (n.type) {
+      case 'AssignmentExpression': patternNames(n.left).forEach((x) => rebound.add(x)); break;
+      case 'UpdateExpression': patternNames(n.argument).forEach((x) => rebound.add(x)); break;
+      case 'BindDirective': patternNames(n.expression).forEach((x) => rebound.add(x)); break;
+      case 'ConstTag': for (const d of n.declaration.declarations) patternNames(d.id).forEach((x) => rebound.add(x)); break;
+      case 'EachBlock': patternNames(n.context).forEach((x) => rebound.add(x)); if (n.index) rebound.add(n.index); break;
+      case 'SnippetBlock': for (const p of n.parameters) patternNames(p).forEach((x) => rebound.add(x)); break;
+      case 'AwaitBlock': patternNames(n.value).forEach((x) => rebound.add(x)); patternNames(n.error).forEach((x) => rebound.add(x)); break;
+      case 'LetDirective': (n.expression ? patternNames(n.expression) : [n.name]).forEach((x) => rebound.add(x)); break;
+    }
+    for (const [k, v] of Object.entries(n)) if (k !== 'css' && k !== 'metadata' && k !== 'loc') visit(v);
+  };
+  visit(ast.instance);
+  visit(ast.module);
+  visit(ast.fragment);
+  return { locals, rest, rebound };
+}
+
+/** The `AttrSite` of one attribute of an element or component tag; null when it is no plain Attribute. */
+function attrSite(a, props) {
+  if (a.value === true) return { kind: 'static', value: 'true' };
+  const nodes = Array.isArray(a.value) ? a.value : [a.value];
+  if (nodes.every((x) => x.type === 'Text')) return { kind: 'static', value: nodes.map((x) => x.data).join('') };
+  if (nodes.length !== 1) return { kind: 'expr' };   // text mixed with `{…}`
+  const e = nodes[0].expression;
+  if (e.type === 'Literal' && ['string', 'number', 'boolean'].includes(typeof e.value)) return { kind: 'static', value: String(e.value) };
+  const base = a.name.replace(/^data-/, '');
+  const handedOn = (x) => {
+    if (x.type === 'Identifier') return props.locals.get(x.name) === base && !props.rebound.has(x.name);
+    if (x.type === 'LogicalExpression' && x.operator === '??') return handedOn(x.left) && handedOn(x.right);
+    return x.type === 'MemberExpression' && x.computed && x.object.type === 'Identifier' && x.object.name === props.rest
+      && !props.rebound.has(props.rest) && x.property.type === 'Literal' && x.property.value === `data-${base}`;
+  };
+  return handedOn(e) ? { kind: 'through' } : { kind: 'expr' };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 
 /**
  * The fixed text of an app root (see the header comment).
@@ -265,7 +365,9 @@ export function fixedText(root = HUB_UI, { extra = [] } = {}) {
     if (s && !PURE_NUMBER.test(s)) literals.add(s);
   };
   const calls = new Map();
-  const attrValues = new Map();
+  const attrFiles = [];   // the .svelte files read
+  const attrTags = [];    // component tag keys
+  const attrMeaning = new Map();
   const candidates = [];   // { parts, file, line, order, kind }
   const dropped = { lone: 0, viewSeparators: 0 };
 
@@ -344,10 +446,16 @@ export function fixedText(root = HUB_UI, { extra = [] } = {}) {
     return 'value';
   };
 
-  const noteAttr = (name, value) => {
-    if (value === '') return;
-    if (!attrValues.has(name)) attrValues.set(name, new Set());
-    attrValues.get(name).add(value);
+  /** Records the tone/badge/dim attributes of an element or component tag, and the key of a component tag. */
+  const siteRecord = (n, info, starts, props) => {
+    const component = COMPONENT_LIKE.has(n.type);
+    if (!component && !ELEMENT_LIKE.has(n.type)) return;
+    const line = lineAt(starts, n.start);
+    const key = `${info.rel}:${line}:${n.start - starts[line - 1]}`;
+    if (component) attrTags.push(key);
+    const record = {};
+    for (const a of n.attributes) if (a.type === 'Attribute' && SITE_NAMES.has(a.name)) record[a.name] = attrSite(a, props);
+    if (Object.keys(record).length) attrMeaning.set(key, record);
   };
 
   const attributes = (n, info, starts, holeOf) => {
@@ -355,9 +463,7 @@ export function fixedText(root = HUB_UI, { extra = [] } = {}) {
     for (const a of n.attributes ?? []) {
       if (a.type !== 'Attribute') continue;
       const nodes = a.value === true ? [] : Array.isArray(a.value) ? a.value : [a.value];
-      if (a.value === true) noteAttr(a.name, 'true');
       const mixed = nodes.some((x) => x.type === 'ExpressionTag');
-      if (!mixed && a.value !== true) noteAttr(a.name, nodes.map((x) => x.data).join(''));
       const shown = component
         ? !(['class', 'style', 'id', 'test'].includes(a.name) || a.name.endsWith('Test') || a.name.startsWith('data-'))
         : TEXT_ATTRS.has(a.name);
@@ -372,6 +478,8 @@ export function fixedText(root = HUB_UI, { extra = [] } = {}) {
     const { ast, source } = info;
     const starts = lineStarts(source);
     const holeOf = viewHole(info);
+    const props = propsOf(ast);
+    attrFiles.push(info.rel);
     const fragment = (frag) => {
       let run = [];
       const flush = () => { if (run.length) addRun(info, starts, run, holeOf); run = []; };
@@ -383,6 +491,7 @@ export function fixedText(root = HUB_UI, { extra = [] } = {}) {
       flush();
     };
     const node = (n) => {
+      siteRecord(n, info, starts, props);
       attributes(n, info, starts, holeOf);
       for (const k of FRAGMENT_KEYS) if (n[k]?.type === 'Fragment') fragment(n[k]);
     };
@@ -422,7 +531,11 @@ export function fixedText(root = HUB_UI, { extra = [] } = {}) {
     literals: [...literals].sort(),
     patterns,
     fmtCalls: [...calls.values()].sort((a, b) => byKey(JSON.stringify([a.name, a.args]), JSON.stringify([b.name, b.args]))),
-    attrValues: Object.fromEntries([...attrValues].sort(([a], [b]) => byKey(a, b)).map(([k, v]) => [k, [...v].sort()])),
+    attrSites: {
+      files: attrFiles.sort(),
+      tags: attrTags.sort(),
+      meaning: Object.fromEntries([...attrMeaning].sort(([a], [b]) => byKey(a, b)).map(([k, r]) => [k, Object.fromEntries(Object.entries(r).sort(([a], [b]) => byKey(a, b)))])),
+    },
     dropped,
   };
 }

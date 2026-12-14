@@ -507,7 +507,9 @@ block that needs a stay is listed there with its reason, and the test fails if a
 
 `hub-ui/scripts/rules.mjs` (rules in `scripts/rules-page.js`) runs in WebKit against the fake-mode dev server it
 starts itself, on every shot of every page in `REDESIGNED` (`hub-ui/src/pages/designSystem.ts`), at all three sizes.
-Other pages are skipped and counted. `npm run verify` runs it (after `--self-test` against `scripts/rules-fixtures/`:
+Other pages are skipped and counted. The `base` page (the gallery and the shell's frame shots) is no composed screen
+at three sizes: it runs the `rendered` rule only, at one size. Every shot has one **render job** (its 1280-wide size,
+else its only size) that also runs `rendered`; the other sizes run the design rules only. `npm run verify` runs it (after `--self-test` against `scripts/rules-fixtures/`:
 `good*.html` pass every rule, `bad-<rule>[--<case>].html` break exactly that rule; `<html data-viewport="WxH">` sets
 a fixture's window).
 
@@ -515,6 +517,7 @@ a fixture's window).
 cd hub-ui && npm run rules                                   # every redesigned page
 npm run rules -- --page todo --force                         # one page while you build it (not yet in REDESIGNED)
 npm run rules -- --page sync --only sync-many,sync-end       # only the named shots
+npm run rules -- --rendered-only --page todo                 # only the rendered rule (one size per shot, any page)
 ```
 
 | Rule name | Fails when |
@@ -531,6 +534,7 @@ npm run rules -- --page sync --only sync-many,sync-end       # only the named sh
 | `read-status` | a `[data-read-status]` outside `[data-page-header]` |
 | `chrome-edge` | with the sidebar showing: the page frame's left edge is not `--sidebar-w` (the chrome's whole width, which the foot's line follows) |
 | `error` | the page logged an error while the shot loaded |
+| `rendered` | a string the shot shows traces to neither the source nor the payload the page was given; a `data-tone`, `data-badge` or `data-dim` is neither written as that literal by the site that decided it nor a value of the payload; or a `[data-list]`'s order is no payload array's order. Only findings not in `rendered-allow.json` fail |
 
 Anything marked `data-dev` (the fake toolbar) is ignored. The gallery is marked `data-catalogue` (only
 `lib/dev/Gallery.svelte` may write it, `lib/guards.test.ts`): it lays many screens' parts side by side with their
@@ -545,6 +549,28 @@ FAIL todo-big@1100 loose-text: todo-list: 112 characters: "This track now plays 
 ```
 - *where* is the nearest `data-test` above the element (or its tag name). Search for it in the page's `.svelte`.
 - The run ends with `N redesigned pages · M skipped · T shots checked, F with problems` and exits 1 on any failure.
+
+**The `rendered` rule** (`scripts/logic/trace.mjs`, `attr-site.mjs`, `fixed-text.mjs`) asks of every string a shot shows:
+did the engine or the markup write it, or did the window make it up? A string passes when it is a literal of the source,
+a scalar of the payload in the scope of its row (the fake's recorded answers and events), a text the window's own
+formatters print for such scalars, or fits a markup pattern whose holes are such values. A tone, badge or dim is judged
+at the **site that decided it** (Svelte's dev metadata names it per element): written as that literal there
+(`<Badge tone="muted">`, a block's own `<StatusMark tone="warn" />`) it passes at no cost; written as an expression
+(`ok ? 'good' : 'problem'`) it passes only when the payload holds that word in scope, so a tone the window chose is a
+finding; a static site that says another value than the DOM shows is a **site mismatch**. A `dim` written as an
+expression (`ListRow off={!on}`) is nearly always a payload value (`true`/`false`) and passes: whether such an
+expression computes is a source fact the logic check's `derive` judges. A list passes when some payload array holds its
+rows in that order.
+
+`rendered-allow.json` (in `hub-ui/`) is the per-page baseline of today's debt, **generated**: never edit it by hand
+and never add a line to make a run green. It only shrinks against `main` (the ratchet in `npm run check` fails a new
+entry). A run lists only findings not in it, and fails on a **stale** entry (one no render job of a whole-page run
+saw): `npm run rules -- --rendered-only --page <page> --write-rendered-baseline` rewrites that page's part from what a
+run finds and refuses to write while a shot did not open, a site mismatch or a checker miss stands. To fix a finding,
+send the word or number from the engine, or write it as a literal or a pattern in the markup. A site mismatch or a
+checker miss (`no data-<name> at <file>:<line>:<col> in the source`) is a bug in a block or the checker, never debt.
+The run ends with a line `rendered: N shots traced · F new · S stale · attrs A by their site, B by the payload · T s
+in the pass, M ms per shot`.
 
 Fix the page, never the checker. If a rule seems wrong for a real case, stop and report it (§12 safeguard 2).
 
