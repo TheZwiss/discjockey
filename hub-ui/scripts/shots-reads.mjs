@@ -13,8 +13,7 @@
 // Exit codes: 0 done, 1 refused or a conflict, 2 usage error.
 import { webkit } from 'playwright';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { WORKERS, loadShots, openShot, pageNames, pool, recordedCalls, renderSize, root, startServer } from './shot-lib.mjs';
+import { WORKERS, loadShots, openShot, pageNames, pool, recordedCalls, renderSize, root, shotFile, startServer } from './shot-lib.mjs';
 import { notReadMethods, onlyReadsChanged, planReads } from './logic/reads.mjs';
 
 function usage(message) {
@@ -37,7 +36,7 @@ function args(argv) {
 }
 
 const a = args(process.argv.slice(2));
-const file = join(root, a.page === 'base' ? 'src/lib/dev/shots.json' : `src/pages/${a.page}/shots.json`);
+const file = shotFile(a.page);
 const shots = loadShots([a.page], a.only);
 if (!shots.length) usage(`page "${a.page}" has no shots`);
 if (a.only) {

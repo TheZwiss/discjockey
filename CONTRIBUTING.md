@@ -72,7 +72,7 @@ page is built from and the rule checker. From `hub-ui/`:
 | Dev server with a fake backend (no engine, no network) | `npm run dev`, then pick a state with `?scenario=…` or the toolbar |
 | Type check, logic check, unit tests, design rules, trial build | `npm run verify` |
 | Logic check: payload values as sent, one bridge write per action | `npm run logic` (part of `npm run check`, with the ratchet against main and the vitest that holds every shot to a `reads` or `view` declaration) |
-| Rendered strings: every shown string traces to the source or the payload | `npm run rules -- --rendered-only [--page P [--write-rendered-baseline]]` (part of `npm run verify`; the baseline `hub-ui/rendered-allow.json` only shrinks against main, `npm run check`) |
+| Rendered strings: every shown string traces to the source or the payload | `npm run rules -- --rendered-only [--page P [--write-rendered-baseline]]` (part of `npm run verify`; the baseline `hub-ui/rendered-allow.json` only shrinks against main, `npm run check`; `--write-rendered-baseline` needs `--page` and refuses `--only`; a full run also fails a stale baseline entry and a component no screen shot mounts, `FAIL mounted: <path>`; exit 2 is a usage error) |
 | Declare each shot's bridge reads | `node scripts/shots-reads.mjs --page P [--only a,b]` writes `"reads"` into that page's `shots.json` from the fake's call log (never by hand); `rules.mjs` fails a shot whose recording differs; a shot that reads nothing gets `"view": "<ViewReason>"` by hand |
 | Build into `discjockey/hub/static/` (committed) | `npm run build` |
 | Smoke test of the built page in WebKit | `npm run smoke` (after a build) |

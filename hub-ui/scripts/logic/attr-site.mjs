@@ -5,10 +5,13 @@
 // decided it, and Svelte's dev build names that site for every element: `el.__svelte_meta` (see `collectInPage`'s
 // `sites`). `fixedText().attrSites.meaning` says what each site writes (static, through, expr).
 //
-//     resolveAttrs(attrs, meaning) → { problems, rest, unknown, bySite }
+//     resolveAttrs(attrs, meaning, root) → { problems, rest, unknown, bySite }
 //       attrs    { name: 'tone' | 'badge' | 'dim', value, item, where, sites: string[] }[]   collectInPage's attrs;
 //                sites = [ownKey, ...componentEntries], ownKey `<file>:<line>:<col>` (the element), each entry
 //                `<Tag>@<file>:<line>:<col>` (a component tag of the render stack, nearest first); [] without meta
+//       root     the checkout's hub-ui folder (absolute, no trailing slash) or none: Svelte names a file relative to the
+//                dev server's folder, or absolute when that is another one; every site under `root` is read as the
+//                `hub-ui/`-relative path fixedText keys by (a site outside it stays as given and finds no record)
 //       meaning  fixedText's attrSites.meaning: key → attribute name as written → { kind: 'static', value } |
 //                { kind: 'through' } | { kind: 'expr' }
 //       problems { kind: 'attr', where, name, value, detail, site: true }[]   static sites that say another value
@@ -32,16 +35,23 @@
 // `resolveAttrs` is injected into the page alone (`page.evaluate`, `rebuild(f)` in the test): one self-contained
 // function, every helper inside its body, no import and no module-level name.
 
-export function resolveAttrs(attrs, meaning) {
+export function resolveAttrs(attrs, meaning, root) {
   const problems = [];
   const rest = [];
   const unknown = [];
   let bySite = 0;
   const fileOf = (key) => key.replace(/:\d+:\d+$/, '');
   const base = (file) => file.slice(file.lastIndexOf('/') + 1).replace(/\.svelte$/, '');
+  // `<file>:<line>:<col>` or `<Tag>@<file>:<line>:<col>` (a tag has no '/'): the file made `root`-relative
+  const relative = (site) => {
+    if (!root) return site;
+    const [, tag = '', key] = /^([^/@]+@)?(.*)$/s.exec(site);
+    return key.startsWith(`${root}/`) ? tag + key.slice(root.length + 1) : site;
+  };
 
   for (const attr of attrs) {
-    const { name, sites = [] } = attr;
+    const { name } = attr;
+    const sites = (attr.sites ?? []).map(relative);
     if (!sites.length) { rest.push(attr); continue; }
     const entries = sites.slice(1).map((s) => {
       const at = s.indexOf('@');

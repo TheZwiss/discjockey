@@ -2,7 +2,7 @@
 // Screenshots of the fake-mode app in Playwright WebKit at three window sizes (1100 × 700, 1280 × 800, 2560 × 1440;
 // scale 2), optionally side by side with the mockup. Fails on any console.error or uncaught page error.
 //
-//   node scripts/shots.mjs --port 5173 --page todo [--only <name>] [--sizes min,default,large | 1280x800] [--compare]
+//   node scripts/shots.mjs --port 5173 --page todo [--only <a,b>] [--sizes min,default,large | 1280x800] [--compare]
 //   node scripts/shots.mjs --port 5170 --page base --compare      (the base's shell and gallery shots)
 //   node scripts/shots.mjs --port 5178 --all
 //   --serve: start the fake server itself on a free port and stop it at the end (instead of --port; not both; without
@@ -12,6 +12,7 @@
 //   --jobs <n>: shots taken at once (default: half the cores, at most 6; 1 = one after another)
 //
 // Files are named <shot>@<width>.png (sync-before@1280.png). Shot format and steps: see shot-lib.mjs.
+// Exit 0 ok, 1 a shot failed, 2 a usage error.
 import { webkit } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -20,23 +21,30 @@ import { WORKERS, loadShots, openShot, pageNames, parseSizes, pool, root, sizesF
 
 const mockups = resolve(root, '../docs/hub-mockups');
 
+// A usage error: exit 2 (a failed shot is exit 1), like rules.mjs and shots-reads.mjs.
+function usage(message) {
+  console.error(`shots: ${message}`);
+  process.exit(2);
+}
+
 function args(argv) {
+  const value = (i) => argv[i + 1] ?? usage(`${argv[i]} needs a value`);
   const a = { port: null, serve: false, out: join(root, 'screenshots'), page: null, only: null, sizes: null, compare: false, all: false, jobs: WORKERS };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (k === '--port') a.port = Number(argv[++i]);
+    if (k === '--port') a.port = Number(value(i++));
     else if (k === '--serve') a.serve = true;
-    else if (k === '--out') { if (!argv[++i]) throw new Error('--out needs a folder'); a.out = resolve(argv[i]); }
-    else if (k === '--page') a.page = argv[++i];
-    else if (k === '--only') a.only = argv[++i];
-    else if (k === '--sizes') a.sizes = argv[++i];
+    else if (k === '--out') a.out = resolve(value(i++));
+    else if (k === '--page') a.page = value(i++);
+    else if (k === '--only') a.only = value(i++).split(',');
+    else if (k === '--sizes') a.sizes = value(i++);
     else if (k === '--compare') a.compare = true;
     else if (k === '--all') a.all = true;
-    else if (k === '--jobs') a.jobs = Math.max(1, Number(argv[++i]) || 1);
-    else throw new Error(`unknown argument ${k}`);
+    else if (k === '--jobs') a.jobs = Math.max(1, Number(value(i++)) || 1);
+    else usage(`unknown argument ${k}`);
   }
-  if (!a.page && !a.all) throw new Error('Give --page <page> or --all');
-  if (a.serve && a.port !== null) throw new Error('Give --serve or --port, not both');
+  if (!a.page && !a.all) usage('Give --page <page> or --all');
+  if (a.serve && a.port !== null) usage('Give --serve or --port, not both');
   if (!a.serve) a.port ??= 5170;
   return a;
 }
@@ -63,7 +71,7 @@ async function compose(ctx, leftPng, rightPng, file, name, scale = 1.15) {
 
 const a = args(process.argv.slice(2));
 const sizes = parseSizes(a.sizes);
-const shots = loadShots(a.all ? pageNames() : [a.page], a.only ? [a.only] : null);
+const shots = loadShots(a.all ? pageNames() : [a.page], a.only);
 if (!shots.length) { console.log('No shots.'); process.exit(0); }
 mkdirSync(a.out, { recursive: true });
 const server = a.serve ? await startServer() : null;

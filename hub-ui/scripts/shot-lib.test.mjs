@@ -1,8 +1,9 @@
 // The shot clock is in effect: a context from newShotContext shows FIXED_NOW in SHOT_TIME_ZONE, with timers running.
 // Pinned here so an upgrade of Playwright or WebKit that stops honouring the clock or the zone fails loudly.
+import { tmpdir } from 'node:os';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { FIXED_NOW, collectText, newShotContext, renderSize, resetShotClock, afterScrollEvents, runSteps, trackScrolls } from './shot-lib.mjs';
+import { FIXED_NOW, collectText, newShotContext, recordedCalls, renderSize, resetShotClock, afterScrollEvents, runSteps, trackScrolls, viteCacheDir } from './shot-lib.mjs';
 
 describe('renderSize', () => {
   it('a shot with a width is taken at its own size, one with only a height at 1280 wide, the others at 1280 x 800', () => {
@@ -10,6 +11,16 @@ describe('renderSize', () => {
     expect(renderSize({ width: 900 })).toEqual({ w: 900, h: 800 });
     expect(renderSize({ height: 1500 })).toEqual({ w: 1280, h: 1500 });
     expect(renderSize({})).toEqual({ w: 1280, h: 800 });
+  });
+});
+
+describe('viteCacheDir', () => {
+  it('is one folder per checkout in the temp folder: stable for a checkout, different between two', () => {
+    const a = viteCacheDir('/work/one/hub-ui');
+    expect(viteCacheDir('/work/one/hub-ui')).toBe(a);
+    expect(viteCacheDir('/work/two/hub-ui')).not.toBe(a);
+    expect(a).toMatch(/discjockey-vite-[0-9a-f]{12}$/);
+    expect(a.startsWith(tmpdir())).toBe(true);
   });
 });
 
@@ -319,4 +330,27 @@ describe('collectText', () => {
       await browser.close();
     }
   }, 60_000);
+});
+
+describe('recordedCalls', () => {
+  it('gives the fake\'s logged method names in call order, null for a page with no log or a closed page', async () => {
+    const browser = await webkit.launch();
+    try {
+      const ctx = await newShotContext(browser);
+      const open = async (body) => {
+        const page = await ctx.newPage();
+        await page.route('http://shot.test/', (route) => route.fulfill({ contentType: 'text/html', body }));
+        await page.goto('http://shot.test/');
+        return page;
+      };
+      const logged = await open('<!doctype html><script>window.__fakeCalls = [{ method: "a" }, { method: "b" }, { method: "a" }]</script>');
+      expect(await recordedCalls(logged)).toEqual(['a', 'b', 'a']);
+      const none = await open('<!doctype html><p>no log</p>');
+      expect(await recordedCalls(none)).toBeNull();
+      await logged.close();
+      expect(await recordedCalls(logged)).toBeNull();
+    } finally {
+      await browser.close();
+    }
+  });
 });

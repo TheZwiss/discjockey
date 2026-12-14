@@ -115,6 +115,20 @@ describe('vite.config.ts modes', () => {
     expect(await names({ command: 'build', mode: 'production' })).not.toContain('discjockey-mounted');
     expect(await names({ command: 'serve', mode: 'test' })).not.toContain('discjockey-mounted');
   });
+
+  it('keeps Vite\'s own cache folder unless DJ_VITE_CACHE_DIR names one (the shot scripts\' dev servers, one per checkout)', async () => {
+    const config = (await import('../../vite.config.ts')).default;
+    const was = process.env.DJ_VITE_CACHE_DIR;
+    try {
+      delete process.env.DJ_VITE_CACHE_DIR;
+      expect(config({ command: 'serve', mode: 'fake' }).cacheDir).toBeUndefined();
+      process.env.DJ_VITE_CACHE_DIR = '/tmp/discjockey-vite-test';
+      expect(config({ command: 'serve', mode: 'fake' }).cacheDir).toBe('/tmp/discjockey-vite-test');
+    } finally {
+      if (was === undefined) delete process.env.DJ_VITE_CACHE_DIR;
+      else process.env.DJ_VITE_CACHE_DIR = was;
+    }
+  });
 });
 
 describe('scope', () => {
