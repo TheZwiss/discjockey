@@ -2,12 +2,14 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
+import { mountPlugin } from './scripts/logic/mount-plugin.mjs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [svelte()],
+  // fake mode only (`npm run dev`, the checkers' startServer()): the build and vitest never see the mount plugin
+  plugins: [...(mode === 'fake' ? [mountPlugin()] : []), svelte()],
   resolve: {
     alias: {
       $lib: here('./src/lib'),
@@ -28,4 +30,4 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
   },
-});
+}));
