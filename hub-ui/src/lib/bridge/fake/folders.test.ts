@@ -112,6 +112,19 @@ describe('fake watched folders', () => {
     expect(must(await f.watched_folders())).toMatchObject({ stopped: false, waiting: 0 });
   });
 
+  it('holdImport stands the import still after that many files are read, until Stop (a screenshot does not race the timer)', async () => {
+    const evs: HubEvent[] = [];
+    const f = createFakeBridge('folders_library_only', { speed: 200, holdImport: 24, emit: (e) => evs.push(e) });
+    const start = must(await f.add_watched_folder('/Volumes/Other/Crates'));
+    await until(evs, (e) => e.type === 'ImportProgress' && e.phase === 'tags' && e.done === 24);
+    await new Promise((r) => setTimeout(r, 150));   // far more than a step takes at this speed
+    const tags = evs.filter((e) => e.type === 'ImportProgress' && e.phase === 'tags') as { done: number; total: number }[];
+    expect(tags.map((e) => e.done)).toEqual([0, 8, 16, 24]);
+    expect(evs.some((e) => e.type === 'ImportProgress' && e.phase === 'sound')).toBe(false);
+    must(await f.stop());
+    expect(await finished(evs, start.job_id)).toMatchObject({ ok: false, problem: 'stopped' });
+  });
+
   it('starts folders_importing half way through and holds there until Stop', async () => {
     const { f, evs } = fake('folders_importing');
     const status = must(await f.job_status());

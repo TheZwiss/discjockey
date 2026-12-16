@@ -14,12 +14,12 @@
     /** a wrapping hint balances its lines (the default); `false` fills each line, for notes that stand under one another
      *  and must take the same width (Sync's notes under Start) */
     balance?: boolean };
-  let { text, tone = 'muted', wrap = false, balance = true, class: className, ...rest }: Props = $props();
+  let { text, tone, wrap = false, balance = true, class: className, ...rest }: Props = $props();
   const problem = $derived(tone === 'problem');
 </script>
 
 <p {...rest} class="hint {className ?? ''}" class:problem class:wrap class:balance={wrap && balance} data-hint role={problem ? 'alert' : rest.role}
-  data-note={problem ? 'problem' : undefined} title={text}>{text}</p>
+  data-note={problem ? 'problem' : undefined} title={text} data-tone={tone}>{text}</p>
 
 <style>
   .hint {

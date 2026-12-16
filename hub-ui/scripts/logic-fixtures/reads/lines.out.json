@@ -1,0 +1,23 @@
+[
+ {
+  "name": "mid-scenario",
+  "route": "#/x",
+  "scenario": "normal",
+  "reads": ["app_update", "sidebar"],
+  "steps": [
+   {
+    "wait": "a"
+   }
+  ]
+ },
+ {
+  "name": "last-scenario",
+  "route": "#/y",
+  "scenario": "normal",
+  "reads": ["sidebar"]
+ },
+ {
+  "name": "no-scenario",
+  "reads": ["sidebar"]
+ }
+]

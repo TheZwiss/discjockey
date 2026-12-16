@@ -11,12 +11,14 @@
 
   type Tone = 'info' | 'warn' | 'problem';
   type Props = Omit<HTMLAttributes<HTMLElement>, 'children' | 'title'> & { tone?: Tone; title?: string; children?: Snippet };
-  let { tone = 'info', title, children, class: className, ...rest }: Props = $props();
+  let { tone: toneProp, title, children, class: className, ...rest }: Props = $props();
+  const tone = $derived(toneProp ?? 'info'); // the tone shown; data-tone writes only the page's own (design language §6)
   const ICON: Record<Tone, string> = { info: 'ⓘ', warn: '⚠', problem: '✕' };
   const SURFACE_TONE = { info: 'default', warn: 'warn', problem: 'problem' } as const;
 </script>
 
-<Surface {...rest} tone={SURFACE_TONE[tone]} class="note-card {className ?? ''}" data-note={tone} role="note">
+<Surface {...rest} tone={toneProp && SURFACE_TONE[toneProp]} class="note-card {className ?? ''}" data-note={tone} role="note"
+  data-tone={toneProp}>
   <div class="body">
     <span class="icon {tone}" aria-hidden="true">{ICON[tone]}</span>
     <div class="text">

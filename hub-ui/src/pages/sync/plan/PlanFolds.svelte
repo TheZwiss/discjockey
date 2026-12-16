@@ -41,7 +41,7 @@
           <Button size="sm" variant="secondary" busy={busy === a.track_id} disabled={!!blocked && busy !== a.track_id}
             title={blocked ?? undefined} onclick={() => onagain(a)} data-test="sync-download-again">Download again</Button>
         {/snippet}
-        <ListRow lead={cover} {name} {sub} trailing={again} title={artistTitle(a.artist, a.title)} test="sync-never-row"
+        <ListRow item={a.track_id} lead={cover} {name} {sub} trailing={again} title={artistTitle(a.artist, a.title)} test="sync-never-row"
           data-track={a.track_id} />
       {/each}
     </Surface>
@@ -53,7 +53,7 @@
         {#snippet cover()}{@render lead(x.track_id, null)}{/snippet}
         {#snippet name()}{artistTitle(x.artist, x.title)}{/snippet}
         {#snippet sub()}{folderLabel(x.folder)}{/snippet}
-        <ListRow lead={cover} {name} {sub} title={artistTitle(x.artist, x.title)} />
+        <ListRow item={x.track_id} lead={cover} {name} {sub} title={artistTitle(x.artist, x.title)} />
       {/each}
     </Surface>
   {/if}
@@ -65,7 +65,7 @@
         {#snippet cover()}{@render lead(x.track_id, null)}{/snippet}
         {#snippet name()}{artistTitle(x.artist, x.title)}{/snippet}
         {#snippet sub()}{folderLabel(x.folder)}{/snippet}
-        <ListRow lead={cover} {name} {sub} title={artistTitle(x.artist, x.title)} />
+        <ListRow item={x.track_id} lead={cover} {name} {sub} title={artistTitle(x.artist, x.title)} />
       {/each}
     </Surface>
   {/if}

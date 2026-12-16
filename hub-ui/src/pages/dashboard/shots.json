@@ -3,6 +3,7 @@
   "name": "dashboard",
   "route": "#/",
   "scenario": "normal",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=next-sync]"
@@ -16,6 +17,7 @@
   "name": "dashboard-first-run",
   "route": "#/",
   "scenario": "first_run",
+  "reads": ["app_update", "dashboard", "job_status", "setup_check_tools", "setup_status", "sidebar"],
   "steps": [
    {
     "sleep": 300
@@ -38,6 +40,7 @@
   "name": "dashboard-unread",
   "route": "#/",
   "scenario": "dashboard:unread",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=next-unread]"
@@ -51,6 +54,7 @@
   "name": "dashboard-login-expired",
   "route": "#/",
   "scenario": "dashboard:login_expired",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=next-unread], [data-test=next-sync]"
@@ -64,6 +68,7 @@
   "name": "dashboard-offline",
   "route": "#/",
   "scenario": "offline",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=health]"
@@ -74,6 +79,8 @@
   "name": "dashboard-syncing",
   "route": "#/",
   "scenario": "syncing",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
+  "query": { "freeze": "downloading" },
   "steps": [
    {
     "wait": "[data-test=next-running]"
@@ -84,6 +91,7 @@
   "name": "dashboard-up-to-date",
   "route": "#/",
   "scenario": "dashboard:up_to_date",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=next-up-to-date]"
@@ -94,6 +102,7 @@
   "name": "dashboard-big",
   "route": "#/",
   "scenario": "big",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=folders]"
@@ -107,6 +116,7 @@
   "name": "dashboard-grown",
   "route": "#/",
   "scenario": "dashboard:grown",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=folders]"
@@ -123,6 +133,7 @@
   "name": "dashboard-error",
   "route": "#/",
   "scenario": "dashboard:broken",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "main[data-page=dashboard] .problem, main[data-page=dashboard] [role=alert]"
@@ -133,6 +144,7 @@
   "name": "runs",
   "route": "#/runs",
   "scenario": "big",
+  "reads": ["app_update", "job_status", "runs", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=runs-list]"
@@ -143,6 +155,7 @@
   "name": "runs-empty",
   "route": "#/runs",
   "scenario": "dashboard:no_runs",
+  "reads": ["app_update", "job_status", "runs", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=runs-empty]"
@@ -153,6 +166,7 @@
   "name": "dashboard-qobuz-not-connected",
   "route": "#/",
   "scenario": "qobuz_not_connected",
+  "reads": ["app_update", "dashboard", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=next-unread], [data-test=next-sync]"
@@ -166,6 +180,7 @@
   "name": "dashboard-terminal-sync",
   "route": "#/",
   "scenario": "console:sync-running",
+  "reads": ["app_update", "dashboard", "job_events", "job_status", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=activity-bar]"

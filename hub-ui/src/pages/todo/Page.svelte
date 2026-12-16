@@ -453,7 +453,7 @@
       text="FREE" /></span>{/if}</span>
   {/snippet}
   {@const on = isSelected(sel, key)}
-  <ListRow {lead} {name} {sub} {trailing} selected={on} multi={MULTI_GROUPS.includes(i.group)} reveal={on && key === sel.anchor} pick off={rowDim(i)}
+  <ListRow item={i.track_id} {lead} {name} {sub} {trailing} selected={on} multi={MULTI_GROUPS.includes(i.group)} reveal={on && key === sel.anchor} pick off={rowDim(i)}
     onclick={(e) => choose(key, e)}
     title={batch ? batch.tracks.map((t) => artistTitle(t.artist, t.title)).join('\n') : artistTitle(i.artist, i.title)}
     test="todo-row" data-key={key} data-track={i.track_id} data-batch={batch?.id} />

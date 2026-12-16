@@ -1,22 +1,29 @@
 // Fake mode only (VITE_FAKE=1): the whole backend in the browser, so every screen and state can be built and
 // screenshot-checked without Python. Reached only through `if (import.meta.env.VITE_FAKE === '1')` in main.ts.
+// Two logs, `window.__fakeCalls` (each call with its answer) and `window.__fakeEvents` (each event sent), are the pool
+// of the rendered-strings check: everything the page could show was either answered or sent by the fake. No cap.
 import { get } from 'svelte/store';
 import { installBridge } from '../client';
 import { CONTRACT_METHODS } from '../contract';
 import type { HubEvent } from '../events';
 import { DROP_BLOCKED } from '../../copy';
 import { dropTarget } from '../../stores/drag';
-import { consoleEvent, setConsole } from './console';
+import { consoleEvent, setConsole, type TerminalMode } from './console';
+import { freezeLine, type FreezeState } from './replay';
 import { SCENARIOS, createFakeBridge, pageScenarios, type FakeContext } from './bridge';
 
 export { SCENARIOS, pageScenarios };
-export type FakeCall = { method: string; args: unknown };
-const HIDDEN_ARGS = new Set(['setup_qobuz_login', 'setup_save_client_id']);
+export type FakeCall = { method: string; args: unknown; answer?: unknown };
+// credentials never reach the call log, neither sent nor answered
+const HIDDEN = new Set(['setup_qobuz_login', 'setup_save_client_id']);
 
 export type FakeControl = {
   scenario: string; speed: number; ctx: FakeContext;
-  dropFile(readable: boolean): void; /** another process's `kind` job (`sync` or `tidy`) holds the library (true) or has ended (false): `ConsoleBusy` goes out */
-  consoleBusy(running: boolean, kind?: string): void; readPlaylists(): void;
+  dropFile(readable: boolean): void;
+  /** another process's `kind` job (`sync` or `tidy`) holds the library (true) or has ended (false): `ConsoleBusy` goes out.
+   *  A Terminal sync runs on the fake's clock, or stands still at the moment its `mode` names (`console:sync-*`'s: a
+   *  screenshot shows one fixed moment of it). */
+  consoleBusy(running: boolean, kind?: string, mode?: TerminalMode): void; readPlaylists(): void;
   /** plugs the ejected drive back in (true) or ejects it again (false): its folders and files change state and
    *  DrivesChanged goes out, as the engine's drives watch sends it */
   drive(plugged: boolean): void;
@@ -26,7 +33,7 @@ export type FakeControl = {
   rekordboxOpen(on: boolean): void;
 };
 declare global {
-  interface Window { __fakeCalls?: FakeCall[]; __fake?: FakeControl }
+  interface Window { __fakeCalls?: FakeCall[]; __fakeEvents?: HubEvent[]; __fake?: FakeControl }
 }
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -34,17 +41,32 @@ const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v
 export function installFake(scenario: string): FakeControl {
   const params = new URLSearchParams(location.search);
   const speed = Number(params.get('speed')) || 1;
-  const freeze = Number(params.get('freeze')) || null;
-  const emit = (e: HubEvent) => window.dj?.onEvent(clone(e));
-  const fake = createFakeBridge(scenario, { speed, freeze, emit });
+  const freeze = freezeLine(params.get('freeze'));
+  const held = Number(params.get('holdImport'));   // files read when an import stands still (a screenshot), none when absent
+  const holdImport = Number.isInteger(held) && held > 0 ? held : null;
+  // both logs exist before the fake is built: an event emitted while it is built must find its log
   const calls: FakeCall[] = (window.__fakeCalls = []);
+  const events: HubEvent[] = (window.__fakeEvents = []);
+  // every event of the fake goes through here: logged first, the page gets its own clone
+  const emit = (e: HubEvent) => { events.push(clone(e)); window.dj?.onEvent(clone(e)); };
+  // a replay with a freeze line says where it stands on <html data-fake-replay>: "heading" until the line is out, "frozen"
+  // after; the attribute is gone for a replay that ended before. The screenshots wait for it (shot-lib `settle`), so a
+  // frozen picture is the one at the freeze line and not wherever the replay had got on its real timers.
+  const onFreeze = (state: FreezeState | null) => {
+    if (state) document.documentElement.dataset.fakeReplay = state;
+    else delete document.documentElement.dataset.fakeReplay;
+  };
+  const fake = createFakeBridge(scenario, { speed, freeze, holdImport, emit, onFreeze });
   const api: Record<string, (...a: unknown[]) => Promise<unknown>> = {};
   for (const m of CONTRACT_METHODS) {
     api[m] = async (...args: unknown[]) => {
-      // credentials never reach the call log
-      calls.push({ method: m, args: HIDDEN_ARGS.has(m) ? '[hidden]' : clone(args) });
+      const entry: FakeCall = { method: m, args: HIDDEN.has(m) ? '[hidden]' : clone(args) };
+      calls.push(entry);
       // JSON in, JSON out, as through pywebview (the page can't change the fake's state by reference)
-      return clone(await (fake[m] as (...a: unknown[]) => Promise<unknown>)(...clone(args)));
+      const result = await (fake[m] as (...a: unknown[]) => Promise<unknown>)(...clone(args));
+      // two clones: the log keeps what was answered even when the page changes its copy; a rejection has no answer
+      entry.answer = HIDDEN.has(m) ? '[hidden]' : clone(result);
+      return clone(result);
     };
   }
   installBridge(api);
@@ -59,9 +81,9 @@ export function installFake(scenario: string): FakeControl {
       const path = `/Users/you/Downloads/${name}`;
       emit({ type: 'FileDropped', name, path, readable, message: readable ? '' : DROP_BLOCKED });
     },
-    consoleBusy(running: boolean, kind = 'sync') {
+    consoleBusy(running: boolean, kind = 'sync', mode?: TerminalMode) {
       setConsole(ctx.s, running, kind);
-      if (running && kind === 'sync') ctx.startTerminal();   // the job is in the registry before its ConsoleBusy goes out
+      if (running && kind === 'sync') ctx.startTerminal(mode);   // the job is in the registry before its ConsoleBusy goes out
       emit(consoleEvent(ctx.s));
     },
     readPlaylists() { void api.refresh(); },

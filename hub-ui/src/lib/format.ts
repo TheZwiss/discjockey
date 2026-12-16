@@ -15,6 +15,12 @@ export function duration(s: number | null | undefined): string {
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
   return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
 }
+/** The seconds left of a countdown that had `from` left at `startedMs`, read at `nowMs` (both from Date.now(), the
+ *  page's clock: a countdown that ran on performance.now would not follow it). Never below 0, never above `from` (the
+ *  Mac's clock set back). */
+export function secondsLeft(from: number, startedMs: number, nowMs: number): number {
+  return Math.min(from, Math.max(0, from - (nowMs - startedMs) / 1000));
+}
 /** 25 → "25 min"; 92 → "1 h 32 min"; 120 → "2 h". */
 export function minutesLong(min: number | null | undefined): string {
   if (min === null || min === undefined || !Number.isFinite(min)) return NONE;

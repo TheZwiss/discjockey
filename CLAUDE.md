@@ -117,8 +117,11 @@ are leftovers of an old layout in the maintainer's checkout; nothing writes them
 | UI build into `discjockey/hub/static/` | `cd hub-ui && npm run build` |
 | Built-app smoke test (WebKit, stub bridge) | `cd hub-ui && npm run smoke` (after build) |
 | Fake-mode dev server | `cd hub-ui && npm run dev` (fake backend, `?scenario=…`, toolbar) |
-| Screenshots | `cd hub-ui && node scripts/shots.mjs --port <dev port> --page <page> [--sizes min,default,large] [--compare]` or `--all` → `hub-ui/screenshots/<name>@<w>.png`; sizes default to all three (1100×700, 1280×800, 2560×1440) |
-| Design rule checker | `cd hub-ui && npm run rules [-- --page P --only a,b --force]` (also part of `npm run verify`) |
+| Screenshots | `cd hub-ui && node scripts/shots.mjs (--serve \| --port <dev port>) --page <page> [--only <a,b>] [--sizes min,default,large] [--compare] [--out <dir>]` or `--all` → `<dir>/<name>@<w>.png` (default `hub-ui/screenshots/`); sizes default to all three (1100×700, 1280×800, 2560×1440); every shot runs at 2026-11-20 10:30 UTC (`FIXED_NOW` in shot-lib.mjs) |
+| Compare two shot folders | `cd hub-ui && node scripts/shots-compare.mjs <dirA> <dirB> [--json]` → identical / same pixels / dither (byte-different, every channel of every pixel within ±2: WebKit dithers gradients; passes) / changed / only in A / only in B; exit 1 on a changed or missing picture, 2 on a usage error; take both folders with `--out` into empty folders |
+| Logic check (derive, flows) | `cd hub-ui && npm run logic [-- --only derive\|flows] [--file <path>] [--json]` → FAIL lines and one summary line per rule; exit 1 on a finding or an allow-file problem, 2 on a usage error or a checker error; part of `npm run check` with the ratchet; `node scripts/logic.mjs --dump <path>…` prints what it sees |
+| Declare each shot's bridge reads | `cd hub-ui && node scripts/shots-reads.mjs --page P [--only a,b]` → opens each shot of the page at its render size on its own fake dev server, writes `"reads"` (the distinct bridge reads its call log holds, sorted; writes and window-only methods left out) into that page's `shots.json` and edits no other byte; prints a line for a shot that read nothing (give it `"view": "<ViewReason>"` by hand) or that declares `view` but reads, then `shots-reads: <page>: N shots · A added · C changed · U unchanged · E with no reads`; exit 0 done, 1 a shot did not open (nothing written) or a conflict, 2 usage error; `rules.mjs` checks declared = recorded and `scripts/logic/shots-declared.test.mjs` (in `npm run check`) holds every entry to one declaration |
+| Design rule checker | `cd hub-ui && npm run rules [-- --page P --only a,b --force --rendered-only --write-rendered-baseline]` (also part of `npm run verify`; the design rules on every redesigned page at three sizes, the rendered rule on every shot at one size, `--rendered-only` runs only that, `--write-rendered-baseline` (needs `--page`, refuses `--only`) regenerates that page's part of `rendered-allow.json`, which only shrinks against main; each shot's render job also checks its declared `reads` against the bridge reads it recorded; a full run also fails a stale baseline entry and a component no screen shot mounts (`FAIL mounted: <path>`); exit 0 clean, 1 a finding, 2 a usage or checker error) |
 | Hub window in the terminal | `DISCJOCKEY_HUB_DEBUG=1 bin/discjockey app open` |
 | Dry run of the sync (changes no music files, writes no report; plans on the stored read, `sync read` reads first) | `bin/discjockey sync run --dry-run` |
 | Signing identity (once per maintainer Mac) | `scripts/make_signing_identity.sh` → `~/.discjockey-signing/` (own keychain + password, `.p12` for the password manager and CI). Refuses to replace an existing one |
@@ -221,8 +224,12 @@ their Qobuz daily limit. Long commands run in the background with a status line.
   the user will run the app. Anything over a minute goes in the background with a status line.
 - New behaviour gets tests: new engine logic in `tests/`; the window's formatting in a pure `*Model.ts` / `*.ts` with a
   `*.test.ts` next to it; a fake scenario + `shots.json` entry for each new screen state. The window computes no fact,
-  decision or state (design §9.1): a `*Model.ts` only formats what the engine sent, and the `derive` and `flows` checks
-  enforce it from phase 5. Design §9.1 in words: a computation the window does today **moves into the engine**
+  decision or state (design §9.1): a `*Model.ts` only formats what the engine sent. `npm run check` enforces
+  it (`node scripts/logic.mjs`, design §8.4 items 1-2): every read of a payload value is an allowed form (the value
+  as sent, a shared format helper on it, …), a `view()` value, or under an entry of `hub-ui/derive-allow.json`, and
+  one action makes at most one bridge write. A view entry names its §9.1 item in `why`; `debt` only shrinks (the
+  ratchet against `main`), and the commit that moves logic into the engine lowers or removes its entry (`count` and
+  `writes` are exact: the check fails until it does). Design §9.1 in words: a computation the window does today **moves into the engine**
   (`HubApi`, the pure `views.py`, `words.py`) when it does any of: (a) decides which items an action applies to, what it
   will do, or whether it may run; (b) produces a fact, count, order, state, colour/tone or dimming the person reads; (c)
   produces a sentence that carries data. It **stays in the window** only when it is: layout and geometry; which panel,
@@ -252,7 +259,7 @@ their Qobuz daily limit. Long commands run in the background with a status line.
 - **Contract:** a change to an answer of `api.py`, a shape of `views.py` or a job result changes its TypedDict in
   `discjockey/hub/shapes/` and regenerates (`uv run python -m discjockey.hub.shapes --export`), and the fake's builder
   of that payload, in the same commit; `client.ts` (the `Bridge` signature and its answer type) when a method's
-  parameters or answer shape change, and `contract.ts` when a bridge method is added or removed;
+  parameters or answer shape change, and `contract.ts` when a bridge method is added or removed: a method whose catalogue kind (`discjockey/hub/catalog.py`) is J, J-control or B goes into `WRITE_METHODS`, one of kind W into `WINDOW_ONLY_METHODS`, each in contract order; the logic checker's `flows` rule and the shots' `reads` use these lists, and `tests/test_hub_catalog.py` compares them with the catalogue;
   `docs/hub-bridge-contract.md` when a rule changes. An event changes its dataclass,
   `tests/fixtures/hub_events.schema.json`, `hub-ui/src/lib/bridge/events.ts` (type and `EVENT_FIELDS`), the fake's
   emitter and the doc's Events section, in the same commit.

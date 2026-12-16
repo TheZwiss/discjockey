@@ -1,12 +1,12 @@
 <script lang="ts">
   // OUTDATED (design system §7): use ToggleGroup or Segmented. Kept until phase 2 ends.
   import type { Quality } from '../bridge/types';
-  let { label, count, quality, active = false, onclick, dim = false }:
+  let { label, count, quality, active = false, onclick, dim }:
     { label: string; count?: number | null; quality?: Quality | null; active?: boolean; onclick?: () => void;
       dim?: boolean } = $props();
 </script>
 
-<button type="button" class="chip" class:active class:dim={dim || count === 0} aria-pressed={active} {onclick}>
+<button type="button" class="chip" class:active class:dim={dim || count === 0} aria-pressed={active} {onclick} data-dim={dim}>
   {#if quality}<span class="dot {quality}"></span>{/if}
   <span>{label}</span>
   {#if count !== undefined && count !== null}<span class="n">{count}</span>{/if}

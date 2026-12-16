@@ -91,7 +91,7 @@
     <Surface kind="list" label="Skipped" summary={String(ended.skipped.length)} style="--row-cols: 52px minmax(0, 1fr)"
       grow={{ rows: ended.skipped.length, tall: true }} data-test="missing-skipped">
       {#each ended.skipped as r (r.track_id)}
-        <ListRow wrap wrapName title={r.name} test="missing-skipped-row" data-track={r.track_id}>
+        <ListRow item={r.track_id} wrap wrapName title={r.name} test="missing-skipped-row" data-track={r.track_id}>
           {#snippet lead()}<span class="lead"><span class="mark" data-mark><StatusMark tone="warn" /></span><Cover
             url={coverOf(r.track_id)} seed={r.track_id} size={28} /></span>{/snippet}
           {#snippet name()}{r.name}{/snippet}
@@ -104,7 +104,7 @@
       grow={{ rows: rows.length, tall: true }} data-test="missing-rows">
       {#each rows as i (i.track_id)}
         {@const w = missingRowWords(i)}
-        <ListRow off={w.dim} wrap title={nameOf(i)} test="missing-row" data-track={i.track_id} data-runs={!w.dim}>
+        <ListRow item={i.track_id} off={w.dim} wrap title={nameOf(i)} test="missing-row" data-track={i.track_id} data-runs={!w.dim}>
           {#snippet lead()}<Cover url={i.cover_url} seed={i.track_id} size={28} />{/snippet}
           {#snippet name()}{nameOf(i)}{/snippet}
           {#snippet sub()}{w.text}{/snippet}

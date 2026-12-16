@@ -99,6 +99,15 @@ def test_only_check_runs_the_python_tests():
     assert "pytest -q" in code(CHECK) and "pytest" not in code(RELEASE)
 
 
+def test_only_check_runs_the_logic_check():
+    """The logic check (design §8.4 items 1-2) runs on every push, after the packages are installed, in hub-ui."""
+    assert "node scripts/logic.mjs" in code(CHECK)
+    assert "scripts/logic.mjs" not in code(RELEASE)
+    assert "npm ci" in code(CHECK).split("node scripts/logic.mjs")[0]
+    step = code(CHECK).split("- name: hub-ui logic check")[1].split("- name:")[0]
+    assert "working-directory: hub-ui" in step
+
+
 def test_only_the_release_builds_ffmpeg_fresh_and_says_why():
     """A cached ffmpeg build has no hash to check; the job that signs and ships must not trust it (check.yml may)."""
     fetch = "packaging/fetch_tools.py --out dist/tools --cache dist/cache"

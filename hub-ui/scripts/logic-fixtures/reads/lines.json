@@ -1,0 +1,20 @@
+[
+ {
+  "name": "mid-scenario",
+  "route": "#/x",
+  "scenario": "normal",
+  "steps": [
+   {
+    "wait": "a"
+   }
+  ]
+ },
+ {
+  "name": "last-scenario",
+  "route": "#/y",
+  "scenario": "normal"
+ },
+ {
+  "name": "no-scenario"
+ }
+]

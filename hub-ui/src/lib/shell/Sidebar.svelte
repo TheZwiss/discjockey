@@ -263,10 +263,10 @@
      The transition lives only on the hovered, unselected item, so selection never animates: the item that becomes
      selected and the one that stops being selected both change at once */
   .nav:not(.on):hover { transition: background-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease); }
-  /* the selected pill is a background image, which never transitions: it moves with the page at once. In the rail it
-     is the 30 × 30 square on the same spot */
-  .nav.on { color: var(--text-strong); background-color: transparent;
-    background-image: linear-gradient(var(--nav-on-bg), var(--nav-on-bg)); }
+  /* the selected pill moves with the page at once (the item carries no transition once it is selected). In the rail it
+     is the 30 × 30 square on the same spot. A plain colour, not a constant gradient: WebKit dithers a gradient, so two
+     shots of the same page differed by a level or two */
+  .nav.on { color: var(--text-strong); background-color: var(--nav-on-bg); }
   /* held down: lit at once, no shrinking (it is a list item). The selected item is lit already */
   .nav:active:not(.on) { background-color: var(--ctl-press); transition: none; }
   /* the page's drawn icon on the glyph column, a little quieter than the name; full strength when selected */

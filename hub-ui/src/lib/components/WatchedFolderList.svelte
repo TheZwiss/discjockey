@@ -52,7 +52,7 @@
     {#each rows as f (f.id)}
       {@const mark = folderMark(f)}
       {@const line = folderLine(f)}
-      <ListRow height={52} wrap title={f.path} test="{test}-row-{f.kind === 'library' ? 'library' : f.id}"
+      <ListRow item={f.id} height={52} wrap title={f.path} test="{test}-row-{f.kind === 'library' ? 'library' : f.id}"
         data-state={f.state} selected={pickable(f) && f.id === picked}
         onclick={pickable(f) ? () => onpick?.(f) : undefined}>
         {#snippet lead()}{#if mark === 'working'}<span class="spin"><Spinner size={12} label={line} /></span>

@@ -5,15 +5,16 @@
   // - `reply`: a value the user just changed (the run estimate after a click), --t-reply with --ease;
   // - `live`: progress during a job, linear over --t-live, a bit longer than the engine's update pace, so it moves on
   //   smoothly instead of stair-stepping.
-  let { value, tone = 'accent', height = 4, label = 'Progress', pace = 'value' }: {
+  let { value, tone: toneProp, height = 4, label = 'Progress', pace = 'value' }: {
     value: number | null; tone?: 'accent' | 'lossless' | 'muted'; height?: number; label?: string;
     pace?: 'value' | 'reply' | 'live';
   } = $props();
+  const tone = $derived(toneProp ?? 'accent'); // the tone shown; data-tone writes only the page's own (design language §6)
   const pct = $derived(value === null ? null : Math.max(0, Math.min(1, value)) * 100);
 </script>
 
 <div class="pb" style:height="{height}px" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100}
-  aria-valuenow={pct === null ? undefined : Math.round(pct)}>
+  aria-valuenow={pct === null ? undefined : Math.round(pct)} data-tone={toneProp}>
   {#if pct === null}<span class="ind live-anim {tone}"></span>{:else}<span class="fill {tone} {pace}"
     style:transform="translateX({pct - 100}%)"></span>{/if}
 </div>

@@ -70,10 +70,19 @@ page is built from and the rule checker. From `hub-ui/`:
 | What | Command |
 |------|---------|
 | Dev server with a fake backend (no engine, no network) | `npm run dev`, then pick a state with `?scenario=…` or the toolbar |
-| Type check, unit tests, design rules, trial build | `npm run verify` |
+| Type check, logic check, unit tests, design rules, trial build | `npm run verify` |
+| Logic check: payload values as sent, one bridge write per action | `npm run logic` (part of `npm run check`, with the ratchet against main and the vitest that holds every shot to a `reads` or `view` declaration) |
+| Rendered strings: every shown string traces to the source or the payload | `npm run rules -- --rendered-only [--page P [--write-rendered-baseline]]` (part of `npm run verify`; the baseline `hub-ui/rendered-allow.json` only shrinks against main, `npm run check`; `--write-rendered-baseline` needs `--page` and refuses `--only`; a full run also fails a stale baseline entry and a component no screen shot mounts, `FAIL mounted: <path>`; exit 2 is a usage error) |
+| Declare each shot's bridge reads | `node scripts/shots-reads.mjs --page P [--only a,b]` writes `"reads"` into that page's `shots.json` from the fake's call log (never by hand); `rules.mjs` fails a shot whose recording differs; a shot that reads nothing gets `"view": "<ViewReason>"` by hand |
 | Build into `discjockey/hub/static/` (committed) | `npm run build` |
 | Smoke test of the built page in WebKit | `npm run smoke` (after a build) |
-| Screenshots of a page in fake mode | `node scripts/shots.mjs --port <dev port> --page <page>` → `hub-ui/screenshots/` |
+| Screenshots of a page in fake mode | `node scripts/shots.mjs (--serve \| --port <dev port>) --page <page> [--out <dir>]` → `hub-ui/screenshots/` (`--serve` needs no dev server) |
+| Compare two shot folders | `node scripts/shots-compare.mjs <dirA> <dirB> [--json]` → identical / same pixels / dither (byte-different, every channel within ±2: WebKit dithers gradients) / changed / only in A / only in B |
+
+`svelte2tsx` and `@jridgewell/trace-mapping` are exact direct devDependencies of the logic checker
+(`scripts/logic/`): svelte2tsx turns each `.svelte` file into the TSX the TypeScript program reads (it stays at the
+version `svelte-check` bundles: `npm view svelte-check@<version> devDependencies`, so bump them together),
+trace-mapping maps positions back.
 
 The fake backend's catalogue of blocks is the gallery at `#/dev/gallery`. A change that touches the bridge between
 the engine and the page regenerates the shapes (`uv run python -m discjockey.hub.shapes --export`) and keeps the rules in
@@ -86,6 +95,15 @@ answer `busy`; `s.unread` and `s.emptyRead` list the playlist folders the fake t
 no Favourites. The other scenarios are listed in the toolbar. Songs of the user's own come from `fake/own.ts` (a
 deterministic generator): `normal` and the scenarios built on it have a watched Music folder with 24 of them, the
 `folders_*` scenarios thousands, the crate scenarios their own folders, and one function (`listedCounts`) gives the sidebar, Settings and the folder's page the same count.
+
+**A replay that stands still for a screenshot.** The fake replays the recorded sync on real timers. `?freeze=<line or name>`
+stops a replay after that line of the recorded stream (a number, or a name of `SYNC_LINES`: `downloading`), and a Terminal sync
+started from a shot is frozen by its mode: `window.__fake.consoleBusy(true, 'sync', 'reading')` (or `'running'`) stands it
+where the `console:sync-*` scenarios do, while `consoleBusy(true)` lets it run. A replay with a freeze says where it stands
+on `<html data-fake-replay>`: `heading` until the freeze line is out, `frozen` after. `settle` in `scripts/shot-lib.mjs`
+waits for it to leave `heading` before every screenshot, so a step that waits for a state the replay passes on its way (a
+card that says "downloading") can't take the picture early. A shot that needs one fixed moment of a replay therefore sets a
+freeze; it never sleeps for the replay.
 
 ## Building the app
 
@@ -129,8 +147,8 @@ public lives in `docs/archive/pre-public/`, which is gitignored and only on the 
 
 1. Set the new version in `discjockey/__init__.py` (`__version__`) and in `pyproject.toml` (a test fails when they
    differ). Commit.
-2. Run the checks locally (CI runs only the public check, the Python tests and the hub/static comparison; the release
-   job runs no tests): `uv run pytest -q` and `cd hub-ui && npm run verify` must pass.
+2. Run the checks locally (CI runs only the public check, the Python tests, the hub/static comparison and the
+   logic check; the release job runs no tests): `uv run pytest -q` and `cd hub-ui && npm run verify` must pass.
 3. Tag the commit `v<version>` (for example `git tag v1.0.1`) and push that tag by name:
    `git push origin v1.0.1`. Never `--tags`, `--all` or `--mirror`, and never an `archive/*` branch or tag (the
    maintainer's local copy of the private history from before the repository went public; a local pre-push hook,

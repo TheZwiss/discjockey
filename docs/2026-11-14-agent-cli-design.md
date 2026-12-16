@@ -856,9 +856,14 @@ The extraction:
 The CLI prints the payloads whole (§8.1), so the window can show more than the CLI only by producing something in
 TypeScript. Four checks make that fail (C4, R41, R42), from the cheapest to the most complete:
 
-1. **`derive` (static and type-aware; rule checker, part of `npm run check`).** In `hub-ui/src/{pages,lib}` (except
-   `lib/bridge`, `lib/format.ts`, `lib/fill.ts`), every expression that reaches the screen (a text node, an attribute,
-   a block's prop, a `class:` or `style:` directive, an `{#if}` condition, an `{#each}` list or key) must be one of:
+1. **`derive` (static and type-aware; `scripts/logic.mjs`, part of `npm run check`).** In `hub-ui/src/{pages,lib}`
+   and the two shell files `src/App.svelte` and `src/main.ts` (§9.1 speaks of the window, not of two directories; the
+   routing and toast choices they make from payload are window logic too)
+   (except `lib/bridge/**`, `lib/format.ts`, `lib/view.ts`, `lib/dev/**`, `pages/*/fake.ts` and tests: `program.mjs`'s
+   `IN_SCOPE` minus `OUT_OF_SCOPE`), every expression that **reads** a payload value (not only those that reach the
+   screen: a text node, an attribute, a block's prop, a `class:` or `style:` directive, an `{#if}` condition, an
+   `{#each}` list or key) must be one of the forms below. Values copied out of payload objects (variables, parameters,
+   fields, returns: carriers) count as payload.
    - a payload value read as is: a member chain from a value whose type comes from the generated `types.ts`, with
      `??` or optional chaining for absence;
    - a fixed literal in markup or a `*.words.ts` constant, or `fill()` of one with payload or view-state fields;
@@ -873,20 +878,30 @@ TypeScript. Four checks make that fail (C4, R41, R42), from the cheapest to the 
    `.sort`, `.length`, `.reduce`, `.slice`, `.some`, `.find`, a table looked up by a payload value
    (`TONE[row.quality]`), strings built from payload values. Props that carry meaning by colour (`tone`, `dim`,
    `badge`, and a declared list of meaning classes) accept only a payload value read as is. The checker gets types
-   through `svelte2tsx` and the TypeScript compiler (both already in the toolchain through `svelte-check`); a payload
-   value cast to `any` or `unknown` fails.
-   Exceptions live in `hub-ui/derive-allow.json`, each with a reason from a closed set: a view reason (`layout`,
-   `selection`, `open_panel`, `player`, `scroll`, `width`, `loading`, `draft`) or `debt:<§9.3 row>`. `debt` entries
-   may only shrink (a ratchet) and the §9.3 groups remove them; a view entry is reviewed like code. So the next
+   through `svelte2tsx` and the TypeScript compiler (direct exact devDependencies, at the versions `svelte-check`
+   bundles); a payload value cast to `any` or `unknown` fails.
+   Exceptions live in `hub-ui/derive-allow.json`: an entry is (`file`, `at`) with an exact `count` (`at` = the
+   top-level declaration or class member, `effect`, `top`, or `template`, never a line) and a `reason`. The reason is
+   one of `view.ts`'s twelve view reasons (`layout`, `width`, `open_panel`, `selection`, `focus`, `hover`, `scroll`,
+   `player`, `timer`, `draft`, `view_pref`, `loading`), each from §9.1's stays list and needing a `why` (≤ 160
+   chars), or `"debt"` with `group` (the V6 group) and `row` (plan v2 §8.2's moves row, or `null` = not listed there).
+   `debt` only shrinks against `main` (`scripts/logic/ratchet.mjs`) and the §9.3 groups remove it; a view entry is
+   reviewed like code. So the next
    `rowInTodo` (L D6: a count, order, tone, visibility or default a model computes from payload fields) fails the day
    it is written.
-2. **`flows` (static; rule checker).** One user action (one event handler) calls at most one bridge write, because a
-   window action built from several calls has no single command (R42). Today's exceptions sit in the allow file as
-   `debt:<row>` and go to zero (L D10 is the known one).
+2. **`flows` (static; `scripts/logic.mjs`).** One user action (one event handler) calls at most one bridge write,
+   because a window action built from several calls has no single command (R42). The check counts per function the
+   most bridge writes along one path (a write = a call of a `WRITE_METHODS` method of `contract.ts`; loops that write
+   again are `many`; calls are followed through files); an entry carries `writes` (≥ 2 or `many`). L D10 is gone since
+   V2.5's `keep_file` (one write); the seeding found five (three `debt`; two view entries, `draft` for a coalescing
+   queue and `loading` for a path the conditions never take: the count follows every path, so a view entry's `why`
+   says why one does not run or is not one action).
 3. **The rendered check (T5b; `npm run verify`, every shot).** The fake bridge records each shot's read answers. In
    every shot, every visible string (text plus `title`, `aria-label`, `placeholder`, `alt`, collected as
-   `scripts/strings.mjs` does today) must be either a `words.json` entry filled with values of the shot's payloads or
-   its named view fields, or a payload value **in scope**, as is or through a shared format helper. Scope: blocks emit
+   `scripts/strings.mjs` does today) must be a literal of the source or fit a markup pattern (`fixed-text.mjs`), instead
+   of a `words.json` entry, or be a payload value **in scope**, as is or through a shared format helper. Today's debt
+   sits in the per-page baseline `rendered-allow.json`, which only shrinks; the base page's gallery and shell shots are
+   in. Scope: blocks emit
    `data-item="<id>"` from the item's `id` prop, so a string inside an item must come from that item's payload object
    or the page-level fields; a computed "3" can't pass because some other field happens to hold 3. Every
    `[data-tone]`, `[data-dim]` and `[data-badge]` must equal its item's payload field, and every `[data-list]` shows
@@ -896,8 +911,11 @@ TypeScript. Four checks make that fail (C4, R41, R42), from the cheapest to the 
    the static rule misses (R41).
 4. **Every component is seen.** In fake mode a Vite plugin marks each component when it mounts; after the shots run,
    a component under `pages/` or `lib/components` that mounted in no shot fails (gallery-only blocks excepted by a list
-   in the plugin), so a new screen part can't skip check 3 by having no shot. Every `shots.json` entry declares
-   `reads: [...]` (the bridge reads behind it) or `view: "<reason>"` from the closed set; a vitest fails on neither.
+   in the plugin: the `GALLERY_ONLY` and `TO_DELETE` lists), so a new screen part can't skip check 3 by having no shot.
+   Every `shots.json` entry declares `reads: [...]` or `view: "<reason>"` from the closed set. `reads` are the
+   catalogue's R and RJ methods the shot called (`WINDOW_ONLY_METHODS` and `WRITE_METHODS` left out), written by
+   `scripts/shots-reads.mjs`, checked declared = recorded by `rules.mjs`; a vitest in `npm run check` fails an entry
+   with neither, both or a name outside the closed sets.
 
 On the Python side the same promise rests on: T1, which now maps every parameter and dict key of every bridge method,
 so the window can't gain a choice the CLI lacks (R40); T6, every real output and every fake payload valid against its

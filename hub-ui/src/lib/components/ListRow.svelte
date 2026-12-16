@@ -18,18 +18,21 @@
   // (`role="checkbox"`), `selected` marks the chosen row of a "one of many" list (wash + `aria-current`; with `pick`, a
   // track picked to look at in a track list, the orange `--row-picked` wash, else the nav grey) and brings it into view
   // when it becomes the chosen one (`block: 'nearest'`, instant: a row already in view does not move; a row reached by
-  // its address or by the keyboard, below the fold of a short window, is shown). The
+  // its address or by the keyboard, below the fold of a short window, is shown) and again whenever its scroll container
+  // gets shorter (the foot coming up under the page, a lower window: reveal.ts). The
   // button's name is the name line only, so it doesn't change when the optional column appears; `sub` and
   // `optional` are its description. `multi` (a list where several rows can be selected: To-do's upgrades and checks)
   // says the choice as a toggle, `aria-pressed`, instead of `aria-current`, which would then sit on many rows at once:
   // `aria-selected` / `aria-multiselectable` belong to listbox, grid and tree, whose owned items can't include the
   // section heads' buttons, so the toggle is the valid way to say it (decision log 2026-11-09). `off` dims name and lead, except a lead item marked `data-mark` (the tick; an unticked track: the name stays readable, the user
-  // decides on it — rule 8). `disabled` keeps the row focusable but ignores clicks (like Button) and mutes name and
+  // decides on it — rule 8). `item` is written as `data-item`, `off` as `data-dim`, each only when the page passes it (for the
+  // rendered check, design language §6). `disabled` keeps the row focusable but ignores clicks (like Button) and mutes name and
   // lead. Rows highlight on hover and while held, never shrink (a whole row scaling would jump). The lead is
   // decorative (`aria-hidden`): its meaning goes into `checked` or the name. Other attributes (`data-track`, …) go
   // onto the row.
   import type { Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
+  import { revealOnShrink, scrollParent } from '../reveal';
 
   type Props = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onclick' | 'title'> & {
     lead?: Snippet; name: Snippet; sub?: Snippet; optional?: Snippet; trailing?: Snippet;
@@ -38,20 +41,33 @@
     /** the row scrolls into view when this turns true (default: `selected`): in a multi-selection only the anchor's
      *  row does, so ⌘A or a range doesn't scroll the list to its last selected row */
     reveal?: boolean;
+    /** the row's own payload id (the {#each} key when it is one), written as data-item: G's rendered check scopes the row's
+     *  texts and attributes to that payload object; a row with no payload id passes none */
+    item?: string | number | null;
   };
-  let { lead, name, sub, optional, trailing, off = false, selected = false, multi = false, pick = false, disabled = false, checked, height, wrap = false, wrapName = false,
-    onclick, title, test, reveal, class: className, ...rest }: Props = $props();
+  let { lead, name, sub, optional, trailing, off, selected = false, multi = false, pick = false, disabled = false, checked, height, wrap = false, wrapName = false,
+    onclick, title, test, reveal, item, class: className, ...rest }: Props = $props();
 
   const uid = $props.id();
   const isTall = $derived((height ?? (sub ? 52 : 40)) === 52);
   const described = $derived([sub && `${uid}-sub`, optional && `${uid}-opt`].filter(Boolean).join(' ') || undefined);
   function click(e: MouseEvent) { if (!disabled) onclick?.(e); }
   let rowEl = $state<HTMLDivElement>();
-  $effect(() => { if (reveal ?? selected) rowEl?.scrollIntoView?.({ block: 'nearest' }); });
+  // A revealed row stays in view: the foot comes up under the page after the row was shown and makes the page's scroller
+  // shorter, so it is shown again whenever that scroller gets shorter (reveal.ts)
+  $effect(() => {
+    const row = rowEl;
+    if (!row || !(reveal ?? selected)) return;
+    const show = () => row.scrollIntoView?.({ block: 'nearest' });
+    show();
+    const scroller = scrollParent(row);
+    if (scroller && typeof ResizeObserver === 'function') return revealOnShrink(scroller, show);
+  });
 </script>
 
 <div {...rest} bind:this={rowEl} class="row {className ?? ''}" class:off class:selected class:pick class:locked={disabled} class:tall={isTall}
-  class:clickable={!!onclick} class:has-lead={!!lead} class:has-trailing={!!trailing} class:wrap class:wrap-name={wrapName} data-test={test}>
+  class:clickable={!!onclick} class:has-lead={!!lead} class:has-trailing={!!trailing} class:wrap class:wrap-name={wrapName} data-test={test}
+  data-item={item} data-dim={off}>
   {#if onclick}
     <button type="button" class="main" data-row-hit role={checked === undefined ? undefined : 'checkbox'}
       aria-checked={checked} aria-current={selected && !multi ? true : undefined} aria-pressed={multi ? selected : undefined} aria-disabled={disabled || undefined}

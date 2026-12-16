@@ -680,8 +680,8 @@
     user-select: none; -webkit-user-select: none; }
   .row:hover { color: var(--text); background-color: var(--ctl-hover); text-decoration: none; }
   .row:not(.on):hover { transition: background-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease); }
-  /* the collection on screen: the sidebar's pill, at once (a background image never transitions) */
-  .row.on { color: var(--text-strong); background-image: linear-gradient(var(--nav-on-bg), var(--nav-on-bg)); }
+  /* the collection on screen: the sidebar's pill, at once (the transition lives only on the hovered, unselected row) */
+  .row.on { color: var(--text-strong); background-color: var(--nav-on-bg); }
   .row:active:not(.on) { background-color: var(--ctl-press); transition: none; }
   /* while filtering, the one row Enter opens: the orange wash (on the hand-off with ↵) */
   .row.kb { color: var(--text-strong); background-color: var(--accent-wash-strong); }

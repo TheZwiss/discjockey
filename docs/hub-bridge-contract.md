@@ -94,6 +94,8 @@ outcome: "bad_args", reason: "unknown_id" | "bad_id_kind"}`; a kind nobody resol
 
 ## Methods
 
+Adding or removing a method changes `contract.ts` (`CONTRACT_METHODS`) and the catalogue together: a method whose catalogue kind (`discjockey/hub/catalog.py`) is J, J-control or B goes into `WRITE_METHODS`, one of kind W into `WINDOW_ONLY_METHODS`, each in contract order; the logic checker's `flows` rule and the shots' `reads` use these lists, and `tests/test_hub_catalog.py` compares them with the catalogue.
+
 ### Read, any time
 
 `dashboard()` — the start page: greeting, the read status, the tiles, the plan that is ready, what needs the user, one bar
