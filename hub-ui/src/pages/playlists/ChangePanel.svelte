@@ -147,18 +147,24 @@
     || !!(p && q) || !!(p && routes.length)));
 </script>
 
-<!-- a track of a list: its quality badge once it has a file, else the engine's note ("never download", "not downloaded
-     yet"); `lands_in` leads the note when the playlist's tracks land in more than one folder -->
+<!-- a track of a list: the song is the name line (the one that ends in "…"); where its playlist's tracks land in more
+     than one folder, `lands_in` is the sub-line, `wrap`ped so the folder is read whole and every "→" starts in the
+     name's column (the arrow's no-break space keeps it with its folder when the name column is narrow). The trailing cell is the badge's column: the quality badge once the track has a file, else the
+     engine's note ("never download", "not downloaded yet") -->
 {#snippet track(t: PlaylistTrack, lands_in: string | null)}
   {@const song = artistTitle(t.artist, t.title)}
-  <ListRow item={t.track_id} height={40} title={song}>
-    {#snippet lead()}<Cover url={t.cover_url} seed={t.track_id} size={28} />{/snippet}
-    {#snippet name()}{song}{/snippet}
-    {#snippet trailing()}
-      {#if lands_in || t.note_text}<span class="note">{#if lands_in}→ {lands_in}{/if}{#if lands_in && t.note_text}{' · '}{/if}{t.note_text}</span>{/if}
-      {#if t.badge}<QualityBadge quality={t.quality} label={t.quality_label ?? ''} />{/if}
-    {/snippet}
-  </ListRow>
+  {#snippet lead()}<Cover url={t.cover_url} seed={t.track_id} size={28} />{/snippet}
+  {#snippet name()}{song}{/snippet}
+  {#snippet trailing()}
+    {#if t.note_text}<span class="note">{t.note_text}</span>{/if}
+    {#if t.badge}<QualityBadge quality={t.quality} label={t.quality_label ?? ''} />{/if}
+  {/snippet}
+  {#if lands_in}
+    {#snippet dest()}→&nbsp;{lands_in}{/snippet}
+    <ListRow item={t.track_id} title={song} wrap sub={dest} {lead} {name} {trailing} />
+  {:else}
+    <ListRow item={t.track_id} title={song} {lead} {name} {trailing} />
+  {/if}
 {/snippet}
 
 {#snippet head()}
@@ -281,7 +287,7 @@
       ontick={(r) => { if (question) question = { ...question, ticks: toggleTick(question.ticks, r) }; }}
       ongroup={() => { if (question && qGroups) question = { ...question, ticks: toggleGroup(question.ticks, qGroups.yours) }; }} />
   {:else if shows.cards}
-    <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(2rem, 1fr) minmax(0, auto)"
+    <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(7.5rem, 1fr) auto"
       grow={{ rows: shows.cardRows }} data-test="overlap-list">
       {#each sections.cards as c (c.folder)}
         <ListSection label={c.folder} summary={c.count} hint={c.hint_text} test="overlap-section" />
@@ -292,7 +298,7 @@
     </Surface>
   {:else if shows.routes}
     <Surface kind="list" label={p?.reroutes_text ?? undefined}
-      class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(2rem, 1fr) minmax(0, auto)"
+      class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(7.5rem, 1fr) auto"
       grow={{ rows: shows.routeRows }} data-test="moves">
       {#each sections.routes as r, i (i)}
         <ListSection label="{r.from} → {r.to}" summary={r.count} test="route" />
@@ -353,8 +359,10 @@
   .dim, :global(.dim[data-surface]) { opacity: var(--dim-locked); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
   .working { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
-  /* the name keeps its 2rem; a long note ("→ Folder · not downloaded yet") shortens to "…" before the name goes */
-  .note { color: var(--text-label); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* the engine's note sits in the badge's column. Its column gives way before the name column goes under 7.5rem (the room
+     a folder under the song needs), so in a narrow list (277 px at 1100) the note wraps to two lines and the song name
+     is the one that shortens; in a wide list the note stays on one line */
+  .note { color: var(--text-label); text-align: right; line-height: 1.25; white-space: normal; text-wrap: balance; }
   .after { min-width: 32px; text-align: right; color: var(--text-strong); font-weight: var(--fw-semi); }
   .diff { min-width: 28px; text-align: right; color: var(--text-muted); font-size: var(--fs-label); }
   .gain { color: var(--accent-text); }
