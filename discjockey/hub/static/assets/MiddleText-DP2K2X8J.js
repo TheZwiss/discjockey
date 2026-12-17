@@ -1,0 +1,1 @@
+import{z as l,fh as n,t as d,B as f,l as m,G as o}from"./index-BX_EvHTv.js";var p=o('<span class="mid svelte-6s6dm6"></span>');function c(a,t){var e=p();l(e,(s,i)=>n?.(s,i),()=>({text:t.text,sep:t.sep})),d(()=>f(e,"title",t.text)),m(a,e)}export{c as M};
