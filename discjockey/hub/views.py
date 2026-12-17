@@ -2741,9 +2741,9 @@ def _spotify_row(track_id: str, t, e: dict | None, cover: Url | None, never: dic
 
 def playlist_track_marks(track: dict) -> dict:
     """What a playlist track's row shows beside its name: its quality badge (it has a file and a quality label) and,
-    without the badge, the note of a song the user left out."""
+    without the badge, its note (a song the user left out, a song with no file yet)."""
     badge = bool(track["downloaded"] and track["quality_label"])
-    return {"badge": badge, "note_text": playlist_track_note(badge, bool(track.get("never")))}
+    return {"badge": badge, "note_text": playlist_track_note(badge, bool(track.get("never")), bool(track["downloaded"]))}
 
 
 def _quality_of_tracks(tracks: list, state: dict) -> dict:

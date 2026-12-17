@@ -1263,8 +1263,8 @@ The Playlists page (V6.10) is the second area: each `PlaylistRow` carries `info_
 switched on: the Settings choice it needs, "not read yet", the service's hint, else `"name" · owner`), `setup_text`/
 `setup_tone` (Setup's line: "switched off · files stay", else the info line and the track count of a read playlist) and
 `off_text` (what it says while it is switched off, "switched off · files stay"; an `AddedPlaylist` carries it too) and
-`lossless_text`; each `PlaylistTrack` (also `PlaylistOverlap`, `ChangeReroute`) says `badge` and `note_text` ("never
-download" without a badge); `Playlists.overlap_cards` is `overlaps` by the playlist that loses them (`OverlapCard`,
+`lossless_text`; each `PlaylistTrack` (also `PlaylistOverlap`, `ChangeReroute`) says `badge` and `note_text` (without a badge:
+"never download", else "not downloaded yet" while it has no file); `Playlists.overlap_cards` is `overlaps` by the playlist that loses them (`OverlapCard`,
 `OverlapGoTo`, `hint_text`); `Playlists.overlap_count`/`overlap_unit`/`overlap_text` say how many tracks are in several
 playlists and what that count is of (the flat `overlaps` stays: a track held by three folders is in two cards, so the
 cards cannot give the count); `PlaylistsTidy.blocked`/`blocked_text` gate "Tidy up files" when there is no playlist.

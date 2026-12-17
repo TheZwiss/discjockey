@@ -47,7 +47,8 @@ export function playlistLossless(q: ByQuality): string | null {
 export function playlistTrackMarks(t: { downloaded: boolean; quality_label: string | null; never?: boolean }):
   { badge: boolean; note_text: string | null } {
   const badge = !!(t.downloaded && t.quality_label);
-  return { badge, note_text: !badge && t.never ? 'never download' : null };
+  const note = badge ? null : t.never ? 'never download' : t.downloaded ? null : 'not downloaded yet';
+  return { badge, note_text: note };
 }
 
 /** views.overlap_cards: the overlaps by the playlist that loses them, in list order (words.overlap_hint). */

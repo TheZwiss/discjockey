@@ -1075,6 +1075,7 @@ PLAYLIST_NOT_READ = "not read yet"
 NEEDS_SETTING_LINE = {"read_liked_music": "Liked music is off in Settings"}
 TIDY_NO_PLAYLISTS = "Add a playlist first."
 PLAYLIST_NEVER_NOTE = "never download"
+PLAYLIST_NOT_DOWNLOADED = "not downloaded yet"
 
 
 def playlist_owner(info: Mapping) -> str:
@@ -1117,9 +1118,14 @@ def playlist_lossless(quality: Mapping) -> str | None:
     return f"{quality['lossless']} of {n} lossless" if n else None
 
 
-def playlist_track_note(badge: bool, never: bool) -> str | None:
-    """A playlist track's note: "never download" when it shows no quality badge and the user left it out, else None."""
-    return PLAYLIST_NEVER_NOTE if not badge and never else None
+def playlist_track_note(badge: bool, never: bool, downloaded: bool) -> str | None:
+    """A playlist track's note when it shows no quality badge: "never download" when the user left it out, else
+    "not downloaded yet" while it has no file; None with a badge, or with a file the quality is not known of."""
+    if badge:
+        return None
+    if never:
+        return PLAYLIST_NEVER_NOTE
+    return None if downloaded else PLAYLIST_NOT_DOWNLOADED
 
 
 def overlap_hint(go_to: list[Mapping]) -> str:

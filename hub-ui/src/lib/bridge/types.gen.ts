@@ -2877,7 +2877,10 @@ export type PlaylistTrack = {
   never?: boolean;
   /** Whether the row shows its quality badge: it has a file and a `quality_label`. */
   badge: boolean;
-  /** "never download" when the row shows no badge and the user left the song out, else null. */
+  /**
+   * What a row with no badge says: "never download" when the user left the song out, else "not downloaded yet"
+   * while it has no file; null with a badge, or with a file the quality is not known of.
+   */
   note_text: string | null;
 };
 /** A track that is in several switched-on playlists. */
