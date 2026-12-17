@@ -1325,8 +1325,8 @@
 
   <section data-test="gallery-addrow">
     {@render head('AddRow', 'Paste a Spotify, Qobuz, SoundCloud or YouTube Music playlist link, check it, name its folder (Playlists\' list head, Setup\'s first playlist)')}
-    <div class="col w800" data-test="g-addrow-placeholder"><span class="cap">the placeholder: the words, then the four logos (each with its Tip)</span><AddRow draft={[]} onadd={(a, f) => { toasts.show({ tone: 'success', title: `Would add ${a.info?.name ?? a.link} as ${f}` }); return true; }} /></div>
-    <div class="col w800" data-test="g-addrow-needs"><span class="cap">needs a setting: Liked music pasted while reading it is off</span><AddRow bind:this={addNeeds} draft={[]}
+    <div class="col w800" data-test="g-addrow-placeholder"><span class="cap">the placeholder: the words, then the four logos (each with its Tip)</span><AddRow lines={[]} onadd={(a, l) => { toasts.show({ tone: 'success', title: `Would add ${a.info?.name ?? a.link} as ${l.folder}` }); return true; }} /></div>
+    <div class="col w800" data-test="g-addrow-needs"><span class="cap">needs a setting: Liked music pasted while reading it is off</span><AddRow bind:this={addNeeds} lines={[]}
       onadd={() => true} settingAction={{ label: 'Turn on in Settings', onclick: () => toasts.show({ tone: 'info', title: 'Opens Settings at YouTube Music' }) }} /></div>
   </section>
 

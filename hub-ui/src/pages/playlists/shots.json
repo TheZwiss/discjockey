@@ -186,7 +186,7 @@
     "click": "[data-test=add-button]"
    },
    {
-    "wait": "[data-test=add-keep]"
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
    },
    {
     "click": "[data-test=add-keep]"
@@ -321,7 +321,7 @@
   "name": "playlists-add-found",
   "route": "#/playlists",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -336,7 +336,7 @@
     "click": "[data-test=add-button]"
    },
    {
-    "wait": "[data-test=add-keep]"
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
    }
   ]
  },
@@ -824,7 +824,7 @@
   "name": "playlists-liked-on",
   "route": "#/playlists",
   "scenario": "settings:liked-on",
-  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -839,7 +839,7 @@
     "click": "[data-test=add-button]"
    },
    {
-    "wait": "[data-test=add-keep]"
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
    }
   ],
   "mockup": "sources-round.html",

@@ -4,13 +4,13 @@
   // Playlists' job later. Required: one playlist. Where a playlist's link is in each app (LinkGuide) stands open
   // under the Add card until the first playlist is in, then folds to one line under "Your playlists" (a click opens
   // it). The rows are Playlists' rows without the controls (sources round problem 7): cover, folder, then the
-  // service's logo and "name" · owner · N tracks, from the same playlists() rows and changeModel lines; never the
-  // raw link.
+  // service's logo and the engine's `setup_text` ("name" · owner · N tracks), from the same playlists() rows; never
+  // the raw link.
   import { api, runJob } from '$lib/bridge/client';
-  import type { AddedPlaylist, ProblemKind } from '$lib/bridge/types';
+  import type { AddedPlaylist, PlaylistLine as Line, ProblemKind } from '$lib/bridge/types';
   import { AddRow, Cover, Hint, LinkGuide, ListRow, ProblemCard, Skeleton, Surface } from '$lib/components';
   import { plural } from '$lib/format';
-  import { addRow, draftFrom, lines, loadedFrom, setupLine, type Loaded } from '../playlists/changeModel';
+  import { draftFrom, lines, loadedFrom, type Loaded } from '../playlists/changeModel';
   import PlaylistLine from '../playlists/PlaylistLine.svelte';
 
   let { onchanged }: { onchanged: () => void } = $props();
@@ -29,28 +29,26 @@
   const draft = $derived(loaded ? draftFrom(loaded) : []);
   let guideOpen = $state(false);
 
-  /** true when the playlist is in playlists.txt; else the problem shows and AddRow keeps the playlist for a retry */
-  async function save(a: AddedPlaylist, folder: string, retry: boolean): Promise<boolean> {
-    const base = loaded ?? (await load());
-    if (!base) { saveError = loadError; return false; }
-    const r = await runJob(api.save_playlists(lines(addRow(draftFrom(base), a, folder)), base.version),
+  /** true when the playlist is in playlists.txt; else the problem shows and AddRow keeps the playlist for a retry. One
+   *  write: the engine adds the line to the file as it is now (no version to hold, so nothing changed meanwhile
+   *  refuses it). */
+  async function save(a: AddedPlaylist, line: Line): Promise<boolean> {
+    const r = await runJob(api.save_playlists(null, null, null, { op: 'add', url: a.link, folder: line.folder }),
       { quiet: true, success: false });
-    // the file changed in the meantime (Playlists, the console): read it again and add once more
-    if (!r.ok && r.kind === 'changed' && retry) { if (await load()) return save(a, folder, false); }
     if (!r.ok) { saveError = { kind: r.kind, message: r.message }; return false; }
     await load();
     onchanged();
     return true;
   }
-  async function added(a: AddedPlaylist, folder: string): Promise<boolean> {
+  async function added(a: AddedPlaylist, line: Line): Promise<boolean> {
     saveError = null;
-    return save(a, folder, true);   // Add to the list shows the wait (AddRow keeps it busy until this answers)
+    return save(a, line);   // Add to the list shows the wait (AddRow keeps it busy until this answers)
   }
 </script>
 
 <Surface kind="card" label="Add a playlist"
   summary="Discjockey keeps each playlist's tracks in a folder of its own." data-test="playlist-add">
-  <AddRow {draft} filled={!draft.length} onadd={added} />
+  <AddRow lines={lines(draft)} filled={!draft.length} onadd={added} />
   {#if saveError}
     <div class="problem" data-test="playlist-error">
       <ProblemCard alert compact kind={saveError.kind} message={saveError.message} />
@@ -66,11 +64,10 @@
   <Surface kind="list" label="Your playlists" summary={plural(draft.length, 'playlist')}
     style="--row-cols: 28px minmax(0, 1fr)" data-test="playlist-list">
     {#each draft as r (r.key)}
-      {@const line = setupLine(r)}
-      <ListRow height={52} test="playlist-row" title={line.tone === 'bad' ? line.text : undefined}>
+      <ListRow height={52} test="playlist-row" title={r.setup_tone === 'problem' ? r.setup_text : undefined}>
         {#snippet lead()}<Cover url={r.info?.image_url ?? null} seed={r.link} size={28} />{/snippet}
         {#snippet name()}<span class="fname">{r.folder}</span>{/snippet}
-        {#snippet sub()}<PlaylistLine service={r.service} text={line.text} tone={line.tone} />{/snippet}
+        {#snippet sub()}<PlaylistLine service={r.service} service_name={r.service_name} text={r.setup_text} tone={r.setup_tone} />{/snippet}
       </ListRow>
     {/each}
   </Surface>

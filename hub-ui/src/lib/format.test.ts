@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, plural, sizeWords,
+import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
   qualityWords, runIdFromReport, runWhen, upgradeLabel } from './format';
 
 describe('format', () => {
@@ -78,6 +78,11 @@ describe('format', () => {
     expect(plural(1, 'track')).toBe('1 track');
     expect(plural(3, 'track')).toBe('3 tracks');
     expect(plural(2, 'match', 'matches')).toBe('2 matches');
+    expect(noun(1, 'track')).toBe('track');
+    expect(noun(0, 'track')).toBe('tracks');
+    expect(noun(2, 'match', 'matches')).toBe('matches');
+    expect(signed(27)).toBe('+27');
+    expect(signed(-4)).toBe('−4');
     expect(artistTitle('Pegassi', 'AEIOU')).toBe('Pegassi – AEIOU');
     expect(artistTitle('', 'AEIOU')).toBe('AEIOU');
     expect(runIdFromReport('/Users/you/Music/Discjockey/.discjockey/reports/2026-10-16_132430.md'))

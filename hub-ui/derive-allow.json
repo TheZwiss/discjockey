@@ -122,24 +122,29 @@
   },
   {
    "file": "src/lib/components/AddRow.svelte",
-   "at": "foundLine",
+   "at": "asked",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the engine's answer counts for the exact text it was asked about"
   },
   {
    "file": "src/lib/components/AddRow.svelte",
    "at": "keep",
+   "count": 2,
+   "reason": "draft",
+   "why": "§9.1 draft: Add waits for the engine's answer for the typed name, then adds the line it wrote"
+  },
+  {
+   "file": "src/lib/components/AddRow.svelte",
+   "at": "refused",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the typed name is refused while the engine's answer for it has a refusal"
   },
   {
    "file": "src/lib/components/AddRow.svelte",
    "at": "template",
-   "count": 7,
+   "count": 6,
    "reason": "debt",
    "row": 34,
    "group": "V6.9/V6.10"
@@ -264,6 +269,20 @@
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
+  },
+  {
+   "file": "src/lib/components/DeltaBar.svelte",
+   "at": "pct",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the bar's length is the change over the biggest change, drawn 1:1"
+  },
+  {
+   "file": "src/lib/components/DeltaBar.svelte",
+   "at": "template",
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the bar grows to the right for a gain and to the left for a loss"
   },
   {
    "file": "src/lib/components/DropZone.svelte",
@@ -1025,6 +1044,13 @@
   },
   {
    "file": "src/lib/components/addRowModel.ts",
+   "at": "addedLine",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the new draft row takes the line the engine's answer for the add wrote (the last of its lines)"
+  },
+  {
+   "file": "src/lib/components/addRowModel.ts",
    "at": "bannerSaysIt",
    "count": 1,
    "reason": "debt",
@@ -1033,27 +1059,17 @@
   },
   {
    "file": "src/lib/components/addRowModel.ts",
-   "at": "folderProblem",
-   "count": 2,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "at": "folderAsker",
+   "count": 1,
+   "reason": "timer",
+   "why": "§9.1 timer: request ids drop the engine's answer to older text, the answer on its way is taken once"
   },
   {
    "file": "src/lib/components/addRowModel.ts",
-   "at": "hasLink",
+   "at": "renameOp",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/lib/components/addRowModel.ts",
-   "at": "playlistKey",
-   "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the rename names the row by its folder as the draft holds it"
   },
   {
    "file": "src/lib/components/addRowModel.ts",
@@ -4338,35 +4354,31 @@
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "bars",
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the folder list shows the folders the engine says to show, the scale of its bars is the biggest change"
+  },
+  {
+   "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "hasFill",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: whether the panel's fill slot has content to give the height to"
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "headlineOnly",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/ChangePanel.svelte",
-   "at": "offers",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: the compact form when the sent answer has nothing but its headline"
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "showMoves",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "open_panel",
+   "why": "§9.1 open panel: the panel's \"Recent moves\" tab is picked"
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
@@ -4380,25 +4392,22 @@
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "followSave",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "open_panel",
+   "why": "§9.1 open panel: after the save's answer the result step opens when files moved, else the panel closes"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "hasFill",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: whether the panel's fill slot has content to give the height to"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "moveTicked",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "selection",
+   "why": "§9.1 selection: sends the ticked rows' sent moves to tidy_up and shows its outcome"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
@@ -4409,40 +4418,15 @@
    "group": "V6.9/V6.10"
   },
   {
-   "file": "src/pages/playlists/MovesPanel.svelte",
-   "at": "undoGoing",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/MovesPanel.svelte",
-   "at": "undoSkipped",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
    "file": "src/pages/playlists/Page.svelte",
    "at": "move",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "focus",
+   "why": "§9.1 focus: after a keyboard move the moved row keeps the focus"
   },
   {
    "file": "src/pages/playlists/Page.svelte",
    "at": "noPlaylists",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/Page.svelte",
-   "at": "removeRow",
    "count": 1,
    "reason": "debt",
    "row": null,
@@ -4457,36 +4441,53 @@
    "group": "V6.9/V6.10"
   },
   {
-   "file": "src/pages/playlists/PlaylistLine.svelte",
-   "at": "template",
-   "count": 3,
-   "reason": "debt",
-   "row": 35,
-   "group": "V6.9/V6.10"
+   "file": "src/pages/playlists/Row.svelte",
+   "at": "changed",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the typed name differs from the row's folder"
   },
   {
    "file": "src/pages/playlists/Row.svelte",
    "at": "commit",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "count": 4,
+   "reason": "draft",
+   "why": "§9.1 draft: the typed name becomes the draft's rename once the engine's answer for it has no refusal"
   },
   {
    "file": "src/pages/playlists/Row.svelte",
    "at": "items",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "fixed menu words and test ids on the sent folder: two actions every row has"
+  },
+  {
+   "file": "src/pages/playlists/Row.svelte",
+   "at": "problem",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the engine's answer counts for the exact text it was asked about"
+  },
+  {
+   "file": "src/pages/playlists/Row.svelte",
+   "at": "refused",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the typed name is refused while the engine's answer for it has a refusal"
+  },
+  {
+   "file": "src/pages/playlists/Row.svelte",
+   "at": "template",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: a row the person switched off reads switched off (muted) over the sent line"
   },
   {
    "file": "src/pages/playlists/Row.svelte",
    "at": "unreadable",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: a row reads unreadable (can't read) only while it is switched on in the draft"
   },
   {
    "file": "src/pages/playlists/TidyList.svelte",
@@ -4522,27 +4523,10 @@
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
-   "at": "foldTrack",
+   "at": "folderChanges",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "folderBars",
-   "count": 1,
-   "reason": "debt",
-   "row": 35,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "infoLine",
-   "count": 2,
-   "reason": "debt",
-   "row": 35,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the unsaved change's folder counts, keyed by the draft row's folder, those the engine says to show"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
@@ -4570,34 +4554,10 @@
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
-   "at": "losslessText",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
    "at": "moveBy",
    "count": 1,
    "reason": "debt",
    "row": 34,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "moveRoutes",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "overlapCards",
-   "count": 7,
-   "reason": "debt",
-   "row": 35,
    "group": "V6.9/V6.10"
   },
   {
@@ -4607,6 +4567,13 @@
    "reason": "debt",
    "row": 35,
    "group": "V6.9/V6.10"
+  },
+  {
+   "file": "src/pages/playlists/changeModel.ts",
+   "at": "previewRequests",
+   "count": 1,
+   "reason": "timer",
+   "why": "§9.1 timer: request ids drop the answer to an older request"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
@@ -4646,22 +4613,6 @@
    "count": 4,
    "reason": "debt",
    "row": 34,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "setupLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 35,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "switchedOffFolders",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
    "group": "V6.9/V6.10"
   },
   {
@@ -7105,14 +7056,6 @@
    "writes": "many",
    "reason": "draft",
    "why": "U1: switch flips queue while a write is out; each write sends every flip made so far, so one flip never needs two writes"
-  },
-  {
-   "file": "src/pages/setup/StepPlaylists.svelte",
-   "at": "save",
-   "writes": "many",
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
   },
   {
    "file": "src/pages/setup/StepSpotify.svelte",

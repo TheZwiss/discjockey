@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BatchResult, RenameOffer, TidyRow, UndoPreview } from '$lib/bridge/types';
 import {
-  carryOver, confirmLabel, countLine, fileCountText, folderName, folderRows, goBackText, groupState, groups, initialQuestion, initialTicks,
+  carryOver, confirmLabel, countLine, fileCountText, folderName, folderRows, groupState, groups, initialQuestion, initialTicks,
   itemOfRow, movesOf, notMovedText, offerDetail, outcomeOf, pairsOf, problemToTell, progressDone, progressStart, progressStep,
   progressTotal, renameDetail, resultUndo, saveCount, saveFileCount, saveFiles, saveHeadline, saveItems, saveMoving, skipTone,
   tickedRows, tickedText, toggleGroup, toggleRename, toggleTick, undoItems, undoLabel, undoRowName, visibleRows,
@@ -34,7 +34,6 @@ describe('words', () => {
     expect(renameDetail(7)).toBe('One folder move instead of 7 file moves.');
     expect(renameDetail(1)).toBe('One folder move instead of 1 file move.');
     expect(tickedText(4, 6)).toBe('4 of 6 ticked');
-    expect(goBackText(2, 3)).toBe('2 of 3 go back');
     expect(notMovedText(2)).toBe('2 not moved:');
     expect(folderName('')).toBe('Library');
     expect(folderName('Bouncy')).toBe('Bouncy');

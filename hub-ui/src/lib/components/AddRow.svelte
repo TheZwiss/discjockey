@@ -3,8 +3,9 @@
   // the field and the list (design system mockup design-system/playlists.html) → "Add to the list" appends the row.
   // The field and Add share one line (--h-btn); a note or a problem sits under it as a Hint or a compact ProblemCard
   // (a login the service needs: "Qobuz isn't connected." with Connect Qobuz →, unless the shell's banner says it already).
-  // A block (Playlists' list head, Setup's first playlist): `draft` is the list it adds to (for the duplicate and
-  // folder checks), `onadd` takes the found playlist and its folder name; the page decides what adding means
+  // A block (Playlists' list head, Setup's first playlist): `lines` is the list it adds to (the engine refuses a
+  // playlist it lists already, and a folder name it can't use: `preview_playlist_change(lines, add)` answers the hint
+  // and the line the add writes), `onadd` takes the found playlist and that line; the page decides what adding means
   // (Playlists: a row in the draft; Setup: saved at once). It answers whether the playlist went in: only then the
   // field and the found card clear, so a refused save keeps them for another try.
   // The placeholder is "Paste a playlist link here" followed by the four services' logos in the user's order (sources
@@ -15,7 +16,7 @@
   // the "needs a setting" form: the playlist's fixed name, logo + "YouTube Music · yours", the yellow ! line, a Hint
   // and one primary action the caller names (`settingAction`: Playlists' "Turn on in Settings").
   // The normal found card leads its line with the service's logo (as the rows do) and says what reading it takes
-  // (readLine: Liked music "Discjockey reads it through your YouTube login").
+  // (the engine's `read_text`: Liked music "Discjockey reads it through your YouTube login").
   // `check(link)` puts a link in the field and checks it, as a paste and Add would (the gallery's states).
   import Button from './Button.svelte';
   import Cover from './Cover.svelte';
@@ -29,15 +30,14 @@
   import { tip } from './tip';
   import { GUIDE_SERVICES } from './linkGuideModel';
   import { api } from '../bridge/client';
-  import type { AddedPlaylist, PlaylistService, ProblemKind, SettingKey } from '../bridge/types';
+  import type { AddedPlaylist, PlaylistLine, PlaylistService, ProblemKind, SettingKey } from '../bridge/types';
   import { networkReadsAllowed, readBlock } from '../stores/hub';
   import { bannersSaidInBody } from '../stores/shell';
   import { NOT_WHILE_SYNC, PLAYLIST_SERVICE_NAMES } from '../copy';
-  import { plural } from '../format';
-  import { bannerSaysIt, folderProblem, hasLink, ownerText, readLine, settingForm, type PlaylistRef } from './addRowModel';
+  import { addOp, addedLine, bannerSaysIt, folderAsker, settingForm, type FolderAnswer } from './addRowModel';
 
-  let { draft, onadd, filled = false, settingAction }: {
-    draft: PlaylistRef[]; onadd: (a: AddedPlaylist, folder: string) => boolean | Promise<boolean>;
+  let { lines, onadd, filled = false, settingAction }: {
+    lines: PlaylistLine[]; onadd: (a: AddedPlaylist, line: PlaylistLine) => boolean | Promise<boolean>;
     /** "Add to the list" is the screen's one filled button (Setup's first playlist, where adding is the step) */
     filled?: boolean;
     /** the "needs a setting" form's one action: its words and where it goes (Playlists: "Turn on in Settings");
@@ -49,7 +49,6 @@
   const FIELD_LABEL = 'Paste a link from YouTube Music, SoundCloud, Spotify or Qobuz';
   const PLACEHOLDER = 'Paste a playlist link here';
 
-  const DUPLICATE = 'This playlist is already in your list.';
   /** answers whose message is the whole point (W2 "That isn't a playlist link Discjockey can read…", W4 "SoundCloud
    *  doesn't show this playlist…"): no headline of ours says more than the engine's sentence */
   const SAID_BY_MESSAGE = new Set<ProblemKind>(['refused', 'playlist_unreadable']);
@@ -66,44 +65,49 @@
   let fieldEl: HTMLElement | undefined = $state();
   function focusField() { fieldEl?.querySelector('input')?.focus(); }
   let folder = $state('');
-  const folderHint = $derived(result ? folderProblem(folder, draft) : null);
+  /** the engine's answer to the folder name it was asked last; it counts for the text it was asked about only */
+  let answer = $state<FolderAnswer | null>(null);
+  const asked = $derived(answer && answer.name === folder ? answer : null);
+  const folderHint = $derived(asked?.refusal ?? null);
+  /** Add waits until the engine has answered for exactly this text, and while it refuses it */
+  const refused = $derived(!!folderHint);
+  const waiting = $derived(!asked || refused);
+  const asker = folderAsker((name) => api.preview_playlist_change(lines, addOp(result?.link ?? '', name)),
+    (a) => (answer = a));
+  $effect(() => { if (result?.readable) asker.check(folder); });
 
   async function add() {
     const u = url.trim();
     if (!u || busy) return;
-    error = null; note = null; result = null; needs = null;
+    error = null; note = null; result = null; needs = null; answer = null; asker.cancel();
     if (!$networkReadsAllowed) { note = NOT_WHILE_SYNC; return; }
-    if (hasLink(draft, u)) { note = DUPLICATE; return; }
     busy = true;
-    const r = await api.add_playlist(u);
+    const r = await api.add_playlist(u, lines);
     busy = false;
     if (!r.ok) {
       if (r.kind === 'sync_running') note = NOT_WHILE_SYNC;
+      else if (r.kind === 'exists') note = r.message;
       else if (r.kind === 'setting_off' && r.setting) needs = { setting: r.setting, link: u };
       else error = { kind: r.kind, message: r.message, service: r.service ?? null };
       return;
     }
-    if (hasLink(draft, r.link)) { note = DUPLICATE; return; }
     result = r;
     folder = r.suggested_folder;
+    answer = null;
+    if (r.readable) void asker.now(folder);
   }
   async function keep() {
-    if (!result || !result.readable || folderHint || adding) return;
+    if (!result || !result.readable || adding) return;
     const kept = result;
     adding = true;
-    const ok = await onadd(kept, folder);
+    // Enter before the answer for this text is there: ask now; a refusal stays the field's hint
+    const a = await asker.now(folder);
+    const ok = a && !a.refusal && result === kept ? await onadd(kept, addedLine(a)) : false;
     adding = false;
     // only the playlist that was added clears (a Cancel or a new check while it saved keeps what is there now)
-    if (ok && result === kept) { result = null; url = ''; folder = ''; }
+    if (ok && result === kept) { result = null; url = ''; folder = ''; answer = null; }
   }
-  /** "Qobuz · Example Curator · 18 tracks": the service first, as in the list's rows; a part that isn't known is left
-   *  out. */
-  function foundLine(r: AddedPlaylist): string {
-    const n = r.info?.track_count ?? r.tracks;
-    return [r.service_name, r.info ? ownerText(r.info) : '', n == null ? '' : plural(n, 'track')].filter(Boolean)
-      .join(' · ');
-  }
-  function cancel() { result = null; folder = ''; needs = null; }
+  function cancel() { result = null; folder = ''; needs = null; answer = null; asker.cancel(); }
   /** a link in the field, checked at once (as a paste and Add) */
   export function check(link: string) { url = link; void add(); }
 </script>
@@ -173,9 +177,9 @@
       <div class="what">
         <span class="name">{result.info?.name ?? 'Unknown playlist'}</span>
         <span class="muted svc" data-test="add-found-line"><ServiceMark service={logoOf(result.service)}
-          label={PLAYLIST_SERVICE_NAMES[result.service]} />{foundLine(result)}</span>
+          label={result.service_name} />{result.found_text}</span>
         {#if result.readable}
-          <Hint text={readLine(result.link)} data-test="add-read-line" />
+          <Hint text={result.read_text} data-test="add-read-line" />
         {:else}
           <!-- the service's own words (the engine's hint), whole: they say what to do in that service -->
           <Hint tone="problem" wrap text={result.hint ?? result.info?.hint ?? ''} data-test="add-hint" />
@@ -187,10 +191,10 @@
       <div class="keep">
         <span class="flabel">Folder name</span>
         <div class="field">
-          <TextField bind:value={folder} label="Folder name" invalid={!!folderHint} hint={folderHint ?? undefined}
+          <TextField bind:value={folder} label="Folder name" invalid={refused} hint={folderHint ?? undefined}
             onenter={keep} name="new-folder" />
         </div>
-        <Button variant={filled ? 'filled' : 'primary'} disabled={!!folderHint} busy={adding} busyLabel="Adding"
+        <Button variant={filled ? 'filled' : 'primary'} disabled={waiting} busy={adding} busyLabel="Adding"
           onclick={keep} data-test="add-keep">Add to the list</Button>
       </div>
     {/if}

@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { AddedPlaylist, Playlists } from '$lib/bridge/types';
+import type { AddedPlaylist, PlaylistLine, Playlists } from '$lib/bridge/types';
 import {
-  addRow, draftFrom, dropIndex, infoLine, isDirty, lines, loadedFrom, moveBy, priorities,
-  remove, rename, reorder, shiftFor, toggle, undo, panelFor, previewRequests, overlapCards, foldTrack, folderBars, folderChanges, changeText, moveRoutes, listSummary,
-  losslessText, readsOff, setupLine, switchedOffFolders,
+  addRow, draftFrom, dropIndex, isDirty, lines, loadedFrom, moveBy, priorities,
+  remove, rename, reorder, shiftFor, toggle, undo, panelFor, previewRequests, folderChanges, changeText, listSummary,
+  readsOff,
   NO_PREVIEW, type PreviewAnswer, type PreviewState,
 } from './changeModel';
 
 const info = (name: string, n: number) => ({ name, owner_name: 'DJ One', yours: true, collaborative: false,
   readable: true, image_url: null, track_count: n, hint: 'Make your own copy.' });
-// the words the engine adds to a row and a track (the window code under test does not read them: the engine's parity
-// cases pin them)
+// the words the engine adds to a row and a track (the draft keeps them as sent; the engine's parity cases pin them)
 const ROW_WORDS = { remove_confirm: { title: '', body: '', confirm_label: '', tone: 'danger' as const }, info_text: '', info_tone: 'muted' as const, setup_text: '', setup_tone: 'muted' as const,
   lossless_text: null };
 const MARKS = { badge: false, note_text: null };
@@ -36,6 +35,8 @@ const ADDED: AddedPlaylist = { playlist_id: '37i9dQZF1DXcBWIGoYBM5M',
   link: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', info: info('Name of 37i9', 0), tracks: 0,
   readable: true, suggested_folder: 'Name_of_37i9', hint: null,
   info_text: '', info_tone: 'muted', found_text: '', read_text: '' };
+/** the line the engine wrote for an add of ADDED (its answer to preview_playlist_change) */
+const at = (folder: string): PlaylistLine => ({ folder, link: ADDED.link, enabled: true });
 
 describe('lines()', () => {
   it('turns the contract example into lines, top first', () => {
@@ -54,7 +55,7 @@ describe('dirty state', () => {
     expect(isDirty(reorder(d, 1, 0), loaded)).toBe(true);
     expect(isDirty(rename(d, pt.key, 'Power_Trance'), loaded)).toBe(true);
     expect(isDirty(toggle(d, hb.key), loaded)).toBe(true);
-    expect(isDirty(addRow(d, ADDED, 'Name_of_37i9'), loaded)).toBe(true);
+    expect(isDirty(addRow(d, ADDED, at('Name_of_37i9')), loaded)).toBe(true);
     expect(isDirty(remove(d, hb.key), loaded)).toBe(true);
   });
   it('is clean after undo', () => {
@@ -103,13 +104,13 @@ describe('reorder', () => {
 
 describe('rename', () => {
   const d = draftFrom(loaded);
-  it('trims the name', () => expect(rename(d, d[1].key, '  PT  ')[1].folder).toBe('PT'));
+  it("takes the name as the engine wrote it", () => expect(rename(d, d[1].key, 'PT')[1].folder).toBe('PT'));
 });
 
 describe('add and remove', () => {
   const d = draftFrom(loaded);
   it('adds at the bottom as a new, switched-on row', () => {
-    const a = addRow(d, ADDED, 'Name_of_37i9');
+    const a = addRow(d, ADDED, at('Name_of_37i9'));
     expect(a).toHaveLength(3);
     expect(a[2]).toMatchObject({ folder: 'Name_of_37i9', link: ADDED.link, enabled: true, isNew: true });
     expect(lines(a)[2]).toEqual({ folder: 'Name_of_37i9', link: ADDED.link, enabled: true });
@@ -120,61 +121,34 @@ describe('add and remove', () => {
 describe('row texts', () => {
   const d = draftFrom(loaded);
   it('numbers switched-on rows, "–" for switched-off ones', () => {
-    expect(priorities(toggle(addRow(d, ADDED, 'N'), d[0].key))).toEqual(['–', '1', '2']);
+    expect(priorities(toggle(addRow(d, ADDED, at('N')), d[0].key))).toEqual(['–', '1', '2']);
   });
-  it('info line (after the logo): name and owner, not read yet, unreadable, switched off', () => {
-    expect(infoLine(d[0])).toEqual({ text: '"Name of 0Dis" · yours', tone: 'muted' });
-    expect(infoLine({ ...d[0], info: null })).toEqual({ text: 'not read yet', tone: 'muted' });
-    // a likes list's name says its owner, which the engine then leaves out: named once
-    expect(infoLine({ ...d[0], info: { ...d[0].info!, name: "Example DJ's likes", owner_name: '', yours: false } }).text)
-      .toBe('"Example DJ\'s likes"');
-    expect(infoLine({ ...d[0], info: { ...info('x', 0), yours: false, collaborative: true } }).text).toBe('"x" · collaborative');
-    expect(infoLine({ ...d[0], enabled: false }).text).toBe('switched off · files stay');
+  it('a row keeps what the engine sent beside the draft: a new one has no question before it leaves, nothing downloaded', () => {
+    expect(d[0]).toMatchObject({ key: 'r1:' + loaded.rows[0].link, isNew: false, service_name: 'Spotify', info_text: '' });
+    expect(d[0].remove_confirm).toBe(loaded.rows[0].remove_confirm);
+    const a = addRow(d, { ...ADDED, info_text: 'the found words', info_tone: 'problem' }, at('Name_of_37i9'))[2];
+    expect(a).toMatchObject({ isNew: true, folder: 'Name_of_37i9', info_text: 'the found words', info_tone: 'problem',
+      remove_confirm: null, lossless_text: null, needs_setting: null });
   });
-  it("says an unreadable playlist in its own service's words, the engine's hint (plan stage 3, W5)", () => {
-    const hint = 'Make it public in Qobuz, or use one of your own playlists.';
-    const q = addRow(d, { ...ADDED, playlist_id: 'qobuz:900000001', service: 'qobuz', service_name: 'Qobuz',
-      link: 'https://open.qobuz.com/playlist/900000001',
-      info: { ...info('Qobuz Picks', 0), yours: false, readable: false, hint } }, 'Qobuz_Picks')[2];
-    expect(q).toMatchObject({ service: 'qobuz', serviceName: 'Qobuz' });
-    expect(infoLine(q)).toEqual({ text: hint, tone: 'bad' });
-    expect(infoLine({ ...d[0], info: { ...info('x', 0), readable: false } }))
-      .toEqual({ text: 'Make your own copy.', tone: 'bad' });
-  });
-  it('a listed Liked music line while its Settings choice is off reads like a switched-off row, with the reason', () => {
+  it('a listed Liked music line while its Settings choice is off reads like a switched-off row', () => {
     const lm = draftFrom({ version: 'v', rows: [{ ...loaded.rows[0], needs_setting: 'read_liked_music' }] })[0];
-    expect(lm.needsSetting).toBe('read_liked_music');
-    expect(infoLine(lm)).toEqual({ text: 'Liked music is off in Settings', tone: 'muted' });
+    expect(lm.needs_setting).toBe('read_liked_music');
     expect(readsOff(lm)).toBe(true);
-    // switched off says that first; a plain row reads on
-    expect(infoLine({ ...lm, enabled: false }).text).toBe('switched off · files stay');
     expect(readsOff(d[0])).toBe(false);
     expect(readsOff({ ...d[0], enabled: false })).toBe(true);
-    expect(addRow(d, ADDED, 'N')[2].needsSetting).toBeNull();
-  });
-  it("Setup's line adds the track count to a read playlist only", () => {
-    expect(setupLine(d[0]).text).toBe(`"Name of 0Dis" · yours · ${d[0].tracks} tracks`);
-    expect(setupLine({ ...d[0], tracks: null }).text).toBe('"Name of 0Dis" · yours');
-    expect(setupLine({ ...d[0], info: null }).text).toBe('not read yet');
-    expect(setupLine({ ...d[0], info: { ...info('x', 0), readable: false } })).toEqual({ text: 'Make your own copy.', tone: 'bad' });
-    expect(setupLine({ ...d[0], enabled: false }).text).toBe('switched off · files stay');
   });
   it('list head summary: on, off when any, and the switched-on tracks', () => {
     const off = toggle(d, d[1].key);
     expect(listSummary(d)).toBe('2 on · 6 tracks');
     expect(listSummary(off)).toBe('1 on · 1 off · 4 tracks');
-    expect(listSummary(addRow(d, ADDED, 'N'))).toBe('3 on · 6 tracks');
+    expect(listSummary(addRow(d, ADDED, at('N')))).toBe('3 on · 6 tracks');
     expect(listSummary([])).toBe('0 on · 0 tracks');
   });
   it('a row that needs a Settings choice counts as off: no priority number, not in "on", no tracks', () => {
-    const lm = { ...d[1], needsSetting: 'read_liked_music' as const };
-    const withLm = [d[0], lm, ...addRow(d, ADDED, 'N').slice(2)];
+    const lm = { ...d[1], needs_setting: 'read_liked_music' as const };
+    const withLm = [d[0], lm, ...addRow(d, ADDED, at('N')).slice(2)];
     expect(priorities(withLm)).toEqual(['1', '–', '2']);
     expect(listSummary(withLm)).toBe(`2 on · 1 off · ${(d[0].tracks ?? 0) + (ADDED.tracks ?? 0)} tracks`);
-  });
-  it('lossless text beside the quality bar, none before anything is downloaded', () => {
-    expect(losslessText(d[0].quality)).toBe('1 of 4 lossless');
-    expect(losslessText({ lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 })).toBeNull();
   });
 });
 
@@ -256,52 +230,12 @@ describe('preview requests', () => {
 });
 
 describe('panel texts', () => {
-  it('one card per playlist that gives tracks to a higher one, in list order, with what stays', () => {
-    const o = (id: string, folders: string[]) => ({ track_id: id, artist: 'A', title: id, cover_url: null,
-      downloaded: false, quality: 'missing' as const, quality_label: null, folders, lands_in: folders[0], ...MARKS });
-    const rows = [{ folder: 'H', tracks: 10 }, { folder: 'P', tracks: 63 }, { folder: 'D', tracks: 39 },
-      { folder: 'B', tracks: null }];
-    const cards = overlapCards([o('x', ['P', 'D']), o('y', ['H', 'D']), o('z', ['P', 'D']), o('w', ['H', 'P', 'B'])],
-      rows);
-    expect(cards.map((c) => [c.folder, c.total, c.keeps, c.lost.length])).toEqual([
-      ['P', 63, 62, 1], ['D', 39, 36, 3], ['B', null, null, 1]]);
-    expect(cards[1].goTo).toEqual([{ to: 'H', count: 1 }, { to: 'P', count: 2 }]);
-    expect(cards[1].hint).toBe('1 in H · 2 in P');
-    expect(cards[0].hint).toBe('lands in H');
-    expect(cards[0].lost.map((t) => t.track_id)).toEqual(['w']);
-    expect(overlapCards([], rows)).toEqual([]);
-  });
-  it('the move view: changed folders with their count after and the difference, on one scale', () => {
-    const f = (folder: string, before: number, after: number) => ({ folder, before, after, delta: after - before, shown: after !== before });
-    expect(folderBars([f('S', 23, 50), f('H', 38, 38), f('P', 288, 284), f('B', 291, 271)])).toEqual({
-      rows: [{ folder: 'S', after: 50, delta: 27 }, { folder: 'P', after: 284, delta: -4 },
-        { folder: 'B', after: 271, delta: -20 }], max: 27 });
-    expect(folderBars([f('H', 3, 3)])).toEqual({ rows: [], max: 0 });
-  });
   it('the main list says what the change does to each playlist', () => {
     const p = { ...(MOVES as Extract<PreviewAnswer, { ok: true }>) };
     expect([...folderChanges(p)]).toEqual([['Powertrance', 1], ['Hard_Bounce', -1]]);
     expect(folderChanges(null).size).toBe(0);
     expect(changeText(27)).toBe('gets 27 more');
     expect(changeText(-20)).toBe('gives 20 away');
-  });
-  it('groups the tracks that land elsewhere later by route, biggest first', () => {
-    const rr = (id: string, from: string, to: string) => ({ track_id: id, artist: 'A', title: id, cover_url: null,
-      downloaded: false, quality: 'missing' as const, quality_label: null, from, to, ...MARKS });
-    const r = moveRoutes({ reroutes: [rr('a', 'H', 'P'), rr('b', 'H', 'S'), rr('c', 'B', 'S'), rr('d', 'H', 'S')] });
-    expect(r.map((x) => [x.from, x.to, x.rows.map((t) => t.track_id)])).toEqual([
-      ['H', 'S', ['b', 'd']], ['H', 'P', ['a']], ['B', 'S', ['c']]]);
-    expect(r[0].rows[0].badge).toBeNull();
-    expect(moveRoutes({ reroutes: [] })).toEqual([]);
-  });
-  it('a track row of a fold: the quality badge once downloaded, else "not downloaded yet"', () => {
-    const t = { track_id: 't', artist: 'A', title: 'B', cover_url: null, downloaded: true, quality: 'weak' as const,
-      quality_label: '16.0 kHz', ...MARKS };
-    expect(foldTrack(t, '→ P')).toEqual({ track_id: 't', name: 'A – B', cover_url: null, note: '→ P',
-      badge: { quality: 'weak', label: '16.0 kHz' } });
-    expect(foldTrack({ ...t, downloaded: false, quality: 'missing', quality_label: null }).badge).toBeNull();
-    expect(foldTrack({ ...t, downloaded: false, quality: 'missing', quality_label: null, never: true }, '→ P').note)
-      .toBe('→ P · never download');
   });
 });
 
@@ -327,8 +261,6 @@ describe('the switch (issue 38)', () => {
     expect(isDirty(on, saved)).toBe(true);
     expect(lines(on)[1]).toMatchObject({ folder: 'Powertrance', enabled: true });
     expect(readsOff(on[1])).toBe(false);
-    expect(losslessText(on[1].quality)).toBeNull();
-    expect(infoLine(on[1])).toEqual({ text: 'not read yet', tone: 'muted' });
     expect(priorities(on)).toEqual(['1', '2']);
     expect(listSummary(on)).toBe('2 on · 4 tracks');
   });
@@ -338,19 +270,13 @@ describe('the switch (issue 38)', () => {
     expect(lines(flipped).map((l) => l.enabled)).toEqual([false, true]);
     expect(priorities(flipped)).toEqual(['–', '1']);
     expect(listSummary(flipped)).toBe('1 on · 1 off · 0 tracks');
-    expect(switchedOffFolders(flipped)).toEqual(new Set(['Hard_Bounce']));
     expect(isDirty(undo(saved), saved)).toBe(false);
-    const three = toggle(toggle(addRow(s, ADDED, 'N'), s[0].key), s[1].key);
+    const three = toggle(toggle(addRow(s, ADDED, at('N')), s[0].key), s[1].key);
     expect(lines(three).map((l) => l.enabled)).toEqual([false, true, true]);
   });
-  it('a switched-off playlist keeps its files: its folder is no folder that changes, whatever the engine counts', () => {
-    const fs = [f('Hard_Bounce', 4, 0), f('Powertrance', 1, 2), f('Bouncy', 5, 5)];
-    const off = new Set(['Hard_Bounce']);
-    expect(folderBars(fs, off)).toEqual({ rows: [{ folder: 'Powertrance', after: 2, delta: 1 }], max: 1 });
-    expect(folderBars([f('Hard_Bounce', 4, 0)], off)).toEqual({ rows: [], max: 0 });
-    expect(folderBars(fs).rows.map((r) => r.folder)).toEqual(['Hard_Bounce', 'Powertrance']);
+  it("a switched-off playlist keeps its files: the engine's `shown` leaves its folder out of what changes", () => {
+    const fs = [{ ...f('Hard_Bounce', 4, 0), shown: false }, f('Powertrance', 1, 2), f('Bouncy', 5, 5)];
     const p = { ...(MOVES as Extract<PreviewAnswer, { ok: true }>), folders: fs };
-    expect([...folderChanges(p, off)]).toEqual([['Powertrance', 1]]);
-    expect(switchedOffFolders(draftFrom(loaded)).size).toBe(0);
+    expect([...folderChanges(p)]).toEqual([['Powertrance', 1]]);
   });
 });

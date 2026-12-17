@@ -116,7 +116,15 @@ export function count(n: number): string {
 }
 /** plural(1, 'track') → "1 track"; plural(3, 'track') → "3 tracks"; plural(2, 'match', 'matches'). */
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${n} ${noun(n, one, many)}`;
+}
+/** The word of a count without the number, for a StatCard's unit: noun(1, 'track') → "track"; noun(3, 'track') → "tracks". */
+export function noun(n: number, one: string, many = `${one}s`): string {
+  return n === 1 ? one : many;
+}
+/** A change in a count with its sign: signed(27) → "+27"; signed(-4) → "−4" (a minus sign, not a hyphen). */
+export function signed(n: number): string {
+  return `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
 }
 /** "Artist – Title" with an en dash. */
 export function artistTitle(artist: string | null | undefined, title: string | null | undefined): string {

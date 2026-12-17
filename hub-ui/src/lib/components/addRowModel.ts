@@ -1,80 +1,63 @@
 // The checks of AddRow (paste a playlist link, check it, name its folder), shared by Playlists and Setup's first
-// playlist. Pure. Playlists' rows use folderProblem for their rename too.
-import type { PlaylistInfo, PlaylistService, ProblemKind, SettingKey } from '../bridge/types';
+// playlist. Whether a folder name is allowed and whether a link is listed already are the engine's to say: AddRow asks
+// `add_playlist(url, lines)` (a listed playlist is refused) and, for the folder, `preview_playlist_change(lines, op)`
+// (its refusal is the hint, its `lines` the name as it is written). Playlists' rows ask the same for their rename.
+import type { ChangePreview, PlaylistLine, PlaylistOp, PlaylistService, ProblemKind, Res, SettingKey } from '../bridge/types';
+import { PREVIEW_DEBOUNCE_MS, previewRequests } from '../../pages/playlists/changeModel';
 
-/** What the checks need of a playlist already in the list (Playlists' draft rows are one). */
-export type PlaylistRef = { key: string; folder: string; link: string };
+/** What the engine said of one folder name: its refusal's words (the field's hint), or none and the list's lines after
+ *  the change. `name` is the text the field held when it asked: an answer counts only for that text. */
+export type FolderAnswer = { name: string; refusal: string | null; lines: PlaylistLine[] };
 
-/** Folder name check for rename and add. null = fine, else the inline hint. */
-export function folderProblem(name: string, rows: PlaylistRef[], ownKey: string | null = null): string | null {
-  const n = name.trim();
-  if (!n) return 'A folder name is needed.';
-  if (n.includes('/')) return 'A folder name can\'t contain "/".';
-  if (n === '.' || n === '..') return 'Pick another folder name.';
-  const other = rows.find((r) => r.key !== ownKey && r.folder.toLowerCase() === n.toLowerCase());
-  if (other) return `Another playlist already uses the folder ${other.folder}.`;
-  return null;
-}
+/** The line an `add` wrote: at the bottom of the answer's lines (the op names no place), as the engine writes its folder
+ *  and link; the draft row and Setup's save take both from it. */
+export const addedLine = (a: FolderAnswer): PlaylistLine => a.lines[a.lines.length - 1];
 
-const SC_SET = /^https?:\/\/(?:(?:www|m)\.)?soundcloud\.com\/([\w-]+)\/sets\/([:\w-]+)(?:\/([^?/#]+))?\/?(?:[?#].*)?$/i;
-const SC_LIKES = /^https?:\/\/(?:(?:www|m)\.)?soundcloud\.com\/([\w-]+)\/likes\/?(?:[?#].*)?$/i;
-const YT_HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'];
-const YT_LIST_ID = /^[A-Za-z0-9_-]+$/;
+/**
+ * Asks the engine whether a folder name may be used (`preview_playlist_change(lines, op)`, an add or a rename). `check`
+ * is for typing: it asks once the text has rested (`PREVIEW_DEBOUNCE_MS`, as the change panel's preview) and does not
+ * ask a text it already asked; `now` is for Enter and Add: it asks at once, or takes the answer already on its way.
+ * Request ids drop an answer to older text. Every answer that counts goes to `onanswer`.
+ */
+export function folderAsker(call: (name: string) => Promise<Res<ChangePreview>>, onanswer: (a: FolderAnswer) => void,
+  debounce = PREVIEW_DEBOUNCE_MS) {
+  const req = previewRequests();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let asked: { name: string; id: number; answer: Promise<FolderAnswer | null> } | null = null;
 
-/** `soundcloud:<id>` like `sources/soundcloud.py` `recognise`: the link's path lowercased, a private set's secret
- *  token keeping its case. null when the link is no SoundCloud set or likes list. */
-function soundcloudKey(l: string): string | null {
-  const s = SC_SET.exec(l);
-  if (s) {
-    const user = s[1].toLowerCase();
-    if (user === 'discover') return null;
-    const id = `${user}/sets/${s[2].toLowerCase()}`;
-    return `soundcloud:${s[3] ? `${id}/${s[3]}` : id}`;
+  function send(name: string): Promise<FolderAnswer | null> {
+    const id = req.next();
+    const answer = call(name).then((r): FolderAnswer | null => {
+      if (!req.isLatest(id)) return null;
+      const a: FolderAnswer = r.ok ? { name, refusal: null, lines: r.lines } : { name, refusal: r.message, lines: [] };
+      onanswer(a);
+      return a;
+    });
+    asked = { name, id, answer };
+    return answer;
   }
-  const k = SC_LIKES.exec(l);
-  if (k && k[1].toLowerCase() !== 'discover') return `soundcloud:${k[1].toLowerCase()}/likes`;
-  return null;
+  const inFlight = (name: string) => (asked && asked.name === name && req.isLatest(asked.id) ? asked : null);
+
+  return {
+    check(name: string): void {
+      clearTimeout(timer);
+      if (inFlight(name)) return;
+      req.next();   // older text no longer counts
+      timer = setTimeout(() => void send(name), debounce);
+    },
+    now(name: string): Promise<FolderAnswer | null> {
+      clearTimeout(timer);
+      return inFlight(name)?.answer ?? send(name);
+    },
+    /** no answer is wanted any more (the card closed, the row stopped editing) */
+    cancel(): void { clearTimeout(timer); req.cancel(); asked = null; },
+  };
 }
 
-/** `youtube_music:<list id>` like `sources/youtube_music.py` `recognise`: the `list=` id (case kept) of a
- *  playlist or watch link, or a music.youtube.com `browse/VL<id>` link; other query keys are ignored. */
-function youtubeMusicKey(l: string): string | null {
-  let u: URL;
-  try { u = new URL(l); } catch { return null; }
-  if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !YT_HOSTS.includes(u.hostname.toLowerCase())) return null;
-  const path = u.pathname.replace(/\/+$/, '');
-  let id: string | null = null;
-  if (path === '/browse' || path.startsWith('/browse/')) {
-    const item = path.slice('/browse/'.length);
-    if (u.hostname.toLowerCase() === 'music.youtube.com' && item.startsWith('VL') && !item.includes('/')) id = item.slice(2);
-  } else if (path === '/playlist' || (path === '/watch' && u.searchParams.get('v'))) {
-    id = u.searchParams.get('list');
-  }
-  return id && YT_LIST_ID.test(id) ? `youtube_music:${id}` : null;
-}
-
-/** The playlist a link names, for the duplicate check: a Qobuz, SoundCloud or YouTube Music playlist as
- *  `service:<id>` (the engine's `recognise` forms), a Spotify one by its bare id, else the trimmed link. */
-export function playlistKey(link: string): string {
-  const l = (link ?? '').trim();
-  const q = /qobuz\.com\/(?:[a-z]{2}-[a-z]{2}\/)?playlists?\/(?:[^/?#]+\/)?(\d+)/i.exec(l);
-  if (q) return `qobuz:${q[1]}`;
-  const other = soundcloudKey(l) ?? youtubeMusicKey(l);
-  if (other) return other;
-  const m = /playlist[/:]([A-Za-z0-9]+)/.exec(l);
-  return m ? m[1] : l;
-}
-
-export function hasLink(rows: PlaylistRef[], link: string): boolean {
-  const k = playlistKey(link);
-  return rows.some((r) => playlistKey(r.link) === k);
-}
-
-export function ownerText(info: PlaylistInfo): string {
-  if (info.yours) return 'yours';
-  if (info.collaborative) return 'collaborative';
-  return info.owner_name;
-}
+/** The `add` op of a found playlist with the folder name the person typed. */
+export const addOp = (url: string, folder: string): PlaylistOp => ({ op: 'add', url, folder });
+/** The `rename` op of the list's playlist called `folder` to `to`. */
+export const renameOp = (folder: string, to: string): PlaylistOp => ({ op: 'rename', playlist: `playlist:${folder}`, folder: to });
 
 /** Whether the shell's banner already says the login problem this answer is about (the same service, shown now): then
  *  the answer is only the bridge's sentence ("Connect Qobuz first."), without a second headline and Connect button
@@ -104,12 +87,4 @@ const SETTING_FORMS: Record<SettingKey, SettingForm> = {
 
 export function settingForm(setting: SettingKey): SettingForm {
   return SETTING_FORMS[setting];
-}
-
-/** The found card's line under the playlist (sources round row 13): what reading it takes. Liked music is read through
- *  the user's YouTube login (Settings' choice is on, else the card is the "needs a setting" form), so the card says
- *  so; every other playlist is read without a login of the user's account. */
-export function readLine(link: string): string {
-  return playlistKey(link) === 'youtube_music:LM' ? 'Discjockey reads it through your YouTube login'
-    : 'Discjockey can read this playlist';
 }

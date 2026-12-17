@@ -31,7 +31,7 @@
   import { toasts } from '$lib/stores/toasts';
   import TidyList from './TidyList.svelte';
   import {
-    CANT_MOVE_BACK, NOTHING_LEFT, confirmLabel, countLine, fileCountText, folderName, goBackText, groups,
+    CANT_MOVE_BACK, NOTHING_LEFT, confirmLabel, countLine, fileCountText, folderName, groups,
     initialTicks, itemOfRow, movesOf, notMovedText, outcomeOf, pairsOf, progressDone, progressStart, progressStep,
     problemToTell, progressTotal, resultUndo, skipTone, tickable, tickedRows, tickedText, toggleGroup, toggleTick, undoItems,
     undoLabel, undoRowName, type Outcome,
@@ -149,8 +149,6 @@
   const tidyTicked = $derived(tidy ? tickedRows(tidy.preview.rows, tidy.ticks) : []);
   const tidyCount = $derived(countLine(pairsOf(tidyTicked)));
   const undo = $derived(step.s === 'undo' ? step.preview : null);
-  const undoGoing = $derived(undo ? undo.rows.filter((r) => !r.skip) : []);
-  const undoSkipped = $derived(undo ? undo.rows.filter((r) => r.skip) : []);
   const moving = $derived(step.s === 'moving' ? step : null);
   const done = $derived(progressDone(progress));
   const total = $derived(progressTotal(progress));
@@ -205,25 +203,26 @@
       yoursControl={tidy.preview.yours?.control} ontick={(r) => { tidy.ticks = toggleTick(tidy.ticks, r); }}
       ongroup={() => { tidy.ticks = toggleGroup(tidy.ticks, g.yours); }} />
   {:else if undo}
-    <Surface kind="list" label={undo.title} summary={goBackText(undoGoing.length, undo.rows.length)}
-      style="--row-cols: 16px minmax(0, 1fr)" grow={{ rows: undo.rows.length + (undoSkipped.length ? 1 : 0), tall: true }}
+    <Surface kind="list" label={undo.title} summary="{undo.going} of {undo.rows.length} go back"
+      style="--row-cols: 16px minmax(0, 1fr)" grow={{ rows: undo.rows.length + (undo.skipped ? 1 : 0), tall: true }}
       data-test="undo-list">
-      {#each undoGoing as r, i (i)}
+      {#each undo.rows as r, i (i)}{#if !r.skip}
         <ListRow wrap title={undoRowName(r)} test="undo-row">
           {#snippet lead()}<StatusMark tone="back" />{/snippet}
           {#snippet name()}{undoRowName(r)}{/snippet}
           {#snippet sub()}{@render route(r.from, r.to)}{@render count(r.files)}{/snippet}
         </ListRow>
-      {/each}
-      {#if undoSkipped.length}
-        <ListSection label={CANT_MOVE_BACK} summary={String(undoSkipped.length)} test="undo-skipped" />
-        {#each undoSkipped as r, i (i)}
+      {/if}{/each}
+      {#if undo.skipped}
+        <ListSection label={CANT_MOVE_BACK} summary={String(undo.skipped)} test="undo-skipped" />
+        {#each undo.rows as r, i (i)}{#if r.skip}
+          {@const skip = r.skip}
           <ListRow wrap title={undoRowName(r)} test="undo-skip">
             {#snippet lead()}<StatusMark tone="warn" />{/snippet}
             {#snippet name()}{undoRowName(r)}{/snippet}
-            {#snippet sub()}<span class="warn">{r.skip?.text}</span>{/snippet}
+            {#snippet sub()}<span class="warn">{skip.text}</span>{/snippet}
           </ListRow>
-        {/each}
+        {/if}{/each}
       {/if}
     </Surface>
   {:else if moving}

@@ -12,9 +12,10 @@
   import {
     AddRow, Button, EmptyState, Hint, InfoTip, NoteCard, PageHeader, ProblemCard, Skeleton, Surface, confirm,
   } from '$lib/components';
+  import { confirmOptions } from '$lib/components/confirm';
   import { ListPanelFrame } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
-  import type { AddedPlaylist, BatchResult, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
+  import type { AddedPlaylist, BatchResult, PlaylistLine, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
   import { dataVersion } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
   import { problemCopy, detailLine } from '$lib/copy';
@@ -26,7 +27,7 @@
   import { problemToTell, type MoveItem } from './tidyModel';
   import {
     addRow, draftFrom, dropIndex, folderChanges, isDirty, lines, listSummary, loadedFrom, moveBy, priorities, remove,
-    rename, reorder, shiftFor, switchedOffFolders, toggle, undo, type DraftRow, type Loaded, type Panel, type PanelTab,
+    rename, reorder, shiftFor, toggle, undo, type DraftRow, type Loaded, type Panel, type PanelTab,
   } from './changeModel';
 
   let { params: _params, query: _query }: { params: Record<string, string>; query: URLSearchParams } = $props();
@@ -49,11 +50,10 @@
   const prios = $derived(priorities(draft));
   const draftLines = $derived(lines(draft));
   // no saved playlist: nothing to tidy into and nothing to read, so the page shows no count or read time for them
-  const noPlaylists = $derived(loaded !== null && !loaded.rows.length);
+  const noPlaylists = $derived(!!pl?.empty);
   const waiting = $derived(noPlaylists ? 0 : pl?.tidy?.waiting ?? 0);
   // what the unsaved change does to each folder, said under its playlist ("gets 27 more")
-  const changes = $derived(dirty ? folderChanges(panel?.preview ?? null, switchedOffFolders(draft))
-    : new Map<string, number>());
+  const changes = $derived(dirty ? folderChanges(panel?.preview ?? null) : new Map<string, number>());
 
   // ---------- loading ----------
   let turn = 0;
@@ -121,11 +121,11 @@
 
   // ---------- editing ----------
   async function removeRow(r: DraftRow) {
-    if (!r.isNew && !(await confirm({ title: 'Remove this playlist from Discjockey?',
-      body: `Its files stay in Library/${r.folder}.`, confirmLabel: 'Remove', tone: 'danger' }))) return;
+    // the saved row's own question (its folder as saved); a row not saved yet has none and leaves at once
+    if (r.remove_confirm && !(await confirm(confirmOptions(r.remove_confirm)))) return;
     draft = remove(draft, r.key);
   }
-  function added(a: AddedPlaylist, folder: string): boolean { draft = addRow(draft, a, folder); return true; }
+  function added(a: AddedPlaylist, line: PlaylistLine): boolean { draft = addRow(draft, a, line); return true; }
   async function move(key: string, delta: number) {
     draft = moveBy(draft, key, delta);
     await Promise.resolve();
@@ -175,7 +175,7 @@
 
 {#snippet main()}
   <PageHeader title="Playlists" {actions} readStatus={!noPlaylists} />
-  <AddRow {draft} onadd={added} settingAction={{ label: 'Turn on in Settings', onclick: () => void go('/settings/youtube_music') }} />
+  <AddRow lines={draftLines} onadd={added} settingAction={{ label: 'Turn on in Settings', onclick: () => void go('/settings/youtube_music') }} />
 
   {#if pl?.problem}
     <NoteCard tone="problem" data-test="file-problem">playlists.txt needs fixing: {pl.problem}</NoteCard>
@@ -215,9 +215,9 @@
 {/snippet}
 
 {#snippet actions()}
-  <Button variant={waiting ? 'primary' : 'secondary'} disabled={!loaded || noPlaylists || dirty || movesBusy}
+  <Button variant={waiting ? 'primary' : 'secondary'} disabled={!loaded || !!pl?.tidy.blocked || dirty || movesBusy}
     title={dirty ? 'Save or undo your changes first.' : movesBusy ? 'Files are moving.'
-      : noPlaylists ? 'Add a playlist first.' : undefined}
+      : pl?.tidy.blocked_text ?? undefined}
     onclick={() => openFlow({ kind: 'tidy' })} data-test="tidy-button">Tidy up files{#if waiting}<span class="count"
       class:off={!loaded || dirty || movesBusy} data-test="tidy-waiting">{waiting}</span>{/if}</Button>
 {/snippet}
@@ -229,7 +229,7 @@
         onbusy={(b) => (movesBusy = b)} />
     {/key}
   {:else}
-    <ChangePanel {dirty} empty={noPlaylists && !draft.length} lines={draftLines} overlaps={pl?.overlaps ?? []} rows={pl?.rows ?? []} {saving} {tab}
+    <ChangePanel {dirty} empty={noPlaylists && !draft.length} lines={draftLines} overlaps={pl?.overlaps ?? []} cards={pl?.overlap_cards ?? []} {saving} {tab}
       onpanel={(p) => (panel = p)} ontab={(t) => (tab = t)} onundo={() => loaded && (draft = undo(loaded))}
       onsave={save} onundobatch={(id) => openFlow({ kind: 'undo', batch_id: id })} />
   {/if}
