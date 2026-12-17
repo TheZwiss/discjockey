@@ -901,8 +901,8 @@ def call_change(old, new, tracks, st, files, today, money, cover=None, **kw):
     """views.playlist_change as the api calls it: the maps from the rows, the real offer, the folders of the Library."""
     kw.setdefault("library_dirs", DIRS)
     kw.setdefault("rename_offer", rename_offer)
-    kw.setdefault("placement", pf.placement(new, tracks, st))
-    kw.setdefault("retargeted", pf.retargeted(old, new, tracks, st))
+    kw.setdefault("before", pf.placement(old, tracks, st))
+    kw.setdefault("after", pf.placement(new, tracks, st))
     return views.playlist_change(old, new, tracks, st, files, today, money, cover, **kw)
 
 
@@ -1044,8 +1044,10 @@ def test_by_rename_compares_folder_names_by_fold():
     assert views._by_rename(row, [("Hard_Bounce", "Other")]) is None
 
 
-def test_change_takes_the_api_maps_when_given():
-    c = change([OLD[1], OLD[0]], placement={"b": "Powertrance", "c": "Powertrance"}, retargeted={"c": "Powertrance"})
+def test_change_takes_the_api_placements_and_works_none_out_itself():
+    # only c changes folder between the placements the api hands over, whatever the rows say
+    c = change([OLD[1], OLD[0]], before={"b": "Powertrance", "c": "Hard_Bounce"},
+               after={"b": "Powertrance", "c": "Powertrance"})
     assert [r["track_id"] for r in c["tidy"]["rows"]] == ["c"]
     assert c["tidy"]["headline"] == "1 file would sit in a different folder"
 
@@ -1179,8 +1181,10 @@ def test_change_of_tracks_without_a_file_says_where_they_will_go():
     tracks = {ID1: [t("a"), t("n1"), t("n2")], ID2: [t("n1"), t("n2"), t("d")]}
     c = change([OLD[1], OLD[0]], tracks)
     assert (c["kind"], c["headline"]) == ("reroute", "2 tracks will go to Powertrance instead of Hard_Bounce")
-    assert c["tidy"] is None and [(r["track_id"], r["from"], r["to"], r["downloaded"]) for r in c["reroutes"]] == [
+    assert c["tidy"] is None and [(r["track_id"], r["from"], r["to"], r["downloaded"])
+                                  for route in c["routes"] for r in route["tracks"]] == [
         ("n1", "Hard_Bounce", "Powertrance", False), ("n2", "Hard_Bounce", "Powertrance", False)]
+    assert "reroutes" not in c  # each track is in exactly one route
     assert c["folders"] == [{"folder": "Powertrance", "before": 1, "after": 3, "delta": 2, "shown": True},
                             {"folder": "Hard_Bounce", "before": 3, "after": 1, "delta": -2, "shown": True}]
     one = change([OLD[1], OLD[0]], {ID1: [t("a"), t("n1")], ID2: [t("n1"), t("d")]})
@@ -1205,6 +1209,43 @@ def test_change_folders_say_their_delta_and_whether_it_is_a_change_to_show():
     nfd = unicodedata.normalize("NFD", "Café")
     assert views.change_folders([{"folder": "Café", "before": 2, "after": 0}],
                                 [{"folder": nfd, "link": "l", "enabled": False}])[0]["shown"] is False
+
+
+def test_change_says_the_words_of_its_heads_and_the_folder_of_a_removed_playlist_is_shown():
+    c = change([OLD[1], OLD[0]])
+    assert c["folders_text"] == "2 folders change" and c["unknown_text"] is None and c["changed"] is None
+    assert c["checklist_text"] == ". ".join(c["checklist"]) + "."
+    assert change(list(OLD))["folders_text"] is None  # no folder changes
+    gone = change([OLD[0]])  # Powertrance is removed from the list: its folder is in no line, and its count changes
+    assert [(f["folder"], f["delta"], f["shown"]) for f in gone["folders"] if f["folder"] == "Powertrance"] == [
+        ("Powertrance", -2, True)]
+    unread = change(OLD + [Row("New", "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M")])
+    assert unread["unknown"] and unread["unknown_text"] == " · ".join(unread["unknown"])
+    kept = views.playlist_change(OLD, OLD, PL_TRACKS, PL_STATE, PL_FILES, TODAY, MONEY, library_dirs=DIRS,
+                                 rename_offer=rename_offer, before={}, after={}, written=OLD[1])
+    assert kept["changed"] == {"folder": "Powertrance", "link": OLD[1].link, "enabled": True}
+
+
+def test_the_page_counts_its_overlaps_and_says_what_they_are_and_a_row_says_its_off_line():
+    loaded = Loaded(OLD, "v1", None)
+    page = views.playlists(loaded, PL_TRACKS, {}, PL_STATE)
+    assert page["overlap_count"] == len(page["overlaps"]) and page["overlap_count"] > 0
+    assert page["overlap_unit"] == ("track" if page["overlap_count"] == 1 else "tracks")
+    assert page["overlap_text"] == "in several playlists, downloaded once"
+    assert {r["off_text"] for r in page["rows"]} == {"switched off · files stay"}
+    alone = views.playlists(Loaded([OLD[0]], "v1", None), PL_TRACKS, {}, PL_STATE)
+    assert (alone["overlap_count"], alone["overlap_unit"], alone["overlap_text"]) == (0, "tracks", "in several playlists")
+
+
+def test_an_added_playlist_says_its_found_line_its_read_line_and_what_it_says_switched_off():
+    info = {"name": "x", "owner_name": "Example Curator", "yours": False, "collaborative": False, "readable": True,
+            "image_url": None, "track_count": None, "hint": "h"}
+    added = views.added_playlist({"playlist_id": pf.LIKED_MUSIC_REF, "service": "youtube_music",
+                                  "service_name": "YouTube Music", "link": "l", "info": info, "tracks": 12,
+                                  "readable": True, "suggested_folder": "X", "hint": None})
+    assert added["found_text"] == "YouTube Music · Example Curator · 12 tracks"  # no count of its own: the read found 12
+    assert added["read_text"] == "Discjockey reads it through your YouTube login"
+    assert added["off_text"] == "switched off · files stay" and added["info_tone"] == "muted"
 
 
 def test_change_routes_group_the_reroutes_biggest_first_and_say_how_many_move():
@@ -1752,6 +1793,7 @@ def test_undo_preview_of_files():
     assert [(x["going"], x["skipped"]) for x in (p, one, nothing, views.undo_preview(b, []))] == [
         (2, 2), (1, 0), (0, 1), (0, 0)]
     assert views.undo_counts(p["rows"]) == (2, 2)
+    assert [x["going_text"] for x in (p, one, nothing)] == ["2 of 4 go back", "1 of 1 go back", "0 of 1 go back"]
 
 
 def test_undo_preview_rows_say_their_kind_and_a_folder_its_files():
@@ -1792,7 +1834,7 @@ def test_change_file_missing_from_disk_is_on_the_tidy_list_only():
     assert c["kind"] == "moves" and c["headline"] == "2 files would sit in a different folder"
     assert {r["track_id"]: r["skip"] and r["skip"]["reason"] for r in c["tidy"]["rows"]} == {
         "b": "not_found", "c": None}
-    assert c["reroutes"] == []
+    assert c["routes"] == [] and c["reroutes_text"] is None
 
 
 def test_change_of_a_file_outside_the_library_is_no_tidy_up():

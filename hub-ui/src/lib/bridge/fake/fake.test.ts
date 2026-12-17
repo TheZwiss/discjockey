@@ -994,6 +994,34 @@ describe('fake Playlists draft (issue 39 V6.9): the engine\'s refusals, change w
     expect(renamed.lines[0].folder).toBe(draft[0].folder.toLowerCase());
   });
 
+  it('the change says the words of its heads, the line its op wrote, and works as the engine in the refusals\' order', async () => {
+    const { f } = make();
+    const pl = await f.playlists();
+    if (!pl.ok) throw new Error();
+    expect(pl.overlap_count).toBe(pl.overlaps.length);
+    expect(pl.overlap_unit).toBe(pl.overlap_count === 1 ? 'track' : 'tracks');
+    expect(pl.overlap_text).toBe(pl.overlap_count ? 'in several playlists, downloaded once' : 'in several playlists');
+    expect(pl.rows.every((r) => r.off_text === 'switched off · files stay')).toBe(true);
+    const draft = pl.rows.map((r) => ({ folder: r.folder, link: r.link, enabled: r.enabled }));
+    const swapped = await f.preview_playlist_change([draft[1], draft[0], ...draft.slice(2)], null, true);
+    if (!swapped.ok) throw new Error();
+    const shown = swapped.folders.filter((x) => x.shown).length;
+    expect(swapped.folders_text).toBe(shown === 0 ? null : shown === 1 ? '1 folder changes' : `${shown} folders change`);
+    expect(swapped.checklist_text).toBe(`${swapped.checklist.join('. ')}.`);
+    expect(swapped.changed).toBeNull();
+    const renamed = await f.preview_playlist_change(draft, { op: 'rename', playlist: draft[0].link, folder: 'Renamed_By_Link' });
+    if (!renamed.ok) throw new Error();  // the engine's `find` takes a link too
+    expect(renamed.changed).toEqual({ ...draft[0], folder: 'Renamed_By_Link' });
+    expect(await f.preview_playlist_change(draft, { op: 'add', url: FRESH, folder: 'X', at: 99 })).toMatchObject({
+      ok: false, message: `A place in your playlists goes from 1 to ${draft.length + 1}.` });
+    const syncing = createFakeBridge('syncing');
+    const bad = { op: 'rename', playlist: 'nobody', folder: 'Z' } as const;
+    // a running sync refuses a reading preview before the change is looked at, and a preview that reads nothing is no refusal
+    expect(await syncing.preview_playlist_change(null, bad, true)).toMatchObject({ ok: false, kind: 'sync_running' });
+    expect(await syncing.preview_playlist_change(null, bad, false)).toMatchObject({ ok: false, kind: 'refused' });
+    expect(await syncing.add_playlist(pl.rows[0].link, draft)).toMatchObject({ ok: false, kind: 'sync_running' });
+  });
+
   it('the change carries each folder\'s delta and whether to show it, its routes and the head of them', async () => {
     const { f } = make();
     const pl = await f.playlists();
@@ -1005,8 +1033,7 @@ describe('fake Playlists draft (issue 39 V6.9): the engine\'s refusals, change w
     expect(off.folders.find((x) => x.folder === draft[0].folder)).toMatchObject({ shown: false });  // a switched-off playlist's folder is no change to show
     const swapped = await f.preview_playlist_change([draft[1], draft[0], ...draft.slice(2)], null, true);
     if (!swapped.ok) throw new Error();
-    expect(swapped.routes.flatMap((r) => r.tracks).length).toBe(swapped.reroutes.length);
-    const n = swapped.reroutes.length;
+    const n = swapped.routes.flatMap((r) => r.tracks).length;
     expect(swapped.reroutes_text).toBe(n === 0 ? null : n === 1 ? '1 track moves' : `${n} tracks move`);
   });
 

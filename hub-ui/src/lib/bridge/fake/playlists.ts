@@ -73,31 +73,36 @@ export function overlapCards(overlaps: PlaylistOverlap[], rows: Pick<PlaylistRow
 export const FOLDER_NEEDED = 'A folder name is needed.';
 export const FOLDER_SLASH = 'A folder name can\'t contain "/".';
 export const FOLDER_PICK_ANOTHER = 'Pick another folder name.';
+export const FOLDER_USED = (folder: string) => `Another playlist already uses the folder ${folder}.`;
 export const PLAYLIST_LISTED = 'This playlist is already in your list.';
+export const PLAYLIST_NOT_FOUND = (name: string) => `None of your playlists is called ${name}.`;
+export const PLAYLIST_TWO = (name: string) => `${name} names more than one of your playlists: say its folder name.`;
+export const PLAYLIST_PLACE = (n: number) => `A place in your playlists goes from 1 to ${n}.`;
 export const PLAYLIST_REMOVE_TITLE = 'Remove this playlist from Discjockey?';
 export const PLAYLIST_REMOVE_LABEL = 'Remove';
 export const LIKED_MUSIC_REF = 'youtube_music:LM';
 
-/** names.fold: NFC and case-insensitive (`toLowerCase` is casefold but for a few letters such as ß). */
-const fold = (s: string) => s.normalize('NFC').toLowerCase();
+/** names.fold: NFC and casefold. Upper then lower case maps the letters casefold does ("Straße" and "STRASSE" meet). */
+const fold = (s: string) => s.normalize('NFC').toUpperCase().toLowerCase();
 /** playlists_file._name: a folder as the list keeps it. */
 const nameOf = (s: string) => s.normalize('NFC').trim();
 
-/** words.playlist_found_line: "Qobuz · Example Curator · 18 tracks", a part not known left out. */
+/** views.found_line (words.playlist_found_line): "Qobuz · Example Curator · 18 tracks", a part not known left out. */
 export function playlistFoundLine(a: Pick<AddedPlaylist, 'service_name' | 'info' | 'tracks'>): string {
   const n = a.info?.track_count ?? a.tracks;
   return [a.service_name, a.info ? owner(a.info) : '', n == null ? '' : plural(n, 'track')].filter(Boolean).join(' · ');
 }
 
-/** words.playlist_read_line */
+/** views.read_line (words.playlist_read_line) */
 export function playlistReadLine(playlistId: string): string {
   return playlistId === LIKED_MUSIC_REF ? 'Discjockey reads it through your YouTube login' : 'Discjockey can read this playlist';
 }
 
 /** views.added_playlist: the answer of add_playlist with its words (the row's line and the found card's). */
-export function addedWords(a: AddedPlaylist | Omit<AddedPlaylist, 'info_text' | 'info_tone' | 'found_text' | 'read_text'>):
-  Pick<AddedPlaylist, 'info_text' | 'info_tone' | 'found_text' | 'read_text'> {
-  return { ...playlistInfo(a), found_text: playlistFoundLine(a), read_text: playlistReadLine(a.playlist_id) };
+export function addedWords(a: AddedPlaylist | Omit<AddedPlaylist, 'info_text' | 'info_tone' | 'off_text' | 'found_text' | 'read_text'>):
+  Pick<AddedPlaylist, 'info_text' | 'info_tone' | 'off_text' | 'found_text' | 'read_text'> {
+  return { ...playlistInfo(a), off_text: PLAYLIST_OFF_LINE, found_text: playlistFoundLine(a),
+    read_text: playlistReadLine(a.playlist_id) };
 }
 
 /** playlists_file.folder_problem: why `name` can't be a playlist's folder, or null. The line whose link is `ownLink`
@@ -109,7 +114,7 @@ export function folderProblem(name: string, lines: Pick<PlaylistLine, 'folder' |
   if (n === '.' || n === '..') return FOLDER_PICK_ANOTHER;
   const own = ownLink === null ? null : recognise(ownLink);
   const other = lines.find((l) => recognise(l.link) !== own && fold(l.folder) === fold(n));
-  return other ? `Another playlist already uses the folder ${other.folder}.` : null;
+  return other ? FOLDER_USED(other.folder) : null;
 }
 
 /** playlists_file.listed (sources.recognise): whether the list already has the playlist `link` names, however written. */
@@ -118,8 +123,8 @@ export function listed(lines: Pick<PlaylistLine, 'link'>[], link: string): boole
   return ref !== null && lines.some((l) => recognise(l.link) === ref);
 }
 
-/** views.change_folders: each folder with its `delta` and whether the change is one to show (the count changes and the
- *  folder's playlist is not switched off in `lines`). */
+/** views.change_folders: each folder with its `delta` and whether the change is one to show (the count changes and no
+ *  playlist of `lines` that is switched off has this folder). */
 export function changeFolders(folders: { folder: string; before: number; after: number }[],
   lines: Pick<PlaylistLine, 'folder' | 'enabled'>[]): ChangePreviewFolder[] {
   const off = new Set(lines.filter((l) => !l.enabled).map((l) => fold(l.folder)));
@@ -137,6 +142,24 @@ export function moveRoutes(reroutes: ChangeReroute[]): MoveRoute[] {
   return [...routes.values()].sort((a, b) => b.tracks.length - a.tracks.length);
 }
 
+/** words.overlap_unit */
+export const overlapUnit = (n: number): string => (n === 1 ? 'track' : 'tracks');
+
+/** words.overlap_text */
+export const overlapText = (n: number): string => (n ? 'in several playlists, downloaded once' : 'in several playlists');
+
+/** words.folders_change: the head of the folders a change alters, null when none. */
+export const foldersChange = (n: number): string | null => (n === 0 ? null : n === 1 ? '1 folder changes' : `${n} folders change`);
+
+/** words.undo_going: the head of an undo's rows. */
+export const undoGoing = (going: number, total: number): string => `${going} of ${total} go back`;
+
+/** words.checklist_text: the checklist as one sentence, each line ending in a full stop. */
+export const checklistText = (lines: string[]): string => `${lines.join('. ')}.`;
+
+/** words.unknown_text: the playlists not read yet on one line, null when none. */
+export const unknownText = (unknown: string[]): string | null => (unknown.length ? unknown.join(' · ') : null);
+
 /** words.tracks_move */
 export const tracksMove = (n: number): string | null => (n === 0 ? null : n === 1 ? '1 track moves' : `${n} tracks move`);
 
@@ -153,9 +176,10 @@ export function undoCounts(rows: Pick<UndoRow, 'skip'>[]): [number, number] {
 
 /** What a draft change can be refused with: the engine's words, from `playlists_file.apply` (the fake makes an `add` and
  *  a `rename`, the two the window sends). */
-export type OpResult = { ok: true; lines: PlaylistLine[] } | { ok: false; message: string };
+export type OpResult = { ok: true; lines: PlaylistLine[]; changed: PlaylistLine } | { ok: false; message: string };
 
-/** playlists_file.apply for an add or a rename on the draft's lines: the lines after the change, or the refusal. */
+/** playlists_file.apply (and `written`) for an add or a rename on the draft's lines: the lines after the change and the
+ *  line it wrote, or the refusal. */
 export function applyOp(lines: PlaylistLine[], op: PlaylistOp, linkRefused: string): OpResult {
   if (op.op === 'add') {
     const ref = recognise(op.url ?? '');
@@ -165,19 +189,25 @@ export function applyOp(lines: PlaylistLine[], op: PlaylistOp, linkRefused: stri
     const folder = nameOf(op.folder ?? '');
     const problem = folderProblem(folder, lines);
     if (problem) return { ok: false, message: problem };
-    const at = Math.min(Math.max(op.at ?? lines.length + 1, 1), lines.length + 1);
-    return { ok: true, lines: [...lines.slice(0, at - 1), { folder, link, enabled: !op.off }, ...lines.slice(at - 1)] };
+    const at = op.at ?? lines.length + 1;  // playlists_file._place
+    if (!Number.isInteger(at) || at < 1 || at > lines.length + 1) return { ok: false, message: PLAYLIST_PLACE(lines.length + 1) };
+    const written = { folder, link, enabled: !op.off };
+    return { ok: true, lines: [...lines.slice(0, at - 1), written, ...lines.slice(at - 1)], changed: written };
   }
   if (op.op === 'rename') {
+    // playlists_file.find: `playlist:<folder>` is a folder, a link a source recognises names its row, else a folder name
     const text = (op.playlist ?? '').trim();
-    const name = text.startsWith('playlist:') ? text.slice('playlist:'.length).trim() : text;
-    const hits = lines.filter((l) => fold(l.folder) === fold(name));
-    if (hits.length === 0) return { ok: false, message: `None of your playlists is called ${name}.` };
-    if (hits.length > 1) return { ok: false, message: `${name} names more than one of your playlists: say its folder name.` };
+    const byFolder = text.startsWith('playlist:');
+    const name = byFolder ? text.slice('playlist:'.length).trim() : text;
+    const ref = byFolder ? null : recognise(text);
+    const hits = lines.filter((l) => (ref !== null ? recognise(l.link) === ref : fold(l.folder) === fold(name)));
+    if (hits.length === 0) return { ok: false, message: PLAYLIST_NOT_FOUND(name) };
+    if (hits.length > 1) return { ok: false, message: PLAYLIST_TWO(name) };
     const folder = nameOf(op.folder ?? '');
     const problem = folderProblem(folder, lines, hits[0].link);
     if (problem) return { ok: false, message: problem };
-    return { ok: true, lines: lines.map((l) => (l === hits[0] ? { ...l, folder } : l)) };
+    const written = { ...hits[0], folder };
+    return { ok: true, lines: lines.map((l) => (l === hits[0] ? written : l)), changed: written };
   }
   return { ok: false, message: 'The fake makes only an add and a rename.' };
 }

@@ -1171,3 +1171,44 @@ def test_save_playlists_add_op_one_write(root, monkeypatch):
     done = wait_job(api, rec, api.save_playlists(op={"op": "add", "url": LINK4, "folder": "Fresh"}))
     assert done.ok and len(saves) == 1 and saves[0] == root.playlists_file
     assert [r.folder for r in pf.load(root.playlists_file).rows] == ["Hard_Bounce", "Powertrance", "Elsewhere", "Fresh"]
+
+
+def test_a_preview_works_each_placement_out_once(root, monkeypatch):
+    # the old rows' and the new rows' placement are each made once for the whole answer (F1: it was five times)
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    made = []
+    real = pf.placement
+    monkeypatch.setattr(pf, "placement", lambda rows, *a, **kw: made.append(rows) or real(rows, *a, **kw))
+    api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})
+    assert len(made) == 2
+
+
+def test_a_preview_names_the_line_its_change_wrote(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    renamed = api.preview_playlist_change(op={"op": "rename", "playlist": "hard_bounce", "folder": "Hard_New"})
+    assert renamed["changed"] == {"folder": "Hard_New", "link": HARD[1], "enabled": True}
+    added = api.preview_playlist_change(op={"op": "add", "url": LINK3, "folder": "Fresh", "at": 1, "off": True})
+    assert added["changed"] == {"folder": "Fresh", "link": f"https://open.spotify.com/playlist/{ID3}", "enabled": False}
+    assert added["lines"][0] == added["changed"]  # whatever place the line took
+    switched = api.preview_playlist_change(op={"op": "disable", "playlist": "Powertrance"})
+    assert switched["changed"] == {"folder": "Powertrance", "link": POWER[1], "enabled": False}
+    assert api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})["changed"] is None
+    assert api.preview_playlist_change(op={"op": "remove", "playlist": "Powertrance"})["changed"] is None
+    assert api.preview_playlist_change(lines(POWER, HARD))["changed"] is None  # lines asked about: no change made
+    # an op on edited lines names the line in those lines
+    edited = api.preview_playlist_change(lines(POWER, HARD), {"op": "rename", "playlist": "powertrance", "folder": "P2"})
+    assert edited["changed"] == {"folder": "P2", "link": POWER[1], "enabled": True}
+
+
+def test_a_preview_says_the_words_of_its_heads(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    moved = api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})
+    assert moved["folders_text"] == "2 folders change" and moved["unknown_text"] is None
+    assert moved["checklist_text"] == ". ".join(moved["checklist"]) + "."
+    unread = api.preview_playlist_change(lines(HARD, POWER, NEW))
+    assert unread["unknown_text"] == ID3 and "reroutes" not in unread
+    none = api.preview_playlist_change()
+    assert none["folders_text"] is None and none["kind"] == "none"

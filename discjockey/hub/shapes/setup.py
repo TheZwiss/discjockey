@@ -446,6 +446,7 @@ class AddedPlaylist(TypedDict):
     info_text: Annotated[str, F("The new row's line while it is switched on, as `playlists()` words a row's: its name "
                                 "and owner, or the service's hint for a playlist it won't show.")]
     info_tone: Annotated[Tone, F("`problem` when `info_text` is the service's hint, else `muted`.")]
+    off_text: Annotated[str, F("What the new row says while the person switches it off: \"switched off · files stay\".")]
     found_text: Annotated[str, F("The found card's line: \"{service} · {owner} · {n} tracks\" (a part not known is "
                                  "left out; `n` is `info.track_count`, else `tracks`).")]
     read_text: Annotated[str, F("What reading it takes: \"Discjockey reads it through your YouTube login\" for Liked "
@@ -466,9 +467,9 @@ class ChangePreviewFolder(TypedDict):
     before: Annotated[int, F("Its files before the change.")]
     after: Annotated[int, F("Its files after (0 for a switched-off playlist's folder).")]
     delta: Annotated[int, F("`after` minus `before`.")]
-    shown: Annotated[bool, F("Whether the change is one to show: the count changes and the folder's playlist is "
-                             "switched on in `lines` (a switched-off playlist keeps its files, so its folder is "
-                             "no change).")]
+    shown: Annotated[bool, F("Whether the change is one to show: the count changes and no playlist of `lines` that is "
+                             "switched off has this folder (a switched-off playlist keeps its files, so its folder "
+                             "is no change; the folder of a playlist that is in no line, a removed one, is shown).")]
 
 
 
@@ -612,6 +613,7 @@ class UndoPreview(TypedDict):
     warning: Annotated[list[str], F("Lines for the confirmation (rekordbox; for a folder rename also that the folder "
                                     "and the playlist get their old name back).")]
     nothing_left: Annotated[bool, F("No row can go back: the page offers no Undo.")]
+    going_text: Annotated[str, F("How many of the rows go back, for the list's head: \"{going} of {rows} go back\".")]
     going: Annotated[int, F("How many rows go back (those with no `skip`).")]
     skipped: Annotated[int, F("How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the "
                               "rows.")]
@@ -768,21 +770,28 @@ class ChangePreview(TypedDict):
     folders: Annotated[list[ChangePreviewFolder], F("The folders the change touches, each with its counts; `shown` says "
                                                     "which are a change to show (a switched-off playlist's folder has "
                                                     "`after` 0 and is not).")]
+    folders_text: Annotated[str | None, F("\"1 folder changes\" / \"{n} folders change\" over the `folders` that are "
+                                          "`shown`; null when none is.")]
     tidy: Annotated[ChangePreviewTidy | None, F("The files this change would put in another folder, null when none.")]
     renames: Annotated[list[RenameOffer], F("The folder renames on disk the save could do.")]
-    reroutes: Annotated[list[ChangeReroute], F("Tracks without a file yet that will land in another folder.")]
-    routes: Annotated[list[MoveRoute], F("The reroutes grouped by route, the biggest route first, equal ones in the "
-                                         "backend's order.")]
-    reroutes_text: Annotated[str | None, F("\"1 track moves\" / \"{n} tracks move\" over `reroutes`; null when "
-                                           "none.")]
+    routes: Annotated[list[MoveRoute], F("The tracks without a file yet that will land in another folder, grouped by "
+                                         "route, the biggest route first, equal ones in the backend's order: each "
+                                         "track is in exactly one route.")]
+    reroutes_text: Annotated[str | None, F("\"1 track moves\" / \"{n} tracks move\" over the tracks of `routes`; null "
+                                           "when none.")]
     new_downloads: Annotated[int, F("How many tracks are new to download.")]
     days: Annotated[int, F("How many days of downloads that is.")]
     stopped: Annotated[int, F("How many songs a switched-off playlist stops syncing.")]
     unknown: Annotated[list[str], F("The lines whose playlist is not known.")]
+    unknown_text: Annotated[str | None, F("`unknown` on one line, \" · \" between them; null when there is none.")]
     checklist: Annotated[list[str], F("Three or four lines for the confirmation.")]
+    checklist_text: Annotated[str, F("`checklist` as one sentence, each line ending in a full stop.")]
     problem: Annotated[str | None, F("What is wrong with the lines (Save would be refused), else null.")]
     lines: Annotated[list[PlaylistLine], F("The lines after the change: the lines asked about, or the file's lines "
                                            "with the change `op` made.")]
+    changed: Annotated[PlaylistLine | None, F("The line the change `op` wrote: the new line of an `add`, the line a "
+                                              "`rename`, `enable` or `disable` changed; null for any other change "
+                                              "and for lines asked about without an `op`.")]
     version: Annotated[str, F("The version of playlists.txt this preview was made on: what `save_playlists` checks.",
                               shown=False)]
     items: Annotated[list[SaveItem], F("Every offered folder rename and file move, each with its id; `--rename`, "

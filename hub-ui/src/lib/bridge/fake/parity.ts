@@ -6,8 +6,9 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
   zoneRows } from './limitsWords';
 import {
-  changeFolders, folderProblem, listed, moveRoutes, overlapCards, playlistFoundLine, playlistInfo, playlistLossless,
-  playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm, tracksMove, undoCounts,
+  changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit,
+  playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
+  tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -40,6 +41,12 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   overlap_cards: overlapCards,
   playlist_found_line: playlistFoundLine,
   playlist_read_line: playlistReadLine,
+  overlap_unit: overlapUnit,
+  overlap_text: overlapText,
+  folders_change: foldersChange,
+  undo_going: undoGoing,
+  checklist_text: checklistText,
+  unknown_text: unknownText,
   change_folders: changeFolders,
   move_routes: moveRoutes,
   tracks_move: tracksMove,

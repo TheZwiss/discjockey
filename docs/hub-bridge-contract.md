@@ -1257,15 +1257,23 @@ a date of another year than today's says its year ("30 Dec 2025", in `latest_tex
 The Playlists page (V6.10) is the second area: each `PlaylistRow` carries `info_text`/`info_tone` (the line while it is
 switched on: the Settings choice it needs, "not read yet", the service's hint, else `"name" · owner`), `setup_text`/
 `setup_tone` (Setup's line: "switched off · files stay", else the info line and the track count of a read playlist) and
+`off_text` (what it says while it is switched off, "switched off · files stay"; an `AddedPlaylist` carries it too) and
 `lossless_text`; each `PlaylistTrack` (also `PlaylistOverlap`, `ChangeReroute`) says `badge` and `note_text` ("never
 download" without a badge); `Playlists.overlap_cards` is `overlaps` by the playlist that loses them (`OverlapCard`,
-`OverlapGoTo`, `hint_text`); `PlaylistsTidy.blocked`/`blocked_text` gate "Tidy up files" when there is no playlist.
+`OverlapGoTo`, `hint_text`); `Playlists.overlap_count`/`overlap_unit`/`overlap_text` say how many tracks are in several
+playlists and what that count is of (the flat `overlaps` stays: a track held by three folders is in two cards, so the
+cards cannot give the count); `PlaylistsTidy.blocked`/`blocked_text` gate "Tidy up files" when there is no playlist.
 Switched off is the window's own draft word, not an engine line: a saved row's off line is `setup_text`.
 
-The change half of the Playlists page (V6.9): `ChangePreviewFolder` carries `delta` and `shown` (the count changes and its playlist
-is not switched off in `lines`), `ChangePreview.routes` groups `reroutes` by route (`MoveRoute`, biggest first) with
-`reroutes_text` ("1 track moves" / "{n} tracks move"), and `UndoPreview.going`/`skipped` count the rows that go back and
-those that can't. `PlaylistRow.remove_confirm` is the question before a saved row leaves the list (its files stay in the
+The change half of the Playlists page (V6.9): `ChangePreviewFolder` carries `delta` and `shown` (the count changes and no
+playlist of `lines` that is switched off has this folder), `ChangePreview.routes` holds the tracks without a file that
+change folder, grouped by route (`MoveRoute`, biggest first, each track in exactly one route: there is no flat
+`reroutes`) with `reroutes_text` ("1 track moves" / "{n} tracks move"); `folders_text` ("1 folder changes" / "{n} folders
+change") heads the `shown` folders, `unknown_text` is `unknown` on one line, `checklist_text` is `checklist` as one
+sentence and `changed` is the line the change `op` wrote (an add, rename, enable or disable; else null), found by
+`playlists_file.written`, never by a position in `lines`; `UndoPreview.going`/`skipped` count the rows that go back and
+those that can't and `going_text` says it ("2 of 3 go back"). A preview works the old and the new rows' placement out
+once each, for every part of its answer. `PlaylistRow.remove_confirm` is the question before a saved row leaves the list (its files stay in the
 saved folder). The draft's own checks are the engine's: `preview_playlist_change(lines, op)` with an `add` or `rename`
 `op` refuses with `playlists_file.folder_problem`'s or `PLAYLIST_LISTED`'s words (`refused`, `message`) and answers the
 `lines` after the change (folder NFC and trimmed); it reads nothing and writes nothing without `read_unread`. Setup's

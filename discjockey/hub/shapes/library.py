@@ -890,6 +890,7 @@ class PlaylistRow(TypedDict):
         "Setup's line for the saved row: \"switched off · files stay\" when it is off, else `info_text` and, for a "
         "playlist that was read, can be read, needs no setting and has a count, \" · {n} tracks\".")]
     setup_tone: Annotated[Tone, F("`muted` when the row is switched off, else as `info_tone`.")]
+    off_text: Annotated[str, F("What the row says while it is switched off: \"switched off · files stay\".")]
     lossless_text: Annotated[str | None, F("\"{lossless} of {n} lossless\" over `quality`; null while it counts "
                                           "no track.")]
     remove_confirm: Annotated[Confirm, F("The question before the row leaves the list: its files stay in the saved "
@@ -953,6 +954,12 @@ class Playlists(TypedDict):
     rows: Annotated[list[PlaylistRow], F("Every line, top = highest priority.")]
     overlaps: Annotated[list[PlaylistOverlap], F("For the panel when nothing is unsaved: each track that is in "
                                                  "several switched-on playlists.")]
+    overlap_count: Annotated[int, F("How many tracks are in several switched-on playlists: the length of `overlaps` "
+                                    "(a track held by three folders is in two `overlap_cards`, so the cards cannot "
+                                    "give it).")]
+    overlap_unit: Annotated[str, F("The unit beside `overlap_count`: \"track\", \"tracks\".")]
+    overlap_text: Annotated[str, F("What `overlap_count` counts: \"in several playlists, downloaded once\" once there "
+                                   "are some, else \"in several playlists\".")]
     overlap_cards: Annotated[list[OverlapCard], F("`overlaps` by the playlist that loses them: one card per "
                                                   "switched-on playlist that gives tracks to a higher one, in list "
                                                   "order.")]

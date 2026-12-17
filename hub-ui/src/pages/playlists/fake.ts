@@ -1,7 +1,7 @@
 // Playlists fake scenarios (fake mode only). Open them with ?scenario=playlists:<name>.
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import { isoLocal, pathOf, type FakeMove, type FakeState, type FakeTrack } from '$lib/bridge/fake/data';
-import { undoCounts } from '$lib/bridge/fake/playlists';
+import { undoCounts, undoGoing } from '$lib/bridge/fake/playlists';
 import { hasFile, outOfPlace } from '$lib/bridge/fake/tidy';
 import type { UndoPreview } from '$lib/bridge/types';
 
@@ -121,7 +121,7 @@ const fake: PageFake = {
       ];
       const rows = [...r.rows.filter((x) => !x.skip), ...skips];
       const [going, skipped] = undoCounts(rows);
-      return { ...r, rows, going, skipped };
+      return { ...r, rows, going, skipped, nothing_left: going === 0, going_text: undoGoing(going, rows.length) };
     },
     // with no playlists there is nothing to overlap (the base fake derives overlaps from its tracks)
     playlists: (ctx, base) => async () => {

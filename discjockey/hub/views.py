@@ -29,14 +29,18 @@ from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place,
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
-from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, PACE, PLAYLIST_REMOVE_LABEL,
-                     PLAYLIST_REMOVE_TITLE, SPOTIFY_STATE,
-                     SPOTIFY_STATE_NO_NAME, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY, backlog_line, backlog_unit, card_status_text,
-                     clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text, downloads_count,
-                     estimate_text, extra_label, instead_of, last_download, limit_suggestion, minutes_estimate,
-                     overlap_hint, person_steps, playlist_found_line, playlist_info_line, playlist_lossless,
-                     playlist_read_line, playlist_remove_body, playlist_setup_line, playlist_track_note, plural, short_day, signal_latest, signal_title, today_line,
-                     tracks_move, verdict_sub, verdict_title, watched_text, zone_range)
+from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
+                     CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
+                     PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SPOTIFY_STATE,
+                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
+                     UNKNOWN_HEADLINE, add_headline, backlog_line, backlog_unit, card_status_text, check_downloads,
+                     checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
+                     downloads_count, estimate_text, extra_label, folders_change, instead_of, last_download,
+                     limit_suggestion, minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps,
+                     playlist_found_line, playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line,
+                     playlist_remove_body, playlist_setup_line, playlist_track_note, plural, rename_headline,
+                     reroute_headline, save_headline, short_day, signal_latest, signal_title, today_line, tracks_move,
+                     undo_going, unknown_text, verdict_sub, verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -2739,7 +2743,7 @@ def playlist_track_marks(track: dict) -> dict:
     """What a playlist track's row shows beside its name: its quality badge (it has a file and a quality label) and,
     without the badge, the note of a song the user left out."""
     badge = bool(track["downloaded"] and track["quality_label"])
-    return {"badge": badge, "note_text": playlist_track_note({**track, "badge": badge})}
+    return {"badge": badge, "note_text": playlist_track_note(badge, bool(track.get("never")))}
 
 
 def _quality_of_tracks(tracks: list, state: dict) -> dict:
@@ -2763,8 +2767,6 @@ def info_dict(info) -> dict | None:
 
 # --- tidy-up: the words of the preview, the move log and the results (plan library stage 2, I5, I6) ---
 
-SAVE_HEADLINE = "{n} files would sit in a different folder"
-SAVE_HEADLINE_ONE = "1 file would sit in a different folder"
 RENAME_OPTION = "Rename the folder on disk too"
 TIDY_EMPTY = "Every file is where the playlist order puts it."
 TIDY_ONLY_YOURS = "{n} files are where you put them, not where the playlist order puts them."
@@ -3016,7 +3018,8 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
         warning.append(UNDO_RENAME.format(old=_rel(folder.dst)))
     going, skipped = undo_counts(rows)
     answer = {"batch_id": batch.id, "title": title if title is not None else batch_title(batch), "rows": rows,
-              "moving": moving, "warning": warning, "nothing_left": not running, "going": going, "skipped": skipped}
+              "moving": moving, "warning": warning, "nothing_left": going == 0, "going": going, "skipped": skipped,
+              "going_text": undo_going(going, len(rows))}
     if (by := batch.undone_already) is not None:
         answer["undone_by"] = by
     return answer
@@ -3046,7 +3049,8 @@ def playlists(loaded: pf.Loaded, tracks_by_id: dict, infos: dict, state: dict, c
                 "lands_in": lands}
                for t, folders, lands in pf.overlaps(loaded.rows, tracks_by_id)]
     return {"version": loaded.version, "problem": loaded.problem, "rows": [{**r, **playlist_row_lines(r)} for r in rows],
-            "overlaps": overlap, "overlap_cards": overlap_cards(overlap, rows),
+            "overlaps": overlap, "overlap_count": len(overlap), "overlap_unit": overlap_unit(len(overlap)),
+            "overlap_text": overlap_text(len(overlap)), "overlap_cards": overlap_cards(overlap, rows),
             "empty": None if loaded.rows else "no_playlists",
             "tidy": {"waiting": out_of_place(state), "blocked": not rows,
                      "blocked_text": None if rows else TIDY_NO_PLAYLISTS}}
@@ -3069,8 +3073,8 @@ def playlist_setup(row: Mapping) -> dict:
 def playlist_row_lines(row: dict) -> dict:
     """The words of one built Playlists row: its info and Setup lines with their colours, its lossless text and the
     question before it leaves the list (its files stay in the saved folder, `row["folder"]`)."""
-    return {**playlist_info(row), **playlist_setup(row), "lossless_text": playlist_lossless(row["quality"]),
-            "remove_confirm": playlist_remove_confirm(row["folder"])}
+    return {**playlist_info(row), **playlist_setup(row), "off_text": PLAYLIST_OFF_LINE,
+            "lossless_text": playlist_lossless(row["quality"]), "remove_confirm": playlist_remove_confirm(row["folder"])}
 
 
 def playlist_remove_confirm(folder: str) -> dict:
@@ -3079,11 +3083,24 @@ def playlist_remove_confirm(folder: str) -> dict:
             "tone": "danger"}
 
 
+def found_line(added: Mapping) -> str:
+    """The found card's line of an added playlist: its service, its owner and its track count, which is
+    `info.track_count` when the service gave one, else the `tracks` the read found."""
+    info = added.get("info")
+    count = info["track_count"] if info and info["track_count"] is not None else added.get("tracks")
+    return playlist_found_line(added["service_name"], playlist_owner(info) if info else "", count)
+
+
+def read_line(playlist_id: str) -> str:
+    """What reading the found playlist takes: Liked music is read through the YouTube login."""
+    return playlist_read_line(playlist_id == pf.LIKED_MUSIC_REF)
+
+
 def added_playlist(added: dict) -> dict:
     """`api.add_playlist`'s answer with the words of the found card and of the new row: the row's line and colour (as a
-    switched-on row of the list says it), the card's line and what reading it takes."""
-    return {**added, **playlist_info(added), "found_text": playlist_found_line(added),
-            "read_text": playlist_read_line(added["playlist_id"])}
+    switched-on row of the list says it) and what it says switched off, the card's line and what reading it takes."""
+    return {**added, **playlist_info(added), "off_text": PLAYLIST_OFF_LINE, "found_text": found_line(added),
+            "read_text": read_line(added["playlist_id"])}
 
 
 def overlap_cards(overlaps: list[dict], rows: list[dict]) -> list[dict]:
@@ -3106,14 +3123,6 @@ def overlap_cards(overlaps: list[dict], rows: list[dict]) -> list[dict]:
         cards.append({"folder": folder, "go_to": go_to, "tracks": lost[folder], "split": len(go_to) > 1,
                       "hint_text": overlap_hint(go_to)})
     return cards
-
-
-SWITCH_OFF_HEADLINE = "Left out of the sync, its files stay"
-CHECK_NO_DOWNLOADS = "No downloads, no Qobuz quota used"
-CHECK_NOTHING_DELETED = "Nothing is deleted"
-CHECK_NEXT_SYNC = "Happens at the next sync, not right away"
-CHECK_CHOICE = "Files move only if you choose to"
-CHECK_UNDO = "Moves can be undone on this page"
 
 
 # tidy.rename_offer(old, new, rows, library_dirs, *, pairs): None, or a reason code
@@ -3184,15 +3193,22 @@ def _by_rename(row: TidyRow, pairs: list[tuple[str, str]]) -> str | None:
     return None
 
 
+def _playlist_line(r: pf.Row) -> dict:
+    """A playlists.txt row as the change preview's `PlaylistLine`."""
+    return {"folder": r.folder, "link": r.link, "enabled": r.enabled}
+
+
 def playlist_change(old: list, new: list, tracks_by_id: dict, state: dict, files: list[str], today: date,
                     money: dict | None, cover: Url | None = None, *, library_dirs: Collection[str],
-                    rename_offer: RenameOffer, placement: Mapping[str, str],
-                    retargeted: Mapping[str, str]) -> dict:
-    """"What this change does", for unsaved edits of the playlist page. The api passes `placement` (key -> folder
-    under `new`, `pf.placement`), `retargeted` (the keys whose folder changes, `pf.retargeted`), the folders of
-    `Library/` and `tidy.rename_offer`, so this stays pure."""
-    c = pf.preview_change(old, new, tracks_by_id, state, files, today)
-    tidy_list = tidy_rows(state, placement, only=retargeted) if retargeted else []
+                    rename_offer: RenameOffer, before: dict[str, str], after: dict[str, str],
+                    written: pf.Row | None = None) -> dict:
+    """"What this change does", for unsaved edits of the playlist page. The api passes `before` and `after` (key ->
+    folder under `old` and under `new`, `pf.placement`: worked out once for the whole answer), `written` (the row the
+    change `op` wrote, `pf.written`; none for a draft), the folders of `Library/` and `tidy.rename_offer`, so this stays
+    pure."""
+    c = pf.preview_change(old, new, tracks_by_id, state, files, today, before=before, after=after)
+    retargeted = {k: folder for k, _, folder in pf.changed(before, after)}
+    tidy_list = tidy_rows(state, after, only=retargeted) if retargeted else []
     renames = pf.renames(old, new)
     rename_items = _rename_items(renames, new, files, library_dirs, rename_offer, tidy_list)
     folders = list(dict.fromkeys([r.folder for r in new + old if r.folder in c.before or r.folder in c.after] +
@@ -3214,42 +3230,38 @@ def playlist_change(old: list, new: list, tracks_by_id: dict, state: dict, files
     turned_off = any(not r.enabled and r.ref in was_on for r in new)
     pairs = {(frm, to) for k, frm, to in [m for m in c.moves if m[0] in shown] + kept}
     days = (1 if c.new else 0) if money is None else days_to_load(len(c.new), money["remaining"], money["limit"])
-    n_tracks = len(reroutes)
-    tracks_will = f"{n_tracks} tracks will" if n_tracks != 1 else "1 track will"
-    save_headline = plural(len(tidy_list), SAVE_HEADLINE_ONE, SAVE_HEADLINE)
+    save_head = save_headline(len(tidy_list))
     if pairs and renamed and pairs <= renamed:
         kind = "rename"
-        headline = save_headline if tidy_list else f"{tracks_will} go to the new folder name"
+        headline = save_head if tidy_list else rename_headline(len(reroutes))
     elif tidy_list:
-        kind, headline = "moves", save_headline
+        kind, headline = "moves", save_head
     elif reroutes:
         kind = "reroute"
-        headline = (f"{tracks_will} go to {next(iter(pairs))[1]} instead of {next(iter(pairs))[0]}"
-                    if len(pairs) == 1 else f"{tracks_will} go to another folder")
+        headline = reroute_headline(len(reroutes), next(iter(pairs)) if len(pairs) == 1 else None)
     elif c.new:
-        kind = "add"
-        headline = (f"{len(c.new)} new download{'s' if len(c.new) != 1 else ''}, about {days} "
-                    f"day{'s' if days != 1 else ''} at the current limit")
+        kind, headline = "add", add_headline(len(c.new), days)
     elif c.stopped or turned_off:
         kind, headline = "switch_off", SWITCH_OFF_HEADLINE
     elif c.unknown:
-        kind, headline = "unknown", "Discjockey hasn't read the new playlist yet"
+        kind, headline = "unknown", UNKNOWN_HEADLINE
     else:
-        kind, headline = "none", "Nothing changes in your library"
-    checklist = [CHECK_NO_DOWNLOADS] if not c.new else [
-        f"{len(c.new)} download{'s' if len(c.new) != 1 else ''}, counted toward your Qobuz limit"]
-    checklist.append(CHECK_NOTHING_DELETED)
-    checklist += [CHECK_CHOICE, CHECK_UNDO] if kind in ("moves", "rename") else [CHECK_NEXT_SYNC]
-    tidy = {"headline": save_headline, "rows": [tidy_row(r, tracks[r.track_id], cover, _by_rename(r, renames))
-                                                for r in tidy_list],
+        kind, headline = "none", NO_CHANGE_HEADLINE
+    checklist = [check_downloads(len(c.new)) if c.new else CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED,
+                 *([CHECK_CHOICE, CHECK_UNDO] if kind in ("moves", "rename") else [CHECK_NEXT_SYNC])]
+    tidy = {"headline": save_head, "rows": [tidy_row(r, tracks[r.track_id], cover, _by_rename(r, renames))
+                                            for r in tidy_list],
             "rekordbox": list(REKORDBOX_NOTES), "undo_note": UNDO_NOTE} if tidy_list else None
-    lines = [{"folder": r.folder, "link": r.link, "enabled": r.enabled} for r in new]
-    return {"kind": kind, "headline": headline,
-            "folders": change_folders([{"folder": f, "before": c.before.get(f, 0), "after": c.after.get(f, 0)}
-                                       for f in folders], lines),
-            "tidy": tidy, "renames": rename_items, "reroutes": reroutes, "routes": move_routes(reroutes),
+    lines = [_playlist_line(r) for r in new]
+    folder_rows = change_folders([{"folder": f, "before": c.before.get(f, 0), "after": c.after.get(f, 0)}
+                                  for f in folders], lines)
+    return {"kind": kind, "headline": headline, "folders": folder_rows,
+            "folders_text": folders_change(sum(1 for f in folder_rows if f["shown"])),
+            "tidy": tidy, "renames": rename_items, "routes": move_routes(reroutes),
             "reroutes_text": tracks_move(len(reroutes)), "new_downloads": len(c.new), "days": days,
-            "stopped": len(c.stopped), "unknown": c.unknown, "checklist": checklist, "lines": lines}
+            "stopped": len(c.stopped), "unknown": c.unknown, "unknown_text": unknown_text(c.unknown),
+            "checklist": checklist, "checklist_text": checklist_text(checklist), "lines": lines,
+            "changed": None if written is None else _playlist_line(written)}
 
 
 def change_folders(folders: list[dict], lines: list[dict]) -> list[dict]:

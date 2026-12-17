@@ -6,7 +6,7 @@ import type {
   UndoPreview,
 } from '../types';
 import { isoLocal, pathOf, trackRow, type FakeBatch, type FakeMove, type FakeState, type FakeTrack } from './data';
-import { undoCounts } from './playlists';
+import { undoCounts, undoGoing } from './playlists';
 
 const SKIP_OFFLINE = 'Offline, skipped';
 const SKIP_NOT_FOUND = 'Not where Discjockey last saw it';
@@ -170,7 +170,7 @@ export function undoPreview(s: FakeState, id: unknown): UndoPreview | null {
   const by = undoneBy(s, b);
   const undone = by === null ? {} : { undone_by: by };
   const [back, skipped] = undoCounts(rows);
-  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: !going.length, going: back, skipped, ...undone };
+  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: back === 0, going: back, skipped, going_text: undoGoing(back, rows.length), ...undone };
 }
 
 // ---------- running a batch ----------

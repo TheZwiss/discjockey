@@ -116,3 +116,33 @@ def test_every_setting_a_row_can_need_has_its_line():
     from typing import get_args
     from discjockey.hub.shapes.common import SettingKey
     assert set(words.NEEDS_SETTING_LINE) == set(get_args(get_args(SettingKey)[0]))
+
+
+@pytest.mark.parametrize("n, route, said", [
+    (1, None, "1 track will go to another folder"),
+    (3, None, "3 tracks will go to another folder"),
+    (1, ("Hard_Bounce", "Powertrance"), "1 track will go to Powertrance instead of Hard_Bounce"),
+    (2, ("Hard_Bounce", "Powertrance"), "2 tracks will go to Powertrance instead of Hard_Bounce"),
+])
+def test_the_reroute_headline_says_where_the_tracks_go(n, route, said):
+    assert words.reroute_headline(n, route) == said
+
+
+def test_the_headlines_of_a_change_count_in_the_singular_and_plural():
+    assert words.rename_headline(1) == "1 track will go to the new folder name"
+    assert words.rename_headline(4) == "4 tracks will go to the new folder name"
+    assert words.add_headline(1, 1) == "1 new download, about 1 day at the current limit"
+    assert words.add_headline(24, 3) == "24 new downloads, about 3 days at the current limit"
+    assert words.check_downloads(1) == "1 download, counted toward your Qobuz limit"
+    assert words.check_downloads(30) == "30 downloads, counted toward your Qobuz limit"
+    assert words.save_headline(1) == "1 file would sit in a different folder"
+    assert words.save_headline(5) == "5 files would sit in a different folder"
+
+
+def test_a_found_playlist_line_leaves_out_what_is_not_known_and_a_track_note_needs_no_badge():
+    assert words.playlist_found_line("Qobuz", "yours", 18) == "Qobuz · yours · 18 tracks"
+    assert words.playlist_found_line("Spotify", "", None) == "Spotify"
+    assert words.playlist_found_line("Spotify", "", 1) == "Spotify · 1 track"
+    assert words.playlist_read_line(True) != words.playlist_read_line(False)
+    assert words.playlist_track_note(False, True) == "never download"
+    assert words.playlist_track_note(True, True) is None and words.playlist_track_note(False, False) is None

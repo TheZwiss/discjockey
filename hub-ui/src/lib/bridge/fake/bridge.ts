@@ -2,7 +2,7 @@
 import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
-  BatchResult, Candidate, ChangePreview, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
+  BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
   AccountCheck, Browser, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
@@ -11,8 +11,8 @@ import {
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
 } from './data';
-import { addedWords, applyOp, changeFolders, listed, moveRoutes, overlapCards, PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS,
-  tracksMove } from './playlists';
+import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit,
+  PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, trackPlace } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
@@ -954,7 +954,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           lands_in: s.playlists.find((p) => t.playlists.includes(p.folder))?.folder ?? t.folder };
       });
       const rows = playlistRows(s);
-      return ok({ version: versionHash(), problem: null, rows, overlaps, overlap_cards: overlapCards(overlaps, rows),
+      return ok({ version: versionHash(), problem: null, rows, overlaps, overlap_count: overlaps.length,
+        overlap_unit: overlapUnit(overlaps.length), overlap_text: overlapText(overlaps.length),
+        overlap_cards: overlapCards(overlaps, rows),
         tidy: { waiting: tidyWaiting(s), blocked: !rows.length, blocked_text: rows.length ? null : TIDY_NO_PLAYLISTS },
         empty: s.playlists.length ? null : 'no_playlists' as const });
     },
@@ -1103,7 +1105,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         path: `/Users/you/Library/Application Support/Discjockey/cache/previews/${candidate?.source}_${candidate?.id}.aiff` }));
     },
     async add_playlist(url: string, lines?: PlaylistLine[] | null) {
-      // as the engine: a playlist the window's draft lists already is refused before anything is read
+      // as the engine: a running sync refuses first, then a playlist the window's draft lists already is refused before
+      // anything is read
+      const block = networkBlock();
+      if (block) return block;
       if (lines && listed(lines, expanded(url))) return fail('exists', PLAYLIST_LISTED);
       const r = await findPlaylist(url);
       if (!r.ok) return r;
@@ -1118,14 +1123,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     // the window sends its lines, an `add` or `rename` `op` on them (the engine refuses with the list's own words and
     // answers the lines after the change) and `read_unread`; the command line's other ops are not part of the fake
-    async preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, _read_unread?: boolean) {
+    async preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean) {
+      // as the engine: only a preview that reads (`read_unread`) is refused while a sync runs, and before the change is made
+      const block = read_unread ? networkBlock() : null;
+      if (block) return block;
       const base = lines ?? s.playlists.map((p) => ({ folder: p.folder, link: p.link, enabled: p.enabled }));
       const made = op ? applyOp(base, op, LINK_REFUSED) : null;
       if (made && !made.ok) return fail('refused', made.message);
-      const block = networkBlock();
-      if (block) return block;
       const asked = made ? made.lines : base;
-      return later(300, () => ok(changePreview(asked)));
+      return later(300, () => ok(changePreview(asked, made ? made.changed : null)));
     },
 
     async start_sync(plan_id, selected, _how_many) {   // `how_many` is the command line's: the window sends its ticks
@@ -1879,15 +1885,19 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return null;
   }
 
-  function changePreview(lines: PlaylistLine[]): ChangePreview {
-    const answer = changeAnswer(lines);
-    // the engine's views.playlist_change: the folders with their delta and whether to show it, the reroutes by route
-    return { ...answer, folders: changeFolders(answer.folders, lines), routes: moveRoutes(answer.reroutes),
-      reroutes_text: tracksMove(answer.reroutes.length), items: saveItems(answer) };
+  function changePreview(lines: PlaylistLine[], changed: PlaylistLine | null = null): ChangePreview {
+    const { reroutes, ...answer } = changeAnswer(lines);
+    // the engine's views.playlist_change: the folders with their delta and whether to show it, the reroutes by route,
+    // the words of the panel's heads and the line the change wrote
+    const folders = changeFolders(answer.folders, lines);
+    return { ...answer, folders, folders_text: foldersChange(folders.filter((f) => f.shown).length),
+      routes: moveRoutes(reroutes), reroutes_text: tracksMove(reroutes.length), unknown_text: unknownText(answer.unknown),
+      checklist_text: checklistText(answer.checklist), changed, items: saveItems(answer) };
   }
 
-  function changeAnswer(lines: PlaylistLine[]): Omit<ChangePreview, 'items' | 'folders' | 'routes' | 'reroutes_text'>
-    & { folders: { folder: string; before: number; after: number }[] } {
+  function changeAnswer(lines: PlaylistLine[]): Omit<ChangePreview, 'items' | 'folders' | 'folders_text' | 'routes' | 'reroutes_text'
+    | 'unknown_text' | 'checklist_text' | 'changed'>
+    & { folders: { folder: string; before: number; after: number }[]; reroutes: ChangeReroute[] } {
     const checklist = (n: number, moves: boolean) => [n ? `${n} download${n === 1 ? '' : 's'}, counted toward your Qobuz limit`
       : 'No downloads, no Qobuz quota used', 'Nothing is deleted',
     ...(moves ? ['Files move only if you choose to', 'Moves can be undone on this page'] : ['Happens at the next sync, not right away'])];

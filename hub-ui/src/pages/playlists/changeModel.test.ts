@@ -11,12 +11,12 @@ const info = (name: string, n: number) => ({ name, owner_name: 'DJ One', yours: 
   readable: true, image_url: null, track_count: n, hint: 'Make your own copy.' });
 // the words the engine adds to a row and a track (the draft keeps them as sent; the engine's parity cases pin them)
 const ROW_WORDS = { remove_confirm: { title: '', body: '', confirm_label: '', tone: 'danger' as const }, info_text: '', info_tone: 'muted' as const, setup_text: '', setup_tone: 'muted' as const,
-  lossless_text: null };
+  lossless_text: null, off_text: '' };
 const MARKS = { badge: false, note_text: null };
 // the contract example (playlists())
 const EXAMPLE: Playlists = {
   version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b', problem: null, empty: null,
-  tidy: { waiting: 0, blocked: false, blocked_text: null }, overlap_cards: [],
+  tidy: { waiting: 0, blocked: false, blocked_text: null }, overlap_cards: [], overlap_count: 1, overlap_unit: 'track', overlap_text: 'in several playlists, downloaded once',
   rows: [
     { place: 1, folder: 'Hard_Bounce', link: 'https://open.spotify.com/playlist/0DiscjockeyExampleList',
       playlist_id: '0DiscjockeyExampleList', service: 'spotify', service_name: 'Spotify', enabled: true, info: info('Name of 0Dis', 4), tracks: 4,
@@ -34,7 +34,7 @@ const ADDED: AddedPlaylist = { playlist_id: '37i9dQZF1DXcBWIGoYBM5M',
   service: 'spotify', service_name: 'Spotify',
   link: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', info: info('Name of 37i9', 0), tracks: 0,
   readable: true, suggested_folder: 'Name_of_37i9', hint: null,
-  info_text: '', info_tone: 'muted', found_text: '', read_text: '' };
+  info_text: '', info_tone: 'muted', off_text: '', found_text: '', read_text: '' };
 /** the line the engine wrote for an add of ADDED (its answer to preview_playlist_change) */
 const at = (folder: string): PlaylistLine => ({ folder, link: ADDED.link, enabled: true });
 
@@ -158,7 +158,7 @@ const MOVES: PreviewAnswer = {
   ok: true, kind: 'moves', headline: '1 track change folder',
   folders: [{ folder: 'Powertrance', before: 1, after: 2, delta: 1, shown: true },
     { folder: 'Hard_Bounce', before: 4, after: 3, delta: -1, shown: true }],
-  tidy: null, renames: [], reroutes: [], routes: [], reroutes_text: null, new_downloads: 0, days: 0, stopped: 0, unknown: [],
+  tidy: null, renames: [], routes: [], reroutes_text: null, folders_text: null, unknown_text: null, checklist_text: '', changed: null, new_downloads: 0, days: 0, stopped: 0, unknown: [],
   checklist: ['No downloads, no Qobuz quota used', 'Nothing is deleted'], problem: null,
   lines: [], version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b', items: [],
 };

@@ -2847,6 +2847,8 @@ export type PlaylistRow = {
   setup_text: string;
   /** `muted` when the row is switched off, else as `info_tone`. */
   setup_tone: Tone;
+  /** What the row says while it is switched off: "switched off · files stay". */
+  off_text: string;
   /** "{lossless} of {n} lossless" over `quality`; null while it counts no track. */
   lossless_text: string | null;
   /**
@@ -2927,6 +2929,18 @@ export type Playlists = {
   rows: PlaylistRow[];
   /** For the panel when nothing is unsaved: each track that is in several switched-on playlists. */
   overlaps: PlaylistOverlap[];
+  /**
+   * How many tracks are in several switched-on playlists: the length of `overlaps` (a track held by three
+   * folders is in two `overlap_cards`, so the cards cannot give it).
+   */
+  overlap_count: number;
+  /** The unit beside `overlap_count`: "track", "tracks". */
+  overlap_unit: string;
+  /**
+   * What `overlap_count` counts: "in several playlists, downloaded once" once there are some, else "in several
+   * playlists".
+   */
+  overlap_text: string;
   /**
    * `overlaps` by the playlist that loses them: one card per switched-on playlist that gives tracks to a
    * higher one, in list order.
@@ -3859,6 +3873,8 @@ export type AddedPlaylist = {
   info_text: string;
   /** `problem` when `info_text` is the service's hint, else `muted`. */
   info_tone: Tone;
+  /** What the new row says while the person switches it off: "switched off · files stay". */
+  off_text: string;
   /**
    * The found card's line: "{service} · {owner} · {n} tracks" (a part not known is left out; `n` is
    * `info.track_count`, else `tracks`).
@@ -3887,8 +3903,9 @@ export type ChangePreviewFolder = {
   /** `after` minus `before`. */
   delta: number;
   /**
-   * Whether the change is one to show: the count changes and the folder's playlist is switched on in `lines`
-   * (a switched-off playlist keeps its files, so its folder is no change).
+   * Whether the change is one to show: the count changes and no playlist of `lines` that is switched off has
+   * this folder (a switched-off playlist keeps its files, so its folder is no change; the folder of a playlist
+   * that is in no line, a removed one, is shown).
    */
   shown: boolean;
 };
@@ -4074,6 +4091,8 @@ export type UndoPreview = {
   warning: string[];
   /** No row can go back: the page offers no Undo. */
   nothing_left: boolean;
+  /** How many of the rows go back, for the list's head: "{going} of {rows} go back". */
+  going_text: string;
   /** How many rows go back (those with no `skip`). */
   going: number;
   /** How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows. */
@@ -4282,15 +4301,18 @@ export type ChangePreview = {
    * off playlist's folder has `after` 0 and is not).
    */
   folders: ChangePreviewFolder[];
+  /** "1 folder changes" / "{n} folders change" over the `folders` that are `shown`; null when none is. */
+  folders_text: string | null;
   /** The files this change would put in another folder, null when none. */
   tidy: ChangePreviewTidy | null;
   /** The folder renames on disk the save could do. */
   renames: RenameOffer[];
-  /** Tracks without a file yet that will land in another folder. */
-  reroutes: ChangeReroute[];
-  /** The reroutes grouped by route, the biggest route first, equal ones in the backend's order. */
+  /**
+   * The tracks without a file yet that will land in another folder, grouped by route, the biggest route first,
+   * equal ones in the backend's order: each track is in exactly one route.
+   */
   routes: MoveRoute[];
-  /** "1 track moves" / "{n} tracks move" over `reroutes`; null when none. */
+  /** "1 track moves" / "{n} tracks move" over the tracks of `routes`; null when none. */
   reroutes_text: string | null;
   /** How many tracks are new to download. */
   new_downloads: number;
@@ -4300,12 +4322,21 @@ export type ChangePreview = {
   stopped: number;
   /** The lines whose playlist is not known. */
   unknown: string[];
+  /** `unknown` on one line, " · " between them; null when there is none. */
+  unknown_text: string | null;
   /** Three or four lines for the confirmation. */
   checklist: string[];
+  /** `checklist` as one sentence, each line ending in a full stop. */
+  checklist_text: string;
   /** What is wrong with the lines (Save would be refused), else null. */
   problem: string | null;
   /** The lines after the change: the lines asked about, or the file's lines with the change `op` made. */
   lines: PlaylistLine[];
+  /**
+   * The line the change `op` wrote: the new line of an `add`, the line a `rename`, `enable` or `disable`
+   * changed; null for any other change and for lines asked about without an `op`.
+   */
+  changed: PlaylistLine | null;
   /** The version of playlists.txt this preview was made on: what `save_playlists` checks. */
   version: string;
   /**

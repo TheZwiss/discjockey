@@ -1,14 +1,16 @@
 1 file would sit in a different folder
 
 Kind           moves
+Folders        2 folders change
 Renames        none
 Routes         none
-Reroutes       none
+Reroutes text  none
 New downloads  0
 Days           0
 Stopped        0
 Unknown        none
-Checklist      No downloads, no Qobuz quota used, Nothing is deleted, Files move only if you choose to, Moves can be undone on this page
+Checklist      No downloads, no Qobuz quota used. Nothing is deleted. Files move only if you choose to. Moves can be undone on this page.
+Changed        none
 Problem        none
 Version        9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
 Plan id        plan:<id>

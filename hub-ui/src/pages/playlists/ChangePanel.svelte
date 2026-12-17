@@ -273,7 +273,7 @@
   {:else if p && routes.length}
     <Surface kind="list" label={p.reroutes_text ?? undefined}
       class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(0, 1fr) auto"
-      grow={{ rows: routes.length + p.reroutes.length }} data-test="moves">
+      grow={{ rows: routes.length + routes.reduce((n, r) => n + r.tracks.length, 0) }} data-test="moves">
       {#each routes as r (`${r.from}→${r.to}`)}
         <ListSection label="{r.from} → {r.to}" summary={String(r.tracks.length)} test="route" />
         {#each r.tracks as t (t.track_id)}{@render track(t, null)}{/each}

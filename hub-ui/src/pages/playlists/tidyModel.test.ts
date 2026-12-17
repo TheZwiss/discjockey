@@ -192,7 +192,7 @@ describe('progress', () => {
     expect(progressTotal(progressStep(progressStart(1), { batch_id: 1, done: 0, total: 3 }))).toBe(3);
   });
   it('undo lists the moves that run, in order; a row that can\'t go back is recorded skipped before the run', () => {
-    const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 8, warning: [], nothing_left: false, going: 2, skipped: 1,
+    const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 8, warning: [], nothing_left: false, going: 2, skipped: 1, going_text: '2 of 3 go back',
       rows: [{ label: 'A - B', kind: 'file', files: null, from: 'X', to: 'Y', skip: null },
         { label: 'C - D', kind: 'file', files: null, from: 'X', to: 'Z',
           skip: { reason: 'moved_on', text: 'Moved or changed since' } },
@@ -202,7 +202,7 @@ describe('progress', () => {
     expect(items.map((i) => [i.folder, i.files])).toEqual([[false, null], [true, 7]]);
   });
   it('undo progress marks the planned moves done as the batch reports them', () => {
-    const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 3, warning: [], nothing_left: false, going: 2, skipped: 1,
+    const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 3, warning: [], nothing_left: false, going: 2, skipped: 1, going_text: '2 of 3 go back',
       rows: [{ label: 'skip', kind: 'file', files: null, from: 'X', to: 'Y',
         skip: { reason: 'offline', text: 'Offline, skipped' } },
       { label: 'A', kind: 'file', files: null, from: 'X', to: 'Y', skip: null },

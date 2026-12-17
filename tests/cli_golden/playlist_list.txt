@@ -1,13 +1,17 @@
+in several playlists
+
 Version        9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
 Problem        none
 Overlaps       none
+Overlap count  0
+Overlap unit   tracks
 Overlap cards  none
 Empty          none
 
 Rows
-Place  Folder       Link                                                      Playlist id             Service  Service name  Enabled  Needs setting  Tracks  Quality                                                   Info          Info tone  Setup text    Setup tone  Lossless text  Remove confirm
-1      Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       none           title: Remove this playlist from Discjockey?, body: Its files stay in Library/Hard_Bounce., confirm_label: Remove, tone: danger
-2      Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       none           title: Remove this playlist from Discjockey?, body: Its files stay in Library/Powertrance., confirm_label: Remove, tone: danger
+Place  Folder       Link                                                      Playlist id             Service  Service name  Enabled  Needs setting  Tracks  Quality                                                   Info          Info tone  Setup text    Setup tone  Off text                   Lossless text  Remove confirm
+1      Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       switched off · files stay  none           title: Remove this playlist from Discjockey?, body: Its files stay in Library/Hard_Bounce., confirm_label: Remove, tone: danger
+2      Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       switched off · files stay  none           title: Remove this playlist from Discjockey?, body: Its files stay in Library/Powertrance., confirm_label: Remove, tone: danger
 2 of 2 shown
 
 Tidy

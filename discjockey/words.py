@@ -17,7 +17,6 @@ from collections.abc import Mapping
 from datetime import date, datetime
 
 from . import convert, rbstep, report
-from .playlists_file import LIKED_MUSIC_REF
 from .hub.outcomes import person_step
 from .rekordbox.preview import REASON_WORDS
 
@@ -1078,7 +1077,7 @@ TIDY_NO_PLAYLISTS = "Add a playlist first."
 PLAYLIST_NEVER_NOTE = "never download"
 
 
-def _playlist_owner(info: Mapping) -> str:
+def playlist_owner(info: Mapping) -> str:
     """Whose a playlist is, as its line says it: "yours", "collaborative", else the owner's name (empty when the name
     already says it)."""
     if info["yours"]:
@@ -1097,7 +1096,7 @@ def playlist_info_line(row: Mapping) -> str:
         return PLAYLIST_NOT_READ
     if not info["readable"]:
         return info["hint"]
-    return " · ".join(part for part in (f'"{info["name"]}"', _playlist_owner(info)) if part)
+    return " · ".join(part for part in (f'"{info["name"]}"', playlist_owner(info)) if part)
 
 
 def playlist_setup_line(row: Mapping) -> str:
@@ -1118,9 +1117,9 @@ def playlist_lossless(quality: Mapping) -> str | None:
     return f"{quality['lossless']} of {n} lossless" if n else None
 
 
-def playlist_track_note(track: Mapping) -> str | None:
+def playlist_track_note(badge: bool, never: bool) -> str | None:
     """A playlist track's note: "never download" when it shows no quality badge and the user left it out, else None."""
-    return PLAYLIST_NEVER_NOTE if not track["badge"] and track.get("never") else None
+    return PLAYLIST_NEVER_NOTE if not badge and never else None
 
 
 def overlap_hint(go_to: list[Mapping]) -> str:
@@ -1128,6 +1127,17 @@ def overlap_hint(go_to: list[Mapping]) -> str:
     if len(go_to) == 1:
         return f"lands in {go_to[0]['to']}"
     return " · ".join(f"{g['count']} in {g['to']}" for g in go_to)
+
+
+def overlap_unit(n: int) -> str:
+    """The unit beside the count of tracks that are in several playlists: "track", "tracks"."""
+    return plural(n, "track", "tracks")
+
+
+def overlap_text(n: int) -> str:
+    """What the count of tracks in several playlists is of: said once there are some, "downloaded once" being what the
+    overlap means for the files."""
+    return "in several playlists, downloaded once" if n else "in several playlists"
 
 
 PLAYLIST_REMOVE_TITLE = "Remove this playlist from Discjockey?"
@@ -1141,21 +1151,85 @@ def playlist_remove_body(folder: str) -> str:
     return f"Its files stay in Library/{folder}."
 
 
-def playlist_found_line(added: Mapping) -> str:
+def playlist_found_line(service_name: str, owner: str, count: int | None) -> str:
     """The found card's line for an added playlist: "Qobuz · Example Curator · 18 tracks" (the service, the owner and
-    the track count: `info.track_count`, else `tracks`; a part that is not known is left out)."""
-    info, tracks = added.get("info"), added.get("tracks")
-    count = info["track_count"] if info and info["track_count"] is not None else tracks
-    parts = (added["service_name"], _playlist_owner(info) if info else "",
-             "" if count is None else plural(count, "1 track", "{n} tracks"))
+    the track count; a part that is not known, an empty `owner` or no `count`, is left out)."""
+    parts = (service_name, owner, "" if count is None else plural(count, "1 track", "{n} tracks"))
     return " · ".join(part for part in parts if part)
 
 
-def playlist_read_line(playlist_id: str) -> str:
+def playlist_read_line(liked: bool) -> str:
     """What reading a found playlist takes: Liked music goes through the YouTube login, any other is just read."""
-    return PLAYLIST_READ_LIKED if playlist_id == LIKED_MUSIC_REF else PLAYLIST_READ_OTHER
+    return PLAYLIST_READ_LIKED if liked else PLAYLIST_READ_OTHER
 
 
 def tracks_move(n: int) -> str | None:
     """The head of the tracks that land in another folder later: "1 track moves" / "7 tracks move"; None when none."""
     return plural(n, "1 track moves", "{n} tracks move") if n else None
+
+
+# --- What a playlist change says (phase 6, V6.10): the heads of the change panel and of an undo ---
+SAVE_HEADLINE = "{n} files would sit in a different folder"
+SAVE_HEADLINE_ONE = "1 file would sit in a different folder"
+SWITCH_OFF_HEADLINE = "Left out of the sync, its files stay"
+UNKNOWN_HEADLINE = "Discjockey hasn't read the new playlist yet"
+NO_CHANGE_HEADLINE = "Nothing changes in your library"
+CHECK_NO_DOWNLOADS = "No downloads, no Qobuz quota used"
+CHECK_NOTHING_DELETED = "Nothing is deleted"
+CHECK_NEXT_SYNC = "Happens at the next sync, not right away"
+CHECK_CHOICE = "Files move only if you choose to"
+CHECK_UNDO = "Moves can be undone on this page"
+
+
+def save_headline(n: int) -> str:
+    """The head of the files a save would put in another folder: "3 files would sit in a different folder"."""
+    return plural(n, SAVE_HEADLINE_ONE, SAVE_HEADLINE)
+
+
+def tracks_will(n: int) -> str:
+    """The start of a sentence about tracks without a file that change folder: "1 track will", "3 tracks will"."""
+    return plural(n, "1 track will", "{n} tracks will")
+
+
+def rename_headline(n: int) -> str:
+    """A rename that moves no file: where its tracks without a file go."""
+    return f"{tracks_will(n)} go to the new folder name"
+
+
+def reroute_headline(n: int, route: tuple[str, str] | None) -> str:
+    """Tracks without a file that land in another folder: by the one `route` (from, to) they all take, else "another
+    folder"."""
+    if route is None:
+        return f"{tracks_will(n)} go to another folder"
+    return f"{tracks_will(n)} go to {route[1]} instead of {route[0]}"
+
+
+def add_headline(n: int, days: int) -> str:
+    """New downloads and how long they take at the current limit: "3 new downloads, about 2 days at the current limit"."""
+    return f"{plural(n, '1 new download', '{n} new downloads')}, about {plural(days, '1 day', '{n} days')} at the current limit"
+
+
+def check_downloads(n: int) -> str:
+    """The checklist line for a change that downloads: how many, and that they count toward the Qobuz limit."""
+    return f"{plural(n, '1 download', '{n} downloads')}, counted toward your Qobuz limit"
+
+
+def checklist_text(lines: list[str]) -> str:
+    """The checklist as the one sentence behind the "What this change keeps safe" tip: its lines, each ending in a
+    full stop."""
+    return ". ".join(lines) + "."
+
+
+def unknown_text(unknown: list[str]) -> str | None:
+    """The playlists a change names that Discjockey has not read yet, on one line; None when there are none."""
+    return " · ".join(unknown) if unknown else None
+
+
+def folders_change(n: int) -> str | None:
+    """The head of the folders a change alters: "1 folder changes" / "{n} folders change"; None when none."""
+    return plural(n, "1 folder changes", "{n} folders change") if n else None
+
+
+def undo_going(going: int, total: int) -> str:
+    """The head of an undo's rows: how many of them go back ("2 of 3 go back")."""
+    return f"{going} of {total} go back"

@@ -337,6 +337,11 @@
           "type": "string",
           "x-shown": false
         },
+        "off_text": {
+          "description": "What the new row says while the person switches it off: \"switched off · files stay\".",
+          "type": "string",
+          "x-shown": true
+        },
         "playlist_id": {
           "description": "The playlist's ref (see `playlists()`).",
           "type": "string",
@@ -392,6 +397,7 @@
         "hint",
         "info_text",
         "info_tone",
+        "off_text",
         "found_text",
         "read_text"
       ],
@@ -3213,12 +3219,29 @@
       "additionalProperties": false,
       "description": "`preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error. Without it nothing is read: such a line is in `unknown`.",
       "properties": {
+        "changed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaylistLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line the change `op` wrote: the new line of an `add`, the line a `rename`, `enable` or `disable` changed; null for any other change and for lines asked about without an `op`.",
+          "x-shown": true
+        },
         "checklist": {
           "description": "Three or four lines for the confirmation.",
           "items": {
             "type": "string"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "checklist_text": {
+          "description": "`checklist` as one sentence, each line ending in a full stop.",
+          "type": "string",
           "x-shown": true
         },
         "days": {
@@ -3232,6 +3255,18 @@
             "$ref": "#/$defs/ChangePreviewFolder"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "folders_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 folder changes\" / \"{n} folders change\" over the `folders` that are `shown`; null when none is.",
           "x-shown": true
         },
         "headline": {
@@ -3298,14 +3333,6 @@
           "type": "array",
           "x-shown": true
         },
-        "reroutes": {
-          "description": "Tracks without a file yet that will land in another folder.",
-          "items": {
-            "$ref": "#/$defs/ChangeReroute"
-          },
-          "type": "array",
-          "x-shown": true
-        },
         "reroutes_text": {
           "anyOf": [
             {
@@ -3315,11 +3342,11 @@
               "type": "null"
             }
           ],
-          "description": "\"1 track moves\" / \"{n} tracks move\" over `reroutes`; null when none.",
+          "description": "\"1 track moves\" / \"{n} tracks move\" over the tracks of `routes`; null when none.",
           "x-shown": true
         },
         "routes": {
-          "description": "The reroutes grouped by route, the biggest route first, equal ones in the backend's order.",
+          "description": "The tracks without a file yet that will land in another folder, grouped by route, the biggest route first, equal ones in the backend's order: each track is in exactly one route.",
           "items": {
             "$ref": "#/$defs/MoveRoute"
           },
@@ -3351,6 +3378,18 @@
           "type": "array",
           "x-shown": true
         },
+        "unknown_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`unknown` on one line, \" · \" between them; null when there is none.",
+          "x-shown": true
+        },
         "version": {
           "description": "The version of playlists.txt this preview was made on: what `save_playlists` checks.",
           "type": "string",
@@ -3361,18 +3400,21 @@
         "kind",
         "headline",
         "folders",
+        "folders_text",
         "tidy",
         "renames",
-        "reroutes",
         "routes",
         "reroutes_text",
         "new_downloads",
         "days",
         "stopped",
         "unknown",
+        "unknown_text",
         "checklist",
+        "checklist_text",
         "problem",
         "lines",
+        "changed",
         "version",
         "items"
       ],
@@ -3382,12 +3424,29 @@
       "additionalProperties": false,
       "description": "`playlist add|remove|rename|move|enable|disable|edit --dry-run`: what the change does, and the id `--plan` makes only that change's offers by (every change has a plan, also one with no offers: it holds the file's version).",
       "properties": {
+        "changed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaylistLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line the change `op` wrote: the new line of an `add`, the line a `rename`, `enable` or `disable` changed; null for any other change and for lines asked about without an `op`.",
+          "x-shown": true
+        },
         "checklist": {
           "description": "Three or four lines for the confirmation.",
           "items": {
             "type": "string"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "checklist_text": {
+          "description": "`checklist` as one sentence, each line ending in a full stop.",
+          "type": "string",
           "x-shown": true
         },
         "days": {
@@ -3401,6 +3460,18 @@
             "$ref": "#/$defs/ChangePreviewFolder"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "folders_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 folder changes\" / \"{n} folders change\" over the `folders` that are `shown`; null when none is.",
           "x-shown": true
         },
         "headline": {
@@ -3472,14 +3543,6 @@
           "type": "array",
           "x-shown": true
         },
-        "reroutes": {
-          "description": "Tracks without a file yet that will land in another folder.",
-          "items": {
-            "$ref": "#/$defs/ChangeReroute"
-          },
-          "type": "array",
-          "x-shown": true
-        },
         "reroutes_text": {
           "anyOf": [
             {
@@ -3489,11 +3552,11 @@
               "type": "null"
             }
           ],
-          "description": "\"1 track moves\" / \"{n} tracks move\" over `reroutes`; null when none.",
+          "description": "\"1 track moves\" / \"{n} tracks move\" over the tracks of `routes`; null when none.",
           "x-shown": true
         },
         "routes": {
-          "description": "The reroutes grouped by route, the biggest route first, equal ones in the backend's order.",
+          "description": "The tracks without a file yet that will land in another folder, grouped by route, the biggest route first, equal ones in the backend's order: each track is in exactly one route.",
           "items": {
             "$ref": "#/$defs/MoveRoute"
           },
@@ -3525,6 +3588,18 @@
           "type": "array",
           "x-shown": true
         },
+        "unknown_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`unknown` on one line, \" · \" between them; null when there is none.",
+          "x-shown": true
+        },
         "version": {
           "description": "The version of playlists.txt this preview was made on: what `save_playlists` checks.",
           "type": "string",
@@ -3535,18 +3610,21 @@
         "kind",
         "headline",
         "folders",
+        "folders_text",
         "tidy",
         "renames",
-        "reroutes",
         "routes",
         "reroutes_text",
         "new_downloads",
         "days",
         "stopped",
         "unknown",
+        "unknown_text",
         "checklist",
+        "checklist_text",
         "problem",
         "lines",
+        "changed",
         "version",
         "items"
       ],
@@ -3577,7 +3655,7 @@
           "x-shown": true
         },
         "shown": {
-          "description": "Whether the change is one to show: the count changes and the folder's playlist is switched on in `lines` (a switched-off playlist keeps its files, so its folder is no change).",
+          "description": "Whether the change is one to show: the count changes and no playlist of `lines` that is switched off has this folder (a switched-off playlist keeps its files, so its folder is no change; the folder of a playlist that is in no line, a removed one, is shown).",
           "type": "boolean",
           "x-shown": true
         }
@@ -9557,6 +9635,11 @@
           "type": "integer",
           "x-shown": true
         },
+        "going_text": {
+          "description": "How many of the rows go back, for the list's head: \"{going} of {rows} go back\".",
+          "type": "string",
+          "x-shown": true
+        },
         "moving": {
           "description": "How many files go back.",
           "type": "integer",
@@ -9606,6 +9689,7 @@
         "moving",
         "warning",
         "nothing_left",
+        "going_text",
         "going",
         "skipped"
       ],
@@ -10283,6 +10367,11 @@
           "description": "A listed Liked music line while Settings' choice is off (or no YouTube login): the choice it needs, else null.",
           "x-shown": true
         },
+        "off_text": {
+          "description": "What the row says while it is switched off: \"switched off · files stay\".",
+          "type": "string",
+          "x-shown": true
+        },
         "place": {
           "description": "The line's place in your playlists, from 1 at the top: the number `--at`, `--to` and the undo words take.",
           "type": "integer",
@@ -10359,6 +10448,7 @@
         "info_tone",
         "setup_text",
         "setup_tone",
+        "off_text",
         "lossless_text",
         "remove_confirm"
       ],
@@ -10486,6 +10576,21 @@
           "type": "array",
           "x-shown": true
         },
+        "overlap_count": {
+          "description": "How many tracks are in several switched-on playlists: the length of `overlaps` (a track held by three folders is in two `overlap_cards`, so the cards cannot give it).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "overlap_text": {
+          "description": "What `overlap_count` counts: \"in several playlists, downloaded once\" once there are some, else \"in several playlists\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "overlap_unit": {
+          "description": "The unit beside `overlap_count`: \"track\", \"tracks\".",
+          "type": "string",
+          "x-shown": true
+        },
         "overlaps": {
           "description": "For the panel when nothing is unsaved: each track that is in several switched-on playlists.",
           "items": {
@@ -10530,6 +10635,9 @@
         "problem",
         "rows",
         "overlaps",
+        "overlap_count",
+        "overlap_unit",
+        "overlap_text",
         "overlap_cards",
         "empty",
         "tidy"
@@ -18904,6 +19012,11 @@
           "type": "integer",
           "x-shown": true
         },
+        "going_text": {
+          "description": "How many of the rows go back, for the list's head: \"{going} of {rows} go back\".",
+          "type": "string",
+          "x-shown": true
+        },
         "moving": {
           "description": "How many files go back.",
           "type": "integer",
@@ -18953,6 +19066,7 @@
         "moving",
         "warning",
         "nothing_left",
+        "going_text",
         "going",
         "skipped"
       ],
