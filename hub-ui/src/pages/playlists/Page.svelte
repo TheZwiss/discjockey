@@ -49,9 +49,6 @@
   const dirty = $derived(isDirty(draft, loaded));
   const prios = $derived(priorities(draft));
   const draftLines = $derived(lines(draft));
-  // no saved playlist: nothing to tidy into and nothing to read, so the page shows no count or read time for them
-  const noPlaylists = $derived(!!pl?.empty);
-  const waiting = $derived(noPlaylists ? 0 : pl?.tidy?.waiting ?? 0);
   // what the unsaved change does to each folder, said under its playlist ("gets 27 more")
   const changes = $derived(dirty ? folderChanges(panel?.preview ?? null) : new Map<string, number>());
 
@@ -174,7 +171,11 @@
 </script>
 
 {#snippet main()}
-  <PageHeader title="Playlists" {actions} readStatus={!noPlaylists} />
+  {#if pl?.empty}
+    <PageHeader title="Playlists" {actions} />
+  {:else}
+    <PageHeader title="Playlists" {actions} readStatus />
+  {/if}
   <AddRow lines={draftLines} onadd={added} settingAction={{ label: 'Turn on in Settings', onclick: () => void go('/settings/youtube_music') }} />
 
   {#if pl?.problem}
@@ -215,11 +216,11 @@
 {/snippet}
 
 {#snippet actions()}
-  <Button variant={waiting ? 'primary' : 'secondary'} disabled={!loaded || !!pl?.tidy.blocked || dirty || movesBusy}
+  <Button variant={pl?.tidy.waiting ? 'primary' : 'secondary'} disabled={!loaded || !!pl?.tidy.blocked || dirty || movesBusy}
     title={dirty ? 'Save or undo your changes first.' : movesBusy ? 'Files are moving.'
       : pl?.tidy.blocked_text ?? undefined}
-    onclick={() => openFlow({ kind: 'tidy' })} data-test="tidy-button">Tidy up files{#if waiting}<span class="count"
-      class:off={!loaded || dirty || movesBusy} data-test="tidy-waiting">{waiting}</span>{/if}</Button>
+    onclick={() => openFlow({ kind: 'tidy' })} data-test="tidy-button">Tidy up files{#if pl?.tidy.waiting}<span class="count"
+      class:off={!loaded || dirty || movesBusy} data-test="tidy-waiting">{pl.tidy.waiting}</span>{/if}</Button>
 {/snippet}
 
 {#snippet side()}
@@ -229,7 +230,7 @@
         onbusy={(b) => (movesBusy = b)} />
     {/key}
   {:else}
-    <ChangePanel {dirty} empty={noPlaylists && !draft.length} lines={draftLines} playlists={pl} {saving} {tab}
+    <ChangePanel {dirty} empty={!!pl?.empty && !draft.length} lines={draftLines} playlists={pl} {saving} {tab}
       onpanel={(p) => (panel = p)} ontab={(t) => (tab = t)} onundo={() => loaded && (draft = undo(loaded))}
       onsave={save} onundobatch={(id) => openFlow({ kind: 'undo', batch_id: id })} />
   {/if}

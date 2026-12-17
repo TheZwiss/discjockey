@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AddedPlaylist, PlaylistLine, Playlists } from '$lib/bridge/types';
 import {
   addRow, draftFrom, dropIndex, isDirty, lines, loadedFrom, moveBy, priorities,
-  remove, rename, reorder, shiftFor, toggle, undo, panelFor, previewRequests, folderChanges, changeText, listSummary,
+  remove, rename, reorder, shiftFor, toggle, undo, panelFor, folderChanges, shownFolders, changeText, listSummary,
   readsOff,
   NO_PREVIEW, type PreviewAnswer, type PreviewState,
 } from './changeModel';
@@ -11,12 +11,12 @@ const info = (name: string, n: number) => ({ name, owner_name: 'DJ One', yours: 
   readable: true, image_url: null, track_count: n, hint: 'Make your own copy.' });
 // the words the engine adds to a row and a track (the draft keeps them as sent; the engine's parity cases pin them)
 const ROW_WORDS = { remove_confirm: { title: '', body: '', confirm_label: '', tone: 'danger' as const }, info_text: '', info_tone: 'muted' as const, setup_text: '', setup_tone: 'muted' as const,
-  lossless_text: null, off_text: '' };
+  lossless_text: null, off_text: 'switched off · files stay' };
 const MARKS = { badge: false, note_text: null };
 // the contract example (playlists())
 const EXAMPLE: Playlists = {
   version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b', problem: null, empty: null,
-  tidy: { waiting: 0, blocked: false, blocked_text: null }, overlap_cards: [], overlap_count: 1, overlap_unit: 'track', overlap_text: 'in several playlists, downloaded once',
+  tidy: { waiting: 0, blocked: false, blocked_text: null }, overlap_cards: [], rows_text: '2 playlists', overlap_count: 1, overlap_unit: 'track', overlap_text: 'in several playlists, downloaded once',
   rows: [
     { place: 1, folder: 'Hard_Bounce', link: 'https://open.spotify.com/playlist/0DiscjockeyExampleList',
       playlist_id: '0DiscjockeyExampleList', service: 'spotify', service_name: 'Spotify', enabled: true, info: info('Name of 0Dis', 4), tracks: 4,
@@ -130,6 +130,14 @@ describe('row texts', () => {
     expect(a).toMatchObject({ isNew: true, folder: 'Name_of_37i9', info_text: 'the found words', info_tone: 'problem',
       remove_confirm: null, lossless_text: null, needs_setting: null });
   });
+  it('a draft row holds the fields the page reads, not the engine\'s other words (Setup\'s line, the place, the found card)', () => {
+    expect(Object.keys(d[0]).sort()).toEqual(['enabled', 'folder', 'info', 'info_text', 'info_tone', 'isNew', 'key', 'link',
+      'lossless_text', 'needs_setting', 'off_text', 'playlist_id', 'quality', 'remove_confirm', 'service', 'service_name',
+      'tracks']);
+    const added = addRow(d, { ...ADDED, off_text: 'off words', found_text: 'f', read_text: 'r' }, at('Name_of_37i9'))[2];
+    expect(Object.keys(added).sort()).toEqual(Object.keys(d[0]).sort());
+    expect(added.off_text).toBe('off words');
+  });
   it('a listed Liked music line while its Settings choice is off reads like a switched-off row', () => {
     const lm = draftFrom({ version: 'v', rows: [{ ...loaded.rows[0], needs_setting: 'read_liked_music' }] })[0];
     expect(lm.needs_setting).toBe('read_liked_music');
@@ -167,65 +175,47 @@ const as = (kind: 'add' | 'rename' | 'switch_off' | 'unknown' | 'none', extra = 
   ({ ...MOVES, kind, folders: [], headline: `${kind} headline`, ...extra } as PreviewAnswer);
 
 describe('panelFor', () => {
-  const ov = EXAMPLE.overlaps;
   it('shows the overlaps when nothing is unsaved, whatever the preview says', () => {
     for (const p of [NO_PREVIEW, ready(MOVES), ready({ ...MOVES, problem: 'bad' } as PreviewAnswer)]) {
-      const r = panelFor(false, p, ov);
+      const r = panelFor(false, p);
       expect(r).toMatchObject({ view: 'overlaps', saveAllowed: true, dim: false, preview: null });
-      expect(r.overlaps).toBe(ov);
     }
   });
   it('is loading while the first answer is on its way', () => {
-    expect(panelFor(true, NO_PREVIEW, ov)).toMatchObject({ view: 'loading', saveAllowed: true });
-    expect(panelFor(true, { loading: true, answer: null }, ov).view).toBe('loading');
+    expect(panelFor(true, NO_PREVIEW)).toMatchObject({ view: 'loading', saveAllowed: true });
+    expect(panelFor(true, { loading: true, answer: null }).view).toBe('loading');
   });
   it('keeps the previous answer dimmed while a newer one loads', () => {
-    expect(panelFor(true, { loading: true, answer: MOVES }, ov)).toMatchObject({ view: 'moves', dim: true });
+    expect(panelFor(true, { loading: true, answer: MOVES })).toMatchObject({ view: 'moves', dim: true });
   });
   it('moves: the headline exactly as the backend sends it', () => {
-    const r = panelFor(true, ready(MOVES), ov);
+    const r = panelFor(true, ready(MOVES));
     expect(r).toMatchObject({ view: 'moves', dim: false, saveAllowed: true });
     expect(r.preview?.headline).toBe('1 track change folder');
     expect(r.preview).not.toHaveProperty('ok');
   });
   it.each(['add', 'rename', 'switch_off', 'unknown', 'none'] as const)('%s → its own view', (kind) => {
-    const r = panelFor(true, ready(as(kind, kind === 'unknown' ? { unknown: ['line 3: not a playlist link'] } : {})), ov);
+    const r = panelFor(true, ready(as(kind, kind === 'unknown' ? { unknown: ['line 3: not a playlist link'] } : {})));
     expect(r).toMatchObject({ view: kind, saveAllowed: true });
   });
   it('problem → Save disabled, also while a newer answer loads', () => {
     const bad = { ...as('add'), problem: 'Two playlists use the folder Hard_Bounce.' } as PreviewAnswer;
-    expect(panelFor(true, ready(bad), ov)).toMatchObject({ view: 'problem', saveAllowed: false });
-    expect(panelFor(true, { loading: true, answer: bad }, ov)).toMatchObject({ view: 'problem', dim: true, saveAllowed: false });
+    expect(panelFor(true, ready(bad))).toMatchObject({ view: 'problem', saveAllowed: false });
+    expect(panelFor(true, { loading: true, answer: bad })).toMatchObject({ view: 'problem', dim: true, saveAllowed: false });
   });
   it('sync_running → the "after the sync" view, Save not blocked by the panel', () => {
     const a: PreviewAnswer = { ok: false, kind: 'sync_running', message: 'Not while a sync runs.' };
-    expect(panelFor(true, ready(a), ov)).toMatchObject({ view: 'sync_running', saveAllowed: true });
+    expect(panelFor(true, ready(a))).toMatchObject({ view: 'sync_running', saveAllowed: true });
   });
   it('other failures → failed with the message', () => {
     const a: PreviewAnswer = { ok: false, kind: 'offline', message: 'No internet connection.' };
-    expect(panelFor(true, ready(a), ov)).toMatchObject({ view: 'failed', fail: a, saveAllowed: true });
+    expect(panelFor(true, ready(a))).toMatchObject({ view: 'failed', fail: a, saveAllowed: true });
   });
 });
 
-describe('preview requests', () => {
-  it('drops answers that arrive out of order', async () => {
-    const req = previewRequests();
-    let shown: string | null = null;
-    const ask = async (id: number, answer: string, ms: number) => {
-      await new Promise((r) => setTimeout(r, ms));
-      if (req.isLatest(id)) shown = answer;
-    };
-    const slow = ask(req.next(), 'old', 30);
-    const fast = ask(req.next(), 'new', 5);
-    await Promise.all([slow, fast]);
-    expect(shown).toBe('new');
-  });
-  it('cancel drops the answer in flight', () => {
-    const req = previewRequests();
-    const id = req.next();
-    req.cancel();
-    expect(req.isLatest(id)).toBe(false);
-    expect(req.isLatest(req.next())).toBe(true);
+describe('panelFor: what the panel keeps', () => {
+  it('holds the view, the dimming, the Save gate, the preview and the failure, no lists of its own', () => {
+    expect(Object.keys(panelFor(false, NO_PREVIEW)).sort()).toEqual(['dim', 'fail', 'preview', 'saveAllowed', 'view']);
   });
 });
 
@@ -273,6 +263,11 @@ describe('the switch (issue 38)', () => {
     expect(isDirty(undo(saved), saved)).toBe(false);
     const three = toggle(toggle(addRow(s, ADDED, at('N')), s[0].key), s[1].key);
     expect(lines(three).map((l) => l.enabled)).toEqual([false, true, true]);
+  });
+  it('shownFolders is the sent `shown` and nothing else', () => {
+    const fs = [{ ...f('Hard_Bounce', 4, 0), shown: false }, f('Powertrance', 1, 2), { ...f('Bouncy', 5, 5), shown: true }];
+    const p = { ...(MOVES as Extract<PreviewAnswer, { ok: true }>), folders: fs };
+    expect(shownFolders(p).map((x) => x.folder)).toEqual(['Powertrance', 'Bouncy']);
   });
   it("a switched-off playlist keeps its files: the engine's `shown` leaves its folder out of what changes", () => {
     const fs = [{ ...f('Hard_Bounce', 4, 0), shown: false }, f('Powertrance', 1, 2), f('Bouncy', 5, 5)];

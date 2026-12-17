@@ -1,21 +1,22 @@
 // Editing model of the Playlists page (plan Task 69, pure). The page keeps `loaded` (what playlists() returned)
 // and `draft` (the rows as the user edits them). Nothing here talks to the backend.
 import type {
-  AddedPlaylist, ByQuality, ChangePreview, Confirm, Fail, PlaylistInfo, PlaylistLine, PlaylistRow, PlaylistService,
-  Playlists, SettingKey, Tone,
+  AddedPlaylist, ByQuality, ChangePreview, ChangePreviewFolder, Confirm, Fail, PlaylistInfo, PlaylistLine, PlaylistRow,
+  PlaylistService, Playlists, SettingKey, Tone,
 } from '$lib/bridge/types';
 import { plural } from '$lib/format';
 
 export type Loaded = { version: string; rows: PlaylistRow[] };
-/** A line of the unsaved list: the row as the engine sent it (or the playlist it found, for a new one) with the
- *  draft's own `key` and flag, and the `folder`, `enabled` and place in the list the person has edited. Its words
- *  (`info_text`, `lossless_text`, `remove_confirm`) are the engine's as sent: a new row has no question before it
- *  leaves (`remove_confirm` null) and nothing downloaded yet (`lossless_text` null); its Setup line is its row line. */
+/** A line of the unsaved list: what the Playlists page shows of a row as the engine sent it (or of the playlist it
+ *  found, for a new one) with the draft's own `key` and flag, and the `folder`, `enabled` and place in the list the
+ *  person has edited. Its words (`info_text`, `off_text`, `lossless_text`, `remove_confirm`) are the engine's as sent:
+ *  a new row has no question before it leaves (`remove_confirm` null) and nothing downloaded yet (`lossless_text`
+ *  null). Setup's line (`setup_text`) is not here: Setup prints the sent rows. */
 export type DraftRow = {
   key: string; isNew: boolean; folder: string; link: string; enabled: boolean;
   playlist_id: string | null; service: PlaylistService; service_name: string; info: PlaylistInfo | null;
   tracks: number | null; quality: ByQuality; needs_setting: SettingKey | null;
-  info_text: string; info_tone: Tone; setup_text: string; setup_tone: Tone; lossless_text: string | null;
+  info_text: string; info_tone: Tone; off_text: string; lossless_text: string | null;
   remove_confirm: Confirm | null;
 };
 
@@ -27,7 +28,7 @@ export function loadedFrom(p: Pick<Playlists, 'version' | 'rows'>): Loaded {
 
 /** Draft rows from the loaded rows. Keys stay stable for the same row of the same file. */
 export function draftFrom(loaded: Loaded): DraftRow[] {
-  return loaded.rows.map((r) => ({ ...r, key: `r${r.place}:${r.link}`, isNew: false }));
+  return loaded.rows.map(({ place, setup_text: _setup, setup_tone: _tone, ...row }) => ({ ...row, key: `r${place}:${row.link}`, isNew: false }));
 }
 
 /** The lines for preview_playlist_change / save_playlists, top (highest priority) first. */
@@ -102,8 +103,12 @@ let added = 0;
  *  `preview_playlist_change`, which names the folder and the link as they are saved). */
 export function addRow(draft: DraftRow[], a: AddedPlaylist, line: PlaylistLine): DraftRow[] {
   added++;
-  return [...draft, { ...a, key: `new${added}:${line.link}`, folder: line.folder, link: line.link, enabled: true,
-    isNew: true, quality: { ...NO_QUALITY }, needs_setting: null, lossless_text: null, remove_confirm: null, setup_text: a.info_text, setup_tone: a.info_tone }];
+  return [...draft, {
+    key: `new${added}:${line.link}`, isNew: true, folder: line.folder, link: line.link, enabled: true,
+    playlist_id: a.playlist_id, service: a.service, service_name: a.service_name, info: a.info, tracks: a.tracks,
+    quality: { ...NO_QUALITY }, needs_setting: null, info_text: a.info_text, info_tone: a.info_tone,
+    off_text: a.off_text, lossless_text: null, remove_confirm: null,
+  }];
 }
 
 /** Priority numbers: rows that are read 1…n from the top, rows that read as off (switched off, or waiting for a
@@ -134,7 +139,6 @@ export function listSummary(draft: DraftRow[]): string {
 export type PreviewAnswer = ({ ok: true } & ChangePreview) | Fail;
 /** What the panel knows about the preview: the last answer that counted, and whether a newer one is on its way. */
 export type PreviewState = { loading: boolean; answer: PreviewAnswer | null };
-export type Overlap = Playlists['overlaps'][number];
 export type PanelView = 'overlaps' | 'loading' | 'moves' | 'reroute' | 'add' | 'rename' | 'switch_off' | 'unknown' | 'none'
   | 'problem' | 'sync_running' | 'failed';
 export type Panel = {
@@ -143,19 +147,16 @@ export type Panel = {
   saveAllowed: boolean;     // false only while the preview names a problem
   preview: ChangePreview | null;
   fail: Fail | null;        // view 'failed' (offline, ...)
-  overlaps: Overlap[];
 };
 
 /** Nothing unsaved: the panel's Segmented, the tracks in several playlists or the move log. */
 export type PanelTab = 'overlaps' | 'moves';
 
 export const PREVIEW_AFTER_SYNC = 'The preview is available when the sync is finished.';
-/** How long the list rests before the engine is asked what it does (the change panel's preview, a folder name's check). */
-export const PREVIEW_DEBOUNCE_MS = 300;
 export const NO_PREVIEW: PreviewState = { loading: false, answer: null };
 
-export function panelFor(dirty: boolean, preview: PreviewState, overlaps: Overlap[]): Panel {
-  const base: Panel = { view: 'overlaps', dim: false, saveAllowed: true, preview: null, fail: null, overlaps };
+export function panelFor(dirty: boolean, preview: PreviewState): Panel {
+  const base: Panel = { view: 'overlaps', dim: false, saveAllowed: true, preview: null, fail: null };
   if (!dirty) return base;
   const a = preview.answer;
   if (!a) return { ...base, view: 'loading' };
@@ -165,20 +166,14 @@ export function panelFor(dirty: boolean, preview: PreviewState, overlaps: Overla
   return { ...base, dim, preview: p, view: p.problem ? 'problem' : p.kind, saveAllowed: !p.problem };
 }
 
-/** Request ids: only the answer to the newest request counts. `next()` when a request is planned, `cancel()` when
- *  no answer is wanted any more (draft clean again, sync started). */
-export function previewRequests() {
-  let latest = 0;
-  return {
-    next: (): number => ++latest,
-    cancel: (): void => { latest++; },
-    isLatest: (id: number): boolean => id === latest,
-  };
+/** The folders of a preview the engine says to show (`shown`: a switched-off playlist's folder keeps its files). */
+export function shownFolders(p: ChangePreview): ChangePreviewFolder[] {
+  return p.folders.filter((f) => f.shown);
 }
 
-/** What the unsaved change does to each folder (`delta` of the folders the engine says to `shown`), for the main list. */
+/** What the unsaved change does to each shown folder (its `delta`), for the main list. */
 export function folderChanges(p: ChangePreview | null): Map<string, number> {
-  return new Map((p ? p.folders.filter((f) => f.shown) : []).map((f) => [f.folder, f.delta]));
+  return new Map((p ? shownFolders(p) : []).map((f) => [f.folder, f.delta]));
 }
 
 /** Under a playlist's name while a change is unsaved: "gets 27 more" / "gives 20 away". */

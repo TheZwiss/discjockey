@@ -1135,6 +1135,11 @@ def overlap_hint(go_to: list[Mapping]) -> str:
     return " · ".join(f"{g['count']} in {g['to']}" for g in go_to)
 
 
+def rows_text(n: int) -> str:
+    """The playlists list's count in words: "1 playlist", "3 playlists"."""
+    return plural(n, "1 playlist", "{n} playlists")
+
+
 def overlap_unit(n: int) -> str:
     """The unit beside the count of tracks that are in several playlists: "track", "tracks"."""
     return plural(n, "track", "tracks")

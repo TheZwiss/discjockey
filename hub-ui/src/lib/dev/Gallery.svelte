@@ -75,6 +75,11 @@
   /** AddRow with Liked music pasted while the setting is off (the fake answers setting_off): the needs-setting form */
   let addNeeds: AddRow | undefined = $state();
   const LM_LINK = 'https://music.youtube.com/playlist?list=LM';
+  /** AddRow whose found playlist is offered a folder name another listed playlist uses already: the engine refuses it
+   *  (the hint, Add waiting). The listed row holds the folder the fake suggests for the pasted link. */
+  let addTaken: AddRow | undefined = $state();
+  const TAKEN_LINK = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+  const TAKEN_LINES = [{ folder: 'Name_of_37i9', link: 'https://open.spotify.com/playlist/0DiscjockeyExampleList', enabled: true }];
   const SPOTIFY_LINK = { url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC', label: 'Open in Spotify', service: 'spotify' as const };
   let gFolded = $state(['Playlists']);
   // Tip: one tip open at a time, as in the app; the strip picks which example shows its own
@@ -356,6 +361,7 @@
   ];
   onMount(() => {
     addNeeds?.check(LM_LINK);
+    addTaken?.check(TAKEN_LINK);
     markReady('gallery');
     focusMe?.querySelector('button')?.focus();
   });
@@ -1328,6 +1334,8 @@
     <div class="col w800" data-test="g-addrow-placeholder"><span class="cap">the placeholder: the words, then the four logos (each with its Tip)</span><AddRow lines={[]} onadd={(a, l) => { toasts.show({ tone: 'success', title: `Would add ${a.info?.name ?? a.link} as ${l.folder}` }); return true; }} /></div>
     <div class="col w800" data-test="g-addrow-needs"><span class="cap">needs a setting: Liked music pasted while reading it is off</span><AddRow bind:this={addNeeds} lines={[]}
       onadd={() => true} settingAction={{ label: 'Turn on in Settings', onclick: () => toasts.show({ tone: 'info', title: 'Opens Settings at YouTube Music' }) }} /></div>
+    <div class="col w800" data-test="g-addrow-taken"><span class="cap">a folder name another playlist uses: the engine's refusal under the field, Add waits</span><AddRow bind:this={addTaken} lines={TAKEN_LINES}
+      onadd={() => true} /></div>
   </section>
 
   <section data-test="gallery-linkguide">

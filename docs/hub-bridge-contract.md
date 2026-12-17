@@ -351,7 +351,8 @@ switched-off playlist is never read), never null: the row reads it when it is sw
 `save_playlists`. `overlaps` is for the panel when nothing is unsaved: each track that is in several switched-on
 playlists, with `folders` (in list order) and `lands_in` (the first). `problem` is what the sync would say about the file.
 `tidy.waiting` counts what a tidy-up would tick by default (`planner.out_of_place`: files the playlist order puts
-elsewhere, not placed by the user); the page's "Tidy up files" badge.
+elsewhere, not placed by the user); the page's "Tidy up files" badge; it is 0 while no playlist is listed. `rows_text` says how many
+lines `rows` has in words ("1 playlist", "3 playlists"): Setup's list head.
 
 `limits(service="qobuz")` — the Download limits page. `service`: `qobuz|youtube|soundcloud` (else refused).
 Shape: `Limits` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).

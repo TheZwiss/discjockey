@@ -192,7 +192,7 @@
   "name": "base-gallery",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 900,
   "height": 12000,
   "each": ".gallery > section",
@@ -209,7 +209,7 @@
   "name": "base-gallery-toggles",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -222,7 +222,7 @@
   "name": "base-gallery-foot",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -237,7 +237,7 @@
   "name": "base-gallery-sourceladder",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 600,
   "height": 1900,
   "steps": [
@@ -254,7 +254,7 @@
   "name": "base-gallery-accountpanel",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 600,
   "height": 1400,
   "steps": [
@@ -271,7 +271,7 @@
   "name": "base-gallery-accountpanel-menu",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -292,7 +292,7 @@
   "name": "base-gallery-secrets",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -305,7 +305,7 @@
   "name": "base-gallery-guide",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -318,7 +318,7 @@
   "name": "base-gallery-explain",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -337,7 +337,7 @@
   "name": "base-gallery-dialog-tip",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 600,
   "steps": [
    {
@@ -358,7 +358,7 @@
   "name": "base-gallery-contextmenu",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -379,7 +379,7 @@
   "name": "base-gallery-contextmenu-busy",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -409,7 +409,7 @@
   "name": "base-gallery-confirm-list",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 500,
   "steps": [
    {
@@ -526,7 +526,7 @@
   "name": "base-gallery-folderfield",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -539,7 +539,7 @@
   "name": "base-gallery-badge",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -552,7 +552,7 @@
   "name": "base-gallery-columns",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -565,7 +565,7 @@
   "name": "base-gallery-listline",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {
@@ -578,7 +578,7 @@
   "name": "base-gallery-watchedfolders",
   "route": "#/dev/gallery",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "preview_playlist_change", "setup_status", "sidebar"],
   "settle": 400,
   "steps": [
    {

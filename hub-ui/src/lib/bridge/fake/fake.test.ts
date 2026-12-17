@@ -998,6 +998,7 @@ describe('fake Playlists draft (issue 39 V6.9): the engine\'s refusals, change w
     const { f } = make();
     const pl = await f.playlists();
     if (!pl.ok) throw new Error();
+    expect(pl.rows_text).toBe(pl.rows.length === 1 ? '1 playlist' : `${pl.rows.length} playlists`);
     expect(pl.overlap_count).toBe(pl.overlaps.length);
     expect(pl.overlap_unit).toBe(pl.overlap_count === 1 ? 'track' : 'tracks');
     expect(pl.overlap_text).toBe(pl.overlap_count ? 'in several playlists, downloaded once' : 'in several playlists');

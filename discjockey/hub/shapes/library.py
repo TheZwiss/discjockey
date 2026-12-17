@@ -942,7 +942,8 @@ class OverlapCard(TypedDict):
 class PlaylistsTidy(TypedDict):
     """The tidy-up's badge."""
     waiting: Annotated[int, F("Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order "
-                              "puts elsewhere, not placed by the user): the \"Tidy up files\" badge.")]
+                              "puts elsewhere, not placed by the user): the \"Tidy up files\" badge; 0 while there "
+                              "is no playlist (nothing to tidy into).")]
     blocked: Annotated[bool, F("Whether \"Tidy up files\" cannot run: there is no playlist.")]
     blocked_text: Annotated[str | None, F("Why, when it is blocked (\"Add a playlist first.\"), else null.")]
 
@@ -961,6 +962,7 @@ class Playlists(TypedDict):
     overlap_unit: Annotated[str, F("The unit beside `overlap_count`: \"track\", \"tracks\".")]
     overlap_text: Annotated[str, F("What `overlap_count` counts: \"in several playlists, downloaded once\" once there "
                                    "are some, else \"in several playlists\".")]
+    rows_text: Annotated[str, F("How many lines `rows` has, in words: \"1 playlist\", \"3 playlists\".")]
     overlap_cards: Annotated[list[OverlapCard], F("`overlaps` by the playlist that loses them: one card per "
                                                   "switched-on playlist that gives tracks to a higher one, in list "
                                                   "order.")]

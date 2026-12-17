@@ -2,6 +2,8 @@
 // calls the window function with its signature and says its answer in the engine's field names; only the fields the
 // window function makes are compared (`subset`). Cases of an engine-only function are listed in ENGINE_ONLY_FNS by
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
+// ADAPTERS is empty while no window function has a case: the finished clusters (Download limits, Playlists) left none.
+// The harness stays for the clusters still to come (V6.1-V6.8), which add their adapters here as they keep a function.
 import { describe, expect, it } from 'vitest';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -13,7 +15,7 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'signal_title', 'limit_suggestion', 'signals_card', 'left_today', 'days_used', 'usage_day', 'zone_rows',
   'change_folders', 'folder_problem', 'listed', 'move_routes', 'overlap_cards', 'playlist_found_line', 'playlist_info',
   'playlist_lossless', 'playlist_read_line', 'playlist_remove_confirm', 'playlist_setup', 'playlist_track_marks', 'tracks_move',
-  'undo_counts', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text']);
+  'undo_counts', 'rows_text', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 

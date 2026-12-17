@@ -46,6 +46,7 @@ REGISTRY = {
     "overlap_cards": views.overlap_cards,
     "playlist_found_line": views.found_line,
     "playlist_read_line": views.read_line,
+    "rows_text": words.rows_text,
     "overlap_unit": words.overlap_unit,
     "overlap_text": words.overlap_text,
     "folders_change": words.folders_change,

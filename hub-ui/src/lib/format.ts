@@ -122,9 +122,9 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 export function noun(n: number, one: string, many = `${one}s`): string {
   return n === 1 ? one : many;
 }
-/** A change in a count with its sign: signed(27) → "+27"; signed(-4) → "−4" (a minus sign, not a hyphen). */
+/** A change in a count with its sign: signed(27) → "+27"; signed(-4) → "−4" (a minus sign, not a hyphen); signed(0) → "+0". */
 export function signed(n: number): string {
-  return `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
+  return `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
 }
 /** "Artist – Title" with an en dash. */
 export function artistTitle(artist: string | null | undefined, title: string | null | undefined): string {

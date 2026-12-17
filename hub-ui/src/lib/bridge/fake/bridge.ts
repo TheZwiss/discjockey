@@ -11,7 +11,7 @@ import {
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
 } from './data';
-import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit,
+import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, trackPlace } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
@@ -956,8 +956,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const rows = playlistRows(s);
       return ok({ version: versionHash(), problem: null, rows, overlaps, overlap_count: overlaps.length,
         overlap_unit: overlapUnit(overlaps.length), overlap_text: overlapText(overlaps.length),
-        overlap_cards: overlapCards(overlaps, rows),
-        tidy: { waiting: tidyWaiting(s), blocked: !rows.length, blocked_text: rows.length ? null : TIDY_NO_PLAYLISTS },
+        overlap_cards: overlapCards(overlaps, rows), rows_text: rowsText(rows.length),
+        tidy: { waiting: rows.length ? tidyWaiting(s) : 0, blocked: !rows.length, blocked_text: rows.length ? null : TIDY_NO_PLAYLISTS },
         empty: s.playlists.length ? null : 'no_playlists' as const });
     },
     async limits(service: Service) {

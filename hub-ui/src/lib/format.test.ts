@@ -83,6 +83,7 @@ describe('format', () => {
     expect(noun(2, 'match', 'matches')).toBe('matches');
     expect(signed(27)).toBe('+27');
     expect(signed(-4)).toBe('−4');
+    expect(signed(0)).toBe('+0');
     expect(artistTitle('Pegassi', 'AEIOU')).toBe('Pegassi – AEIOU');
     expect(artistTitle('', 'AEIOU')).toBe('AEIOU');
     expect(runIdFromReport('/Users/you/Music/Discjockey/.discjockey/reports/2026-10-16_132430.md'))

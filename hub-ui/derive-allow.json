@@ -122,32 +122,17 @@
   },
   {
    "file": "src/lib/components/AddRow.svelte",
-   "at": "asked",
-   "count": 1,
-   "reason": "draft",
-   "why": "§9.1 draft: the engine's answer counts for the exact text it was asked about"
-  },
-  {
-   "file": "src/lib/components/AddRow.svelte",
    "at": "keep",
    "count": 2,
    "reason": "draft",
-   "why": "§9.1 draft: Add waits for the engine's answer for the typed name, then adds the line it wrote"
-  },
-  {
-   "file": "src/lib/components/AddRow.svelte",
-   "at": "refused",
-   "count": 1,
-   "reason": "draft",
-   "why": "§9.1 draft: the typed name is refused while the engine's answer for it has a refusal"
+   "why": "§9.1 draft: Add adds the line the engine wrote only for the card still open (a Cancel or a new check while it saved keeps what is there now)"
   },
   {
    "file": "src/lib/components/AddRow.svelte",
    "at": "template",
-   "count": 6,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "count": 3,
+   "reason": "layout",
+   "why": "§9.1 layout: the guide's four logos are named from the window's service list; a login the shell's banner says already is not said twice"
   },
   {
    "file": "src/lib/components/Badge.svelte",
@@ -1051,25 +1036,45 @@
   },
   {
    "file": "src/lib/components/addRowModel.ts",
-   "at": "addedLine",
+   "at": "answerOf",
    "count": 1,
    "reason": "draft",
-   "why": "§9.1 draft: the new draft row takes the line the engine's answer for the add wrote (the last of its lines)"
+   "why": "§9.1 draft: of the engine's failures of a typed name's ask, refused and exists are its refusal of the name, the rest only a failed ask"
   },
   {
    "file": "src/lib/components/addRowModel.ts",
    "at": "bannerSaysIt",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: whether the shell's banner already says this login problem, so the card does not say it twice (a state is said once)"
   },
   {
    "file": "src/lib/components/addRowModel.ts",
    "at": "folderAsker",
-   "count": 1,
+   "count": 2,
    "reason": "timer",
-   "why": "§9.1 timer: request ids drop the engine's answer to older text, the answer on its way is taken once"
+   "why": "§9.1 timer: request ids drop an answer to older text or list; one on its way is taken once, one that has arrived is never served again"
+  },
+  {
+   "file": "src/lib/components/addRowModel.ts",
+   "at": "folderRefused",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the typed name is refused while the engine's answer for exactly this text has a refusal (a failed ask is not a refusal)"
+  },
+  {
+   "file": "src/lib/components/addRowModel.ts",
+   "at": "folderWaiting",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: Add waits for the engine's answer to exactly this text and while it refuses it; a failed ask does not make Add wait"
+  },
+  {
+   "file": "src/lib/components/addRowModel.ts",
+   "at": "heldFor",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: an answer counts for the exact text it was asked about"
   },
   {
    "file": "src/lib/components/addRowModel.ts",
@@ -1082,9 +1087,8 @@
    "file": "src/lib/components/addRowModel.ts",
    "at": "settingForm",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: the fixed words of the one form a setting_off answer names (Liked music), picked by the sent setting key: no fact of the window's"
   },
   {
    "file": "src/lib/components/choiceModel.ts",
@@ -2656,6 +2660,13 @@
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
+  },
+  {
+   "file": "src/lib/previewRequests.ts",
+   "at": "previewRequests",
+   "count": 1,
+   "reason": "timer",
+   "why": "§9.1 timer: request ids drop the answer to an older request"
   },
   {
    "file": "src/lib/router.ts",
@@ -4482,19 +4493,10 @@
   },
   {
    "file": "src/pages/playlists/Page.svelte",
-   "at": "noPlaylists",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/Page.svelte",
    "at": "template",
    "count": 8,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the list's own state: loaded or not, unsaved, files moving, how many rows it holds, the unsaved change's counts; the Tidy gate follows"
   },
   {
    "file": "src/pages/playlists/Row.svelte",
@@ -4506,37 +4508,23 @@
   {
    "file": "src/pages/playlists/Row.svelte",
    "at": "commit",
-   "count": 4,
+   "count": 2,
    "reason": "draft",
-   "why": "§9.1 draft: the typed name becomes the draft's rename once the engine's answer for it has no refusal"
+   "why": "§9.1 draft: the typed name becomes the draft's rename once the engine's answer wrote a line; a refusal or a failed ask keeps the field"
   },
   {
    "file": "src/pages/playlists/Row.svelte",
    "at": "items",
    "count": 2,
    "reason": "layout",
-   "why": "fixed menu words and test ids on the sent folder: two actions every row has"
-  },
-  {
-   "file": "src/pages/playlists/Row.svelte",
-   "at": "problem",
-   "count": 1,
-   "reason": "draft",
-   "why": "§9.1 draft: the engine's answer counts for the exact text it was asked about"
-  },
-  {
-   "file": "src/pages/playlists/Row.svelte",
-   "at": "refused",
-   "count": 1,
-   "reason": "draft",
-   "why": "§9.1 draft: the typed name is refused while the engine's answer for it has a refusal"
+   "why": "§9.1 layout: fixed menu words and test ids on the sent folder: two actions every row has"
   },
   {
    "file": "src/pages/playlists/Row.svelte",
    "at": "template",
    "count": 1,
    "reason": "draft",
-   "why": "§9.1 draft: a row the person switched off reads switched off (muted) over the sent line"
+   "why": "§9.1 draft: a row the person switched off reads muted over the engine's off_text: the switch is the draft's"
   },
   {
    "file": "src/pages/playlists/Row.svelte",
@@ -4565,119 +4553,99 @@
    "file": "src/pages/playlists/changeModel.ts",
    "at": "addRow",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: a new draft row's key; its folder and link are the engine's line, its words the found playlist's"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "draftFrom",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "folderChanges",
-   "count": 1,
    "reason": "draft",
-   "why": "§9.1 draft: the unsaved change's folder counts, keyed by the draft row's folder, those the engine says to show"
+   "why": "§9.1 draft: a draft row's key from its place; every other field is the engine's row as sent"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "isDirty",
    "count": 2,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the list is unsaved when its lines differ from the loaded file's"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "lines",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the lines to preview and save are the draft's folder, link and switch, top first"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "listSummary",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the list head counts the draft: rows on, rows off, their tracks (the words on and off are fixed; a row that reads off counts off)"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "moveBy",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: ⌥↑ and ⌥↓ move the draft row one place"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "panelFor",
    "count": 1,
-   "reason": "debt",
-   "row": 35,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/playlists/changeModel.ts",
-   "at": "previewRequests",
-   "count": 1,
-   "reason": "timer",
-   "why": "§9.1 timer: request ids drop the answer to an older request"
+   "reason": "open_panel",
+   "why": "§9.1 open_panel: which panel the change shows follows the sent preview's kind; Save is off while it names a problem (the sent field, as presence)"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "priorities",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the draft's priority numbers: 1…n for the rows that are read, a dash for the rest"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "readsOff",
    "count": 1,
-   "reason": "debt",
-   "row": 35,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: a row reads off when the person switched it off or its Settings choice (the sent needs_setting) is off"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "remove",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the row leaves the draft"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "rename",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the row takes the folder the engine wrote in its answer to the rename"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "reorder",
    "count": 4,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the draft row moves to another place, within the list"
+  },
+  {
+   "file": "src/pages/playlists/changeModel.ts",
+   "at": "shownFolders",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: keeps the folders the engine marks shown; it adds no choice of its own"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
    "at": "toggle",
    "count": 1,
-   "reason": "debt",
-   "row": 34,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the row's switch flips in the draft"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",

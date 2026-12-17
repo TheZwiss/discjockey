@@ -6,10 +6,11 @@
   // quality (only while the list is at least 680 px wide) · tracks · switch · ⋯ (Rename, Remove; right-click opens
   // the same menu). A listed line whose Settings choice is off (Liked music) reads like a switched-off row and says
   // why. ⌥↑ / ⌥↓ move a focused row; renaming edits the name in place (Enter keeps it, Esc cancels).
+  import { untrack } from 'svelte';
   import { Badge, Button, ContextMenu, Cover, ListRow, QualityBar, Switch, TextField } from '$lib/components';
   import { plural } from '$lib/format';
   import { api } from '$lib/bridge/client';
-  import { folderAsker, renameOp, type FolderAnswer } from '$lib/components/addRowModel';
+  import { folderAsker, folderHint, folderRefused, renameOp, type FolderAnswer } from '$lib/components/addRowModel';
   import { changeText, lines, readsOff, type DraftRow } from './changeModel';
   import PlaylistLine from './PlaylistLine.svelte';
 
@@ -27,15 +28,21 @@
   let edit = $state('');
   let menu = $state<{ x: number; y: number; keyboard: boolean } | null>(null);
   // the engine says whether the typed name may be the folder (`preview_playlist_change`, a rename): its refusal is the
-  // hint, its lines carry the name as it is written; the draft's switch says "switched off" over the sent line
+  // hint, the line it wrote carries the name as it is written; the draft's switch says "switched off" (the engine's
+  // `off_text`) over the sent line
   let answer = $state<FolderAnswer | null>(null);
   const changed = $derived(editing && edit.trim() !== row.folder);
-  const problem = $derived(changed && answer?.name === edit ? answer.refusal : null);
-  const refused = $derived(!!problem);
+  const folderNote = $derived(changed ? folderHint(answer, edit) : null);
+  const refused = $derived(changed && folderRefused(answer, edit));
   const asker = folderAsker((name) => api.preview_playlist_change(lines(draft), renameOp(row.folder, name)),
     (a) => (answer = a));
   $effect(() => { if (changed) asker.check(edit); else asker.cancel(); });
-  const line = $derived(row.enabled ? row.info_text : 'switched off · files stay');
+  // the answer depends on the list too (another row took the name, or left): a change to it asks again
+  $effect(() => {
+    void lines(draft);
+    untrack(() => { if (changed) { asker.cancel(); answer = null; asker.check(edit); } });
+  });
+  const line = $derived(row.enabled ? row.info_text : row.off_text);
   const lineTone = $derived(row.enabled ? row.info_tone : 'muted');
   const unreadable = $derived(row.enabled && row.info_tone === 'problem');
   const quiet = $derived(readsOff(row));
@@ -45,10 +52,10 @@
     const name = edit;
     if (name.trim() === row.folder) { editing = false; return; }
     const a = await asker.now(name);
-    // a refusal stays the field's hint; text that changed while the engine answered is asked again by the field
-    if (!a || a.refusal || !editing || edit !== name) return;
-    const at = draft.findIndex((r) => r.key === row.key);
-    onrename(a.lines[at].folder);
+    // a refusal stays the field's hint, a failed ask too (Enter asks again); text that changed while the engine
+    // answered is asked again by the field
+    if (!a?.changed || !editing || edit !== name) return;
+    onrename(a.changed.folder);
     editing = false;
   }
   function key(e: KeyboardEvent) {
@@ -92,7 +99,7 @@
   {#snippet name()}
     {#if editing}
       <TextField bind:value={edit} autofocus onenter={commit} invalid={refused} name="folder"
-        hint={problem ?? 'Enter keeps the new name, Esc cancels.'} />
+        hint={folderNote ?? 'Enter keeps the new name, Esc cancels.'} />
     {:else}
       <span class="fname">{row.folder}</span>{#if row.isNew}<span class="new"><Badge tone="accent" text="NEW" /></span>{/if}
     {/if}
@@ -100,7 +107,7 @@
   {#snippet sub()}
     {#if !editing}
       {#snippet change()}{#if delta}<span class="delta" class:gain={delta > 0} data-test="delta-{row.folder}">{changeText(delta)}</span>{' · '}{/if}{/snippet}
-      <PlaylistLine service={row.service} service_name={row.service_name} text={line} tone={lineTone} before={change} test="service-{row.folder}" />
+      <PlaylistLine service={row.service} serviceName={row.service_name} text={line} tone={lineTone} before={change} test="service-{row.folder}" />
     {/if}
   {/snippet}
   {#snippet optional()}

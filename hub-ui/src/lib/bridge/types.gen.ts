@@ -2914,7 +2914,7 @@ export type OverlapCard = {
 export type PlaylistsTidy = {
   /**
    * Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order puts elsewhere, not
-   * placed by the user): the "Tidy up files" badge.
+   * placed by the user): the "Tidy up files" badge; 0 while there is no playlist (nothing to tidy into).
    */
   waiting: number;
   /** Whether "Tidy up files" cannot run: there is no playlist. */
@@ -2944,6 +2944,8 @@ export type Playlists = {
    * playlists".
    */
   overlap_text: string;
+  /** How many lines `rows` has, in words: "1 playlist", "3 playlists". */
+  rows_text: string;
   /**
    * `overlaps` by the playlist that loses them: one card per switched-on playlist that gives tracks to a
    * higher one, in list order.

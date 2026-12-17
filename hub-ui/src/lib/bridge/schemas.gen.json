@@ -10619,6 +10619,11 @@
           "type": "array",
           "x-shown": true
         },
+        "rows_text": {
+          "description": "How many lines `rows` has, in words: \"1 playlist\", \"3 playlists\".",
+          "type": "string",
+          "x-shown": true
+        },
         "tidy": {
           "$ref": "#/$defs/PlaylistsTidy",
           "description": "The tidy-up's badge and whether it can run.",
@@ -10638,6 +10643,7 @@
         "overlap_count",
         "overlap_unit",
         "overlap_text",
+        "rows_text",
         "overlap_cards",
         "empty",
         "tidy"
@@ -10666,7 +10672,7 @@
           "x-shown": true
         },
         "waiting": {
-          "description": "Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order puts elsewhere, not placed by the user): the \"Tidy up files\" badge.",
+          "description": "Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order puts elsewhere, not placed by the user): the \"Tidy up files\" badge; 0 while there is no playlist (nothing to tidy into).",
           "type": "integer",
           "x-shown": true
         }

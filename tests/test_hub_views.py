@@ -1237,6 +1237,16 @@ def test_the_page_counts_its_overlaps_and_says_what_they_are_and_a_row_says_its_
     assert (alone["overlap_count"], alone["overlap_unit"], alone["overlap_text"]) == (0, "tracks", "in several playlists")
 
 
+def test_the_page_says_how_many_playlists_it_lists_and_the_badge_waits_for_a_playlist():
+    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, PL_STATE)["rows_text"] == f"{len(OLD)} playlists"
+    assert views.playlists(Loaded([OLD[0]], "v1", None), PL_TRACKS, {}, PL_STATE)["rows_text"] == "1 playlist"
+    # files out of place with no playlist left: nothing to tidy into, so no badge
+    away = {**PL_STATE, "tracks": {**PL_STATE["tracks"], "a": {**PL_STATE["tracks"]["a"], "folder": "Powertrance"}}}
+    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, away)["tidy"]["waiting"] == 1
+    none = views.playlists(Loaded([], "", None), {}, {}, away)
+    assert (none["rows_text"], none["tidy"]["waiting"]) == ("0 playlists", 0)
+
+
 def test_an_added_playlist_says_its_found_line_its_read_line_and_what_it_says_switched_off():
     info = {"name": "x", "owner_name": "Example Curator", "yours": False, "collaborative": False, "readable": True,
             "image_url": None, "track_count": None, "hint": "h"}

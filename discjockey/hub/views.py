@@ -39,7 +39,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      limit_suggestion, minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps,
                      playlist_found_line, playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line,
                      playlist_remove_body, playlist_setup_line, playlist_track_note, plural, rename_headline,
-                     reroute_headline, save_headline, short_day, signal_latest, signal_title, today_line, tracks_move,
+                     reroute_headline, rows_text, save_headline, short_day, signal_latest, signal_title, today_line, tracks_move,
                      undo_going, unknown_text, verdict_sub, verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
@@ -3051,8 +3051,8 @@ def playlists(loaded: pf.Loaded, tracks_by_id: dict, infos: dict, state: dict, c
     return {"version": loaded.version, "problem": loaded.problem, "rows": [{**r, **playlist_row_lines(r)} for r in rows],
             "overlaps": overlap, "overlap_count": len(overlap), "overlap_unit": overlap_unit(len(overlap)),
             "overlap_text": overlap_text(len(overlap)), "overlap_cards": overlap_cards(overlap, rows),
-            "empty": None if loaded.rows else "no_playlists",
-            "tidy": {"waiting": out_of_place(state), "blocked": not rows,
+            "rows_text": rows_text(len(rows)), "empty": None if loaded.rows else "no_playlists",
+            "tidy": {"waiting": out_of_place(state) if rows else 0, "blocked": not rows,
                      "blocked_text": None if rows else TIDY_NO_PLAYLISTS}}
 
 

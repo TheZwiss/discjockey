@@ -7,26 +7,23 @@
   // service's logo and the engine's `setup_text` ("name" · owner · N tracks), from the same playlists() rows; never
   // the raw link.
   import { api, runJob } from '$lib/bridge/client';
-  import type { AddedPlaylist, PlaylistLine as Line, ProblemKind } from '$lib/bridge/types';
+  import type { AddedPlaylist, PlaylistLine as Line, Playlists, ProblemKind } from '$lib/bridge/types';
   import { AddRow, Cover, Hint, LinkGuide, ListRow, ProblemCard, Skeleton, Surface } from '$lib/components';
-  import { plural } from '$lib/format';
-  import { draftFrom, lines, loadedFrom, type Loaded } from '../playlists/changeModel';
+  import { lines } from '../playlists/changeModel';
   import PlaylistLine from '../playlists/PlaylistLine.svelte';
 
   let { onchanged }: { onchanged: () => void } = $props();
 
-  let loaded = $state<Loaded | null>(null);
+  let pl = $state<Playlists | null>(null);
   let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
   let saveError = $state<{ kind: ProblemKind; message: string } | null>(null);
 
-  async function load(): Promise<Loaded | null> {
+  async function load(): Promise<void> {
     const r = await api.playlists();
-    if (r.ok) { loaded = loadedFrom(r); loadError = null; } else loadError = { kind: r.kind, message: r.message };
-    return r.ok ? loaded : null;
+    if (r.ok) { pl = r; loadError = null; } else loadError = { kind: r.kind, message: r.message };
   }
   void load();
 
-  const draft = $derived(loaded ? draftFrom(loaded) : []);
   let guideOpen = $state(false);
 
   /** true when the playlist is in playlists.txt; else the problem shows and AddRow keeps the playlist for a retry. One
@@ -48,7 +45,7 @@
 
 <Surface kind="card" label="Add a playlist"
   summary="Discjockey keeps each playlist's tracks in a folder of its own." data-test="playlist-add">
-  <AddRow lines={lines(draft)} filled={!draft.length} onadd={added} />
+  <AddRow lines={lines(pl?.rows ?? [])} empty={pl?.empty} onadd={added} />
   {#if saveError}
     <div class="problem" data-test="playlist-error">
       <ProblemCard alert compact kind={saveError.kind} message={saveError.message} />
@@ -56,18 +53,18 @@
   {/if}
 </Surface>
 
-{#if loadError && !loaded}
+{#if loadError && !pl}
   <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => void load()} />
-{:else if !loaded}
+{:else if !pl}
   <Skeleton shape="card" height={80} />
-{:else if draft.length}
-  <Surface kind="list" label="Your playlists" summary={plural(draft.length, 'playlist')}
+{:else if !pl.empty}
+  <Surface kind="list" label="Your playlists" summary={pl.rows_text}
     style="--row-cols: 28px minmax(0, 1fr)" data-test="playlist-list">
-    {#each draft as r (r.key)}
+    {#each pl.rows as r (r.place)}
       <ListRow height={52} test="playlist-row" title={r.setup_tone === 'problem' ? r.setup_text : undefined}>
         {#snippet lead()}<Cover url={r.info?.image_url ?? null} seed={r.link} size={28} />{/snippet}
         {#snippet name()}<span class="fname">{r.folder}</span>{/snippet}
-        {#snippet sub()}<PlaylistLine service={r.service} service_name={r.service_name} text={r.setup_text} tone={r.setup_tone} />{/snippet}
+        {#snippet sub()}<PlaylistLine service={r.service} serviceName={r.service_name} text={r.setup_text} tone={r.setup_tone} />{/snippet}
       </ListRow>
     {/each}
   </Surface>

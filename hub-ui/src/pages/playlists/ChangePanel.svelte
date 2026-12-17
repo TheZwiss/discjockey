@@ -22,9 +22,9 @@
   import type { MoveBatches, PlaylistLine, PlaylistTrack, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
   import { dataVersion, networkReadsAllowed } from '$lib/stores/hub';
   import { artistTitle, noun, runWhen, signed } from '$lib/format';
+  import { PREVIEW_DEBOUNCE_MS, previewRequests } from '$lib/previewRequests';
   import {
-    NO_PREVIEW, PREVIEW_AFTER_SYNC, PREVIEW_DEBOUNCE_MS, panelFor, previewRequests,
-    type Panel as PanelState, type PanelTab, type PreviewState,
+    NO_PREVIEW, PREVIEW_AFTER_SYNC, panelFor, shownFolders, type Panel as PanelState, type PanelTab, type PreviewState,
   } from './changeModel';
   import TidyList from './TidyList.svelte';
   import {
@@ -75,7 +75,7 @@
     ask(lines, id);
   }
 
-  const panel = $derived(panelFor(dirty, preview, playlists?.overlaps ?? []));
+  const panel = $derived(panelFor(dirty, preview));
   $effect(() => { onpanel(panel); });
 
   // ---------- the save question ----------
@@ -118,7 +118,7 @@
   // the folders the engine says to show (`shown`: a switched-off playlist's folder keeps its files, issue 38), the scale
   // of their bars the biggest change
   const bars = $derived.by(() => {
-    const rows = p && !q ? p.folders.filter((f) => f.shown).map((f) => ({ f, gain: f.delta > 0 })) : [];
+    const rows = p && !q ? shownFolders(p).map((f) => ({ f, gain: f.delta > 0 })) : [];
     return { rows, max: Math.max(0, ...rows.map((r) => Math.abs(r.f.delta))) };
   });
   const routes = $derived(p && !q ? p.routes : []);

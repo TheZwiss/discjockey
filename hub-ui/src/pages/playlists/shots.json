@@ -855,5 +855,72 @@
     "wait": "[data-test=row-Liked_music]"
    }
   ]
+ },
+ {
+  "name": "playlists-add-folder-taken",
+  "route": "#/playlists",
+  "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
+  "steps": [
+   {
+    "wait": "[data-test=row-Powertrance]"
+   },
+   {
+    "fill": [
+     "[data-test=add-row] input",
+     "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+    ]
+   },
+   {
+    "click": "[data-test=add-button]"
+   },
+   {
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
+   },
+   {
+    "fill": [
+     "[data-test=add-result] input[name=new-folder]",
+     "Powertrance"
+    ]
+   },
+   {
+    "wait": "[data-test=add-result] .hint.bad"
+   },
+   {
+    "wait": "[data-test=add-keep][aria-disabled=true]"
+   },
+   {
+    "sleep": 300
+   }
+  ]
+ },
+ {
+  "name": "playlists-rename-taken-name",
+  "route": "#/playlists",
+  "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
+  "steps": [
+   {
+    "wait": "[data-test=row-Powertrance]"
+   },
+   {
+    "click": "[data-test=more-Powertrance]"
+   },
+   {
+    "click": "[data-test=rename-Powertrance]"
+   },
+   {
+    "fill": [
+     "[data-test=row-Powertrance] input",
+     "Bouncy"
+    ]
+   },
+   {
+    "wait": "[data-test=row-Powertrance] .hint.bad"
+   },
+   {
+    "sleep": 300
+   }
+  ]
  }
 ]
