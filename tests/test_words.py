@@ -144,5 +144,8 @@ def test_a_found_playlist_line_leaves_out_what_is_not_known_and_a_track_note_nee
     assert words.playlist_found_line("Spotify", "", None) == "Spotify"
     assert words.playlist_found_line("Spotify", "", 1) == "Spotify · 1 track"
     assert words.playlist_read_line(True) != words.playlist_read_line(False)
-    assert words.playlist_track_note(False, True) == "never download"
-    assert words.playlist_track_note(True, True) is None and words.playlist_track_note(False, False) is None
+    assert words.playlist_track_note(False, True, False) == "never download"
+    assert words.playlist_track_note(False, True, True) == "never download"
+    assert words.playlist_track_note(False, False, False) == "not downloaded yet"
+    assert words.playlist_track_note(True, True, True) is None and words.playlist_track_note(True, False, True) is None
+    assert words.playlist_track_note(False, False, True) is None  # a file whose quality is not known says nothing
