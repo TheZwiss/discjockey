@@ -3,6 +3,7 @@ Problem        none
 Overlap count  2
 Overlap unit   tracks
 Overlap text   in several playlists, downloaded once
+Rows           2 playlists
 Empty          none
 
 Rows
