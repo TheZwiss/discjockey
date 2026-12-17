@@ -147,6 +147,42 @@ export type Source = 'qobuz' | 'youtube_music' | 'soundcloud' | 'youtube' | 'man
 export type SourceHow = 'exact' | 'isrc' | 'name' | 'upload' | 'fallback' | 'chosen';
 /** What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found). */
 export type ErrorKind = 'network' | 'qobuz' | 'other' | 'not_found';
+/**
+ * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
+ * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
+ * button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this list;
+ * it never adds a second one.
+ */
+export type Tone =
+  | 'good'
+  | 'warn'
+  | 'problem'
+  | 'none'
+  | 'info'
+  | 'muted'
+  | 'accent'
+  | 'default'
+  | 'danger'
+  | 'quiet'
+  | 'primary';
+export const TONES: readonly Tone[] = [
+  'good',
+  'warn',
+  'problem',
+  'none',
+  'info',
+  'muted',
+  'accent',
+  'default',
+  'danger',
+  'quiet',
+  'primary',
+];
+/**
+ * What a line of a confirmation promises: what is kept, a step that follows, what is lost, or the file's own
+ * fate.
+ */
+export type OutcomeTone = 'kept' | 'step' | 'lost' | 'file';
 /** One line of playlists.txt as the window edits it. */
 export type PlaylistLine = {
   /** The playlist's folder name in the library. */
@@ -155,6 +191,53 @@ export type PlaylistLine = {
   link: string;
   /** Whether the line is switched on; a switched-off line is left out of the sync. */
   enabled: boolean;
+};
+/** One piece of a sentence with emphasis (`<fact>_parts`): the pieces joined are the sentence. */
+export type TextPart = {
+  /** The words of this piece. */
+  text: string;
+  /** Whether the piece is set in bold. */
+  strong: boolean;
+};
+/** One line of what a confirmation says will happen. */
+export type Outcome = {
+  /** What kind of promise it is. */
+  tone: OutcomeTone;
+  /** The line, in words. */
+  text: string;
+};
+/** A button the answer offers. */
+export type Action = {
+  /** The catalogue method the button calls. */
+  id: string;
+  /** The button's words. */
+  label: string;
+  /** Whether it is the page's main button. */
+  primary: boolean;
+  /** Whether it cannot be pressed now; `blocked_text` says why. */
+  blocked: boolean;
+  /** Why it cannot be pressed, or null when it can. */
+  blocked_text: string | null;
+  /** The command line a person types for the same thing (from the catalogue). */
+  command: string;
+};
+/** What a confirmation says before an act that needs one. */
+export type Confirm = {
+  /** The question. */
+  title: string;
+  /** What it means, in words. */
+  body: string;
+  /** The words of the button that goes ahead. */
+  confirm_label: string;
+  /** How the confirm button looks (`danger` for something that destroys, else `primary`). */
+  tone: Tone;
+};
+/** A status mark and its words: one line of a card's state. */
+export type StatusLine = {
+  /** The mark's colour. */
+  tone: Tone;
+  /** The words next to it. */
+  text: string;
 };
 /** A count for each quality class. */
 export type ByQuality = {
@@ -1565,6 +1648,7 @@ export type RekordboxPreviewAnswer = {
  * Go+ account.
  */
 export type Service = 'qobuz' | 'youtube' | 'soundcloud';
+export const SERVICES: readonly Service[] = ['qobuz', 'youtube', 'soundcloud'];
 /** A browser whose login an account uses. */
 export type Browser = 'safari' | 'chrome' | 'firefox' | 'brave' | 'edge';
 /**
@@ -1883,6 +1967,11 @@ export type LimitCard = {
    * `auto_stop` signal of today.
    */
   paused: boolean;
+  /**
+   * The card's state, a mark and its words: paused today (problem), new warnings (warn), all good (good, with
+   * how many were seen); null when the service is not set up.
+   */
+  status: StatusLine | null;
 };
 /** The dashboard's tiles. */
 export type DashboardTiles = {
@@ -2807,6 +2896,30 @@ export type Assessment = {
   level: number;
   /** The zone's name (careful, normal, faster, fast, risky). */
   label: string;
+  /** The zone's colour: careful and normal good, faster and fast warn, risky problem. */
+  tone: Tone;
+  /** The verdict's title in words ("The recommended pace"). */
+  title_text: string;
+  /** What the verdict means, in words. */
+  sub_text: string;
+};
+/** One amount the "Extra just for today" control offers. */
+export type ExtraOption = {
+  /** The extra, 0 for none. */
+  amount: number;
+  /** The control's words: "None" for 0, else "+5". */
+  label: string;
+};
+/** A what-if number beside the saved one: "2" "days" instead of 3 days. */
+export type LimitCompare = {
+  /** The number: "2", "~16". */
+  value_text: string;
+  /** Its unit: "day", "days", "min", "h". */
+  unit_text: string;
+  /** What it replaces, "instead of 3 days"; null when the words are equal. */
+  was_text: string | null;
+  /** Whether it is better than the saved one: fewer days, a shorter run. */
+  better: boolean;
 };
 /**
  * "What N per day means" while the slider moves (no write). For an account behind Qobuz `days_to_load` is
@@ -2827,6 +2940,18 @@ export type WhatIf = {
   days_to_load: number | null;
   /** How long a run takes, in minutes. */
   run_minutes: number;
+  /** The days next to the saved setting's; null when this or the saved `days_to_load` is null. */
+  days_compare: LimitCompare | null;
+  /**
+   * Why there is no number of days (`days_compare` null): "set by Qobuz" for an account behind Qobuz, else
+   * "nothing to load"; else null.
+   */
+  days_to_load_text: string | null;
+  /**
+   * The run's length next to the saved setting's (the saved setting's own answer compares with itself:
+   * `was_text` null).
+   */
+  run_compare: LimitCompare;
 };
 /** A warning sign without its kind: `new` is after the last "Got it". */
 export type SignalBase = {
@@ -2855,6 +2980,16 @@ export type UsageDay = {
   date: string;
   /** Downloads that counted that day. */
   used: number;
+  /** The name of the zone `used` falls in (0 falls in careful). */
+  zone: string;
+  /** That zone's colour. */
+  tone: Tone;
+  /** Whether it is today, the last day. */
+  today: boolean;
+  /** The label under the bar: "today" or the day of the month. */
+  label_text: string;
+  /** The bar's tooltip: "18 Oct · 3 downloads · careful" (no zone for 0). */
+  tooltip_text: string;
 };
 export type UsageZone = {
   /** The zone's name (careful, normal, faster, fast, risky). */
@@ -2863,6 +2998,10 @@ export type UsageZone = {
   from: number;
   /** Its last limit. */
   to: number;
+  /** Its colour: careful and normal good, faster and fast warn, risky problem. */
+  tone: Tone;
+  /** The limits it covers: "≤ 40", "41–60", "> 100". */
+  range_text: string;
 };
 /** The setting and what the slider offers. */
 export type UsageSetting = {
@@ -2883,6 +3022,55 @@ export type UsageSetting = {
   max: number;
   /** The largest extra for today. */
   extra_max: number;
+  /**
+   * The amounts the extra control offers: 0, 5, 10, 20, 40 and the saved extra, none above `extra_max`,
+   * ascending.
+   */
+  extra_options: ExtraOption[];
+};
+/** The backlog card: the tracks still to load and when they are done at the saved limit. */
+export type LimitBacklog = {
+  /** The tracks still to load; null for an account behind Qobuz (Qobuz sets the pace). */
+  count: number | null;
+  /** "track" or "tracks"; empty when the number is not known. */
+  unit_text: string;
+  /**
+   * When it is done: "done today", "about 3 days at 60 a day", "Nothing waiting to download", "Qobuz sets the
+   * pace".
+   */
+  line_text: string;
+  /** Whether nothing waits or it all fits today. */
+  done: boolean;
+};
+/** One kind of warning sign of a service: what happened, or that it never did. */
+export type LimitSignalRow = {
+  /** The kind of sign. */
+  kind: AnySignalKind;
+  /** True when nothing of this kind happened in the 14 days. */
+  ok: boolean;
+  /** The row's title: "Download refused", or "No refused downloads" when it is quiet. */
+  title: string;
+  /** How many signs of this kind; 0 when quiet. */
+  count: number;
+  /** The newest sign: "18 Oct 21:54 · <message>"; null when quiet. */
+  latest_text: string | null;
+  /** Whether any is after the last "Got it". */
+  new: boolean;
+  /** Days until the kind leaves the 14 days (1 = tomorrow); null when quiet. */
+  clears_in: number | null;
+  /** "clears tomorrow", "clears in 9 days"; null when quiet. */
+  clears_text: string | null;
+  /** The mark's colour: good when quiet, problem for a pause that holds today, else warn. */
+  tone: Tone;
+};
+/** A slower limit to try, after new signs of going too fast. */
+export type LimitSuggestion = {
+  /** The limit to try: the top of the careful zone. */
+  limit: number;
+  /** Why: "Qobuz refused 2 downloads this week." */
+  text: string;
+  /** The mark's colour: problem while the service is paused, else warn. */
+  tone: Tone;
 };
 /** What every service's page has: today, the last 14 days, the setting, its meaning and the last download. */
 export type UsageBase = {
@@ -2926,6 +3114,37 @@ export type ServiceUsage = UsageBase & {
    * premium_missing, download_rejected, auto_stop; SoundCloud the same without bot_check.
    */
   signal_summary: Record<string, number>;
+  /** Whether the service is paused (its card's value). */
+  paused: boolean;
+  /** What is left of today's allowance; 0 while paused. */
+  left_today: number;
+  /** Where today's allowance comes from: "60 + 20 carried over", "60 + 10 extra", "60 a day". */
+  today_text: string;
+  /** "last download 21:47" (today) or "last download 18 Oct"; null before the first. */
+  last_download_text: string | null;
+  /** The backlog card. */
+  backlog: LimitBacklog;
+  /** Downloads in the last 14 days. */
+  days_used: number;
+  /** "37 downloads", "1 download". */
+  days_used_text: string;
+  /** How many kinds of warning sign happened in the 14 days. */
+  warning_kinds: number;
+  /** Whether any warning sign is after the last "Got it". */
+  any_new: boolean;
+  /** The warning-signs card's colour: problem while paused, warn when any is new, else default. */
+  signals_tone: Tone;
+  /** What "Got it" leaves it at: problem while paused, else default. */
+  signals_seen_tone: Tone;
+  /**
+   * One row per kind of the service: the kinds that happened first (newest sign first), then the quiet ones in
+   * the service's order.
+   */
+  signals_by_kind: LimitSignalRow[];
+  /** What Discjockey watches: every kind's quiet title joined with " · ", ending with a full stop. */
+  watched_text: string;
+  /** A slower limit to try at the saved limit; null when there is none. */
+  suggestion: LimitSuggestion | null;
 };
 /** The Download limits page. */
 export type Limits = {
@@ -2935,6 +3154,15 @@ export type Limits = {
   cards: LimitCard[];
   /** The page of that service; null when it is not set up. */
   usage: ServiceUsage | null;
+  /**
+   * The service the page opens on without one asked for: the first set-up service in quality order, else
+   * Qobuz.
+   */
+  default_service: Service;
+  /** Whether any service is set up. */
+  any_set_up: boolean;
+  /** The page service's name (also when it is not set up). */
+  name: string;
 };
 /** The run history. */
 export type Runs = {

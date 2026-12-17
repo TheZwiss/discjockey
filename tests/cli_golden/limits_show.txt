@@ -1,18 +1,31 @@
-Service  qobuz
+Service          qobuz
+Default service  qobuz
+Any set up       yes
+Name             Qobuz
 
 Cards
-Service     Name             Set up  Used  Allowance  Warnings  New warnings  Paused
-qobuz       Qobuz            yes     0     80         0         0             no
-youtube     YouTube Premium  no      0     0          0         0             no
-soundcloud  SoundCloud Go+   no      0     0          0         0             no
+Service     Name             Set up  Used  Allowance  Warnings  New warnings  Paused  Status
+qobuz       Qobuz            yes     0     80         0         0             no      tone: good, text: All good
+youtube     YouTube Premium  no      0     0          0         0             no      none
+soundcloud  SoundCloud Go+   no      0     0          0         0             no      none
 3 of 3 shown
 
 Usage
-Service        qobuz
-Name           Qobuz
-Behind         none
-Signals        none
-Last download  none
+Service            qobuz
+Name               Qobuz
+Behind             none
+Signals            none
+Paused             no
+Left today         80
+Today              60 + 20 carried over
+Last download      none
+Days used          0 downloads
+Warning kinds      0
+Any new            no
+Signals tone       default
+Signals seen tone  default
+Watched text       Login always worked · No failed searches · No refused downloads · No preview-only files · Lengths always matched · Never paused.
+Suggestion         none
 
 Usage › Today
 Used        0
@@ -23,21 +36,21 @@ Extra       0
 Remaining   80
 
 Usage › Days
-Date        Used
-2026-10-07  0
-2026-10-08  0
-2026-10-09  0
-2026-10-10  0
-2026-10-11  0
-2026-10-12  0
-2026-10-13  0
-2026-10-14  0
-2026-10-15  0
-2026-10-16  0
-2026-10-17  0
-2026-10-18  0
-2026-10-19  0
-2026-10-20  0
+Date        Used  Zone     Tone  Today  Label text  Tooltip text
+2026-10-07  0     careful  good  no     7           7 Oct · 0 downloads
+2026-10-08  0     careful  good  no     8           8 Oct · 0 downloads
+2026-10-09  0     careful  good  no     9           9 Oct · 0 downloads
+2026-10-10  0     careful  good  no     10          10 Oct · 0 downloads
+2026-10-11  0     careful  good  no     11          11 Oct · 0 downloads
+2026-10-12  0     careful  good  no     12          12 Oct · 0 downloads
+2026-10-13  0     careful  good  no     13          13 Oct · 0 downloads
+2026-10-14  0     careful  good  no     14          14 Oct · 0 downloads
+2026-10-15  0     careful  good  no     15          15 Oct · 0 downloads
+2026-10-16  0     careful  good  no     16          16 Oct · 0 downloads
+2026-10-17  0     careful  good  no     17          17 Oct · 0 downloads
+2026-10-18  0     careful  good  no     18          18 Oct · 0 downloads
+2026-10-19  0     careful  good  no     19          19 Oct · 0 downloads
+2026-10-20  0     careful  good  yes    today       20 Oct · 0 downloads
 14 of 14 shown
 
 Usage › Still to load
@@ -54,29 +67,51 @@ Max          500
 Extra max    200
 
 Usage › Setting › Zones
-Name     From  To
-careful  1     40
-normal   41    60
-faster   61    79
-fast     80    100
-risky    101   500
+Name     From  To   Tone     Range text
+careful  1     40   good     ≤ 40
+normal   41    60   good     41–60
+faster   61    79   warn     61–79
+fast     80    100  warn     80–100
+risky    101   500  problem  > 100
+5 of 5 shown
+
+Usage › Setting › Extra options
+Amount  Label
+0       None
+5       +5
+10      +10
+20      +20
+40      +40
 5 of 5 shown
 
 Usage › Assessment
-Level  2
-Label  normal
+Level       2
+Label       normal
+Tone        good
+Title text  The recommended pace
+Sub text    Steady, like someone who listens a lot.
 
 Usage › What if
 Limit            60
 Extra today      0
 Allowance today  80
 Remaining today  80
-Days to load     none
 Run minutes      70
+Days compare     none
+Days to load     nothing to load
 
 Usage › What if › Assessment
-Level  2
-Label  normal
+Level       2
+Label       normal
+Tone        good
+Title text  The recommended pace
+Sub text    Steady, like someone who listens a lot.
+
+Usage › What if › Run compare
+Value text  ~70
+Unit text   min
+Was text    none
+Better      no
 
 Usage › Signal summary
 Login failed       0
@@ -85,3 +120,19 @@ Download rejected  0
 Preview only       0
 Duration mismatch  0
 Auto stop          0
+
+Usage › Signals by kind
+Kind               Ok   Title                   Count  Latest text  New  Clears in  Clears text  Tone
+login_failed       yes  Login always worked     0      none         no   none       none         good
+search_failed      yes  No failed searches      0      none         no   none       none         good
+download_rejected  yes  No refused downloads    0      none         no   none       none         good
+preview_only       yes  No preview-only files   0      none         no   none       none         good
+duration_mismatch  yes  Lengths always matched  0      none         no   none       none         good
+auto_stop          yes  Never paused            0      none         no   none       none         good
+6 of 6 shown
+
+Usage › Backlog
+Count      0
+Unit text  tracks
+Line text  Nothing waiting to download
+Done       yes

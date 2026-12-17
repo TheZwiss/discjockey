@@ -10,9 +10,27 @@ QOBUZ_ZONES = [{"name": "careful", "from": 1, "to": 40}, {"name": "normal", "fro
 
 def test_qobuz_zones_and_assessment_stay_as_before():
     assert ac.zones("qobuz") == QOBUZ_ZONES
-    expected = {1: 1, 40: 1, 41: 2, 60: 2, 61: 3, 80: 3, 81: 4, 100: 4, 101: 5, 500: 5}
+    expected = {1: 1, 40: 1, 41: 2, 60: 2, 61: 3, 79: 3, 80: 4, 81: 4, 100: 4, 101: 5, 500: 5}
     assert {limit: ac.assessment("qobuz", limit)["level"] for limit in expected} == expected
     assert ac.assessment("qobuz", 60) == {"level": 2, "label": "normal"}
+
+
+@pytest.mark.parametrize("service", ac.SERVICES)
+def test_assessment_is_the_zone(service):
+    """One zone table: the verdict's word is the name of the zone that holds the limit, so 79 and 80 cannot give two
+    answers to one question."""
+    table = ac.zones(service)
+    for n in range(1, ac.MAX_LIMIT + 1):
+        zone, said = ac.zone_of(service, n), ac.assessment(service, n)
+        assert zone["from"] <= n <= zone["to"]
+        assert said["label"] == zone["name"] and said["level"] == ac.zone_index(n, table) + 1
+    assert not hasattr(ac, "ASSESSMENT_TOPS")
+
+
+def test_zone_index_clamps_to_the_ends():
+    table = ac.zones("qobuz")
+    assert [ac.zone_index(v, table) for v in (0, 1, 40, 41, 79, 80, 100, 101, 600)] == [0, 0, 0, 1, 2, 3, 3, 4, 4]
+    assert ac.ZONE_TONES == ("good", "good", "warn", "warn", "problem") and len(ac.ZONE_TONES) == len(ac.ZONE_NAMES)
 
 
 def test_youtube_is_stricter():

@@ -1225,3 +1225,26 @@ only wraps them and the window shows the engine's words.
   `trash_twelve` (twelve files go at once, ten playlist songs and two of the user's own, all held by rekordbox: the
   question's list scrolls inside the dialog) and `removal_not_found` (a Not found song whose next try is due, t3: its
   menu offers Never download).
+
+## Phase 6 fields (issue 39, phase 6)
+
+Phase 6 moves every fact and sentence a window page derives into the answer, so the window shows and the command line
+prints the same words. Rules, in force for every field of this phase: (D4.1) a sentence is a function of
+`discjockey/words.py` (a data word next to its facts), never a literal in `views.py` or `api.py`; the builder only calls
+it. (D4.2) a fact is a bare field (`count`, `paused`, `tone`), its words are `<fact>_text`, a sentence with emphasis is
+`<fact>_parts` (a list of `TextPart`); a field that the window used to compute is named after the fact, not the
+window's variable. (D4.3) the shared shapes are declared once in `shapes/common.py`: `Tone` (the one list of colour
+words, exported as `TONES`; a group extends it, never adds a second), `OutcomeTone`, `TextPart {text, strong}`,
+`Outcome {tone, text}`, `Action {id, label, primary, blocked, blocked_text, command}` (`id` the method the button
+calls, `command` what a person types), `Confirm {title, body, confirm_label, tone}` and `StatusLine {tone, text}` (a
+mark and its words); `Action`, `Confirm`, `Outcome` and `TextPart` are declared before an answer uses them, and the
+later groups' shapes extend them. (D4.4) one commit changes the shape, the builder, `words.py`, the fake, the case file
+and the goldens together. (D4.6) the cases of a function are `tests/fixtures/parity/<area>.json` (`{id, fn, args,
+expect}`): `tests/test_parity_cases.py` runs them on Python, `fake/parity.test.ts` on the fake's twin and
+`fake/parity.window.test.ts` on the window's own function while it still exists; a case naming no function, and a
+function no case uses, fail. The first area is Download limits (V6.9): `limits` and `limits_what_if` carry the zone,
+tone and words of every number the page shows (`UsageZone.tone`/`range_text`, `UsageDay.zone`/`tone`/`label_text`/
+`tooltip_text`, `Assessment.tone`/`title_text`/`sub_text`, `WhatIf.days_compare`/`run_compare`, `ServiceUsage.backlog`/
+`signals_by_kind`/`suggestion`/`today_text`/`last_download_text`, `LimitCard.status`, `Limits.default_service`), and
+`accounts.zones` is the only zone table (`assessment` is the zone that holds the limit, so 79 and 80 cannot answer one
+question twice).

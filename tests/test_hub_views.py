@@ -98,10 +98,13 @@ def test_still_to_load_with_nothing_left_today_does_not_fit_today():
 
 
 @pytest.mark.parametrize("limit,level,label", [(10, 1, "careful"), (40, 1, "careful"), (41, 2, "normal"),
-                                               (60, 2, "normal"), (80, 3, "faster"), (90, 4, "fast"),
+                                               (60, 2, "normal"), (80, 4, "fast"), (90, 4, "fast"),
                                                (100, 4, "fast"), (101, 5, "risky")])
 def test_assessment(limit, level, label):
-    assert views.assessment(limit) == {"level": level, "label": label}
+    got = views.assessment(limit)
+    assert (got["level"], got["label"]) == (level, label)
+    assert got["tone"] == ("good", "good", "warn", "warn", "problem")[level - 1]
+    assert got["title_text"] and got["sub_text"]
 
 
 def test_budget_numbers_with_carry_over_and_extra():
@@ -382,12 +385,13 @@ def test_limits_page_for_qobuz():
     read = read_with([a("acquire", f"t{i}", "new") for i in range(250)], s)
     q = views.limits("qobuz", s, Settings(60), read.prep, TODAY)["usage"]
     assert q["today"]["used"] == 37 and q["today"]["allowance"] == 60
-    assert len(q["days"]) == 14 and q["days"][0] == {"date": "2026-10-07", "used": 12}
-    assert q["days"][-1] == {"date": "2026-10-20", "used": 37}
+    assert len(q["days"]) == 14 and q["days"][0]["date"] == "2026-10-07" and q["days"][0]["used"] == 12
+    assert q["days"][-1]["date"] == "2026-10-20" and q["days"][-1]["used"] == 37
     assert q["still_to_load"] == {"count": 250, "days": 1 + 4, "fits_today": False}
     assert [x["kind"] for x in q["signals"]] == ["duration_mismatch", "auto_stop"]
     assert q["signal_summary"]["auto_stop"] == 1 and q["signal_summary"]["login_failed"] == 0
-    assert q["assessment"] == {"level": 2, "label": "normal"} and q["setting"]["recommended"] == 60
+    assert q["assessment"]["level"] == 2 and q["assessment"]["label"] == "normal"
+    assert q["setting"]["recommended"] == 60
 
 
 def test_limits_what_if_for_qobuz():
@@ -395,7 +399,7 @@ def test_limits_what_if_for_qobuz():
     s["qobuz_usage"]["days"] = {"2026-10-19": 60, "2026-10-20": 37}
     read = read_with([a("acquire", f"t{i}", "new") for i in range(250)], s)
     w = views.limits_what_if("qobuz", 90, 20, s, Settings(60), read.prep, TODAY)
-    assert w["assessment"] == {"level": 4, "label": "fast"}
+    assert (w["assessment"]["level"], w["assessment"]["label"]) == (4, "fast")
     assert (w["allowance_today"], w["remaining_today"]) == (90 + 30 + 20, 103)  # carry-over follows the limit
     assert w["days_to_load"] == 1 + 2 and w["run_minutes"] == 105
 
@@ -1255,8 +1259,9 @@ def test_limit_cards():
     cards = views.limit_cards(s, YT, TODAY)
     assert [c["service"] for c in cards] == ["qobuz", "youtube", "soundcloud"]
     assert cards[1] == {"service": "youtube", "name": "YouTube Premium", "set_up": True, "used": 3, "allowance": 30,
-                        "warnings": 2, "new_warnings": 2, "paused": True}
-    assert cards[2]["set_up"] is False
+                        "warnings": 2, "new_warnings": 2, "paused": True,
+                        "status": {"tone": "problem", "text": "Paused today"}}
+    assert cards[2]["set_up"] is False and cards[2]["status"] is None
 
 
 def test_a_card_is_paused_by_the_stored_streak_until_the_next_sync_starts():
@@ -1286,7 +1291,8 @@ def test_limits_for_youtube_use_its_own_zones_signals_and_numbers():
     read = read_with([a("acquire", f"t{i}", "new") for i in range(12)], s)
     u = views.limits("youtube", s, YT, read.prep, TODAY)["usage"]
     assert (u["service"], u["name"], u["behind"]) == ("youtube", "YouTube Premium", "Qobuz")
-    assert u["setting"]["recommended"] == 30 and u["setting"]["zones"][1] == {"name": "normal", "from": 21, "to": 30}
+    assert u["setting"]["recommended"] == 30 and u["setting"]["zones"][1] == {
+        "name": "normal", "from": 21, "to": 30, "tone": "good", "range_text": "21–30"}
     assert u["signal_summary"] == {"cookies_unreadable": 0, "bot_check": 0, "rate_limited": 0, "refused": 0,
                                    "premium_missing": 1, "download_rejected": 0, "auto_stop": 0}
     assert views.limits("soundcloud", s, YT, read.prep, TODAY)["usage"] is None
@@ -1298,8 +1304,81 @@ def test_limits_what_if_for_an_account():
     settings = Settings(qobuz_skipped=True, accounts=YT.accounts)
     read = read_with([a("acquire", f"t{i}", "new") for i in range(50)], s)
     w = views.limits_what_if("youtube", 45, 0, s, settings, read.prep, TODAY)
-    assert w["assessment"] == {"level": 3, "label": "faster"}
+    assert (w["assessment"]["level"], w["assessment"]["label"]) == (3, "faster")
     assert (w["allowance_today"], w["remaining_today"], w["days_to_load"]) == (45, 42, 2)
+
+
+def test_limits_page_fields():
+    """The words and facts the Download limits page shows, said once (phase 6, V6.9)."""
+    # a paused account behind Qobuz: its auto-stop signal of today
+    s = state()
+    s["youtube_usage"] = {"days": {"2026-10-19": 30, "2026-10-20": 3}, "last_download": "2026-10-20T21:47:03", "signals": [
+        {"time": "2026-10-20T10:00:00", "kind": "bot_check", "message": "x"},
+        {"time": "2026-10-20T10:01:00", "kind": "auto_stop", "message": "y"}]}
+    read = read_with([a("acquire", f"t{i}", "new") for i in range(12)], s)
+    page = views.limits("youtube", s, YT, read.prep, TODAY)
+    u = page["usage"]
+    assert (page["name"], page["any_set_up"], page["default_service"]) == ("YouTube Premium", True, "qobuz")
+    assert page["cards"][1]["status"] == {"tone": "problem", "text": "Paused today"}
+    assert (u["paused"], u["left_today"], u["signals_tone"], u["signals_seen_tone"]) == (True, 0, "problem", "problem")
+    assert (u["any_new"], u["warning_kinds"]) == (True, 2)
+    rows = {r["kind"]: r for r in u["signals_by_kind"]}
+    assert [r["kind"] for r in u["signals_by_kind"]][:2] == ["auto_stop", "bot_check"]  # newest first
+    assert rows["auto_stop"]["tone"] == "problem" and rows["bot_check"]["tone"] == "warn"
+    assert rows["auto_stop"]["latest_text"] == "20 Oct 10:01 · y" and rows["auto_stop"]["clears_text"] == "clears in 14 days"
+    assert rows["refused"] == {"kind": "refused", "ok": True, "title": "No refused requests", "count": 0,
+                               "latest_text": None, "new": False, "clears_in": None, "clears_text": None, "tone": "good"}
+    assert u["watched_text"].startswith("Browser login always readable · No “not a bot” checks") and u["watched_text"].endswith(".")
+    assert u["last_download_text"] == "last download 21:47" and u["today_text"] == "30 a day"
+    # behind Qobuz: the count and the days are Qobuz's
+    assert u["behind"] == "Qobuz" and u["backlog"] == {"count": None, "unit_text": "", "line_text": "Qobuz sets the pace",
+                                                        "done": False}
+    assert u["what_if"]["days_compare"] is None and u["what_if"]["days_to_load_text"] == "set by Qobuz"
+    # the days: `today` only on the last one, its words and zone
+    assert [d["today"] for d in u["days"]] == [False] * 13 + [True]
+    assert (u["days"][-1]["label_text"], u["days"][-2]["label_text"], u["days"][-2]["zone"], u["days"][-2]["tone"]) == (
+        "today", "19", "normal", "good")
+    assert u["days"][-2]["tooltip_text"] == "19 Oct · 30 downloads · normal"
+    assert (u["days"][0]["zone"], u["days"][0]["tooltip_text"]) == ("careful", "7 Oct · 0 downloads")
+    assert (u["days_used"], u["days_used_text"]) == (33, "33 downloads")
+    # two new pace signs above the careful top (20): a tie of one each, so not the auto-stop names it
+    assert u["suggestion"] == {"limit": 20, "text": "YouTube Premium asked once whether you're a bot this week.",
+                               "tone": "problem"}
+    # a service that is not set up: no usage, but the page still says whose it is
+    off = views.limits("soundcloud", s, YT, read.prep, TODAY)
+    assert off["usage"] is None and off["name"] == "SoundCloud Go+" and off["any_set_up"] is True
+    assert views.limits("qobuz", s, Settings(qobuz_skipped=True), read.prep, TODAY)["default_service"] == "qobuz"
+    nothing = views.limits("youtube", s, Settings(qobuz_skipped=True), read.prep, TODAY)
+    assert (nothing["any_set_up"], nothing["usage"], nothing["cards"][0]["status"]) == (False, None, None)
+    # Qobuz with a saved extra of 15: the strip keeps it, and the saved what-if compares with itself
+    q = state()
+    q["qobuz_usage"]["days"] = {"2026-10-19": 60, "2026-10-20": 37}
+    big = read_with([a("acquire", f"t{i}", "new") for i in range(250)], q)
+    qu = views.limits("qobuz", q, Settings(60, "2026-10-20", 15), big.prep, TODAY)["usage"]
+    assert [o["amount"] for o in qu["setting"]["extra_options"]] == [0, 5, 10, 15, 20, 40]
+    assert [o["label"] for o in qu["setting"]["extra_options"]][:2] == ["None", "+5"]
+    assert qu["what_if"]["days_compare"]["was_text"] is None and qu["what_if"]["days_compare"]["better"] is False
+    assert qu["what_if"]["run_compare"]["was_text"] is None
+    assert qu["backlog"]["count"] == 250 and qu["backlog"]["unit_text"] == "tracks" and qu["backlog"]["done"] is False
+    assert qu["backlog"]["line_text"] == "about 5 days at 60 a day"
+    assert qu["today_text"] == "60 + 15 extra"
+    assert qu["left_today"] == qu["today"]["remaining"] and qu["paused"] is False
+    # another limit is compared with the saved one
+    w = views.limits_what_if("qobuz", 90, 0, q, Settings(60, "2026-10-20", 15), big.prep, TODAY)
+    assert w["days_compare"]["unit_text"] == "days" and w["days_compare"]["better"] is True
+    assert w["days_compare"]["was_text"].startswith("instead of ")
+    assert w["run_compare"]["better"] is False and w["run_compare"]["was_text"].startswith("instead of ~")
+    assert w["days_to_load_text"] is None
+
+
+def test_the_suggestion_names_the_most_frequent_pace_sign():
+    s = state()
+    s["qobuz_usage"]["signals"] = [{"time": "2026-10-20T10:00:00", "kind": "auto_stop", "message": "x"},
+                                   {"time": "2026-10-20T10:01:00", "kind": "download_rejected", "message": "y"},
+                                   {"time": "2026-10-20T10:02:00", "kind": "download_rejected", "message": "z"}]
+    read = read_with([], s)
+    u = views.limits("qobuz", s, Settings(60), read.prep, TODAY)["usage"]
+    assert u["suggestion"] == {"limit": 40, "text": "Qobuz refused 2 downloads this week.", "tone": "warn"}
 
 
 def test_sidebar_warning_dot():

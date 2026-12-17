@@ -71,6 +71,19 @@ ErrorKind = alias(
     "ErrorKind", Literal["network", "qobuz", "other", "not_found"],
     doc="What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found).")
 
+Tone = alias(
+    "Tone",
+    Literal["good", "warn", "problem", "none", "info", "muted", "accent", "default", "danger", "quiet", "primary"],
+    const="TONES",
+    doc="The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow, "
+        "`problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a "
+        "button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this "
+        "list; it never adds a second one.")
+OutcomeTone = alias(
+    "OutcomeTone", Literal["kept", "step", "lost", "file"],
+    doc="What a line of a confirmation promises: what is kept, a step that follows, what is lost, or the file's own "
+        "fate.")
+
 
 @shape
 class PlaylistLine(TypedDict):
@@ -78,6 +91,47 @@ class PlaylistLine(TypedDict):
     folder: Annotated[str, F("The playlist's folder name in the library.")]
     link: Annotated[str, F("The playlist's link.")]
     enabled: Annotated[bool, F("Whether the line is switched on; a switched-off line is left out of the sync.")]
+
+
+@shape
+class TextPart(TypedDict):
+    """One piece of a sentence with emphasis (`<fact>_parts`): the pieces joined are the sentence."""
+    text: Annotated[str, F("The words of this piece.")]
+    strong: Annotated[bool, F("Whether the piece is set in bold.")]
+
+
+@shape
+class Outcome(TypedDict):
+    """One line of what a confirmation says will happen."""
+    tone: Annotated[OutcomeTone, F("What kind of promise it is.")]
+    text: Annotated[str, F("The line, in words.")]
+
+
+@shape
+class Action(TypedDict):
+    """A button the answer offers."""
+    id: Annotated[str, F("The catalogue method the button calls.", shown=False)]
+    label: Annotated[str, F("The button's words.")]
+    primary: Annotated[bool, F("Whether it is the page's main button.")]
+    blocked: Annotated[bool, F("Whether it cannot be pressed now; `blocked_text` says why.")]
+    blocked_text: Annotated[str | None, F("Why it cannot be pressed, or null when it can.")]
+    command: Annotated[str, F("The command line a person types for the same thing (from the catalogue).")]
+
+
+@shape
+class Confirm(TypedDict):
+    """What a confirmation says before an act that needs one."""
+    title: Annotated[str, F("The question.")]
+    body: Annotated[str, F("What it means, in words.")]
+    confirm_label: Annotated[str, F("The words of the button that goes ahead.")]
+    tone: Annotated[Tone, F("How the confirm button looks (`danger` for something that destroys, else `primary`).")]
+
+
+@shape
+class StatusLine(TypedDict):
+    """A status mark and its words: one line of a card's state."""
+    tone: Annotated[Tone, F("The mark's colour.")]
+    text: Annotated[str, F("The words next to it.")]
 
 
 @shape

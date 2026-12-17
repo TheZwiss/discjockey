@@ -61,6 +61,10 @@ Warnings      0
 New warnings  0
 Paused        no
 
+Dashboard › Tiles › Account today › Status
+Tone  good
+Text  All good
+
 Dashboard › Needs you
 Upgrades   0
 Swappable  0

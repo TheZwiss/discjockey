@@ -1,0 +1,61 @@
+"""The parity cases (issue 39, phase 6, D4.4/D4.6): each file of `tests/fixtures/parity/` lists cases `{id, fn, args,
+expect}` of one area's engine functions. The same cases run here on Python and in the window's tests on the fake's
+twin (`hub-ui/src/lib/bridge/fake/parity.test.ts`) and, where the window still has its own function, on that one
+(`parity.window.test.ts`), so an engine word or decision and its fake cannot drift apart.
+
+A case names a function of `REGISTRY` below; a name that is not there fails, and so does a function no case uses. A
+later area adds its file and its functions here and in `fake/parity.ts`."""
+import json
+from pathlib import Path
+
+import pytest
+
+from discjockey import accounts, words
+from discjockey.hub import views
+
+PARITY = Path(__file__).parent / "fixtures" / "parity"
+
+REGISTRY = {
+    "zone_index": accounts.zone_index,
+    "assessment": accounts.assessment,
+    "zone_tone": accounts.ZONE_TONES.__getitem__,
+    "zone_range": words.zone_range,
+    "verdict_title": words.verdict_title,
+    "verdict_sub": words.verdict_sub,
+    "compare_days": views.compare_days,
+    "compare_run": views.compare_run,
+    "extra_options": views.extra_options,
+    "today_line": words.today_line,
+    "last_download": words.last_download,
+    "backlog": views.backlog,
+    "service_status": views.service_status,
+    "default_service": views.default_service,
+    "signals_by_kind": views.signals_by_kind,
+    "clears_text": words.clears_text,
+    "suggestion": views.suggestion,
+    "day_label": words.day_label,
+    "day_tooltip": words.day_tooltip,
+    "signal_latest": words.signal_latest,
+    "downloads_count": words.downloads_count,
+}
+
+
+def cases() -> list[dict]:
+    return [c for path in sorted(PARITY.glob("*.json")) for c in json.loads(path.read_text("utf-8"))["cases"]]
+
+
+def test_case_ids_are_unique():
+    ids = [c["id"] for c in cases()]
+    assert len(ids) == len(set(ids))
+
+
+def test_every_case_names_a_function_and_every_function_has_a_case():
+    named = {c["fn"] for c in cases()}
+    assert named - set(REGISTRY) == set(), "a case names a function that is not in the registry"
+    assert set(REGISTRY) - named == set(), "a registry function has no case"
+
+
+@pytest.mark.parametrize("case", cases(), ids=lambda c: c["id"])
+def test_case(case):
+    got = REGISTRY[case["fn"]](*case["args"])
+    assert json.loads(json.dumps(got)) == case["expect"]  # tuples are lists, as the file says them

@@ -1,5 +1,5 @@
 """The engine's own words that need no screen to test (`discjockey/words.py`)."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -73,3 +73,38 @@ def test_holder_text_says_which_job_where_and_how_far(kind, via, line, said):
 ])
 def test_holder_where_says_where_the_holder_runs(via, said):
     assert words.holder_where(via) == said
+
+
+# --- Download limits (V6.9; the sentences themselves are pinned by tests/fixtures/parity/limits.json) ---
+
+@pytest.mark.parametrize("minutes, said", [(None, ("—", "")), (0, ("~0", "min")), (75, ("~75", "min")),
+                                           (119, ("~119", "min")), (120, ("~2", "h")), (135, ("~2.5", "h")),
+                                           (200, ("~3.5", "h")), (210, ("~3.5", "h"))])
+def test_minutes_estimate_is_minutes_below_two_hours_then_half_hours(minutes, said):
+    assert words.minutes_estimate(minutes) == said
+
+
+def test_a_stored_time_is_read_as_the_local_clock():
+    assert words.clock("2026-10-19T21:47:03") == "21:47"
+    assert words.day_month("2026-10-19T23:59:00", "2026-10-20") == "19 Oct"
+    assert words.day_month("2025-12-31T10:00:00", "2026-01-02") == "31 Dec 2025"  # the year only when another
+    aware = "2026-10-19T21:47:03+00:00"  # a time with an offset is converted to this Mac's clock
+    assert words.clock(aware) == datetime.fromisoformat(aware).astimezone().strftime("%H:%M")
+
+
+def test_last_download_compares_the_local_day_with_today():
+    assert words.last_download("2026-10-20T00:05:00", "2026-10-20") == "last download 00:05"
+    assert words.last_download("2026-10-19T23:55:00", "2026-10-20") == "last download 19 Oct"
+
+
+def test_the_verdict_clamps_its_level():
+    assert words.verdict_title(0) == words.verdict_title(1) and words.verdict_sub(99) == words.verdict_sub(5)
+
+
+def test_every_kind_has_both_titles_and_a_pace_word_for_a_pace_kind_only():
+    from discjockey.accounts import SERVICE_SIGNALS
+    kinds = {k for kinds in SERVICE_SIGNALS.values() for k in kinds}
+    assert set(words.SIGNAL_OK) == set(words.SIGNAL_BAD) == kinds
+    assert set(words.PACE) < kinds and not {"login_failed", "cookies_unreadable"} & set(words.PACE)
+    assert words.limit_suggestion("Qobuz", "search_failed", 3) == "Qobuz failed 3 searches this week."
+    assert words.limit_suggestion("Qobuz", "auto_stop", 1) == "Qobuz made Discjockey pause once this week."

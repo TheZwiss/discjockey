@@ -190,7 +190,7 @@ describe('cardState when stopping or failing', () => {
 describe('the live line counts', () => {
   const budget: Budget = { used: 0, allowance: 60, limit: 60, carry_over: 0, extra: 0, remaining: 60 };
   const card = (service: LimitCard['service']): LimitCard => ({ service, name: '', set_up: true, used: 0,
-    allowance: 30, warnings: 0, new_warnings: 0, paused: false });
+    allowance: 30, warnings: 0, new_warnings: 0, paused: false, status: null });
   it("takes the dashboard's Qobuz count only when Qobuz is set up", () => {
     expect(qobuzFallback({ qobuz_today: budget, account_today: card('qobuz') })).toEqual({ used: 0, allowance: 60 });
     expect(qobuzFallback({ qobuz_today: budget, account_today: card('youtube') })).toBeNull();  // I don't have Qobuz

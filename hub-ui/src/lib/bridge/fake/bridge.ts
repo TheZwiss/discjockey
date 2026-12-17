@@ -353,19 +353,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const summary = (r: (typeof s.runs)[number]) => ({ run_id: r.run_id, id: `report:${r.run_id}`, started: r.started, finished: r.finished,
     duration_s: r.duration_s, exit_code: r.exit_code, counts: r.counts, stopped_after: r.stopped_after,
     auto_upgrade: r.auto_upgrade, kind: 'sync' as const });
-  const assessment = (limit: number) => {
-    const zones = [['careful', 40], ['normal', 60], ['faster', 79], ['fast', 100], ['risky', 500]] as const;
-    const i = zones.findIndex(([, to]) => limit <= to);
-    return { level: i + 1, label: zones[i][0] };
-  };
-  const whatIf = (limit: number, extra_today: number) => {
-    const allowance = limit + s.qobuz.carry_over + extra_today;
-    const remaining = Math.max(0, allowance - s.qobuz.used_today);
-    const count = stillToLoad().count;
-    return { limit, extra_today, assessment: assessment(limit), allowance_today: allowance, remaining_today: remaining,
-      days_to_load: daysToLoad(count, remaining, limit),
-      run_minutes: Math.max(1, Math.round(Math.min(count, remaining) * 0.75)) };
-  };
   const opResult = (t: FakeTrack, section: string, note: string, more: Partial<Result> = {}) => ({
     track_id: t.track_id, result: result(section, t, note, { status: t.status, source: t.source,
       cutoff_hz: t.cutoff_hz, path: pathOf(t), ...more }), recovered: [] as [string, boolean][] });

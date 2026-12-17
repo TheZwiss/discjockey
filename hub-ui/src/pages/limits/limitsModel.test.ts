@@ -70,7 +70,7 @@ describe('today and the backlog', () => {
 });
 
 const card = (over: Partial<LimitCard>): LimitCard => ({ service: 'youtube', name: 'YouTube Premium', set_up: true,
-  used: 3, allowance: 30, warnings: 0, new_warnings: 0, paused: false, ...over });
+  used: 3, allowance: 30, warnings: 0, new_warnings: 0, paused: false, status: null, ...over });
 
 describe('cards', () => {
   it('say how each service is doing, colour plus shape', () => {
