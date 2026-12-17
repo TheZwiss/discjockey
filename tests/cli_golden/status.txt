@@ -1,6 +1,5 @@
-1 thing to look at before a gig.
-
-Jobs  none
+Jobs   none
+Ready  1 thing to look at before a gig.
 
 Dashboard
 Greeting       Good evening
@@ -72,10 +71,24 @@ Not found  1
 Weak       1
 
 Dashboard › Folders
-Folder       Tracks  Lossless share  By quality
-Hard_Bounce  3       0.3333          lossless: 1, good_lossy: 0, weak: 1, fake: 0, missing: 1
-Powertrance  0       none            lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0
+Folder       Tracks  Lossless share
+Hard_Bounce  3       0.3333
+Powertrance  0       none
 2 of 2 shown
+
+Dashboard › Folders › Hard_Bounce › By quality
+Lossless    1
+Good lossy  0
+Weak        1
+Fake        0
+Missing     1
+
+Dashboard › Folders › Powertrance › By quality
+Lossless    0
+Good lossy  0
+Weak        0
+Fake        0
+Missing     0
 
 Nav
 Todo             2
@@ -84,6 +97,11 @@ Not in playlist  0
 Limits warning   no
 
 Ready
-Check        Level    Gig  Text                                                  Count  Next  Person steps
-drives_away  problem  yes  1 watched folder is on a drive that isn't connected.  1      none  id: step:connect_drive, say: Connect the drive Example Stick., then: none
+Check        Level    Gig  Text                                                  Count  Next
+drives_away  problem  yes  1 watched folder is on a drive that isn't connected.  1      none
+1 of 1 shown
+
+Ready › drives_away · problem › Person steps
+Id                  Say                               Then
+step:connect_drive  Connect the drive Example Stick.  none
 1 of 1 shown

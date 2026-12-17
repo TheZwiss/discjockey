@@ -1,5 +1,3 @@
-0 of 0 go back
-
 Batch id      moves:1
 Title         Tidy-up
 Rows          none
@@ -7,3 +5,4 @@ Moving        0
 Warning       none
 Nothing left  yes
 Skipped       0
+Going         0 of 0 go back

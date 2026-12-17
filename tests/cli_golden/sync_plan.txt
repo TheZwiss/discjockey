@@ -36,8 +36,13 @@ Bought         0
 Weekly checks  1
 
 Groups
-Key          Label           Actions
-acquire:new  Download (new)  kind: acquire, reason: new, track_id: t4, artist: Pegassi, title: AEIOU, folder: Hard_Bounce, to_dir: Library/Hard_Bounce, to_not_lossless: no, src: none, cover_url: https://i.scdn.co/image/t4, id: act:acquire:t4:1, in: playlist:0DiscjockeyExampleList, run: 0
+Key          Label
+acquire:new  Download (new)
+1 of 1 shown
+
+Groups › acquire:new · Download (new) › Actions
+Kind     Reason  Track id  Artist   Title  Folder       To dir               To not lossless  Src   Cover url                   Id                In                               Run
+acquire  new     t4        Pegassi  AEIOU  Hard_Bounce  Library/Hard_Bounce  no               none  https://i.scdn.co/image/t4  act:acquire:t4:1  playlist:0DiscjockeyExampleList  0
 1 of 1 shown
 
 Estimate

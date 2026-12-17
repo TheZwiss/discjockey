@@ -1,0 +1,74 @@
+Version        v1
+Problem        none
+Overlap count  2
+Overlap unit   tracks
+Overlap text   in several playlists, downloaded once
+Empty          none
+
+Rows
+Place  Folder       Link                                     Playlist id             Service  Service name  Enabled  Needs setting  Tracks  Info                        Info tone  Setup text                             Setup tone  Off text                   Lossless text
+1      Hard_Bounce  spotify:playlist:0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      none           3       "Hard Bounce 2026" · yours  muted      "Hard Bounce 2026" · yours · 3 tracks  muted       switched off · files stay  2 of 3 lossless
+2      Powertrance  spotify:playlist:3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none           4       not read yet                muted      not read yet                           muted       switched off · files stay  2 of 4 lossless
+2 of 2 shown
+
+Rows › Hard_Bounce · spotify:playlist:0DiscjockeyExampleList › Info
+Name           Hard Bounce 2026
+Owner name     DJ One
+Yours          yes
+Collaborative  no
+Readable       yes
+Image url      none
+Track count    3
+Hint           Follow ≠ own: make your own copy in Spotify.
+
+Rows › Hard_Bounce · spotify:playlist:0DiscjockeyExampleList › Quality
+Lossless    2
+Good lossy  1
+Weak        0
+Fake        0
+Missing     0
+
+Rows › Hard_Bounce · spotify:playlist:0DiscjockeyExampleList › Remove confirm
+Title          Remove this playlist from Discjockey?
+Body           Its files stay in Library/Hard_Bounce.
+Confirm label  Remove
+Tone           danger
+
+Rows › Powertrance · spotify:playlist:3DiscjockeyExampleList › Quality
+Lossless    2
+Good lossy  1
+Weak        0
+Fake        0
+Missing     1
+
+Rows › Powertrance · spotify:playlist:3DiscjockeyExampleList › Remove confirm
+Title          Remove this playlist from Discjockey?
+Body           Its files stay in Library/Powertrance.
+Confirm label  Remove
+Tone           danger
+
+Overlaps
+Track id  Artist  Title  Cover url  Downloaded  Quality     Quality label  Never  Badge  Note text  Folders                   Lands in
+b         Artist  B      none       yes         lossless    LOSSLESS       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+c         Artist  C      none       yes         good_lossy  20.0 kHz       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+2 of 2 shown
+
+Overlap cards
+Folder       Split  Hint text
+Powertrance  no     lands in Hard_Bounce
+1 of 1 shown
+
+Overlap cards › Powertrance · lands in Hard_Bounce › Go to
+To           Count
+Hard_Bounce  2
+1 of 1 shown
+
+Overlap cards › Powertrance · lands in Hard_Bounce › Tracks
+Track id  Artist  Title  Cover url  Downloaded  Quality     Quality label  Never  Badge  Note text  Folders                   Lands in
+b         Artist  B      none       yes         lossless    LOSSLESS       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+c         Artist  C      none       yes         good_lossy  20.0 kHz       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+2 of 2 shown
+
+Tidy
+Waiting  0
+Blocked  no

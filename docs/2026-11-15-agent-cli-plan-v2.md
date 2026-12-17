@@ -135,9 +135,11 @@ It is kept as the brief's unit and not rescaled.
   flag), `--plan`, `--yes` (`needs_yes` from the catalogue, the window's question in `message`), person steps
   (engine data, printed as "Your turn:" lines), the job client (`--wait`, `--detach`, `--jsonl`, Ctrl-C).
 - **Text.** `render/generic.py` turns any payload into a page: a headline (`message`, else the payload's
-  `headline` or first `*_text`), scalars as label/value rows (a `<fact>` with a `<fact>_text` prints the words; the
-  raw fact only with `--verbose`), lists of objects as tables in payload order (`--limit` 200, `--offset`, a count
-  line), nested objects as sections. A hand page names the fields it places; `generic.rest(payload, placed)` prints
+  `headline` or `text`; never a `*_text`, which is one fact's words: a page that wants a headline carries a `headline`),
+  scalars as label/value rows (a `<fact>` with a `<fact>_text` prints the words, the fact itself when its words are
+  null; the raw fact only with `--verbose`), lists of objects as tables in payload order (`--limit` 200, `--offset`, a
+  count line), nested objects as sections, and what a table row nests (an object, a list of objects) as sections
+  under the table, never as one cell. A hand page names the fields it places; `generic.rest(payload, placed)` prints
   the others under "More". Labels are field names in words until E1 gives the window's labels.
 - **T7′ (replaces schema-based T7):** for every read entry on the hub fixtures, every leaf value of `data` (formatted
   as the printer formats it) occurs in the text output with `--verbose`; pages may reorder and word, never drop.

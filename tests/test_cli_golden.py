@@ -293,8 +293,34 @@ def test_t4_json_data_is_the_bridge_answer_minus_ok(entry, fixture, capsys):
     assert json.loads(out)["data"] == {k: v for k, v in answer.items() if k not in ("ok", "next", "person_steps")}
 
 
+PRINTER_ONLY = ["playlist_list_overlaps"]  # pages of the printer on an engine payload no CLI fixture builds (see below)
+
+
+def test_the_playlist_list_page_with_overlap_cards_prints_each_card_and_track_once():
+    """The committed `playlist list` golden has no overlap: this one has a card with two tracks and a row with its
+    quality counts and removal question, so the nested case (a card's tracks, a row's objects) is pinned on a payload the
+    engine builds (`views.playlists`), not on a hand-made one."""
+    from test_hub_views import ID1, OLD, PL_STATE, PL_TRACKS
+    from discjockey.cli.render import layout
+    from discjockey.hub import views
+    from discjockey.models import PlaylistInfo
+    from discjockey.playlists_file import Loaded
+    info = PlaylistInfo("spotify", ID1, "Hard Bounce 2026", "dj1", "DJ One", False, None, 3, True, True)
+    data = views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {ID1: info}, PL_STATE)
+    assert data["overlap_cards"] and data["overlap_cards"][0]["tracks"]
+    text = layout.render(generic.page(data)) + "\n"
+    check_golden("playlist_list_overlaps", text)
+    assert "track_id: " not in text and "title: " not in text  # no `key: value` dump in a cell
+    verbose = layout.render(generic.page(data, verbose=True, limit=0))
+    assert not dropped(data, verbose)
+    for card in data["overlap_cards"]:
+        for track in card["tracks"]:
+            # the payload carries a card's track twice (the flat `overlaps` and the card): the page prints it as often, not a third time
+            assert len(re.findall(rf"(?m)^{track['track_id']}\s", text)) == 2, track
+
+
 def test_every_built_read_has_a_golden_file_and_no_golden_file_is_left_over():
-    wanted = {f"{golden_name(e)}.txt" for e in READS} | {f"{name}.txt" for name in WRITES}
+    wanted = {f"{golden_name(e)}.txt" for e in READS} | {f"{name}.txt" for name in WRITES + PRINTER_ONLY}
     assert {p.name for p in GOLDEN.glob("*.txt")} == wanted
 
 

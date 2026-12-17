@@ -4,10 +4,14 @@ Any set up       yes
 
 Cards
 Service     Name             Set up  Used  Allowance  Warnings  New warnings  Paused  Status
-qobuz       Qobuz            yes     0     80         0         0             no      tone: good, text: All good
+qobuz       Qobuz            yes     0     80         0         0             no      below
 youtube     YouTube Premium  no      0     0          0         0             no      none
 soundcloud  SoundCloud Go+   no      0     0          0         0             no      none
 3 of 3 shown
+
+Cards › qobuz · Qobuz › Status
+Tone  good
+Text  All good
 
 Usage
 Service            qobuz

@@ -19,7 +19,11 @@ Via          window
 Scope        none
 
 Results
-Track  Action      State    Reason        Message   Path                                                Rekordbox                            Name
-t1     same_track  done     none          Upgraded  Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff  entries: 4711, kept: title, comment  Vatoz Locoz - Gimme Gimme
-t2     same_track  skipped  needs_choice  none      none                                                none                                 Armin Hermann - Get Naughty
+Track  Action      State    Reason        Message   Path                                                Rekordbox  Name
+t1     same_track  done     none          Upgraded  Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff  below      Vatoz Locoz - Gimme Gimme
+t2     same_track  skipped  needs_choice  none      none                                                none       Armin Hermann - Get Naughty
 2 of 2 shown
+
+Results › t1 · same_track › Rekordbox
+Entries  4711
+Kept     title, comment

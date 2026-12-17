@@ -1,11 +1,10 @@
-nothing to load
-
 Limit            40
 Extra today      0
 Allowance today  53
 Remaining today  53
 Run minutes      45
 Days compare     none
+Days to load     nothing to load
 
 Assessment
 Level       1
