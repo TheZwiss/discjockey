@@ -37,9 +37,13 @@ class ShapeError(TypeError):
 class F:
     """What a field is. `doc` is its meaning for the reference. `shown` is whether the window shows it: False for ids,
     `rev`, keys the window sends back, URLs and raw numbers that have a `_text` companion. It is reference metadata
-    (`x-shown` in the JSON Schema), nothing checks it."""
+    (`x-shown` in the JSON Schema), nothing checks it. `headline` marks the field whose sentence is the verdict or the
+    state of the command line's text page: its first line, never a row (`x-headline` in the JSON Schema; the text
+    printer reads it through the shape, `Registry.headline`). At most one per shape, a `str` (`NotRequired` allowed): the
+    window ignores it and the payload stays as it is."""
     doc: str
     shown: bool = True
+    headline: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +107,7 @@ class Field:
     required: bool
     doc: str
     shown: bool
+    headline: bool = False
 
 
 @dataclass(frozen=True)
@@ -185,6 +190,8 @@ class Registry:
         hints = typing.get_type_hints(cls, include_extras=True)
         inherited = {f.name: f for b in bases for f in self._specs[b].fields}
         fields = [self._field(name, key, hint, total=True) for key, hint in hints.items()]
+        if sum(f.headline for f in fields) > 1:
+            raise ShapeError(f"{name}: more than one field is the headline")
         # a field a subclass declares again with another type or requiredness replaces the base's (TypeScript cannot
         # loosen a field of an intersection, so the base is written without it)
         same = {f.name for f in fields if f.name in inherited
@@ -221,7 +228,9 @@ class Registry:
         if len(marks) != 1:
             raise ShapeError(f"{where}: needs exactly one F(doc, shown), has {len(marks)}")
         node = self._node(hint, where)
-        return Field(key, node, total if required is None else required, marks[0].doc, marks[0].shown)
+        if marks[0].headline and node != Prim(str):
+            raise ShapeError(f"{where}: a headline is a str")
+        return Field(key, node, total if required is None else required, marks[0].doc, marks[0].shown, marks[0].headline)
 
     def _node(self, tp, where: str):
         tp, metas, _ = _peel(tp)
@@ -312,13 +321,20 @@ class Registry:
             out = self._schema(alias.node)
             return {**out, "description": alias.doc} if alias.doc else out
         spec = self._known(name)
-        props = {f.name: {**self._schema(f.node), "description": f.doc, "x-shown": f.shown} for f in spec.fields}
+        props = {f.name: {**self._schema(f.node), "description": f.doc, "x-shown": f.shown,
+                          **({"x-headline": True} if f.headline else {})} for f in spec.fields}
         out: dict = {"type": "object", "properties": props}
         required = [f.name for f in spec.fields if f.required]
         if required:
             out["required"] = required
         out["additionalProperties"] = False
         return {**out, "description": spec.doc} if spec.doc else out
+
+    def headline(self, name: str | None) -> str | None:
+        """The key of the field `name` marks as its text page's headline (`F(..., headline=True)`), else None (also for
+        a name that is no shape)."""
+        spec = self._specs.get(name or "")
+        return next((f.name for f in spec.fields if f.headline), None) if spec else None
 
     def _known(self, name: str) -> Spec:
         if name not in self._specs:
@@ -546,5 +562,6 @@ shape = DEFAULT.shape
 alias = DEFAULT.alias
 json_schema = DEFAULT.json_schema
 typescript = DEFAULT.typescript
+headline = DEFAULT.headline
 validate = DEFAULT.validate
 values = DEFAULT.values

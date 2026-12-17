@@ -12447,6 +12447,7 @@
         "state_text": {
           "description": "The state in words.",
           "type": "string",
+          "x-headline": true,
           "x-shown": true
         },
         "version": {
@@ -14952,6 +14953,7 @@
         "ready_text": {
           "description": "With `--ready`: whether the library is ready for a gig, or how many things to look at first, in one sentence; left out without it.",
           "type": "string",
+          "x-headline": true,
           "x-shown": true
         }
       },
@@ -15124,6 +15126,7 @@
         "ready_text": {
           "description": "With `--ready`: whether the library is ready for a gig, or how many things to look at first, in one sentence; left out without it.",
           "type": "string",
+          "x-headline": true,
           "x-shown": true
         }
       },

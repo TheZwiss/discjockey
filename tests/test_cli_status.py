@@ -110,15 +110,16 @@ def test_a_library_that_is_ready_says_so_with_an_empty_list_not_null(lib, capsys
     assert "ready_text" not in plain["data"]  # the verdict comes with the question only
 
 
-def test_ready_says_how_many_things_to_look_at_and_the_text_page_has_it_as_a_row(lib, capsys):
+def test_ready_says_how_many_things_to_look_at_and_the_text_page_starts_with_it(lib, capsys):
     with db.connect(lib.db_file) as conn:
         db.add_watched_folder(conn, Path("/Volumes/Gig Stick/Crates"), datetime(2026, 11, 20, 9, 0))
     _, env = status_json(capsys, "--ready")
     assert env["data"]["ready_text"] == "1 thing to look at before a gig." == words.ready_text(1)
     assert words.ready_text(3) == "3 things to look at before a gig."
     assert cli.main(["status", "--ready"]) == 0
-    # a `<fact>_text` is a row, never the headline (generic.py, design R30): `ready_text` is not a `headline` field
-    assert "Ready  1 thing to look at before a gig." in capsys.readouterr().out.splitlines()
+    # `ready_text` is the field `StatusData` marks `headline=True`: the page's first line, and not a row too
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "1 thing to look at before a gig." and not any(line.startswith("Ready ") for line in out[:3])
 
 
 def test_ready_lists_a_stopped_batch(lib, capsys):

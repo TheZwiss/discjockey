@@ -1088,3 +1088,51 @@ def test_help_json_of_every_built_command_prints_the_schema_the_shapes_make(caps
         schemas += bool(data)
         dry_runs += bool(dry)
     assert schemas > 25 and dry_runs > 3, (schemas, dry_runs)
+
+
+# --- a field marked as its page's headline (the command line's text page; the window ignores it) ---
+
+def test_a_shape_can_mark_one_str_field_as_its_pages_headline_and_the_registry_names_it():
+    reg = make()
+
+    class Verdict(TypedDict):
+        """A verdict."""
+        n: Annotated[int, F("how many")]
+        n_text: NotRequired[Annotated[str, F("the verdict", headline=True)]]
+
+    class Longer(Verdict):
+        """A subclass keeps the marked field."""
+        more: Annotated[str, F("more")]
+
+    reg.shape(Verdict)
+    reg.shape(Longer)
+    assert reg.headline("Verdict") == "n_text" == reg.headline("Longer")
+    assert reg.headline("Nowhere") is None and reg.headline(None) is None
+    props = reg.definition("Verdict")["properties"]
+    assert props["n_text"]["x-headline"] is True and "x-headline" not in props["n"]  # only the marked field says so
+    assert "x-headline" not in reg.definition("Longer")["properties"]["more"]
+
+
+def test_a_headline_is_one_str_per_shape():
+    class Two(TypedDict):
+        """Two."""
+        a: Annotated[str, F("a", headline=True)]
+        b: Annotated[str, F("b", headline=True)]
+
+    class Number(TypedDict):
+        """A number."""
+        a: Annotated[int, F("a", headline=True)]
+
+    with pytest.raises(ShapeError, match="Two: more than one field is the headline"):
+        make().shape(Two)
+    with pytest.raises(ShapeError, match="Number.a: a headline is a str"):
+        make().shape(Number)
+
+
+def test_the_product_marks_the_headlines_of_status_ready_and_rekordbox_status():
+    from discjockey.hub import shapes
+    assert shapes.headline("StatusData") == shapes.headline("StatusView") == "ready_text"
+    assert shapes.headline("RekordboxStatusAnswer") == "state_text"
+    marked = sorted(n for n in shapes.SHAPES if shapes.headline(n) and not any(
+        shapes.headline(b.__name__) for b in getattr(shapes.SHAPES[n], "__orig_bases__", ()) if hasattr(b, "__name__")))
+    assert marked == ["RekordboxStatusAnswer", "StatusData"]

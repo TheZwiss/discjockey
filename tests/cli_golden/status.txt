@@ -1,5 +1,6 @@
-Jobs   none
-Ready  1 thing to look at before a gig.
+1 thing to look at before a gig.
+
+Jobs  none
 
 Dashboard
 Greeting       Good evening
@@ -71,24 +72,10 @@ Not found  1
 Weak       1
 
 Dashboard › Folders
-Folder       Tracks  Lossless share
-Hard_Bounce  3       0.3333
-Powertrance  0       none
+Folder       Tracks  Lossless share  By quality lossless  By quality good lossy  By quality weak  By quality fake  By quality missing
+Hard_Bounce  3       0.3333          1                    0                      1                0                1
+Powertrance  0       none            0                    0                      0                0                0
 2 of 2 shown
-
-Dashboard › Folders › Hard_Bounce › By quality
-Lossless    1
-Good lossy  0
-Weak        1
-Fake        0
-Missing     1
-
-Dashboard › Folders › Powertrance › By quality
-Lossless    0
-Good lossy  0
-Weak        0
-Fake        0
-Missing     0
 
 Nav
 Todo             2

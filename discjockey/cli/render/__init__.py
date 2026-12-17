@@ -4,7 +4,9 @@ payload as a page, and hand pages (library, to-do, sync, track, verdict and spec
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
+from ...hub import catalog
 from . import generic, report, todo, track
 
 HAND_PAGES: dict[str, Callable] = {"todo list": todo.page, "upgrade list": todo.page, "check list": todo.page,
@@ -12,7 +14,18 @@ HAND_PAGES: dict[str, Callable] = {"todo list": todo.page, "upgrade list": todo.
                                    "track show": track.page, "report show": report.page}
 
 
-def page_for(command: str | None) -> Callable:
+def headline_key(command: str | None, dry_run: bool = False) -> str | None:
+    """The field the shape of `command`'s `data` marks as its page's headline (`F(..., headline=True)`), else None.
+    `dry_run`: the shape of its `--dry-run`."""
+    from ...hub import shapes
+    from .. import housekeeping  # here: housekeeping reaches the parser, which reaches this package
+    words = tuple((command or "").split())
+    entry = next((e for e in catalog.ENTRIES if e.command == words and not e.planned), None)
+    return shapes.headline(housekeeping.cli_data_shape(entry, dry_run)) if entry else None
+
+
+def page_for(command: str | None, dry_run: bool = False) -> Callable:
     """The function that makes the page of `command` (an envelope's `command`): `page(payload, *, message, verbose,
-    limit, offset)`."""
-    return HAND_PAGES.get(command or "", generic.page)
+    limit, offset)`. The generic one knows the field its shape marks as the headline."""
+    hand = HAND_PAGES.get(command or "")
+    return hand or partial(generic.page, headline_key=headline_key(command, dry_run))

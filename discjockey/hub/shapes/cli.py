@@ -345,7 +345,8 @@ class StatusData(TypedDict):
     ready: Annotated[list[DoctorProblem] | None, F("With `--ready`: the problems of `doctor` that a gig depends on, "
                                                    "none when the library is ready; null without it.")]
     ready_text: NotRequired[Annotated[str, F("With `--ready`: whether the library is ready for a gig, or how many "
-                                             "things to look at first, in one sentence; left out without it.")]]
+                                             "things to look at first, in one sentence; left out without it.",
+                                             headline=True)]]
 
 
 @shape

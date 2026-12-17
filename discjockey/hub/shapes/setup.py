@@ -183,7 +183,7 @@ class RekordboxStatusAnswer(RekordboxStatus):
     """What `rekordbox_status()` answers: the window's pair plus the command line's richer answer (the window reads
     `state` and `running` only). It works without a music folder and answers from a cache while a writer holds
     `rekordbox.lock`."""
-    state_text: Annotated[str, F("The state in words.")]
+    state_text: Annotated[str, F("The state in words.", headline=True)]
     problem: Annotated[Literal["unclean", "busy", "key", "db_version", "schema"] | None,
                        F("What is wrong with the library, else null.")]
     problem_text: Annotated[str | None, F("The problem in words, else null.")]

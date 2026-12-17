@@ -1,5 +1,6 @@
+rekordbox's library can be read
+
 Running      no
-State        rekordbox's library can be read
 Problem      none
 Version      none
 Library      <tmp>/rekordbox/master.db

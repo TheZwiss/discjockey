@@ -392,9 +392,9 @@ def test_rekordbox_status_equals_the_bridge_inside_data(tmp_path, monkeypatch, c
 def test_rekordbox_status_needs_no_music_folder_and_prints_a_page(capsys):
     code, out, err = run(["rekordbox", "status"], capsys)  # conftest: an empty rekordbox folder, no music folder
     assert code == 0 and err == ""
-    assert out.splitlines() == ["Running      no", "State        no rekordbox library on this Mac",  # its words are a row:
-                                "Problem      none", "Version      none", "Library      none", "Db version   none",
-                                "Modified at  none", "Size         none"]  # no `headline` field, so no headline
+    assert out.splitlines() == ["no rekordbox library on this Mac", "", "Running      no", "Problem      none",
+                                "Version      none", "Library      none", "Db version   none", "Modified at  none",
+                                "Size         none"]  # `state_text` is the field its shape marks `headline=True`
     code, env = run_json(["rekordbox", "status", "--json"], capsys)
     assert (code, env["data"]) == (0, {
         "state": "none", "running": False, "state_text": "no rekordbox library on this Mac", "problem": None,
@@ -554,7 +554,7 @@ def test_call_equals_the_noun_verb_form(capsys):
     code, called = run_json(["call", "rekordbox_status", "--args", "{}", "--json"], capsys)
     assert called == direct
     code, out, err = run(["call", "rekordbox_status"], capsys)
-    assert code == 0 and "State        no rekordbox library on this Mac" in out.splitlines()
+    assert code == 0 and out.splitlines()[0] == "no rekordbox library on this Mac"
 
 
 def test_call_reads_its_arguments_from_stdin(monkeypatch, capsys):
@@ -739,7 +739,7 @@ def test_what_a_row_carries_nested_prints_under_its_table_never_as_one_cell():
     payload = {"routes": [{"from": "A", "to": "B", "tracks": [{"track_id": "t3", "artist": "X", "note_text": None},
                                                                {"track_id": "t4", "artist": "Y", "note_text": "gone"}]},
                           {"from": "C", "to": "D", "tracks": []}],
-               "rows": [{"folder": "A", "confirm": {"title": "Remove?", "tone": "danger"}, "n": 1}]}
+               "rows": [{"folder": "A", "confirm": {"title": "Remove?", "more": {"tone": "danger"}}, "n": 1}]}
     text = layout.render(generic.page(payload, verbose=True))
     assert "track_id: " not in text and "title: " not in text  # no `key: value` dump in a cell
     assert "Routes › A · B › Tracks" in text and "Rows › A › Confirm" in text
@@ -754,12 +754,41 @@ def test_what_a_row_carries_nested_prints_under_its_table_never_as_one_cell():
 
 def test_a_column_some_rows_nest_says_below_and_a_long_word_does_not_name_a_row():
     from discjockey.cli.render import generic, layout
-    rows = [{"name": "One", "link": "https://example.org/" + "x" * 40, "next": {"run": "go"}},
+    rows = [{"name": "One", "link": "https://example.org/" + "x" * 40, "next": [{"run": "go"}]},
             {"name": "Two", "link": "l", "next": None}]
     text = layout.render(generic.page({"rows": rows}))
     lines = text.splitlines()
     assert lines[1].split() == ["Name", "Link", "Next"] and lines[2].split()[-1] == "below" and lines[3].split()[-1] == "none"
-    assert "Rows › One › Next" in text and "Run  go" in text  # the link is too long to name the row
+    assert "Rows › One › Next\nRun\ngo" in text  # the link is too long to name the row
+
+
+def test_the_headline_is_the_field_the_shape_marks_and_is_not_a_row_too():
+    from discjockey.cli import render
+    from discjockey.cli.render import generic, layout
+    payload = {"state": "none", "state_text": "no library", "running": False}
+    assert generic.page(payload).headline is None  # an unmarked `_text` is a row
+    marked = generic.page(payload, headline_key="state_text")
+    assert marked.headline == "no library" and [r.label for r in marked.sections[0].rows] == ["Running"]
+    assert layout.render(generic.page(payload, message="Said.", headline_key="state_text")).startswith("Said.")  # a message wins
+    assert render.headline_key("status") == "ready_text" and render.headline_key("doctor") is None and render.headline_key("rekordbox status") == "state_text"
+    assert render.headline_key("rekordbox status", dry_run=True) is None and render.headline_key("nothing here") is None
+    assert render.page_for("rekordbox status")({"state_text": "x", "running": False}).headline == "x"
+
+
+def test_an_object_of_scalars_is_prefixed_columns_and_only_deeper_nesting_is_a_section():
+    from discjockey.cli.render import generic, layout
+    payload = {"rows": [{"name": "One", "removal": {"action": "trash", "label": "Move"}, "link": {"url": "u", "label": "L"},
+                         "pair": {"files": [{"id": 1}], "why": "same"}},
+                        {"name": "Two", "removal": None, "link": {"url": "v"}, "pair": {"files": [{"id": 2}], "why": "x"}}]}
+    text = layout.render(generic.page(payload, verbose=True))
+    header = text.splitlines()[1].split("  ")
+    assert [h.strip() for h in header if h.strip()] == ["Name", "Removal action", "Removal label", "Link url", "Link label"]
+    assert text.splitlines()[2].split() == ["One", "trash", "Move", "u", "L"]
+    assert text.splitlines()[3].split() == ["Two", "none", "v"]  # no object: the value in its first column; none in a key it lacks
+    assert "Rows › One › Removal" not in text and "Rows › One › Pair" in text and "Rows › Two › Pair › Files" in text
+    assert all(leaf in text for leaf in generic.leaves(payload))
+    twin = {"rows": [{"n": 1, "info": {"hint": 5, "hint_text": "five"}}]}
+    assert layout.render(generic.page(twin)).splitlines()[1:3] == ["N  Info hint", "1  five"]  # the words stand for the fact
 
 
 def test_rest_prints_what_a_hand_page_did_not_place_under_more():

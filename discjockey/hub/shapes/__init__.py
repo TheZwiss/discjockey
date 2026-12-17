@@ -17,8 +17,8 @@ import os
 from pathlib import Path
 
 from . import cli, common, library, setup, todo
-from .kernel import (ALIASES, DEFAULT, SHAPES, F, Registry, ShapeError, alias, json_schema, shape, typescript,
-                     validate, values)
+from .kernel import (ALIASES, DEFAULT, SHAPES, F, Registry, ShapeError, alias, headline, json_schema, shape,
+                     typescript, validate, values)
 
 AREAS = (common, todo, library, setup, cli)
 

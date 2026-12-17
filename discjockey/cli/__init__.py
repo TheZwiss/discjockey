@@ -24,7 +24,7 @@ from .render import layout
 def render_text(env: dict, flags: Flags, *, color: bool = False) -> str:
     """The text of an answer: its `data` as the command's page (a hand page, else the generic one), under the message
     when it worked (a problem's message goes to stderr)."""
-    page = render.page_for(env["command"])(env["data"] or {}, message=env["message"] if env["outcome"] == "ok" else None,
+    page = render.page_for(env["command"], flags.dry_run)(env["data"] or {}, message=env["message"] if env["outcome"] == "ok" else None,
                                            verbose=flags.verbose, limit=flags.limit, offset=flags.offset)
     return layout.render(page, color=color)
 

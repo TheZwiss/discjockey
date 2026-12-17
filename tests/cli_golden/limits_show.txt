@@ -3,15 +3,11 @@ Default service  qobuz
 Any set up       yes
 
 Cards
-Service     Name             Set up  Used  Allowance  Warnings  New warnings  Paused  Status
-qobuz       Qobuz            yes     0     80         0         0             no      below
+Service     Name             Set up  Used  Allowance  Warnings  New warnings  Paused  Status tone  Status text
+qobuz       Qobuz            yes     0     80         0         0             no      good         All good
 youtube     YouTube Premium  no      0     0          0         0             no      none
 soundcloud  SoundCloud Go+   no      0     0          0         0             no      none
 3 of 3 shown
-
-Cards › qobuz · Qobuz › Status
-Tone  good
-Text  All good
 
 Usage
 Service            qobuz

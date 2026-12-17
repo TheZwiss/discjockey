@@ -12,6 +12,11 @@ against the shapes (test mode,
 `DISCJOCKEY_CHECK_SHAPES=1`), and `hub-ui/src/lib/bridge/fake/schemas.test.ts` checks the fake's. A shape changes in
 its TypedDict and is regenerated; never in the generated files.
 
+A field marked `F(doc, headline=True)` is the sentence that opens the command line's text page of that shape (the
+verdict or the state: `status --ready`'s `ready_text`, `rekordbox status`'s `state_text`): at most one per shape, a `str`;
+`schemas.gen.json` carries it as `x-headline`, the generic printer reads it through the shape (`shapes.headline(name)`), and
+the window and the payload ignore it. A `<fact>_text` without the mark is a row, never the headline.
+
 Source of truth: `discjockey/hub/api.py` (methods), `discjockey/hub/shapes/` (payloads), `discjockey/hub/views.py` (how
 they are built), `discjockey/hub/jobs.py` (events).
 Pinned by tests: `tests/test_hub_api*.py` (the page sees exactly these methods: `test_the_whole_contract_is_there`),
