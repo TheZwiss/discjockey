@@ -147,6 +147,49 @@ export type Source = 'qobuz' | 'youtube_music' | 'soundcloud' | 'youtube' | 'man
 export type SourceHow = 'exact' | 'isrc' | 'name' | 'upload' | 'fallback' | 'chosen';
 /** What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found). */
 export type ErrorKind = 'network' | 'qobuz' | 'other' | 'not_found';
+/**
+ * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
+ * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
+ * button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this list;
+ * it never adds a second one.
+ */
+export type Tone =
+  | 'good'
+  | 'warn'
+  | 'problem'
+  | 'none'
+  | 'info'
+  | 'muted'
+  | 'accent'
+  | 'default'
+  | 'danger'
+  | 'quiet'
+  | 'primary';
+export const TONES: readonly Tone[] = [
+  'good',
+  'warn',
+  'problem',
+  'none',
+  'info',
+  'muted',
+  'accent',
+  'default',
+  'danger',
+  'quiet',
+  'primary',
+];
+/**
+ * The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field
+ * whose mark has no other colour, so the window passes it to the mark as sent.
+ */
+export type MarkTone = 'good' | 'warn' | 'problem';
+/** The colour of a card's frame: a `MarkTone`, or `default` for the plain look. A subset of `Tone`. */
+export type CardTone = 'good' | 'warn' | 'problem' | 'default';
+/**
+ * What a line of a confirmation promises: what is kept, a step that follows, what is lost, or the file's own
+ * fate.
+ */
+export type OutcomeTone = 'kept' | 'step' | 'lost' | 'file';
 /** One line of playlists.txt as the window edits it. */
 export type PlaylistLine = {
   /** The playlist's folder name in the library. */
@@ -155,6 +198,53 @@ export type PlaylistLine = {
   link: string;
   /** Whether the line is switched on; a switched-off line is left out of the sync. */
   enabled: boolean;
+};
+/** One piece of a sentence with emphasis (`<fact>_parts`): the pieces joined are the sentence. */
+export type TextPart = {
+  /** The words of this piece. */
+  text: string;
+  /** Whether the piece is set in bold. */
+  strong: boolean;
+};
+/** One line of what a confirmation says will happen. */
+export type Outcome = {
+  /** What kind of promise it is. */
+  tone: OutcomeTone;
+  /** The line, in words. */
+  text: string;
+};
+/** A button the answer offers. */
+export type Action = {
+  /** The catalogue method the button calls. */
+  id: string;
+  /** The button's words. */
+  label: string;
+  /** Whether it is the page's main button. */
+  primary: boolean;
+  /** Whether it cannot be pressed now; `blocked_text` says why. */
+  blocked: boolean;
+  /** Why it cannot be pressed, or null when it can. */
+  blocked_text: string | null;
+  /** The command line a person types for the same thing (from the catalogue). */
+  command: string;
+};
+/** What a confirmation says before an act that needs one. */
+export type Confirm = {
+  /** The question. */
+  title: string;
+  /** What it means, in words. */
+  body: string;
+  /** The words of the button that goes ahead. */
+  confirm_label: string;
+  /** How the confirm button looks (`danger` for something that destroys, else `primary`). */
+  tone: Tone;
+};
+/** A status mark and its words: one line of a card's state. */
+export type StatusLine = {
+  /** The mark's colour. */
+  tone: MarkTone;
+  /** The words next to it. */
+  text: string;
 };
 /** A count for each quality class. */
 export type ByQuality = {
@@ -1565,6 +1655,7 @@ export type RekordboxPreviewAnswer = {
  * Go+ account.
  */
 export type Service = 'qobuz' | 'youtube' | 'soundcloud';
+export const SERVICES: readonly Service[] = ['qobuz', 'youtube', 'soundcloud'];
 /** A browser whose login an account uses. */
 export type Browser = 'safari' | 'chrome' | 'firefox' | 'brave' | 'edge';
 /**
@@ -1589,24 +1680,10 @@ export type LibraryView = 'all' | 'unlisted' | 'playlist' | 'folder';
  * (only in a playlist view).
  */
 export type LibraryFileState = 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
-/** A kind of warning sign of Qobuz. */
-export type SignalKind =
-  | 'login_failed'
-  | 'search_failed'
-  | 'download_rejected'
-  | 'preview_only'
-  | 'duration_mismatch'
-  | 'auto_stop';
-/** A kind of warning sign of a YouTube or SoundCloud account (SoundCloud has no `bot_check`). */
-export type AccountSignalKind =
-  | 'cookies_unreadable'
-  | 'bot_check'
-  | 'rate_limited'
-  | 'refused'
-  | 'premium_missing'
-  | 'download_rejected'
-  | 'auto_stop';
-/** A kind of warning sign of any service: a `SignalKind` or an `AccountSignalKind`. */
+/**
+ * A kind of warning sign of any service: Qobuz's six, or a YouTube or SoundCloud account's (SoundCloud has no
+ * `bot_check`).
+ */
 export type AnySignalKind =
   | 'login_failed'
   | 'search_failed'
@@ -1883,6 +1960,11 @@ export type LimitCard = {
    * `auto_stop` signal of today.
    */
   paused: boolean;
+  /**
+   * The card's state, a mark and its words: paused today (problem), new warnings (warn), all good (good, with
+   * how many were seen); null when the service is not set up.
+   */
+  status: StatusLine | null;
 };
 /** The dashboard's tiles. */
 export type DashboardTiles = {
@@ -2751,6 +2833,29 @@ export type PlaylistRow = {
    * null.
    */
   needs_setting: SettingKey | null;
+  /**
+   * The row's line while it is switched on: what its Settings choice needs, "not read yet", the service's hint
+   * for a playlist it won't show, else "name" · owner.
+   */
+  info_text: string;
+  /** `problem` when `info_text` is the service's hint, else `muted`. */
+  info_tone: Tone;
+  /**
+   * Setup's line for the saved row: "switched off · files stay" when it is off, else `info_text` and, for a
+   * playlist that was read, can be read, needs no setting and has a count, " · {n} tracks".
+   */
+  setup_text: string;
+  /** `muted` when the row is switched off, else as `info_tone`. */
+  setup_tone: Tone;
+  /** What the row says while it is switched off: "switched off · files stay". */
+  off_text: string;
+  /** "{lossless} of {n} lossless" over `quality`; null while it counts no track. */
+  lossless_text: string | null;
+  /**
+   * The question before the row leaves the list: its files stay in the saved folder (not in an unsaved
+   * rename).
+   */
+  remove_confirm: Confirm;
 };
 /** A track on the playlists page. */
 export type PlaylistTrack = {
@@ -2770,6 +2875,13 @@ export type PlaylistTrack = {
   quality_label: string | null;
   /** The user left it out of the sync ("never download"). */
   never?: boolean;
+  /** Whether the row shows its quality badge: it has a file and a `quality_label`. */
+  badge: boolean;
+  /**
+   * What a row with no badge says: "never download" when the user left the song out, else "not downloaded yet"
+   * while it has no file; null with a badge, or with a file the quality is not known of.
+   */
+  note_text: string | null;
 };
 /** A track that is in several switched-on playlists. */
 export type PlaylistOverlap = PlaylistTrack & {
@@ -2778,13 +2890,37 @@ export type PlaylistOverlap = PlaylistTrack & {
   /** The first of them: where the file goes. */
   lands_in: string;
 };
+/** A folder some of an overlap card's tracks land in. */
+export type OverlapGoTo = {
+  /** The folder. */
+  to: string;
+  /** How many of the card's tracks land in it. */
+  count: number;
+};
+/** One switched-on playlist that loses tracks to a higher one. */
+export type OverlapCard = {
+  /** The playlist's folder. */
+  folder: string;
+  /** The folders its tracks land in, in list order, with how many each. */
+  go_to: OverlapGoTo[];
+  /** The tracks it loses, in the backend's order. */
+  tracks: PlaylistOverlap[];
+  /** Whether they land in more than one folder (each track then names its `lands_in`). */
+  split: boolean;
+  /** "lands in {to}" for one folder, else "{n} in {to} · …". */
+  hint_text: string;
+};
 /** The tidy-up's badge. */
 export type PlaylistsTidy = {
   /**
    * Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order puts elsewhere, not
-   * placed by the user): the "Tidy up files" badge.
+   * placed by the user): the "Tidy up files" badge; 0 while there is no playlist (nothing to tidy into).
    */
   waiting: number;
+  /** Whether "Tidy up files" cannot run: there is no playlist. */
+  blocked: boolean;
+  /** Why, when it is blocked ("Add a playlist first."), else null. */
+  blocked_text: string | null;
 };
 /** The playlists page. */
 export type Playlists = {
@@ -2796,9 +2932,28 @@ export type Playlists = {
   rows: PlaylistRow[];
   /** For the panel when nothing is unsaved: each track that is in several switched-on playlists. */
   overlaps: PlaylistOverlap[];
+  /**
+   * How many tracks are in several switched-on playlists: the length of `overlaps` (a track held by three
+   * folders is in two `overlap_cards`, so the cards cannot give it).
+   */
+  overlap_count: number;
+  /** The unit beside `overlap_count`: "track", "tracks". */
+  overlap_unit: string;
+  /**
+   * What `overlap_count` counts: "in several playlists, downloaded once" once there are some, else "in several
+   * playlists".
+   */
+  overlap_text: string;
+  /** How many lines `rows` has, in words: "1 playlist", "3 playlists". */
+  rows_text: string;
+  /**
+   * `overlaps` by the playlist that loses them: one card per switched-on playlist that gives tracks to a
+   * higher one, in list order.
+   */
+  overlap_cards: OverlapCard[];
   /** Why the page has nothing to show, or null. */
   empty: EmptyKind | null;
-  /** The tidy-up's badge. */
+  /** The tidy-up's badge and whether it can run. */
   tidy: PlaylistsTidy;
 };
 /** What a daily limit means. */
@@ -2807,6 +2962,30 @@ export type Assessment = {
   level: number;
   /** The zone's name (careful, normal, faster, fast, risky). */
   label: string;
+  /** The zone's colour: careful and normal good, faster and fast warn, risky problem. */
+  tone: MarkTone;
+  /** The verdict's title in words ("The recommended pace"). */
+  title_text: string;
+  /** What the verdict means, in words. */
+  sub_text: string;
+};
+/** One amount the "Extra just for today" control offers. */
+export type ExtraOption = {
+  /** The extra, 0 for none. */
+  amount: number;
+  /** The control's words: "None" for 0, else "+5". */
+  label: string;
+};
+/** A what-if number beside the saved one: "2" "days" instead of 3 days. */
+export type LimitCompare = {
+  /** The number: "2", "~16". */
+  value_text: string;
+  /** Its unit: "day", "days", "min", "h". */
+  unit_text: string;
+  /** What it replaces, "instead of 3 days"; null when the words are equal. */
+  was_text: string | null;
+  /** Whether it is better than the saved one: fewer days, a shorter run. */
+  better: boolean;
 };
 /**
  * "What N per day means" while the slider moves (no write). For an account behind Qobuz `days_to_load` is
@@ -2827,6 +3006,18 @@ export type WhatIf = {
   days_to_load: number | null;
   /** How long a run takes, in minutes. */
   run_minutes: number;
+  /** The days next to the saved setting's; null when this or the saved `days_to_load` is null. */
+  days_compare: LimitCompare | null;
+  /**
+   * Why there is no number of days (`days_compare` null): "set by Qobuz" for an account behind Qobuz, else
+   * "nothing to load"; else null.
+   */
+  days_to_load_text: string | null;
+  /**
+   * The run's length next to the saved setting's (the saved setting's own answer compares with itself:
+   * `was_text` null).
+   */
+  run_compare: LimitCompare;
 };
 /** A warning sign without its kind: `new` is after the last "Got it". */
 export type SignalBase = {
@@ -2844,17 +3035,25 @@ export type Signal = SignalBase & {
   /** What kind of sign it is. */
   kind: AnySignalKind;
 };
-/** A warning sign of Qobuz. */
-export type QobuzSignal = SignalBase & {
-  /** What kind of sign it is. */
-  kind: SignalKind;
-};
 /** One day of a service's use. */
 export type UsageDay = {
   /** The day, an ISO date. */
   date: string;
   /** Downloads that counted that day. */
   used: number;
+  /** The name of the zone `used` falls in (0 falls in careful). */
+  zone: string;
+  /** That zone's colour. */
+  tone: MarkTone;
+  /** Whether it is today, the last day. */
+  today: boolean;
+  /** The label under the bar: "today" or the day of the month. */
+  label_text: string;
+  /**
+   * The bar's tooltip: "18 Oct · 3 downloads · careful" (no zone for 0), with the year only for another year
+   * than today's ("30 Dec 2025 · ...").
+   */
+  tooltip_text: string;
 };
 export type UsageZone = {
   /** The zone's name (careful, normal, faster, fast, risky). */
@@ -2863,6 +3062,10 @@ export type UsageZone = {
   from: number;
   /** Its last limit. */
   to: number;
+  /** Its colour: careful and normal good, faster and fast warn, risky problem. */
+  tone: MarkTone;
+  /** The limits it covers: "≤ 40", "41–60", "> 100". */
+  range_text: string;
 };
 /** The setting and what the slider offers. */
 export type UsageSetting = {
@@ -2883,6 +3086,62 @@ export type UsageSetting = {
   max: number;
   /** The largest extra for today. */
   extra_max: number;
+  /**
+   * The amounts the extra control offers: 0, 5, 10, 20, 40 and the saved extra, none above `extra_max`,
+   * ascending.
+   */
+  extra_options: ExtraOption[];
+};
+/** The backlog card: the tracks still to load and when they are done at the saved limit. */
+export type LimitBacklog = {
+  /** The tracks still to load; null for an account behind Qobuz (Qobuz sets the pace). */
+  count: number | null;
+  /** "track" or "tracks"; empty when the number is not known. */
+  unit_text: string;
+  /**
+   * When it is done: "done today", "about 3 days at 60 a day", "Nothing waiting to download", "Qobuz sets the
+   * pace".
+   */
+  line_text: string;
+  /** Whether nothing waits or it all fits today. */
+  done: boolean;
+};
+/**
+ * One kind of warning sign of a service: what happened, or that it never did. The rows of the kinds that
+ * happened come first, newest sign first; when two have their newest sign in the same minute, the later kind
+ * of the service's order comes first (the pause above the refusal that caused it).
+ */
+export type LimitSignalRow = {
+  /** The kind of sign. */
+  kind: AnySignalKind;
+  /** True when nothing of this kind happened in the 14 days. */
+  ok: boolean;
+  /** The row's title: "Download refused", or "No refused downloads" when it is quiet. */
+  title: string;
+  /** How many signs of this kind; 0 when quiet. */
+  count: number;
+  /**
+   * The newest sign: "18 Oct 21:54 · <message>", with the year only for another year than today's ("30 Dec
+   * 2025 21:54 · ..."); null when quiet.
+   */
+  latest_text: string | null;
+  /** Whether any is after the last "Got it". */
+  new: boolean;
+  /** Days until the kind leaves the 14 days (1 = tomorrow); null when quiet. */
+  clears_in: number | null;
+  /** "clears tomorrow", "clears in 9 days"; null when quiet. */
+  clears_text: string | null;
+  /** The mark's colour: good when quiet, problem for a pause that holds today, else warn. */
+  tone: MarkTone;
+};
+/** A slower limit to try, after new signs of going too fast. */
+export type LimitSuggestion = {
+  /** The limit to try: the top of the careful zone. */
+  limit: number;
+  /** Why: "Qobuz refused 2 downloads this week." */
+  text: string;
+  /** The mark's colour: problem while the service is paused, else warn. */
+  tone: MarkTone;
 };
 /** What every service's page has: today, the last 14 days, the setting, its meaning and the last download. */
 export type UsageBase = {
@@ -2898,15 +3157,6 @@ export type UsageBase = {
   what_if: WhatIf;
   /** When the last download that counted toward the limit was, an ISO time (any day); null if none yet. */
   last_download: string | null;
-};
-/** Qobuz's page of Download limits. */
-export type QobuzUsage = UsageBase & {
-  /** The downloads still to do. */
-  still_to_load: StillToLoad;
-  /** The warning signs of the last 14 days. */
-  signals: QobuzSignal[];
-  /** A count for every `SignalKind`. */
-  signal_summary: Record<string, number>;
 };
 /** The Download limits page of one set-up service. */
 export type ServiceUsage = UsageBase & {
@@ -2926,6 +3176,37 @@ export type ServiceUsage = UsageBase & {
    * premium_missing, download_rejected, auto_stop; SoundCloud the same without bot_check.
    */
   signal_summary: Record<string, number>;
+  /** Whether the service is paused (its card's value). */
+  paused: boolean;
+  /** What is left of today's allowance; 0 while paused. */
+  left_today: number;
+  /** Where today's allowance comes from: "60 + 20 carried over", "60 + 10 extra", "60 a day". */
+  today_text: string;
+  /** "last download 21:47" (today) or "last download 18 Oct"; null before the first. */
+  last_download_text: string | null;
+  /** The backlog card. */
+  backlog: LimitBacklog;
+  /** Downloads in the last 14 days. */
+  days_used: number;
+  /** "37 downloads", "1 download". */
+  days_used_text: string;
+  /** How many kinds of warning sign happened in the 14 days. */
+  warning_kinds: number;
+  /** Whether any warning sign is after the last "Got it". */
+  any_new: boolean;
+  /** The warning-signs card's colour: problem while paused, warn when any is new, else default. */
+  signals_tone: CardTone;
+  /** What "Got it" leaves it at: problem while paused, else default. */
+  signals_seen_tone: CardTone;
+  /**
+   * One row per kind of the service: the kinds that happened first (newest sign first), then the quiet ones in
+   * the service's order.
+   */
+  signals_by_kind: LimitSignalRow[];
+  /** What Discjockey watches: every kind's quiet title joined with " · ", ending with a full stop. */
+  watched_text: string;
+  /** A slower limit to try at the saved limit; null when there is none. */
+  suggestion: LimitSuggestion | null;
 };
 /** The Download limits page. */
 export type Limits = {
@@ -2935,6 +3216,13 @@ export type Limits = {
   cards: LimitCard[];
   /** The page of that service; null when it is not set up. */
   usage: ServiceUsage | null;
+  /**
+   * The service the page opens on without one asked for: the first set-up service in quality order, else
+   * Qobuz.
+   */
+  default_service: Service;
+  /** Whether any service is set up. */
+  any_set_up: boolean;
 };
 /** The run history. */
 export type Runs = {
@@ -3561,7 +3849,8 @@ export type PreviewAnswer = {
 };
 /**
  * `add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and
- * `suggested_folder`.
+ * `suggested_folder`. With the window's draft (`lines`) a playlist it lists already is refused `exists`
+ * instead.
  */
 export type AddedPlaylist = {
   /** The playlist's ref (see `playlists()`). */
@@ -3582,6 +3871,25 @@ export type AddedPlaylist = {
   suggested_folder: string;
   /** When not readable: the service's words, the same as `info.hint`; else null. */
   hint: string | null;
+  /**
+   * The new row's line while it is switched on, as `playlists()` words a row's: its name and owner, or the
+   * service's hint for a playlist it won't show.
+   */
+  info_text: string;
+  /** `problem` when `info_text` is the service's hint, else `muted`. */
+  info_tone: Tone;
+  /** What the new row says while the person switches it off: "switched off · files stay". */
+  off_text: string;
+  /**
+   * The found card's line: "{service} · {owner} · {n} tracks" (a part not known is left out; `n` is
+   * `info.track_count`, else `tracks`).
+   */
+  found_text: string;
+  /**
+   * What reading it takes: "Discjockey reads it through your YouTube login" for Liked music, else "Discjockey
+   * can read this playlist".
+   */
+  read_text: string;
 };
 /**
  * What a playlist edit would do: `moves` or `rename` (files would sit in another folder), `reroute` (only
@@ -3597,6 +3905,14 @@ export type ChangePreviewFolder = {
   before: number;
   /** Its files after (0 for a switched-off playlist's folder). */
   after: number;
+  /** `after` minus `before`. */
+  delta: number;
+  /**
+   * Whether the change is one to show: the count changes and no playlist of `lines` that is switched off has
+   * this folder (a switched-off playlist keeps its files, so its folder is no change; the folder of a playlist
+   * that is in no line, a removed one, is shown).
+   */
+  shown: boolean;
 };
 /**
  * A folder rename on disk a save could do: one per playlist whose folder name changes other than in case and
@@ -3780,6 +4096,12 @@ export type UndoPreview = {
   warning: string[];
   /** No row can go back: the page offers no Undo. */
   nothing_left: boolean;
+  /** How many of the rows go back, for the list's head: "{going} of {rows} go back". */
+  going_text: string;
+  /** How many rows go back (those with no `skip`). */
+  going: number;
+  /** How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows. */
+  skipped: number;
   /**
    * The id of the undo batch that put these moves back already, when nothing of them can go back now (the undo
    * refuses it). Absent otherwise.
@@ -3959,6 +4281,15 @@ export type PlaylistOp = {
   /** `edit`: the full path of a playlists file whose lines replace the list; read when the change is made. */
   file?: string;
 };
+/** The tracks without a file that land in another folder by one route. */
+export type MoveRoute = {
+  /** The folder they would have gone to. */
+  from: string;
+  /** The folder they go to. */
+  to: string;
+  /** The tracks on this route, in the backend's order. */
+  tracks: ChangeReroute[];
+};
 /**
  * `preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op`
  * to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once
@@ -3971,16 +4302,23 @@ export type ChangePreview = {
   /** Ready to show. */
   headline: string;
   /**
-   * The folders whose file count changes (a switched-off playlist's folder has `after` 0 and is not shown as a
-   * change).
+   * The folders the change touches, each with its counts; `shown` says which are a change to show (a switched-
+   * off playlist's folder has `after` 0 and is not).
    */
   folders: ChangePreviewFolder[];
+  /** "1 folder changes" / "{n} folders change" over the `folders` that are `shown`; null when none is. */
+  folders_text: string | null;
   /** The files this change would put in another folder, null when none. */
   tidy: ChangePreviewTidy | null;
   /** The folder renames on disk the save could do. */
   renames: RenameOffer[];
-  /** Tracks without a file yet that will land in another folder. */
-  reroutes: ChangeReroute[];
+  /**
+   * The tracks without a file yet that will land in another folder, grouped by route, the biggest route first,
+   * equal ones in the backend's order: each track is in exactly one route.
+   */
+  routes: MoveRoute[];
+  /** "1 track moves" / "{n} tracks move" over the tracks of `routes`; null when none. */
+  reroutes_text: string | null;
   /** How many tracks are new to download. */
   new_downloads: number;
   /** How many days of downloads that is. */
@@ -3989,12 +4327,21 @@ export type ChangePreview = {
   stopped: number;
   /** The lines whose playlist is not known. */
   unknown: string[];
+  /** `unknown` on one line, " · " between them; null when there is none. */
+  unknown_text: string | null;
   /** Three or four lines for the confirmation. */
   checklist: string[];
+  /** `checklist` as one sentence, each line ending in a full stop. */
+  checklist_text: string;
   /** What is wrong with the lines (Save would be refused), else null. */
   problem: string | null;
   /** The lines after the change: the lines asked about, or the file's lines with the change `op` made. */
   lines: PlaylistLine[];
+  /**
+   * The line the change `op` wrote: the new line of an `add`, the line a `rename`, `enable` or `disable`
+   * changed; null for any other change and for lines asked about without an `op`.
+   */
+  changed: PlaylistLine | null;
   /** The version of playlists.txt this preview was made on: what `save_playlists` checks. */
   version: string;
   /**

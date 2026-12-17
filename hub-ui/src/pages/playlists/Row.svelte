@@ -6,10 +6,12 @@
   // quality (only while the list is at least 680 px wide) · tracks · switch · ⋯ (Rename, Remove; right-click opens
   // the same menu). A listed line whose Settings choice is off (Liked music) reads like a switched-off row and says
   // why. ⌥↑ / ⌥↓ move a focused row; renaming edits the name in place (Enter keeps it, Esc cancels).
+  import { untrack } from 'svelte';
   import { Badge, Button, ContextMenu, Cover, ListRow, QualityBar, Switch, TextField } from '$lib/components';
   import { plural } from '$lib/format';
-  import { folderProblem } from '$lib/components/addRowModel';
-  import { changeText, infoLine, losslessText, readsOff, type DraftRow } from './changeModel';
+  import { api } from '$lib/bridge/client';
+  import { folderAsker, folderHint, folderRefused, renameOp, type FolderAnswer } from '$lib/components/addRowModel';
+  import { changeText, lines, readsOff, type DraftRow } from './changeModel';
   import PlaylistLine from './PlaylistLine.svelte';
 
   let { row, prio, draft, delta = null, offset = 0, dragging = false, onhandledown, onmove, onrename, ontoggle,
@@ -25,16 +27,35 @@
   let editing = $state(false);
   let edit = $state('');
   let menu = $state<{ x: number; y: number; keyboard: boolean } | null>(null);
-  const problem = $derived(editing ? folderProblem(edit, draft, row.key) : null);
-  const line = $derived(infoLine(row));
-  const lossless = $derived(losslessText(row.quality));
-  const unreadable = $derived(row.enabled && line.tone === 'bad');
+  // the engine says whether the typed name may be the folder (`preview_playlist_change`, a rename): its refusal is the
+  // hint, the line it wrote carries the name as it is written; the draft's switch says "switched off" (the engine's
+  // `off_text`) over the sent line
+  let answer = $state<FolderAnswer | null>(null);
+  const changed = $derived(editing && edit.trim() !== row.folder);
+  const folderNote = $derived(changed ? folderHint(answer, edit) : null);
+  const refused = $derived(changed && folderRefused(answer, edit));
+  const asker = folderAsker((name) => api.preview_playlist_change(lines(draft), renameOp(row.folder, name)),
+    (a) => (answer = a));
+  $effect(() => { if (changed) asker.check(edit); else asker.cancel(); });
+  // the answer depends on the list too (another row took the name, or left): a change to it asks again
+  $effect(() => {
+    void lines(draft);
+    untrack(() => { if (changed) { asker.cancel(); answer = null; asker.check(edit); } });
+  });
+  const line = $derived(row.enabled ? row.info_text : row.off_text);
+  const lineTone = $derived(row.enabled ? row.info_tone : 'muted');
+  const unreadable = $derived(row.enabled && row.info_tone === 'problem');
   const quiet = $derived(readsOff(row));
 
-  function startEdit() { edit = row.folder; editing = true; }
-  function commit() {
-    if (problem) return;
-    if (edit.trim() !== row.folder) onrename(edit);
+  function startEdit() { edit = row.folder; answer = null; editing = true; }
+  async function commit() {
+    const name = edit;
+    if (name.trim() === row.folder) { editing = false; return; }
+    const a = await asker.now(name);
+    // a refusal stays the field's hint, a failed ask too (Enter asks again); text that changed while the engine
+    // answered is asked again by the field
+    if (!a?.changed || !editing || edit !== name) return;
+    onrename(a.changed.folder);
     editing = false;
   }
   function key(e: KeyboardEvent) {
@@ -69,7 +90,7 @@
 
 <ListRow off={quiet} class="pl{dragging ? ' drag' : ''}" role="option" aria-selected="false" tabindex={0}
   data-key={row.key} test="row-{row.folder}" style={offset ? `transform: translateY(${offset}px)` : undefined}
-  onkeydown={key} oncontextmenu={openMenu} height={52} title={unreadable ? line.text : undefined}>
+  onkeydown={key} oncontextmenu={openMenu} height={52} title={unreadable ? line : undefined}>
   {#snippet lead()}
     <span class="handle" role="presentation" onpointerdown={onhandledown} data-test="handle-{row.folder}">⋮⋮</span>
     <span class="prio">{prio}</span>
@@ -77,8 +98,8 @@
   {/snippet}
   {#snippet name()}
     {#if editing}
-      <TextField bind:value={edit} autofocus onenter={commit} invalid={!!problem} name="folder"
-        hint={problem ?? 'Enter keeps the new name, Esc cancels.'} />
+      <TextField bind:value={edit} autofocus onenter={commit} invalid={refused} name="folder"
+        hint={folderNote ?? 'Enter keeps the new name, Esc cancels.'} />
     {:else}
       <span class="fname">{row.folder}</span>{#if row.isNew}<span class="new"><Badge tone="accent" text="NEW" /></span>{/if}
     {/if}
@@ -86,14 +107,14 @@
   {#snippet sub()}
     {#if !editing}
       {#snippet change()}{#if delta}<span class="delta" class:gain={delta > 0} data-test="delta-{row.folder}">{changeText(delta)}</span>{' · '}{/if}{/snippet}
-      <PlaylistLine service={row.service} text={line.text} tone={line.tone} before={change} test="service-{row.folder}" />
+      <PlaylistLine service={row.service} serviceName={row.service_name} text={line} tone={lineTone} before={change} test="service-{row.folder}" />
     {/if}
   {/snippet}
   {#snippet optional()}
     {#if unreadable}
       <Badge tone="weak" text="CAN'T READ" />
     {:else if !quiet}
-      <span class="q"><QualityBar by_quality={row.quality} height={4} /><span class="ql">{lossless ?? 'nothing yet'}</span></span>
+      <span class="q"><QualityBar by_quality={row.quality} height={4} /><span class="ql">{row.lossless_text ?? 'nothing yet'}</span></span>
     {/if}
   {/snippet}
   {#snippet trailing()}

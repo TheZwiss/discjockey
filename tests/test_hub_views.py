@@ -14,6 +14,7 @@ from discjockey.models import (Action, BatchResult, BatchRow, FetchedPlaylist, M
 from discjockey.planner import ENTRY_KEYS, TidyRow, tidy_rows
 from discjockey import playlists_file as pf
 from discjockey.playlists_file import Loaded, Row
+from discjockey import tidy
 from discjockey.tidy import rename_offer
 from discjockey.run import Prepared
 from discjockey.settings import Account, Settings
@@ -98,10 +99,13 @@ def test_still_to_load_with_nothing_left_today_does_not_fit_today():
 
 
 @pytest.mark.parametrize("limit,level,label", [(10, 1, "careful"), (40, 1, "careful"), (41, 2, "normal"),
-                                               (60, 2, "normal"), (80, 3, "faster"), (90, 4, "fast"),
+                                               (60, 2, "normal"), (80, 4, "fast"), (90, 4, "fast"),
                                                (100, 4, "fast"), (101, 5, "risky")])
 def test_assessment(limit, level, label):
-    assert views.assessment(limit) == {"level": level, "label": label}
+    got = views.assessment(limit)
+    assert (got["level"], got["label"]) == (level, label)
+    assert got["tone"] == ("good", "good", "warn", "warn", "problem")[level - 1]
+    assert got["title_text"] and got["sub_text"]
 
 
 def test_budget_numbers_with_carry_over_and_extra():
@@ -382,12 +386,13 @@ def test_limits_page_for_qobuz():
     read = read_with([a("acquire", f"t{i}", "new") for i in range(250)], s)
     q = views.limits("qobuz", s, Settings(60), read.prep, TODAY)["usage"]
     assert q["today"]["used"] == 37 and q["today"]["allowance"] == 60
-    assert len(q["days"]) == 14 and q["days"][0] == {"date": "2026-10-07", "used": 12}
-    assert q["days"][-1] == {"date": "2026-10-20", "used": 37}
+    assert len(q["days"]) == 14 and q["days"][0]["date"] == "2026-10-07" and q["days"][0]["used"] == 12
+    assert q["days"][-1]["date"] == "2026-10-20" and q["days"][-1]["used"] == 37
     assert q["still_to_load"] == {"count": 250, "days": 1 + 4, "fits_today": False}
     assert [x["kind"] for x in q["signals"]] == ["duration_mismatch", "auto_stop"]
     assert q["signal_summary"]["auto_stop"] == 1 and q["signal_summary"]["login_failed"] == 0
-    assert q["assessment"] == {"level": 2, "label": "normal"} and q["setting"]["recommended"] == 60
+    assert q["assessment"]["level"] == 2 and q["assessment"]["label"] == "normal"
+    assert q["setting"]["recommended"] == 60
 
 
 def test_limits_what_if_for_qobuz():
@@ -395,7 +400,7 @@ def test_limits_what_if_for_qobuz():
     s["qobuz_usage"]["days"] = {"2026-10-19": 60, "2026-10-20": 37}
     read = read_with([a("acquire", f"t{i}", "new") for i in range(250)], s)
     w = views.limits_what_if("qobuz", 90, 20, s, Settings(60), read.prep, TODAY)
-    assert w["assessment"] == {"level": 4, "label": "fast"}
+    assert (w["assessment"]["level"], w["assessment"]["label"]) == (4, "fast")
     assert (w["allowance_today"], w["remaining_today"]) == (90 + 30 + 20, 103)  # carry-over follows the limit
     assert w["days_to_load"] == 1 + 2 and w["run_minutes"] == 105
 
@@ -896,8 +901,8 @@ def call_change(old, new, tracks, st, files, today, money, cover=None, **kw):
     """views.playlist_change as the api calls it: the maps from the rows, the real offer, the folders of the Library."""
     kw.setdefault("library_dirs", DIRS)
     kw.setdefault("rename_offer", rename_offer)
-    kw.setdefault("placement", pf.placement(new, tracks, st))
-    kw.setdefault("retargeted", pf.retargeted(old, new, tracks, st))
+    kw.setdefault("before", pf.placement(old, tracks, st))
+    kw.setdefault("after", pf.placement(new, tracks, st))
     return views.playlist_change(old, new, tracks, st, files, today, money, cover, **kw)
 
 
@@ -930,10 +935,47 @@ def test_playlists_page():
                                                             "missing": 1}
     assert [o["track_id"] for o in page["overlaps"]] == ["b", "c"] and page["overlaps"][0]["lands_in"] == "Hard_Bounce"
     assert views.playlists(Loaded([], "", None), {}, {}, state())["empty"] == "no_playlists"
-    assert page["tidy"] == {"waiting": 0}
+    assert page["tidy"] == {"waiting": 0, "blocked": False, "blocked_text": None}
     moved = {**PL_STATE, "tracks": {**PL_STATE["tracks"], "a": {**PL_STATE["tracks"]["a"], "folder": "Powertrance"},
                                     "b": {**PL_STATE["tracks"]["b"], "folder": "Powertrance", "placed_by": "user"}}}
-    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, moved)["tidy"] == {"waiting": 1}  # yours: not counted
+    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, moved)["tidy"]["waiting"] == 1  # yours: not counted
+
+
+def test_playlists_page_fields():
+    # the list's words come with the answer: each row's lines, each track's badge and note, the overlap cards, the
+    # tidy-up's gate (the sentences themselves are pinned by tests/fixtures/parity/playlists.json)
+    info = PlaylistInfo("spotify", ID1, "Hard Bounce 2026", "dj1", "DJ One", False, None, 3, True, True)
+    page = views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {ID1: info}, PL_STATE)
+    first, second = page["rows"]
+    assert (first["info_text"], first["info_tone"]) == ('"Hard Bounce 2026" · yours', "muted")
+    assert (first["setup_text"], first["setup_tone"]) == ('"Hard Bounce 2026" · yours · 3 tracks', "muted")
+    assert first["lossless_text"] == "2 of 3 lossless"
+    assert (second["info_text"], second["setup_text"], second["lossless_text"]) == (
+        "not read yet", "not read yet", "2 of 4 lossless")
+    off = views.playlists(Loaded([OLD[0], Row("Powertrance", OLD[1].link, False)], "v1", None), {}, {}, PL_STATE)["rows"][1]
+    assert (off["setup_text"], off["setup_tone"], off["lossless_text"]) == ("switched off · files stay", "muted", None)
+    assert all(isinstance(t["badge"], bool) and "note_text" in t for t in page["overlaps"])
+    # the question before a row leaves the list names the folder the files sit in now, whatever a draft renames it to
+    assert [r["remove_confirm"] for r in page["rows"]] == [
+        {"title": "Remove this playlist from Discjockey?", "body": f"Its files stay in Library/{r['folder']}.",
+         "confirm_label": "Remove", "tone": "danger"} for r in page["rows"]]
+    assert page["tidy"]["blocked"] is False and page["tidy"]["blocked_text"] is None
+    # b and c are in both lists: Powertrance (second) loses them to Hard_Bounce
+    assert [(c["folder"], c["hint_text"], c["split"], [t["track_id"] for t in c["tracks"]]) for c in page["overlap_cards"]
+            ] == [("Powertrance", "lands in Hard_Bounce", False, ["b", "c"])]
+    none = views.playlists(Loaded([], "", None), {}, {}, state())
+    assert none["empty"] == "no_playlists" and none["overlaps"] == [] and none["overlap_cards"] == []
+    assert none["tidy"] == {"waiting": 0, "blocked": True, "blocked_text": "Add a playlist first."}
+
+
+def test_a_listed_line_that_needs_a_setting_says_so_in_its_lines():
+    liked = Loaded([Row("Liked", "https://music.youtube.com/playlist?list=LM")], "v", None)
+    off = views.playlists(liked, {}, {}, state())["rows"][0]
+    assert off["needs_setting"] == "read_liked_music"
+    assert (off["info_text"], off["info_tone"]) == ("Liked music is off in Settings", "muted")
+    assert off["setup_text"] == "Liked music is off in Settings"
+    on = views.playlists(liked, {}, {}, state(), liked_music_on=True)["rows"][0]
+    assert (on["needs_setting"], on["info_text"]) == (None, "not read yet")
 
 
 def test_playlists_overlaps_have_covers_and_say_whether_a_track_has_a_file():
@@ -952,8 +994,8 @@ def test_change_reorder():
     c = change([OLD[1], OLD[0]])
     assert c["kind"] == "moves" and c["headline"] == "2 files would sit in a different folder"
     assert c["tidy"]["headline"] == c["headline"] and c["renames"] == []
-    assert c["folders"] == [{"folder": "Powertrance", "before": 2, "after": 4},
-                            {"folder": "Hard_Bounce", "before": 3, "after": 1}]
+    assert c["folders"] == [{"folder": "Powertrance", "before": 2, "after": 4, "delta": 2, "shown": True},
+                            {"folder": "Hard_Bounce", "before": 3, "after": 1, "delta": -2, "shown": True}]
     assert "moves" not in c
     assert [(m["track_id"], m["file_id"], m["from"], m["to"], m["from_path"], m["ticked"], m["by_rename"])
             for m in c["tidy"]["rows"]] == [
@@ -1002,8 +1044,10 @@ def test_by_rename_compares_folder_names_by_fold():
     assert views._by_rename(row, [("Hard_Bounce", "Other")]) is None
 
 
-def test_change_takes_the_api_maps_when_given():
-    c = change([OLD[1], OLD[0]], placement={"b": "Powertrance", "c": "Powertrance"}, retargeted={"c": "Powertrance"})
+def test_change_takes_the_api_placements_and_works_none_out_itself():
+    # only c changes folder between the placements the api hands over, whatever the rows say
+    c = change([OLD[1], OLD[0]], before={"b": "Powertrance", "c": "Hard_Bounce"},
+               after={"b": "Powertrance", "c": "Powertrance"})
     assert [r["track_id"] for r in c["tidy"]["rows"]] == ["c"]
     assert c["tidy"]["headline"] == "1 file would sit in a different folder"
 
@@ -1137,15 +1181,112 @@ def test_change_of_tracks_without_a_file_says_where_they_will_go():
     tracks = {ID1: [t("a"), t("n1"), t("n2")], ID2: [t("n1"), t("n2"), t("d")]}
     c = change([OLD[1], OLD[0]], tracks)
     assert (c["kind"], c["headline"]) == ("reroute", "2 tracks will go to Powertrance instead of Hard_Bounce")
-    assert c["tidy"] is None and [(r["track_id"], r["from"], r["to"], r["downloaded"]) for r in c["reroutes"]] == [
+    assert c["tidy"] is None and [(r["track_id"], r["from"], r["to"], r["downloaded"])
+                                  for route in c["routes"] for r in route["tracks"]] == [
         ("n1", "Hard_Bounce", "Powertrance", False), ("n2", "Hard_Bounce", "Powertrance", False)]
-    assert c["folders"] == [{"folder": "Powertrance", "before": 1, "after": 3},
-                            {"folder": "Hard_Bounce", "before": 3, "after": 1}]
+    assert "reroutes" not in c  # each track is in exactly one route
+    assert c["folders"] == [{"folder": "Powertrance", "before": 1, "after": 3, "delta": 2, "shown": True},
+                            {"folder": "Hard_Bounce", "before": 3, "after": 1, "delta": -2, "shown": True}]
     one = change([OLD[1], OLD[0]], {ID1: [t("a"), t("n1")], ID2: [t("n1"), t("d")]})
     assert one["headline"] == "1 track will go to Powertrance instead of Hard_Bounce"
     renamed = call_change([Row("Fresh", OLD[1].link)], [Row("Fresh 2026", OLD[1].link)],
                                     {ID2: [t("n1")]}, PL_STATE, PL_FILES, TODAY, MONEY)
     assert (renamed["kind"], renamed["headline"]) == ("rename", "1 track will go to the new folder name")
+
+
+def test_change_folders_say_their_delta_and_whether_it_is_a_change_to_show():
+    c = change([OLD[0], Row("Powertrance", OLD[1].link, False)])  # Powertrance is switched off by this edit
+    assert c["kind"] == "switch_off"
+    # the engine counts a folder by the playlists that are on: the off folder "loses" all of its songs, its files stay
+    assert {f["folder"]: (f["delta"], f["shown"]) for f in c["folders"]} == {
+        "Hard_Bounce": (0, False), "Powertrance": (-2, False)}
+    moved = change([OLD[1], OLD[0]])
+    assert [(f["folder"], f["delta"], f["shown"]) for f in moved["folders"]] == [
+        ("Powertrance", 2, True), ("Hard_Bounce", -2, True)]
+    assert views.change_folders([{"folder": "A", "before": 3, "after": 3}], []) == [
+        {"folder": "A", "before": 3, "after": 3, "delta": 0, "shown": False}]
+    # a folder name compares by `fold`: NFD against NFC is the same folder
+    nfd = unicodedata.normalize("NFD", "Café")
+    assert views.change_folders([{"folder": "Café", "before": 2, "after": 0}],
+                                [{"folder": nfd, "link": "l", "enabled": False}])[0]["shown"] is False
+
+
+def test_change_says_the_words_of_its_heads_and_the_folder_of_a_removed_playlist_is_shown():
+    c = change([OLD[1], OLD[0]])
+    assert c["folders_text"] == "2 folders change" and c["unknown_text"] is None and c["changed"] is None
+    assert c["checklist_text"] == ". ".join(c["checklist"]) + "."
+    assert change(list(OLD))["folders_text"] is None  # no folder changes
+    gone = change([OLD[0]])  # Powertrance is removed from the list: its folder is in no line, and its count changes
+    assert [(f["folder"], f["delta"], f["shown"]) for f in gone["folders"] if f["folder"] == "Powertrance"] == [
+        ("Powertrance", -2, True)]
+    unread = change(OLD + [Row("New", "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M")])
+    assert unread["unknown"] and unread["unknown_text"] == " · ".join(unread["unknown"])
+    kept = views.playlist_change(OLD, OLD, PL_TRACKS, PL_STATE, PL_FILES, TODAY, MONEY, library_dirs=DIRS,
+                                 rename_offer=rename_offer, before={}, after={}, written=OLD[1])
+    assert kept["changed"] == {"folder": "Powertrance", "link": OLD[1].link, "enabled": True}
+
+
+def test_the_page_counts_its_overlaps_and_says_what_they_are_and_a_row_says_its_off_line():
+    loaded = Loaded(OLD, "v1", None)
+    page = views.playlists(loaded, PL_TRACKS, {}, PL_STATE)
+    assert page["overlap_count"] == len(page["overlaps"]) and page["overlap_count"] > 0
+    assert page["overlap_unit"] == ("track" if page["overlap_count"] == 1 else "tracks")
+    assert page["overlap_text"] == "in several playlists, downloaded once"
+    assert {r["off_text"] for r in page["rows"]} == {"switched off · files stay"}
+    alone = views.playlists(Loaded([OLD[0]], "v1", None), PL_TRACKS, {}, PL_STATE)
+    assert (alone["overlap_count"], alone["overlap_unit"], alone["overlap_text"]) == (0, "tracks", "in several playlists")
+
+
+def test_the_page_says_how_many_playlists_it_lists_and_the_badge_waits_for_a_playlist():
+    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, PL_STATE)["rows_text"] == f"{len(OLD)} playlists"
+    assert views.playlists(Loaded([OLD[0]], "v1", None), PL_TRACKS, {}, PL_STATE)["rows_text"] == "1 playlist"
+    # files out of place with no playlist left: nothing to tidy into, so no badge
+    away = {**PL_STATE, "tracks": {**PL_STATE["tracks"], "a": {**PL_STATE["tracks"]["a"], "folder": "Powertrance"}}}
+    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, away)["tidy"]["waiting"] == 1
+    none = views.playlists(Loaded([], "", None), {}, {}, away)
+    assert (none["rows_text"], none["tidy"]["waiting"]) == ("0 playlists", 0)
+
+
+def test_an_added_playlist_says_its_found_line_its_read_line_and_what_it_says_switched_off():
+    info = {"name": "x", "owner_name": "Example Curator", "yours": False, "collaborative": False, "readable": True,
+            "image_url": None, "track_count": None, "hint": "h"}
+    added = views.added_playlist({"playlist_id": pf.LIKED_MUSIC_REF, "service": "youtube_music",
+                                  "service_name": "YouTube Music", "link": "l", "info": info, "tracks": 12,
+                                  "readable": True, "suggested_folder": "X", "hint": None})
+    assert added["found_text"] == "YouTube Music · Example Curator · 12 tracks"  # no count of its own: the read found 12
+    assert added["read_text"] == "Discjockey reads it through your YouTube login"
+    assert added["off_text"] == "switched off · files stay" and added["info_tone"] == "muted"
+
+
+def test_change_routes_group_the_reroutes_biggest_first_and_say_how_many_move():
+    rr = lambda i, frm, to: {"track_id": i, "from": frm, "to": to}  # noqa: E731
+    routes = views.move_routes([rr("a", "H", "P"), rr("b", "H", "S"), rr("c", "B", "S"), rr("d", "H", "S"),
+                                rr("e", "B", "P")])
+    assert [(r["from"], r["to"], [t["track_id"] for t in r["tracks"]]) for r in routes] == [
+        ("H", "S", ["b", "d"]), ("H", "P", ["a"]), ("B", "S", ["c"]), ("B", "P", ["e"])]  # ties keep the order they came
+    assert views.move_routes([]) == []
+    tracks = {ID1: [t("a"), t("n1"), t("n2")], ID2: [t("n1"), t("n2"), t("d")]}
+    c = change([OLD[1], OLD[0]], tracks)
+    assert [(r["from"], r["to"], len(r["tracks"])) for r in c["routes"]] == [("Hard_Bounce", "Powertrance", 2)]
+    assert c["reroutes_text"] == "2 tracks move"
+    assert change([OLD[1], OLD[0]], {ID1: [t("a"), t("n1")], ID2: [t("n1"), t("d")]})["reroutes_text"] == "1 track moves"
+    none = change(list(OLD))
+    assert none["routes"] == [] and none["reroutes_text"] is None
+
+
+@pytest.mark.parametrize("why", sorted(set(tidy.OFFER_SKIP) - {"no_folder"}))
+def test_change_renames_all_shown(why):
+    # every refusal code of a rename offer that can reach the answer (`no_folder` is left out: nothing to rename) has
+    # words, so each sent offer is offered or says why not
+    c = call_change([Row("Old", OLD[1].link)], [Row("New", OLD[1].link)], {ID2: [t("a")]}, PL_STATE, PL_FILES, TODAY,
+                    MONEY, rename_offer=lambda *a, **kw: why)
+    assert [(r["offered"], bool(r["why_not"])) for r in c["renames"]] == [(False, True)]
+
+
+def test_a_rename_offer_the_save_question_cannot_show_is_not_sent():
+    c = call_change([Row("Old", OLD[1].link)], [Row("New", OLD[1].link)], {ID2: [t("a")]}, PL_STATE, PL_FILES, TODAY,
+                    MONEY, rename_offer=lambda *a, **kw: "no_folder")
+    assert c["renames"] == []
 
 
 def test_change_headline_for_one_track():
@@ -1255,8 +1396,9 @@ def test_limit_cards():
     cards = views.limit_cards(s, YT, TODAY)
     assert [c["service"] for c in cards] == ["qobuz", "youtube", "soundcloud"]
     assert cards[1] == {"service": "youtube", "name": "YouTube Premium", "set_up": True, "used": 3, "allowance": 30,
-                        "warnings": 2, "new_warnings": 2, "paused": True}
-    assert cards[2]["set_up"] is False
+                        "warnings": 2, "new_warnings": 2, "paused": True,
+                        "status": {"tone": "problem", "text": "Paused today"}}
+    assert cards[2]["set_up"] is False and cards[2]["status"] is None
 
 
 def test_a_card_is_paused_by_the_stored_streak_until_the_next_sync_starts():
@@ -1286,7 +1428,8 @@ def test_limits_for_youtube_use_its_own_zones_signals_and_numbers():
     read = read_with([a("acquire", f"t{i}", "new") for i in range(12)], s)
     u = views.limits("youtube", s, YT, read.prep, TODAY)["usage"]
     assert (u["service"], u["name"], u["behind"]) == ("youtube", "YouTube Premium", "Qobuz")
-    assert u["setting"]["recommended"] == 30 and u["setting"]["zones"][1] == {"name": "normal", "from": 21, "to": 30}
+    assert u["setting"]["recommended"] == 30 and u["setting"]["zones"][1] == {
+        "name": "normal", "from": 21, "to": 30, "tone": "good", "range_text": "21–30"}
     assert u["signal_summary"] == {"cookies_unreadable": 0, "bot_check": 0, "rate_limited": 0, "refused": 0,
                                    "premium_missing": 1, "download_rejected": 0, "auto_stop": 0}
     assert views.limits("soundcloud", s, YT, read.prep, TODAY)["usage"] is None
@@ -1298,8 +1441,101 @@ def test_limits_what_if_for_an_account():
     settings = Settings(qobuz_skipped=True, accounts=YT.accounts)
     read = read_with([a("acquire", f"t{i}", "new") for i in range(50)], s)
     w = views.limits_what_if("youtube", 45, 0, s, settings, read.prep, TODAY)
-    assert w["assessment"] == {"level": 3, "label": "faster"}
+    assert (w["assessment"]["level"], w["assessment"]["label"]) == (3, "faster")
     assert (w["allowance_today"], w["remaining_today"], w["days_to_load"]) == (45, 42, 2)
+
+
+def test_limits_what_if_reads_the_plan_once_and_the_saved_limit_is_its_own_comparison(monkeypatch):
+    """The slider asks every 150 ms: the downloads left do not depend on the limit, so the plan is read once, and the
+    saved limit (what `limits` asks about) needs no second set of numbers."""
+    s = state()
+    s["youtube_usage"] = {"days": {"2026-10-19": 45, "2026-10-20": 3}, "signals": []}
+    settings = Settings(qobuz_skipped=True, accounts=YT.accounts)
+    read = read_with([a("acquire", f"t{i}", "new") for i in range(50)], s)
+    reads, numbers = [], []
+    real_rest, real_numbers = views._acquisitions, views._what_if_numbers
+    monkeypatch.setattr(views, "_acquisitions", lambda *args: reads.append(1) or real_rest(*args))
+    monkeypatch.setattr(views, "_what_if_numbers", lambda *args: numbers.append(1) or real_numbers(*args))
+    saved = settings.limit_of("youtube")
+    same = views.limits_what_if("youtube", saved, settings.extra_of("youtube", TODAY), s, settings, read.prep, TODAY)
+    assert (len(reads), len(numbers)) == (1, 1)
+    assert same["days_compare"]["was_text"] is None and same["run_compare"]["was_text"] is None
+    views.limits_what_if("youtube", saved + 10, 0, s, settings, read.prep, TODAY)
+    assert (len(reads), len(numbers)) == (2, 3)
+
+
+def test_limits_page_fields():
+    """The words and facts the Download limits page shows, said once (phase 6, V6.9)."""
+    # a paused account behind Qobuz: its auto-stop signal of today
+    s = state()
+    s["youtube_usage"] = {"days": {"2026-10-19": 30, "2026-10-20": 3}, "last_download": "2026-10-20T21:47:03", "signals": [
+        {"time": "2026-10-20T10:00:00", "kind": "bot_check", "message": "x"},
+        {"time": "2026-10-20T10:01:00", "kind": "auto_stop", "message": "y"}]}
+    read = read_with([a("acquire", f"t{i}", "new") for i in range(12)], s)
+    page = views.limits("youtube", s, YT, read.prep, TODAY)
+    u = page["usage"]
+    assert (page["any_set_up"], page["default_service"], "name" in page) == (True, "qobuz", False)  # the card's name is the page's
+    assert u["name"] == "YouTube Premium"
+    assert page["cards"][1]["status"] == {"tone": "problem", "text": "Paused today"}
+    assert (u["paused"], u["left_today"], u["signals_tone"], u["signals_seen_tone"]) == (True, 0, "problem", "problem")
+    assert (u["any_new"], u["warning_kinds"]) == (True, 2)
+    rows = {r["kind"]: r for r in u["signals_by_kind"]}
+    assert [r["kind"] for r in u["signals_by_kind"]][:2] == ["auto_stop", "bot_check"]  # newest first
+    assert rows["auto_stop"]["tone"] == "problem" and rows["bot_check"]["tone"] == "warn"
+    assert rows["auto_stop"]["latest_text"] == "20 Oct 10:01 · y" and rows["auto_stop"]["clears_text"] == "clears in 14 days"
+    assert rows["refused"] == {"kind": "refused", "ok": True, "title": "No refused requests", "count": 0,
+                               "latest_text": None, "new": False, "clears_in": None, "clears_text": None, "tone": "good"}
+    assert u["watched_text"].startswith("Browser login always readable · No “not a bot” checks") and u["watched_text"].endswith(".")
+    assert u["last_download_text"] == "last download 21:47" and u["today_text"] == "30 a day"
+    # behind Qobuz: the count and the days are Qobuz's
+    assert u["behind"] == "Qobuz" and u["backlog"] == {"count": None, "unit_text": "", "line_text": "Qobuz sets the pace",
+                                                        "done": False}
+    assert u["what_if"]["days_compare"] is None and u["what_if"]["days_to_load_text"] == "set by Qobuz"
+    # the days: `today` only on the last one, its words and zone
+    assert [d["today"] for d in u["days"]] == [False] * 13 + [True]
+    assert (u["days"][-1]["label_text"], u["days"][-2]["label_text"], u["days"][-2]["zone"], u["days"][-2]["tone"]) == (
+        "today", "19", "normal", "good")
+    assert u["days"][-2]["tooltip_text"] == "19 Oct · 30 downloads · normal"
+    assert (u["days"][0]["zone"], u["days"][0]["tooltip_text"]) == ("careful", "7 Oct · 0 downloads")
+    assert (u["days_used"], u["days_used_text"]) == (33, "33 downloads")
+    # two new pace signs above the careful top (20): a tie of one each, so not the auto-stop names it
+    assert u["suggestion"] == {"limit": 20, "text": "YouTube Premium asked once whether you're a bot this week.",
+                               "tone": "problem"}
+    # a service that is not set up: no usage, but the page still says whose it is
+    off = views.limits("soundcloud", s, YT, read.prep, TODAY)
+    assert off["usage"] is None and "name" not in off and off["any_set_up"] is True
+    assert views.limits("qobuz", s, Settings(qobuz_skipped=True), read.prep, TODAY)["default_service"] == "qobuz"
+    nothing = views.limits("youtube", s, Settings(qobuz_skipped=True), read.prep, TODAY)
+    assert (nothing["any_set_up"], nothing["usage"], nothing["cards"][0]["status"]) == (False, None, None)
+    # Qobuz with a saved extra of 15: the strip keeps it, and the saved what-if compares with itself
+    q = state()
+    q["qobuz_usage"]["days"] = {"2026-10-19": 60, "2026-10-20": 37}
+    big = read_with([a("acquire", f"t{i}", "new") for i in range(250)], q)
+    qu = views.limits("qobuz", q, Settings(60, "2026-10-20", 15), big.prep, TODAY)["usage"]
+    assert [o["amount"] for o in qu["setting"]["extra_options"]] == [0, 5, 10, 15, 20, 40]
+    assert [o["label"] for o in qu["setting"]["extra_options"]][:2] == ["None", "+5"]
+    assert qu["what_if"]["days_compare"]["was_text"] is None and qu["what_if"]["days_compare"]["better"] is False
+    assert qu["what_if"]["run_compare"]["was_text"] is None
+    assert qu["backlog"]["count"] == 250 and qu["backlog"]["unit_text"] == "tracks" and qu["backlog"]["done"] is False
+    assert qu["backlog"]["line_text"] == "about 5 days at 60 a day"
+    assert qu["today_text"] == "60 + 15 extra"
+    assert qu["left_today"] == qu["today"]["remaining"] and qu["paused"] is False
+    # another limit is compared with the saved one
+    w = views.limits_what_if("qobuz", 90, 0, q, Settings(60, "2026-10-20", 15), big.prep, TODAY)
+    assert w["days_compare"]["unit_text"] == "days" and w["days_compare"]["better"] is True
+    assert w["days_compare"]["was_text"].startswith("instead of ")
+    assert w["run_compare"]["better"] is False and w["run_compare"]["was_text"].startswith("instead of ~")
+    assert w["days_to_load_text"] is None
+
+
+def test_the_suggestion_names_the_most_frequent_pace_sign():
+    s = state()
+    s["qobuz_usage"]["signals"] = [{"time": "2026-10-20T10:00:00", "kind": "auto_stop", "message": "x"},
+                                   {"time": "2026-10-20T10:01:00", "kind": "download_rejected", "message": "y"},
+                                   {"time": "2026-10-20T10:02:00", "kind": "download_rejected", "message": "z"}]
+    read = read_with([], s)
+    u = views.limits("qobuz", s, Settings(60), read.prep, TODAY)["usage"]
+    assert u["suggestion"] == {"limit": 40, "text": "Qobuz refused 2 downloads this week.", "tone": "warn"}
 
 
 def test_sidebar_warning_dot():
@@ -1564,6 +1800,10 @@ def test_undo_preview_of_files():
     nothing = views.undo_preview(b, [pm(skip=("moved_on", None))])
     assert nothing["nothing_left"] and nothing["moving"] == 0 and nothing["warning"] == []
     assert views.undo_preview(b, [])["nothing_left"]
+    assert [(x["going"], x["skipped"]) for x in (p, one, nothing, views.undo_preview(b, []))] == [
+        (2, 2), (1, 0), (0, 1), (0, 0)]
+    assert views.undo_counts(p["rows"]) == (2, 2)
+    assert [x["going_text"] for x in (p, one, nothing)] == ["2 of 4 go back", "1 of 1 go back", "0 of 1 go back"]
 
 
 def test_undo_preview_rows_say_their_kind_and_a_folder_its_files():
@@ -1604,7 +1844,7 @@ def test_change_file_missing_from_disk_is_on_the_tidy_list_only():
     assert c["kind"] == "moves" and c["headline"] == "2 files would sit in a different folder"
     assert {r["track_id"]: r["skip"] and r["skip"]["reason"] for r in c["tidy"]["rows"]} == {
         "b": "not_found", "c": None}
-    assert c["reroutes"] == []
+    assert c["routes"] == [] and c["reroutes_text"] is None
 
 
 def test_change_of_a_file_outside_the_library_is_no_tidy_up():

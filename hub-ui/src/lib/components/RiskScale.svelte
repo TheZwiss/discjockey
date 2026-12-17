@@ -6,14 +6,14 @@
   // transition, Apple's direct manipulation), the step under it lights up and names itself in its colour; `saved`
   // stays as a tick so the way back is visible (which step is the recommended one, the caller's verdict says). The
   // last step ends at `max` on the track (higher values: the caller's number field). Keys on the handle: ← / → one,
-  // Page Up / Down ten, Home / End the ends.
-  type Zone = { name: string; from: number; to: number };
+  // Page Up / Down ten, Home / End the ends. The zones come as sent (name, limits, colour word, range words); the
+  // window only places them on the track.
+  import type { UsageZone } from '$lib/bridge/types';
   let { zones, value, saved = null, max, onchange, label, test }: {
-    zones: Zone[]; value: number; saved?: number | null; max: number;
+    zones: UsageZone[]; value: number; saved?: number | null; max: number;
     onchange: (v: number) => void; label: string; test?: string;
   } = $props();
 
-  const TONE = ['safe', 'safe', 'notice', 'notice', 'high'];
   const steps = $derived(zones.map((z) => ({ ...z, to: Math.min(z.to, max) })));
   const n = $derived(steps.length);
   const stepOf = (v: number) => {
@@ -31,7 +31,6 @@
     return Math.round(z.from + (f - i) * (z.to - z.from));
   }
   const here = $derived(stepOf(value));
-  const range = (z: Zone, i: number) => (i === 0 ? `≤ ${z.to}` : i === n - 1 ? `> ${z.from - 1}` : `${z.from}–${z.to}`);
 
   let track: HTMLDivElement | undefined = $state();
   let dragging = $state(false);
@@ -62,7 +61,7 @@
     onpointermove={(e) => dragging && at(e)} onpointerup={() => (dragging = false)}
     onpointercancel={() => (dragging = false)}>
     <div class="steps" aria-hidden="true">
-      {#each steps as z, i (z.name)}<span class="{TONE[i]}" class:here={i === here}></span>{/each}
+      {#each steps as z, i (z.name)}<span class="{z.tone}" class:here={i === here}></span>{/each}
     </div>
     {#if saved !== null && saved !== value}<span class="saved" style:left="{pos(saved)}%" aria-hidden="true"></span>{/if}
     <span class="thumb" style:left="{pos(value)}%" role="slider" tabindex="0" aria-label={label}
@@ -71,7 +70,7 @@
   </div>
   <div class="names" aria-hidden="true">
     {#each steps as z, i (z.name)}
-      <span class="{TONE[i]}" class:here={i === here}><b>{z.name}</b>{range(zones[i], i)}</span>
+      <span class="{z.tone}" class:here={i === here}><b>{z.name}</b>{z.range_text}</span>
     {/each}
   </div>
 </div>
@@ -83,9 +82,9 @@
   .steps { position: absolute; left: 0; right: 0; top: 6px; height: 8px; display: flex; gap: 3px; }
   .steps span { flex: 1; border-radius: var(--r-pill); opacity: .35; transition: opacity var(--t-state) var(--ease); }
   .steps span.here { opacity: 1; }
-  .safe { --c: var(--risk-safe); }
-  .notice { --c: var(--risk-notice); }
-  .high { --c: var(--risk-high); }
+  .good { --c: var(--risk-safe); }
+  .warn { --c: var(--risk-notice); }
+  .problem { --c: var(--risk-high); }
   .steps span { background: var(--c); }
   .saved { position: absolute; top: 0; width: 2px; height: 20px; margin-left: -1px; border-radius: 1px;
     background: var(--text-muted); }

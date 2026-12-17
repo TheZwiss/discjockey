@@ -6,6 +6,7 @@ import type {
   UndoPreview,
 } from '../types';
 import { isoLocal, pathOf, trackRow, type FakeBatch, type FakeMove, type FakeState, type FakeTrack } from './data';
+import { undoCounts, undoGoing } from './playlists';
 
 const SKIP_OFFLINE = 'Offline, skipped';
 const SKIP_NOT_FOUND = 'Not where Discjockey last saw it';
@@ -168,7 +169,8 @@ export function undoPreview(s: FakeState, id: unknown): UndoPreview | null {
   }
   const by = undoneBy(s, b);
   const undone = by === null ? {} : { undone_by: by };
-  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: !going.length, ...undone };
+  const [back, skipped] = undoCounts(rows);
+  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: back === 0, going: back, skipped, going_text: undoGoing(back, rows.length), ...undone };
 }
 
 // ---------- running a batch ----------
@@ -331,7 +333,7 @@ export function validSaveFiles(files: unknown): SaveFiles | null | 'bad' {
 /** Every choice the save question offers, each with its id (the engine's `views.save_items`): the folder renames that are
  *  offered, in their order, then the files that can move, in row order. A rename that is not offered and a row that
  *  cannot move have nothing to choose. */
-export function saveItems(preview: Omit<ChangePreview, 'items'>): SaveItem[] {
+export function saveItems(preview: Pick<ChangePreview, 'tidy' | 'renames'>): SaveItem[] {
   const renames = preview.renames.filter((r) => r.offered).map((r): SaveItem => ({
     key: `rename:${r.from}`, kind: 'rename', from: r.from, to: r.to, file_id: null, from_path: null, ticked: true,
     by_rename: null, files: r.files,

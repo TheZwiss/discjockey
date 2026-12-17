@@ -1,13 +1,19 @@
-Version   9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
-Problem   none
-Overlaps  none
-Empty     none
+Version        9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
+Problem        none
+Overlaps       none
+Overlap count  0
+Overlap unit   tracks
+Overlap text   in several playlists
+Overlap cards  none
+Rows           2 playlists
+Empty          none
 
 Rows
-Place  Folder       Link                                                      Playlist id             Service  Service name  Enabled  Info  Needs setting  Tracks  Quality
-1      Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      none  none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0
-2      Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none  none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0
+Place  Folder       Link                                                      Playlist id             Service  Service name  Enabled  Needs setting  Tracks  Quality lossless  Quality good lossy  Quality weak  Quality fake  Quality missing  Info          Info tone  Setup text    Setup tone  Off text                   Lossless text  Remove confirm title                   Remove confirm body                     Remove confirm confirm label  Remove confirm tone
+1      Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      none           none    0                 0                   0             0             0                not read yet  muted      not read yet  muted       switched off · files stay  none           Remove this playlist from Discjockey?  Its files stay in Library/Hard_Bounce.  Remove                        danger
+2      Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none           none    0                 0                   0             0             0                not read yet  muted      not read yet  muted       switched off · files stay  none           Remove this playlist from Discjockey?  Its files stay in Library/Powertrance.  Remove                        danger
 2 of 2 shown
 
 Tidy
 Waiting  0
+Blocked  no

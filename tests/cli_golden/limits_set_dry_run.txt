@@ -2,9 +2,19 @@ Limit            40
 Extra today      0
 Allowance today  53
 Remaining today  53
-Days to load     none
 Run minutes      45
+Days compare     none
+Days to load     nothing to load
 
 Assessment
-Level  1
-Label  careful
+Level       1
+Label       careful
+Tone        good
+Title text  Slow and very careful
+Sub text    The safest pace; the backlog takes longer.
+
+Run compare
+Value text  ~45
+Unit text   min
+Was text    instead of ~70 min
+Better      yes

@@ -61,7 +61,7 @@ describe('qualityBar', () => {
 describe('addRow needs-setting form', () => {
   it("says Liked music's facts and words", () => {
     expect(settingForm('read_liked_music')).toEqual({
-      name: 'Liked music', service: 'youtube_music', owner: 'yours',
+      name: 'Liked music', service: 'youtube_music', service_name: 'YouTube Music', owner: 'yours',
       line: 'Reading your Liked music is off',
       hint: "It reads through your YouTube login, so it's a choice in Settings.",
       later: "It reads through your YouTube login, so it's a choice in Settings. Turn it on there after setup; add another playlist for now.",

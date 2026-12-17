@@ -1,7 +1,7 @@
 // The only bridge to Python. Only this file touches window.pywebview (plan 64.4).
 import type {
   AddedPlaylist, Empty, Opened, Stopped, Runs, RunAnswer, SpectrumAnswer, AppUpdate, Candidate, Candidates, ChangePreview, Dashboard, Fail, JobEvents, JobStart, JobStatus, Library,
-  Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, QobuzUsage, Res,
+  Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
   RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
@@ -61,7 +61,7 @@ export interface Bridge {
   // read with network (refused with sync_running during any sync)
   search_candidates(track_id: string): Promise<Res<Candidates>>;
   preview(track_id: string, candidate: Candidate): Promise<Res<PreviewAnswer>>;
-  add_playlist(url: string): Promise<Res<AddedPlaylist>>;
+  add_playlist(url: string, lines?: PlaylistLine[] | null): Promise<Res<AddedPlaylist>>;
   /** The window sends its lines and `read_unread` true (a switched-on line not read yet is read once); `lines` null is the
    *  file's own lines, `op` one change to them: the command line's ways, which read nothing without `read_unread` */
   preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean): Promise<Res<ChangePreview>>;

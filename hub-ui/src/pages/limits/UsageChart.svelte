@@ -4,10 +4,9 @@
   // the limit (`draft` differs) the new limit is a second, solid line in the accent: the user's change, so the past
   // days it would have allowed show at a glance. Its scale never jumps while dragging past the top: the top grows
   // with the draft, the bars shrink smoothly with it.
-  import { barTooltip, dayLabel, riskOf, zoneIndex, type Zone } from './limitsModel';
-  let { days, limit, draft, zones, height }: {
-    days: { date: string; used: number }[]; limit: number; draft: number; zones: Zone[]; height: number;
-  } = $props();
+  // Each day's colour, label and tooltip come as sent; the window draws the heights.
+  import type { UsageDay } from '$lib/bridge/types';
+  let { days, limit, draft, height }: { days: UsageDay[]; limit: number; draft: number; height: number } = $props();
 
   const top = $derived(Math.max(1, limit * 1.25, draft * 1.12, ...days.map((d) => d.used)));
   const pct = (v: number) => (v / top) * 100;
@@ -16,9 +15,9 @@
 
 <div class="chart" data-test="usage-chart">
   <div class="plot" style:height="{height}px">
-    {#each days as d, i (d.date)}
-      <span class="col" title={barTooltip(d.date, d.used, zones[zoneIndex(d.used, zones)]?.name ?? '')}>
-        {#if d.used > 0}<span class="bar {riskOf(d.used, zones)}" class:today={i === days.length - 1}
+    {#each days as d (d.date)}
+      <span class="col" title={d.tooltip_text}>
+        {#if d.used > 0}<span class="bar {d.tone}" class:today={d.today}
           style:height="{pct(d.used)}%"></span>{/if}
       </span>
     {/each}
@@ -26,7 +25,7 @@
     {#if changed}<span class="lim new" style:bottom="{pct(draft)}%" data-test="new-limit-line"><span>new limit {draft}</span></span>{/if}
   </div>
   <div class="days">
-    {#each days as d, i (d.date)}<span class:today={i === days.length - 1}>{dayLabel(d.date, i === days.length - 1)}</span>{/each}
+    {#each days as d (d.date)}<span class:today={d.today}>{d.label_text}</span>{/each}
   </div>
 </div>
 
@@ -37,9 +36,9 @@
   .col { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
   .bar { width: 100%; border-radius: 3px 3px 1px 1px; opacity: .85;
     transition: height var(--t-reply) var(--ease); }
-  .bar.safe { background: var(--risk-safe); }
-  .bar.notice { background: var(--risk-notice); }
-  .bar.high { background: var(--risk-high); }
+  .bar.good { background: var(--risk-safe); }
+  .bar.warn { background: var(--risk-notice); }
+  .bar.problem { background: var(--risk-high); }
   .bar.today { opacity: 1; box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--text-muted); }
   .lim { position: absolute; left: 0; right: 0; border-top: var(--bw) dashed var(--text-label); pointer-events: none; }
   .lim span { position: absolute; right: 0; bottom: 2px; padding-left: var(--s-1); font-size: var(--fs-label);

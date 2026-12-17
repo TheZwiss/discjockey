@@ -2057,14 +2057,18 @@ class HubApi:
                                liked_music_on=self._settings().reads_liked_music)
 
     @bridge
-    def add_playlist(self, url: str) -> dict:
-        """A pasted link: the playlist's name, owner and cover, whether Discjockey can read it, and its tracks."""
+    def add_playlist(self, url: str, lines: list | None = None) -> dict:
+        """A pasted link: the playlist's name, owner and cover, whether Discjockey can read it, and its tracks. The
+        window sends its draft as `lines`: a playlist the draft lists already is refused (`exists`) before any reader
+        opens or login is checked; without `lines` (`playlist check`) a listed playlist is read as any other."""
         self._no_sync_running()
         self._record_signs([])  # signs an earlier read left waiting for the library lock
         # a short link or one that names no user yet is expanded first (stage 6); clean_link then refuses what no source reads
         link = pf.clean_link(sources.expand((url or "").strip(), self._support, CancelToken()))
         service, pid = sources.recognise(link)  # clean_link raised for anything no source recognises
         source, ref = sources.SOURCES[service], token(service, pid)
+        if lines is not None and pf.listed(rows_from(lines), link) is not None:
+            raise OpProblem(playlist_words.PLAYLIST_LISTED, "exists")
         if not source.login_state(self._support).connected:
             raise sources.SourceError(NOT_CONNECTED.format(name=PLAYLIST_SERVICES[service]), "not_set_up", service)
         liked = ref == pf.LIKED_MUSIC_REF
@@ -2095,10 +2099,10 @@ class HubApi:
         finally:
             self._close(reader)
             self._record_signs(signs)  # a bot check met by the Liked music read: the account's warning sign
-        return {"playlist_id": ref, "service": service, "service_name": PLAYLIST_SERVICES[service], "link": link,
-                "info": views.info_dict(info), "tracks": tracks, "readable": info.readable,
-                "suggested_folder": suggest_folder(info.name),
-                "hint": None if info.readable else source.UNREADABLE_HINT}
+        return views.added_playlist({
+            "playlist_id": ref, "service": service, "service_name": PLAYLIST_SERVICES[service], "link": link,
+            "info": views.info_dict(info), "tracks": tracks, "readable": info.readable,
+            "suggested_folder": suggest_folder(info.name), "hint": None if info.readable else source.UNREADABLE_HINT})
 
     @bridge
     def preview_playlist_change(self, lines: list | None = None, op: PlaylistOp | None = None,
@@ -2117,7 +2121,8 @@ class HubApi:
         rows = base if filled is None else pf.apply(base, filled)
         if read_unread:
             self._read_unread(rows)
-        answer = self._change_answer(loaded.rows, rows, loaded.version)
+        answer = self._change_answer(loaded.rows, rows, loaded.version,
+                                     None if filled is None else pf.written(base, rows, filled))
         if filled is not None and lines is None:  # the file's own change: what its plan keeps beside its items
             answer["plan_extra"] = {"version": loaded.version, "change": change_of(rows)}
             if answer["problem"] is None:  # the line that makes this change, guarded
@@ -2168,12 +2173,14 @@ class HubApi:
         finally:
             self._record_signs(signs)
 
-    def _change_answer(self, old: list[pf.Row], rows: list[pf.Row], version: str) -> dict:
+    def _change_answer(self, old: list[pf.Row], rows: list[pf.Row], version: str,
+                       written: pf.Row | None = None) -> dict:
         """The answer of a change preview (`ChangePreview`), also what a save that needs a choice hands back: what the
         change from `old` (the file's rows, whose `version` it is) to `rows` does to the library on the last playlists
-        read, with `problem` (what would make the save refuse), `lines` (the rows after the change) and, when a line's
-        playlist is not read yet, `next`: the command that reads it. `items` are the choices the save question offers
-        (`views.save_items`), each with its id."""
+        read, with `problem` (what would make the save refuse), `lines` (the rows after the change), `changed` (the row
+        `written` by the change `op`, if there was one) and, when a line's playlist is not read yet, `next`: the command
+        that reads it. `items` are the choices the save question offers (`views.save_items`), each with its id.
+        Each placement (the old rows', the new rows') is worked out once."""
         tracks = self._tracks_by_id()
         problem = None
         try:
@@ -2184,10 +2191,9 @@ class HubApi:
         money = views.gate(views.moneys(state, self._settings(), self._today()))
         change = views.playlist_change(old, rows, tracks, state, state["files"], self._today(), money,
                                        self._cover(self._images(self._plan())), library_dirs=tidy.library_dirs(self._paths),
-                                       rename_offer=tidy.rename_offer, placement=pf.placement(rows, tracks, state),
-                                       retargeted=pf.retargeted(old, rows, tracks, state))
-        answer = {**change, "problem": problem, "version": version, "items": views.save_items(change),
-                  "lines": [{"folder": r.folder, "link": r.link, "enabled": r.enabled} for r in rows]}
+                                       rename_offer=tidy.rename_offer, before=pf.placement(old, tracks, state),
+                                       after=pf.placement(rows, tracks, state), written=written)
+        answer = {**change, "problem": problem, "version": version, "items": views.save_items(change)}
         if change["unknown"]:
             link_of: dict[str, str] = {}
             for r in rows:

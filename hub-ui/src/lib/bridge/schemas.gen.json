@@ -113,18 +113,6 @@
       ],
       "type": "object"
     },
-    "AccountSignalKind": {
-      "description": "A kind of warning sign of a YouTube or SoundCloud account (SoundCloud has no `bot_check`).",
-      "enum": [
-        "cookies_unreadable",
-        "bot_check",
-        "rate_limited",
-        "refused",
-        "premium_missing",
-        "download_rejected",
-        "auto_stop"
-      ]
-    },
     "AccountStatus": {
       "additionalProperties": false,
       "description": "A YouTube or SoundCloud account that is set up.",
@@ -191,6 +179,58 @@
       ],
       "type": "object"
     },
+    "Action": {
+      "additionalProperties": false,
+      "description": "A button the answer offers.",
+      "properties": {
+        "blocked": {
+          "description": "Whether it cannot be pressed now; `blocked_text` says why.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it cannot be pressed, or null when it can.",
+          "x-shown": true
+        },
+        "command": {
+          "description": "The command line a person types for the same thing (from the catalogue).",
+          "type": "string",
+          "x-shown": true
+        },
+        "id": {
+          "description": "The catalogue method the button calls.",
+          "type": "string",
+          "x-shown": false
+        },
+        "label": {
+          "description": "The button's words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "primary": {
+          "description": "Whether it is the page's main button.",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "primary",
+        "blocked",
+        "blocked_text",
+        "command"
+      ],
+      "type": "object"
+    },
     "AddFilePreview": {
       "additionalProperties": false,
       "description": "The dry run of `version add-file`: nothing is copied, converted or moved.",
@@ -251,8 +291,13 @@
     },
     "AddedPlaylist": {
       "additionalProperties": false,
-      "description": "`add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and `suggested_folder`.",
+      "description": "`add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and `suggested_folder`. With the window's draft (`lines`) a playlist it lists already is refused `exists` instead.",
       "properties": {
+        "found_text": {
+          "description": "The found card's line: \"{service} · {owner} · {n} tracks\" (a part not known is left out; `n` is `info.track_count`, else `tracks`).",
+          "type": "string",
+          "x-shown": true
+        },
         "hint": {
           "anyOf": [
             {
@@ -277,15 +322,35 @@
           "description": "What the service says of the playlist, null when not readable.",
           "x-shown": true
         },
+        "info_text": {
+          "description": "The new row's line while it is switched on, as `playlists()` words a row's: its name and owner, or the service's hint for a playlist it won't show.",
+          "type": "string",
+          "x-shown": true
+        },
+        "info_tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "`problem` when `info_text` is the service's hint, else `muted`.",
+          "x-shown": true
+        },
         "link": {
           "description": "The link to store.",
           "type": "string",
           "x-shown": false
         },
+        "off_text": {
+          "description": "What the new row says while the person switches it off: \"switched off · files stay\".",
+          "type": "string",
+          "x-shown": true
+        },
         "playlist_id": {
           "description": "The playlist's ref (see `playlists()`).",
           "type": "string",
           "x-shown": false
+        },
+        "read_text": {
+          "description": "What reading it takes: \"Discjockey reads it through your YouTube login\" for Liked music, else \"Discjockey can read this playlist\".",
+          "type": "string",
+          "x-shown": true
         },
         "readable": {
           "description": "Whether the service shows the playlist.",
@@ -329,7 +394,12 @@
         "tracks",
         "readable",
         "suggested_folder",
-        "hint"
+        "hint",
+        "info_text",
+        "info_tone",
+        "off_text",
+        "found_text",
+        "read_text"
       ],
       "type": "object"
     },
@@ -1075,7 +1145,7 @@
       "type": "object"
     },
     "AnySignalKind": {
-      "description": "A kind of warning sign of any service: a `SignalKind` or an `AccountSignalKind`.",
+      "description": "A kind of warning sign of any service: Qobuz's six, or a YouTube or SoundCloud account's (SoundCloud has no `bot_check`).",
       "enum": [
         "login_failed",
         "search_failed",
@@ -1186,11 +1256,29 @@
           "description": "The zone's place, 1 (careful) to 5 (risky).",
           "type": "integer",
           "x-shown": true
+        },
+        "sub_text": {
+          "description": "What the verdict means, in words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The verdict's title in words (\"The recommended pace\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The zone's colour: careful and normal good, faster and fast warn, risky problem.",
+          "x-shown": true
         }
       },
       "required": [
         "level",
-        "label"
+        "label",
+        "tone",
+        "title_text",
+        "sub_text"
       ],
       "type": "object"
     },
@@ -3031,6 +3119,15 @@
       ],
       "type": "object"
     },
+    "CardTone": {
+      "description": "The colour of a card's frame: a `MarkTone`, or `default` for the plain look. A subset of `Tone`.",
+      "enum": [
+        "good",
+        "warn",
+        "problem",
+        "default"
+      ]
+    },
     "CdjWhy": {
       "additionalProperties": false,
       "description": "Why the CDJ-3000 or the CDJ-2000NXS2 refuses or stutters on a file (`cdj.cdj_problem`).",
@@ -3122,6 +3219,18 @@
       "additionalProperties": false,
       "description": "`preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error. Without it nothing is read: such a line is in `unknown`.",
       "properties": {
+        "changed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaylistLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line the change `op` wrote: the new line of an `add`, the line a `rename`, `enable` or `disable` changed; null for any other change and for lines asked about without an `op`.",
+          "x-shown": true
+        },
         "checklist": {
           "description": "Three or four lines for the confirmation.",
           "items": {
@@ -3130,17 +3239,34 @@
           "type": "array",
           "x-shown": true
         },
+        "checklist_text": {
+          "description": "`checklist` as one sentence, each line ending in a full stop.",
+          "type": "string",
+          "x-shown": true
+        },
         "days": {
           "description": "How many days of downloads that is.",
           "type": "integer",
           "x-shown": true
         },
         "folders": {
-          "description": "The folders whose file count changes (a switched-off playlist's folder has `after` 0 and is not shown as a change).",
+          "description": "The folders the change touches, each with its counts; `shown` says which are a change to show (a switched-off playlist's folder has `after` 0 and is not).",
           "items": {
             "$ref": "#/$defs/ChangePreviewFolder"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "folders_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 folder changes\" / \"{n} folders change\" over the `folders` that are `shown`; null when none is.",
           "x-shown": true
         },
         "headline": {
@@ -3207,10 +3333,22 @@
           "type": "array",
           "x-shown": true
         },
-        "reroutes": {
-          "description": "Tracks without a file yet that will land in another folder.",
+        "reroutes_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 track moves\" / \"{n} tracks move\" over the tracks of `routes`; null when none.",
+          "x-shown": true
+        },
+        "routes": {
+          "description": "The tracks without a file yet that will land in another folder, grouped by route, the biggest route first, equal ones in the backend's order: each track is in exactly one route.",
           "items": {
-            "$ref": "#/$defs/ChangeReroute"
+            "$ref": "#/$defs/MoveRoute"
           },
           "type": "array",
           "x-shown": true
@@ -3240,6 +3378,18 @@
           "type": "array",
           "x-shown": true
         },
+        "unknown_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`unknown` on one line, \" · \" between them; null when there is none.",
+          "x-shown": true
+        },
         "version": {
           "description": "The version of playlists.txt this preview was made on: what `save_playlists` checks.",
           "type": "string",
@@ -3250,16 +3400,21 @@
         "kind",
         "headline",
         "folders",
+        "folders_text",
         "tidy",
         "renames",
-        "reroutes",
+        "routes",
+        "reroutes_text",
         "new_downloads",
         "days",
         "stopped",
         "unknown",
+        "unknown_text",
         "checklist",
+        "checklist_text",
         "problem",
         "lines",
+        "changed",
         "version",
         "items"
       ],
@@ -3269,6 +3424,18 @@
       "additionalProperties": false,
       "description": "`playlist add|remove|rename|move|enable|disable|edit --dry-run`: what the change does, and the id `--plan` makes only that change's offers by (every change has a plan, also one with no offers: it holds the file's version).",
       "properties": {
+        "changed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaylistLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line the change `op` wrote: the new line of an `add`, the line a `rename`, `enable` or `disable` changed; null for any other change and for lines asked about without an `op`.",
+          "x-shown": true
+        },
         "checklist": {
           "description": "Three or four lines for the confirmation.",
           "items": {
@@ -3277,17 +3444,34 @@
           "type": "array",
           "x-shown": true
         },
+        "checklist_text": {
+          "description": "`checklist` as one sentence, each line ending in a full stop.",
+          "type": "string",
+          "x-shown": true
+        },
         "days": {
           "description": "How many days of downloads that is.",
           "type": "integer",
           "x-shown": true
         },
         "folders": {
-          "description": "The folders whose file count changes (a switched-off playlist's folder has `after` 0 and is not shown as a change).",
+          "description": "The folders the change touches, each with its counts; `shown` says which are a change to show (a switched-off playlist's folder has `after` 0 and is not).",
           "items": {
             "$ref": "#/$defs/ChangePreviewFolder"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "folders_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 folder changes\" / \"{n} folders change\" over the `folders` that are `shown`; null when none is.",
           "x-shown": true
         },
         "headline": {
@@ -3359,10 +3543,22 @@
           "type": "array",
           "x-shown": true
         },
-        "reroutes": {
-          "description": "Tracks without a file yet that will land in another folder.",
+        "reroutes_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 track moves\" / \"{n} tracks move\" over the tracks of `routes`; null when none.",
+          "x-shown": true
+        },
+        "routes": {
+          "description": "The tracks without a file yet that will land in another folder, grouped by route, the biggest route first, equal ones in the backend's order: each track is in exactly one route.",
           "items": {
-            "$ref": "#/$defs/ChangeReroute"
+            "$ref": "#/$defs/MoveRoute"
           },
           "type": "array",
           "x-shown": true
@@ -3392,6 +3588,18 @@
           "type": "array",
           "x-shown": true
         },
+        "unknown_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`unknown` on one line, \" · \" between them; null when there is none.",
+          "x-shown": true
+        },
         "version": {
           "description": "The version of playlists.txt this preview was made on: what `save_playlists` checks.",
           "type": "string",
@@ -3402,16 +3610,21 @@
         "kind",
         "headline",
         "folders",
+        "folders_text",
         "tidy",
         "renames",
-        "reroutes",
+        "routes",
+        "reroutes_text",
         "new_downloads",
         "days",
         "stopped",
         "unknown",
+        "unknown_text",
         "checklist",
+        "checklist_text",
         "problem",
         "lines",
+        "changed",
         "version",
         "items"
       ],
@@ -3431,16 +3644,28 @@
           "type": "integer",
           "x-shown": true
         },
+        "delta": {
+          "description": "`after` minus `before`.",
+          "type": "integer",
+          "x-shown": true
+        },
         "folder": {
           "description": "The folder.",
           "type": "string",
+          "x-shown": true
+        },
+        "shown": {
+          "description": "Whether the change is one to show: the count changes and no playlist of `lines` that is switched off has this folder (a switched-off playlist keeps its files, so its folder is no change; the folder of a playlist that is in no line, a removed one, is shown).",
+          "type": "boolean",
           "x-shown": true
         }
       },
       "required": [
         "folder",
         "before",
-        "after"
+        "after",
+        "delta",
+        "shown"
       ],
       "type": "object"
     },
@@ -3492,6 +3717,11 @@
           "type": "string",
           "x-shown": true
         },
+        "badge": {
+          "description": "Whether the row shows its quality badge: it has a file and a `quality_label`.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "cover_url": {
           "anyOf": [
             {
@@ -3517,6 +3747,18 @@
         "never": {
           "description": "The user left it out of the sync (\"never download\").",
           "type": "boolean",
+          "x-shown": true
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What a row with no badge says: \"never download\" when the user left the song out, else \"not downloaded yet\" while it has no file; null with a badge, or with a file the quality is not known of.",
           "x-shown": true
         },
         "quality": {
@@ -3560,6 +3802,8 @@
         "downloaded",
         "quality",
         "quality_label",
+        "badge",
+        "note_text",
         "from",
         "to"
       ],
@@ -3869,6 +4113,39 @@
         "ok",
         "kind",
         "message"
+      ],
+      "type": "object"
+    },
+    "Confirm": {
+      "additionalProperties": false,
+      "description": "What a confirmation says before an act that needs one.",
+      "properties": {
+        "body": {
+          "description": "What it means, in words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "confirm_label": {
+          "description": "The words of the button that goes ahead.",
+          "type": "string",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The question.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "How the confirm button looks (`danger` for something that destroys, else `primary`).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "confirm_label",
+        "tone"
       ],
       "type": "object"
     },
@@ -5563,6 +5840,27 @@
       "required": [
         "date",
         "amount"
+      ],
+      "type": "object"
+    },
+    "ExtraOption": {
+      "additionalProperties": false,
+      "description": "One amount the \"Extra just for today\" control offers.",
+      "properties": {
+        "amount": {
+          "description": "The extra, 0 for none.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "label": {
+          "description": "The control's words: \"None\" for 0, else \"+5\".",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "amount",
+        "label"
       ],
       "type": "object"
     },
@@ -7824,6 +8122,46 @@
       ],
       "type": "object"
     },
+    "LimitBacklog": {
+      "additionalProperties": false,
+      "description": "The backlog card: the tracks still to load and when they are done at the saved limit.",
+      "properties": {
+        "count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tracks still to load; null for an account behind Qobuz (Qobuz sets the pace).",
+          "x-shown": true
+        },
+        "done": {
+          "description": "Whether nothing waits or it all fits today.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "line_text": {
+          "description": "When it is done: \"done today\", \"about 3 days at 60 a day\", \"Nothing waiting to download\", \"Qobuz sets the pace\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "unit_text": {
+          "description": "\"track\" or \"tracks\"; empty when the number is not known.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "count",
+        "unit_text",
+        "line_text",
+        "done"
+      ],
+      "type": "object"
+    },
     "LimitCard": {
       "additionalProperties": false,
       "description": "One service's card on Download limits (always all three, in quality order); a service that is not set up has zeros.",
@@ -7858,6 +8196,18 @@
           "type": "boolean",
           "x-shown": true
         },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatusLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The card's state, a mark and its words: paused today (problem), new warnings (warn), all good (good, with how many were seen); null when the service is not set up.",
+          "x-shown": true
+        },
         "used": {
           "description": "Downloads that counted today.",
           "type": "integer",
@@ -7877,7 +8227,159 @@
         "allowance",
         "warnings",
         "new_warnings",
-        "paused"
+        "paused",
+        "status"
+      ],
+      "type": "object"
+    },
+    "LimitCompare": {
+      "additionalProperties": false,
+      "description": "A what-if number beside the saved one: \"2\" \"days\" instead of 3 days.",
+      "properties": {
+        "better": {
+          "description": "Whether it is better than the saved one: fewer days, a shorter run.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "unit_text": {
+          "description": "Its unit: \"day\", \"days\", \"min\", \"h\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "value_text": {
+          "description": "The number: \"2\", \"~16\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "was_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it replaces, \"instead of 3 days\"; null when the words are equal.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "value_text",
+        "unit_text",
+        "was_text",
+        "better"
+      ],
+      "type": "object"
+    },
+    "LimitSignalRow": {
+      "additionalProperties": false,
+      "description": "One kind of warning sign of a service: what happened, or that it never did. The rows of the kinds that happened come first, newest sign first; when two have their newest sign in the same minute, the later kind of the service's order comes first (the pause above the refusal that caused it).",
+      "properties": {
+        "clears_in": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Days until the kind leaves the 14 days (1 = tomorrow); null when quiet.",
+          "x-shown": true
+        },
+        "clears_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"clears tomorrow\", \"clears in 9 days\"; null when quiet.",
+          "x-shown": true
+        },
+        "count": {
+          "description": "How many signs of this kind; 0 when quiet.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "kind": {
+          "$ref": "#/$defs/AnySignalKind",
+          "description": "The kind of sign.",
+          "x-shown": true
+        },
+        "latest_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The newest sign: \"18 Oct 21:54 · <message>\", with the year only for another year than today's (\"30 Dec 2025 21:54 · ...\"); null when quiet.",
+          "x-shown": true
+        },
+        "new": {
+          "description": "Whether any is after the last \"Got it\".",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "ok": {
+          "description": "True when nothing of this kind happened in the 14 days.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The row's title: \"Download refused\", or \"No refused downloads\" when it is quiet.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The mark's colour: good when quiet, problem for a pause that holds today, else warn.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "kind",
+        "ok",
+        "title",
+        "count",
+        "latest_text",
+        "new",
+        "clears_in",
+        "clears_text",
+        "tone"
+      ],
+      "type": "object"
+    },
+    "LimitSuggestion": {
+      "additionalProperties": false,
+      "description": "A slower limit to try, after new signs of going too fast.",
+      "properties": {
+        "limit": {
+          "description": "The limit to try: the top of the careful zone.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "text": {
+          "description": "Why: \"Qobuz refused 2 downloads this week.\"",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The mark's colour: problem while the service is paused, else warn.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "limit",
+        "text",
+        "tone"
       ],
       "type": "object"
     },
@@ -7885,12 +8387,22 @@
       "additionalProperties": false,
       "description": "The Download limits page.",
       "properties": {
+        "any_set_up": {
+          "description": "Whether any service is set up.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "cards": {
           "description": "Always all three services in quality order.",
           "items": {
             "$ref": "#/$defs/LimitCard"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "default_service": {
+          "$ref": "#/$defs/Service",
+          "description": "The service the page opens on without one asked for: the first set-up service in quality order, else Qobuz.",
           "x-shown": true
         },
         "service": {
@@ -7914,7 +8426,9 @@
       "required": [
         "service",
         "cards",
-        "usage"
+        "usage",
+        "default_service",
+        "any_set_up"
       ],
       "type": "object"
     },
@@ -8009,6 +8523,14 @@
         "signed_in"
       ],
       "type": "object"
+    },
+    "MarkTone": {
+      "description": "The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose mark has no other colour, so the window passes it to the mark as sent.",
+      "enum": [
+        "good",
+        "warn",
+        "problem"
+      ]
     },
     "MatchCounts": {
       "additionalProperties": false,
@@ -9006,6 +9528,36 @@
       ],
       "type": "object"
     },
+    "MoveRoute": {
+      "additionalProperties": false,
+      "description": "The tracks without a file that land in another folder by one route.",
+      "properties": {
+        "from": {
+          "description": "The folder they would have gone to.",
+          "type": "string",
+          "x-shown": true
+        },
+        "to": {
+          "description": "The folder they go to.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tracks": {
+          "description": "The tracks on this route, in the backend's order.",
+          "items": {
+            "$ref": "#/$defs/ChangeReroute"
+          },
+          "type": "array",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "tracks"
+      ],
+      "type": "object"
+    },
     "MovesRunData": {
       "additionalProperties": false,
       "description": "The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says it.",
@@ -9078,6 +9630,16 @@
           "type": "string",
           "x-shown": true
         },
+        "going": {
+          "description": "How many rows go back (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "going_text": {
+          "description": "How many of the rows go back, for the list's head: \"{going} of {rows} go back\".",
+          "type": "string",
+          "x-shown": true
+        },
         "moving": {
           "description": "How many files go back.",
           "type": "integer",
@@ -9094,6 +9656,11 @@
             "$ref": "#/$defs/UndoRow"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows.",
+          "type": "integer",
           "x-shown": true
         },
         "title": {
@@ -9121,7 +9688,10 @@
         "rows",
         "moving",
         "warning",
-        "nothing_left"
+        "nothing_left",
+        "going_text",
+        "going",
+        "skipped"
       ],
       "type": "object"
     },
@@ -9268,6 +9838,102 @@
         "target",
         "opened",
         "text"
+      ],
+      "type": "object"
+    },
+    "Outcome": {
+      "additionalProperties": false,
+      "description": "One line of what a confirmation says will happen.",
+      "properties": {
+        "text": {
+          "description": "The line, in words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/OutcomeTone",
+          "description": "What kind of promise it is.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "tone",
+        "text"
+      ],
+      "type": "object"
+    },
+    "OutcomeTone": {
+      "description": "What a line of a confirmation promises: what is kept, a step that follows, what is lost, or the file's own fate.",
+      "enum": [
+        "kept",
+        "step",
+        "lost",
+        "file"
+      ]
+    },
+    "OverlapCard": {
+      "additionalProperties": false,
+      "description": "One switched-on playlist that loses tracks to a higher one.",
+      "properties": {
+        "folder": {
+          "description": "The playlist's folder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "go_to": {
+          "description": "The folders its tracks land in, in list order, with how many each.",
+          "items": {
+            "$ref": "#/$defs/OverlapGoTo"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "hint_text": {
+          "description": "\"lands in {to}\" for one folder, else \"{n} in {to} · …\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "split": {
+          "description": "Whether they land in more than one folder (each track then names its `lands_in`).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "tracks": {
+          "description": "The tracks it loses, in the backend's order.",
+          "items": {
+            "$ref": "#/$defs/PlaylistOverlap"
+          },
+          "type": "array",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "folder",
+        "go_to",
+        "tracks",
+        "split",
+        "hint_text"
+      ],
+      "type": "object"
+    },
+    "OverlapGoTo": {
+      "additionalProperties": false,
+      "description": "A folder some of an overlap card's tracks land in.",
+      "properties": {
+        "count": {
+          "description": "How many of the card's tracks land in it.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "to": {
+          "description": "The folder.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "to",
+        "count"
       ],
       "type": "object"
     },
@@ -9541,6 +10207,11 @@
           "type": "string",
           "x-shown": true
         },
+        "badge": {
+          "description": "Whether the row shows its quality badge: it has a file and a `quality_label`.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "cover_url": {
           "anyOf": [
             {
@@ -9574,6 +10245,18 @@
         "never": {
           "description": "The user left it out of the sync (\"never download\").",
           "type": "boolean",
+          "x-shown": true
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What a row with no badge says: \"never download\" when the user left the song out, else \"not downloaded yet\" while it has no file; null with a badge, or with a file the quality is not known of.",
           "x-shown": true
         },
         "quality": {
@@ -9612,6 +10295,8 @@
         "downloaded",
         "quality",
         "quality_label",
+        "badge",
+        "note_text",
         "folders",
         "lands_in"
       ],
@@ -9643,9 +10328,31 @@
           "description": "What the service says; null until it was read.",
           "x-shown": true
         },
+        "info_text": {
+          "description": "The row's line while it is switched on: what its Settings choice needs, \"not read yet\", the service's hint for a playlist it won't show, else \"name\" · owner.",
+          "type": "string",
+          "x-shown": true
+        },
+        "info_tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "`problem` when `info_text` is the service's hint, else `muted`.",
+          "x-shown": true
+        },
         "link": {
           "description": "The playlist's link.",
           "type": "string",
+          "x-shown": true
+        },
+        "lossless_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"{lossless} of {n} lossless\" over `quality`; null while it counts no track.",
           "x-shown": true
         },
         "needs_setting": {
@@ -9658,6 +10365,11 @@
             }
           ],
           "description": "A listed Liked music line while Settings' choice is off (or no YouTube login): the choice it needs, else null.",
+          "x-shown": true
+        },
+        "off_text": {
+          "description": "What the row says while it is switched off: \"switched off · files stay\".",
+          "type": "string",
           "x-shown": true
         },
         "place": {
@@ -9682,6 +10394,11 @@
           "description": "Its songs by quality class: always the five counts, all 0 while the tracks were not read (a switched-off playlist is never read).",
           "x-shown": true
         },
+        "remove_confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "The question before the row leaves the list: its files stay in the saved folder (not in an unsaved rename).",
+          "x-shown": true
+        },
         "service": {
           "$ref": "#/$defs/PlaylistService",
           "description": "The row's service.",
@@ -9690,6 +10407,16 @@
         "service_name": {
           "description": "Its name (Spotify, Qobuz, SoundCloud, YouTube Music).",
           "type": "string",
+          "x-shown": true
+        },
+        "setup_text": {
+          "description": "Setup's line for the saved row: \"switched off · files stay\" when it is off, else `info_text` and, for a playlist that was read, can be read, needs no setting and has a count, \" · {n} tracks\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "setup_tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "`muted` when the row is switched off, else as `info_tone`.",
           "x-shown": true
         },
         "tracks": {
@@ -9716,7 +10443,14 @@
         "info",
         "tracks",
         "quality",
-        "needs_setting"
+        "needs_setting",
+        "info_text",
+        "info_tone",
+        "setup_text",
+        "setup_tone",
+        "off_text",
+        "lossless_text",
+        "remove_confirm"
       ],
       "type": "object"
     },
@@ -9736,6 +10470,11 @@
         "artist": {
           "description": "The artist.",
           "type": "string",
+          "x-shown": true
+        },
+        "badge": {
+          "description": "Whether the row shows its quality badge: it has a file and a `quality_label`.",
+          "type": "boolean",
           "x-shown": true
         },
         "cover_url": {
@@ -9758,6 +10497,18 @@
         "never": {
           "description": "The user left it out of the sync (\"never download\").",
           "type": "boolean",
+          "x-shown": true
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What a row with no badge says: \"never download\" when the user left the song out, else \"not downloaded yet\" while it has no file; null with a badge, or with a file the quality is not known of.",
           "x-shown": true
         },
         "quality": {
@@ -9795,7 +10546,9 @@
         "cover_url",
         "downloaded",
         "quality",
-        "quality_label"
+        "quality_label",
+        "badge",
+        "note_text"
       ],
       "type": "object"
     },
@@ -9813,6 +10566,29 @@
             }
           ],
           "description": "Why the page has nothing to show, or null.",
+          "x-shown": true
+        },
+        "overlap_cards": {
+          "description": "`overlaps` by the playlist that loses them: one card per switched-on playlist that gives tracks to a higher one, in list order.",
+          "items": {
+            "$ref": "#/$defs/OverlapCard"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "overlap_count": {
+          "description": "How many tracks are in several switched-on playlists: the length of `overlaps` (a track held by three folders is in two `overlap_cards`, so the cards cannot give it).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "overlap_text": {
+          "description": "What `overlap_count` counts: \"in several playlists, downloaded once\" once there are some, else \"in several playlists\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "overlap_unit": {
+          "description": "The unit beside `overlap_count`: \"track\", \"tracks\".",
+          "type": "string",
           "x-shown": true
         },
         "overlaps": {
@@ -9843,9 +10619,14 @@
           "type": "array",
           "x-shown": true
         },
+        "rows_text": {
+          "description": "How many lines `rows` has, in words: \"1 playlist\", \"3 playlists\".",
+          "type": "string",
+          "x-shown": true
+        },
         "tidy": {
           "$ref": "#/$defs/PlaylistsTidy",
-          "description": "The tidy-up's badge.",
+          "description": "The tidy-up's badge and whether it can run.",
           "x-shown": true
         },
         "version": {
@@ -9859,6 +10640,11 @@
         "problem",
         "rows",
         "overlaps",
+        "overlap_count",
+        "overlap_unit",
+        "overlap_text",
+        "rows_text",
+        "overlap_cards",
         "empty",
         "tidy"
       ],
@@ -9868,14 +10654,33 @@
       "additionalProperties": false,
       "description": "The tidy-up's badge.",
       "properties": {
+        "blocked": {
+          "description": "Whether \"Tidy up files\" cannot run: there is no playlist.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why, when it is blocked (\"Add a playlist first.\"), else null.",
+          "x-shown": true
+        },
         "waiting": {
-          "description": "Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order puts elsewhere, not placed by the user): the \"Tidy up files\" badge.",
+          "description": "Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order puts elsewhere, not placed by the user): the \"Tidy up files\" badge; 0 while there is no playlist (nothing to tidy into).",
           "type": "integer",
           "x-shown": true
         }
       },
       "required": [
-        "waiting"
+        "waiting",
+        "blocked",
+        "blocked_text"
       ],
       "type": "object"
     },
@@ -10073,124 +10878,6 @@
         "exists",
         "rekordbox_open"
       ]
-    },
-    "QobuzSignal": {
-      "additionalProperties": false,
-      "description": "A warning sign of Qobuz.",
-      "properties": {
-        "clears_in": {
-          "description": "Days until it leaves the 14 days (1 = tomorrow).",
-          "type": "integer",
-          "x-shown": true
-        },
-        "kind": {
-          "$ref": "#/$defs/SignalKind",
-          "description": "What kind of sign it is.",
-          "x-shown": true
-        },
-        "message": {
-          "description": "What happened, in words.",
-          "type": "string",
-          "x-shown": true
-        },
-        "new": {
-          "description": "After the time in settings.json `warnings_seen[service]`, or never marked.",
-          "type": "boolean",
-          "x-shown": true
-        },
-        "time": {
-          "description": "When it happened, an ISO time.",
-          "type": "string",
-          "x-shown": true
-        }
-      },
-      "required": [
-        "time",
-        "message",
-        "new",
-        "clears_in",
-        "kind"
-      ],
-      "type": "object"
-    },
-    "QobuzUsage": {
-      "additionalProperties": false,
-      "description": "Qobuz's page of Download limits.",
-      "properties": {
-        "assessment": {
-          "$ref": "#/$defs/Assessment",
-          "description": "What the limit means.",
-          "x-shown": true
-        },
-        "days": {
-          "description": "The last 14 days, oldest first.",
-          "items": {
-            "$ref": "#/$defs/UsageDay"
-          },
-          "type": "array",
-          "x-shown": true
-        },
-        "last_download": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "When the last download that counted toward the limit was, an ISO time (any day); null if none yet.",
-          "x-shown": true
-        },
-        "setting": {
-          "$ref": "#/$defs/UsageSetting",
-          "description": "The setting and what the slider offers.",
-          "x-shown": true
-        },
-        "signal_summary": {
-          "additionalProperties": {
-            "type": "integer"
-          },
-          "description": "A count for every `SignalKind`.",
-          "type": "object",
-          "x-shown": true
-        },
-        "signals": {
-          "description": "The warning signs of the last 14 days.",
-          "items": {
-            "$ref": "#/$defs/QobuzSignal"
-          },
-          "type": "array",
-          "x-shown": true
-        },
-        "still_to_load": {
-          "$ref": "#/$defs/StillToLoad",
-          "description": "The downloads still to do.",
-          "x-shown": true
-        },
-        "today": {
-          "$ref": "#/$defs/Budget",
-          "description": "Today's numbers.",
-          "x-shown": true
-        },
-        "what_if": {
-          "$ref": "#/$defs/WhatIf",
-          "description": "What the saved limit means, in the answer of `limits_what_if`.",
-          "x-shown": true
-        }
-      },
-      "required": [
-        "today",
-        "days",
-        "setting",
-        "assessment",
-        "what_if",
-        "last_download",
-        "still_to_load",
-        "signals",
-        "signal_summary"
-      ],
-      "type": "object"
     },
     "Quality": {
       "description": "A song's colour class: lossless green, good_lossy yellow, weak red (cutoff 17 kHz or less), fake purple, missing red.",
@@ -11766,6 +12453,7 @@
         "state_text": {
           "description": "The state in words.",
           "type": "string",
+          "x-headline": true,
           "x-shown": true
         },
         "version": {
@@ -13087,9 +13775,19 @@
       "additionalProperties": false,
       "description": "The Download limits page of one set-up service.",
       "properties": {
+        "any_new": {
+          "description": "Whether any warning sign is after the last \"Got it\".",
+          "type": "boolean",
+          "x-shown": true
+        },
         "assessment": {
           "$ref": "#/$defs/Assessment",
           "description": "What the limit means.",
+          "x-shown": true
+        },
+        "backlog": {
+          "$ref": "#/$defs/LimitBacklog",
+          "description": "The backlog card.",
           "x-shown": true
         },
         "behind": {
@@ -13112,6 +13810,16 @@
           "type": "array",
           "x-shown": true
         },
+        "days_used": {
+          "description": "Downloads in the last 14 days.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "days_used_text": {
+          "description": "\"37 downloads\", \"1 download\".",
+          "type": "string",
+          "x-shown": true
+        },
         "last_download": {
           "anyOf": [
             {
@@ -13124,9 +13832,31 @@
           "description": "When the last download that counted toward the limit was, an ISO time (any day); null if none yet.",
           "x-shown": true
         },
+        "last_download_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"last download 21:47\" (today) or \"last download 18 Oct\"; null before the first.",
+          "x-shown": true
+        },
+        "left_today": {
+          "description": "What is left of today's allowance; 0 while paused.",
+          "type": "integer",
+          "x-shown": true
+        },
         "name": {
           "description": "Its name for the page.",
           "type": "string",
+          "x-shown": true
+        },
+        "paused": {
+          "description": "Whether the service is paused (its card's value).",
+          "type": "boolean",
           "x-shown": true
         },
         "service": {
@@ -13155,14 +13885,59 @@
           "type": "array",
           "x-shown": true
         },
+        "signals_by_kind": {
+          "description": "One row per kind of the service: the kinds that happened first (newest sign first), then the quiet ones in the service's order.",
+          "items": {
+            "$ref": "#/$defs/LimitSignalRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "signals_seen_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "What \"Got it\" leaves it at: problem while paused, else default.",
+          "x-shown": true
+        },
+        "signals_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The warning-signs card's colour: problem while paused, warn when any is new, else default.",
+          "x-shown": true
+        },
         "still_to_load": {
           "$ref": "#/$defs/StillToLoad",
           "description": "The downloads still to do.",
           "x-shown": true
         },
+        "suggestion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitSuggestion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A slower limit to try at the saved limit; null when there is none.",
+          "x-shown": true
+        },
         "today": {
           "$ref": "#/$defs/Budget",
           "description": "Today's numbers.",
+          "x-shown": true
+        },
+        "today_text": {
+          "description": "Where today's allowance comes from: \"60 + 20 carried over\", \"60 + 10 extra\", \"60 a day\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "warning_kinds": {
+          "description": "How many kinds of warning sign happened in the 14 days.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "watched_text": {
+          "description": "What Discjockey watches: every kind's quiet title joined with \" · \", ending with a full stop.",
+          "type": "string",
           "x-shown": true
         },
         "what_if": {
@@ -13183,7 +13958,21 @@
         "behind",
         "still_to_load",
         "signals",
-        "signal_summary"
+        "signal_summary",
+        "paused",
+        "left_today",
+        "today_text",
+        "last_download_text",
+        "backlog",
+        "days_used",
+        "days_used_text",
+        "warning_kinds",
+        "any_new",
+        "signals_tone",
+        "signals_seen_tone",
+        "signals_by_kind",
+        "watched_text",
+        "suggestion"
       ],
       "type": "object"
     },
@@ -13961,17 +14750,6 @@
       ],
       "type": "object"
     },
-    "SignalKind": {
-      "description": "A kind of warning sign of Qobuz.",
-      "enum": [
-        "login_failed",
-        "search_failed",
-        "download_rejected",
-        "preview_only",
-        "duration_mismatch",
-        "auto_stop"
-      ]
-    },
     "SkippedMove": {
       "additionalProperties": false,
       "description": "A move that was not made.",
@@ -14181,6 +14959,7 @@
         "ready_text": {
           "description": "With `--ready`: whether the library is ready for a gig, or how many things to look at first, in one sentence; left out without it.",
           "type": "string",
+          "x-headline": true,
           "x-shown": true
         }
       },
@@ -14248,6 +15027,27 @@
         "status",
         "line",
         "started"
+      ],
+      "type": "object"
+    },
+    "StatusLine": {
+      "additionalProperties": false,
+      "description": "A status mark and its words: one line of a card's state.",
+      "properties": {
+        "text": {
+          "description": "The words next to it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The mark's colour.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "tone",
+        "text"
       ],
       "type": "object"
     },
@@ -14332,6 +15132,7 @@
         "ready_text": {
           "description": "With `--ready`: whether the library is ready for a gig, or how many things to look at first, in one sentence; left out without it.",
           "type": "string",
+          "x-headline": true,
           "x-shown": true
         }
       },
@@ -15361,6 +16162,27 @@
       "required": [
         "off",
         "weekly_off"
+      ],
+      "type": "object"
+    },
+    "TextPart": {
+      "additionalProperties": false,
+      "description": "One piece of a sentence with emphasis (`<fact>_parts`): the pieces joined are the sentence.",
+      "properties": {
+        "strong": {
+          "description": "Whether the piece is set in bold.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "text": {
+          "description": "The words of this piece.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "text",
+        "strong"
       ],
       "type": "object"
     },
@@ -16865,6 +17687,22 @@
       ],
       "type": "object"
     },
+    "Tone": {
+      "description": "The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow, `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this list; it never adds a second one.",
+      "enum": [
+        "good",
+        "warn",
+        "problem",
+        "none",
+        "info",
+        "muted",
+        "accent",
+        "default",
+        "danger",
+        "quiet",
+        "primary"
+      ]
+    },
     "ToolsChange": {
       "additionalProperties": false,
       "description": "The result of `update_tools` and `rollback_tools`: the version the next start uses before and after.",
@@ -18178,6 +19016,16 @@
           "type": "integer",
           "x-shown": false
         },
+        "going": {
+          "description": "How many rows go back (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "going_text": {
+          "description": "How many of the rows go back, for the list's head: \"{going} of {rows} go back\".",
+          "type": "string",
+          "x-shown": true
+        },
         "moving": {
           "description": "How many files go back.",
           "type": "integer",
@@ -18194,6 +19042,11 @@
             "$ref": "#/$defs/UndoRow"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows.",
+          "type": "integer",
           "x-shown": true
         },
         "title": {
@@ -18221,7 +19074,10 @@
         "rows",
         "moving",
         "warning",
-        "nothing_left"
+        "nothing_left",
+        "going_text",
+        "going",
+        "skipped"
       ],
       "type": "object"
     },
@@ -19303,15 +20159,45 @@
           "type": "string",
           "x-shown": true
         },
+        "label_text": {
+          "description": "The label under the bar: \"today\" or the day of the month.",
+          "type": "string",
+          "x-shown": true
+        },
+        "today": {
+          "description": "Whether it is today, the last day.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "That zone's colour.",
+          "x-shown": true
+        },
+        "tooltip_text": {
+          "description": "The bar's tooltip: \"18 Oct · 3 downloads · careful\" (no zone for 0), with the year only for another year than today's (\"30 Dec 2025 · ...\").",
+          "type": "string",
+          "x-shown": true
+        },
         "used": {
           "description": "Downloads that counted that day.",
           "type": "integer",
+          "x-shown": true
+        },
+        "zone": {
+          "description": "The name of the zone `used` falls in (0 falls in careful).",
+          "type": "string",
           "x-shown": true
         }
       },
       "required": [
         "date",
-        "used"
+        "used",
+        "zone",
+        "tone",
+        "today",
+        "label_text",
+        "tooltip_text"
       ],
       "type": "object"
     },
@@ -19322,6 +20208,14 @@
         "extra_max": {
           "description": "The largest extra for today.",
           "type": "integer",
+          "x-shown": true
+        },
+        "extra_options": {
+          "description": "The amounts the extra control offers: 0, 5, 10, 20, 40 and the saved extra, none above `extra_max`, ascending.",
+          "items": {
+            "$ref": "#/$defs/ExtraOption"
+          },
+          "type": "array",
           "x-shown": true
         },
         "extra_today": {
@@ -19365,7 +20259,8 @@
         "zones",
         "min",
         "max",
-        "extra_max"
+        "extra_max",
+        "extra_options"
       ],
       "type": "object"
     },
@@ -19382,16 +20277,28 @@
           "type": "string",
           "x-shown": true
         },
+        "range_text": {
+          "description": "The limits it covers: \"≤ 40\", \"41–60\", \"> 100\".",
+          "type": "string",
+          "x-shown": true
+        },
         "to": {
           "description": "Its last limit.",
           "type": "integer",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "Its colour: careful and normal good, faster and fast warn, risky problem.",
           "x-shown": true
         }
       },
       "required": [
         "name",
         "from",
-        "to"
+        "to",
+        "tone",
+        "range_text"
       ],
       "type": "object"
     },
@@ -19772,6 +20679,18 @@
           "description": "What the limit means.",
           "x-shown": true
         },
+        "days_compare": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitCompare"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The days next to the saved setting's; null when this or the saved `days_to_load` is null.",
+          "x-shown": true
+        },
         "days_to_load": {
           "anyOf": [
             {
@@ -19782,6 +20701,18 @@
             }
           ],
           "description": "Days the rest of the downloads takes; null for an account behind Qobuz or before a read.",
+          "x-shown": true
+        },
+        "days_to_load_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why there is no number of days (`days_compare` null): \"set by Qobuz\" for an account behind Qobuz, else \"nothing to load\"; else null.",
           "x-shown": true
         },
         "extra_today": {
@@ -19799,6 +20730,11 @@
           "type": "integer",
           "x-shown": true
         },
+        "run_compare": {
+          "$ref": "#/$defs/LimitCompare",
+          "description": "The run's length next to the saved setting's (the saved setting's own answer compares with itself: `was_text` null).",
+          "x-shown": true
+        },
         "run_minutes": {
           "description": "How long a run takes, in minutes.",
           "type": "integer",
@@ -19812,7 +20748,10 @@
         "allowance_today",
         "remaining_today",
         "days_to_load",
-        "run_minutes"
+        "run_minutes",
+        "days_compare",
+        "days_to_load_text",
+        "run_compare"
       ],
       "type": "object"
     },

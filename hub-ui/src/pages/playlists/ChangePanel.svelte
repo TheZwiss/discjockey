@@ -3,7 +3,7 @@
   // as a Panel whose foot is the page's Undo · Save. Nothing unsaved: one Segmented on top, "In several playlists" (the
   // tracks in several playlists, as a number and as one list grouped by the playlist that loses them) or "Recent
   // moves" (the move log, newest first, each with Undo or "Nothing left to undo"). Unsaved:
-  // preview_playlist_change(lines), debounced 300 ms; request ids drop answers that arrive out of order; while a newer
+  // preview_playlist_change(lines), debounced (PREVIEW_DEBOUNCE_MS); request ids drop answers that arrive out of order; while a newer
   // answer loads the last one stays, dimmed. The preview shows every part that applies, numbers first: new downloads
   // and their days, tracks left out of the sync (their files stay), then either the save question (a change that puts files in another
   // folder: the rename on disk as a switch, the files as one list, the warning card, Save and move · Save, leave
@@ -19,13 +19,12 @@
   } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { api } from '$lib/bridge/client';
-  import type { MoveBatches, PlaylistLine, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
+  import type { MoveBatches, PlaylistLine, PlaylistTrack, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
   import { dataVersion, networkReadsAllowed } from '$lib/stores/hub';
-  import { runWhen } from '$lib/format';
+  import { artistTitle, noun, runWhen, signed } from '$lib/format';
+  import { PREVIEW_DEBOUNCE_MS, previewRequests } from '$lib/previewRequests';
   import {
-    NO_PREVIEW, PREVIEW_AFTER_SYNC, folderBars, moveRoutes, overlapCards, panelFor, previewRequests, switchedOffFolders,
-    type FoldRow,
-    type Panel as PanelState, type PanelTab, type PreviewState,
+    NO_PREVIEW, PREVIEW_AFTER_SYNC, panelFor, shownFolders, type Panel as PanelState, type PanelTab, type PreviewState,
   } from './changeModel';
   import TidyList from './TidyList.svelte';
   import {
@@ -34,12 +33,11 @@
     toggleTick, visibleRows, type MoveItem, type SaveQuestion,
   } from './tidyModel';
 
-  let { dirty, empty = false, lines, overlaps, rows, saving, tab, onpanel, ontab, onundo, onsave, onundobatch }: {
+  let { dirty, empty = false, lines, playlists, saving, tab, onpanel, ontab, onundo, onsave, onundobatch }: {
     dirty: boolean;                          // the draft differs from the loaded file
     empty?: boolean;                         // no playlist yet: the panel says how one comes in
     lines: PlaylistLine[];                   // lines(draft), top first
-    overlaps: Playlists['overlaps'];         // from playlists(), for the "not dirty" view
-    rows: { folder: string; tracks: number | null }[];   // the saved rows, for the playlists' track counts
+    playlists: Playlists | null;             // from playlists(), for the "not dirty" view: the overlap count, words and cards
     saving: boolean;                         // a save is running
     tab: PanelTab;                           // nothing unsaved: which list the panel shows
     onpanel: (p: PanelState) => void;        // what the panel shows now (Save allowed, the preview)
@@ -49,7 +47,6 @@
     onundobatch: (batch_id: number) => void; // Undo of a recent move
   } = $props();
 
-  const DEBOUNCE_MS = 300;
   const req = previewRequests();
   let preview = $state<PreviewState>(NO_PREVIEW);
 
@@ -68,7 +65,7 @@
     }
     const id = req.next();   // planned now, so an answer to older lines no longer counts
     untrack(() => { preview = { loading: true, answer: preview.answer?.ok ? preview.answer : null }; });
-    const t = setTimeout(() => ask(ls, id), DEBOUNCE_MS);
+    const t = setTimeout(() => ask(ls, id), PREVIEW_DEBOUNCE_MS);
     return () => clearTimeout(t);
   });
 
@@ -78,7 +75,7 @@
     ask(lines, id);
   }
 
-  const panel = $derived(panelFor(dirty, preview, overlaps));
+  const panel = $derived(panelFor(dirty, preview));
   $effect(() => { onpanel(panel); });
 
   // ---------- the save question ----------
@@ -95,8 +92,6 @@
   const qShown = $derived(q ? visibleRows(q) : []);
   const qCount = $derived(q ? saveCount(q) : null);
   const qMoving = $derived(q ? saveMoving(q) : 0);
-  // a rename that can't be offered for a reason the user can act on is shown locked; `no_folder` isn't shown at all
-  const offers = $derived(q ? q.renames.filter((r) => r.offered || r.why_not) : []);
 
   // ---------- recent moves ----------
   let moves = $state<MoveBatches | null>(null);
@@ -116,31 +111,60 @@
   });
   const showMoves = $derived(panel.view === 'overlaps' && tab === 'moves');
 
-  const cards = $derived(panel.view === 'overlaps' && !showMoves ? overlapCards(panel.overlaps, rows) : []);
+  const shownCards = $derived(panel.view === 'overlaps' && !showMoves ? playlists?.overlap_cards ?? [] : []);
   const p = $derived(panel.preview && !panel.preview.problem ? panel.preview : null);
   // the button unmounts with the question, and WebKit fires no pointerleave or blur for that
   $effect(() => { if (!(p && q)) leaving = false; });
-  // a switched-off playlist's folder keeps its files: it is never a folder that changes (issue 38)
-  const bars = $derived(p && !q ? folderBars(p.folders, switchedOffFolders(lines)) : { rows: [], max: 0 });
-  const routes = $derived(p && !q ? moveRoutes(p) : []);
-  const moving = $derived(routes.reduce((n, r) => n + r.rows.length, 0));
+  // the folders the engine says to show (`shown`: a switched-off playlist's folder keeps its files, issue 38), the scale
+  // of their bars the biggest change
+  const bars = $derived.by(() => {
+    const rows = p && !q ? shownFolders(p).map((f) => ({ f, gain: f.delta > 0 })) : [];
+    return { rows, max: Math.max(0, ...rows.map((r) => Math.abs(r.f.delta))) };
+  });
+  const routes = $derived(p && !q ? p.routes : []);
   // the backend's headline only when no number or list says the change (rename of an empty folder, nothing changes)
-  const headlineOnly = $derived(!!p && !q && !p.new_downloads && !p.stopped && !bars.rows.length && !moving
-    && !p.unknown.length);
-  const hasFill = $derived(!empty && ((panel.view === 'overlaps' && (showMoves ? true : cards.length > 0))
+  const headlineOnly = $derived(!!p && !q && !p.new_downloads && !p.stopped && !bars.rows.length && !routes.length
+    && !p.unknown_text);
+  // whether a part of the sent answer has content to show, and the rows a list gives its height by
+  const shows = $derived({
+    movesEmpty: !!moves && !moves.batches.length, movesList: !!moves?.batches.length,
+    movesRows: moves ? moves.batches.length : 0, newDownloads: !!p?.new_downloads, days: !!p?.days, stopped: !!p?.stopped,
+    cards: shownCards.length, cardRows: shownCards.length + shownCards.reduce((n, c) => n + c.tracks.length, 0),
+    routes: !!routes.length, routeRows: routes.length + routes.reduce((n, r) => n + r.tracks.length, 0),
+  });
+  // the number of tracks a section lists, shown on its head
+  const sections = $derived({
+    cards: shownCards.map((c) => ({ ...c, count: String(c.tracks.length) })),
+    routes: routes.map((r) => ({ ...r, count: String(r.tracks.length) })),
+  });
+  // Save is off while nothing is changed, while the answer is on its way, and while the sent answer has a problem
+  const save = $derived({
+    off: !dirty || !panel.saveAllowed || panel.view === 'loading',
+    title: !dirty ? 'Nothing to save yet.' : !panel.saveAllowed ? 'Fix the problem first.'
+      : panel.view === 'loading' ? 'Working out what changes…' : undefined,
+  });
+  const hasFill = $derived(!empty && ((panel.view === 'overlaps' && (showMoves ? true : shownCards.length > 0))
     || !!(p && q) || !!(p && routes.length)));
 </script>
 
-{#snippet track(r: FoldRow)}
-  <ListRow item={r.track_id} height={40} title={r.name}>
-    {#snippet lead()}<Cover url={r.cover_url} seed={r.track_id} size={28} />{/snippet}
-    {#snippet name()}{r.name}{/snippet}
-    {#snippet trailing()}
-      {#if r.note}<span class="note">{r.note}</span>{/if}
-      {#if r.badge}<QualityBadge quality={r.badge.quality} label={r.badge.label} />
-      {:else if !r.note}<span class="note">not downloaded yet</span>{/if}
-    {/snippet}
-  </ListRow>
+<!-- a track of a list: the song is the name line (the one that ends in "…"); where its playlist's tracks land in more
+     than one folder, `lands_in` is the sub-line, `wrap`ped so the folder is read whole and every "→" starts in the
+     name's column (the arrow's no-break space keeps it with its folder when the name column is narrow). The trailing cell is the badge's column: the quality badge once the track has a file, else the
+     engine's note ("never download", "not downloaded yet") -->
+{#snippet track(t: PlaylistTrack, lands_in: string | null)}
+  {@const song = artistTitle(t.artist, t.title)}
+  {#snippet lead()}<Cover url={t.cover_url} seed={t.track_id} size={28} />{/snippet}
+  {#snippet name()}{song}{/snippet}
+  {#snippet trailing()}
+    {#if t.note_text}<span class="note">{t.note_text}</span>{/if}
+    {#if t.badge}<QualityBadge quality={t.quality} label={t.quality_label ?? ''} />{/if}
+  {/snippet}
+  {#if lands_in}
+    {#snippet dest()}→&nbsp;{lands_in}{/snippet}
+    <ListRow item={t.track_id} title={song} wrap sub={dest} {lead} {name} {trailing} />
+  {:else}
+    <ListRow item={t.track_id} title={song} {lead} {name} {trailing} />
+  {/if}
 {/snippet}
 
 {#snippet head()}
@@ -156,17 +180,19 @@
       <LinkGuide data-test="panel-link-guide" />
     {:else if panel.view === 'overlaps'}
       <Segmented label="What the panel shows" value={tab} onchange={ontab} test="panel-tab"
-        options={[{ key: 'overlaps', label: 'In several playlists', count: panel.overlaps.length },
+        options={[{ key: 'overlaps', label: 'In several playlists', count: playlists?.overlap_count },
           { key: 'moves', label: 'Recent moves', count: moves?.total ?? null }]} />
       {#if showMoves}
         {#if movesFail}
           <ProblemCard compact kind={movesFail.kind} message={movesFail.message} onretry={loadMoves} />
-        {:else if moves && !moves.batches.length}
+        {:else if shows.movesEmpty}
           <Surface kind="card" data-test="moves-empty"><EmptyState title={NO_MOVES_YET} action={null} /></Surface>
         {/if}
       {:else}
-        <StatCard value={panel.overlaps.length} unit={panel.overlaps.length === 1 ? 'track' : 'tracks'}
-          label={panel.overlaps.length ? 'in several playlists, downloaded once' : 'in several playlists'} data-test="overlaps" />
+        {#if playlists}
+          <StatCard value={playlists.overlap_count} unit={playlists.overlap_unit} label={playlists.overlap_text}
+            data-test="overlaps" />
+        {/if}
       {/if}
     {:else if panel.view === 'loading'}
       <Surface kind="card" data-test="preview-loading">
@@ -184,27 +210,27 @@
         <span data-test="preview-problem-text">{panel.preview.problem}</span></NoteCard>
     {:else if p}
       <div class="part" data-test="preview-{panel.view}">
-        {#if p.new_downloads}
+        {#if shows.newDownloads}
           <div class="pair">
-            <StatCard value={p.new_downloads} label={p.new_downloads === 1 ? 'new download' : 'new downloads'}
+            <StatCard value={p.new_downloads} label={noun(p.new_downloads, 'new download')}
               data-test="stat-new" />
-            {#if p.days}
-              <StatCard value={p.days} unit={p.days === 1 ? 'day' : 'days'} label="at your daily limit"
+            {#if shows.days}
+              <StatCard value={p.days} unit={noun(p.days, 'day')} label="at your daily limit"
                 data-test="stat-days" />
             {/if}
           </div>
         {/if}
-        {#if p.stopped}
-          <StatCard value={p.stopped} unit={p.stopped === 1 ? 'track' : 'tracks'}
+        {#if shows.stopped}
+          <StatCard value={p.stopped} unit={noun(p.stopped, 'track')}
             label="left out of the sync · their files stay" data-test="stat-stopped" />
         {/if}
-        {#if p.unknown.length}
+        {#if p.unknown_text}
           <NoteCard title="Discjockey hasn't read the new playlist yet" data-test="preview-unknown">
-            {p.unknown.join(' · ')}</NoteCard>
+            {p.unknown_text}</NoteCard>
         {/if}
-        {#if q && offers.length}
+        {#if q && q.renames.length}
           <Surface kind="list" data-test="rename-offers">
-            {#each offers as o (o.from)}
+            {#each q.renames as o (o.from)}
               <ToggleRow item={{ key: o.from, label: o.option, on: o.offered && q.renameOn.has(o.from) }}
                 sub={offerDetail(o, leaving)} disabled={!o.offered || leaving} title={o.offered ? undefined : o.why_not ?? undefined}
                 onchange={(k) => { if (question) question = toggleRename(question, k); }} test="rename-{o.from}" />
@@ -218,16 +244,16 @@
           </Surface>
         {/if}
         {#if bars.rows.length}
-          <Surface kind="list" label={bars.rows.length === 1 ? '1 folder changes' : `${bars.rows.length} folders change`}
+          <Surface kind="list" label={p.folders_text ?? undefined}
             style="--row-cols: minmax(0, 1fr) auto" data-test="folder-changes">
             {#snippet header()}<Hint text="files after" />{/snippet}
-            {#each bars.rows as f (f.folder)}
+            {#each bars.rows as { f, gain } (f.folder)}
               <ListRow height={40} title={f.folder} data-folder={f.folder}>
-                {#snippet name()}<span class:top={f.delta > 0}>{f.folder}</span>{/snippet}
+                {#snippet name()}<span class:top={gain}>{f.folder}</span>{/snippet}
                 {#snippet trailing()}
                   <DeltaBar value={f.delta} max={bars.max} />
                   <span class="after">{f.after}</span>
-                  <span class="diff" class:gain={f.delta > 0}>{f.delta > 0 ? '+' : '−'}{Math.abs(f.delta)}</span>
+                  <span class="diff" class:gain>{signed(f.delta)}</span>
                 {/snippet}
               </ListRow>
             {/each}
@@ -240,8 +266,8 @@
 
 {#snippet fill()}
   {#if showMoves}
-    {#if moves?.batches.length}
-      <Surface kind="list" style="--row-cols: minmax(0, 1fr) var(--w-row-action)" grow={{ rows: moves.batches.length, tall: true }}
+    {#if shows.movesList && moves}
+      <Surface kind="list" style="--row-cols: minmax(0, 1fr) var(--w-row-action)" grow={{ rows: shows.movesRows, tall: true }}
         data-test="recent-moves">
         {#each moves.batches as b (b.id)}
           <ListRow item={b.id} wrap title={b.title} data-batch={b.id} test="batch">
@@ -260,25 +286,23 @@
       dim={panel.dim} test="save-files"
       ontick={(r) => { if (question) question = { ...question, ticks: toggleTick(question.ticks, r) }; }}
       ongroup={() => { if (question && qGroups) question = { ...question, ticks: toggleGroup(question.ticks, qGroups.yours) }; }} />
-  {:else if panel.view === 'overlaps' && cards.length}
-    <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(0, 1fr) auto"
-      grow={{ rows: cards.length + cards.reduce((n, c) => n + c.lost.length, 0) }} data-test="overlap-list">
-      {#each cards as c (c.folder)}
-        <ListSection label={c.folder} summary={String(c.lost.length)} hint={c.hint} test="overlap-section" />
-        {#each c.lost as t (t.track_id)}
-          {@render track({ track_id: t.track_id, name: `${t.artist} – ${t.title}`, cover_url: t.cover_url,
-            note: c.goTo.length > 1 ? `→ ${t.lands_in}` : null,
-            badge: t.downloaded && t.quality_label ? { quality: t.quality, label: t.quality_label } : null })}
+  {:else if shows.cards}
+    <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(7.5rem, 1fr) auto"
+      grow={{ rows: shows.cardRows }} data-test="overlap-list">
+      {#each sections.cards as c (c.folder)}
+        <ListSection label={c.folder} summary={c.count} hint={c.hint_text} test="overlap-section" />
+        {#each c.tracks as t (t.track_id)}
+          {@render track(t, c.split ? t.lands_in : null)}
         {/each}
       {/each}
     </Surface>
-  {:else if p && routes.length}
-    <Surface kind="list" label={moving === 1 ? '1 track moves' : `${moving} tracks move`}
-      class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(0, 1fr) auto"
-      grow={{ rows: routes.length + moving }} data-test="moves">
-      {#each routes as r (`${r.from}→${r.to}`)}
-        <ListSection label="{r.from} → {r.to}" summary={String(r.rows.length)} test="route" />
-        {#each r.rows as t (t.track_id)}{@render track(t)}{/each}
+  {:else if shows.routes}
+    <Surface kind="list" label={p?.reroutes_text ?? undefined}
+      class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(7.5rem, 1fr) auto"
+      grow={{ rows: shows.routeRows }} data-test="moves">
+      {#each sections.routes as r, i (i)}
+        <ListSection label="{r.from} → {r.to}" summary={r.count} test="route" />
+        {#each r.tracks as t (t.track_id)}{@render track(t, null)}{/each}
       {/each}
     </Surface>
   {/if}
@@ -292,13 +316,13 @@
     {/if}
     <div class="safe" class:dim={panel.dim} data-test="checklist">
       <Hint wrap text={LEAVE_HINT} data-test="leave-hint" />
-      {#if p.checklist.length}<InfoTip label="What this change keeps safe">{p.checklist.join('. ')}.</InfoTip>{/if}
+      {#if p.checklist_text}<InfoTip label="What this change keeps safe">{p.checklist_text}</InfoTip>{/if}
     </div>
-  {:else if p && p.checklist.length}
+  {:else if p && p.checklist_text}
     <!-- what stays safe, in one line above Save (the tracks list keeps the height); the full list behind the ⓘ -->
     <div class="safe" class:dim={panel.dim} data-test="checklist">
       <Hint text="Nothing is deleted · at the next sync" />
-      <InfoTip label="What this change keeps safe">{p.checklist.join('. ')}.</InfoTip>
+      <InfoTip label="What this change keeps safe">{p.checklist_text}</InfoTip>
     </div>
   {/if}
 {/snippet}
@@ -321,9 +345,7 @@
   {:else}
     <div class="foot">
       <Button disabled={!dirty || saving} onclick={onundo} data-test="undo">Undo</Button>
-      <WriteButton wide variant="filled" busy={saving} disabled={!dirty || !panel.saveAllowed || panel.view === 'loading'}
-        title={!dirty ? 'Nothing to save yet.' : !panel.saveAllowed ? 'Fix the problem first.'
-          : panel.view === 'loading' ? 'Working out what changes…' : undefined}
+      <WriteButton wide variant="filled" busy={saving} disabled={save.off} title={save.title}
         onclick={() => onsave(null, [])} data-test="save">Save</WriteButton>
     </div>
   {/if}
@@ -337,7 +359,10 @@
   .dim, :global(.dim[data-surface]) { opacity: var(--dim-locked); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
   .working { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
-  .note { color: var(--text-label); }
+  /* the engine's note sits in the badge's column. Its column gives way before the name column goes under 7.5rem (the room
+     a folder under the song needs), so in a narrow list (277 px at 1100) the note wraps to two lines and the song name
+     is the one that shortens; in a wide list the note stays on one line */
+  .note { color: var(--text-label); text-align: right; line-height: 1.25; white-space: normal; text-wrap: balance; }
   .after { min-width: 32px; text-align: right; color: var(--text-strong); font-weight: var(--fw-semi); }
   .diff { min-width: 28px; text-align: right; color: var(--text-muted); font-size: var(--fs-label); }
   .gain { color: var(--accent-text); }

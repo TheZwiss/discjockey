@@ -1,6 +1,7 @@
 import hashlib
 import json
 import shlex
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -1074,3 +1075,140 @@ def test_a_saves_words_count_the_files_its_move_batches_skipped(root):
         playlist_words.SAVE_NOT_MOVED_ONE)
     assert api._result_words("save_playlists", {"version": "v", "batches": []}) == {}
     assert api._result_words("save_playlists", {"version": "v", "batches": [{"moved": 1}]}) == {}
+
+
+# --- the window's draft: what Add and a rename say before the person saves (issue 39, phase 6, V6.9) ---
+
+ID4 = "4" * 22
+LINK4 = f"https://open.spotify.com/playlist/{ID4}"
+DRAFT = lines(HARD, POWER, ("New_One", LINK3, True))  # the last line is an unsaved add
+
+
+def refusal(answer):
+    """A refused change as the window reads it: its kind and words only."""
+    assert answer["ok"] is False
+    return answer["kind"], answer["message"]
+
+
+def test_preview_add_rename_op_on_lines(root, monkeypatch):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    fetched = count_fetches(monkeypatch)
+    before = snapshot(root.root, root.support)
+
+    def add(url, folder):
+        return api.preview_playlist_change(DRAFT, {"op": "add", "url": url, "folder": folder})
+
+    def rename(folder, to):
+        return api.preview_playlist_change(DRAFT, {"op": "rename", "playlist": f"playlist:{folder}", "folder": to})
+
+    listed = ("refused", playlist_words.PLAYLIST_LISTED)
+    assert refusal(add(f"{HARD[1]}?si=zzz", "Another")) == listed  # a listed link, written another way
+    assert refusal(add(LINK3, "Another")) == listed  # the unsaved add counts as listed too
+    problems = {
+        "": playlist_words.FOLDER_NEEDED, "  ": playlist_words.FOLDER_NEEDED, "a/b": playlist_words.FOLDER_SLASH,
+        ".": playlist_words.FOLDER_PICK_ANOTHER, "..": playlist_words.FOLDER_PICK_ANOTHER,
+        "hard_bounce": playlist_words.FOLDER_USED.format(folder="Hard_Bounce"),
+        "NEW_ONE": playlist_words.FOLDER_USED.format(folder="New_One"),  # the unsaved add's name
+    }
+    for folder, words_ in problems.items():
+        assert refusal(add(LINK4, folder)) == ("refused", words_), folder
+    taken = {**problems, "powertrance": playlist_words.FOLDER_USED.format(folder="Powertrance")}
+    del taken["hard_bounce"]  # its own name, in another case, is no problem (below)
+    for folder, words_ in taken.items():
+        assert refusal(rename("Hard_Bounce", folder)) == ("refused", words_), folder
+    # a name that is only the rename's own, in another case, is fine
+    assert [r["folder"] for r in rename("Hard_Bounce", "hard_bounce")["lines"]] == ["hard_bounce", "Powertrance", "New_One"]
+
+    # the answer's lines are the change as the engine made it: the folder trimmed and NFC (macOS hands back NFD)
+    nfd = unicodedata.normalize("NFD", "Café")
+    added = add(LINK4, f"  {nfd} ")
+    assert added["ok"] and added["problem"] is None
+    assert [(r["folder"], r["link"], r["enabled"]) for r in added["lines"]][-1] == ("Café", LINK4, True)
+    assert unicodedata.is_normalized("NFC", added["lines"][-1]["folder"])
+    renamed = rename("Powertrance", f" {nfd}")
+    assert renamed["ok"] and [r["folder"] for r in renamed["lines"]] == ["Hard_Bounce", "Café", "New_One"]
+    assert fetched == [] and snapshot(root.root, root.support) == before  # no network read, no write, however often asked
+
+
+def test_add_playlist_with_the_draft_refuses_a_listed_link_before_any_reader_opens(root, monkeypatch):
+    api, _ = make_api(root)
+
+    def opened(*a, **kw):
+        raise AssertionError("a reader was opened, or a login checked, for a playlist the draft lists already")
+    monkeypatch.setattr(sources.SOURCES["spotify"], "open", opened)
+    monkeypatch.setattr(sources.SOURCES["spotify"], "login_state", opened)
+    listed = ("exists", playlist_words.PLAYLIST_LISTED)
+    for url in (HARD[1], f"{HARD[1]}?si=zzz", f"spotify:playlist:{ID1}", LINK3):
+        assert refusal(window(api.add_playlist(url, DRAFT))) == listed, url
+    # a link the draft does not list goes on to the login check (here the trap, which the bridge answers as a crash)
+    assert api.add_playlist(LINK4, DRAFT)["kind"] == "crashed"
+
+
+def test_add_playlist_without_the_draft_reads_a_listed_playlist_as_before(root):
+    api, _ = make_api(root)
+    added = api.add_playlist(HARD[1])  # `playlist check` names no draft
+    assert added["ok"] and added["playlist_id"] == ID1 and added["readable"]
+    assert api.add_playlist(HARD[1], [])["ok"]  # an empty draft lists nothing
+
+
+def test_an_added_playlist_comes_with_its_words(root):
+    api, _ = make_api(root)
+    added = api.add_playlist(LINK3)
+    assert (added["info_text"], added["info_tone"]) == (f'"Name of {ID3[:4]}" · yours', "muted")
+    assert added["found_text"] == "Spotify · yours · 2 tracks"
+    assert added["read_text"] == "Discjockey can read this playlist"
+
+
+def test_save_playlists_add_op_one_write(root, monkeypatch):
+    # Setup's step: one write of the file's rows now, no draft lines, no version, so no retry
+    api, rec = make_api(root)
+    api.playlists()  # the step loaded the list ...
+    root.playlists_file.write_text(root.playlists_file.read_text() + f"Elsewhere = {LINK3}\n")  # ... and it changed since
+    saves = []
+    real = pf.save
+    monkeypatch.setattr(pf, "save", lambda *a, **kw: (saves.append(a[0]), real(*a, **kw))[1])
+    done = wait_job(api, rec, api.save_playlists(op={"op": "add", "url": LINK4, "folder": "Fresh"}))
+    assert done.ok and len(saves) == 1 and saves[0] == root.playlists_file
+    assert [r.folder for r in pf.load(root.playlists_file).rows] == ["Hard_Bounce", "Powertrance", "Elsewhere", "Fresh"]
+
+
+def test_a_preview_works_each_placement_out_once(root, monkeypatch):
+    # the old rows' and the new rows' placement are each made once for the whole answer (F1: it was five times)
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    made = []
+    real = pf.placement
+    monkeypatch.setattr(pf, "placement", lambda rows, *a, **kw: made.append(rows) or real(rows, *a, **kw))
+    api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})
+    assert len(made) == 2
+
+
+def test_a_preview_names_the_line_its_change_wrote(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    renamed = api.preview_playlist_change(op={"op": "rename", "playlist": "hard_bounce", "folder": "Hard_New"})
+    assert renamed["changed"] == {"folder": "Hard_New", "link": HARD[1], "enabled": True}
+    added = api.preview_playlist_change(op={"op": "add", "url": LINK3, "folder": "Fresh", "at": 1, "off": True})
+    assert added["changed"] == {"folder": "Fresh", "link": f"https://open.spotify.com/playlist/{ID3}", "enabled": False}
+    assert added["lines"][0] == added["changed"]  # whatever place the line took
+    switched = api.preview_playlist_change(op={"op": "disable", "playlist": "Powertrance"})
+    assert switched["changed"] == {"folder": "Powertrance", "link": POWER[1], "enabled": False}
+    assert api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})["changed"] is None
+    assert api.preview_playlist_change(op={"op": "remove", "playlist": "Powertrance"})["changed"] is None
+    assert api.preview_playlist_change(lines(POWER, HARD))["changed"] is None  # lines asked about: no change made
+    # an op on edited lines names the line in those lines
+    edited = api.preview_playlist_change(lines(POWER, HARD), {"op": "rename", "playlist": "powertrance", "folder": "P2"})
+    assert edited["changed"] == {"folder": "P2", "link": POWER[1], "enabled": True}
+
+
+def test_a_preview_says_the_words_of_its_heads(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    moved = api.preview_playlist_change(op={"op": "move", "playlist": "Powertrance", "to": 1})
+    assert moved["folders_text"] == "2 folders change" and moved["unknown_text"] is None
+    assert moved["checklist_text"] == ". ".join(moved["checklist"]) + "."
+    unread = api.preview_playlist_change(lines(HARD, POWER, NEW))
+    assert unread["unknown_text"] == ID3 and "reroutes" not in unread
+    none = api.preview_playlist_change()
+    assert none["folders_text"] is None and none["kind"] == "none"

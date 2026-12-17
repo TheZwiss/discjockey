@@ -9,6 +9,7 @@ import type {
 import { NOT_IN_PLAYLIST, QUALITIES } from '../types';
 import { foldText } from '../../format';
 import { needsSetting } from './liked';
+import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
 import {
   SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, todoGroup, inMissingGroup, trackRow, type FakeState,
@@ -99,9 +100,11 @@ export function playlistRows(s: FakeState): PlaylistRow[] {
     const songs = new Map((read?.held ?? []).map((h) => [h.key, h.t]));
     const quality = byQuality([...songs.values()].filter((t): t is FakeTrack => t !== null));
     quality.missing += [...songs.values()].filter((t) => t === null).length;
-    return { place: index + 1, folder: p.folder, link: p.link, playlist_id: playlistRef(p.link), service,
+    const row = { place: index + 1, folder: p.folder, link: p.link, playlist_id: playlistRef(p.link), service,
       service_name: SERVICE_NAME[service], enabled: p.enabled, info: p.info,
       tracks: read ? songs.size : p.info?.track_count ?? null, quality, needs_setting: needsSetting(s, p.link) };
+    return { ...row, ...playlistInfo(row), ...playlistSetup(row), off_text: PLAYLIST_OFF_LINE,
+      lossless_text: playlistLossless(quality), remove_confirm: removeConfirm(p.folder) };
   });
 }
 /** song key -> the names of the playlists whose read holds it, in playlists.txt order */

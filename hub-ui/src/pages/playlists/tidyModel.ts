@@ -52,10 +52,6 @@ export function tickedText(ticked: number, of: number): string {
   return `${ticked} of ${of} ticked`;
 }
 
-export function goBackText(going: number, of: number): string {
-  return `${going} of ${of} go back`;
-}
-
 /** The result's list head: "2 not moved:". */
 export function notMovedText(n: number): string {
   return `${n} not moved:`;

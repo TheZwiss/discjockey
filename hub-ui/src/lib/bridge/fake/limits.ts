@@ -1,23 +1,19 @@
 // Fake mode only: the Download limits numbers per service, from the fake state (as discjockey/hub/views.py does it).
 import type {
-  AnySignalKind, Budget, EstimateAccount, SyncAccount, LimitCard, Limits, Service, ServiceUsage, WhatIf,
+  AnySignalKind, Assessment, Budget, EstimateAccount, SyncAccount, LimitCard, Limits, Service, ServiceUsage, WhatIf,
 } from '../types';
 import { daysToLoad } from '../../days';
 import { dateOnly, type FakeService, type FakeState } from './data';
+import {
+  SERVICE_SIGNALS, ZONE_TONES, assessment as zoneAssessment, backlog, compareDays, compareRun, daysToLoadText,
+  daysUsed, defaultService, downloadsCount, extraOptions, lastDownload, leftToday, serviceStatus, signalTitle,
+  signalsByKind, signalsCard, suggestion, todayLine, usageDay, verdictSub, verdictTitle, watchedText, zoneRows, zonesOf,
+} from './limitsWords';
 
 export const SERVICES: Service[] = ['qobuz', 'youtube', 'soundcloud'];
 export const NAMES: Record<Service, string> = { qobuz: 'Qobuz', youtube: 'YouTube Premium', soundcloud: 'SoundCloud Go+' };
 export const RECOMMENDED: Record<Service, number> = { qobuz: 60, youtube: 30, soundcloud: 60 };
-const ZONE_TOPS: Record<Service, number[]> = { qobuz: [40, 60, 79, 100], youtube: [20, 30, 45, 60], soundcloud: [40, 60, 79, 100] };
-const ASSESS_TOPS: Record<Service, number[]> = { qobuz: [40, 60, 80, 100], youtube: [20, 30, 45, 60], soundcloud: [40, 60, 80, 100] };
-const ZONE_NAMES = ['careful', 'normal', 'faster', 'fast', 'risky'];
-const ACCOUNT_SIGNALS: AnySignalKind[] = ['cookies_unreadable', 'bot_check', 'rate_limited', 'refused',
-  'premium_missing', 'download_rejected', 'auto_stop'];
-export const SIGNAL_KINDS: Record<Service, AnySignalKind[]> = {
-  qobuz: ['login_failed', 'search_failed', 'download_rejected', 'preview_only', 'duration_mismatch', 'auto_stop'],
-  youtube: ACCOUNT_SIGNALS,
-  soundcloud: ACCOUNT_SIGNALS.filter((k) => k !== 'bot_check'),
-};
+export const SIGNAL_KINDS = SERVICE_SIGNALS;
 
 export function serviceOf(s: FakeState, service: Service): FakeService | null {
   if (service === 'qobuz') return s.qobuzSkipped ? null : s.qobuz;
@@ -33,13 +29,11 @@ export function budgetOf(f: FakeService, limit = f.limit, extra = f.extra_today)
   return { used: f.used_today, allowance, limit, carry_over: carry, extra,
     remaining: Math.max(0, allowance - f.used_today) };
 }
-export function zones(service: Service) {
-  let from = 1;
-  return [...ZONE_TOPS[service], 500].map((to, i) => { const z = { name: ZONE_NAMES[i], from, to }; from = to + 1; return z; });
-}
-export function assessment(service: Service, limit: number) {
-  const i = ASSESS_TOPS[service].findIndex((top) => limit <= top);
-  return i < 0 ? { level: 5, label: 'risky' } : { level: i + 1, label: ZONE_NAMES[i] };
+export const zones = zonesOf;
+/** views.assessment: the zone that holds the limit (accounts.assessment), with its colour and the verdict's words. */
+export function assessment(service: Service, limit: number): Assessment {
+  const a = zoneAssessment(service, limit);
+  return { ...a, tone: ZONE_TONES[a.level - 1], title_text: verdictTitle(a.level), sub_text: verdictSub(a.level) };
 }
 /** What every download counts against: Qobuz when set up, else the accounts together; null = no limit. */
 export function gate(s: FakeState): { remaining: number; limit: number } | null {
@@ -76,43 +70,65 @@ export function cards(s: FakeState): LimitCard[] {
   const today = dateOnly(s.now);
   return SERVICES.map((service) => {
     const f = serviceOf(s, service);
-    if (!f) return { service, name: NAMES[service], set_up: false, used: 0, allowance: 0, warnings: 0, new_warnings: 0, paused: false };
+    if (!f) return { service, name: NAMES[service], set_up: false, used: 0, allowance: 0, warnings: 0, new_warnings: 0, paused: false, status: null };
     const b = budgetOf(f);
-    return { service, name: NAMES[service], set_up: true, used: b.used, allowance: b.allowance,
+    const card = { service, name: NAMES[service], set_up: true, used: b.used, allowance: b.allowance,
       warnings: f.signals.length, new_warnings: signalsOf(s, f).filter((g) => g.new).length, paused: f.signals.some((g) => g.kind === 'auto_stop' && g.time.startsWith(today)) };
+    return { ...card, status: serviceStatus(card) };
   });
 }
-export function whatIf(s: FakeState, service: Service, limit: number, extra: number, count: number): WhatIf {
+/** views._what_if_numbers: the numbers of one limit and extra, before any word. */
+function numbers(s: FakeState, service: Service, limit: number, extra: number, count: number) {
   const f = serviceOf(s, service)!;
   const b = budgetOf(f, limit, extra);
-  const behind = setUp(s).includes('qobuz') && service !== 'qobuz';
+  const behind = setUp(s).includes('qobuz') && service !== 'qobuz' ? 'Qobuz' : null;
   const g = gate(s)!;
   const own = budgetOf(f);
   const remaining = g.remaining - own.remaining + b.remaining, total = g.limit - own.limit + limit;
-  return { limit, extra_today: extra, assessment: assessment(service, limit), allowance_today: b.allowance,
-    remaining_today: b.remaining, days_to_load: behind ? null : daysToLoad(count, remaining, total),
-    run_minutes: Math.max(1, Math.round(Math.min(count, b.remaining) * 0.75)) };
+  return { b, behind, days: behind ? null : daysToLoad(count, remaining, total),
+    run: Math.max(1, Math.round(Math.min(count, b.remaining) * 0.75)) };
+}
+/** views.limits_what_if: the numbers of a limit, each beside the saved setting's. */
+export function whatIf(s: FakeState, service: Service, limit: number, extra: number, count: number): WhatIf {
+  const f = serviceOf(s, service)!;
+  const now = numbers(s, service, limit, extra, count), saved = numbers(s, service, f.limit, f.extra_today, count);
+  const days = now.days === null || saved.days === null ? null : compareDays(now.days, saved.days);
+  return { limit, extra_today: extra, assessment: assessment(service, limit), allowance_today: now.b.allowance,
+    remaining_today: now.b.remaining, days_to_load: now.days, run_minutes: now.run, days_compare: days,
+    days_to_load_text: days ? null : daysToLoadText(now.behind), run_compare: compareRun(now.run, saved.run) };
 }
 export function limits(s: FakeState, service: Service, count: number): Limits {
+  const all = cards(s);
+  const page = { service, cards: all, default_service: defaultService(all), any_set_up: all.some((c) => c.set_up) };
   const f = serviceOf(s, service);
-  if (!f) return { service, cards: cards(s), usage: null };
+  if (!f) return { ...page, usage: null };
+  const iso = dateOnly(s.now), table = zonesOf(service);
   const today = new Date(s.now);
   const days = f.days.map((used, i) => {
     const d = new Date(today); d.setDate(d.getDate() - (13 - i));
-    return { date: dateOnly(d), used: i === 13 ? f.used_today : used };
+    return usageDay({ date: dateOnly(d), used: i === 13 ? f.used_today : used }, table, i === 13, iso);
   });
   const summary: Partial<Record<AnySignalKind, number>> = Object.fromEntries(SIGNAL_KINDS[service].map((k) => [k, 0]));
   for (const g of f.signals) if (g.kind in summary) summary[g.kind] = (summary[g.kind] ?? 0) + 1;
   const behind = setUp(s).includes('qobuz') && service !== 'qobuz' ? 'Qobuz' : null;
   const g = gate(s)!;
-  const usage: ServiceUsage = {
-    service, name: NAMES[service], behind, today: budgetOf(f), days,
+  const signals = signalsOf(s, f);
+  const paused = all.find((c) => c.service === service)!.paused;
+  const rows = signalsByKind(service, signals, paused, iso);
+  const own = budgetOf(f);
+  const total = daysUsed(days);
+  const base: Omit<ServiceUsage, 'backlog' | 'suggestion'> = {
+    service, name: NAMES[service], behind, today: own, days,
     still_to_load: behind ? { count: null, days: null, fits_today: null }
       : { count, days: daysToLoad(count, g.remaining, g.limit), fits_today: count <= g.remaining },
-    setting: { limit: f.limit, extra_today: f.extra_today, recommended: RECOMMENDED[service], zones: zones(service),
-      min: 1, max: 500, extra_max: 200 },
+    setting: { limit: f.limit, extra_today: f.extra_today, recommended: RECOMMENDED[service], zones: zoneRows(table),
+      min: 1, max: 500, extra_max: 200, extra_options: extraOptions(f.extra_today, 200) },
     assessment: assessment(service, f.limit), what_if: whatIf(s, service, f.limit, f.extra_today, count),
-    signals: signalsOf(s, f), signal_summary: summary, last_download: f.last_download,
+    signals, signal_summary: summary, last_download: f.last_download,
+    paused, left_today: leftToday(paused, own.remaining), today_text: todayLine(own.limit, own.carry_over, own.extra),
+    last_download_text: lastDownload(f.last_download, iso),
+    days_used: total, days_used_text: downloadsCount(total),
+    ...signalsCard(rows, paused), signals_by_kind: rows, watched_text: watchedText(SIGNAL_KINDS[service].map((k) => signalTitle(k, true))),
   };
-  return { service, cards: cards(s), usage };
+  return { ...page, usage: { ...base, backlog: backlog(base), suggestion: suggestion(base) } };
 }

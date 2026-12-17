@@ -24,7 +24,7 @@
    "steps": [{ "wait": "[data-test=signal-auto_stop]" }, { "sleep": 400 }] },
  { "name": "limits-youtube-risky", "route": "#/limits/youtube", "scenario": "limits:all-three", "reads": ["app_update", "job_status", "limits", "limits_what_if", "setup_status", "sidebar"],
    "steps": [{ "wait": "[data-test=today-card]" }, { "fill": ["[data-test=limit] input", "70"] },
-     { "wait": "[data-test=verdict] b.risky" }, { "sleep": 700 }] },
+     { "wait": "[data-test=verdict] b.problem" }, { "sleep": 700 }] },
  { "name": "limits-not-set-up", "route": "#/limits/soundcloud", "scenario": "normal", "reads": ["app_update", "job_status", "limits", "setup_status", "sidebar"],
    "steps": [{ "wait": "[data-test=limits-not-set-up]" }, { "sleep": 300 }] },
  { "name": "limits-nothing", "route": "#/limits", "scenario": "limits:nothing", "reads": ["app_update", "job_status", "limits", "setup_status", "sidebar"],

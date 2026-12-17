@@ -1,5 +1,5 @@
 """The engine's own words that need no screen to test (`discjockey/words.py`)."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -73,3 +73,79 @@ def test_holder_text_says_which_job_where_and_how_far(kind, via, line, said):
 ])
 def test_holder_where_says_where_the_holder_runs(via, said):
     assert words.holder_where(via) == said
+
+
+# --- Download limits (V6.9; the sentences themselves are pinned by tests/fixtures/parity/limits.json) ---
+
+@pytest.mark.parametrize("minutes, said", [(None, ("—", "")), (0, ("~0", "min")), (75, ("~75", "min")),
+                                           (119, ("~119", "min")), (120, ("~2", "h")), (135, ("~2.5", "h")),
+                                           (200, ("~3.5", "h")), (210, ("~3.5", "h"))])
+def test_minutes_estimate_is_minutes_below_two_hours_then_half_hours(minutes, said):
+    assert words.minutes_estimate(minutes) == said
+
+
+def test_a_stored_time_is_read_as_the_local_clock():
+    assert words.clock("2026-10-19T21:47:03") == "21:47"
+    assert words.day_month("2026-10-19T23:59:00", "2026-10-20") == "19 Oct"
+    assert words.day_month("2025-12-31T10:00:00", "2026-01-02") == "31 Dec 2025"  # the year only when another
+    aware = "2026-10-19T21:47:03+00:00"  # a time with an offset is converted to this Mac's clock
+    assert words.clock(aware) == datetime.fromisoformat(aware).astimezone().strftime("%H:%M")
+
+
+def test_last_download_compares_the_local_day_with_today():
+    assert words.last_download("2026-10-20T00:05:00", "2026-10-20") == "last download 00:05"
+    assert words.last_download("2026-10-19T23:55:00", "2026-10-20") == "last download 19 Oct"
+
+
+def test_the_verdict_clamps_its_level():
+    assert words.verdict_title(0) == words.verdict_title(1) and words.verdict_sub(99) == words.verdict_sub(5)
+
+
+def test_every_kind_has_both_titles_and_a_pace_word_for_a_pace_kind_only():
+    from discjockey.accounts import SERVICE_SIGNALS
+    kinds = {k for kinds in SERVICE_SIGNALS.values() for k in kinds}
+    assert set(words.SIGNAL_OK) == set(words.SIGNAL_BAD) == kinds
+    assert set(words.PACE) < kinds and not {"login_failed", "cookies_unreadable"} & set(words.PACE)
+    assert words.limit_suggestion("Qobuz", "search_failed", 3) == "Qobuz failed 3 searches this week."
+    assert words.limit_suggestion("Qobuz", "auto_stop", 1) == "Qobuz made Discjockey pause once this week."
+
+
+# --- Playlists (V6.10; the sentences themselves are pinned by tests/fixtures/parity/playlists.json) ---
+
+def test_every_setting_a_row_can_need_has_its_line():
+    from typing import get_args
+    from discjockey.hub.shapes.common import SettingKey
+    assert set(words.NEEDS_SETTING_LINE) == set(get_args(get_args(SettingKey)[0]))
+
+
+@pytest.mark.parametrize("n, route, said", [
+    (1, None, "1 track will go to another folder"),
+    (3, None, "3 tracks will go to another folder"),
+    (1, ("Hard_Bounce", "Powertrance"), "1 track will go to Powertrance instead of Hard_Bounce"),
+    (2, ("Hard_Bounce", "Powertrance"), "2 tracks will go to Powertrance instead of Hard_Bounce"),
+])
+def test_the_reroute_headline_says_where_the_tracks_go(n, route, said):
+    assert words.reroute_headline(n, route) == said
+
+
+def test_the_headlines_of_a_change_count_in_the_singular_and_plural():
+    assert words.rename_headline(1) == "1 track will go to the new folder name"
+    assert words.rename_headline(4) == "4 tracks will go to the new folder name"
+    assert words.add_headline(1, 1) == "1 new download, about 1 day at the current limit"
+    assert words.add_headline(24, 3) == "24 new downloads, about 3 days at the current limit"
+    assert words.check_downloads(1) == "1 download, counted toward your Qobuz limit"
+    assert words.check_downloads(30) == "30 downloads, counted toward your Qobuz limit"
+    assert words.save_headline(1) == "1 file would sit in a different folder"
+    assert words.save_headline(5) == "5 files would sit in a different folder"
+
+
+def test_a_found_playlist_line_leaves_out_what_is_not_known_and_a_track_note_needs_no_badge():
+    assert words.playlist_found_line("Qobuz", "yours", 18) == "Qobuz · yours · 18 tracks"
+    assert words.playlist_found_line("Spotify", "", None) == "Spotify"
+    assert words.playlist_found_line("Spotify", "", 1) == "Spotify · 1 track"
+    assert words.playlist_read_line(True) != words.playlist_read_line(False)
+    assert words.playlist_track_note(False, True, False) == "never download"
+    assert words.playlist_track_note(False, True, True) == "never download"
+    assert words.playlist_track_note(False, False, False) == "not downloaded yet"
+    assert words.playlist_track_note(True, True, True) is None and words.playlist_track_note(True, False, True) is None
+    assert words.playlist_track_note(False, False, True) is None  # a file whose quality is not known says nothing

@@ -7,7 +7,7 @@
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
-  import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
+  import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
@@ -75,6 +75,11 @@
   /** AddRow with Liked music pasted while the setting is off (the fake answers setting_off): the needs-setting form */
   let addNeeds: AddRow | undefined = $state();
   const LM_LINK = 'https://music.youtube.com/playlist?list=LM';
+  /** AddRow whose found playlist is offered a folder name another listed playlist uses already: the engine refuses it
+   *  (the hint, Add waiting). The listed row holds the folder the fake suggests for the pasted link. */
+  let addTaken: AddRow | undefined = $state();
+  const TAKEN_LINK = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+  const TAKEN_LINES = [{ folder: 'Name_of_37i9', link: 'https://open.spotify.com/playlist/0DiscjockeyExampleList', enabled: true }];
   const SPOTIFY_LINK = { url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC', label: 'Open in Spotify', service: 'spotify' as const };
   let gFolded = $state(['Playlists']);
   // Tip: one tip open at a time, as in the app; the strip picks which example shows its own
@@ -223,8 +228,11 @@
   let chip = $state<'all' | 'weak' | 'fake'>('all');
   let pickedCard = $state<'q' | 'y' | 's'>('q');
   let riskValue = $state(72);
-  const GALLERY_ZONES = [{ name: 'careful', from: 1, to: 40 }, { name: 'normal', from: 41, to: 60 },
-    { name: 'faster', from: 61, to: 79 }, { name: 'fast', from: 80, to: 100 }, { name: 'risky', from: 101, to: 500 }];
+  const GALLERY_ZONES: UsageZone[] = [{ name: 'careful', from: 1, to: 40, tone: 'good', range_text: '≤ 40' },
+    { name: 'normal', from: 41, to: 60, tone: 'good', range_text: '41–60' },
+    { name: 'faster', from: 61, to: 79, tone: 'warn', range_text: '61–79' },
+    { name: 'fast', from: 80, to: 100, tone: 'warn', range_text: '80–100' },
+    { name: 'risky', from: 101, to: 500, tone: 'problem', range_text: '> 100' }];
   // ToggleGroup · Segmented
   const flip = (list: ToggleItem[], key: string, on: boolean) => setOn(list, [key], on);
   const playlists = (names: string[], counts: number[], off: number[]): ToggleItem[] =>
@@ -352,8 +360,8 @@
     ['YouTube', 'backup', 'Used only when nothing else has the track. The file is lossy.'],
   ];
   onMount(() => {
-    addNeeds?.check(LM_LINK);
-    markReady('gallery');
+    // ready once the checked AddRows have their answers: they grow the page, and a scroll closes an open menu
+    void Promise.all([addNeeds?.check(LM_LINK), addTaken?.check(TAKEN_LINK)]).then(() => markReady('gallery'));
     focusMe?.querySelector('button')?.focus();
   });
   const gFolders: WatchedFolderRow[] = [
@@ -1322,9 +1330,11 @@
 
   <section data-test="gallery-addrow">
     {@render head('AddRow', 'Paste a Spotify, Qobuz, SoundCloud or YouTube Music playlist link, check it, name its folder (Playlists\' list head, Setup\'s first playlist)')}
-    <div class="col w800" data-test="g-addrow-placeholder"><span class="cap">the placeholder: the words, then the four logos (each with its Tip)</span><AddRow draft={[]} onadd={(a, f) => { toasts.show({ tone: 'success', title: `Would add ${a.info?.name ?? a.link} as ${f}` }); return true; }} /></div>
-    <div class="col w800" data-test="g-addrow-needs"><span class="cap">needs a setting: Liked music pasted while reading it is off</span><AddRow bind:this={addNeeds} draft={[]}
+    <div class="col w800" data-test="g-addrow-placeholder"><span class="cap">the placeholder: the words, then the four logos (each with its Tip)</span><AddRow lines={[]} onadd={(a, l) => { toasts.show({ tone: 'success', title: `Would add ${a.info?.name ?? a.link} as ${l.folder}` }); return true; }} /></div>
+    <div class="col w800" data-test="g-addrow-needs"><span class="cap">needs a setting: Liked music pasted while reading it is off</span><AddRow bind:this={addNeeds} lines={[]}
       onadd={() => true} settingAction={{ label: 'Turn on in Settings', onclick: () => toasts.show({ tone: 'info', title: 'Opens Settings at YouTube Music' }) }} /></div>
+    <div class="col w800" data-test="g-addrow-taken"><span class="cap">a folder name another playlist uses: the engine's refusal under the field, Add waits</span><AddRow bind:this={addTaken} lines={TAKEN_LINES}
+      onadd={() => true} /></div>
   </section>
 
   <section data-test="gallery-linkguide">

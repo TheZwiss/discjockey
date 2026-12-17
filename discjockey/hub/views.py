@@ -19,7 +19,7 @@ from urllib.parse import quote_plus
 from .. import batches, cdj as cdj_rule, missing as missing_rule, playlists_file as pf, trash as trash_rule
 from ..accounts import (ACCOUNTS, BROWSERS, DEFAULT_LIMITS, MAX_LIMIT, PREMIUM_MIN_KBPS, SERVICES, SERVICE_NAMES,
                         SERVICE_SIGNALS)
-from ..accounts import assessment as service_assessment, zones as service_zones
+from ..accounts import (ZONE_TONES, assessment as service_assessment, zone_index, zones as service_zones)
 from ..names import expected_stem, fold, search_fold
 from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES,
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
@@ -28,9 +28,19 @@ from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, tidy_rows
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
-from ..settings import Settings
-from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME,
-                     TODO_EMPTY, TODO_GROUP_EMPTY, person_steps, plural, short_day)
+from ..settings import MAX_EXTRA, Settings
+from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
+                     CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
+                     PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SPOTIFY_STATE,
+                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
+                     UNKNOWN_HEADLINE, add_headline, backlog_line, backlog_unit, card_status_text, check_downloads,
+                     checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
+                     downloads_count, estimate_text, extra_label, folders_change, instead_of, last_download,
+                     limit_suggestion, minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps,
+                     playlist_found_line, playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line,
+                     playlist_remove_body, playlist_setup_line, playlist_track_note, plural, rename_headline,
+                     reroute_headline, rows_text, save_headline, short_day, signal_latest, signal_title, today_line, tracks_move,
+                     undo_going, unknown_text, verdict_sub, verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -137,8 +147,11 @@ def days_to_load(rest: int, remaining_today: int, limit: int) -> int:
 
 
 def assessment(limit: int, service: str = "qobuz") -> dict:
-    """A guess, labelled as one (accounts.assessment)."""
-    return service_assessment(service, limit)
+    """A guess, labelled as one (accounts.assessment: the zone that holds the limit), with the zone's colour and the
+    verdict's words."""
+    out = service_assessment(service, limit)
+    return {**out, "tone": ZONE_TONES[out["level"] - 1], "title_text": verdict_title(out["level"]),
+            "sub_text": verdict_sub(out["level"])}
 
 
 def services_of(settings: Settings) -> list[str]:
@@ -435,8 +448,103 @@ def limit_cards(state: dict, settings: Settings, today: date) -> list[dict]:
                         new_warnings=sum(1 for s in signals if s["new"]),
                         paused=streak_stopped(state, service) or (service in ACCOUNTS and any(
                             s["kind"] == "auto_stop" and s["time"][:10] == today.isoformat() for s in signals)))
-        out.append(card)
+        out.append({**card, "status": service_status(card)})
     return out
+
+
+def service_status(card: dict) -> dict | None:
+    """A card's state, colour plus words: paused today (problem), new warnings (warn), else all good (good; warnings
+    already seen keep it good). None when the service is not set up."""
+    if not card["set_up"]:
+        return None
+    tone = "problem" if card["paused"] else "warn" if card["new_warnings"] else "good"
+    return {"tone": tone, "text": card_status_text(card["paused"], card["new_warnings"], card["warnings"])}
+
+
+def default_service(cards: list[dict]) -> str:
+    """The service the page opens on without one asked for: the first set up in quality order, else Qobuz."""
+    return next((c["service"] for c in cards if c["set_up"]), "qobuz")
+
+
+def extra_options(saved: int, most: int) -> list[dict]:
+    """The amounts "Extra just for today" offers: 0, 5, 10, 20, 40 and the saved extra (another amount can be saved
+    from the Terminal), none above `most`, ascending."""
+    return [{"amount": n, "label": extra_label(n)} for n in sorted({0, 5, 10, 20, 40, saved}) if n <= most]
+
+
+def zone_rows(zones: list[dict]) -> list[dict]:
+    """The zones with their colour and the limits they cover."""
+    return [{**z, "tone": ZONE_TONES[i], "range_text": zone_range(z, i == 0, i == len(zones) - 1)}
+            for i, z in enumerate(zones)]
+
+
+def usage_day(day: dict, zones: list[dict], last: bool, today: str) -> dict:
+    """One of the 14 days with the zone its downloads fall in (none: careful), its colour and its words."""
+    i = zone_index(day["used"], zones)
+    return {**day, "zone": zones[i]["name"], "tone": ZONE_TONES[i], "today": last,
+            "label_text": day_label(day["date"], last),
+            "tooltip_text": day_tooltip(day["date"], day["used"], zones[i]["name"], today)}
+
+
+def backlog(usage: dict) -> dict:
+    """The backlog beside today: the tracks still to load and when they are done at the saved limit. The count is None
+    for an account behind Qobuz."""
+    still, behind = usage["still_to_load"], usage["behind"]
+    count = None if behind else still["count"] or 0
+    return {"count": count, "unit_text": backlog_unit(count),
+            "line_text": backlog_line(behind, count or 0, still["fits_today"], still["days"], usage["setting"]["limit"]),
+            "done": not behind and (not count or bool(still["fits_today"]))}
+
+
+def _compare(value: str, unit: str, was: str | None, better: bool) -> dict:
+    return {"value_text": value, "unit_text": unit, "was_text": instead_of(was) if was else None, "better": better}
+
+
+def compare_days(next_days: int, saved_days: int) -> dict:
+    """A number of days beside the saved setting's: better when fewer, `was_text` only when it differs."""
+    return _compare(str(next_days), day_unit(next_days), None if next_days == saved_days else days_count(saved_days),
+                    next_days < saved_days)
+
+
+def compare_run(next_min: int, saved_min: int) -> dict:
+    """A run's length beside the saved setting's: better when shorter, `was_text` only when the words differ."""
+    value, unit = minutes_estimate(next_min)
+    was = estimate_text(saved_min)
+    return _compare(value, unit, None if estimate_text(next_min) == was else was, next_min < saved_min)
+
+
+def signals_by_kind(service: str, signals: list[dict], paused: bool, today: str) -> list[dict]:
+    """One row per kind of the service: the kinds that happened first, by their newest sign, newest first; then the
+    quiet ones in the service's order."""
+    bad, quiet = [], []
+    for order, kind in enumerate(SERVICE_SIGNALS[service]):
+        of = sorted((g for g in signals if g["kind"] == kind), key=lambda g: g["time"], reverse=True)
+        if not of:
+            quiet.append({"kind": kind, "ok": True, "title": signal_title(kind, True), "count": 0, "latest_text": None,
+                          "new": False, "clears_in": None, "clears_text": None, "tone": "good"})
+            continue
+        clears = max(g["clears_in"] for g in of)
+        bad.append({"kind": kind, "ok": False, "title": signal_title(kind, False), "count": len(of),
+                    "latest_text": signal_latest(of[0]["time"], of[0]["message"], today),
+                    "new": any(g["new"] for g in of), "clears_in": clears, "clears_text": clears_text(clears),
+                    "tone": "problem" if kind == "auto_stop" and paused else "warn", "_time": of[0]["time"], "_order": order})
+    bad.sort(key=lambda r: (r["_time"], r["_order"]), reverse=True)  # the same minute: the later kind first
+    return [{k: v for k, v in r.items() if k not in ("_time", "_order")} for r in bad] + quiet
+
+
+def suggestion(usage: dict) -> dict | None:
+    """A slower limit to try when at least two new signs from the last 7 days point at going too fast (one failed
+    search is noise) and the saved limit is above the careful zone: the top of careful. The most frequent kind names
+    it; on a tie not `auto_stop`, then the first in the signals' order."""
+    careful = usage["setting"]["zones"][0]["to"]
+    if usage["setting"]["limit"] <= careful:
+        return None
+    recent = [g["kind"] for g in usage["signals"] if g["new"] and g["clears_in"] >= 8 and g["kind"] in PACE]
+    if len(recent) < 2:
+        return None
+    kind = min(dict.fromkeys(recent), key=lambda k: (-recent.count(k), k == "auto_stop"))
+    return {"limit": careful, "text": limit_suggestion(usage["name"], kind, recent.count(kind)),
+            "tone": "problem" if usage["paused"] else "warn"}
 
 
 STREAM_SOURCES = ("youtube_music", "soundcloud", "youtube")
@@ -510,34 +618,78 @@ def _acquisitions(prep, state: dict) -> int | None:
     return sum(1 for a in planned(prep, state)[0] if a.kind == "acquire") if prep else None
 
 
-def limits_what_if(service: str, limit: int, extra_today: int, state: dict, settings: Settings, prep,
-                   today: date) -> dict:
-    """What a daily limit (and a one-time extra) of one service would mean: assessment, days for the rest, run
-    length. For an account behind Qobuz the days stay None: Qobuz decides them."""
+def _what_if_numbers(service: str, limit: int, extra_today: int, state: dict, settings: Settings, rest: int | None,
+                     today: date) -> dict:
+    """The numbers of a daily limit (and a one-time extra) of one service: today's allowance and what is left of it, the
+    days for the `rest` of the downloads (None for an account behind Qobuz, where Qobuz decides, and before a read) and
+    the run's length."""
     trial = settings.with_limit(service, limit, today.isoformat() if extra_today else None, extra_today)
     money = moneys(state, trial, today)
-    rest = _acquisitions(prep, state)
     behind = "qobuz" in money and service != "qobuz"
     g = gate(money)
     per_run = min(limit, rest) if rest is not None else limit
-    return {"limit": limit, "extra_today": extra_today, "assessment": assessment(limit, service),
-            "allowance_today": money[service]["allowance"], "remaining_today": money[service]["remaining"],
+    return {"allowance_today": money[service]["allowance"], "remaining_today": money[service]["remaining"],
             "days_to_load": None if rest is None or behind else days_to_load(rest, g["remaining"], g["limit"]),
-            "run_minutes": run_minutes(per_run)}
+            "run_minutes": run_minutes(per_run), "behind": "Qobuz" if behind else None}
+
+
+def limits_what_if(service: str, limit: int, extra_today: int, state: dict, settings: Settings, prep,
+                   today: date) -> dict:
+    """What a daily limit (and a one-time extra) of one service would mean: assessment, days for the rest, run
+    length, each beside the saved setting's. For an account behind Qobuz the days stay None: Qobuz decides them.
+    The plan is read once (the downloads left do not depend on the limit), and the saved setting's numbers are the
+    answer's own when the limit asked about is the saved one."""
+    rest = _acquisitions(prep, state)
+    saved_limit, saved_extra = settings.limit_of(service), settings.extra_of(service, today)
+    now = _what_if_numbers(service, limit, extra_today, state, settings, rest, today)
+    saved = now if (limit, extra_today) == (saved_limit, saved_extra) else _what_if_numbers(
+        service, saved_limit, saved_extra, state, settings, rest, today)
+    days = None if now["days_to_load"] is None or saved["days_to_load"] is None else compare_days(
+        now["days_to_load"], saved["days_to_load"])
+    return {"limit": limit, "extra_today": extra_today, "assessment": assessment(limit, service),
+            "allowance_today": now["allowance_today"], "remaining_today": now["remaining_today"],
+            "days_to_load": now["days_to_load"], "run_minutes": now["run_minutes"], "days_compare": days,
+            "days_to_load_text": days_to_load_text(now["behind"]) if days is None else None,
+            "run_compare": compare_run(now["run_minutes"], saved["run_minutes"])}
+
+
+def signals_card(rows: list[dict], paused: bool) -> dict:
+    """What the warning-signs card shows of its rows: how many kinds happened, whether any is after the last "Got it",
+    and the card's colour before (problem while paused, warn when any is new, else default) and after "Got it" (problem
+    while paused, else default)."""
+    any_new = any(r["new"] for r in rows)
+    return {"warning_kinds": sum(1 for r in rows if not r["ok"]), "any_new": any_new,
+            "signals_tone": "problem" if paused else "warn" if any_new else "default",
+            "signals_seen_tone": "problem" if paused else "default"}
+
+
+def left_today(paused: bool, remaining: int) -> int:
+    """What is left of today's allowance: nothing while the service is paused."""
+    return 0 if paused else remaining
+
+
+def days_used(days: list[dict]) -> int:
+    """The downloads of the last 14 days (the `used` of each day)."""
+    return sum(d["used"] for d in days)
 
 
 def limits(service: str, state: dict, settings: Settings, prep, today: date) -> dict:
     """The Download limits page (spec §6): the three cards, and for a set-up service today's numbers, the last 14
     days, its setting, what it means and its warning signs."""
     cards = limit_cards(state, settings, today)
+    page = {"service": service, "cards": cards, "default_service": default_service(cards),
+            "any_set_up": any(c["set_up"] for c in cards)}
     if service not in services_of(settings):
-        return {"service": service, "cards": cards, "usage": None}
+        return {**page, "usage": None}
     money = moneys(state, settings, today)
     own = money[service]
     u = state.get(f"{service}_usage", {})
     days = u.get("days", {})
-    last14 = [{"date": (today - timedelta(days=i)).isoformat(),
-               "used": days.get((today - timedelta(days=i)).isoformat(), 0)} for i in range(SIGNAL_DAYS - 1, -1, -1)]
+    iso_today = today.isoformat()
+    zones = service_zones(service)
+    last14 = [usage_day({"date": (today - timedelta(days=i)).isoformat(),
+                         "used": days.get((today - timedelta(days=i)).isoformat(), 0)}, zones, i == 0, iso_today)
+              for i in range(SIGNAL_DAYS - 1, -1, -1)]
     signals = _signals(state, today, service, settings.warnings_seen.get(service))
     summary = {k: 0 for k in SERVICE_SIGNALS[service]}
     for s in signals:
@@ -545,17 +697,30 @@ def limits(service: str, state: dict, settings: Settings, prep, today: date) -> 
             summary[s["kind"]] += 1
     behind = "Qobuz" if "qobuz" in money and service != "qobuz" else None
     limit = settings.limit_of(service)
-    return {"service": service, "cards": cards, "usage": {
+    paused = next(c["paused"] for c in cards if c["service"] == service)
+    rows = signals_by_kind(service, signals, paused, iso_today)
+    total = days_used(last14)
+    usage = {
         "service": service, "name": SERVICE_NAMES[service], "behind": behind,
         "today": own, "days": last14,
         "still_to_load": still_to_load(prep, gate(money), state) if behind is None
         else {"count": None, "days": None, "fits_today": None},
         "setting": {"limit": limit, "extra_today": settings.extra_of(service, today),
-                    "recommended": DEFAULT_LIMITS[service], "zones": service_zones(service), "min": 1,
-                    "max": MAX_LIMIT, "extra_max": 200},
+                    "recommended": DEFAULT_LIMITS[service], "zones": zone_rows(zones), "min": 1,
+                    "max": MAX_LIMIT, "extra_max": MAX_EXTRA,
+                    "extra_options": extra_options(settings.extra_of(service, today), MAX_EXTRA)},
         "assessment": assessment(limit, service),
         "what_if": limits_what_if(service, limit, settings.extra_of(service, today), state, settings, prep, today),
-        "signals": signals, "signal_summary": summary, "last_download": u.get("last_download")}}
+        "signals": signals, "signal_summary": summary, "last_download": u.get("last_download"),
+        "paused": paused, "left_today": left_today(paused, own["remaining"]),
+        "today_text": today_line(own["limit"], own["carry_over"], own["extra"]),
+        "last_download_text": last_download(u.get("last_download"), iso_today),
+        "days_used": total, "days_used_text": downloads_count(total),
+        **signals_card(rows, paused), "signals_by_kind": rows,
+        "watched_text": watched_text([signal_title(k, True) for k in SERVICE_SIGNALS[service]])}
+    usage["backlog"] = backlog(usage)
+    usage["suggestion"] = suggestion(usage)
+    return {**page, "usage": usage}
 
 
 # --- one track ---
@@ -2568,9 +2733,17 @@ def _spotify_row(track_id: str, t, e: dict | None, cover: Url | None, never: dic
     artist = e["artist"] if e else t.first_artist if t else ""
     title = e["title"] if e else t.title if t else track_id
     url = cover(track_id, e or {}) if cover else None
-    return {"track_id": track_id, "artist": artist, "title": title, "cover_url": url or (t.image_url if t else None),
-            "downloaded": bool(e and e.get("path")), "quality": quality_class(e) if e else "missing",
-            "quality_label": quality_label(e) if e else None, "never": track_id in (never or {})}
+    row = {"track_id": track_id, "artist": artist, "title": title, "cover_url": url or (t.image_url if t else None),
+           "downloaded": bool(e and e.get("path")), "quality": quality_class(e) if e else "missing",
+           "quality_label": quality_label(e) if e else None, "never": track_id in (never or {})}
+    return {**row, **playlist_track_marks(row)}
+
+
+def playlist_track_marks(track: dict) -> dict:
+    """What a playlist track's row shows beside its name: its quality badge (it has a file and a quality label) and,
+    without the badge, its note (a song the user left out, a song with no file yet)."""
+    badge = bool(track["downloaded"] and track["quality_label"])
+    return {"badge": badge, "note_text": playlist_track_note(badge, bool(track.get("never")), bool(track["downloaded"]))}
 
 
 def _quality_of_tracks(tracks: list, state: dict) -> dict:
@@ -2594,8 +2767,6 @@ def info_dict(info) -> dict | None:
 
 # --- tidy-up: the words of the preview, the move log and the results (plan library stage 2, I5, I6) ---
 
-SAVE_HEADLINE = "{n} files would sit in a different folder"
-SAVE_HEADLINE_ONE = "1 file would sit in a different folder"
 RENAME_OPTION = "Rename the folder on disk too"
 TIDY_EMPTY = "Every file is where the playlist order puts it."
 TIDY_ONLY_YOURS = "{n} files are where you put them, not where the playlist order puts them."
@@ -2815,6 +2986,12 @@ def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> di
             "skipped": skipped, "stopped": r.stopped}
 
 
+def undo_counts(rows: list[dict]) -> tuple[int, int]:
+    """(rows that go back, rows that can't: `skip` set) of an undo's rows."""
+    skipped = sum(1 for r in rows if r["skip"] is not None)
+    return len(rows) - skipped, skipped
+
+
 def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str] = (),
                  title: str | None = None) -> dict:
     """What an undo would do (`moves` as `tidy.undo_preview` plans them, some already skipped with a reason).
@@ -2839,8 +3016,10 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
     folder = next((m for m in running if m.kind == "folder"), None)
     if folder is not None:
         warning.append(UNDO_RENAME.format(old=_rel(folder.dst)))
+    going, skipped = undo_counts(rows)
     answer = {"batch_id": batch.id, "title": title if title is not None else batch_title(batch), "rows": rows,
-              "moving": moving, "warning": warning, "nothing_left": not running}
+              "moving": moving, "warning": warning, "nothing_left": going == 0, "going": going, "skipped": skipped,
+              "going_text": undo_going(going, len(rows))}
     if (by := batch.undone_already) is not None:
         answer["undone_by"] = by
     return answer
@@ -2869,16 +3048,81 @@ def playlists(loaded: pf.Loaded, tracks_by_id: dict, infos: dict, state: dict, c
     overlap = [{**_spotify_row(t.key, t, by_id.get(t.key), cover, state.get("never")), "folders": folders,
                 "lands_in": lands}
                for t, folders, lands in pf.overlaps(loaded.rows, tracks_by_id)]
-    return {"version": loaded.version, "problem": loaded.problem, "rows": rows, "overlaps": overlap,
-            "empty": None if loaded.rows else "no_playlists", "tidy": {"waiting": out_of_place(state)}}
+    return {"version": loaded.version, "problem": loaded.problem, "rows": [{**r, **playlist_row_lines(r)} for r in rows],
+            "overlaps": overlap, "overlap_count": len(overlap), "overlap_unit": overlap_unit(len(overlap)),
+            "overlap_text": overlap_text(len(overlap)), "overlap_cards": overlap_cards(overlap, rows),
+            "rows_text": rows_text(len(rows)), "empty": None if loaded.rows else "no_playlists",
+            "tidy": {"waiting": out_of_place(state) if rows else 0, "blocked": not rows,
+                     "blocked_text": None if rows else TIDY_NO_PLAYLISTS}}
 
 
-SWITCH_OFF_HEADLINE = "Left out of the sync, its files stay"
-CHECK_NO_DOWNLOADS = "No downloads, no Qobuz quota used"
-CHECK_NOTHING_DELETED = "Nothing is deleted"
-CHECK_NEXT_SYNC = "Happens at the next sync, not right away"
-CHECK_CHOICE = "Files move only if you choose to"
-CHECK_UNDO = "Moves can be undone on this page"
+def playlist_info(row: Mapping) -> dict:
+    """The line of a row (or an added playlist) while it is switched on, with its colour: `problem` only when the line
+    is the service's hint for a playlist it won't show (and no Settings choice is missing), else `muted`."""
+    info = row.get("info")
+    unreadable = not row.get("needs_setting") and info is not None and not info["readable"]
+    return {"info_text": playlist_info_line(row), "info_tone": "problem" if unreadable else "muted"}
+
+
+def playlist_setup(row: Mapping) -> dict:
+    """Setup's line for a saved row and its colour: muted while it is switched off, else the row's own."""
+    tone = playlist_info(row)["info_tone"] if row["enabled"] else "muted"
+    return {"setup_text": playlist_setup_line(row), "setup_tone": tone}
+
+
+def playlist_row_lines(row: dict) -> dict:
+    """The words of one built Playlists row: its info and Setup lines with their colours, its lossless text and the
+    question before it leaves the list (its files stay in the saved folder, `row["folder"]`)."""
+    return {**playlist_info(row), **playlist_setup(row), "off_text": PLAYLIST_OFF_LINE,
+            "lossless_text": playlist_lossless(row["quality"]), "remove_confirm": playlist_remove_confirm(row["folder"])}
+
+
+def playlist_remove_confirm(folder: str) -> dict:
+    """The question before a saved row leaves the list: its files stay in `folder`, the folder the list has saved."""
+    return {"title": PLAYLIST_REMOVE_TITLE, "body": playlist_remove_body(folder), "confirm_label": PLAYLIST_REMOVE_LABEL,
+            "tone": "danger"}
+
+
+def found_line(added: Mapping) -> str:
+    """The found card's line of an added playlist: its service, its owner and its track count, which is
+    `info.track_count` when the service gave one, else the `tracks` the read found."""
+    info = added.get("info")
+    count = info["track_count"] if info and info["track_count"] is not None else added.get("tracks")
+    return playlist_found_line(added["service_name"], playlist_owner(info) if info else "", count)
+
+
+def read_line(playlist_id: str) -> str:
+    """What reading the found playlist takes: Liked music is read through the YouTube login."""
+    return playlist_read_line(playlist_id == pf.LIKED_MUSIC_REF)
+
+
+def added_playlist(added: dict) -> dict:
+    """`api.add_playlist`'s answer with the words of the found card and of the new row: the row's line and colour (as a
+    switched-on row of the list says it) and what it says switched off, the card's line and what reading it takes."""
+    return {**added, **playlist_info(added), "off_text": PLAYLIST_OFF_LINE, "found_text": found_line(added),
+            "read_text": read_line(added["playlist_id"])}
+
+
+def overlap_cards(overlaps: list[dict], rows: list[dict]) -> list[dict]:
+    """The overlaps by the playlist that loses them: a track is lost by every folder it is in but the one it lands in.
+    One card per losing playlist, in list order (a folder that is not a row last), each with the folders its tracks
+    land in (list order, with how many) and whether that is more than one."""
+    order = {r["folder"]: i for i, r in enumerate(rows)}
+    rank = lambda folder: order.get(folder, len(rows))  # noqa: E731
+    lost: dict[str, list[dict]] = {}
+    for o in overlaps:
+        for folder in o["folders"]:
+            if folder != o["lands_in"]:
+                lost.setdefault(folder, []).append(o)
+    cards = []
+    for folder in sorted(lost, key=rank):
+        counts: dict[str, int] = {}
+        for o in lost[folder]:
+            counts[o["lands_in"]] = counts.get(o["lands_in"], 0) + 1
+        go_to = [{"to": to, "count": n} for to, n in sorted(counts.items(), key=lambda kv: rank(kv[0]))]
+        cards.append({"folder": folder, "go_to": go_to, "tracks": lost[folder], "split": len(go_to) > 1,
+                      "hint_text": overlap_hint(go_to)})
+    return cards
 
 
 # tidy.rename_offer(old, new, rows, library_dirs, *, pairs): None, or a reason code
@@ -2949,15 +3193,22 @@ def _by_rename(row: TidyRow, pairs: list[tuple[str, str]]) -> str | None:
     return None
 
 
+def _playlist_line(r: pf.Row) -> dict:
+    """A playlists.txt row as the change preview's `PlaylistLine`."""
+    return {"folder": r.folder, "link": r.link, "enabled": r.enabled}
+
+
 def playlist_change(old: list, new: list, tracks_by_id: dict, state: dict, files: list[str], today: date,
                     money: dict | None, cover: Url | None = None, *, library_dirs: Collection[str],
-                    rename_offer: RenameOffer, placement: Mapping[str, str],
-                    retargeted: Mapping[str, str]) -> dict:
-    """"What this change does", for unsaved edits of the playlist page. The api passes `placement` (key -> folder
-    under `new`, `pf.placement`), `retargeted` (the keys whose folder changes, `pf.retargeted`), the folders of
-    `Library/` and `tidy.rename_offer`, so this stays pure."""
-    c = pf.preview_change(old, new, tracks_by_id, state, files, today)
-    tidy_list = tidy_rows(state, placement, only=retargeted) if retargeted else []
+                    rename_offer: RenameOffer, before: dict[str, str], after: dict[str, str],
+                    written: pf.Row | None = None) -> dict:
+    """"What this change does", for unsaved edits of the playlist page. The api passes `before` and `after` (key ->
+    folder under `old` and under `new`, `pf.placement`: worked out once for the whole answer), `written` (the row the
+    change `op` wrote, `pf.written`; none for a draft), the folders of `Library/` and `tidy.rename_offer`, so this stays
+    pure."""
+    c = pf.preview_change(old, new, tracks_by_id, state, files, today, before=before, after=after)
+    retargeted = {k: folder for k, _, folder in pf.changed(before, after)}
+    tidy_list = tidy_rows(state, after, only=retargeted) if retargeted else []
     renames = pf.renames(old, new)
     rename_items = _rename_items(renames, new, files, library_dirs, rename_offer, tidy_list)
     folders = list(dict.fromkeys([r.folder for r in new + old if r.folder in c.before or r.folder in c.after] +
@@ -2979,36 +3230,54 @@ def playlist_change(old: list, new: list, tracks_by_id: dict, state: dict, files
     turned_off = any(not r.enabled and r.ref in was_on for r in new)
     pairs = {(frm, to) for k, frm, to in [m for m in c.moves if m[0] in shown] + kept}
     days = (1 if c.new else 0) if money is None else days_to_load(len(c.new), money["remaining"], money["limit"])
-    n_tracks = len(reroutes)
-    tracks_will = f"{n_tracks} tracks will" if n_tracks != 1 else "1 track will"
-    save_headline = plural(len(tidy_list), SAVE_HEADLINE_ONE, SAVE_HEADLINE)
+    save_head = save_headline(len(tidy_list))
     if pairs and renamed and pairs <= renamed:
         kind = "rename"
-        headline = save_headline if tidy_list else f"{tracks_will} go to the new folder name"
+        headline = save_head if tidy_list else rename_headline(len(reroutes))
     elif tidy_list:
-        kind, headline = "moves", save_headline
+        kind, headline = "moves", save_head
     elif reroutes:
         kind = "reroute"
-        headline = (f"{tracks_will} go to {next(iter(pairs))[1]} instead of {next(iter(pairs))[0]}"
-                    if len(pairs) == 1 else f"{tracks_will} go to another folder")
+        headline = reroute_headline(len(reroutes), next(iter(pairs)) if len(pairs) == 1 else None)
     elif c.new:
-        kind = "add"
-        headline = (f"{len(c.new)} new download{'s' if len(c.new) != 1 else ''}, about {days} "
-                    f"day{'s' if days != 1 else ''} at the current limit")
+        kind, headline = "add", add_headline(len(c.new), days)
     elif c.stopped or turned_off:
         kind, headline = "switch_off", SWITCH_OFF_HEADLINE
     elif c.unknown:
-        kind, headline = "unknown", "Discjockey hasn't read the new playlist yet"
+        kind, headline = "unknown", UNKNOWN_HEADLINE
     else:
-        kind, headline = "none", "Nothing changes in your library"
-    checklist = [CHECK_NO_DOWNLOADS] if not c.new else [
-        f"{len(c.new)} download{'s' if len(c.new) != 1 else ''}, counted toward your Qobuz limit"]
-    checklist.append(CHECK_NOTHING_DELETED)
-    checklist += [CHECK_CHOICE, CHECK_UNDO] if kind in ("moves", "rename") else [CHECK_NEXT_SYNC]
-    tidy = {"headline": save_headline, "rows": [tidy_row(r, tracks[r.track_id], cover, _by_rename(r, renames))
-                                                for r in tidy_list],
+        kind, headline = "none", NO_CHANGE_HEADLINE
+    checklist = [check_downloads(len(c.new)) if c.new else CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED,
+                 *([CHECK_CHOICE, CHECK_UNDO] if kind in ("moves", "rename") else [CHECK_NEXT_SYNC])]
+    tidy = {"headline": save_head, "rows": [tidy_row(r, tracks[r.track_id], cover, _by_rename(r, renames))
+                                            for r in tidy_list],
             "rekordbox": list(REKORDBOX_NOTES), "undo_note": UNDO_NOTE} if tidy_list else None
-    return {"kind": kind, "headline": headline,
-            "folders": [{"folder": f, "before": c.before.get(f, 0), "after": c.after.get(f, 0)} for f in folders],
-            "tidy": tidy, "renames": rename_items, "reroutes": reroutes, "new_downloads": len(c.new), "days": days,
-            "stopped": len(c.stopped), "unknown": c.unknown, "checklist": checklist}
+    lines = [_playlist_line(r) for r in new]
+    folder_rows = change_folders([{"folder": f, "before": c.before.get(f, 0), "after": c.after.get(f, 0)}
+                                  for f in folders], lines)
+    return {"kind": kind, "headline": headline, "folders": folder_rows,
+            "folders_text": folders_change(sum(1 for f in folder_rows if f["shown"])),
+            "tidy": tidy, "renames": rename_items, "routes": move_routes(reroutes),
+            "reroutes_text": tracks_move(len(reroutes)), "new_downloads": len(c.new), "days": days,
+            "stopped": len(c.stopped), "unknown": c.unknown, "unknown_text": unknown_text(c.unknown),
+            "checklist": checklist, "checklist_text": checklist_text(checklist), "lines": lines,
+            "changed": None if written is None else _playlist_line(written)}
+
+
+def change_folders(folders: list[dict], lines: list[dict]) -> list[dict]:
+    """A change's folders with `delta` (after - before) and `shown`: whether the change is one to show. A folder whose
+    count stays is none, and neither is the folder of a playlist that is switched off in `lines`: the engine counts a
+    folder's songs by the playlists that are on, so it always "loses" them all, but its files go nowhere (issue 38)."""
+    off = {fold(line["folder"]) for line in lines if not line["enabled"]}
+    return [{**f, "delta": f["after"] - f["before"],
+             "shown": f["after"] != f["before"] and fold(f["folder"]) not in off} for f in folders]
+
+
+def move_routes(reroutes: list[dict]) -> list[dict]:
+    """The tracks that land in another folder later, grouped by route (from, to), the biggest route first, equal ones in
+    the order the reroutes came in."""
+    routes: dict[tuple[str, str], list[dict]] = {}
+    for r in reroutes:
+        routes.setdefault((r["from"], r["to"]), []).append(r)
+    return [{"from": frm, "to": to, "tracks": tracks}
+            for (frm, to), tracks in sorted(routes.items(), key=lambda kv: -len(kv[1]))]

@@ -97,7 +97,7 @@ describe('next sync (the panel)', () => {
   });
   it('names the account that counts when Qobuz is not set up', () => {
     const d = with_({}, { tiles: { ...EX.tiles, account_today: { service: 'youtube', name: 'YouTube Premium', set_up: true,
-      used: 4, allowance: 40, warnings: 0, new_warnings: 0, paused: false } } });
+      used: 4, allowance: 40, warnings: 0, new_warnings: 0, paused: false, status: { tone: 'good', text: 'All good' } } } });
     expect(nextSync(d, false, true)).toMatchObject({ limits: { text: 'YouTube Premium · 84 today', full: 'YouTube Premium: 60 a day' } });
   });
   it('is up to date with 0 actions: the day as used and left, and the weekly checks waiting', () => {

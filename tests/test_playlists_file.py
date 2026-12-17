@@ -536,3 +536,23 @@ def test_undo_words_name_the_playlist_by_its_folder_even_when_the_folder_looks_l
         undo = pf.undo_op(rows, op, None)
         assert undo["playlist"].startswith("playlist:")
         assert shape(pf.apply(pf.apply(rows, op), undo)) == shape(rows)
+
+
+def test_preview_change_takes_the_placements_it_is_given_and_makes_them_otherwise():
+    new = [OLD[1], OLD[0]]
+    before, after = pf.placement(OLD, FETCHED, STATE), pf.placement(new, FETCHED, STATE)
+    given = pf.preview_change(OLD, new, FETCHED, STATE, FILES, date(2026, 10, 20), before=before, after=after)
+    assert given == change(new)
+    assert {k: f for k, _, f in pf.changed(before, after)} == pf.retargeted(OLD, new, FETCHED, STATE)
+
+
+def test_written_is_the_row_a_change_made_and_none_when_no_one_row_is():
+    add = {"op": "add", "url": f"https://open.spotify.com/playlist/{ID3}", "folder": "New", "at": 1}
+    rows = pf.apply(OLD, add)
+    assert pf.written(OLD, rows, add) == rows[0] and rows[0].folder == "New"
+    rename = {"op": "rename", "playlist": "hard_bounce", "folder": "Hard_New"}
+    assert pf.written(OLD, pf.apply(OLD, rename), rename) == Row("Hard_New", URL1)
+    off = {"op": "disable", "playlist": "playlist:Powertrance"}
+    assert pf.written(OLD, pf.apply(OLD, off), off).enabled is False
+    for op in ({"op": "move", "playlist": "Powertrance", "to": 1}, {"op": "remove", "playlist": "Powertrance"}):
+        assert pf.written(OLD, pf.apply(OLD, op), op) is None

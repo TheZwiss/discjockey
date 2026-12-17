@@ -571,7 +571,7 @@ describe('logic.mjs', () => {
     const r = cli('--dump', 'src/pages/limits/limitsModel.ts');
     expect(r.status).toBe(0);
     expect(r.stdout.split('\n')[0]).toBe('src/pages/limits/limitsModel.ts (ts, in scope)');
-    expect(r.stdout).toMatch(/\n {2}read \d+:\d+ todayLine script u\.today\n/);   // the file changes; its shape of a read does not
+    expect(r.stdout).toMatch(/\n {2}read \d+:\d+ isService script SERVICES\n/);   // the file changes; its shape of a read does not
     const j = JSON.parse(cli('--dump', '--json', 'src/pages/limits/limitsModel.ts').stdout);
     expect(j.files[0].path).toBe('src/pages/limits/limitsModel.ts');
     expect(j.totals.reads).toBe(j.files[0].reads.length);

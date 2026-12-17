@@ -14,11 +14,59 @@ command."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 
 from . import convert, rbstep, report
 from .hub.outcomes import person_step
 from .rekordbox.preview import REASON_WORDS
+
+
+# --- shared formatters (the counts, days and times every page says the same way) ---
+
+def minutes_estimate(minutes: int | None) -> tuple[str, str]:
+    """A time estimate in one format, value and unit apart: below 2 h in minutes ("~75", "min"), then hours to the half
+    hour ("~3.5", "h"); no number: ("—", ""). Sync's window still has its own `estimate` in lib/format.ts (until its group)."""
+    if minutes is None:
+        return "—", ""
+    t = max(0, int(minutes + 0.5))
+    if t < 120:
+        return f"~{t}", "min"
+    halves = int(t / 30 + 0.5)
+    return (f"~{halves // 2}" if halves % 2 == 0 else f"~{halves / 2}"), "h"
+
+
+def estimate_text(minutes: int | None) -> str:
+    """`minutes_estimate` as one phrase: "~75 min", "~3.5 h", "—"."""
+    return " ".join(part for part in minutes_estimate(minutes) if part)
+
+
+def days_count(n: int) -> str:
+    """"1 day", "3 days"."""
+    return plural(n, "1 day", "{n} days")
+
+
+def downloads_count(n: int) -> str:
+    """"1 download", "37 downloads"."""
+    return plural(n, "1 download", "{n} downloads")
+
+
+def _local(iso: str) -> datetime:
+    """A stored time as the local wall clock: a time without an offset is already local (what the engine writes), one
+    with an offset is converted. The window's `new Date(iso)` reads it the same way."""
+    t = datetime.fromisoformat(iso)
+    return t.astimezone().replace(tzinfo=None) if t.tzinfo else t
+
+
+def day_month(iso: str, today: str) -> str:
+    """The day of an ISO date or time in few words ("18 Oct"; the year only for another year than `today`'s)."""
+    day = date.fromisoformat(iso) if len(iso) == 10 else _local(iso).date()
+    return short_day(day, date.fromisoformat(today))
+
+
+def clock(iso: str) -> str:
+    """The local clock of a stored time: "21:47"."""
+    return _local(iso).strftime("%H:%M")
+
 
 REKORDBOX_STATE = {"ready": "rekordbox's library can be read", "none": "no rekordbox library on this Mac",
                    "unreadable": "rekordbox's library can't be read"}
@@ -377,23 +425,7 @@ SETTING_LOGGED = {"auto_upgrade": "Upgrade automatically when I sync: turned {st
                   "limit": "{service} daily limit: {limit} a day (was {old}).",
                   "extra": "{service} extra for today: {extra} (was {old}).",
                   "scope_off": "Left out of the sync: {names}.", "scope_on": "Back in the sync: {names}."}
-# The Download limits page's writes (`limits set`, `limits seen`) and Setup's (`setup music`, `setup skip-import`)
-
-
-def limit_logged(service: str, limit: int, old_limit: int, extra: int, old_extra: int) -> str:
-    """The history line of a saved limit: a sentence for what changed, the limit and/or today's extra ("none" for 0),
-    joined with a space. Empty when neither changed."""
-    parts = []
-    if limit != old_limit:
-        parts.append(SETTING_LOGGED["limit"].format(service=service, limit=limit, old=old_limit))
-    if extra != old_extra:
-        parts.append(SETTING_LOGGED["extra"].format(service=service, extra=extra or "none", old=old_extra or "none"))
-    return " ".join(parts)
-
-
-LIMIT_SAVED = "{service} daily limit saved: {limit} a day."
-LIMIT_SAVED_EXTRA = "{service} daily limit saved: {limit} a day, and {extra} extra today."
-WARNINGS_SEEN = "The warning signs of {service} are marked as seen. `limits show {key}` still lists them for 14 days."
+# What `setup skip-import` says
 IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a folder of your music any time: `folder "
                   "add <folder>`.")
 # The login commands' words (`login skip`, `login sign-out`, `login check`): what a finished write says beside its empty result
@@ -850,3 +882,365 @@ def holder_text(kind: str | None, via: str | None, line: str | None) -> str:
     place = HOLDER_PLACES.get(via or "terminal", HOLDER_PLACES["terminal"])
     text = f"{job_title(kind)} running in {place}"
     return f"{text} · {line}" if line else text
+
+
+# --- Download limits (phase 6, V6.9) ---
+LIMIT_SAVED = "{service} daily limit saved: {limit} a day."
+LIMIT_SAVED_EXTRA = "{service} daily limit saved: {limit} a day, and {extra} extra today."
+WARNINGS_SEEN = "The warning signs of {service} are marked as seen. `limits show {key}` still lists them for 14 days."
+
+
+def limit_logged(service: str, limit: int, old_limit: int, extra: int, old_extra: int) -> str:
+    """The history line of a saved limit: a sentence for what changed, the limit and/or today's extra ("none" for 0),
+    joined with a space. Empty when neither changed."""
+    parts = []
+    if limit != old_limit:
+        parts.append(SETTING_LOGGED["limit"].format(service=service, limit=limit, old=old_limit))
+    if extra != old_extra:
+        parts.append(SETTING_LOGGED["extra"].format(service=service, extra=extra or "none", old=old_extra or "none"))
+    return " ".join(parts)
+
+
+# What a limit means, by the zone that holds it (level 1 careful ... 5 risky): the verdict's title and what it means.
+VERDICT = {
+    1: ("Slow and very careful", "The safest pace; the backlog takes longer."),
+    2: ("The recommended pace", "Steady, like someone who listens a lot."),
+    3: ("A bit faster, a bit easier to notice", "Fine now and then; keep an eye on warning signs."),
+    4: ("Faster, but easier to notice", "More likely to trigger checks or refused downloads."),
+    5: ("Risky: this many a day stands out", "Accounts get blocked for traffic like this."),
+}
+# A warning sign of this kind when nothing of it happened, and when it did (the titles of a row)
+SIGNAL_OK = {
+    "login_failed": "Login always worked",
+    "search_failed": "No failed searches",
+    "download_rejected": "No refused downloads",
+    "preview_only": "No preview-only files",
+    "duration_mismatch": "Lengths always matched",
+    "auto_stop": "Never paused",
+    "cookies_unreadable": "Browser login always readable",
+    "bot_check": "No “not a bot” checks",
+    "rate_limited": "Never asked to slow down",
+    "refused": "No refused requests",
+    "premium_missing": "Premium formats always there",
+}
+SIGNAL_BAD = {
+    "login_failed": "Login failed",
+    "search_failed": "Search failed",
+    "download_rejected": "Download refused",
+    "preview_only": "Preview-only file",
+    "duration_mismatch": "Length didn’t match",
+    "auto_stop": "Paused",
+    "cookies_unreadable": "Browser login not readable",
+    "bot_check": "“Not a bot” check",
+    "rate_limited": "Asked to slow down",
+    "refused": "Request refused",
+    "premium_missing": "Premium formats missing",
+}
+# The signs that say "too fast", as the suggestion line names them: (one, many with {n}). A failed login or an
+# unreadable browser login is an account problem, not a pace one: not in this table, so no suggestion for those.
+PACE = {
+    "download_rejected": ("refused 1 download", "refused {n} downloads"),
+    "search_failed": ("failed 1 search", "failed {n} searches"),
+    "preview_only": ("sent 1 preview-only file", "sent {n} preview-only files"),
+    "bot_check": ("asked once whether you're a bot", "asked {n} times whether you're a bot"),
+    "rate_limited": ("asked once to slow down", "asked {n} times to slow down"),
+    "refused": ("refused 1 request", "refused {n} requests"),
+    "auto_stop": ("made Discjockey pause once", "made Discjockey pause {n} times"),
+}
+
+
+def verdict_title(level: int) -> str:
+    """The verdict's title for a level of the assessment (clamped to 1..5)."""
+    return VERDICT[min(5, max(1, round(level)))][0]
+
+
+def verdict_sub(level: int) -> str:
+    """What the verdict means, for a level of the assessment (clamped to 1..5)."""
+    return VERDICT[min(5, max(1, round(level)))][1]
+
+
+def card_status_text(paused: bool, new_warnings: int, warnings: int) -> str:
+    """A service card's state: paused today, new warnings, else all good (warnings already seen keep it good and say how
+    many)."""
+    if paused:
+        return "Paused today"
+    if new_warnings:
+        return plural(new_warnings, "1 new warning", "{n} new warnings")
+    if warnings:
+        return f"All good · {warnings} seen"
+    return "All good"
+
+
+def today_line(limit: int, carry_over: int, extra: int) -> str:
+    """Where today's allowance comes from: "60 + 20 carried over", "60 + 10 extra", "60 a day"."""
+    adds = ([f"{carry_over} carried over"] if carry_over else []) + ([f"{extra} extra"] if extra else [])
+    return " + ".join([str(limit), *adds]) if adds else f"{limit} a day"
+
+
+def last_download(iso: str | None, today: str) -> str | None:
+    """"last download 21:47" (today) or "last download 18 Oct" (another day); None before the first."""
+    if iso is None:
+        return None
+    same_day = _local(iso).date().isoformat() == today
+    return f"last download {clock(iso) if same_day else day_month(iso, today)}"
+
+
+def backlog_unit(count: int | None) -> str:
+    """The unit of the backlog's number: "track", "tracks"; none when the number is not known."""
+    if count is None:
+        return ""
+    return "track" if count == 1 else "tracks"
+
+
+def backlog_line(behind: str | None, count: int, fits_today: bool | None, days: int | None, limit: int) -> str:
+    """When the backlog is done: "Qobuz sets the pace" behind an account, "Nothing waiting to download", "done today",
+    or "about 3 days at 60 a day"."""
+    if behind:
+        return f"{behind} sets the pace"
+    if not count:
+        return "Nothing waiting to download"
+    if fits_today:
+        return "done today"
+    return f"about {days_count(days or 0)} at {limit} a day"
+
+
+def day_label(day: str, last: bool) -> str:
+    """A day under the 14-day chart: "today", else the day of the month."""
+    return "today" if last else str(date.fromisoformat(day).day)
+
+
+def day_tooltip(day: str, used: int, zone: str, today: str) -> str:
+    """A bar of the chart: "18 Oct · 3 downloads · careful" (no zone for a day without downloads)."""
+    return f"{day_month(day, today)} · {downloads_count(used)}" + (f" · {zone}" if used else "")
+
+
+def signal_title(kind: str, ok: bool) -> str:
+    """A warning-sign row's title: what the kind says when nothing happened (`ok`) or when it did."""
+    return (SIGNAL_OK if ok else SIGNAL_BAD)[kind]
+
+
+def signal_latest(time: str, message: str, today: str) -> str:
+    """The latest sign of a kind: "18 Oct 21:54 · <message>"."""
+    return f"{day_month(time, today)} {clock(time)} · {message}"
+
+
+def clears_text(days: int) -> str:
+    """When a sign leaves the 14 days: "clears tomorrow", "clears in 9 days"."""
+    return "clears tomorrow" if days <= 1 else f"clears in {days} days"
+
+
+def watched_text(titles: list[str]) -> str:
+    """What Discjockey watches, for the all-quiet card: the kinds' titles joined, ending with a full stop."""
+    return " · ".join(titles) + "."
+
+
+def limit_suggestion(name: str, kind: str, n: int) -> str:
+    """"Qobuz refused 2 downloads this week." for `n` new signs of a pace kind."""
+    return f"{name} {plural(n, *PACE[kind])} this week."
+
+
+def instead_of(was: str) -> str:
+    """What a what-if number replaces: "instead of 3 days"."""
+    return f"instead of {was}"
+
+
+def extra_label(amount: int) -> str:
+    """An amount of the "Extra just for today" control: "None" for 0, else "+5"."""
+    return f"+{amount}" if amount else "None"
+
+
+def zone_range(zone: dict, first: bool, last: bool) -> str:
+    """The limits a zone covers, for the scale under the slider: "≤ 40", "41–60", "> 100"."""
+    if first:
+        return f"≤ {zone['to']}"
+    if last:
+        return f"> {zone['from'] - 1}"
+    return f"{zone['from']}–{zone['to']}"
+
+
+def day_unit(n: int) -> str:
+    """The unit beside a number of days: "day", "days"."""
+    return "day" if n == 1 else "days"
+
+
+def days_to_load_text(behind: str | None) -> str:
+    """Why there is no number of days to load: "set by Qobuz" behind an account, else "nothing to load"."""
+    return f"set by {behind}" if behind else "nothing to load"
+
+
+# --- Playlists (phase 6, V6.10) ---
+PLAYLIST_OFF_LINE = "switched off · files stay"
+PLAYLIST_NOT_READ = "not read yet"
+# What a listed line says while the Settings choice it needs is off, by that choice's `SettingKey`
+NEEDS_SETTING_LINE = {"read_liked_music": "Liked music is off in Settings"}
+TIDY_NO_PLAYLISTS = "Add a playlist first."
+PLAYLIST_NEVER_NOTE = "never download"
+PLAYLIST_NOT_DOWNLOADED = "not downloaded yet"
+
+
+def playlist_owner(info: Mapping) -> str:
+    """Whose a playlist is, as its line says it: "yours", "collaborative", else the owner's name (empty when the name
+    already says it)."""
+    if info["yours"]:
+        return "yours"
+    return "collaborative" if info["collaborative"] else info["owner_name"]
+
+
+def playlist_info_line(row: Mapping) -> str:
+    """The line of a playlist that is switched on (a row or an added playlist: `needs_setting` and `info`): what the
+    Settings choice it needs says, "not read yet", the service's hint for a playlist it won't show, else its name and
+    owner (`"Name" · yours`; the owner is left out when empty)."""
+    if row.get("needs_setting"):
+        return NEEDS_SETTING_LINE[row["needs_setting"]]
+    info = row.get("info")
+    if not info:
+        return PLAYLIST_NOT_READ
+    if not info["readable"]:
+        return info["hint"]
+    return " · ".join(part for part in (f'"{info["name"]}"', playlist_owner(info)) if part)
+
+
+def playlist_setup_line(row: Mapping) -> str:
+    """Setup's line for a saved row: "switched off · files stay" when it is off, else its info line and, for a playlist
+    that was read, can be read, needs no setting and has a count, its tracks (`"Name" · yours · 24 tracks`)."""
+    if not row["enabled"]:
+        return PLAYLIST_OFF_LINE
+    line = playlist_info_line(row)
+    info, tracks = row.get("info"), row.get("tracks")
+    if row.get("needs_setting") or not info or not info["readable"] or tracks is None:
+        return line
+    return f"{line} · {plural(tracks, '1 track', '{n} tracks')}"
+
+
+def playlist_lossless(quality: Mapping) -> str | None:
+    """"1 of 4 lossless" over a row's five quality counts; None while it counts no track."""
+    n = sum(quality[k] for k in ("lossless", "good_lossy", "weak", "fake", "missing"))
+    return f"{quality['lossless']} of {n} lossless" if n else None
+
+
+def playlist_track_note(badge: bool, never: bool, downloaded: bool) -> str | None:
+    """A playlist track's note when it shows no quality badge: "never download" when the user left it out, else
+    "not downloaded yet" while it has no file; None with a badge, or with a file the quality is not known of."""
+    if badge:
+        return None
+    if never:
+        return PLAYLIST_NEVER_NOTE
+    return None if downloaded else PLAYLIST_NOT_DOWNLOADED
+
+
+def overlap_hint(go_to: list[Mapping]) -> str:
+    """Where an overlap card's tracks land: "lands in H" for one folder, else "1 in H · 2 in P"."""
+    if len(go_to) == 1:
+        return f"lands in {go_to[0]['to']}"
+    return " · ".join(f"{g['count']} in {g['to']}" for g in go_to)
+
+
+def rows_text(n: int) -> str:
+    """The playlists list's count in words: "1 playlist", "3 playlists"."""
+    return plural(n, "1 playlist", "{n} playlists")
+
+
+def overlap_unit(n: int) -> str:
+    """The unit beside the count of tracks that are in several playlists: "track", "tracks"."""
+    return plural(n, "track", "tracks")
+
+
+def overlap_text(n: int) -> str:
+    """What the count of tracks in several playlists is of: said once there are some, "downloaded once" being what the
+    overlap means for the files."""
+    return "in several playlists, downloaded once" if n else "in several playlists"
+
+
+PLAYLIST_REMOVE_TITLE = "Remove this playlist from Discjockey?"
+PLAYLIST_REMOVE_LABEL = "Remove"
+PLAYLIST_READ_LIKED = "Discjockey reads it through your YouTube login"
+PLAYLIST_READ_OTHER = "Discjockey can read this playlist"
+
+
+def playlist_remove_body(folder: str) -> str:
+    """What a removed playlist leaves behind: its files, in the folder the list has saved for it."""
+    return f"Its files stay in Library/{folder}."
+
+
+def playlist_found_line(service_name: str, owner: str, count: int | None) -> str:
+    """The found card's line for an added playlist: "Qobuz · Example Curator · 18 tracks" (the service, the owner and
+    the track count; a part that is not known, an empty `owner` or no `count`, is left out)."""
+    parts = (service_name, owner, "" if count is None else plural(count, "1 track", "{n} tracks"))
+    return " · ".join(part for part in parts if part)
+
+
+def playlist_read_line(liked: bool) -> str:
+    """What reading a found playlist takes: Liked music goes through the YouTube login, any other is just read."""
+    return PLAYLIST_READ_LIKED if liked else PLAYLIST_READ_OTHER
+
+
+def tracks_move(n: int) -> str | None:
+    """The head of the tracks that land in another folder later: "1 track moves" / "7 tracks move"; None when none."""
+    return plural(n, "1 track moves", "{n} tracks move") if n else None
+
+
+# --- What a playlist change says (phase 6, V6.10): the heads of the change panel and of an undo ---
+SAVE_HEADLINE = "{n} files would sit in a different folder"
+SAVE_HEADLINE_ONE = "1 file would sit in a different folder"
+SWITCH_OFF_HEADLINE = "Left out of the sync, its files stay"
+UNKNOWN_HEADLINE = "Discjockey hasn't read the new playlist yet"
+NO_CHANGE_HEADLINE = "Nothing changes in your library"
+CHECK_NO_DOWNLOADS = "No downloads, no Qobuz quota used"
+CHECK_NOTHING_DELETED = "Nothing is deleted"
+CHECK_NEXT_SYNC = "Happens at the next sync, not right away"
+CHECK_CHOICE = "Files move only if you choose to"
+CHECK_UNDO = "Moves can be undone on this page"
+
+
+def save_headline(n: int) -> str:
+    """The head of the files a save would put in another folder: "3 files would sit in a different folder"."""
+    return plural(n, SAVE_HEADLINE_ONE, SAVE_HEADLINE)
+
+
+def tracks_will(n: int) -> str:
+    """The start of a sentence about tracks without a file that change folder: "1 track will", "3 tracks will"."""
+    return plural(n, "1 track will", "{n} tracks will")
+
+
+def rename_headline(n: int) -> str:
+    """A rename that moves no file: where its tracks without a file go."""
+    return f"{tracks_will(n)} go to the new folder name"
+
+
+def reroute_headline(n: int, route: tuple[str, str] | None) -> str:
+    """Tracks without a file that land in another folder: by the one `route` (from, to) they all take, else "another
+    folder"."""
+    if route is None:
+        return f"{tracks_will(n)} go to another folder"
+    return f"{tracks_will(n)} go to {route[1]} instead of {route[0]}"
+
+
+def add_headline(n: int, days: int) -> str:
+    """New downloads and how long they take at the current limit: "3 new downloads, about 2 days at the current limit"."""
+    return f"{plural(n, '1 new download', '{n} new downloads')}, about {plural(days, '1 day', '{n} days')} at the current limit"
+
+
+def check_downloads(n: int) -> str:
+    """The checklist line for a change that downloads: how many, and that they count toward the Qobuz limit."""
+    return f"{plural(n, '1 download', '{n} downloads')}, counted toward your Qobuz limit"
+
+
+def checklist_text(lines: list[str]) -> str:
+    """The checklist as the one sentence behind the "What this change keeps safe" tip: its lines, each ending in a
+    full stop."""
+    return ". ".join(lines) + "."
+
+
+def unknown_text(unknown: list[str]) -> str | None:
+    """The playlists a change names that Discjockey has not read yet, on one line; None when there are none."""
+    return " · ".join(unknown) if unknown else None
+
+
+def folders_change(n: int) -> str | None:
+    """The head of the folders a change alters: "1 folder changes" / "{n} folders change"; None when none."""
+    return plural(n, "1 folder changes", "{n} folders change") if n else None
+
+
+def undo_going(going: int, total: int) -> str:
+    """The head of an undo's rows: how many of them go back ("2 of 3 go back")."""
+    return f"{going} of {total} go back"

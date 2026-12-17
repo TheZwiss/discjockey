@@ -41,6 +41,7 @@ UNREACHED = {
     ("start_import", "refused"): "`_store_import_stopped` is guarded by `db_file.exists()`: no records, no refusal",
     ("find_logins", "refused"): "`_account(service)` names no browser: only its unknown-browser branch refuses, `BROWSER_UNKNOWN`",
     ("setup_forget_account", "refused"): "`_account(service)` names no browser: only its unknown-browser branch refuses, `BROWSER_UNKNOWN`",
+    ("add_playlist", "exists"): "a listed playlist is refused only with the window's draft `lines`, which the command never sends",
 }
 
 # declared reasons the scan cannot see in `api.py`, with the test that pins each

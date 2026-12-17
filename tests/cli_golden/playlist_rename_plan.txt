@@ -1,20 +1,22 @@
 2 files would sit in a different folder
 
 Kind           rename
+Folders        2 folders change
+Reroutes text  2 tracks move
 New downloads  0
 Days           0
 Stopped        0
 Unknown        none
-Checklist      No downloads, no Qobuz quota used, Nothing is deleted, Files move only if you choose to, Moves can be undone on this page
+Checklist      No downloads, no Qobuz quota used. Nothing is deleted. Files move only if you choose to. Moves can be undone on this page.
 Problem        none
 Version        9d8cfc514189ddd2cee8fe8b7d092ea539584c0f76fdac2d8f1f0decf3a6cd35
 Plan id        plan:<id>
 
 Folders
-Folder         Before  After
-Hard_Bounce_2  0       4
-Powertrance    1       1
-Hard_Bounce    4       0
+Folder         Before  After  Delta  Shown
+Hard_Bounce_2  0       4      4      yes
+Powertrance    1       1      0      no
+Hard_Bounce    4       0      -4     yes
 3 of 3 shown
 
 Tidy
@@ -33,11 +35,27 @@ From         To             Files  Offered  Why not  Option                     
 Hard_Bounce  Hard_Bounce_2  2      yes      none     Rename the folder on disk too  One folder move instead of 2 file moves.
 1 of 1 shown
 
-Reroutes
-Track id  Artist       Title       Cover url                   Downloaded  Quality  Quality label  Never  From         To
-t3        Some Artist  Gone Track  https://i.scdn.co/image/t3  no          missing  NOT FOUND      no     Hard_Bounce  Hard_Bounce_2
-t4        Pegassi      AEIOU       https://i.scdn.co/image/t4  no          missing  none           no     Hard_Bounce  Hard_Bounce_2
+Routes
+From         To
+Hard_Bounce  Hard_Bounce_2
+1 of 1 shown
+
+Routes › Hard_Bounce · Hard_Bounce_2 › Tracks
+Track id  Artist       Title       Cover url                   Downloaded  Quality  Quality label  Never  Badge  Note text           From         To
+t3        Some Artist  Gone Track  https://i.scdn.co/image/t3  no          missing  NOT FOUND      no     no     not downloaded yet  Hard_Bounce  Hard_Bounce_2
+t4        Pegassi      AEIOU       https://i.scdn.co/image/t4  no          missing  none           no     no     not downloaded yet  Hard_Bounce  Hard_Bounce_2
 2 of 2 shown
+
+Lines
+Folder         Link                                                      Enabled
+Hard_Bounce_2  https://open.spotify.com/playlist/0DiscjockeyExampleList  yes
+Powertrance    https://open.spotify.com/playlist/3DiscjockeyExampleList  yes
+2 of 2 shown
+
+Changed
+Folder   Hard_Bounce_2
+Link     https://open.spotify.com/playlist/0DiscjockeyExampleList
+Enabled  yes
 
 Items
 Key                 Kind    From                      To                          File id  From path                                                          Ticked  By rename    Files
@@ -45,9 +63,3 @@ rename:Hard_Bounce  rename  Hard_Bounce               Hard_Bounce_2             
 file:1              move    Hard_Bounce               Hard_Bounce_2               1        Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff                 yes     Hard_Bounce  none
 file:2              move    Hard_Bounce/not_lossless  Hard_Bounce_2/not_lossless  2        Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff  yes     Hard_Bounce  none
 3 of 3 shown
-
-Lines
-Folder         Link                                                      Enabled
-Hard_Bounce_2  https://open.spotify.com/playlist/0DiscjockeyExampleList  yes
-Powertrance    https://open.spotify.com/playlist/3DiscjockeyExampleList  yes
-2 of 2 shown

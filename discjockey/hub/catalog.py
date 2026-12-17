@@ -514,7 +514,7 @@ ENTRIES: tuple[Entry, ...] = (
     # --- playlists
     _e("playlists", "playlist list", "R", "playlist list", built=True),
     _e("add_playlist", "playlist check", "RJ", "playlist check https://soundcloud.com/someone/sets/a-set",
-       params={"url": _positional()}, built=True, answers=("sync_running",)),
+       params={"url": _positional()}, without=("lines",), built=True, answers=("sync_running",)),  # `lines`: the window's draft
     _e("preview_playlist_change", "", "R", fixed={"read_unread": False}, pages="tidy.rows", built=True),  # a dry run reads no network (T9)
     *_playlist_edits(),
     _e("set_read_liked_music", "settings set read-liked-music", "J", "settings set read-liked-music off",

@@ -394,7 +394,7 @@ def test_rekordbox_status_needs_no_music_folder_and_prints_a_page(capsys):
     assert code == 0 and err == ""
     assert out.splitlines() == ["no rekordbox library on this Mac", "", "Running      no", "Problem      none",
                                 "Version      none", "Library      none", "Db version   none", "Modified at  none",
-                                "Size         none"]
+                                "Size         none"]  # `state_text` is the field its shape marks `headline=True`
     code, env = run_json(["rekordbox", "status", "--json"], capsys)
     assert (code, env["data"]) == (0, {
         "state": "none", "running": False, "state_text": "no rekordbox library on this Mac", "problem": None,
@@ -701,7 +701,7 @@ def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     assert [k for k, _ in generic._columns(payload["rows"], False)] == ["track_id", "title"]
 
 
-def test_the_generic_page_headline_is_the_first_text_field_and_lists_page_by_limit_and_offset():
+def test_the_generic_page_lists_page_by_limit_and_offset_and_a_text_twin_is_never_the_headline():
     from discjockey.cli.render import generic, layout
     rows = [{"n": i} for i in range(5)]
     page = generic.page({"headline": "Five rows.", "rows": rows}, limit=2, offset=1)
@@ -709,15 +709,86 @@ def test_the_generic_page_headline_is_the_first_text_field_and_lists_page_by_lim
     assert text.splitlines()[0] == "Five rows."
     assert "2 of 5 shown · --limit 0 for all" in text and text.splitlines()[-3:-1] == ["1", "2"]
     assert "5 of 5 shown" in layout.render(generic.page({"rows": rows}, limit=0))
-    assert generic.page({"state_text": "Ready.", "state": "ready"}).headline == "Ready."
+    ready = generic.page({"state_text": "Ready.", "state": "ready"})  # one fact's words are a row, not the page's verdict
+    assert ready.headline is None and [(r.label, r.value) for r in ready.sections[0].rows] == [("State", "Ready.")]
 
 
-def test_the_generic_page_headline_is_the_top_level_text_before_any_other_text_field_and_is_not_repeated():
+def test_the_generic_page_headline_is_message_then_headline_then_text_and_is_not_repeated():
     from discjockey.cli.render import generic, layout
     page = generic.page({"state_text": "A", "text": "B"})
     assert page.headline == "B"
     lines = layout.render(page).splitlines()
     assert lines[0] == "B" and lines.count("B") == 1 and not [line for line in lines[1:] if line.startswith("Text")]
+
+
+def test_a_fact_whose_words_are_null_prints_itself_and_the_first_text_field_is_still_a_row():
+    from discjockey.cli.render import generic, layout
+    plain = layout.render(generic.page({"days_to_load": 0, "days_to_load_text": "nothing to load", "blocked": False,
+                                        "blocked_text": None, "off": None, "off_text": None}))
+    lines = plain.splitlines()
+    assert lines[0] == "Days to load  nothing to load"  # a row, not the headline: the page has none
+    assert "Blocked       no" in lines and "Off           none" in lines  # one row each, the fact when it has no words
+    assert "Days to load  0" not in plain and "Blocked  none" not in plain and "blocked_text" not in plain.lower()
+    table = layout.render(generic.page({"rows": [{"n": 1, "n_text": "one", "b": False, "b_text": None},
+                                                 {"n": 2, "n_text": None, "b": True, "b_text": None}]}))
+    assert [line.split() for line in table.splitlines()[1:4]] == [["N", "B"], ["one", "no"], ["2", "yes"]]
+
+
+def test_what_a_row_carries_nested_prints_under_its_table_never_as_one_cell():
+    from discjockey.cli.render import generic, layout
+    payload = {"routes": [{"from": "A", "to": "B", "tracks": [{"track_id": "t3", "artist": "X", "note_text": None},
+                                                               {"track_id": "t4", "artist": "Y", "note_text": "gone"}]},
+                          {"from": "C", "to": "D", "tracks": []}],
+               "rows": [{"folder": "A", "confirm": {"title": "Remove?", "more": {"tone": "danger"}}, "n": 1}]}
+    text = layout.render(generic.page(payload, verbose=True))
+    assert "track_id: " not in text and "title: " not in text  # no `key: value` dump in a cell
+    assert "Routes › A · B › Tracks" in text and "Rows › A › Confirm" in text
+    assert "\nFrom  To  \n" not in text and text.count("t3") == 1 and "2 of 2 shown" in text
+    lines = text.splitlines()
+    assert lines[lines.index("Routes › A · B › Tracks") + 1].split() == ["Track", "id", "Artist", "Note", "text"]
+    assert "Routes › C · D › Tracks" not in text  # an empty list has no leaf
+    assert all(leaf in text for leaf in generic.leaves(payload))
+    assert "Routes › A · B › Tracks" in layout.render(generic.page(payload, limit=1)) and "C · D" not in layout.render(
+        generic.page(payload, limit=1))  # the paging is the table's: the second row's nested part goes with it
+
+
+def test_a_column_some_rows_nest_says_below_and_a_long_word_does_not_name_a_row():
+    from discjockey.cli.render import generic, layout
+    rows = [{"name": "One", "link": "https://example.org/" + "x" * 40, "next": [{"run": "go"}]},
+            {"name": "Two", "link": "l", "next": None}]
+    text = layout.render(generic.page({"rows": rows}))
+    lines = text.splitlines()
+    assert lines[1].split() == ["Name", "Link", "Next"] and lines[2].split()[-1] == "below" and lines[3].split()[-1] == "none"
+    assert "Rows › One › Next\nRun\ngo" in text  # the link is too long to name the row
+
+
+def test_the_headline_is_the_field_the_shape_marks_and_is_not_a_row_too():
+    from discjockey.cli import render
+    from discjockey.cli.render import generic, layout
+    payload = {"state": "none", "state_text": "no library", "running": False}
+    assert generic.page(payload).headline is None  # an unmarked `_text` is a row
+    marked = generic.page(payload, headline_key="state_text")
+    assert marked.headline == "no library" and [r.label for r in marked.sections[0].rows] == ["Running"]
+    assert layout.render(generic.page(payload, message="Said.", headline_key="state_text")).startswith("Said.")  # a message wins
+    assert render.headline_key("status") == "ready_text" and render.headline_key("doctor") is None and render.headline_key("rekordbox status") == "state_text"
+    assert render.headline_key("rekordbox status", dry_run=True) is None and render.headline_key("nothing here") is None
+    assert render.page_for("rekordbox status")({"state_text": "x", "running": False}).headline == "x"
+
+
+def test_an_object_of_scalars_is_prefixed_columns_and_only_deeper_nesting_is_a_section():
+    from discjockey.cli.render import generic, layout
+    payload = {"rows": [{"name": "One", "removal": {"action": "trash", "label": "Move"}, "link": {"url": "u", "label": "L"},
+                         "pair": {"files": [{"id": 1}], "why": "same"}},
+                        {"name": "Two", "removal": None, "link": {"url": "v"}, "pair": {"files": [{"id": 2}], "why": "x"}}]}
+    text = layout.render(generic.page(payload, verbose=True))
+    header = text.splitlines()[1].split("  ")
+    assert [h.strip() for h in header if h.strip()] == ["Name", "Removal action", "Removal label", "Link url", "Link label"]
+    assert text.splitlines()[2].split() == ["One", "trash", "Move", "u", "L"]
+    assert text.splitlines()[3].split() == ["Two", "none", "v"]  # no object: the value in its first column; none in a key it lacks
+    assert "Rows › One › Removal" not in text and "Rows › One › Pair" in text and "Rows › Two › Pair › Files" in text
+    assert all(leaf in text for leaf in generic.leaves(payload))
+    twin = {"rows": [{"n": 1, "info": {"hint": 5, "hint_text": "five"}}]}
+    assert layout.render(generic.page(twin)).splitlines()[1:3] == ["N  Info hint", "1  five"]  # the words stand for the fact
 
 
 def test_rest_prints_what_a_hand_page_did_not_place_under_more():

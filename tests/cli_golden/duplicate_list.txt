@@ -19,6 +19,23 @@ Fake             0
 Other            0
 
 Groups
-Key        Label       Hint                          Items
-duplicate  Duplicates  the same song more than once  track_id: dup:3-4, artist: Example Artist, title: Copy 1, folder: , duration_s: 200.0, status: lossless, quality: lossless, quality_label: LOSSLESS, cutoff_hz: none, source: none, source_name: none, in_playlists: no, hidden: no, upgrade_ready: no, path: <tmp>/outside/Own/Example Artist - Copy 1.aiff, added: none, cover_url: none, rev: none, group: duplicate, file_state: here, detail: The same audio in 2 files, free: no, pair: group_id: dup:3-4, why: same_audio, files: file_id: 3, id: file:3, song_key: local:1, path: <tmp>/outside/Own/Example Artist - Copy 1.aiff, artist: Example Artist, title: Copy 1, duration_s: 200.0, quality: lossless, quality_label: LOSSLESS, online: yes, audio_url: none, in_playlist: no, file_id: 4, id: file:4, song_key: local:2, path: <tmp>/outside/Own/Example Artist - Copy 2.aiff, artist: Example Artist, title: Copy 2, duration_s: 200.0, quality: lossless, quality_label: LOSSLESS, online: yes, audio_url: none, in_playlist: no, recommended: none, recommended_why: none
+Key        Label       Hint
+duplicate  Duplicates  the same song more than once
 1 of 1 shown
+
+Groups › duplicate · Duplicates › Items
+Track id  Artist          Title   Folder  Duration s  Status    Quality   Quality label  Cutoff hz  Source  Source name  In playlists  Hidden  Upgrade ready  Path                                            Added  Cover url  Group      File state  Detail                     Free
+dup:3-4   Example Artist  Copy 1          200.0       lossless  lossless  LOSSLESS       none       none    none         no            no      no             <tmp>/outside/Own/Example Artist - Copy 1.aiff  none   none       duplicate  here        The same audio in 2 files  no
+1 of 1 shown
+
+Groups › duplicate · Duplicates › Items › dup:3-4 · Example Artist › Pair
+Group id         dup:3-4
+Why              same_audio
+Recommended      none
+Recommended why  none
+
+Groups › duplicate · Duplicates › Items › dup:3-4 · Example Artist › Pair › Files
+File id  Id      Song key  Path                                            Artist          Title   Duration s  Quality   Quality label  Online  Audio url  In playlist
+3        file:3  local:1   <tmp>/outside/Own/Example Artist - Copy 1.aiff  Example Artist  Copy 1  200.0       lossless  LOSSLESS       yes     none       no
+4        file:4  local:2   <tmp>/outside/Own/Example Artist - Copy 2.aiff  Example Artist  Copy 2  200.0       lossless  LOSSLESS       yes     none       no
+2 of 2 shown

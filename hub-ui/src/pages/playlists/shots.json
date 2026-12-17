@@ -74,6 +74,9 @@
    },
    {
     "sleep": 400
+   },
+   {
+    "eval": "if (!document.querySelector('[data-test=rename-offers]')) throw new Error('the rename is offered'); if (document.querySelector('[data-test=folder-changes]')) throw new Error('the folder list is not drawn while the question is up: its rows are hidden then, a header alone would be an empty card')"
    }
   ]
  },
@@ -186,7 +189,7 @@
     "click": "[data-test=add-button]"
    },
    {
-    "wait": "[data-test=add-keep]"
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
    },
    {
     "click": "[data-test=add-keep]"
@@ -321,7 +324,7 @@
   "name": "playlists-add-found",
   "route": "#/playlists",
   "scenario": "normal",
-  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -336,7 +339,7 @@
     "click": "[data-test=add-button]"
    },
    {
-    "wait": "[data-test=add-keep]"
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
    }
   ]
  },
@@ -824,7 +827,7 @@
   "name": "playlists-liked-on",
   "route": "#/playlists",
   "scenario": "settings:liked-on",
-  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
   "steps": [
    {
     "wait": "[data-test=row-Powertrance]"
@@ -839,7 +842,7 @@
     "click": "[data-test=add-button]"
    },
    {
-    "wait": "[data-test=add-keep]"
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
    }
   ],
   "mockup": "sources-round.html",
@@ -853,6 +856,73 @@
   "steps": [
    {
     "wait": "[data-test=row-Liked_music]"
+   }
+  ]
+ },
+ {
+  "name": "playlists-add-folder-taken",
+  "route": "#/playlists",
+  "scenario": "normal",
+  "reads": ["add_playlist", "app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
+  "steps": [
+   {
+    "wait": "[data-test=row-Powertrance]"
+   },
+   {
+    "fill": [
+     "[data-test=add-row] input",
+     "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+    ]
+   },
+   {
+    "click": "[data-test=add-button]"
+   },
+   {
+    "wait": "[data-test=add-keep]:not([aria-disabled=true])"
+   },
+   {
+    "fill": [
+     "[data-test=add-result] input[name=new-folder]",
+     "Powertrance"
+    ]
+   },
+   {
+    "wait": "[data-test=add-result] .hint.bad"
+   },
+   {
+    "wait": "[data-test=add-keep][aria-disabled=true]"
+   },
+   {
+    "sleep": 300
+   }
+  ]
+ },
+ {
+  "name": "playlists-rename-taken-name",
+  "route": "#/playlists",
+  "scenario": "normal",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
+  "steps": [
+   {
+    "wait": "[data-test=row-Powertrance]"
+   },
+   {
+    "click": "[data-test=more-Powertrance]"
+   },
+   {
+    "click": "[data-test=rename-Powertrance]"
+   },
+   {
+    "fill": [
+     "[data-test=row-Powertrance] input",
+     "Bouncy"
+    ]
+   },
+   {
+    "wait": "[data-test=row-Powertrance] .hint.bad"
+   },
+   {
+    "sleep": 300
    }
   ]
  }

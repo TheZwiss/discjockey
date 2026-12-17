@@ -1,9 +1,16 @@
-"""The generic printer (issue 39, plan v2 §3.1): turns any payload into a page, so a command needs no renderer of its
-own. A headline (`message`, else the payload's `headline`, else its own `text`, else its first `*_text`), scalars as label/value rows (a
-`<fact>` with a `<fact>_text` prints the words; the raw fact only with `--verbose`), lists of objects as tables in
-payload order (`--limit` rows, default 200, `--offset`, a count line), nested objects as sections. A hand page names
-the top-level fields it places; `rest(payload, placed)` prints the others under "More". Labels are field names in
-words until the window's labels are carried over.
+"""The generic printer (issue 39, plan v2 §3.1; design R30: a headline is the verdict or the state): turns any payload
+into a page, so a command needs no renderer of its own. A headline (`message`, else the field the payload's shape marks
+with `F(..., headline=True)` (`render.headline_key` reads it; `status --ready`'s `ready_text`, `rekordbox status`'s
+`state_text`), else the payload's `headline`, else its own `text`; never an unmarked `<fact>_text`, which is one fact's
+words and not the page's verdict), scalars as label/value rows (a
+`<fact>` with a `<fact>_text` prints the words, the raw fact only with `--verbose`; a fact whose words are null prints
+itself, never "none": `blocked: false` with `blocked_text: null` is one row "Blocked  no"), lists of objects as
+tables in payload order (`--limit` rows, default 200, `--offset`, a count line), nested objects as sections. What a
+table row carries nested is never one cell: an object of only scalars is columns (`Removal action`, `Track link url`);
+an object of objects or a list of objects prints under the table as its own section or table, headed by the table's
+name and the row's first words. A hand page names the top-level fields it
+places; `rest(payload, placed)` prints the others under "More". Labels are field names in words until the window's
+labels are carried over.
 
 `leaves(value)` is every scalar of a payload as this printer writes it: the test T7' (every leaf of `data` occurs in
 the text with `--verbose`) walks it. Pages may reorder and word, never drop."""
@@ -25,7 +32,7 @@ def label(key: str) -> str:
     """A field name in words: `scanned_at` is "Scanned at"."""
     if key in LABELS:
         return LABELS[key]
-    words = key.replace("_", " ").strip()
+    words = key.replace("_", " ").replace(".", " ").strip()  # a "." is a flattened object's key (`removal.action`)
     return words[:1].upper() + words[1:]
 
 
@@ -66,17 +73,22 @@ def _is_object_list(value: object) -> bool:
         isinstance(v, Mapping) for v in value)
 
 
-def _headline(payload: Mapping, message: str | None) -> tuple[str | None, str | None]:
-    """The headline and the payload key it came from (None when it is the message)."""
+def _headline(payload: Mapping, message: str | None, declared: str | None = None) -> tuple[str | None, str | None]:
+    """The headline and the payload key it came from (None when it is the message). `declared`: the field the payload's
+    shape marks as its headline (`F(..., headline=True)`)."""
     if message:
         return message, None
-    for key in ("headline", "text"):  # the answer's own sentence beats the first `<fact>_text` that happens to come first
+    for key in (declared, "headline", "text"):
+        if key is None:
+            continue  # not a `<fact>_text`: most facts have one, so the first would be an arbitrary fact
         if isinstance(payload.get(key), str) and payload[key]:
             return payload[key], key
-    for key, value in payload.items():
-        if key.endswith(TEXT) and isinstance(value, str) and value:
-            return value, key
     return None, None
+
+
+def _is_nested(value: object) -> bool:
+    """A value a table cell cannot hold: a non-empty object, or a list of objects (the printer gives it its own page part)."""
+    return (isinstance(value, Mapping) and bool(value)) or _is_object_list(value)
 
 
 def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
@@ -94,8 +106,15 @@ def _table(rows: Sequence[Mapping], *, verbose: bool, limit: int, offset: int,
     page = list(rows[offset:] if limit == 0 else rows[offset:offset + limit])
     columns = list(columns) if columns is not None else _columns(rows, verbose)
     note = f"{len(page)} of {len(rows)} shown" + (" · --limit 0 for all" if len(page) < len(rows) else "")
-    return Table([header for _, header in columns], [[cell(r.get(k)) if k in r else "" for k, _ in columns] for r in page],
-                 note)
+    return Table([header for _, header in columns], [[_cell_of(r, k, verbose) if k in r else "" for k, _ in columns]
+                                                     for r in page], note)
+
+
+def _cell_of(row: Mapping, key: str, verbose: bool) -> str:
+    """One cell: the words of a fact when its column stands for the words and this row has some, else the value."""
+    if not verbose and key.endswith(TEXT) and row.get(key) is None and key[:-len(TEXT)] in row:
+        return cell(row[key[:-len(TEXT)]])
+    return cell(row.get(key))
 
 
 def table(rows: Sequence[Mapping], *, verbose: bool = False, limit: int = DEFAULT_LIMIT, offset: int = 0,
@@ -118,9 +137,9 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
         if key in skip or isinstance(value, Mapping) or _is_object_list(value) or (not verbose and key in VERBOSE_ONLY):
             continue
         if not verbose and not key.endswith(TEXT) and key + TEXT in payload:
-            continue  # its words stand for it ("none" too: a fact with no words has none)
-        name = label(key[:-len(TEXT)]) if key.endswith(TEXT) and key[:-len(TEXT)] in payload and not verbose else label(key)
-        out.append(Row(name, cell(value)))
+            continue  # its words stand for it
+        twin = key.endswith(TEXT) and key[:-len(TEXT)] in payload and not verbose
+        out.append(Row(label(key[:-len(TEXT)]) if twin else label(key), _cell_of(payload, key, verbose)))
     return out
 
 
@@ -138,14 +157,84 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
         if isinstance(value, Mapping) and value:
             out += _sections(value, name, (), verbose, limit, offset)
         elif _is_object_list(value):
-            out.append(Section(name, table=_table(value, verbose=verbose, limit=limit, offset=offset)))
+            out += _object_list(value, name, verbose, limit, offset)
+    return out
+
+
+BELOW = "below"  # a table cell whose value is printed under the table (a column some rows fill with a scalar, others nest)
+IDENT_WIDTH = 40  # a longer word (a link, a path) does not name a row in a heading
+
+
+def _is_flat(value: object) -> bool:
+    """An object that holds only scalars (and plain lists): one table row can carry it as columns."""
+    return isinstance(value, Mapping) and bool(value) and not any(_is_nested(v) for v in value.values())
+
+
+def _flatten(rows: Sequence[Mapping]) -> list[Mapping]:
+    """`rows` with each field whose objects are flat (in at least one row, and none holds deeper nesting there) replaced by
+    one field per key of the objects, named `field.key` (the header reads "Field key"). A row that has no object there (a
+    null, an empty one) keeps its value in the first of them, so no leaf is lost."""
+    keys: list[str] = []
+    for row in rows:
+        keys += [k for k in row if k not in keys]
+    subs: dict[str, list[str]] = {}
+    for key in keys:
+        values = [r.get(key) for r in rows]
+        if any(_is_flat(v) for v in values) and not any(_is_nested(v) and not _is_flat(v) for v in values):
+            subs[key] = []
+            for v in values:
+                if _is_flat(v):
+                    subs[key] += [k for k in v if k not in subs[key]]
+    out = []
+    for row in rows:
+        flat: dict = {}
+        for key, value in row.items():
+            if key not in subs:
+                flat[key] = value
+            elif _is_flat(value):
+                flat.update({f"{key}.{k}": v for k, v in value.items()})
+            else:
+                flat[f"{key}.{subs[key][0]}"] = value
+        out.append(flat)
+    return out
+
+
+BELOW = "below"  # a table cell whose value is printed under the table (a column some rows fill with a scalar, others nest)
+IDENT_WIDTH = 40  # a longer word (a link, a path) does not name a row in a heading
+
+
+def _object_list(rows: Sequence[Mapping], name: str, verbose: bool, limit: int, offset: int) -> list[Section]:
+    """A list of objects as a table named `name`: an object of only scalars is columns (`Removal action`), and what a row
+    nests deeper (an object of objects, a list of objects) is printed under the table as sections headed `name › the
+    row's first two short words › the field`. A field every row nests is not a column; one only some rows nest is, and
+    says "below" where a row nests it. One row's whole nested part is shown: the paging is the table's."""
+    rows = _flatten(rows)
+    keys: list[str] = []
+    for row in rows:
+        keys += [k for k in row if k not in keys]
+    nested = [k for k in keys if any(_is_nested(r.get(k)) for r in rows)]
+    mixed = {k for k in nested if any(not _is_nested(r.get(k)) for r in rows)}
+    columns = [(k, h) for k, h in _columns(rows, verbose) if k not in nested or k in mixed]
+    shown = [{k: BELOW if k in mixed and _is_nested(v) else v for k, v in r.items()} for r in rows]
+    out = [Section(name, table=_table(shown, verbose=verbose, limit=limit, offset=offset, columns=columns))]
+    first = offset
+    for n, row in enumerate(rows[first:] if limit == 0 else rows[first:first + limit], start=first + 1):
+        words = [w for w in (_cell_of(row, k, verbose) for k, _ in columns if "." not in k and isinstance(row.get(k), str) and row[k])
+                 if len(w) <= IDENT_WIDTH]
+        heading = f"{name} › {' · '.join(words[:2]) or f'#{n}'}"
+        for key in nested:
+            value = row.get(key)
+            if isinstance(value, Mapping) and value:
+                out += _sections(value, f"{heading} › {label(key)}", (), verbose, 0, 0)
+            elif _is_object_list(value):
+                out += _object_list(value, f"{heading} › {label(key)}", verbose, 0, 0)
     return out
 
 
 def page(payload: Mapping, *, message: str | None = None, verbose: bool = False, limit: int = DEFAULT_LIMIT,
-         offset: int = 0) -> Page:
-    """Any payload as a page."""
-    headline, used = _headline(payload, message)
+         offset: int = 0, headline_key: str | None = None) -> Page:
+    """Any payload as a page. `headline_key`: the field the payload's shape declares as its headline."""
+    headline, used = _headline(payload, message, headline_key)
     return Page(headline, _sections(payload, None, {used} if used else (), verbose, limit, offset))
 
 

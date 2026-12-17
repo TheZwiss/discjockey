@@ -61,6 +61,10 @@ Warnings      0
 New warnings  0
 Paused        no
 
+Dashboard › Tiles › Account today › Status
+Tone  good
+Text  All good
+
 Dashboard › Needs you
 Upgrades   0
 Swappable  0
@@ -68,9 +72,9 @@ Not found  1
 Weak       1
 
 Dashboard › Folders
-Folder       Tracks  Lossless share  By quality
-Hard_Bounce  3       0.3333          lossless: 1, good_lossy: 0, weak: 1, fake: 0, missing: 1
-Powertrance  0       none            lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0
+Folder       Tracks  Lossless share  By quality lossless  By quality good lossy  By quality weak  By quality fake  By quality missing
+Hard_Bounce  3       0.3333          1                    0                      1                0                1
+Powertrance  0       none            0                    0                      0                0                0
 2 of 2 shown
 
 Nav
@@ -80,6 +84,11 @@ Not in playlist  0
 Limits warning   no
 
 Ready
-Check        Level    Gig  Text                                                  Count  Next  Person steps
-drives_away  problem  yes  1 watched folder is on a drive that isn't connected.  1      none  id: step:connect_drive, say: Connect the drive Example Stick., then: none
+Check        Level    Gig  Text                                                  Count  Next
+drives_away  problem  yes  1 watched folder is on a drive that isn't connected.  1      none
+1 of 1 shown
+
+Ready › drives_away · problem › Person steps
+Id                  Say                               Then
+step:connect_drive  Connect the drive Example Stick.  none
 1 of 1 shown

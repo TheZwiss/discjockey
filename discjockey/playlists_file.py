@@ -289,6 +289,18 @@ def apply(rows: list[Row], op: dict) -> list[Row]:
     return rows
 
 
+def written(old: list[Row], rows: list[Row], op: dict) -> Row | None:
+    """Pure: the row the checked change `op` wrote, from `old` and `rows = apply(old, op)`: the new row of an `add`, the
+    row a `rename`, `enable` or `disable` changed; None for the changes that write no one row (`remove`, `move`,
+    `edit`). The one place that finds it, so no reader has to guess it by its position in `rows`."""
+    name = op["op"]
+    if name == "add":
+        return listed(rows, clean_link(op["url"]))
+    if name in ("rename", "enable", "disable"):
+        return rows[find(old, op["playlist"])]
+    return None
+
+
 # --- the change log: the words of a change, its undo and what `history` says of it ---
 
 def op_words(op: dict) -> list[str]:
@@ -392,9 +404,9 @@ def placement(rows: list[Row], tracks_by_id: dict[str, list[SourceTrack]], state
     return desired_folders(_fetched(rows, tracks_by_id), state)
 
 
-def _changed(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, str, str]]:
-    """(key, folder before, folder after) for songs placed by both whose folder differs other than in case (a
-    case-only rename is no move, as in the planner)."""
+def changed(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, str, str]]:
+    """(key, folder before, folder after) for songs placed by both (`placement`s) whose folder differs other than in
+    case (a case-only rename is no move, as in the planner)."""
     return [(k, before[k], folder) for k, folder in after.items() if k in before and fold(before[k]) != fold(folder)]
 
 
@@ -402,8 +414,7 @@ def retargeted(old: list[Row], new: list[Row], tracks_by_id: dict[str, list[Sour
                state: dict) -> dict[str, str]:
     """Pure: the songs whose folder the edit from `old` to `new` changes -> their new folder (the tidy-up's
     `folders` for the save preview). Songs of playlists not read yet are not in it."""
-    before, after = placement(old, tracks_by_id, state), placement(new, tracks_by_id, state)
-    return {k: folder for k, _, folder in _changed(before, after)}
+    return {k: folder for k, _, folder in changed(placement(old, tracks_by_id, state), placement(new, tracks_by_id, state))}
 
 
 def renames(old: list[Row], new: list[Row]) -> list[tuple[str, str]]:
@@ -422,18 +433,22 @@ def renames(old: list[Row], new: list[Row]) -> list[tuple[str, str]]:
 
 
 def preview_change(old: list[Row], new: list[Row], tracks_by_id: dict[str, list[SourceTrack]], state: dict,
-                   files: list[str], today: date) -> Change:
-    """Pure: the planner's view of the edited lines against the last playlists read from Spotify."""
+                   files: list[str], today: date, *, before: dict[str, str] | None = None,
+                   after: dict[str, str] | None = None) -> Change:
+    """Pure: the planner's view of the edited lines against the last playlists read from Spotify. `before` and `after`
+    are the `placement`s of `old` and `new` when the caller has them already (a placement is the costly part)."""
     unknown = [r.ref for r in new if r.enabled and r.ref not in tracks_by_id]
-    before = placement(old, tracks_by_id, state)
-    after = placement(new, tracks_by_id, state)
+    if before is None:
+        before = placement(old, tracks_by_id, state)
+    if after is None:
+        after = placement(new, tracks_by_id, state)
     tracks = state["tracks"]
     on_disk = {fold(f) for f in files}
-    changed = _changed(before, after)
-    has_file = {k for k, _, _ in changed if k in tracks and tracks[k].get("path")
+    moved = changed(before, after)
+    has_file = {k for k, _, _ in moved if k in tracks and tracks[k].get("path")
                 and fold(tracks[k]["path"]) in on_disk}
     change = Change(dict(Counter(before.values())), dict(Counter(after.values())),
-                    [c for c in changed if c[0] in has_file], [c for c in changed if c[0] not in has_file])
+                    [c for c in moved if c[0] in has_file], [c for c in moved if c[0] not in has_file])
     change.new = [k for k in after if k not in before and k not in tracks]
     change.stopped = [k for k in before if k not in after and k in tracks]
     change.unknown = unknown

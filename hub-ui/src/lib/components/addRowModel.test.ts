@@ -1,77 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import type { PlaylistInfo } from '../bridge/types';
-import { bannerSaysIt, folderProblem, hasLink, ownerText, playlistKey, readLine, type PlaylistRef } from './addRowModel';
-
-const ROWS: PlaylistRef[] = [
-  { key: 'a', folder: 'Hard_Bounce', link: 'https://open.spotify.com/playlist/3DiscjockeyExampleList' },
-  { key: 'b', folder: 'Powertrance', link: 'https://open.spotify.com/playlist/5DiscjockeyExampleList' },
-];
-const info = (over: Partial<PlaylistInfo> = {}): PlaylistInfo => ({ name: 'Peak Time', owner_name: 'DJ One', yours: false,
-  collaborative: false, readable: true, image_url: null, track_count: 12, hint: 'Make it public.', ...over });
-
-describe('folder name', () => {
-  it('accepts a new name and the row\'s own name', () => {
-    expect(folderProblem('Power_Trance', ROWS, 'b')).toBeNull();
-    expect(folderProblem('Powertrance', ROWS, 'b')).toBeNull();
-    expect(folderProblem('Peak_Time', ROWS)).toBeNull();
-  });
-  it('refuses empty names, "/", dots and names another playlist uses (any case)', () => {
-    expect(folderProblem('  ', ROWS, 'b')).toMatch(/needed/);
-    expect(folderProblem('Hard/Bounce', ROWS, 'b')).toMatch(/"\/"/);
-    expect(folderProblem('..', ROWS)).toBe('Pick another folder name.');
-    expect(folderProblem('hard_bounce', ROWS, 'b')).toBe('Another playlist already uses the folder Hard_Bounce.');
-    expect(folderProblem('powertrance', ROWS)).toBe('Another playlist already uses the folder Powertrance.');
-  });
-});
-
-describe('links', () => {
-  it('the playlist id of a link in its web and spotify: forms; else the trimmed text', () => {
-    expect(playlistKey('https://open.spotify.com/playlist/3DiscjockeyExampleList?si=abc')).toBe('3DiscjockeyExampleList');
-    expect(playlistKey('spotify:playlist:3DiscjockeyExampleList')).toBe('3DiscjockeyExampleList');
-    expect(playlistKey('  not a link ')).toBe('not a link');
-  });
-  it('finds a link already in the list, also with ?si= and spotify: forms', () => {
-    expect(hasLink(ROWS, 'https://open.spotify.com/playlist/3DiscjockeyExampleList?si=abc')).toBe(true);
-    expect(hasLink(ROWS, 'spotify:playlist:3DiscjockeyExampleList')).toBe(true);
-    expect(hasLink(ROWS, 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')).toBe(false);
-  });
-  it("keys a Qobuz playlist by service and id, in the player's and the store's forms (sources/qobuz.py)", () => {
-    expect(playlistKey('https://open.qobuz.com/playlist/900000001')).toBe('qobuz:900000001');
-    expect(playlistKey('https://play.qobuz.com/playlist/900000001?x=1')).toBe('qobuz:900000001');
-    expect(playlistKey('https://www.qobuz.com/gb-en/playlists/example-picks/900000001')).toBe('qobuz:900000001');
-    const rows = [...ROWS, { key: 'q', folder: 'Qobuz_Picks', link: 'https://open.qobuz.com/playlist/900000001' }];
-    expect(hasLink(rows, 'https://www.qobuz.com/gb-en/playlists/example-picks/900000001')).toBe(true);
-    expect(hasLink(rows, 'https://open.qobuz.com/playlist/900000002')).toBe(false);
-  });
-  it('keys a SoundCloud set or likes list like the engine: lowercased, a private set keeping its secret token', () => {
-    expect(playlistKey('https://soundcloud.com/Example-Label/sets/Example-Set?si=abc#x')).toBe('soundcloud:example-label/sets/example-set');
-    expect(playlistKey('https://m.soundcloud.com/example-label/sets/example-set/')).toBe('soundcloud:example-label/sets/example-set');
-    expect(playlistKey('https://soundcloud.com/Example-DJ/likes?x=1')).toBe('soundcloud:example-dj/likes');
-    expect(playlistKey('https://soundcloud.com/ex/sets/my-playlist/s-AbC?si=1')).toBe('soundcloud:ex/sets/my-playlist/s-AbC');
-    const rows = [{ key: 's', folder: 'Set', link: 'https://soundcloud.com/ex/sets/my-playlist/s-AbC' }];
-    expect(hasLink(rows, 'https://www.soundcloud.com/EX/sets/My-Playlist/s-AbC?si=zz')).toBe(true);
-    expect(hasLink(rows, 'https://soundcloud.com/ex/sets/my-playlist/s-XyZ')).toBe(false);
-    expect(hasLink(rows, 'https://soundcloud.com/ex/sets/my-playlist/s-abc')).toBe(false);
-  });
-  it('keys a YouTube Music playlist by its list id, in every link form (sources/youtube_music.py)', () => {
-    const id = 'PLexampleListId_1-x';
-    expect(playlistKey(`https://music.youtube.com/playlist?list=${id}&si=abc`)).toBe(`youtube_music:${id}`);
-    expect(playlistKey(`https://www.youtube.com/playlist?list=${id}`)).toBe(`youtube_music:${id}`);
-    expect(playlistKey(`https://music.youtube.com/browse/VL${id}`)).toBe(`youtube_music:${id}`);
-    expect(playlistKey(`https://m.youtube.com/watch?v=abc123&list=${id}`)).toBe(`youtube_music:${id}`);
-    const rows = [{ key: 'y', folder: 'Mix', link: `https://music.youtube.com/playlist?list=${id}` }];
-    expect(hasLink(rows, `https://www.youtube.com/watch?v=abc123&si=q&list=${id}`)).toBe(true);
-    expect(hasLink(rows, `https://music.youtube.com/playlist?list=${id.toLowerCase()}`)).toBe(false);
-  });
-});
-
-describe('owner', () => {
-  it('yours, collaborative, else the owner\'s name', () => {
-    expect(ownerText(info({ yours: true }))).toBe('yours');
-    expect(ownerText(info({ collaborative: true }))).toBe('collaborative');
-    expect(ownerText(info())).toBe('DJ One');
-  });
-});
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ChangePreview, PlaylistLine, Res } from '../bridge/types';
+import { addOp, bannerSaysIt, folderAsker, folderHint, folderRefused, folderWaiting, keepFolder, renameOp, type FolderAnswer } from './addRowModel';
 
 describe('bannerSaysIt: the banner already asks for this login', () => {
   const qobuz = { kind: 'not_set_up' as const, service: 'qobuz' as const };
@@ -90,17 +19,161 @@ describe('bannerSaysIt: the banner already asks for this login', () => {
   });
 });
 
-describe('readLine: what reading a found playlist takes', () => {
-  it('says the YouTube login for Liked music, in every link form', () => {
-    for (const l of ['https://music.youtube.com/playlist?list=LM', 'https://www.youtube.com/playlist?list=LM',
-      'https://music.youtube.com/browse/VLLM']) {
-      expect(readLine(l)).toBe('Discjockey reads it through your YouTube login');
+describe('folderAsker: the engine says whether a folder name may be used', () => {
+  const LINES: PlaylistLine[] = [{ folder: 'Hard_Bounce', link: 'a', enabled: true }, { folder: 'Peak_Time', link: 'b', enabled: true }];
+  const taken = (name: string) => `Another playlist already uses the folder ${name}.`;
+  /** the list the engine asks about: a test changes it as the person does, the engine answers for it as it is when asked */
+  let list: PlaylistLine[] = LINES;
+  /** the engine's answer to an add of `name` to `list`: refused for a taken name, else the line it wrote */
+  const engine = async (name: string): Promise<Res<ChangePreview>> => {
+    const clash = list.find((l) => l.folder.toLowerCase() === name.trim().toLowerCase());
+    if (clash) return { ok: false, kind: 'refused', message: taken(clash.folder) } as Res<ChangePreview>;
+    const changed = { folder: name.trim(), link: 'c', enabled: true };
+    return { ok: true, lines: [...list, changed], changed } as unknown as Res<ChangePreview>;
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  beforeEach(() => { list = LINES; });
+
+  it('asks once the text has rested, and says the refusal or the line it wrote', async () => {
+    const got: FolderAnswer[] = [];
+    const asker = folderAsker(engine, (a) => got.push(a), 5);
+    asker.check('Hard'); asker.check('Hard_B'); asker.check('hard_bounce');
+    await wait(30);
+    expect(got).toEqual([{ name: 'hard_bounce', refusal: taken('Hard_Bounce'), failure: null, changed: null }]);
+    asker.check(' New_Name ');
+    await wait(30);
+    expect(got[1]).toEqual({ name: ' New_Name ', refusal: null, failure: null, changed: { folder: 'New_Name', link: 'c', enabled: true } });
+  });
+  it('takes the answer that is still on its way instead of asking a text twice', async () => {
+    let calls = 0;
+    const asker = folderAsker((n) => { calls++; return engine(n); }, () => {}, 5);
+    const first = asker.now('A');
+    asker.check('A');
+    expect(await asker.now('A')).toBe(await first);
+    await wait(20);
+    expect(calls).toBe(1);
+  });
+  it('asks again once the answer has arrived: now() and check() never serve an answer of an older list', async () => {
+    let calls = 0;
+    const got: FolderAnswer[] = [];
+    const asker = folderAsker((n) => { calls++; return engine(n); }, (a) => got.push(a), 5);
+    expect((await asker.now('Peak_Time'))?.refusal).toBe(taken('Peak_Time'));
+    list = [LINES[0]];   // the row that used the name left
+    expect((await asker.now('Peak_Time'))?.changed?.folder).toBe('Peak_Time');
+    expect(calls).toBe(2);
+    asker.check('Peak_Time');
+    await wait(30);
+    expect(calls).toBe(3);
+    expect(got.map((a) => a.refusal)).toEqual([taken('Peak_Time'), null, null]);
+  });
+  it('a failed ask is not a folder answer: it is kept as no refusal, and the next ask goes out again', async () => {
+    let calls = 0;
+    const flaky = async (n: string): Promise<Res<ChangePreview>> => (++calls === 1
+      ? { ok: false, kind: 'crashed', message: 'Something went wrong.' } as Res<ChangePreview> : engine(n));
+    const got: FolderAnswer[] = [];
+    const asker = folderAsker(flaky, (a) => got.push(a), 5);
+    const failed = await asker.now('New_Name');
+    expect(failed).toEqual({ name: 'New_Name', refusal: null, failure: 'Something went wrong.', changed: null });
+    expect([folderHint(failed, 'New_Name'), folderRefused(failed, 'New_Name'), folderWaiting(failed, 'New_Name')])
+      .toEqual(['Something went wrong.', false, false]);
+    expect((await asker.now('New_Name'))?.changed?.folder).toBe('New_Name');
+    expect(calls).toBe(2);
+  });
+  it('only a refusal of the name keeps the field refused: `refused` and `exists` say no to it', async () => {
+    for (const [kind, refused] of [['refused', true], ['exists', true], ['offline', false], ['sync_running', false], ['bad_args', false]] as const) {
+      const asker = folderAsker(async () => ({ ok: false, kind, message: 'm' }) as Res<ChangePreview>, () => {}, 5);
+      const a = await asker.now('X');
+      expect([kind, !!a?.refusal, !!a?.failure]).toEqual([kind, refused, !refused]);
     }
   });
-  it('keeps the plain words for every other playlist', () => {
-    for (const l of ['https://music.youtube.com/playlist?list=PLexample123', 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
-      'https://open.qobuz.com/playlist/900000001', 'https://soundcloud.com/example/sets/warmup']) {
-      expect(readLine(l)).toBe('Discjockey can read this playlist');
-    }
+  it('an answer without the line it wrote is no answer about the name', async () => {
+    const asker = folderAsker(async () => ({ ok: true, lines: [], changed: null }) as unknown as Res<ChangePreview>, () => {}, 5);
+    const a = await asker.now('X');
+    expect(a).toMatchObject({ refusal: null, changed: null });
+    expect(a?.failure).toBeTruthy();
+    expect(await keepFolder(asker, 'X', () => true)).toBe(false);
+  });
+  it('a list that changed while a card is open: cancel drops the old answer and check asks the new list', async () => {
+    const got: FolderAnswer[] = [];
+    const asker = folderAsker(engine, (a) => got.push(a), 5);
+    asker.check('Peak_Time');
+    await wait(30);
+    expect(got[0].refusal).toBe(taken('Peak_Time'));   // path 1: refused while another row uses it
+    list = [LINES[0]];   // that row was renamed or removed
+    asker.cancel();
+    asker.check('Peak_Time');
+    await wait(30);
+    expect(got[1]).toMatchObject({ refusal: null, changed: { folder: 'Peak_Time' } });   // the refusal is not kept
+    // an answer on its way for the old list is dropped, not shown
+    list = LINES;
+    const old = asker.now('Peak_Time');
+    list = [LINES[0]];
+    asker.cancel();
+    expect(await old).toBeNull();
+    expect(got).toHaveLength(2);
+  });
+  it('drops an answer to older text, and cancel drops the one in flight', async () => {
+    const got: string[] = [];
+    const slow = async (n: string) => { await wait(n === 'old' ? 30 : 1); return engine(n); };
+    const asker = folderAsker(slow, (a) => got.push(a.name), 0);
+    const old = asker.now('old');
+    const fresh = asker.now('fresh');
+    expect(await old).toBeNull();
+    expect((await fresh)?.name).toBe('fresh');
+    expect(got).toEqual(['fresh']);
+    const gone = asker.now('gone');
+    asker.cancel();
+    expect(await gone).toBeNull();
+    expect(got).toEqual(['fresh']);
+  });
+  it('words the two changes it asks about', () => {
+    expect(addOp('https://x/1', 'Name')).toEqual({ op: 'add', url: 'https://x/1', folder: 'Name' });
+    expect(renameOp('Hard_Bounce', 'Hard')).toEqual({ op: 'rename', playlist: 'playlist:Hard_Bounce', folder: 'Hard' });
+  });
+
+  describe('Add / Enter: keepFolder', () => {
+    it('asks now and hands the line the engine wrote to add, whatever answer the field holds', async () => {
+      const asker = folderAsker(engine, () => {}, 5);
+      await asker.now('Peak_Time');   // a refusal arrived earlier
+      list = [LINES[0]];              // the list moved on
+      const added: PlaylistLine[] = [];
+      expect(await keepFolder(asker, 'Peak_Time', (l) => { added.push(l); return true; })).toBe(true);
+      expect(added).toEqual([{ folder: 'Peak_Time', link: 'c', enabled: true }]);
+    });
+    it('adds nothing for a name the list refuses now, even after an OK arrived for it', async () => {
+      const asker = folderAsker(engine, () => {}, 5);
+      expect((await asker.now('Fresh'))?.changed).not.toBeNull();   // an OK arrived
+      list = [...LINES, { folder: 'Fresh', link: 'd', enabled: true }];   // another row took the name
+      let added = 0;
+      expect(await keepFolder(asker, 'Fresh', () => { added++; return true; })).toBe(false);
+      expect(added).toBe(0);
+    });
+    it('adds nothing after a failed ask, and the next Add goes out again', async () => {
+      let calls = 0;
+      const asker = folderAsker(async (n) => (++calls === 1 ? { ok: false, kind: 'crashed', message: 'm' } as Res<ChangePreview> : engine(n)), () => {}, 5);
+      expect(await keepFolder(asker, 'Fresh', () => true)).toBe(false);
+      expect(await keepFolder(asker, 'Fresh', () => true)).toBe(true);
+    });
+    it("gives back add's own answer, so a refused save keeps the card", async () => {
+      const asker = folderAsker(engine, () => {}, 5);
+      expect(await keepFolder(asker, 'Fresh', () => false)).toBe(false);
+    });
+  });
+});
+
+describe('the folder field shows the answer it holds', () => {
+  const ok: FolderAnswer = { name: 'A', refusal: null, failure: null, changed: { folder: 'A', link: 'x', enabled: true } };
+  const state = (a: FolderAnswer | null, name: string) => ({
+    hint: folderHint(a, name), refused: folderRefused(a, name), waiting: folderWaiting(a, name) });
+  it('waits for an answer to exactly this text', () => {
+    expect(state(null, 'A')).toEqual({ hint: null, refused: false, waiting: true });
+    expect(state(ok, 'AB')).toEqual({ hint: null, refused: false, waiting: true });
+    expect(state(ok, 'A')).toEqual({ hint: null, refused: false, waiting: false });
+  });
+  it('shows a refusal as the hint and keeps Add waiting', () => {
+    expect(state({ ...ok, refusal: 'taken', changed: null }, 'A')).toEqual({ hint: 'taken', refused: true, waiting: true });
+  });
+  it('shows a failure as the hint without refusing the name: Add stays usable and asks again', () => {
+    expect(state({ ...ok, failure: 'offline', changed: null }, 'A')).toEqual({ hint: 'offline', refused: false, waiting: false });
   });
 });

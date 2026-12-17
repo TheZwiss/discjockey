@@ -19,6 +19,39 @@ Fake             0
 Other            0
 
 Groups
-Key        Label                   Hint                                      Items
-same_song  Is this the same song?  a file of yours might be a playlist song  track_id: t4, artist: Pegassi, title: AEIOU, folder: Hard_Bounce, duration_s: 180.0, status: missing, quality: missing, quality_label: NOT FOUND, cutoff_hz: none, source: none, source_name: none, in_playlists: yes, own: no, hidden: no, upgrade_ready: no, path: none, added: none, cover_url: https://i.scdn.co/image/t4, rev: e50c3d63c8, group: same_song, detail: Same title, different artist, free: no, file_state: here, pair: id: same:t4~local:3, song_key: t4, own_key: local:3, why: artist, delta_s: 0, track: artist: Pegassi, title: AEIOU, duration_s: 180.0, folder: Hard_Bounce, link: https://open.spotify.com/track/t4, file: file_id: 5, id: file:5, song_key: local:3, path: <tmp>/outside/Own/Example Artist - Song 1.aiff, artist: Other Artist, title: AEIOU, duration_s: 180.0, quality: lossless, quality_label: LOSSLESS, online: yes, audio_url: none, in_playlist: no
+Key        Label                   Hint
+same_song  Is this the same song?  a file of yours might be a playlist song
 1 of 1 shown
+
+Groups › same_song · Is this the same song? › Items
+Track id  Artist   Title  Folder       Duration s  Status   Quality  Quality label  Cutoff hz  Source  Source name  In playlists  Own  Hidden  Upgrade ready  Path  Added  Cover url                   Group      Detail                        Free  File state
+t4        Pegassi  AEIOU  Hard_Bounce  180.0       missing  missing  NOT FOUND      none       none    none         yes           no   no      no             none  none   https://i.scdn.co/image/t4  same_song  Same title, different artist  no    here
+1 of 1 shown
+
+Groups › same_song · Is this the same song? › Items › t4 · Pegassi › Pair
+Id        same:t4~local:3
+Song key  t4
+Own key   local:3
+Why       artist
+Delta s   0
+
+Groups › same_song · Is this the same song? › Items › t4 · Pegassi › Pair › Track
+Artist      Pegassi
+Title       AEIOU
+Duration s  180.0
+Folder      Hard_Bounce
+Link        https://open.spotify.com/track/t4
+
+Groups › same_song · Is this the same song? › Items › t4 · Pegassi › Pair › File
+File id        5
+Id             file:5
+Song key       local:3
+Path           <tmp>/outside/Own/Example Artist - Song 1.aiff
+Artist         Other Artist
+Title          AEIOU
+Duration s     180.0
+Quality        lossless
+Quality label  LOSSLESS
+Online         yes
+Audio url      none
+In playlist    no

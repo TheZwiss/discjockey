@@ -12,6 +12,11 @@ against the shapes (test mode,
 `DISCJOCKEY_CHECK_SHAPES=1`), and `hub-ui/src/lib/bridge/fake/schemas.test.ts` checks the fake's. A shape changes in
 its TypedDict and is regenerated; never in the generated files.
 
+A field marked `F(doc, headline=True)` is the sentence that opens the command line's text page of that shape (the
+verdict or the state: `status --ready`'s `ready_text`, `rekordbox status`'s `state_text`): at most one per shape, a `str`;
+`schemas.gen.json` carries it as `x-headline`, the generic printer reads it through the shape (`shapes.headline(name)`), and
+the window and the payload ignore it. A `<fact>_text` without the mark is a row, never the headline.
+
 Source of truth: `discjockey/hub/api.py` (methods), `discjockey/hub/shapes/` (payloads), `discjockey/hub/views.py` (how
 they are built), `discjockey/hub/jobs.py` (events).
 Pinned by tests: `tests/test_hub_api*.py` (the page sees exactly these methods: `test_the_whole_contract_is_there`),
@@ -346,7 +351,8 @@ switched-off playlist is never read), never null: the row reads it when it is sw
 `save_playlists`. `overlaps` is for the panel when nothing is unsaved: each track that is in several switched-on
 playlists, with `folders` (in list order) and `lands_in` (the first). `problem` is what the sync would say about the file.
 `tidy.waiting` counts what a tidy-up would tick by default (`planner.out_of_place`: files the playlist order puts
-elsewhere, not placed by the user); the page's "Tidy up files" badge.
+elsewhere, not placed by the user); the page's "Tidy up files" badge; it is 0 while no playlist is listed. `rows_text` says how many
+lines `rows` has in words ("1 playlist", "3 playlists"): Setup's list head.
 
 `limits(service="qobuz")` — the Download limits page. `service`: `qobuz|youtube|soundcloud` (else refused).
 Shape: `Limits` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
@@ -459,8 +465,8 @@ path (`<support>/cache/previews/<source>_<id>.aiff`); `url` is the media server'
 `file://` address.
 Shape: `PreviewAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
-`add_playlist(url)` — pasted link, a playlist of Spotify, Qobuz, SoundCloud or YouTube Music (`sources.recognise`); its info and tracks are read
-through that service's reader. The link is first run through `sources.expand`: a short SoundCloud link (`on.soundcloud.com/…`) becomes the set's or likes list's link, and `soundcloud.com/you/likes` becomes `<your permalink>/likes` through the SoundCloud login of Settings (the stored line then needs no login; this may ask macOS for the browser's Keychain access). A failure there (or in the read) is an ordinary `ok: false` answer with its `kind` and `service`, never a rejection.
+`add_playlist(url, lines = null)` — pasted link, a playlist of Spotify, Qobuz, SoundCloud or YouTube Music (`sources.recognise`); its info and tracks are read
+through that service's reader. The link is first run through `sources.expand`: a short SoundCloud link (`on.soundcloud.com/…`) becomes the set's or likes list's link, and `soundcloud.com/you/likes` becomes `<your permalink>/likes` through the SoundCloud login of Settings (the stored line then needs no login; this may ask macOS for the browser's Keychain access). A failure there (or in the read) is an ordinary `ok: false` answer with its `kind` and `service`, never a rejection. `lines` is the window's draft (`PlaylistLine`s; the command line never sends it): a playlist the draft lists already (`sources.recognise`'s ref, however the link is written) is refused `exists` with `playlist_words.PLAYLIST_LISTED`, before any reader opens or login is checked. The answer carries the words of the found card and of the new row (`info_text`/`info_tone`, `found_text`, `read_text`).
 Shape: `AddedPlaylist` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 Add the row with `link` and `suggested_folder` (editable). `hint` (when not readable) is the service's words, the same as
 `info.hint`. The answers that are not ok carry the service:
@@ -1225,3 +1231,56 @@ only wraps them and the window shows the engine's words.
   `trash_twelve` (twelve files go at once, ten playlist songs and two of the user's own, all held by rekordbox: the
   question's list scrolls inside the dialog) and `removal_not_found` (a Not found song whose next try is due, t3: its
   menu offers Never download).
+
+## Phase 6 fields (issue 39, phase 6)
+
+Phase 6 moves every fact and sentence a window page derives into the answer, so the window shows and the command line
+prints the same words. Rules, in force for every field of this phase: (D4.1) a sentence is a function of
+`discjockey/words.py` (a data word next to its facts), never a literal in `views.py` or `api.py`; the builder only calls
+it. (D4.2) a fact is a bare field (`count`, `paused`, `tone`), its words are `<fact>_text`, a sentence with emphasis is
+`<fact>_parts` (a list of `TextPart`); a field that the window used to compute is named after the fact, not the
+window's variable. (D4.3) the shared shapes are declared once in `shapes/common.py`: `Tone` (the one list of colour
+words, exported as `TONES`; a group extends it, never adds a second), `OutcomeTone`, `TextPart {text, strong}`,
+`Outcome {tone, text}`, `Action {id, label, primary, blocked, blocked_text, command}` (`id` the method the button
+calls, `command` what a person types), `Confirm {title, body, confirm_label, tone}` and `StatusLine {tone, text}` (a
+mark and its words); `Action`, `Outcome`, `OutcomeTone` and `TextPart` are declared before an answer uses them (the
+list `DECLARED_UNUSED` in `tests/test_hub_shapes.py`: a shape nothing uses that is not on it fails the test, and so does
+one on it that is used), and the later groups' shapes extend them. A field whose mark or card knows fewer colours is
+typed with the subset (`MarkTone` good/warn/problem, `CardTone` those and `default`), so the window passes it on without
+a cast. (D4.7) one commit changes the shape, the builder, `words.py`, the fake, the case file
+and the goldens together. (D4.6) the cases of a function are `tests/fixtures/parity/<area>.json` (`{id, fn, args,
+expect}`): `tests/test_parity_cases.py` runs them on Python, `fake/parity.test.ts` on the fake's twin and
+`fake/parity.window.test.ts` on the window's own function while it still exists; a case naming no function, and a
+function no case uses, fail. The first area is Download limits (V6.9): `limits` and `limits_what_if` carry the zone,
+tone and words of every number the page shows (`UsageZone.tone`/`range_text`, `UsageDay.zone`/`tone`/`label_text`/
+`tooltip_text`, `Assessment.tone`/`title_text`/`sub_text`, `WhatIf.days_compare`/`run_compare`, `ServiceUsage.backlog`/
+`signals_by_kind`/`suggestion`/`today_text`/`last_download_text`, `LimitCard.status`, `Limits.default_service`), and
+`accounts.zones` is the only zone table (`assessment` is the zone that holds the limit, so 79 and 80 cannot answer one
+question twice). Two answers differ from the window's old copy on purpose (the engine's rule wins): the warning rows of
+a service whose newest signs share a minute put the later kind first (the pause above the refusal that caused it), and
+a date of another year than today's says its year ("30 Dec 2025", in `latest_text` and `tooltip_text`).
+
+The Playlists page (V6.10) is the second area: each `PlaylistRow` carries `info_text`/`info_tone` (the line while it is
+switched on: the Settings choice it needs, "not read yet", the service's hint, else `"name" · owner`), `setup_text`/
+`setup_tone` (Setup's line: "switched off · files stay", else the info line and the track count of a read playlist) and
+`off_text` (what it says while it is switched off, "switched off · files stay"; an `AddedPlaylist` carries it too) and
+`lossless_text`; each `PlaylistTrack` (also `PlaylistOverlap`, `ChangeReroute`) says `badge` and `note_text` (without a badge:
+"never download", else "not downloaded yet" while it has no file); `Playlists.overlap_cards` is `overlaps` by the playlist that loses them (`OverlapCard`,
+`OverlapGoTo`, `hint_text`); `Playlists.overlap_count`/`overlap_unit`/`overlap_text` say how many tracks are in several
+playlists and what that count is of (the flat `overlaps` stays: a track held by three folders is in two cards, so the
+cards cannot give the count); `PlaylistsTidy.blocked`/`blocked_text` gate "Tidy up files" when there is no playlist.
+Switched off is the window's own draft word, not an engine line: a saved row's off line is `setup_text`.
+
+The change half of the Playlists page (V6.9): `ChangePreviewFolder` carries `delta` and `shown` (the count changes and no
+playlist of `lines` that is switched off has this folder), `ChangePreview.routes` holds the tracks without a file that
+change folder, grouped by route (`MoveRoute`, biggest first, each track in exactly one route: there is no flat
+`reroutes`) with `reroutes_text` ("1 track moves" / "{n} tracks move"); `folders_text` ("1 folder changes" / "{n} folders
+change") heads the `shown` folders, `unknown_text` is `unknown` on one line, `checklist_text` is `checklist` as one
+sentence and `changed` is the line the change `op` wrote (an add, rename, enable or disable; else null), found by
+`playlists_file.written`, never by a position in `lines`; `UndoPreview.going`/`skipped` count the rows that go back and
+those that can't and `going_text` says it ("2 of 3 go back"). A preview works the old and the new rows' placement out
+once each, for every part of its answer. `PlaylistRow.remove_confirm` is the question before a saved row leaves the list (its files stay in the
+saved folder). The draft's own checks are the engine's: `preview_playlist_change(lines, op)` with an `add` or `rename`
+`op` refuses with `playlists_file.folder_problem`'s or `PLAYLIST_LISTED`'s words (`refused`, `message`) and answers the
+`lines` after the change (folder NFC and trimmed); it reads nothing and writes nothing without `read_unread`. Setup's
+step saves one `save_playlists(op={add, url, folder})` to the file's rows as they are, with no lines and no version.

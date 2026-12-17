@@ -1,0 +1,93 @@
+"""The parity cases (issue 39, phase 6, D4.4/D4.6): each file of `tests/fixtures/parity/` lists cases `{id, fn, args,
+expect}` of one area's engine functions. The same cases run here on Python and in the window's tests on the fake's
+twin (`hub-ui/src/lib/bridge/fake/parity.test.ts`) and, where the window still has its own function, on that one
+(`parity.window.test.ts`), so an engine word or decision and its fake cannot drift apart.
+
+A case names a function of `REGISTRY` below; a name that is not there fails, and so does a function no case uses. A
+later area adds its file and its functions here and in `fake/parity.ts`."""
+import json
+from pathlib import Path
+
+import pytest
+
+from discjockey import accounts, words
+from discjockey import playlists_file as pf
+from discjockey.hub import views
+from discjockey.hub.api import rows_from
+
+PARITY = Path(__file__).parent / "fixtures" / "parity"
+
+REGISTRY = {
+    "zone_index": accounts.zone_index,
+    "assessment": accounts.assessment,
+    "zone_tone": accounts.ZONE_TONES.__getitem__,
+    "zone_range": words.zone_range,
+    "verdict_title": words.verdict_title,
+    "verdict_sub": words.verdict_sub,
+    "compare_days": views.compare_days,
+    "compare_run": views.compare_run,
+    "extra_options": views.extra_options,
+    "today_line": words.today_line,
+    "last_download": words.last_download,
+    "backlog": views.backlog,
+    "service_status": views.service_status,
+    "default_service": views.default_service,
+    "signals_by_kind": views.signals_by_kind,
+    "clears_text": words.clears_text,
+    "suggestion": views.suggestion,
+    "day_label": words.day_label,
+    "day_tooltip": words.day_tooltip,
+    "signal_latest": words.signal_latest,
+    "downloads_count": words.downloads_count,
+    "playlist_info": views.playlist_info,
+    "playlist_setup": views.playlist_setup,
+    "playlist_lossless": words.playlist_lossless,
+    "playlist_track_marks": views.playlist_track_marks,
+    "overlap_cards": views.overlap_cards,
+    "playlist_found_line": views.found_line,
+    "playlist_read_line": views.read_line,
+    "rows_text": words.rows_text,
+    "overlap_unit": words.overlap_unit,
+    "overlap_text": words.overlap_text,
+    "folders_change": words.folders_change,
+    "undo_going": words.undo_going,
+    "checklist_text": words.checklist_text,
+    "unknown_text": words.unknown_text,
+    "change_folders": views.change_folders,
+    "move_routes": views.move_routes,
+    "tracks_move": words.tracks_move,
+    # the draft's lines as the engine reads them (`rows_from`); `own_link`: the line being renamed, none for an add
+    "folder_problem": lambda name, lines, own_link: pf.folder_problem(
+        name, rows_from(lines), pf.Row("x", own_link).ref if own_link else None),
+    "listed": lambda lines, link: pf.listed(rows_from(lines), link) is not None,
+    "playlist_remove_confirm": views.playlist_remove_confirm,
+    "undo_counts": views.undo_counts,
+    "signal_title": words.signal_title,
+    "limit_suggestion": words.limit_suggestion,
+    "signals_card": views.signals_card,
+    "left_today": views.left_today,
+    "days_used": views.days_used,
+    "usage_day": views.usage_day,
+    "zone_rows": views.zone_rows,
+}
+
+
+def cases() -> list[dict]:
+    return [c for path in sorted(PARITY.glob("*.json")) for c in json.loads(path.read_text("utf-8"))["cases"]]
+
+
+def test_case_ids_are_unique():
+    ids = [c["id"] for c in cases()]
+    assert len(ids) == len(set(ids))
+
+
+def test_every_case_names_a_function_and_every_function_has_a_case():
+    named = {c["fn"] for c in cases()}
+    assert named - set(REGISTRY) == set(), "a case names a function that is not in the registry"
+    assert set(REGISTRY) - named == set(), "a registry function has no case"
+
+
+@pytest.mark.parametrize("case", cases(), ids=lambda c: c["id"])
+def test_case(case):
+    got = REGISTRY[case["fn"]](*case["args"])
+    assert json.loads(json.dumps(got)) == case["expect"]  # tuples are lists, as the file says them

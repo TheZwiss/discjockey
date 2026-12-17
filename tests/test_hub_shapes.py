@@ -546,6 +546,37 @@ def test_every_mapped_name_is_a_shape_and_every_answered_method_exists():
     assert set(shapes.ANSWERS) <= methods
 
 
+# Shapes and aliases phase 6's plan (D4.3) declares for later groups: no answer, result or hand-written window file uses
+# them yet. A group that first uses one removes it from this list; one that is not on it and is used by nothing is dead.
+DECLARED_UNUSED = {"TextPart", "Outcome", "OutcomeTone", "Action"}
+
+
+def _named_by_the_window() -> set[str]:
+    """The names the hand-written window files import from the generated types (arguments, window-only types)."""
+    import re
+
+    named: set[str] = set()
+    for path in (BRIDGE_DIR.parents[1]).rglob("*"):
+        if path.suffix not in (".ts", ".svelte") or ".gen." in path.name or "node_modules" in path.parts:
+            continue
+        for m in re.finditer(r"import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'[^']*/types'", path.read_text(encoding="utf-8")):
+            named.update(n.strip().removeprefix("type ").split(" as ")[0].strip() for n in m.group(1).split(","))
+    return named
+
+
+def test_no_shape_or_alias_is_dead_and_the_declared_unused_ones_are_listed():
+    """Every shape and alias is an answer, a result, a command-line data shape, used by one of those (a field, a base),
+    or named by the window's own files: so a shape nothing produces cannot sit in the registry unseen (`QobuzUsage` did)."""
+    from discjockey.hub import shapes
+
+    names = set(shapes.SHAPES) | set(shapes.ALIASES)
+    roots = [*shapes.ANSWERS.values(), *shapes.RESULTS.values(), *shapes.CLI_DATA.values(),
+             *(n for n in _named_by_the_window() if n in names)]
+    unused = names - set(shapes.DEFAULT.definitions(roots))
+    assert sorted(unused - DECLARED_UNUSED) == [], "declared but used by nothing: delete it, or list it in DECLARED_UNUSED"
+    assert sorted(DECLARED_UNUSED - unused) == [], "listed as unused but used now: remove it from DECLARED_UNUSED"
+
+
 def test_a_key_mapped_in_two_modules_is_refused(monkeypatch):
     from types import SimpleNamespace
 
@@ -1057,3 +1088,51 @@ def test_help_json_of_every_built_command_prints_the_schema_the_shapes_make(caps
         schemas += bool(data)
         dry_runs += bool(dry)
     assert schemas > 25 and dry_runs > 3, (schemas, dry_runs)
+
+
+# --- a field marked as its page's headline (the command line's text page; the window ignores it) ---
+
+def test_a_shape_can_mark_one_str_field_as_its_pages_headline_and_the_registry_names_it():
+    reg = make()
+
+    class Verdict(TypedDict):
+        """A verdict."""
+        n: Annotated[int, F("how many")]
+        n_text: NotRequired[Annotated[str, F("the verdict", headline=True)]]
+
+    class Longer(Verdict):
+        """A subclass keeps the marked field."""
+        more: Annotated[str, F("more")]
+
+    reg.shape(Verdict)
+    reg.shape(Longer)
+    assert reg.headline("Verdict") == "n_text" == reg.headline("Longer")
+    assert reg.headline("Nowhere") is None and reg.headline(None) is None
+    props = reg.definition("Verdict")["properties"]
+    assert props["n_text"]["x-headline"] is True and "x-headline" not in props["n"]  # only the marked field says so
+    assert "x-headline" not in reg.definition("Longer")["properties"]["more"]
+
+
+def test_a_headline_is_one_str_per_shape():
+    class Two(TypedDict):
+        """Two."""
+        a: Annotated[str, F("a", headline=True)]
+        b: Annotated[str, F("b", headline=True)]
+
+    class Number(TypedDict):
+        """A number."""
+        a: Annotated[int, F("a", headline=True)]
+
+    with pytest.raises(ShapeError, match="Two: more than one field is the headline"):
+        make().shape(Two)
+    with pytest.raises(ShapeError, match="Number.a: a headline is a str"):
+        make().shape(Number)
+
+
+def test_the_product_marks_the_headlines_of_status_ready_and_rekordbox_status():
+    from discjockey.hub import shapes
+    assert shapes.headline("StatusData") == shapes.headline("StatusView") == "ready_text"
+    assert shapes.headline("RekordboxStatusAnswer") == "state_text"
+    marked = sorted(n for n in shapes.SHAPES if shapes.headline(n) and not any(
+        shapes.headline(b.__name__) for b in getattr(shapes.SHAPES[n], "__orig_bases__", ()) if hasattr(b, "__name__")))
+    assert marked == ["RekordboxStatusAnswer", "StatusData"]

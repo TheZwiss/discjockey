@@ -117,7 +117,9 @@ def test_ready_says_how_many_things_to_look_at_and_the_text_page_starts_with_it(
     assert env["data"]["ready_text"] == "1 thing to look at before a gig." == words.ready_text(1)
     assert words.ready_text(3) == "3 things to look at before a gig."
     assert cli.main(["status", "--ready"]) == 0
-    assert capsys.readouterr().out.splitlines()[0] == "1 thing to look at before a gig."
+    # `ready_text` is the field `StatusData` marks `headline=True`: the page's first line, and not a row too
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "1 thing to look at before a gig." and not any(line.startswith("Ready ") for line in out[:3])
 
 
 def test_ready_lists_a_stopped_batch(lib, capsys):

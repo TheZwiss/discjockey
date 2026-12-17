@@ -1,0 +1,39 @@
+Version        v1
+Problem        none
+Overlap count  2
+Overlap unit   tracks
+Overlap text   in several playlists, downloaded once
+Rows           2 playlists
+Empty          none
+
+Rows
+Place  Folder       Link                                     Playlist id             Service  Service name  Enabled  Info name         Info owner name  Info yours  Info collaborative  Info readable  Info image url  Info track count  Info hint                                     Needs setting  Tracks  Quality lossless  Quality good lossy  Quality weak  Quality fake  Quality missing  Info text                   Info tone  Setup text                             Setup tone  Off text                   Lossless text    Remove confirm title                   Remove confirm body                     Remove confirm confirm label  Remove confirm tone
+1      Hard_Bounce  spotify:playlist:0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      Hard Bounce 2026  DJ One           yes         no                  yes            none            3                 Follow ≠ own: make your own copy in Spotify.  none           3       2                 1                   0             0             0                "Hard Bounce 2026" · yours  muted      "Hard Bounce 2026" · yours · 3 tracks  muted       switched off · files stay  2 of 3 lossless  Remove this playlist from Discjockey?  Its files stay in Library/Hard_Bounce.  Remove                        danger
+2      Powertrance  spotify:playlist:3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none                                                                                                                                                              none           4       2                 1                   0             0             1                not read yet                muted      not read yet                           muted       switched off · files stay  2 of 4 lossless  Remove this playlist from Discjockey?  Its files stay in Library/Powertrance.  Remove                        danger
+2 of 2 shown
+
+Overlaps
+Track id  Artist  Title  Cover url  Downloaded  Quality     Quality label  Never  Badge  Note text  Folders                   Lands in
+b         Artist  B      none       yes         lossless    LOSSLESS       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+c         Artist  C      none       yes         good_lossy  20.0 kHz       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+2 of 2 shown
+
+Overlap cards
+Folder       Split  Hint text
+Powertrance  no     lands in Hard_Bounce
+1 of 1 shown
+
+Overlap cards › Powertrance · lands in Hard_Bounce › Go to
+To           Count
+Hard_Bounce  2
+1 of 1 shown
+
+Overlap cards › Powertrance · lands in Hard_Bounce › Tracks
+Track id  Artist  Title  Cover url  Downloaded  Quality     Quality label  Never  Badge  Note text  Folders                   Lands in
+b         Artist  B      none       yes         lossless    LOSSLESS       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+c         Artist  C      none       yes         good_lossy  20.0 kHz       no     yes    none       Hard_Bounce, Powertrance  Hard_Bounce
+2 of 2 shown
+
+Tidy
+Waiting  0
+Blocked  no

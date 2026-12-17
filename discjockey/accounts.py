@@ -12,7 +12,7 @@ DEFAULT_LIMITS = {"qobuz": 60, "youtube": 30, "soundcloud": 60}
 MAX_LIMIT = 500
 ZONE_NAMES = ("careful", "normal", "faster", "fast", "risky")
 ZONE_TOPS = {"qobuz": (40, 60, 79, 100), "youtube": (20, 30, 45, 60), "soundcloud": (40, 60, 79, 100)}
-ASSESSMENT_TOPS = {"qobuz": (40, 60, 80, 100), "youtube": (20, 30, 45, 60), "soundcloud": (40, 60, 80, 100)}
+ZONE_TONES = ("good", "good", "warn", "warn", "problem")  # the tone of each zone, in ZONE_NAMES order
 BROWSERS = {"safari": "Safari", "chrome": "Chrome", "firefox": "Firefox", "brave": "Brave", "edge": "Microsoft Edge"}
 ACCOUNT_KBPS = 256
 PREMIUM_MIN_KBPS = 200  # a stream at least this good came through the account (the free ones stay at about 160)
@@ -36,12 +36,20 @@ def zones(service: str) -> list[dict]:
     return out
 
 
+def zone_index(value: int, zones: list[dict]) -> int:
+    """The index of the zone `value` falls in (0 careful ... 4 risky): below the first zone it is 0, above the last the
+    last. The fake's twin: `zoneIndex` in hub-ui/src/lib/bridge/fake/limitsWords.ts."""
+    for i, zone in enumerate(zones):
+        if zone["from"] <= value <= zone["to"]:
+            return i
+    return 0 if value < zones[0]["from"] else len(zones) - 1
+
+
 def assessment(service: str, limit: int) -> dict:
-    """A guess, labelled as one: 1 careful ... 5 risky, by the service's own thresholds."""
-    for level, (top, label) in enumerate(zip(ASSESSMENT_TOPS[service], ZONE_NAMES), 1):
-        if limit <= top:
-            return {"level": level, "label": label}
-    return {"level": 5, "label": "risky"}
+    """A guess, labelled as one: 1 careful ... 5 risky, the zone that holds the limit (`zones` is the one table)."""
+    table = zones(service)
+    i = zone_index(limit, table)
+    return {"level": i + 1, "label": table[i]["name"]}
 
 
 def stream_rank(source: str, usable: set[str] | frozenset[str]) -> int:
