@@ -23,15 +23,11 @@
   import { view } from '$lib/view';
   import UsageChart from './UsageChart.svelte';
   import {
-    HONEST_NOTE, SLIDER_MAX, SUGGESTION_WHY, WHAT_IF_THROTTLE_MS, clampLimit, footerLabels, isChanged, isService,
+    HONEST_NOTE, SLIDER_MAX, SUGGESTION_WHY, WHAT_IF_THROTTLE_MS, clampLimit, isChanged, isService,
     pageTitle, type Draft,
   } from './limitsModel';
 
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
-
-  // the contract's `Tone` is the one list of every colour word; this page's marks and cards are only ever sent these
-  type Mark = 'good' | 'warn' | 'problem';
-  type CardTone = Mark | 'default';
 
   const service = $derived<Service>(isService(params.service) ? params.service : 'qobuz');
   let cards = $state<LimitCard[]>([]);
@@ -107,11 +103,14 @@
 
   // the number field and the scale edit the same draft
   let limitText = $state('60');
-  $effect(() => { const v = draft.limit; untrack(() => { if (Number(limitText) !== v) limitText = String(v); }); });
-  $effect(() => {
-    const v = Number(limitText);
-    untrack(() => { if (usage && Number.isFinite(v) && v >= 1 && v !== draft.limit) draft.limit = clampLimit(v, usage.setting.max); });
-  });
+  function syncLimitField() {
+    $effect(() => { const v = draft.limit; untrack(() => { if (Number(limitText) !== v) limitText = String(v); }); });
+    $effect(() => {
+      const v = Number(limitText);
+      untrack(() => { if (usage && Number.isFinite(v) && v >= 1 && v !== draft.limit) draft.limit = clampLimit(v, usage.setting.max); });
+    });
+  }
+  syncLimitField();
 
   async function save() {
     if (!usage) return;
@@ -138,8 +137,10 @@
   }
 
   const shown = $derived(whatIf ?? usage?.what_if ?? null);
-  const changed = $derived(!!usage && isChanged(draft, usage.setting));
-  const labels = $derived(usage ? footerLabels(draft, usage.setting) : null);
+  const limitChanged = $derived(!!usage && draft.limit !== usage.setting.limit);
+  const extraChanged = $derived(!!usage && draft.extra !== usage.setting.extra_today);
+  const savesExtra = $derived(extraChanged && draft.extra > 0);   // an extra to save, not one taken back to none
+  const changed = $derived(limitChanged || extraChanged);
   // the engine's numbers lag the scale while the answer for the current draft is on its way
   const catching = $derived(!!usage && changed && (shown?.limit !== draft.limit || shown?.extra_today !== draft.extra));
   // the engine suggests at the saved limit; it shows while the draft is still above it
@@ -157,7 +158,7 @@
           {#if c.status}
             <span class="use"><b>{c.used}</b> of {c.allowance} today</span>
             <ProgressBar value={c.used / Math.max(1, c.allowance)} height={6} label="{c.name} today" />
-            <span class="status" data-test="status-{c.service}"><StatusMark tone={c.status.tone as Mark} />{c.status.text}</span>
+            <span class="status" data-test="status-{c.service}"><StatusMark tone={c.status.tone} />{c.status.text}</span>
           {:else}
             <span class="use muted">not set up</span>
           {/if}
@@ -198,9 +199,10 @@
       </StatCard>
     </div>
 
+    {@const zones = usage.setting.zones}
     <Surface kind="card" label="Last 14 days" summary={usage.days_used_text} data-test="usage">
       {#snippet header()}
-        <span class="legend" aria-hidden="true"><i class="good"></i>normal<i class="warn"></i>faster<i class="problem"></i>risky</span>
+        <span class="legend" aria-hidden="true">{#each zones as z (z.name)}<i class={z.tone}></i>{z.name}{/each}</span>
       {/snippet}
       <UsageChart days={usage.days} limit={usage.setting.limit} draft={draft.limit} height={84} />
     </Surface>
@@ -212,8 +214,10 @@
       </Surface>
     {:else}
       {@const fresh = usage.any_new && !seeing}
-      <Surface kind="list" label="Warning signs" summary="{usage.warning_kinds} in 14 days{fresh ? '' : ' · seen'}"
-        tone={(seeing ? usage.signals_seen_tone : usage.signals_tone) as CardTone}
+      {@const kinds = usage.warning_kinds}
+      {#snippet warningsSummary()}{kinds} in 14 days{#if !fresh} · seen{/if}{/snippet}
+      <Surface kind="list" label="Warning signs" summary={warningsSummary}
+        tone={seeing ? usage.signals_seen_tone : usage.signals_tone}
         grow={{ rows: usage.signals_by_kind.length + (tip ? 1 : 0), tall: true }}
         style="--row-cols: 16px minmax(0, 1fr) auto"
         data-test="signals">
@@ -222,7 +226,7 @@
         {/snippet}
         {#if tip}
           <ListRow height={52} test="suggestion">
-            {#snippet lead()}<StatusMark tone={tip.tone as Mark} />{/snippet}
+            {#snippet lead()}<StatusMark tone={tip.tone} />{/snippet}
             {#snippet name()}{tip.text}{/snippet}
             {#snippet sub()}{SUGGESTION_WHY}{/snippet}
             {#snippet trailing()}
@@ -233,12 +237,12 @@
         {#each usage.signals_by_kind as r (r.kind)}
           {#if r.ok}
             <ListRow height={40} test="signal-{r.kind}">
-              {#snippet lead()}<StatusMark tone={r.tone as Mark} quiet />{/snippet}
+              {#snippet lead()}<StatusMark tone={r.tone} quiet />{/snippet}
               {#snippet name()}<span class="quiet">{r.title}</span>{/snippet}
             </ListRow>
           {:else}
             <ListRow height={52} class={r.new && !seeing ? '' : 'seen'} test="signal-{r.kind}">
-              {#snippet lead()}<StatusMark tone={r.tone as Mark} />{/snippet}
+              {#snippet lead()}<StatusMark tone={r.tone} />{/snippet}
               {#snippet name()}<b>{r.title}</b>{#if r.new && !seeing}<span class="new"><Badge tone="accent" text="NEW" /></span>{/if}{/snippet}
               {#snippet sub()}{r.latest_text}{/snippet}
               {#snippet trailing()}
@@ -257,14 +261,14 @@
     <Surface kind="card" label="Daily limit" data-test="limit">
       {#snippet header()}<span class="field"><TextField bind:value={limitText} type="number" name="limit" label="Daily limit" /></span>{/snippet}
       <div class="value"><span class="v" data-test="limit-value">{draft.limit}</span>
-        <span class="per">a day{draft.limit !== usage.setting.limit ? ` · saved ${usage.setting.limit}` : ''}</span></div>
+        <span class="per">a day{#if limitChanged} · saved {usage.setting.limit}{/if}</span></div>
       <RiskScale zones={usage.setting.zones} value={Math.min(draft.limit, SLIDER_MAX)} saved={usage.setting.limit} max={SLIDER_MAX}
         label="Daily limit" test="limit-scale"
         onchange={(v) => (draft.limit = v)} />
     </Surface>
-    <Surface kind="card" tone={shown.assessment.tone as Mark} data-test="verdict">
-      <div class="verdict" class:catching><StatusMark tone={shown.assessment.tone as Mark} />
-        <span class="vt"><b class:risky={shown.assessment.tone === 'problem'}>{shown.assessment.title_text}</b><span>{shown.assessment.sub_text}</span></span>
+    <Surface kind="card" tone={shown.assessment.tone} data-test="verdict">
+      <div class="verdict" class:catching><StatusMark tone={shown.assessment.tone} />
+        <span class="vt"><b class={shown.assessment.tone}>{shown.assessment.title_text}</b><span>{shown.assessment.sub_text}</span></span>
         <InfoTip label="How sure is this?">{HONEST_NOTE[service]}</InfoTip></div>
     </Surface>
     <div class="pair" class:catching>
@@ -295,10 +299,16 @@
   {#if saveError}
     <NoteCard tone="problem" title={saveError.title ?? undefined} data-test="save-error">{saveError.message}</NoteCard>
   {/if}
-  {#if usage && labels}
+  {#if usage}
     <div class="footer" data-test="footer">
-      <Button wide data-test="back" onclick={back} disabled={!changed || saving}>{labels.back}</Button>
-      <WriteButton wide variant="filled" data-test="save" busy={saving} disabled={!changed} onclick={save}>{labels.save}</WriteButton>
+      <Button wide data-test="back" onclick={back} disabled={!changed || saving}>
+        {#if limitChanged}Back to {usage.setting.limit}{:else}Undo{/if}
+      </Button>
+      <WriteButton wide variant="filled" data-test="save" busy={saving} disabled={!changed} onclick={save}>
+        {#if limitChanged}Save {draft.limit} a day
+        {:else if savesExtra}Save +{draft.extra} for today
+        {:else}Save{/if}
+      </WriteButton>
     </div>
   {/if}
 {/snippet}
@@ -340,7 +350,7 @@
   .verdict { display: flex; align-items: flex-start; gap: var(--s-2); }
   .vt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
   .vt b { color: var(--text-strong); font-weight: var(--fw-semi); }
-  .vt b.risky { color: var(--risk-high); }
+  .vt b.problem { color: var(--risk-high); }
   .vt span { color: var(--text-muted); font-size: var(--fs-small); }
   .catching :global(.stat-card .num) { opacity: .55; transition: opacity var(--t-press) var(--ease); }
   .verdict .vt { transition: opacity var(--t-press) var(--ease); }

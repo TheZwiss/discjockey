@@ -726,6 +726,13 @@
    "group": "V6.1/V6.2"
   },
   {
+   "file": "src/lib/components/Surface.svelte",
+   "at": "template",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: a summary is a string or a snippet; it renders whichever it was given"
+  },
+  {
    "file": "src/lib/components/ToggleGroup.svelte",
    "at": "noneOn",
    "count": 1,
@@ -4256,17 +4263,24 @@
   },
   {
    "file": "src/pages/limits/Page.svelte",
-   "at": "changed",
+   "at": "effect",
    "count": 1,
-   "reason": "draft",
-   "why": "§9.1 draft: the draft differs from the sent saved setting (footer on, new-limit line)"
+   "reason": "timer",
+   "why": "§9.1 timer: the what-if read's throttle stays window (plan §4)"
   },
   {
    "file": "src/pages/limits/Page.svelte",
-   "at": "effect",
-   "count": 4,
-   "reason": "timer",
-   "why": "§9.1 timer: the what-if read's throttle and the number field <-> draft sync stay window (plan §4)"
+   "at": "extraChanged",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the extra being tried differs from the sent saved extra (foot words, Save on)"
+  },
+  {
+   "file": "src/pages/limits/Page.svelte",
+   "at": "limitChanged",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the limit being tried differs from the sent saved limit (foot words, the \"saved N\" note)"
   },
   {
    "file": "src/pages/limits/Page.svelte",
@@ -4284,6 +4298,13 @@
   },
   {
    "file": "src/pages/limits/Page.svelte",
+   "at": "savesExtra",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the draft carries an extra to save, not one taken back to none (foot words)"
+  },
+  {
+   "file": "src/pages/limits/Page.svelte",
    "at": "serviceName",
    "count": 1,
    "reason": "selection",
@@ -4291,10 +4312,17 @@
   },
   {
    "file": "src/pages/limits/Page.svelte",
+   "at": "syncLimitField",
+   "count": 3,
+   "reason": "draft",
+   "why": "§9.1 draft: the number field's text and the draft limit follow each other; a typed number is held to the sent bounds"
+  },
+  {
+   "file": "src/pages/limits/Page.svelte",
    "at": "template",
-   "count": 17,
+   "count": 15,
    "reason": "layout",
-   "why": "§9.1 layout: bar fractions, the scale's end, grow rows, the extra strip's keys, the selected card, fixed words with a name filled in"
+   "why": "§9.1 layout: bar fractions, the scale's end, grow rows, the extra strip's keys, the selected card, fixed words with a name or the draft's number filled in"
   },
   {
    "file": "src/pages/limits/Page.svelte",
@@ -4337,13 +4365,6 @@
    "count": 1,
    "reason": "draft",
    "why": "§9.1 draft: the typed number clamped to the sent bounds (1..setting.max) before it becomes the draft"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "footerLabels",
-   "count": 5,
-   "reason": "draft",
-   "why": "§8.3/§9.1 draft: Back/Save words name the draft number (and the sent saved limit)"
   },
   {
    "file": "src/pages/limits/limitsModel.ts",

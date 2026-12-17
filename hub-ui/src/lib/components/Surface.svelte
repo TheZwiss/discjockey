@@ -4,7 +4,7 @@
   // `data-surface` for the rule checker (long text and row buttons are allowed inside). It also writes `data-tone` (the tone the
   // caller passed; a caller's own `data-tone` wins: NoteCard), `data-list` on a `list` and `data-sort-view` from `sortView`,
   // for the rendered check. `label` is the group's
-  // title (sentence case, see below), `summary` the "N of M on" count after it, `header` extra controls at the right of the head, `bulk` the
+  // title (sentence case, see below), `summary` the "N of M on" count after it (a string, or a snippet when a word in it depends on view state), `header` extra controls at the right of the head, `bulk` the
   // group's "All · None" links there (spec §11: one spelling for every list that turns many rows on or off; `all`
   // renames the first link, "Tick all"; `test` prefixes `-all` / `-none`); `summaryTest` is the summary's `data-test`. `tone` colours only the border, with the quality colours' outline. Other attributes
   // (`class`, `style` for `--row-cols`, `data-test`) go onto the root.
@@ -48,7 +48,7 @@
   export type Bulk = { all?: string; allOff: boolean; noneOff: boolean; onall: (on: boolean) => void; test?: string };
 
   type Props = Omit<HTMLAttributes<HTMLElement>, 'children'> & {
-    kind?: 'card' | 'list' | 'table'; label?: string; summary?: string; hint?: string; wrapHint?: boolean; fitLabel?: string;
+    kind?: 'card' | 'list' | 'table'; label?: string; summary?: string | Snippet; hint?: string; wrapHint?: boolean; fitLabel?: string;
     tone?: 'default' | 'good' | 'warn' | 'problem'; header?: Snippet; children: Snippet; padded?: boolean;
     /** the group's own action at the head's end, before `header` (a `Button variant="link" size="sm"`: To-do's
      *  "Upgrade all · 12" / "Resume · 3 left"), as ListSection's `action` */
@@ -82,7 +82,7 @@
     {:else if label && fitLabel}<span class="title path" id="{uid}-label" title={fitLabel}
       use:fitHeadLabel={fitLabel}><span></span><span></span></span>
     {:else if label}<span class="title" id="{uid}-label">{label}</span>{/if}
-    {#if summary}<span class="summary" data-test={summaryTest}>{summary}</span>{/if}
+    {#if summary}<span class="summary" data-test={summaryTest}>{#if typeof summary === 'string'}{summary}{:else}{@render summary()}{/if}</span>{/if}
     {#if hint}<span class="hint" class:wrap={wrapHint}>{hint}</span>{/if}
     {#if header || action || bulk}
       <div class="extra">

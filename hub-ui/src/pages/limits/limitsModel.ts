@@ -13,11 +13,6 @@ export const WHAT_IF_THROTTLE_MS = 150;
 export function isChanged(d: Draft, saved: { limit: number; extra_today: number }): boolean {
   return d.limit !== saved.limit || d.extra !== saved.extra_today;
 }
-export function footerLabels(d: Draft, saved: { limit: number; extra_today: number }): { back: string; save: string } {
-  if (d.limit !== saved.limit) return { back: `Back to ${saved.limit}`, save: `Save ${d.limit} a day` };
-  if (d.extra !== saved.extra_today) return { back: 'Undo', save: d.extra ? `Save +${d.extra} for today` : 'Save' };
-  return { back: 'Undo', save: 'Save' };
-}
 
 /** A typed limit, held to the sent bounds before it becomes the draft. */
 export function clampLimit(v: number, max: number): number {
