@@ -191,7 +191,7 @@
         data-test="today-card">
         <div class="under">
           <ProgressBar value={usage.today.used / Math.max(1, usage.today.allowance)} height={8} label="Used today" />
-          {#if usage.paused}<Hint tone="problem" text="Paused until midnight" />{:else}<span class="line"><Hint text={usage.today_text} /><InfoTip label="When it resets">Resets at midnight{#if usage.last_download_text} · {usage.last_download_text}{/if}.</InfoTip></span>{/if}
+          {#if usage.paused}<Hint tone="problem" text="Paused until midnight" />{:else}<span class="line"><Hint text={usage.today_text} /><InfoTip label="When it resets">Resets at midnight{#if usage.last_download_text}{' '}· {usage.last_download_text}{/if}.</InfoTip></span>{/if}
         </div>
       </StatCard>
       <StatCard value={usage.backlog.count} unit={usage.backlog.unit_text} label="Backlog" data-test="still-to-load">
@@ -215,7 +215,7 @@
     {:else}
       {@const fresh = usage.any_new && !seeing}
       {@const kinds = usage.warning_kinds}
-      {#snippet warningsSummary()}{kinds} in 14 days{#if !fresh} · seen{/if}{/snippet}
+      {#snippet warningsSummary()}{kinds} in 14 days {#if !fresh}· seen{/if}{/snippet}
       <Surface kind="list" label="Warning signs" summary={warningsSummary}
         tone={seeing ? usage.signals_seen_tone : usage.signals_tone}
         grow={{ rows: usage.signals_by_kind.length + (tip ? 1 : 0), tall: true }}
@@ -261,7 +261,7 @@
     <Surface kind="card" label="Daily limit" data-test="limit">
       {#snippet header()}<span class="field"><TextField bind:value={limitText} type="number" name="limit" label="Daily limit" /></span>{/snippet}
       <div class="value"><span class="v" data-test="limit-value">{draft.limit}</span>
-        <span class="per">a day{#if limitChanged} · saved {usage.setting.limit}{/if}</span></div>
+        <span class="per">a day {#if limitChanged}· saved {usage.setting.limit}{/if}</span></div>
       <RiskScale zones={usage.setting.zones} value={Math.min(draft.limit, SLIDER_MAX)} saved={usage.setting.limit} max={SLIDER_MAX}
         label="Daily limit" test="limit-scale"
         onchange={(v) => (draft.limit = v)} />

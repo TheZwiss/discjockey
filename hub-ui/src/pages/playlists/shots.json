@@ -74,6 +74,9 @@
    },
    {
     "sleep": 400
+   },
+   {
+    "eval": "if (!document.querySelector('[data-test=rename-offers]')) throw new Error('the rename is offered'); if (document.querySelector('[data-test=folder-changes]')) throw new Error('the folder list is not drawn while the question is up: its rows are hidden then, a header alone would be an empty card')"
    }
   ]
  },

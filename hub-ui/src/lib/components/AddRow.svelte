@@ -100,7 +100,7 @@
     result = r;
     folder = r.suggested_folder;
     answer = null;
-    if (r.readable) void asker.now(folder);
+    if (r.readable) await asker.now(folder);
   }
   async function keep() {
     if (!result || !result.readable || adding) return;
@@ -117,8 +117,8 @@
     }
   }
   function cancel() { result = null; folder = ''; needs = null; answer = null; asker.cancel(); }
-  /** a link in the field, checked at once (as a paste and Add) */
-  export function check(link: string) { url = link; void add(); }
+  /** a link in the field, checked at once (as a paste and Add); done when the read and the folder name's answer are in */
+  export function check(link: string): Promise<void> { url = link; return add(); }
 </script>
 
 <div class="add" data-test="add-row">

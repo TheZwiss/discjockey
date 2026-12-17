@@ -237,7 +237,7 @@
               : 'Read your playlists after saving to see its tracks.'} />
           </Surface>
         {/if}
-        {#if p.folders_text}
+        {#if bars.rows.length}
           <Surface kind="list" label={p.folders_text ?? undefined}
             style="--row-cols: minmax(0, 1fr) auto" data-test="folder-changes">
             {#snippet header()}<Hint text="files after" />{/snippet}
@@ -281,7 +281,7 @@
       ontick={(r) => { if (question) question = { ...question, ticks: toggleTick(question.ticks, r) }; }}
       ongroup={() => { if (question && qGroups) question = { ...question, ticks: toggleGroup(question.ticks, qGroups.yours) }; }} />
   {:else if shows.cards}
-    <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(0, 1fr) auto"
+    <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(2rem, 1fr) minmax(0, auto)"
       grow={{ rows: shows.cardRows }} data-test="overlap-list">
       {#each sections.cards as c (c.folder)}
         <ListSection label={c.folder} summary={c.count} hint={c.hint_text} test="overlap-section" />
@@ -292,7 +292,7 @@
     </Surface>
   {:else if shows.routes}
     <Surface kind="list" label={p?.reroutes_text ?? undefined}
-      class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(0, 1fr) auto"
+      class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(2rem, 1fr) minmax(0, auto)"
       grow={{ rows: shows.routeRows }} data-test="moves">
       {#each sections.routes as r, i (i)}
         <ListSection label="{r.from} → {r.to}" summary={r.count} test="route" />
@@ -353,7 +353,8 @@
   .dim, :global(.dim[data-surface]) { opacity: var(--dim-locked); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
   .working { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
-  .note { color: var(--text-label); }
+  /* the name keeps its 2rem; a long note ("→ Folder · not downloaded yet") shortens to "…" before the name goes */
+  .note { color: var(--text-label); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .after { min-width: 32px; text-align: right; color: var(--text-strong); font-weight: var(--fw-semi); }
   .diff { min-width: 28px; text-align: right; color: var(--text-muted); font-size: var(--fs-label); }
   .gain { color: var(--accent-text); }

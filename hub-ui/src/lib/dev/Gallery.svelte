@@ -360,9 +360,8 @@
     ['YouTube', 'backup', 'Used only when nothing else has the track. The file is lossy.'],
   ];
   onMount(() => {
-    addNeeds?.check(LM_LINK);
-    addTaken?.check(TAKEN_LINK);
-    markReady('gallery');
+    // ready once the checked AddRows have their answers: they grow the page, and a scroll closes an open menu
+    void Promise.all([addNeeds?.check(LM_LINK), addTaken?.check(TAKEN_LINK)]).then(() => markReady('gallery'));
     focusMe?.querySelector('button')?.focus();
   });
   const gFolders: WatchedFolderRow[] = [
