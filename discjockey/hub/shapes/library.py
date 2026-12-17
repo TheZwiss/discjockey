@@ -890,6 +890,16 @@ class PlaylistRow(TypedDict):
     needs_setting: Annotated[SettingKey | None, F(
         "A listed Liked music line while Settings' choice is off (or no YouTube login): the choice it needs, else "
         "null.")]
+    info_text: Annotated[str, F(
+        "The row's line while it is switched on: what its Settings choice needs, \"not read yet\", the service's "
+        "hint for a playlist it won't show, else \"name\" · owner.")]
+    info_tone: Annotated[Tone, F("`problem` when `info_text` is the service's hint, else `muted`.")]
+    setup_text: Annotated[str, F(
+        "Setup's line for the saved row: \"switched off · files stay\" when it is off, else `info_text` and, for a "
+        "playlist that was read, can be read, needs no setting and has a count, \" · {n} tracks\".")]
+    setup_tone: Annotated[Tone, F("`muted` when the row is switched off, else as `info_tone`.")]
+    lossless_text: Annotated[str | None, F("\"{lossless} of {n} lossless\" over `quality`; null while it counts "
+                                          "no track.")]
 
 
 @shape
@@ -903,6 +913,9 @@ class PlaylistTrack(TypedDict):
     quality: Annotated[Quality, F("The colour class.")]
     quality_label: Annotated[str | None, F("The words next to the colour; null without a state entry.")]
     never: NotRequired[Annotated[bool, F("The user left it out of the sync (\"never download\").")]]
+    badge: Annotated[bool, F("Whether the row shows its quality badge: it has a file and a `quality_label`.")]
+    note_text: Annotated[str | None, F("\"never download\" when the row shows no badge and the user left the song "
+                                       "out, else null.")]
 
 
 @shape
@@ -913,10 +926,29 @@ class PlaylistOverlap(PlaylistTrack):
 
 
 @shape
+class OverlapGoTo(TypedDict):
+    """A folder some of an overlap card's tracks land in."""
+    to: Annotated[str, F("The folder.")]
+    count: Annotated[int, F("How many of the card's tracks land in it.")]
+
+
+@shape
+class OverlapCard(TypedDict):
+    """One switched-on playlist that loses tracks to a higher one."""
+    folder: Annotated[str, F("The playlist's folder.")]
+    go_to: Annotated[list[OverlapGoTo], F("The folders its tracks land in, in list order, with how many each.")]
+    tracks: Annotated[list[PlaylistOverlap], F("The tracks it loses, in the backend's order.")]
+    split: Annotated[bool, F("Whether they land in more than one folder (each track then names its `lands_in`).")]
+    hint_text: Annotated[str, F("\"lands in {to}\" for one folder, else \"{n} in {to} · …\".")]
+
+
+@shape
 class PlaylistsTidy(TypedDict):
     """The tidy-up's badge."""
     waiting: Annotated[int, F("Files a tidy-up ticks by default (`planner.out_of_place`: files the playlist order "
                               "puts elsewhere, not placed by the user): the \"Tidy up files\" badge.")]
+    blocked: Annotated[bool, F("Whether \"Tidy up files\" cannot run: there is no playlist.")]
+    blocked_text: Annotated[str | None, F("Why, when it is blocked (\"Add a playlist first.\"), else null.")]
 
 
 @shape
@@ -927,8 +959,11 @@ class Playlists(TypedDict):
     rows: Annotated[list[PlaylistRow], F("Every line, top = highest priority.")]
     overlaps: Annotated[list[PlaylistOverlap], F("For the panel when nothing is unsaved: each track that is in "
                                                  "several switched-on playlists.")]
+    overlap_cards: Annotated[list[OverlapCard], F("`overlaps` by the playlist that loses them: one card per "
+                                                  "switched-on playlist that gives tracks to a higher one, in list "
+                                                  "order.")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show, or null.")]
-    tidy: Annotated[PlaylistsTidy, F("The tidy-up's badge.")]
+    tidy: Annotated[PlaylistsTidy, F("The tidy-up's badge and whether it can run.")]
 
 
 # --- Download limits ---

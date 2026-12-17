@@ -34,9 +34,9 @@ Hard_Bounce  Hard_Bounce_2  2      yes      none     Rename the folder on disk t
 1 of 1 shown
 
 Reroutes
-Track id  Artist       Title       Cover url                   Downloaded  Quality  Quality label  Never  From         To
-t3        Some Artist  Gone Track  https://i.scdn.co/image/t3  no          missing  NOT FOUND      no     Hard_Bounce  Hard_Bounce_2
-t4        Pegassi      AEIOU       https://i.scdn.co/image/t4  no          missing  none           no     Hard_Bounce  Hard_Bounce_2
+Track id  Artist       Title       Cover url                   Downloaded  Quality  Quality label  Never  Badge  Note text  From         To
+t3        Some Artist  Gone Track  https://i.scdn.co/image/t3  no          missing  NOT FOUND      no     no     none       Hard_Bounce  Hard_Bounce_2
+t4        Pegassi      AEIOU       https://i.scdn.co/image/t4  no          missing  none           no     no     none       Hard_Bounce  Hard_Bounce_2
 2 of 2 shown
 
 Items

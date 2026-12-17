@@ -1067,3 +1067,64 @@ def day_unit(n: int) -> str:
 def days_to_load_text(behind: str | None) -> str:
     """Why there is no number of days to load: "set by Qobuz" behind an account, else "nothing to load"."""
     return f"set by {behind}" if behind else "nothing to load"
+
+
+# --- Playlists (phase 6, V6.10) ---
+PLAYLIST_OFF_LINE = "switched off · files stay"
+PLAYLIST_NOT_READ = "not read yet"
+# What a listed line says while the Settings choice it needs is off, by that choice's `SettingKey`
+NEEDS_SETTING_LINE = {"read_liked_music": "Liked music is off in Settings"}
+TIDY_NO_PLAYLISTS = "Add a playlist first."
+PLAYLIST_NEVER_NOTE = "never download"
+
+
+def _playlist_owner(info: Mapping) -> str:
+    """Whose a playlist is, as its line says it: "yours", "collaborative", else the owner's name (empty when the name
+    already says it)."""
+    if info["yours"]:
+        return "yours"
+    return "collaborative" if info["collaborative"] else info["owner_name"]
+
+
+def playlist_info_line(row: Mapping) -> str:
+    """The line of a playlist that is switched on (a row or an added playlist: `needs_setting` and `info`): what the
+    Settings choice it needs says, "not read yet", the service's hint for a playlist it won't show, else its name and
+    owner (`"Name" · yours`; the owner is left out when empty)."""
+    if row.get("needs_setting"):
+        return NEEDS_SETTING_LINE[row["needs_setting"]]
+    info = row.get("info")
+    if not info:
+        return PLAYLIST_NOT_READ
+    if not info["readable"]:
+        return info["hint"]
+    return " · ".join(part for part in (f'"{info["name"]}"', _playlist_owner(info)) if part)
+
+
+def playlist_setup_line(row: Mapping) -> str:
+    """Setup's line for a saved row: "switched off · files stay" when it is off, else its info line and, for a playlist
+    that was read, can be read, needs no setting and has a count, its tracks (`"Name" · yours · 24 tracks`)."""
+    if not row["enabled"]:
+        return PLAYLIST_OFF_LINE
+    line = playlist_info_line(row)
+    info, tracks = row.get("info"), row.get("tracks")
+    if row.get("needs_setting") or not info or not info["readable"] or tracks is None:
+        return line
+    return f"{line} · {plural(tracks, '1 track', '{n} tracks')}"
+
+
+def playlist_lossless(quality: Mapping) -> str | None:
+    """"1 of 4 lossless" over a row's five quality counts; None while it counts no track."""
+    n = sum(quality[k] for k in ("lossless", "good_lossy", "weak", "fake", "missing"))
+    return f"{quality['lossless']} of {n} lossless" if n else None
+
+
+def playlist_track_note(track: Mapping) -> str | None:
+    """A playlist track's note: "never download" when it shows no quality badge and the user left it out, else None."""
+    return PLAYLIST_NEVER_NOTE if not track["badge"] and track.get("never") else None
+
+
+def overlap_hint(go_to: list[Mapping]) -> str:
+    """Where an overlap card's tracks land: "lands in H" for one folder, else "1 in H · 2 in P"."""
+    if len(go_to) == 1:
+        return f"lands in {go_to[0]['to']}"
+    return " · ".join(f"{g['count']} in {g['to']}" for g in go_to)

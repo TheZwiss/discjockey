@@ -37,6 +37,11 @@ REGISTRY = {
     "day_tooltip": words.day_tooltip,
     "signal_latest": words.signal_latest,
     "downloads_count": words.downloads_count,
+    "playlist_info": views.playlist_info,
+    "playlist_setup": views.playlist_setup,
+    "playlist_lossless": words.playlist_lossless,
+    "playlist_track_marks": views.playlist_track_marks,
+    "overlap_cards": views.overlap_cards,
 }
 
 

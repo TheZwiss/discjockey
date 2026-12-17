@@ -11,6 +11,7 @@ import {
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
 } from './data';
+import { overlapCards, playlistTrackMarks, TIDY_NO_PLAYLISTS } from './playlists';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, trackPlace } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
@@ -944,11 +945,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async playlists() {
       const overlaps = s.tracks.filter((t) => t.playlists.length > 1).map((t) => {
         const r = trackRow(t);
-        return { track_id: t.track_id, artist: t.artist, title: t.title, cover_url: r.cover_url,
+        const track = { track_id: t.track_id, artist: t.artist, title: t.title, cover_url: r.cover_url,
           downloaded: r.quality !== 'missing', quality: r.quality, quality_label: r.quality_label,
-          never: s.never.includes(t.track_id), folders: [...t.playlists], lands_in: s.playlists.find((p) => t.playlists.includes(p.folder))?.folder ?? t.folder };
+          never: s.never.includes(t.track_id) };
+        return { ...track, ...playlistTrackMarks(track), folders: [...t.playlists],
+          lands_in: s.playlists.find((p) => t.playlists.includes(p.folder))?.folder ?? t.folder };
       });
-      return ok({ version: versionHash(), problem: null, rows: playlistRows(s), overlaps, tidy: { waiting: tidyWaiting(s) },
+      const rows = playlistRows(s);
+      return ok({ version: versionHash(), problem: null, rows, overlaps, overlap_cards: overlapCards(overlaps, rows),
+        tidy: { waiting: tidyWaiting(s), blocked: !rows.length, blocked_text: rows.length ? null : TIDY_NO_PLAYLISTS },
         empty: s.playlists.length ? null : 'no_playlists' as const });
     },
     async limits(service: Service) {
@@ -1880,10 +1885,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     // as the backend: tracks with a file are on the tidy list, the others only land somewhere else later
     // … except a file that already sits in its new folder
     const rows = changed.filter((t) => hasFile(t) && (t.at ?? t.folder) !== moved.get(t.track_id)!.to).map((t) => tidyRow(s, t, moved.get(t.track_id)!.to, moved.get(t.track_id)!.by));
-    const reroutes = changed.filter((t) => !hasFile(t)).map((t) => ({ track_id: t.track_id, artist: t.artist,
-      title: t.title, cover_url: trackRow(t).cover_url, downloaded: false, quality: trackRow(t).quality,
-      quality_label: trackRow(t).quality_label, never: s.never.includes(t.track_id), from: t.folder,
-      to: moved.get(t.track_id)!.to }));
+    const reroutes = changed.filter((t) => !hasFile(t)).map((t) => {
+      const track = { track_id: t.track_id, artist: t.artist, title: t.title, cover_url: trackRow(t).cover_url,
+        downloaded: false, quality: trackRow(t).quality, quality_label: trackRow(t).quality_label,
+        never: s.never.includes(t.track_id) };
+      return { ...track, ...playlistTrackMarks(track), from: t.folder, to: moved.get(t.track_id)!.to };
+    });
     const offers = renameOffers(s, renames, lines);
     const saveHeadline = rows.length === 1 ? '1 file would sit in a different folder'
       : `${rows.length} files would sit in a different folder`;

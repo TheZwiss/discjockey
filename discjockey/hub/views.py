@@ -30,10 +30,11 @@ from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, PACE, SPOTIFY_STATE,
-                     SPOTIFY_STATE_NO_NAME, TODO_EMPTY, TODO_GROUP_EMPTY, backlog_line, backlog_unit, card_status_text,
+                     SPOTIFY_STATE_NO_NAME, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY, backlog_line, backlog_unit, card_status_text,
                      clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text, downloads_count,
                      estimate_text, extra_label, instead_of, last_download, limit_suggestion, minutes_estimate,
-                     person_steps, plural, short_day, signal_latest, signal_title, today_line, verdict_sub,
+                     overlap_hint, person_steps, playlist_info_line, playlist_lossless, playlist_setup_line,
+                     playlist_track_note, plural, short_day, signal_latest, signal_title, today_line, verdict_sub,
                      verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
@@ -2706,9 +2707,17 @@ def _spotify_row(track_id: str, t, e: dict | None, cover: Url | None, never: dic
     artist = e["artist"] if e else t.first_artist if t else ""
     title = e["title"] if e else t.title if t else track_id
     url = cover(track_id, e or {}) if cover else None
-    return {"track_id": track_id, "artist": artist, "title": title, "cover_url": url or (t.image_url if t else None),
-            "downloaded": bool(e and e.get("path")), "quality": quality_class(e) if e else "missing",
-            "quality_label": quality_label(e) if e else None, "never": track_id in (never or {})}
+    row = {"track_id": track_id, "artist": artist, "title": title, "cover_url": url or (t.image_url if t else None),
+           "downloaded": bool(e and e.get("path")), "quality": quality_class(e) if e else "missing",
+           "quality_label": quality_label(e) if e else None, "never": track_id in (never or {})}
+    return {**row, **playlist_track_marks(row)}
+
+
+def playlist_track_marks(track: dict) -> dict:
+    """What a playlist track's row shows beside its name: its quality badge (it has a file and a quality label) and,
+    without the badge, the note of a song the user left out."""
+    badge = bool(track["downloaded"] and track["quality_label"])
+    return {"badge": badge, "note_text": playlist_track_note({**track, "badge": badge})}
 
 
 def _quality_of_tracks(tracks: list, state: dict) -> dict:
@@ -3007,8 +3016,52 @@ def playlists(loaded: pf.Loaded, tracks_by_id: dict, infos: dict, state: dict, c
     overlap = [{**_spotify_row(t.key, t, by_id.get(t.key), cover, state.get("never")), "folders": folders,
                 "lands_in": lands}
                for t, folders, lands in pf.overlaps(loaded.rows, tracks_by_id)]
-    return {"version": loaded.version, "problem": loaded.problem, "rows": rows, "overlaps": overlap,
-            "empty": None if loaded.rows else "no_playlists", "tidy": {"waiting": out_of_place(state)}}
+    return {"version": loaded.version, "problem": loaded.problem, "rows": [{**r, **playlist_row_lines(r)} for r in rows],
+            "overlaps": overlap, "overlap_cards": overlap_cards(overlap, rows),
+            "empty": None if loaded.rows else "no_playlists",
+            "tidy": {"waiting": out_of_place(state), "blocked": not rows,
+                     "blocked_text": None if rows else TIDY_NO_PLAYLISTS}}
+
+
+def playlist_info(row: Mapping) -> dict:
+    """The line of a row (or an added playlist) while it is switched on, with its colour: `problem` only when the line
+    is the service's hint for a playlist it won't show (and no Settings choice is missing), else `muted`."""
+    info = row.get("info")
+    unreadable = not row.get("needs_setting") and info is not None and not info["readable"]
+    return {"info_text": playlist_info_line(row), "info_tone": "problem" if unreadable else "muted"}
+
+
+def playlist_setup(row: Mapping) -> dict:
+    """Setup's line for a saved row and its colour: muted while it is switched off, else the row's own."""
+    tone = playlist_info(row)["info_tone"] if row["enabled"] else "muted"
+    return {"setup_text": playlist_setup_line(row), "setup_tone": tone}
+
+
+def playlist_row_lines(row: dict) -> dict:
+    """The words of one built Playlists row: its info and Setup lines with their colours, and its lossless text."""
+    return {**playlist_info(row), **playlist_setup(row), "lossless_text": playlist_lossless(row["quality"])}
+
+
+def overlap_cards(overlaps: list[dict], rows: list[dict]) -> list[dict]:
+    """The overlaps by the playlist that loses them: a track is lost by every folder it is in but the one it lands in.
+    One card per losing playlist, in list order (a folder that is not a row last), each with the folders its tracks
+    land in (list order, with how many) and whether that is more than one."""
+    order = {r["folder"]: i for i, r in enumerate(rows)}
+    rank = lambda folder: order.get(folder, len(rows))  # noqa: E731
+    lost: dict[str, list[dict]] = {}
+    for o in overlaps:
+        for folder in o["folders"]:
+            if folder != o["lands_in"]:
+                lost.setdefault(folder, []).append(o)
+    cards = []
+    for folder in sorted(lost, key=rank):
+        counts: dict[str, int] = {}
+        for o in lost[folder]:
+            counts[o["lands_in"]] = counts.get(o["lands_in"], 0) + 1
+        go_to = [{"to": to, "count": n} for to, n in sorted(counts.items(), key=lambda kv: rank(kv[0]))]
+        cards.append({"folder": folder, "go_to": go_to, "tracks": lost[folder], "split": len(go_to) > 1,
+                      "hint_text": overlap_hint(go_to)})
+    return cards
 
 
 SWITCH_OFF_HEADLINE = "Left out of the sync, its files stay"

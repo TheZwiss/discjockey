@@ -66,7 +66,7 @@ def test_the_reads_answer_empty_while_nothing_was_ever_moved(tmp_path, monkeypat
     assert api.move_batches() == {"ok": True, "batches": [], "total": 0}
     assert api.tidy_preview()["empty"] and api.tidy_preview()["rows"] == []
     assert api.undo_preview(1)["kind"] == "refused"
-    assert api.playlists()["tidy"] == {"waiting": 0}
+    assert api.playlists()["tidy"]["waiting"] == 0
 
 
 def test_tidy_preview_lists_the_files_out_of_place_and_the_page_counts_them(root):
@@ -75,7 +75,7 @@ def test_tidy_preview_lists_the_files_out_of_place_and_the_page_counts_them(root
     page = api.tidy_preview()
     assert page["ok"] and [r["track_id"] for r in page["rows"]] == ["t2"] and page["ticked"] == 1
     assert (page["rows"][0]["from"], page["rows"][0]["to"]) == ("Elsewhere", "Hard_Bounce/not_lossless")
-    assert api.playlists()["tidy"] == {"waiting": 1}
+    assert api.playlists()["tidy"]["waiting"] == 1
 
 
 def test_a_tidy_up_job_moves_the_file_logs_the_batch_and_undo_puts_it_back(root):
@@ -203,7 +203,7 @@ def test_save_with_leave_makes_the_files_the_users_and_a_tidy_up_lists_them_apar
     page = api.tidy_preview()
     assert [(r["track_id"], r["yours"], r["ticked"]) for r in page["rows"]] == [("t2", True, False)]
     assert page["ticked"] == 0 and page["yours"]["movable"] == 1
-    assert api.playlists()["tidy"] == {"waiting": 0}
+    assert api.playlists()["tidy"]["waiting"] == 0
 
 
 def test_save_without_a_choice_only_saves(root):

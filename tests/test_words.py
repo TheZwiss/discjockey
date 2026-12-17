@@ -108,3 +108,11 @@ def test_every_kind_has_both_titles_and_a_pace_word_for_a_pace_kind_only():
     assert set(words.PACE) < kinds and not {"login_failed", "cookies_unreadable"} & set(words.PACE)
     assert words.limit_suggestion("Qobuz", "search_failed", 3) == "Qobuz failed 3 searches this week."
     assert words.limit_suggestion("Qobuz", "auto_stop", 1) == "Qobuz made Discjockey pause once this week."
+
+
+# --- Playlists (V6.10; the sentences themselves are pinned by tests/fixtures/parity/playlists.json) ---
+
+def test_every_setting_a_row_can_need_has_its_line():
+    from typing import get_args
+    from discjockey.hub.shapes.common import SettingKey
+    assert set(words.NEEDS_SETTING_LINE) == set(get_args(get_args(SettingKey)[0]))

@@ -9,20 +9,26 @@ import {
 
 const info = (name: string, n: number) => ({ name, owner_name: 'DJ One', yours: true, collaborative: false,
   readable: true, image_url: null, track_count: n, hint: 'Make your own copy.' });
+// the words the engine adds to a row and a track (the window code under test does not read them: the engine's parity
+// cases pin them)
+const ROW_WORDS = { info_text: '', info_tone: 'muted' as const, setup_text: '', setup_tone: 'muted' as const,
+  lossless_text: null };
+const MARKS = { badge: false, note_text: null };
 // the contract example (playlists())
 const EXAMPLE: Playlists = {
-  version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b', problem: null, empty: null, tidy: { waiting: 0 },
+  version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b', problem: null, empty: null,
+  tidy: { waiting: 0, blocked: false, blocked_text: null }, overlap_cards: [],
   rows: [
     { place: 1, folder: 'Hard_Bounce', link: 'https://open.spotify.com/playlist/0DiscjockeyExampleList',
       playlist_id: '0DiscjockeyExampleList', service: 'spotify', service_name: 'Spotify', enabled: true, info: info('Name of 0Dis', 4), tracks: 4,
-      quality: { lossless: 1, good_lossy: 0, weak: 1, fake: 0, missing: 2 }, needs_setting: null },
+      quality: { lossless: 1, good_lossy: 0, weak: 1, fake: 0, missing: 2 }, needs_setting: null, ...ROW_WORDS },
     { place: 2, folder: 'Powertrance', link: 'https://open.spotify.com/playlist/3DiscjockeyExampleList',
       playlist_id: '3DiscjockeyExampleList', service: 'spotify', service_name: 'Spotify', enabled: true, info: info('Name of 3Dis', 2), tracks: 2,
-      quality: { lossless: 0, good_lossy: 0, weak: 1, fake: 0, missing: 1 }, needs_setting: null },
+      quality: { lossless: 0, good_lossy: 0, weak: 1, fake: 0, missing: 1 }, needs_setting: null, ...ROW_WORDS },
   ],
   overlaps: [{ track_id: 't2', artist: 'Armin Hermann', title: 'Get Naughty', cover_url: 'https://i.scdn.co/image/t2',
     downloaded: true, quality: 'weak', quality_label: '16.0 kHz', folders: ['Hard_Bounce', 'Powertrance'],
-    lands_in: 'Hard_Bounce' }],
+    lands_in: 'Hard_Bounce', ...MARKS }],
 };
 const loaded = loadedFrom(EXAMPLE);
 const ADDED: AddedPlaylist = { playlist_id: '37i9dQZF1DXcBWIGoYBM5M',
@@ -250,7 +256,7 @@ describe('preview requests', () => {
 describe('panel texts', () => {
   it('one card per playlist that gives tracks to a higher one, in list order, with what stays', () => {
     const o = (id: string, folders: string[]) => ({ track_id: id, artist: 'A', title: id, cover_url: null,
-      downloaded: false, quality: 'missing' as const, quality_label: null, folders, lands_in: folders[0] });
+      downloaded: false, quality: 'missing' as const, quality_label: null, folders, lands_in: folders[0], ...MARKS });
     const rows = [{ folder: 'H', tracks: 10 }, { folder: 'P', tracks: 63 }, { folder: 'D', tracks: 39 },
       { folder: 'B', tracks: null }];
     const cards = overlapCards([o('x', ['P', 'D']), o('y', ['H', 'D']), o('z', ['P', 'D']), o('w', ['H', 'P', 'B'])],
@@ -279,7 +285,7 @@ describe('panel texts', () => {
   });
   it('groups the tracks that land elsewhere later by route, biggest first', () => {
     const rr = (id: string, from: string, to: string) => ({ track_id: id, artist: 'A', title: id, cover_url: null,
-      downloaded: false, quality: 'missing' as const, quality_label: null, from, to });
+      downloaded: false, quality: 'missing' as const, quality_label: null, from, to, ...MARKS });
     const r = moveRoutes({ reroutes: [rr('a', 'H', 'P'), rr('b', 'H', 'S'), rr('c', 'B', 'S'), rr('d', 'H', 'S')] });
     expect(r.map((x) => [x.from, x.to, x.rows.map((t) => t.track_id)])).toEqual([
       ['H', 'S', ['b', 'd']], ['H', 'P', ['a']], ['B', 'S', ['c']]]);
@@ -288,7 +294,7 @@ describe('panel texts', () => {
   });
   it('a track row of a fold: the quality badge once downloaded, else "not downloaded yet"', () => {
     const t = { track_id: 't', artist: 'A', title: 'B', cover_url: null, downloaded: true, quality: 'weak' as const,
-      quality_label: '16.0 kHz' };
+      quality_label: '16.0 kHz', ...MARKS };
     expect(foldTrack(t, '→ P')).toEqual({ track_id: 't', name: 'A – B', cover_url: null, note: '→ P',
       badge: { quality: 'weak', label: '16.0 kHz' } });
     expect(foldTrack({ ...t, downloaded: false, quality: 'missing', quality_label: null }).badge).toBeNull();

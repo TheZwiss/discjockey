@@ -123,7 +123,7 @@ const fake: PageFake = {
     // with no playlists there is nothing to overlap (the base fake derives overlaps from its tracks)
     playlists: (ctx, base) => async () => {
       const r = await base();
-      return r.ok && !ctx.s.playlists.length ? { ...r, overlaps: [] } : r;
+      return r.ok && !ctx.s.playlists.length ? { ...r, overlaps: [], overlap_cards: [] } : r;
     },
     preview_playlist_change: (ctx, base) => async (lines) => {
       const r = await base(lines);

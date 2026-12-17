@@ -2840,6 +2840,22 @@ export type PlaylistRow = {
    * null.
    */
   needs_setting: SettingKey | null;
+  /**
+   * The row's line while it is switched on: what its Settings choice needs, "not read yet", the service's hint
+   * for a playlist it won't show, else "name" · owner.
+   */
+  info_text: string;
+  /** `problem` when `info_text` is the service's hint, else `muted`. */
+  info_tone: Tone;
+  /**
+   * Setup's line for the saved row: "switched off · files stay" when it is off, else `info_text` and, for a
+   * playlist that was read, can be read, needs no setting and has a count, " · {n} tracks".
+   */
+  setup_text: string;
+  /** `muted` when the row is switched off, else as `info_tone`. */
+  setup_tone: Tone;
+  /** "{lossless} of {n} lossless" over `quality`; null while it counts no track. */
+  lossless_text: string | null;
 };
 /** A track on the playlists page. */
 export type PlaylistTrack = {
@@ -2859,6 +2875,10 @@ export type PlaylistTrack = {
   quality_label: string | null;
   /** The user left it out of the sync ("never download"). */
   never?: boolean;
+  /** Whether the row shows its quality badge: it has a file and a `quality_label`. */
+  badge: boolean;
+  /** "never download" when the row shows no badge and the user left the song out, else null. */
+  note_text: string | null;
 };
 /** A track that is in several switched-on playlists. */
 export type PlaylistOverlap = PlaylistTrack & {
@@ -2867,6 +2887,26 @@ export type PlaylistOverlap = PlaylistTrack & {
   /** The first of them: where the file goes. */
   lands_in: string;
 };
+/** A folder some of an overlap card's tracks land in. */
+export type OverlapGoTo = {
+  /** The folder. */
+  to: string;
+  /** How many of the card's tracks land in it. */
+  count: number;
+};
+/** One switched-on playlist that loses tracks to a higher one. */
+export type OverlapCard = {
+  /** The playlist's folder. */
+  folder: string;
+  /** The folders its tracks land in, in list order, with how many each. */
+  go_to: OverlapGoTo[];
+  /** The tracks it loses, in the backend's order. */
+  tracks: PlaylistOverlap[];
+  /** Whether they land in more than one folder (each track then names its `lands_in`). */
+  split: boolean;
+  /** "lands in {to}" for one folder, else "{n} in {to} · …". */
+  hint_text: string;
+};
 /** The tidy-up's badge. */
 export type PlaylistsTidy = {
   /**
@@ -2874,6 +2914,10 @@ export type PlaylistsTidy = {
    * placed by the user): the "Tidy up files" badge.
    */
   waiting: number;
+  /** Whether "Tidy up files" cannot run: there is no playlist. */
+  blocked: boolean;
+  /** Why, when it is blocked ("Add a playlist first."), else null. */
+  blocked_text: string | null;
 };
 /** The playlists page. */
 export type Playlists = {
@@ -2885,9 +2929,14 @@ export type Playlists = {
   rows: PlaylistRow[];
   /** For the panel when nothing is unsaved: each track that is in several switched-on playlists. */
   overlaps: PlaylistOverlap[];
+  /**
+   * `overlaps` by the playlist that loses them: one card per switched-on playlist that gives tracks to a
+   * higher one, in list order.
+   */
+  overlap_cards: OverlapCard[];
   /** Why the page has nothing to show, or null. */
   empty: EmptyKind | null;
-  /** The tidy-up's badge. */
+  /** The tidy-up's badge and whether it can run. */
   tidy: PlaylistsTidy;
 };
 /** What a daily limit means. */

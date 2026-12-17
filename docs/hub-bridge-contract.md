@@ -1248,3 +1248,11 @@ tone and words of every number the page shows (`UsageZone.tone`/`range_text`, `U
 `signals_by_kind`/`suggestion`/`today_text`/`last_download_text`, `LimitCard.status`, `Limits.default_service`), and
 `accounts.zones` is the only zone table (`assessment` is the zone that holds the limit, so 79 and 80 cannot answer one
 question twice).
+
+The Playlists page (V6.10) is the second area: each `PlaylistRow` carries `info_text`/`info_tone` (the line while it is
+switched on: the Settings choice it needs, "not read yet", the service's hint, else `"name" · owner`), `setup_text`/
+`setup_tone` (Setup's line: "switched off · files stay", else the info line and the track count of a read playlist) and
+`lossless_text`; each `PlaylistTrack` (also `PlaylistOverlap`, `ChangeReroute`) says `badge` and `note_text` ("never
+download" without a badge); `Playlists.overlap_cards` is `overlaps` by the playlist that loses them (`OverlapCard`,
+`OverlapGoTo`, `hint_text`); `PlaylistsTidy.blocked`/`blocked_text` gate "Tidy up files" when there is no playlist.
+Switched off is the window's own draft word, not an engine line: a saved row's off line is `setup_text`.

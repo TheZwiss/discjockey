@@ -3,12 +3,15 @@
 // window function makes are compared (`subset`). Cases of an engine-only function are listed in ENGINE_ONLY by id.
 // When the window drops a function (W9), its adapter and its cases here go; the engine's cases stay.
 import { describe, expect, it } from 'vitest';
-import type { LimitCard, ServiceUsage, Signal } from '../types';
+import type { LimitCard, PlaylistTrack, ServiceUsage, Signal } from '../types';
 import { plural } from '../../format';
 import {
   RISK, RISK_TONE, backlog, clearsText, compareDays, compareRun, dayLabel, barTooltip, defaultService, extraOptions,
   lastDownload, serviceStatus, suggestion, todayLine, verdict, warningRows, zoneIndex,
 } from '../../../pages/limits/limitsModel';
+import {
+  foldTrack, infoLine, losslessText, overlapCards, setupLine, type DraftRow,
+} from '../../../pages/playlists/changeModel';
 import { CASES, type ParityCase } from './parityCases';
 
 /** Cases with no window twin: the engine's own function, or one that lives inside a component. */
@@ -51,7 +54,24 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   day_label: (day: string, last: boolean) => dayLabel(day, last),
   day_tooltip: (day: string, used: number, zone: string) => barTooltip(day, used, zone),
   downloads_count: (n: number) => plural(n, 'download'),
+  ...playlistAdapters(),
 };
+
+/** The Playlists page (V6.10): a window row from the case's snippet, the window's `bad` tone as the engine's `problem`. */
+function playlistAdapters(): Record<string, (...args: any[]) => unknown> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const draft = (r: Obj): DraftRow => ({ key: 'k', folder: 'F', link: 'l', enabled: r.enabled ?? true, info: r.info ?? null,
+    tracks: r.tracks ?? null, quality: { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 }, isNew: false,
+    service: 'spotify', serviceName: 'Spotify', needsSetting: r.needs_setting ?? null });
+  const tone = (t: 'muted' | 'bad') => (t === 'bad' ? 'problem' : t);
+  return {
+    playlist_info: (r: Obj) => { const l = infoLine(draft(r)); return { info_text: l.text, info_tone: tone(l.tone) }; },
+    playlist_setup: (r: Obj) => { const l = setupLine(draft(r)); return { setup_text: l.text, setup_tone: tone(l.tone) }; },
+    playlist_lossless: (q: Obj) => losslessText(q as never),
+    playlist_track_marks: (t: Obj) => { const f = foldTrack(t as PlaylistTrack); return { badge: f.badge !== null, note_text: f.note }; },
+    overlap_cards: (overlaps: Obj[], rows: Obj[]) => overlapCards(overlaps as never, rows.map((r) => ({ folder: r.folder, tracks: null })))
+      .map((c) => ({ folder: c.folder, go_to: c.goTo, tracks: c.lost, split: c.goTo.length > 1, hint_text: c.hint })),
+  };
+}
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not
  * the window's to say). */

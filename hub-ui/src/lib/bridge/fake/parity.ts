@@ -4,6 +4,7 @@
 import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloadsCount, extraOptions, lastDownload,
   signalLatest, todayLine, verdictSub, verdictTitle, zoneIndex, zoneRange, zoneTone, backlog, compareDays, compareRun,
   serviceStatus, signalsByKind, suggestion } from './limitsWords';
+import { overlapCards, playlistInfo, playlistLossless, playlistSetup, playlistTrackMarks } from './playlists';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const PARITY: Record<string, (...args: any[]) => unknown> = {
@@ -28,4 +29,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   day_tooltip: dayTooltip,
   signal_latest: signalLatest,
   downloads_count: downloadsCount,
+  playlist_info: playlistInfo,
+  playlist_setup: playlistSetup,
+  playlist_lossless: playlistLossless,
+  playlist_track_marks: playlistTrackMarks,
+  overlap_cards: overlapCards,
 };

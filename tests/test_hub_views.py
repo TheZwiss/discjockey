@@ -934,10 +934,43 @@ def test_playlists_page():
                                                             "missing": 1}
     assert [o["track_id"] for o in page["overlaps"]] == ["b", "c"] and page["overlaps"][0]["lands_in"] == "Hard_Bounce"
     assert views.playlists(Loaded([], "", None), {}, {}, state())["empty"] == "no_playlists"
-    assert page["tidy"] == {"waiting": 0}
+    assert page["tidy"] == {"waiting": 0, "blocked": False, "blocked_text": None}
     moved = {**PL_STATE, "tracks": {**PL_STATE["tracks"], "a": {**PL_STATE["tracks"]["a"], "folder": "Powertrance"},
                                     "b": {**PL_STATE["tracks"]["b"], "folder": "Powertrance", "placed_by": "user"}}}
-    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, moved)["tidy"] == {"waiting": 1}  # yours: not counted
+    assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, moved)["tidy"]["waiting"] == 1  # yours: not counted
+
+
+def test_playlists_page_fields():
+    # the list's words come with the answer: each row's lines, each track's badge and note, the overlap cards, the
+    # tidy-up's gate (the sentences themselves are pinned by tests/fixtures/parity/playlists.json)
+    info = PlaylistInfo("spotify", ID1, "Hard Bounce 2026", "dj1", "DJ One", False, None, 3, True, True)
+    page = views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {ID1: info}, PL_STATE)
+    first, second = page["rows"]
+    assert (first["info_text"], first["info_tone"]) == ('"Hard Bounce 2026" · yours', "muted")
+    assert (first["setup_text"], first["setup_tone"]) == ('"Hard Bounce 2026" · yours · 3 tracks', "muted")
+    assert first["lossless_text"] == "2 of 3 lossless"
+    assert (second["info_text"], second["setup_text"], second["lossless_text"]) == (
+        "not read yet", "not read yet", "2 of 4 lossless")
+    off = views.playlists(Loaded([OLD[0], Row("Powertrance", OLD[1].link, False)], "v1", None), {}, {}, PL_STATE)["rows"][1]
+    assert (off["setup_text"], off["setup_tone"], off["lossless_text"]) == ("switched off · files stay", "muted", None)
+    assert all(isinstance(t["badge"], bool) and "note_text" in t for t in page["overlaps"])
+    assert page["tidy"]["blocked"] is False and page["tidy"]["blocked_text"] is None
+    # b and c are in both lists: Powertrance (second) loses them to Hard_Bounce
+    assert [(c["folder"], c["hint_text"], c["split"], [t["track_id"] for t in c["tracks"]]) for c in page["overlap_cards"]
+            ] == [("Powertrance", "lands in Hard_Bounce", False, ["b", "c"])]
+    none = views.playlists(Loaded([], "", None), {}, {}, state())
+    assert none["empty"] == "no_playlists" and none["overlaps"] == [] and none["overlap_cards"] == []
+    assert none["tidy"] == {"waiting": 0, "blocked": True, "blocked_text": "Add a playlist first."}
+
+
+def test_a_listed_line_that_needs_a_setting_says_so_in_its_lines():
+    liked = Loaded([Row("Liked", "https://music.youtube.com/playlist?list=LM")], "v", None)
+    off = views.playlists(liked, {}, {}, state())["rows"][0]
+    assert off["needs_setting"] == "read_liked_music"
+    assert (off["info_text"], off["info_tone"]) == ("Liked music is off in Settings", "muted")
+    assert off["setup_text"] == "Liked music is off in Settings"
+    on = views.playlists(liked, {}, {}, state(), liked_music_on=True)["rows"][0]
+    assert (on["needs_setting"], on["info_text"]) == (None, "not read yet")
 
 
 def test_playlists_overlaps_have_covers_and_say_whether_a_track_has_a_file():
