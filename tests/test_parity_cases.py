@@ -69,6 +69,10 @@ REGISTRY = {
     "days_used": views.days_used,
     "usage_day": views.usage_day,
     "zone_rows": views.zone_rows,
+    "account_view": views.account_view,
+    "qobuz_share": views.qobuz_share,
+    "ladder": views.ladder,
+    "sign_out_confirm": views.sign_out_confirm,
 }
 
 

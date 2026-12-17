@@ -3605,7 +3605,50 @@ export type FindLogins = {
   /** The installed browsers, the default one first. */
   browsers: LoginBrowser[];
 };
-/** The Qobuz rung of the ladder. */
+/**
+ * The source ladder's rungs, best first: Qobuz, the artist's own file, Premium streams (YouTube Premium or
+ * SoundCloud Go+), free streams. The window keeps their fixed names, badges and colours by this id.
+ */
+export type RungId = 'qobuz' | 'own' | 'premium' | 'free';
+export const RUNG_IDS: readonly RungId[] = ['qobuz', 'own', 'premium', 'free'];
+/**
+ * Where a state links to: `limits` (Download limits explains a pause or a used-up day and can lift it; the
+ * window builds `#/limits/<service>` from it).
+ */
+export type HrefKind = 'limits';
+/** An account's chip on the ladder's Premium rung. */
+export type LadderChip = {
+  /** Which account. */
+  service: 'youtube' | 'soundcloud';
+  /**
+   * The account's state as downloads see it: `off` for a login that is no download account
+   * (`DownloadsAccount.download_account` false), whatever its login says.
+   */
+  state: 'on' | 'off' | 'no_premium' | 'unreadable' | 'paused' | 'used_up';
+  /** The chip's mark: `good` (signed in), `warn` (no Premium confirmed, paused, used up), `none` (nothing). */
+  tone: Tone;
+  /** The chip's state in words, for screen readers and its tooltip. */
+  label_text: string;
+  /** `limits` while the account is paused or used up, else null. */
+  href_kind: HrefKind | null;
+};
+/** One rung of the source ladder. */
+export type LadderRung = {
+  /** Which rung. */
+  rung: RungId;
+  /**
+   * The rung is there: Qobuz signed in (also paused or used up: it comes back by itself); the artist's own
+   * file and free streams always; Premium streams when a download account works.
+   */
+  lit: boolean;
+  /** The line under the rung's name in the full ladder. */
+  text: string;
+  /** The same line in the compact ladder. */
+  compact_text: string;
+  /** The two account chips on the Premium rung, none on the others. */
+  chips: LadderChip[];
+};
+/** The Qobuz rung of the ladder and its panel. */
 export type DownloadsViewQobuz = {
   /**
    * `on`; `off` (not signed in, or its last login check failed); `skipped` ("I don't have Qobuz"); `paused`
@@ -3616,6 +3659,33 @@ export type DownloadsViewQobuz = {
   last_check: LastCheck | null;
   /** Live tracks from Qobuz. */
   tracks: number;
+  /** The source's name. */
+  name: string;
+  /** The state's mark: `good`, `warn`, `problem` or `none`. */
+  tone: Tone;
+  /** The panel card's frame: the state's `tone`, `default` for `none`. */
+  card_tone: CardTone;
+  /** The source downloads now or comes back by itself (`on`, `paused`, `used_up`). */
+  works: boolean;
+  /** `limits` while paused or used up, else null. */
+  href_kind: HrefKind | null;
+  /** The state as Settings' row says it; "not set up · <what it gives>" while not set up. */
+  row_text: string;
+  /** The state as Setup's compact card head says it; what the login gives while not set up. */
+  compact_text: string;
+  /** The state as the panel's headline. */
+  title_text: string;
+  /** The quieter line under the panel's headline; null without one. */
+  sub_text: string | null;
+  /** "N of your tracks came from Qobuz."; null at zero. */
+  gain_text: string | null;
+  /** Qobuz's tracks over all the library's live tracks, at most 1; null while the library is empty. */
+  share: number | null;
+  /**
+   * The stat card's label: "lossless from Qobuz · of N", or "lossless from Qobuz · 16-bit AIFF" while the
+   * library is empty.
+   */
+  share_text: string;
 };
 /** A YouTube or SoundCloud rung of the ladder and its account panel. */
 export type DownloadsAccount = {
@@ -3637,6 +3707,35 @@ export type DownloadsAccount = {
   last_check: LastCheck | null;
   /** The library's live lossy tracks this account brought in at about 256 kbps. */
   tracks: number;
+  /** The source's name. */
+  name: string;
+  /** The state's mark: `good`, `warn`, `problem` or `none`. */
+  tone: Tone;
+  /** The panel card's frame: the state's `tone`, `default` for `none`. */
+  card_tone: CardTone;
+  /** The source downloads now or comes back by itself (`on`, `paused`, `used_up`). */
+  works: boolean;
+  /** `limits` while paused or used up, else null. */
+  href_kind: HrefKind | null;
+  /** The state as Settings' row says it; "not set up · <what it gives>" while not set up. */
+  row_text: string;
+  /** The state as Setup's compact card head says it; what the login gives while not set up. */
+  compact_text: string;
+  /** The state as the panel's headline. */
+  title_text: string;
+  /** The quieter line under the panel's headline; null without one. */
+  sub_text: string | null;
+  /** "N of your tracks came from free streams at about 130 kbps."; null at zero. */
+  gain_text: string | null;
+  /**
+   * Downloads go through this login (`Settings.download_accounts`): false for a YouTube login kept only to
+   * read Liked music. The ladder lights its Premium rung from this.
+   */
+  download_account: boolean;
+  /** What the account lifts a stream's quality from ("with Premium · about 130 without"). */
+  gain_caption_text: string;
+  /** The question before Sign out forgets the login. */
+  sign_out_confirm: Confirm;
 };
 /** The library's live tracks (in a playlist, not hidden) counted by rung. */
 export type DownloadsViewLibrary = {
@@ -3646,10 +3745,13 @@ export type DownloadsViewLibrary = {
   account: number;
   /** The lower or unknown ones. */
   free: number;
+  /** Lossless, account and free tracks together. */
+  total: number;
 };
 /**
  * The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download
- * source's state and the library counted by rung. Without a music folder the library counts are zero.
+ * source's state and words, the ladder and the library counted by rung. Without a music folder the library
+ * counts are zero.
  */
 export type DownloadsView = {
   /** The Qobuz rung. */
@@ -3660,6 +3762,10 @@ export type DownloadsView = {
   soundcloud: DownloadsAccount;
   /** The library counted by rung. */
   library: DownloadsViewLibrary;
+  /** The four rungs, best first (`RungId` order). */
+  ladder: LadderRung[];
+  /** The one line under the ladder: what this setup means. */
+  ladder_text: string;
 };
 /**
  * Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from

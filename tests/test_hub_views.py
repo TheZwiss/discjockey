@@ -1581,10 +1581,48 @@ def test_downloads_counts_the_library_by_rung():
               g=e(source="qobuz", in_playlists=False),
               h=e("not_lossless", source="youtube", source_kbps=130, hidden=True))
     d = views.downloads(s, Settings(), True, {}, TODAY)
-    assert d["library"] == {"lossless": 2, "account": 1, "free": 2}
-    assert d["qobuz"] == {"state": "on", "last_check": None, "tracks": 1}
-    assert d["youtube"] == {"state": "off", "browser": None, "browser_name": None, "profile": None,
-                            "profile_name": None, "last_check": None, "tracks": 1}
+    assert d["library"] == {"lossless": 2, "account": 1, "free": 2, "total": 5}
+    assert (d["qobuz"]["state"], d["qobuz"]["last_check"], d["qobuz"]["tracks"]) == ("on", None, 1)
+    yt = d["youtube"]
+    assert (yt["state"], yt["browser"], yt["browser_name"], yt["profile"], yt["profile_name"], yt["last_check"],
+            yt["tracks"]) == ("off", None, None, None, None, None, 1)
+    assert d["qobuz"]["share"] == 1 / 5 and d["qobuz"]["gain_text"] == "1 of your tracks came from Qobuz."
+    assert yt["gain_text"] == "2 of your tracks came from free streams at about 130 kbps."
+
+
+def test_downloads_carries_the_words_of_each_source_and_the_ladder():
+    yt = Account("chrome", 30, profile="Profile 2", last_check={"ok": True, "problem": None, "kbps": 256,
+                                                                "at": "2026-10-20T09:00:00"})
+    d = views.downloads(state(), Settings(accounts={"youtube": yt}), True, {"youtube": "DJ"}, TODAY)
+    assert d["youtube"]["row_text"] == "via Chrome (DJ) · 256 kbps · checked today"
+    assert (d["youtube"]["tone"], d["youtube"]["card_tone"], d["youtube"]["works"], d["youtube"]["download_account"]) == (
+        "good", "good", True, True)
+    assert d["youtube"]["sign_out_confirm"]["title"] == "Sign out of YouTube Premium?"
+    assert d["soundcloud"]["row_text"] == "not set up · about 256 kbps instead of 130"
+    assert d["soundcloud"]["download_account"] is False and d["qobuz"]["name"] == "Qobuz"
+    assert [r["rung"] for r in d["ladder"]] == ["qobuz", "own", "premium", "free"]
+    assert [r["lit"] for r in d["ladder"]] == [True, True, True, True]
+    assert d["ladder"][2]["text"] == "through YouTube Premium"
+    assert d["ladder_text"] == "Songs Qobuz doesn't have come in at about 256 kbps through YouTube Premium."
+
+
+def test_the_ladder_follows_the_download_accounts_not_the_login_state():
+    """A YouTube login kept only for Liked music is no download account: its chip is `off` and it lights nothing, also
+    when its login says `on` (the engine's rule, `Settings.download_accounts`)."""
+    liked = Account("chrome", 30, liked_only=True)
+    d = views.downloads(state(), Settings(accounts={"youtube": liked}), True, {}, TODAY)
+    assert d["youtube"]["state"] == "on" and d["youtube"]["download_account"] is False
+    premium = d["ladder"][2]
+    assert premium["lit"] is False and premium["text"] == "needs YouTube Premium or SoundCloud Go+"
+    assert premium["chips"][0]["state"] == "off" and premium["chips"][0]["tone"] == "none"
+    assert premium["chips"][0]["label_text"] == "YouTube Premium: not set up"
+
+
+def test_downloads_reads_nothing_from_the_library_database():
+    """`doctor` reads `downloads` without records: an empty state gives zero counts and still every field."""
+    d = views.downloads({"tracks": {}}, Settings(), True, {}, TODAY)
+    assert d["library"]["total"] == 0 and d["qobuz"]["share"] is None
+    assert d["qobuz"]["share_text"] == "lossless from Qobuz · 16-bit AIFF"
 
 
 def test_downloads_states_from_settings_and_checks():
@@ -1603,7 +1641,7 @@ def test_downloads_states_from_settings_and_checks():
 
 def test_downloads_qobuz_off_when_not_signed_in_or_rejected():
     assert views.downloads(state(), Settings(), False, {}, TODAY)["qobuz"]["state"] == "off"
-    rejected = Settings(qobuz_last_check={"ok": False, "problem": "login_failed", "kbps": None, "at": "x"})
+    rejected = Settings(qobuz_last_check={"ok": False, "problem": "login_failed", "kbps": None, "at": "2026-10-19T09:00:00"})
     assert views.downloads(state(), rejected, True, {}, TODAY)["qobuz"]["state"] == "off"
 
 

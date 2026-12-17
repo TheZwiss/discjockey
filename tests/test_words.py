@@ -149,3 +149,39 @@ def test_a_found_playlist_line_leaves_out_what_is_not_known_and_a_track_note_nee
     assert words.playlist_track_note(False, False, False) == "not downloaded yet"
     assert words.playlist_track_note(True, True, True) is None and words.playlist_track_note(True, False, True) is None
     assert words.playlist_track_note(False, False, True) is None  # a file whose quality is not known says nothing
+
+
+def test_an_account_says_its_state_in_four_forms_and_a_check_of_another_year_says_its_year():
+    rung = {"state": "on", "browser": "chrome", "browser_name": "Chrome", "profile": "Profile 2", "profile_name": "DJ",
+            "last_check": {"ok": True, "problem": None, "kbps": 256, "at": "2025-12-30T09:00:00"}, "tracks": 0}
+    assert words.account_row("youtube", rung, "2026-10-22") == "via Chrome (DJ) · 256 kbps · checked 30 Dec 2025"
+    assert words.account_title("youtube", rung) == "Signed in via Chrome (DJ)"  # the title never says when
+    assert words.account_sub("youtube", rung, "2026-10-22") == "256 kbps · checked 30 Dec 2025"
+    assert words.account_compact("youtube", rung, "2026-10-22") == words.account_row("youtube", rung, "2026-10-22")
+
+
+def test_a_login_not_set_up_says_what_it_gives_in_the_row_and_the_compact_head():
+    rung = {"state": "off", "browser": None, "browser_name": None, "profile": None, "profile_name": None,
+            "last_check": None, "tracks": 0}
+    assert words.account_row("soundcloud", rung, "2026-10-22") == "not set up · about 256 kbps instead of 130"
+    assert words.account_compact("soundcloud", rung, "2026-10-22") == "about 256 kbps instead of 130"
+    assert words.account_title("soundcloud", rung) == "Not set up yet"
+    assert words.account_sub("soundcloud", rung, "2026-10-22") is None
+
+
+def test_the_ladder_says_each_rung_in_the_full_and_the_compact_form():
+    ladder = {"qobuz": "paused", "youtube": "paused", "soundcloud": "off", "accounts": False}
+    assert [words.ladder_rung_text(r, ladder, False) for r in ("qobuz", "own", "premium", "free")] == [
+        "signed in · paused today", "SoundCloud download button · no login needed", "YouTube Premium paused today",
+        "YouTube Music, SoundCloud, YouTube · the last resort"]
+    assert [words.ladder_rung_text(r, ladder, True) for r in ("qobuz", "own", "premium", "free")] == [
+        "paused today", "no login needed", "YouTube paused today", "the last resort"]
+    assert words.ladder_line(ladder) == "Songs Qobuz doesn't have come from free YouTube at about 130 kbps."
+
+
+def test_a_chip_and_the_sign_out_question_name_the_account():
+    assert words.ladder_chip_label("soundcloud", "no_premium") == "SoundCloud Go+: Go+ not confirmed"
+    assert words.ladder_chip_label("youtube", "off") == "YouTube Premium: not set up"
+    assert words.sign_out_title("youtube") == "Sign out of YouTube Premium?"
+    assert words.gain_caption("soundcloud") == "with Go+ · about 130 without"
+    assert words.qobuz_share_text(443) == "lossless from Qobuz · of 443"

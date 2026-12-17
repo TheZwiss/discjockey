@@ -5077,6 +5077,50 @@
           "description": "The browser's name, null when not set up.",
           "x-shown": true
         },
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The panel card's frame: the state's `tone`, `default` for `none`.",
+          "x-shown": false
+        },
+        "compact_text": {
+          "description": "The state as Setup's compact card head says it; what the login gives while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "download_account": {
+          "description": "Downloads go through this login (`Settings.download_accounts`): false for a YouTube login kept only to read Liked music. The ladder lights its Premium rung from this.",
+          "type": "boolean",
+          "x-shown": false
+        },
+        "gain_caption_text": {
+          "description": "What the account lifts a stream's quality from (\"with Premium · about 130 without\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "gain_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"N of your tracks came from free streams at about 130 kbps.\"; null at zero.",
+          "x-shown": true
+        },
+        "href_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HrefKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`limits` while paused or used up, else null.",
+          "x-shown": false
+        },
         "last_check": {
           "anyOf": [
             {
@@ -5087,6 +5131,11 @@
             }
           ],
           "description": "The last login check; null when never checked since it was saved.",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The source's name.",
+          "type": "string",
           "x-shown": true
         },
         "profile": {
@@ -5113,6 +5162,16 @@
           "description": "The profile's display name; null when it can't be read.",
           "x-shown": true
         },
+        "row_text": {
+          "description": "The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "sign_out_confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "The question before Sign out forgets the login.",
+          "x-shown": true
+        },
         "state": {
           "description": "`on`; `off` (not set up, or its last check found no login / failed); `no_premium` (YouTube: a free login, used only for Liked music); `unreadable` (macOS did not let Discjockey read the browser's login); `paused`; `used_up`.",
           "enum": [
@@ -5125,9 +5184,36 @@
           ],
           "x-shown": true
         },
+        "sub_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quieter line under the panel's headline; null without one.",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The state as the panel's headline.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "The state's mark: `good`, `warn`, `problem` or `none`.",
+          "x-shown": true
+        },
         "tracks": {
           "description": "The library's live lossy tracks this account brought in at about 256 kbps.",
           "type": "integer",
+          "x-shown": true
+        },
+        "works": {
+          "description": "The source downloads now or comes back by itself (`on`, `paused`, `used_up`).",
+          "type": "boolean",
           "x-shown": true
         }
       },
@@ -5138,14 +5224,40 @@
         "profile",
         "profile_name",
         "last_check",
-        "tracks"
+        "tracks",
+        "name",
+        "tone",
+        "card_tone",
+        "works",
+        "href_kind",
+        "row_text",
+        "compact_text",
+        "title_text",
+        "sub_text",
+        "gain_text",
+        "download_account",
+        "gain_caption_text",
+        "sign_out_confirm"
       ],
       "type": "object"
     },
     "DownloadsView": {
       "additionalProperties": false,
-      "description": "The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download source's state and the library counted by rung. Without a music folder the library counts are zero.",
+      "description": "The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download source's state and words, the ladder and the library counted by rung. Without a music folder the library counts are zero.",
       "properties": {
+        "ladder": {
+          "description": "The four rungs, best first (`RungId` order).",
+          "items": {
+            "$ref": "#/$defs/LadderRung"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "ladder_text": {
+          "description": "The one line under the ladder: what this setup means.",
+          "type": "string",
+          "x-shown": true
+        },
         "library": {
           "$ref": "#/$defs/DownloadsViewLibrary",
           "description": "The library counted by rung.",
@@ -5171,7 +5283,9 @@
         "qobuz",
         "youtube",
         "soundcloud",
-        "library"
+        "library",
+        "ladder",
+        "ladder_text"
       ],
       "type": "object"
     },
@@ -5214,19 +5328,59 @@
           "description": "Lossless tracks (an artist's lossless original counts here).",
           "type": "integer",
           "x-shown": true
+        },
+        "total": {
+          "description": "Lossless, account and free tracks together.",
+          "type": "integer",
+          "x-shown": true
         }
       },
       "required": [
         "lossless",
         "account",
-        "free"
+        "free",
+        "total"
       ],
       "type": "object"
     },
     "DownloadsViewQobuz": {
       "additionalProperties": false,
-      "description": "The Qobuz rung of the ladder.",
+      "description": "The Qobuz rung of the ladder and its panel.",
       "properties": {
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The panel card's frame: the state's `tone`, `default` for `none`.",
+          "x-shown": false
+        },
+        "compact_text": {
+          "description": "The state as Setup's compact card head says it; what the login gives while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "gain_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"N of your tracks came from Qobuz.\"; null at zero.",
+          "x-shown": true
+        },
+        "href_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HrefKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`limits` while paused or used up, else null.",
+          "x-shown": false
+        },
         "last_check": {
           "anyOf": [
             {
@@ -5237,6 +5391,33 @@
             }
           ],
           "description": "The last login check; null when never checked since it was saved.",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The source's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "row_text": {
+          "description": "The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Qobuz's tracks over all the library's live tracks, at most 1; null while the library is empty.",
+          "x-shown": true
+        },
+        "share_text": {
+          "description": "The stat card's label: \"lossless from Qobuz · of N\", or \"lossless from Qobuz · 16-bit AIFF\" while the library is empty.",
+          "type": "string",
           "x-shown": true
         },
         "state": {
@@ -5250,16 +5431,55 @@
           ],
           "x-shown": true
         },
+        "sub_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quieter line under the panel's headline; null without one.",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The state as the panel's headline.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "The state's mark: `good`, `warn`, `problem` or `none`.",
+          "x-shown": true
+        },
         "tracks": {
           "description": "Live tracks from Qobuz.",
           "type": "integer",
+          "x-shown": true
+        },
+        "works": {
+          "description": "The source downloads now or comes back by itself (`on`, `paused`, `used_up`).",
+          "type": "boolean",
           "x-shown": true
         }
       },
       "required": [
         "state",
         "last_check",
-        "tracks"
+        "tracks",
+        "name",
+        "tone",
+        "card_tone",
+        "works",
+        "href_kind",
+        "row_text",
+        "compact_text",
+        "title_text",
+        "sub_text",
+        "gain_text",
+        "share",
+        "share_text"
       ],
       "type": "object"
     },
@@ -6753,6 +6973,10 @@
       ],
       "type": "object"
     },
+    "HrefKind": {
+      "const": "limits",
+      "description": "Where a state links to: `limits` (Download limits explains a pause or a used-up day and can lift it; the window builds `#/limits/<service>` from it)."
+    },
     "ImportFolderCheck": {
       "additionalProperties": false,
       "description": "What `check_import_folder(path)` found; it changes nothing.",
@@ -7379,6 +7603,104 @@
         "keep",
         "moves",
         "words"
+      ],
+      "type": "object"
+    },
+    "LadderChip": {
+      "additionalProperties": false,
+      "description": "An account's chip on the ladder's Premium rung.",
+      "properties": {
+        "href_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HrefKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`limits` while the account is paused or used up, else null.",
+          "x-shown": false
+        },
+        "label_text": {
+          "description": "The chip's state in words, for screen readers and its tooltip.",
+          "type": "string",
+          "x-shown": true
+        },
+        "service": {
+          "description": "Which account.",
+          "enum": [
+            "youtube",
+            "soundcloud"
+          ],
+          "x-shown": true
+        },
+        "state": {
+          "description": "The account's state as downloads see it: `off` for a login that is no download account (`DownloadsAccount.download_account` false), whatever its login says.",
+          "enum": [
+            "on",
+            "off",
+            "no_premium",
+            "unreadable",
+            "paused",
+            "used_up"
+          ],
+          "x-shown": false
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "The chip's mark: `good` (signed in), `warn` (no Premium confirmed, paused, used up), `none` (nothing).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "service",
+        "state",
+        "tone",
+        "label_text",
+        "href_kind"
+      ],
+      "type": "object"
+    },
+    "LadderRung": {
+      "additionalProperties": false,
+      "description": "One rung of the source ladder.",
+      "properties": {
+        "chips": {
+          "description": "The two account chips on the Premium rung, none on the others.",
+          "items": {
+            "$ref": "#/$defs/LadderChip"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "compact_text": {
+          "description": "The same line in the compact ladder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "lit": {
+          "description": "The rung is there: Qobuz signed in (also paused or used up: it comes back by itself); the artist's own file and free streams always; Premium streams when a download account works.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "rung": {
+          "$ref": "#/$defs/RungId",
+          "description": "Which rung.",
+          "x-shown": false
+        },
+        "text": {
+          "description": "The line under the rung's name in the full ladder.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "rung",
+        "lit",
+        "text",
+        "compact_text",
+        "chips"
       ],
       "type": "object"
     },
@@ -13344,6 +13666,15 @@
         "auto_upgrade"
       ],
       "type": "object"
+    },
+    "RungId": {
+      "description": "The source ladder's rungs, best first: Qobuz, the artist's own file, Premium streams (YouTube Premium or SoundCloud Go+), free streams. The window keeps their fixed names, badges and colours by this id.",
+      "enum": [
+        "qobuz",
+        "own",
+        "premium",
+        "free"
+      ]
     },
     "Runs": {
       "additionalProperties": false,

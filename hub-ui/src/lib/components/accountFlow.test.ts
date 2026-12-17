@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
-import type { DownloadsView } from '../bridge/types';
+import { withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
 import { _resetJobs } from '../stores/jobs';
 import { AccountFlow } from './accountFlow.svelte';
 import { answerConfirm } from './confirm';
@@ -13,12 +13,13 @@ const LOGINS = { browsers: [
   { id: 'safari', name: 'Safari', default: false, readable: false, problem: 'no_access',
     profiles: [{ id: null, name: 'Safari', signed_in: false }] },
 ] };
-const D: DownloadsView = {
-  qobuz: { state: 'off', last_check: null, tracks: 0 },
-  youtube: { state: 'off', browser: null, browser_name: null, profile: null, profile_name: null, last_check: null, tracks: 0 },
-  soundcloud: { state: 'off', browser: null, browser_name: null, profile: null, profile_name: null, last_check: null, tracks: 0 },
-  library: { lossless: 0, account: 0, free: 31 },
-};
+const ACC: DownloadsFacts['youtube'] = { state: 'off', browser: null, browser_name: null, profile: null, profile_name: null,
+  last_check: null, tracks: 0 };
+const FACTS: DownloadsFacts = { qobuz: { state: 'off', last_check: null, tracks: 0 }, youtube: ACC, soundcloud: ACC,
+  library: { lossless: 0, account: 0, free: 31 } };
+const D = withWords(FACTS, '2026-10-22');
+/** `D` with Qobuz in another state. */
+const withQobuz = (qobuz: DownloadsFacts['qobuz']) => withWords({ ...FACTS, qobuz }, '2026-10-22');
 
 let calls: [string, unknown[]][] = [];
 let nextJob = 1;
@@ -185,7 +186,7 @@ describe('AccountFlow', () => {
     await p;
     expect(calls[0][0]).toBe('qobuz_check_login');
     f.editQobuz();
-    expect(f.phase({ ...D, qobuz: { state: 'on', last_check: null, tracks: 3 } })).toEqual({ kind: 'form', editing: true });
+    expect(f.phase(withQobuz({ state: 'on', last_check: null, tracks: 3 }))).toEqual({ kind: 'form', editing: true });
   });
   it('Qobuz: a failed Check again brings the fields back under its words; over a working login it can go back', async () => {
     fakeWindow();
@@ -194,12 +195,12 @@ describe('AccountFlow', () => {
     await flush();
     finish('job:00000001', 'qobuz_check_login', { ok: false, problem: 'failed', message: "Qobuz didn't accept the login." });
     await p;
-    const rejected = f.phase({ ...D, qobuz: { state: 'off', last_check: { ok: false, problem: 'failed', kbps: null, at: '' }, tracks: 3 } });
+    const rejected = f.phase(withQobuz({ state: 'off', last_check: { ok: false, problem: 'failed', kbps: null, at: '' }, tracks: 3 }));
     expect(rejected).toEqual({ kind: 'result', message: "Qobuz didn't accept the login.", tone: 'problem', retry: { kind: 'form' } });
     expect(mainAction(rejected)?.kind).toBe('qobuz-sign-in');
     expect(dismissable(rejected)).toBe(false);
     f.back();
-    expect(f.phase({ ...D, qobuz: { state: 'on', last_check: null, tracks: 3 } })).toEqual({ kind: 'working' });
+    expect(f.phase(withQobuz({ state: 'on', last_check: null, tracks: 3 }))).toEqual({ kind: 'working' });
   });
   it('a failed sign-out is a result with OK, which goes back to the account', async () => {
     fakeWindow();

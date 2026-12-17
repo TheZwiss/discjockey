@@ -7,7 +7,7 @@ those of `docs/hub-bridge-contract.md` ("Tidy-up and the move log", "Read with n
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import Empty, FailNext, PlaylistLine, PlaylistService, Result, Tone, TrackRow
+from .common import CardTone, Confirm, Empty, FailNext, PlaylistLine, PlaylistService, Result, Tone, TrackRow
 from .kernel import F, alias, shape
 from .library import Browser, Crate, LibraryView, PlaylistInfo, PlaylistTrack, Service
 from .todo import AiffBatchResult, CdjWords, UndoResult
@@ -226,20 +226,72 @@ class FindLogins(TypedDict):
     browsers: Annotated[list[LoginBrowser], F("The installed browsers, the default one first.")]
 
 
+RungId = alias(
+    "RungId", Literal["qobuz", "own", "premium", "free"], const="RUNG_IDS",
+    doc="The source ladder's rungs, best first: Qobuz, the artist's own file, Premium streams (YouTube Premium or "
+        "SoundCloud Go+), free streams. The window keeps their fixed names, badges and colours by this id.")
+HrefKind = alias(
+    "HrefKind", Literal["limits"],
+    doc="Where a state links to: `limits` (Download limits explains a pause or a used-up day and can lift it; the "
+        "window builds `#/limits/<service>` from it).")
+
+# the state of a YouTube or SoundCloud account, as `DownloadsAccount.state` and the ladder's chips say it
+_ACCOUNT_STATE = Literal["on", "off", "no_premium", "unreadable", "paused", "used_up"]
+
+
+@shape
+class LadderChip(TypedDict):
+    """An account's chip on the ladder's Premium rung."""
+    service: Annotated[Literal["youtube", "soundcloud"], F("Which account.")]
+    state: Annotated[_ACCOUNT_STATE, F(
+        "The account's state as downloads see it: `off` for a login that is no download account "
+        "(`DownloadsAccount.download_account` false), whatever its login says.", shown=False)]
+    tone: Annotated[Tone, F("The chip's mark: `good` (signed in), `warn` (no Premium confirmed, paused, used up), "
+                            "`none` (nothing).")]
+    label_text: Annotated[str, F("The chip's state in words, for screen readers and its tooltip.")]
+    href_kind: Annotated[HrefKind | None, F("`limits` while the account is paused or used up, else null.", shown=False)]
+
+
+@shape
+class LadderRung(TypedDict):
+    """One rung of the source ladder."""
+    rung: Annotated[RungId, F("Which rung.", shown=False)]
+    lit: Annotated[bool, F("The rung is there: Qobuz signed in (also paused or used up: it comes back by itself); the "
+                           "artist's own file and free streams always; Premium streams when a download account works.")]
+    text: Annotated[str, F("The line under the rung's name in the full ladder.")]
+    compact_text: Annotated[str, F("The same line in the compact ladder.")]
+    chips: Annotated[list[LadderChip], F("The two account chips on the Premium rung, none on the others.")]
+
+
 @shape
 class DownloadsViewQobuz(TypedDict):
-    """The Qobuz rung of the ladder."""
+    """The Qobuz rung of the ladder and its panel."""
     state: Annotated[Literal["on", "off", "skipped", "paused", "used_up"], F(
         "`on`; `off` (not signed in, or its last login check failed); `skipped` (\"I don't have Qobuz\"); `paused` "
         "(stopped itself today); `used_up` (today's allowance used).")]
     last_check: Annotated[LastCheck | None, F("The last login check; null when never checked since it was saved.")]
     tracks: Annotated[int, F("Live tracks from Qobuz.")]
+    name: Annotated[str, F("The source's name.")]
+    tone: Annotated[Tone, F("The state's mark: `good`, `warn`, `problem` or `none`.")]
+    card_tone: Annotated[CardTone, F("The panel card's frame: the state's `tone`, `default` for `none`.", shown=False)]
+    works: Annotated[bool, F("The source downloads now or comes back by itself (`on`, `paused`, `used_up`).")]
+    href_kind: Annotated[HrefKind | None, F("`limits` while paused or used up, else null.", shown=False)]
+    row_text: Annotated[str, F("The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.")]
+    compact_text: Annotated[str, F("The state as Setup's compact card head says it; what the login gives while not "
+                                   "set up.")]
+    title_text: Annotated[str, F("The state as the panel's headline.")]
+    sub_text: Annotated[str | None, F("The quieter line under the panel's headline; null without one.")]
+    gain_text: Annotated[str | None, F("\"N of your tracks came from Qobuz.\"; null at zero.")]
+    share: Annotated[float | None, F("Qobuz's tracks over all the library's live tracks, at most 1; null while the "
+                                     "library is empty.")]
+    share_text: Annotated[str, F("The stat card's label: \"lossless from Qobuz · of N\", or \"lossless from Qobuz · "
+                                 "16-bit AIFF\" while the library is empty.")]
 
 
 @shape
 class DownloadsAccount(TypedDict):
     """A YouTube or SoundCloud rung of the ladder and its account panel."""
-    state: Annotated[Literal["on", "off", "no_premium", "unreadable", "paused", "used_up"], F(
+    state: Annotated[_ACCOUNT_STATE, F(
         "`on`; `off` (not set up, or its last check found no login / failed); `no_premium` (YouTube: a free login, "
         "used only for Liked music); `unreadable` (macOS did not let Discjockey read the browser's login); `paused`; "
         "`used_up`.")]
@@ -249,6 +301,24 @@ class DownloadsAccount(TypedDict):
     profile_name: Annotated[str | None, F("The profile's display name; null when it can't be read.")]
     last_check: Annotated[LastCheck | None, F("The last login check; null when never checked since it was saved.")]
     tracks: Annotated[int, F("The library's live lossy tracks this account brought in at about 256 kbps.")]
+    name: Annotated[str, F("The source's name.")]
+    tone: Annotated[Tone, F("The state's mark: `good`, `warn`, `problem` or `none`.")]
+    card_tone: Annotated[CardTone, F("The panel card's frame: the state's `tone`, `default` for `none`.", shown=False)]
+    works: Annotated[bool, F("The source downloads now or comes back by itself (`on`, `paused`, `used_up`).")]
+    href_kind: Annotated[HrefKind | None, F("`limits` while paused or used up, else null.", shown=False)]
+    row_text: Annotated[str, F("The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.")]
+    compact_text: Annotated[str, F("The state as Setup's compact card head says it; what the login gives while not "
+                                   "set up.")]
+    title_text: Annotated[str, F("The state as the panel's headline.")]
+    sub_text: Annotated[str | None, F("The quieter line under the panel's headline; null without one.")]
+    gain_text: Annotated[str | None, F("\"N of your tracks came from free streams at about 130 kbps.\"; null at "
+                                       "zero.")]
+    download_account: Annotated[bool, F(
+        "Downloads go through this login (`Settings.download_accounts`): false for a YouTube login kept only to read "
+        "Liked music. The ladder lights its Premium rung from this.", shown=False)]
+    gain_caption_text: Annotated[str, F("What the account lifts a stream's quality from (\"with Premium · about 130 "
+                                        "without\").")]
+    sign_out_confirm: Annotated[Confirm, F("The question before Sign out forgets the login.")]
 
 
 @shape
@@ -257,16 +327,20 @@ class DownloadsViewLibrary(TypedDict):
     lossless: Annotated[int, F("Lossless tracks (an artist's lossless original counts here).")]
     account: Annotated[int, F("Lossy stream downloads at 200 kbps or more.")]
     free: Annotated[int, F("The lower or unknown ones.")]
+    total: Annotated[int, F("Lossless, account and free tracks together.")]
 
 
 @shape
 class DownloadsView(TypedDict):
     """The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download
-    source's state and the library counted by rung. Without a music folder the library counts are zero."""
+    source's state and words, the ladder and the library counted by rung. Without a music folder the library counts
+    are zero."""
     qobuz: Annotated[DownloadsViewQobuz, F("The Qobuz rung.")]
     youtube: Annotated[DownloadsAccount, F("The YouTube account.")]
     soundcloud: Annotated[DownloadsAccount, F("The SoundCloud account.")]
     library: Annotated[DownloadsViewLibrary, F("The library counted by rung.")]
+    ladder: Annotated[list[LadderRung], F("The four rungs, best first (`RungId` order).")]
+    ladder_text: Annotated[str, F("The one line under the ladder: what this setup means.")]
 
 
 @shape

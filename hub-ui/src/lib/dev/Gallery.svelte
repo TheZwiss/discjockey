@@ -9,6 +9,7 @@
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
+  import { withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -136,11 +137,11 @@
   const BY_Q = { lossless: 226, good_lossy: 49, weak: 24, fake: 3, missing: 4 };
 
   // SourceLadder: the downloads view in the states the ladder shows (Qobuz only is the user's own setup)
-  const dlAcc = (state: DownloadsView['youtube']['state']): DownloadsView['youtube'] => ({ state, browser: state === 'off' ? null : 'chrome',
+  const dlAcc = (state: DownloadsView['youtube']['state']): DownloadsFacts['youtube'] => ({ state, browser: state === 'off' ? null : 'chrome',
     browser_name: state === 'off' ? null : 'Chrome', profile: null, profile_name: null, last_check: null, tracks: 0 });
   const dl = (q: DownloadsView['qobuz']['state'], yt: DownloadsView['youtube']['state'], sc: DownloadsView['soundcloud']['state']): DownloadsView =>
-    ({ qobuz: { state: q, last_check: null, tracks: 0 }, youtube: dlAcc(yt), soundcloud: dlAcc(sc),
-      library: { lossless: 226, account: 31, free: 49 } });
+    withWords({ qobuz: { state: q, last_check: null, tracks: 0 }, youtube: dlAcc(yt), soundcloud: dlAcc(sc),
+      library: { lossless: 226, account: 31, free: 49 } }, dateOnly(now));
   const LADDERS: [string, string, DownloadsView | null][] = [
     ['nothing set up', 'nothing', dl('off', 'off', 'off')],
     ['Qobuz only', 'qobuz', dl('on', 'off', 'off')],
@@ -152,11 +153,11 @@
   // AccountPanel: every phase from props, with a stand-in for the flow that only says what was asked
   const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const checkedAt = `${day(now)}T10:42:00`;
-  const gAcc = (o: Partial<DownloadsAccount> = {}): DownloadsAccount => ({ state: 'off', browser: null, browser_name: null,
-    profile: null, profile_name: null, last_check: null, tracks: 0, ...o });
-  const gDl = (o: Partial<DownloadsView> = {}): DownloadsView => ({ qobuz: { state: 'on', tracks: 412,
+  const gAcc = (o: Partial<DownloadsFacts['youtube']> = {}): DownloadsFacts['youtube'] => ({ state: 'off', browser: null,
+    browser_name: null, profile: null, profile_name: null, last_check: null, tracks: 0, ...o });
+  const gDl = (o: Partial<DownloadsFacts> = {}): DownloadsView => withWords({ qobuz: { state: 'on', tracks: 412,
     last_check: { ok: true, problem: null, kbps: null, at: checkedAt } }, youtube: gAcc(), soundcloud: gAcc(),
-    library: { lossless: 412, account: 0, free: 31 }, ...o });
+    library: { lossless: 412, account: 0, free: 31 }, ...o }, dateOnly(now));
   const G_LOGINS: FindLogins = { browsers: [
     { id: 'chrome', name: 'Chrome', default: true, readable: true, problem: null,
       profiles: [{ id: 'Default', name: 'Person 1', signed_in: false }, { id: 'Profile 2', name: 'DJ', signed_in: true }] },

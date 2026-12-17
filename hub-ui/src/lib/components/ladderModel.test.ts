@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseHash } from '../router';
 import { chipLabel, chipTone, ladderLine, limitsHref, ladderState, premiumWords, qobuzLit, qobuzWords, type RungState } from './ladderModel';
+import { withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
 import type { DownloadsView } from '../bridge/types';
 
 const acc = (state: string) => ({ state, browser: null, browser_name: null, profile: null, profile_name: null,
-  last_check: null, tracks: 0 }) as DownloadsView['youtube'];
-const view = (q: string, yt: string, sc: string): DownloadsView => ({
-  qobuz: { state: q, last_check: null, tracks: 0 } as DownloadsView['qobuz'], youtube: acc(yt), soundcloud: acc(sc),
-  library: { lossless: 0, account: 0, free: 0 } });
+  last_check: null, tracks: 0 }) as DownloadsFacts['youtube'];
+const view = (q: string, yt: string, sc: string): DownloadsView => withWords({
+  qobuz: { state: q, last_check: null, tracks: 0 } as DownloadsFacts['qobuz'], youtube: acc(yt), soundcloud: acc(sc),
+  library: { lossless: 0, account: 0, free: 0 } }, '2026-10-22');
 const line = (q: string, yt: string, sc: string) => ladderLine(ladderState(view(q, yt, sc)));
 
 describe('ladderState', () => {

@@ -1284,3 +1284,18 @@ saved folder). The draft's own checks are the engine's: `preview_playlist_change
 `op` refuses with `playlists_file.folder_problem`'s or `PLAYLIST_LISTED`'s words (`refused`, `message`) and answers the
 `lines` after the change (folder NFC and trimmed); it reads nothing and writes nothing without `read_unread`. Setup's
 step saves one `save_playlists(op={add, url, folder})` to the file's rows as they are, with no lines and no version.
+
+The download sources (V6.11, first half; `downloads_view()` / `login list`): `DownloadsAccount` (YouTube, SoundCloud) and
+`DownloadsViewQobuz` carry `name`, `tone`/`card_tone` (the mark and the panel card's frame), `works` (downloads now or
+comes back by itself), `href_kind` (`limits` while paused or used up) and the state in four forms for the four places
+that show it: `row_text` (Settings' row; "not set up · <what it gives>" while not set up), `compact_text` (Setup's card
+head), `title_text` over `sub_text` (the panel) and `gain_text` (what the source brought in); an account adds
+`gain_caption_text`, `download_account` (downloads go through this login, `Settings.download_accounts`: false for a
+YouTube login kept only to read Liked music) and `sign_out_confirm`; Qobuz adds `share`/`share_text` (its share of the
+library, and the stat card's label). `DownloadsViewLibrary.total` counts the three rungs. `DownloadsView.ladder` is four
+`LadderRung`s in `RUNG_IDS` order (`lit`, `text`, `compact_text`, and on `premium` two `LadderChip`s) and `ladder_text`
+the one line under it. The ladder follows `download_account`, not the login's state: an account that is no download
+account is `off` on its chip and lights nothing, so it differs from the window's old copy on purpose (the engine's rule
+wins). A date of another year than today's says its year ("checked 30 Dec 2025"), as everywhere (`words.day_month`).
+The cases of the area are `tests/fixtures/parity/settings.json` (`account_view`, `qobuz_share`, `ladder`,
+`sign_out_confirm`).

@@ -25,7 +25,9 @@ export type FakeService = { limit: number; extra_today: number; carry_over: numb
   /** "Got it": the time up to which its warning signs were seen (settings.json warnings_seen) */
   seen?: string | null };
 export type FakeAccount = FakeService & { browser: Browser; profile?: string | null; profileName?: string | null;
-  lastCheck?: LastCheck | null };
+  lastCheck?: LastCheck | null;
+  /** a YouTube login kept only to read Liked music: no download account, whatever its checks say since (`Account.liked_only`) */
+  likedOnly?: boolean };
 
 /** As the state's `rekordbox_check`: an added_as_new and a swapped one also keep what the two files measured as, a
  *  swapped one whether the file moved up out of not_lossless/, and both the undo (here: the fields as they were). */

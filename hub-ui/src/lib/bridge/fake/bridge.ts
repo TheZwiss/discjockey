@@ -1013,12 +1013,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         library: null, db_version: null, modified_at: null, size: null });
     },
     async downloads_view() {
-      const d = downloads(s);
-      const spotify = spotifyView(s);
-      if (s.setup.music.state === 'ok') return ok({ downloads: d, spotify });
-      // no music folder: the engine counts an empty library
-      return ok({ downloads: { ...d, qobuz: { ...d.qobuz, tracks: 0 }, youtube: { ...d.youtube, tracks: 0 },
-        soundcloud: { ...d.soundcloud, tracks: 0 }, library: { lossless: 0, account: 0, free: 0 } }, spotify });
+      return ok({ downloads: downloads(s), spotify: spotifyView(s) });
     },
     async find_logins(service: 'youtube' | 'soundcloud') {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');

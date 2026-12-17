@@ -453,7 +453,7 @@ def test_downloads_view_shows_each_source_and_the_library(root):
     d = api.downloads_view()["downloads"]
     assert d["qobuz"]["state"] in ("on", "off") and d["youtube"]["state"] == "on"
     assert d["youtube"]["profile"] == "Profile 2" and d["youtube"]["profile_name"] == "Profile 2"  # no browser files
-    assert d["soundcloud"]["state"] == "off" and set(d["library"]) == {"lossless", "account", "free"}
+    assert d["soundcloud"]["state"] == "off" and set(d["library"]) == {"lossless", "account", "free", "total"}
 
 
 # --- signing in through the browser (spec settings-setup §5, §7, §13) ---

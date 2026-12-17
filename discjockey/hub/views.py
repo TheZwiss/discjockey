@@ -31,16 +31,19 @@ from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, chec
 from ..settings import MAX_EXTRA, Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
                      CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
-                     PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SPOTIFY_STATE,
-                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
-                     UNKNOWN_HEADLINE, add_headline, backlog_line, backlog_unit, card_status_text, check_downloads,
+                     PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SERVICE_TITLES, SIGN_OUT_BODY,
+                     SIGN_OUT_LABEL, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS,
+                     TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
+                     account_title, add_headline, backlog_line, backlog_unit, card_status_text, check_downloads,
                      checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
-                     downloads_count, estimate_text, extra_label, folders_change, instead_of, last_download,
-                     limit_suggestion, minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps,
-                     playlist_found_line, playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line,
-                     playlist_remove_body, playlist_setup_line, playlist_track_note, plural, rename_headline,
-                     reroute_headline, rows_text, save_headline, short_day, signal_latest, signal_title, today_line, tracks_move,
-                     undo_going, unknown_text, verdict_sub, verdict_title, watched_text, zone_range)
+                     downloads_count, estimate_text, extra_label, folders_change, gain_caption, gain_line, instead_of,
+                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, limit_suggestion,
+                     minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
+                     playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
+                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, rename_headline,
+                     reroute_headline, rows_text, save_headline, short_day, sign_out_title, signal_latest,
+                     signal_title, today_line, tracks_move, undo_going, unknown_text, verdict_sub, verdict_title,
+                     watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -580,6 +583,7 @@ def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_na
     Settings and Setup (spec settings-setup §4, §6.4). `profile_names`: service -> the display name of its saved
     browser profile (None when it has none or it can't be read)."""
     cards = {c["service"]: c for c in limit_cards(state, settings, today)}
+    iso_today = today.isoformat()
     live = [e for e in state["tracks"].values() if e.get("in_playlists") and not e.get("hidden")]
     lossy = [e for e in live if e.get("status") == "not_lossless" and e.get("source") in STREAM_SOURCES]
 
@@ -611,7 +615,92 @@ def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_na
     out["library"] = {"lossless": sum(1 for e in live if e.get("status") == "lossless"),
                       "account": sum(1 for e in lossy if premium(e)),
                       "free": sum(1 for e in lossy if not premium(e))}
+    share = qobuz_share(out)
+    out["library"]["total"] = share["total"]
+    out["qobuz"].update(account_view("qobuz", out["qobuz"], out, iso_today), share=share["share"],
+                        share_text=share["share_text"])
+    for service in ACCOUNTS:
+        out[service]["download_account"] = service in settings.download_accounts
+        out[service]["sign_out_confirm"] = sign_out_confirm(service)
+        out[service].update(account_view(service, out[service], out, iso_today))
+    out.update(ladder(out))
     return out
+
+
+def _account_tone(service: str, rung: Mapping) -> str:
+    """The mark of a download source's state: `good` signed in, `warn` something to look at (paused, used up, Go+ not
+    confirmed), `problem` the login is gone or can't be read, `none` nothing to say (not set up, left out, YouTube
+    without Premium: it never downloads, so no tick)."""
+    state = rung["state"]
+    if state == "on":
+        return "good"
+    if state in ("paused", "used_up"):
+        return "warn"
+    if state == "no_premium":
+        return "none" if service == "youtube" else "warn"
+    if state == "unreadable":
+        return "problem"
+    if state == "skipped":
+        return "none"
+    if service == "qobuz":
+        return "problem" if rung["last_check"] and not rung["last_check"]["ok"] else "none"
+    return "problem" if rung["browser"] else "none"  # a login saved and lost, or none ever
+
+
+def account_view(service: str, rung: Mapping, downloads: Mapping, today: str) -> dict:
+    """What a download source's panel, Settings' row and Setup's card say of its state: the name, the mark and the card's
+    frame, whether it works, where it links, its four lines and what it brought in. `rung`: the source's own part of
+    `downloads` (as built, before these fields), `downloads` the whole (the library counts), `today` an ISO date."""
+    state = rung["state"]
+    tone = _account_tone(service, rung)
+    out = {"name": SERVICE_TITLES[service], "tone": tone,
+           "card_tone": tone if tone in ("good", "warn", "problem") else "default",
+           "works": state in ("on", "paused", "used_up"), "href_kind": "limits" if state in ("paused", "used_up") else None,
+           "row_text": account_row(service, rung, today), "compact_text": account_compact(service, rung, today),
+           "title_text": account_title(service, rung), "sub_text": account_sub(service, rung, today),
+           "gain_text": gain_line(service, downloads)}
+    if service != "qobuz":
+        out["gain_caption_text"] = gain_caption(service)
+    return out
+
+
+def qobuz_share(downloads: Mapping) -> dict:
+    """Qobuz's share of the library: the live tracks counted by rung (`total`), the part from Qobuz (at most all of
+    them; None while the library is empty) and the stat card's label."""
+    lib = downloads["library"]
+    total = lib["lossless"] + lib["account"] + lib["free"]
+    return {"share": min(1, downloads["qobuz"]["tracks"] / total) if total else None, "total": total,
+            "share_text": qobuz_share_text(total)}
+
+
+def sign_out_confirm(service: str) -> dict:
+    """The question before Sign out forgets an account's login."""
+    return {"title": sign_out_title(service), "body": SIGN_OUT_BODY, "confirm_label": SIGN_OUT_LABEL, "tone": "danger"}
+
+
+def _chip_tone(state: str) -> str:
+    return "good" if state == "on" else "warn" if state in ("no_premium", "paused", "used_up") else "none"
+
+
+def ladder(downloads: Mapping) -> dict:
+    """The source ladder: four rungs, best first, each with whether it is there and what it says (full and compact), and
+    the one line under it. Downloads decide the Premium rung: an account that is no download account
+    (`download_account` false: a YouTube login kept only for Liked music) is `off` there, whatever its login says; one
+    that is lights the rung when it is signed in, or (SoundCloud) saved without confirmed Go+, which the engine still
+    uses. Qobuz is there while signed in, also paused or used up (it comes back by itself)."""
+    chips = [{"service": s, "state": downloads[s]["state"] if downloads[s]["download_account"] else "off"}
+             for s in ACCOUNTS]
+    state = {c["service"]: c["state"] for c in chips}
+    seen = {"qobuz": downloads["qobuz"]["state"], **state,
+            "accounts": any(state[s] == "on" or (s == "soundcloud" and state[s] == "no_premium") for s in ACCOUNTS)}
+    for c in chips:
+        c.update(tone=_chip_tone(c["state"]), label_text=ladder_chip_label(c["service"], c["state"]),
+                 href_kind="limits" if c["state"] in ("paused", "used_up") else None)
+    lit = {"qobuz": seen["qobuz"] in ("on", "paused", "used_up"), "own": True, "premium": seen["accounts"], "free": True}
+    return {"ladder": [{"rung": r, "lit": lit[r], "text": ladder_rung_text(r, seen, False),
+                        "compact_text": ladder_rung_text(r, seen, True), "chips": chips if r == "premium" else []}
+                       for r in ("qobuz", "own", "premium", "free")],
+            "ladder_text": ladder_line(seen)}
 
 
 def _acquisitions(prep, state: dict) -> int | None:

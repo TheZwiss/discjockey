@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
 import type { DownloadsAccount, DownloadsView, FindLogins, JobSnap, LoginBrowser } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 import {
@@ -10,11 +11,12 @@ import {
 
 const NOW = new Date(2026, 9, 22, 12, 0);
 const TODAY = { ok: true, problem: null, kbps: 256, at: '2026-10-22T09:00:00' };
-const acc = (over: Partial<DownloadsAccount> = {}): DownloadsAccount => ({ state: 'off', browser: null,
-  browser_name: null, profile: null, profile_name: null, last_check: null, tracks: 0, ...over });
-const view = (over: Partial<DownloadsView> = {}): DownloadsView => ({
+const OFF: DownloadsFacts['youtube'] = { state: 'off', browser: null, browser_name: null, profile: null, profile_name: null,
+  last_check: null, tracks: 0 };
+const view = (over: Partial<DownloadsFacts> = {}): DownloadsView => withWords({
   qobuz: { state: 'on', last_check: { ok: true, problem: null, kbps: null, at: '2026-10-22T09:15:00' }, tracks: 412 },
-  youtube: acc(), soundcloud: acc(), library: { lossless: 412, account: 0, free: 31 }, ...over });
+  youtube: OFF, soundcloud: OFF, library: { lossless: 412, account: 0, free: 31 }, ...over }, '2026-10-22');
+const acc = (over: Partial<DownloadsFacts['youtube']> = {}): DownloadsAccount => view({ youtube: { ...OFF, ...over } }).youtube;
 const chrome = (profiles: LoginBrowser['profiles'], def = true): LoginBrowser => ({ id: 'chrome', name: 'Chrome',
   default: def, readable: true, problem: null, profiles });
 const safari = (def = false): LoginBrowser => ({ id: 'safari', name: 'Safari', default: def, readable: false,
@@ -77,7 +79,7 @@ describe('the panel phase', () => {
   it('Qobuz: signed in works, everything else is the form', () => {
     expect(qobuzPhase(null, null)).toEqual({ kind: 'looking' });
     expect(qobuzPhase(view().qobuz, null)).toEqual({ kind: 'working' });
-    expect(qobuzPhase({ state: 'skipped', last_check: null, tracks: 0 }, null)).toEqual({ kind: 'form' });
+    expect(qobuzPhase(view({ qobuz: { state: 'skipped', last_check: null, tracks: 0 } }).qobuz, null)).toEqual({ kind: 'form' });
     expect(qobuzPhase(view().qobuz, { kind: 'form', editing: true })).toEqual({ kind: 'form', editing: true });
   });
 });

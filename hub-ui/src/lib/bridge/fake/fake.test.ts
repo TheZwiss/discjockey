@@ -341,6 +341,20 @@ describe('fake backend', () => {
     expect(d.youtube).toMatchObject({ state: 'off', browser: null, tracks: 0 });
     expect(d.library.lossless + d.library.account + d.library.free).toBeGreaterThan(0);
     expect(d.qobuz.tracks).toBeGreaterThan(0);
+    expect(d.library.total).toBe(d.library.lossless + d.library.account + d.library.free);
+    expect(d.ladder.map((r) => [r.rung, r.lit])).toEqual([['qobuz', true], ['own', true], ['premium', false], ['free', true]]);
+    expect(d.qobuz).toMatchObject({ name: 'Qobuz', tone: 'good', works: true });
+  });
+  it('downloads_view: a YouTube login kept for Liked music only is no download account, so the ladder leaves it out', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    f._ctx.accountResult('youtube', 'chrome', null, { ok: true, problem: null, kbps: 256, message: '✓' });
+    f._ctx.s.accounts.youtube!.likedOnly = true;
+    const r = await f.downloads_view();
+    if (!r.ok) throw new Error();
+    const premium = r.downloads.ladder[2];
+    expect(r.downloads.youtube).toMatchObject({ state: 'on', download_account: false });
+    expect(premium.lit).toBe(false);
+    expect(premium.chips[0]).toMatchObject({ service: 'youtube', state: 'off', tone: 'none' });
   });
   it('downloads_view carries Spotify as the engine does: connected; left out when skipped and no line uses it; else by the Client ID', async () => {
     const spotify = async (f: ReturnType<typeof createFakeBridge>) => {
@@ -538,7 +552,7 @@ describe('music folder', () => {
     const f = createFakeBridge('music_missing');
     expect(await f.setup_status()).toMatchObject({ playlists: false, complete: false, next_step: 'music' });
     const d = await f.downloads_view();
-    expect(d.ok && d.downloads.library).toEqual({ lossless: 0, account: 0, free: 0 });
+    expect(d.ok && d.downloads.library).toEqual({ lossless: 0, account: 0, free: 0, total: 0 });
     expect(await f.set_music_folder('/Users/you/Music/Back')).toMatchObject({ ok: true, restart: false,
       music: { state: 'ok', path: '/Users/you/Music/Back' } });
   });

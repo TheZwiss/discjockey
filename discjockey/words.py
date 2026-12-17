@@ -1244,3 +1244,202 @@ def folders_change(n: int) -> str | None:
 def undo_going(going: int, total: int) -> str:
     """The head of an undo's rows: how many of them go back ("2 of 3 go back")."""
     return f"{going} of {total} go back"
+
+
+# --- Accounts and the source ladder (phase 6, V6.11) ---
+
+SERVICE_TITLES = {"qobuz": "Qobuz", "youtube": "YouTube Premium", "soundcloud": "SoundCloud Go+"}  # where a panel or row names it
+SITE = {"youtube": "YouTube", "soundcloud": "SoundCloud"}  # where a sentence talks about its login ("the YouTube login")
+PLAN = {"youtube": "Premium", "soundcloud": "Go+"}  # the plan's name ("with Premium")
+WHAT_IT_GIVES = {"qobuz": "lossless for most songs", "youtube": "about 256 kbps instead of 130",
+                 "soundcloud": "about 256 kbps instead of 130"}  # what a login gives, while it isn't set up
+GAIN_KBPS = {"with": 256, "without": 130}  # a stream's quality with an account and without one
+SIGN_OUT_BODY = ("Discjockey forgets which browser holds the login. Downloads use the free streams until you sign in "
+                 "again; your browser stays signed in.")
+SIGN_OUT_LABEL = "Sign out"
+
+
+def _join(*parts: str | None) -> str:
+    return " · ".join(p for p in parts if p)
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def browser_label(browser_name: str, profile_name: str | None) -> str:
+    """"Chrome (DJ)": the browser, with the profile's name when there is one to tell apart."""
+    return f"{browser_name} ({profile_name})" if profile_name else browser_name
+
+
+def _checked(rung: Mapping, today: str | None) -> str:
+    """"checked today" / "checked 21 Oct" for a saved check; "" without one, and without a `today` (the panel's title
+    never says when)."""
+    at = (rung.get("last_check") or {}).get("at")
+    if not at or today is None:
+        return ""
+    return "checked today" if at[:10] == today else f"checked {day_month(at, today)}"
+
+
+def _account_said(service: str, rung: Mapping, today: str | None) -> tuple[str, str, str | None]:
+    """The state of a YouTube or SoundCloud account in three forms: the Settings row's line, the panel's title and its
+    sub line (None for none)."""
+    where = browser_label(rung["browser_name"], rung["profile_name"]) if rung["browser_name"] else None
+    via = f"via {where}" if where else None
+    check = rung["last_check"] or {}
+    kbps = f"{check['kbps']} kbps" if check.get("kbps") else None
+    checked = _checked(rung, today)
+    state = rung["state"]
+    if state == "on":
+        return _join(via, kbps, checked), f"Signed in {via}" if via else "Signed in", _join(kbps, checked) or None
+    if state == "no_premium":
+        if service == "youtube":  # kept only to read Liked music: nothing here works as a Premium account would
+            return ("no Premium · signed in for your Liked music", "Signed in, no Premium",
+                    f"Reads your Liked music; downloads stay at about {GAIN_KBPS['without']} kbps")
+        return ("signed in · Go+ not confirmed", "Signed in · Go+ not confirmed",
+                _join("Discjockey still downloads with it", checked))
+    if state == "unreadable":
+        text = f"can't read the login in {rung['browser_name'] or 'the browser'}"
+        return text, _capital(text), checked or None
+    if state == "paused":
+        return "paused today", "Paused today", f"Signed in {via}" if via else None
+    if state == "used_up":
+        return "today's downloads used up", "Today's downloads used up", f"Signed in {via}" if via else None
+    if not rung["browser"]:
+        return "not set up", "Not set up yet", None
+    in_browser = f" in {rung['browser_name']}" if rung["browser_name"] else ""
+    text = f"not signed in any more{in_browser}"
+    return text, _capital(text), checked or None
+
+
+def _qobuz_said(rung: Mapping, today: str | None) -> tuple[str, str, str | None]:
+    """The state of Qobuz in the same three forms."""
+    checked = _checked(rung, today)
+    state = rung["state"]
+    if state == "on":
+        return _join("signed in", checked), "Signed in", checked or None
+    if state == "skipped":
+        return "left out", "Left out", "Discjockey starts at the other sources"
+    if state == "paused":
+        return "paused today", "Paused today", "Signed in"
+    if state == "used_up":
+        return "today's downloads used up", "Today's downloads used up", "Signed in"
+    if rung["last_check"] and not rung["last_check"]["ok"]:
+        return "Qobuz didn't accept the login", "Qobuz didn't accept the login", checked or None
+    return "not set up", "Not set up yet", None
+
+
+def _said(service: str, rung: Mapping, today: str | None) -> tuple[str, str, str | None]:
+    return _qobuz_said(rung, today) if service == "qobuz" else _account_said(service, rung, today)
+
+
+def account_row(service: str, rung: Mapping, today: str) -> str:
+    """The state of a download source as Settings' row says it ("via Chrome (DJ) · 256 kbps · checked today"); a login
+    not set up says what it would give ("not set up · about 256 kbps instead of 130"). `rung`: the DownloadsAccount
+    or DownloadsViewQobuz as built."""
+    row = _said(service, rung, today)[0]
+    return f"not set up · {WHAT_IT_GIVES[service]}" if row == "not set up" else row
+
+
+def account_title(service: str, rung: Mapping) -> str:
+    """The state in the panel's headline ("Signed in via Chrome (DJ)"); the dates stay in the sub line."""
+    return _said(service, rung, None)[1]
+
+
+def account_sub(service: str, rung: Mapping, today: str) -> str | None:
+    """The quieter second line under the panel's headline ("256 kbps · checked today"); None without one."""
+    return _said(service, rung, today)[2]
+
+
+def account_compact(service: str, rung: Mapping, today: str) -> str:
+    """Setup's compact card head: the state when there is one, else what the login gives."""
+    row = _said(service, rung, today)[0]
+    return WHAT_IT_GIVES[service] if row == "not set up" else row
+
+
+def gain_line(service: str, downloads: Mapping) -> str | None:
+    """What the source brought in, from the library numbers; None when it brought none."""
+    if service == "qobuz":
+        tracks = downloads["qobuz"]["tracks"]
+        return f"{tracks} of your tracks came from Qobuz." if tracks > 0 else None
+    free = downloads["library"]["free"]
+    return f"{free} of your tracks came from free streams at about {GAIN_KBPS['without']} kbps." if free > 0 else None
+
+
+def gain_caption(service: str) -> str:
+    """What an account lifts a stream's quality from ("with Premium · about 130 without")."""
+    return f"with {PLAN[service]} · about {GAIN_KBPS['without']} without"
+
+
+def qobuz_share_text(total: int) -> str:
+    """The label of Qobuz's stat card: what share of the library is lossless from Qobuz, of how many tracks."""
+    return f"lossless from Qobuz · of {total}" if total else "lossless from Qobuz · 16-bit AIFF"
+
+
+def sign_out_title(service: str) -> str:
+    """The question before a login is forgotten."""
+    return f"Sign out of {SERVICE_TITLES[service]}?"
+
+
+def _chip_state_words(service: str, state: str) -> str:
+    return {"on": "signed in", "no_premium": f"{PLAN[service]} not confirmed",
+            "paused": "paused today, see Download limits", "used_up": "used up today, see Download limits",
+            "unreadable": "the login can't be read"}.get(state, "not set up")
+
+
+def ladder_chip_label(service: str, state: str) -> str:
+    """An account chip's state in words, for screen readers and its tooltip ("YouTube Premium: signed in")."""
+    return f"{SERVICE_TITLES[service]}: {_chip_state_words(service, state)}"
+
+
+def _qobuz_rung_text(state: str, compact: bool) -> str:
+    if state == "on":
+        return "signed in"
+    if state in ("paused", "used_up"):
+        what = "paused today" if state == "paused" else "used up today"
+        return what if compact else f"signed in · {what}"
+    return "not used" if state == "skipped" else "not signed in"
+
+
+def _premium_rung_text(ladder: Mapping, compact: bool) -> str:
+    accounts = ("youtube", "soundcloud")
+    on = [a for a in accounts if ladder[a] == "on"]
+    if len(on) == 2:
+        return "through Premium and Go+" if compact else f"through {SERVICE_TITLES['youtube']} and {SERVICE_TITLES['soundcloud']}"
+    if on:
+        return f"through {SERVICE_TITLES[on[0]]}"
+    if ladder["accounts"]:
+        return "Go+ not confirmed" if compact else "through SoundCloud · Go+ not confirmed"
+    for a in accounts:
+        state = ladder[a]
+        if state in ("paused", "used_up"):
+            what = "paused today" if state == "paused" else "used up today"
+            return f"{SITE[a] if compact else SERVICE_TITLES[a]} {what}"
+        if state == "unreadable":
+            return f"can't read the {SITE[a]} login"
+    return "needs Premium or Go+" if compact else f"needs {SERVICE_TITLES['youtube']} or {SERVICE_TITLES['soundcloud']}"
+
+
+def ladder_rung_text(rung: str, ladder: Mapping, compact: bool) -> str:
+    """The line under a rung's name, in the full ladder and in the compact one. `ladder`: each source's state as the
+    ladder sees it (an account that is no download account is `off`) and `accounts`, whether the Premium rung is lit."""
+    if rung == "qobuz":
+        return _qobuz_rung_text(ladder["qobuz"], compact)
+    if rung == "premium":
+        return _premium_rung_text(ladder, compact)
+    if rung == "own":
+        return "no login needed" if compact else "SoundCloud download button · no login needed"
+    return "the last resort" if compact else "YouTube Music, SoundCloud, YouTube · the last resort"
+
+
+def ladder_line(ladder: Mapping) -> str:
+    """The one line under the ladder: what this setup means (exactly four sentences)."""
+    qobuz = ladder["qobuz"] in ("on", "paused", "used_up")  # paused or used up, it comes back by itself
+    if qobuz and ladder["accounts"]:
+        name = SERVICE_TITLES["youtube" if ladder["youtube"] == "on" else "soundcloud"]
+        return f"Songs Qobuz doesn't have come in at about {GAIN_KBPS['with']} kbps through {name}."
+    if qobuz:
+        return f"Songs Qobuz doesn't have come from free YouTube at about {GAIN_KBPS['without']} kbps."
+    if ladder["accounts"]:
+        return "Without Qobuz nothing comes in lossless, except the artists' own files."
+    return f"Without Qobuz or an account, most songs come in at about {GAIN_KBPS['without']} kbps."

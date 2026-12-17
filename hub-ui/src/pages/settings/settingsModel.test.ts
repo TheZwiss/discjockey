@@ -45,19 +45,21 @@ describe('update lines', () => {
   });
 });
 
+import { withWords, type DownloadsFacts } from '$lib/bridge/fake/accountWords';
 import type {
-  DownloadsAccount, DownloadsView, SetupStatus, SetupTools, WatchedFolderRow, WatchedFolders,
+  DownloadsView, SetupStatus, SetupTools, WatchedFolderRow, WatchedFolders,
 } from '$lib/bridge/types';
 import {
   LIKED_NO_LOGIN, ROW_GROUPS, ROW_LEADS, SETTINGS_ROWS, likedPanel, checkedWhen, firstAttention, isAccountRow, rowLine, type RowContext,
 } from './settingsModel';
 
 const NOW = new Date(2026, 9, 22, 12, 0);
-const acc = (over: Partial<DownloadsAccount> = {}): DownloadsAccount => ({ state: 'off', browser: null,
-  browser_name: null, profile: null, profile_name: null, last_check: null, tracks: 0, ...over });
-const view = (over: Partial<DownloadsView> = {}): DownloadsView => ({
+const OFF: DownloadsFacts['youtube'] = { state: 'off', browser: null, browser_name: null, profile: null, profile_name: null,
+  last_check: null, tracks: 0 };
+const acc = (over: Partial<DownloadsFacts['youtube']> = {}): DownloadsFacts['youtube'] => ({ ...OFF, ...over });
+const view = (over: Partial<DownloadsFacts> = {}): DownloadsView => withWords({
   qobuz: { state: 'on', last_check: { ok: true, problem: null, kbps: null, at: '2026-10-22T09:15:00' }, tracks: 412 },
-  youtube: acc(), soundcloud: acc(), library: { lossless: 412, account: 0, free: 31 }, ...over });
+  youtube: OFF, soundcloud: OFF, library: { lossless: 412, account: 0, free: 31 }, ...over }, '2026-10-22');
 const status = (over: Partial<SetupStatus> = {}): SetupStatus => ({
   auto_upgrade: true,
   music: { state: 'ok', path: '/Users/you/Music/Discjockey', suggested: '/Users/you/Music/Discjockey' },

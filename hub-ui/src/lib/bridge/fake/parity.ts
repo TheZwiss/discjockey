@@ -5,6 +5,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   signalLatest, todayLine, verdictSub, verdictTitle, zoneIndex, zoneRange, zoneTone, backlog, compareDays, compareRun,
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
   zoneRows } from './limitsWords';
+import { accountView, ladder, qobuzShare, signOutConfirm } from './accountWords';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -62,4 +63,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   days_used: daysUsed,
   usage_day: usageDay,
   zone_rows: zoneRows,
+  account_view: accountView,
+  qobuz_share: qobuzShare,
+  ladder,
+  sign_out_confirm: signOutConfirm,
 };
