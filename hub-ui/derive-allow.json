@@ -528,33 +528,29 @@
    "file": "src/lib/components/RiskScale.svelte",
    "at": "pos",
    "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: the handle's place on the equal-step track, from the sent zones and the draft, drawn 1:1 with the pointer"
   },
   {
    "file": "src/lib/components/RiskScale.svelte",
    "at": "stepOf",
    "count": 2,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: the step under the dragged handle lights at 1:1; the limit's zone as a fact is WhatIf.assessment"
   },
   {
    "file": "src/lib/components/RiskScale.svelte",
    "at": "steps",
    "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent zones cut at the track's end (SLIDER_MAX); the zone table itself is sent"
   },
   {
    "file": "src/lib/components/RiskScale.svelte",
    "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the saved tick shows while the draft differs from the sent saved limit"
   },
   {
    "file": "src/lib/components/Segmented.svelte",
@@ -722,25 +718,22 @@
    "file": "src/lib/components/ToggleRow.svelte",
    "at": "click",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the switch sends the person's flip of the sent `on` as the change; nothing is decided here"
   },
   {
    "file": "src/lib/components/ToggleRow.svelte",
    "at": "loneSetting",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: a row with a sub line and no count drops the count column"
   },
   {
    "file": "src/lib/components/ToggleRow.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: the row's grid and dim classes (off, no-lead, no-count, locked) from sent fields and props"
   },
   {
    "file": "src/lib/components/TrackHead.svelte",
@@ -4242,281 +4235,106 @@
    "file": "src/pages/limits/Page.svelte",
    "at": "catching",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "loading",
+   "why": "§9.1 loading: the what-if answer for the current draft is still on its way, so the shown numbers dim"
   },
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "changed",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/Page.svelte",
-   "at": "current",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the draft differs from the sent saved setting (footer on, new-limit line)"
   },
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "effect",
    "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/Page.svelte",
-   "at": "level",
-   "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "timer",
+   "why": "§9.1 timer: the what-if read's throttle and the number field <-> draft sync stay window (plan §4)"
   },
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "load",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/Page.svelte",
-   "at": "paused",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "count": 3,
+   "reason": "loading",
+   "why": "§9.1 loading: request turns, keeping the draft across reloads, opening the sent default_service"
   },
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "pick",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/Page.svelte",
-   "at": "setupHref",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "selection",
+   "why": "§9.1 selection: a service card click opens that service's page"
   },
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "template",
-   "count": 16,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "count": 17,
+   "reason": "layout",
+   "why": "§9.1 layout: bar fractions, the scale's end, grow rows, the extra strip's keys, the selected card, fixed words with a name filled in"
   },
   {
    "file": "src/pages/limits/Page.svelte",
    "at": "tip",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/Page.svelte",
-   "at": "total",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the sent suggestion shows while the draft is still above its limit"
   },
   {
    "file": "src/pages/limits/UsageChart.svelte",
    "at": "changed",
    "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the draft differs from the sent limit, so the \"new limit\" line shows"
   },
   {
    "file": "src/pages/limits/UsageChart.svelte",
    "at": "pct",
    "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: a bar's or line's height as a share of the chart's top"
   },
   {
    "file": "src/pages/limits/UsageChart.svelte",
    "at": "template",
-   "count": 5,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: a day with no downloads draws no bar"
   },
   {
    "file": "src/pages/limits/UsageChart.svelte",
    "at": "top",
    "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "backlog",
-   "count": 6,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "barTooltip",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "layout",
+   "why": "§9.1 layout: the chart's scale top from the sent limit, the draft and the sent days"
   },
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "clampLimit",
    "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "compareDays",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "compareRun",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "dayLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "dayMonth",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "defaultService",
-   "count": 1,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "extraOptions",
-   "count": 2,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: the typed number clamped to the sent bounds (1..setting.max) before it becomes the draft"
   },
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "footerLabels",
    "count": 5,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "hhmm",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§8.3/§9.1 draft: Back/Save words name the draft number (and the sent saved limit)"
   },
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "isChanged",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
+   "reason": "draft",
+   "why": "§9.1 draft: whether the draft differs from the sent saved setting"
   },
   {
    "file": "src/pages/limits/limitsModel.ts",
    "at": "isService",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "sameDay",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "serviceStatus",
-   "count": 3,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "suggestion",
-   "count": 5,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "todayLine",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "warningRows",
-   "count": 5,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
-  },
-  {
-   "file": "src/pages/limits/limitsModel.ts",
-   "at": "zoneIndex",
-   "count": 2,
-   "reason": "debt",
-   "row": 33,
-   "group": "V6.9/V6.10"
+   "reason": "selection",
+   "why": "§9.1 selection: the route's service checked against the contract's own SERVICES list; no copy of the services stays here"
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",

@@ -20,20 +20,26 @@
   import { dataVersion } from '$lib/stores/hub';
   import { problemCopy } from '$lib/copy';
   import { markReady } from '$lib/ready';
+  import { view } from '$lib/view';
   import UsageChart from './UsageChart.svelte';
   import {
-    HONEST_NOTE, RISK_TONE, SLIDER_MAX, SUGGESTION_WHY, WHAT_IF_THROTTLE_MS, backlog, clampLimit, clearsText,
-    compareDays, compareRun, defaultService, extraOptions, footerLabels, isChanged, isService, pageTitle, riskOf,
-    lastDownload, serviceStatus, suggestion, todayLine, verdict, warningRows, type Draft,
+    HONEST_NOTE, SLIDER_MAX, SUGGESTION_WHY, WHAT_IF_THROTTLE_MS, clampLimit, footerLabels, isChanged, isService,
+    pageTitle, type Draft,
   } from './limitsModel';
 
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
 
+  // the contract's `Tone` is the one list of every colour word; this page's marks and cards are only ever sent these
+  type Mark = 'good' | 'warn' | 'problem';
+  type CardTone = Mark | 'default';
+
   const service = $derived<Service>(isService(params.service) ? params.service : 'qobuz');
   let cards = $state<LimitCard[]>([]);
+  let anySetUp = $state(false);
+  let serviceName = $state('');   // the page service's name, also when it is not set up
   let usage = $state<ServiceUsage | null>(null);
   let shownFor = $state<Service | null>(null);
-  let loaded = $state(false);
+  let loaded = $state(view(false, 'loading'));
   let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
   let draft = $state<Draft>({ limit: 60, extra: 0 });
   let whatIf = $state<WhatIf | null>(null);
@@ -52,8 +58,10 @@
       if (t !== turn) return;
       if (r.ok) {
         cards = r.cards;
-        if (!isService(params.service)) {  // #/limits or #/qobuz: open the first service that is set up
-          void go(`/limits/${defaultService(r.cards)}`, { replace: true });
+        anySetUp = r.any_set_up;
+        serviceName = r.name;
+        if (!isService(params.service)) {  // #/limits or #/qobuz: open the service the engine names
+          void go(`/limits/${r.default_service}`, { replace: true });
           return;
         }
         const keepDraft = usage && shownFor === want && !justSaved && isChanged(draft, usage.setting);
@@ -131,41 +139,26 @@
   }
 
   const shown = $derived(whatIf ?? usage?.what_if ?? null);
-  const current = $derived(cards.find((c) => c.service === service) ?? null);
   const changed = $derived(!!usage && isChanged(draft, usage.setting));
   const labels = $derived(usage ? footerLabels(draft, usage.setting) : null);
-  const zones = $derived(usage?.setting.zones ?? []);
-  const risk = $derived(riskOf(draft.limit, zones));
-  const level = $derived(zones.length ? Math.min(5, zones.findIndex((z) => draft.limit >= z.from && draft.limit <= z.to) + 1 || 5) : 2);
-  const say = $derived(verdict(level));
   // the engine's numbers lag the scale while the answer for the current draft is on its way
   const catching = $derived(!!usage && changed && (shown?.limit !== draft.limit || shown?.extra_today !== draft.extra));
-  const days = $derived(usage && shown && shown.days_to_load !== null && usage.what_if.days_to_load !== null
-    ? compareDays(shown.days_to_load, usage.what_if.days_to_load) : null);
-  const run = $derived(usage && shown ? compareRun(shown.run_minutes, usage.what_if.run_minutes) : null);
-  const bl = $derived(usage ? backlog(usage) : null);
-  const rows = $derived(usage ? warningRows(service, usage.signals) : []);
-  const bad = $derived(rows.filter((r) => !r.ok).length);
-  const anyNew = $derived(!seeing && rows.some((r) => !r.ok && r.isNew));
-  const paused = $derived(!!current?.paused);
-  const tip = $derived(usage && !seeing ? suggestion(usage, Math.min(draft.limit, usage.setting.limit)) : null);
-  const total = $derived(usage ? usage.days.reduce((n, d) => n + d.used, 0) : 0);
-  const setupHref = (s: Service) => `#/settings/${s}`;
+  // the engine suggests at the saved limit; it shows while the draft is still above it
+  const tip = $derived(usage?.suggestion && !seeing && draft.limit > usage.suggestion.limit ? usage.suggestion : null);
   const pick = (s: Service) => { if (s !== service) void go(`/limits/${s}`); };
 </script>
 
 {#snippet main()}
   <PageHeader title={pageTitle} sub="your own safety limits, not official quotas" />
-  {#if cards.length}
+  {#if loaded}
     <div class="cards" role="tablist" aria-label="Services">
       {#each cards as c (c.service)}
-        {@const st = serviceStatus(c)}
         <SelectCard title={c.name} selected={c.service === service} off={!c.set_up} onclick={() => pick(c.service)}
           test="service-card-{c.service}">
-          {#if st}
+          {#if c.status}
             <span class="use"><b>{c.used}</b> of {c.allowance} today</span>
             <ProgressBar value={c.used / Math.max(1, c.allowance)} height={6} label="{c.name} today" />
-            <span class="status" data-test="status-{c.service}"><StatusMark tone={st.tone} />{st.text}</span>
+            <span class="status" data-test="status-{c.service}"><StatusMark tone={c.status.tone as Mark} />{c.status.text}</span>
           {:else}
             <span class="use muted">not set up</span>
           {/if}
@@ -176,59 +169,61 @@
 
   {#if loadError && !usage}
     <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
-  {:else if loaded && !usage && current}
+  {:else if loaded && !usage}
     <Surface kind="card" data-test="limits-not-set-up">
-      {#if cards.some((c) => c.set_up)}
-        <EmptyState title="{current.name} is not set up"
+      {#if anySetUp}
+        <EmptyState title="{serviceName} is not set up"
           body="It finds better files for tracks Qobuz doesn't have, with its own daily limit."
-          action={{ label: `Set up ${current.name}`, href: setupHref(service) }} />
+          action={{ label: `Set up ${serviceName}`, href: `#/settings/${service}` }} />
       {:else}
         <EmptyState title="No daily limits to set" body="Only the free sources are in use, so downloads have no daily limit."
-          action={{ label: 'Set up Qobuz', href: setupHref('qobuz') }} />
+          action={{ label: 'Set up Qobuz', href: '#/settings/qobuz' }} />
       {/if}
     </Surface>
-  {:else if !usage || !bl}
+  {:else if !usage}
     <div class="pair" data-test="limits-loading">
       <StatCard value={null} label="today" /><StatCard value={null} label="Backlog" />
     </div>
     <Surface kind="card"><Skeleton height={90} /></Surface>
   {:else}
     <div class="pair">
-      <StatCard value={paused ? 0 : usage.today.remaining} unit="left of {usage.today.allowance}" label="{usage.name} today"
+      <StatCard value={usage.left_today} unit="left of {usage.today.allowance}" label="{usage.name} today"
         data-test="today-card">
         <div class="under">
           <ProgressBar value={usage.today.used / Math.max(1, usage.today.allowance)} height={8} label="Used today" />
-          {#if paused}<Hint tone="problem" text="Paused until midnight" />{:else}<span class="line"><Hint text={todayLine(usage)} /><InfoTip label="When it resets">Resets at midnight{lastDownload(usage) ? ` · ${lastDownload(usage)}` : ''}.</InfoTip></span>{/if}
+          {#if usage.paused}<Hint tone="problem" text="Paused until midnight" />{:else}<span class="line"><Hint text={usage.today_text} /><InfoTip label="When it resets">Resets at midnight{#if usage.last_download_text} · {usage.last_download_text}{/if}.</InfoTip></span>{/if}
         </div>
       </StatCard>
-      <StatCard value={bl.value} unit={bl.unit} label="Backlog" data-test="still-to-load">
-        {#if bl.done}<span class="done"><StatusMark tone="good" />{bl.line}</span>{:else}<Hint text={bl.line} />{/if}
+      <StatCard value={usage.backlog.count} unit={usage.backlog.unit_text} label="Backlog" data-test="still-to-load">
+        {#if usage.backlog.done}<span class="done"><StatusMark tone="good" />{usage.backlog.line_text}</span>{:else}<Hint text={usage.backlog.line_text} />{/if}
       </StatCard>
     </div>
 
-    <Surface kind="card" label="Last 14 days" summary="{total} {total === 1 ? 'download' : 'downloads'}" data-test="usage">
+    <Surface kind="card" label="Last 14 days" summary={usage.days_used_text} data-test="usage">
       {#snippet header()}
-        <span class="legend" aria-hidden="true"><i class="safe"></i>normal<i class="notice"></i>faster<i class="high"></i>risky</span>
+        <span class="legend" aria-hidden="true"><i class="good"></i>normal<i class="warn"></i>faster<i class="problem"></i>risky</span>
       {/snippet}
-      <UsageChart days={usage.days} limit={usage.setting.limit} draft={draft.limit} {zones} height={84} />
+      <UsageChart days={usage.days} limit={usage.setting.limit} draft={draft.limit} height={84} />
     </Surface>
 
-    {#if !bad}
+    {#if !usage.warning_kinds}
       <Surface kind="card" data-test="warnings-ok">
         <div class="ok"><StatusMark tone="good" /><b>No warning signs</b><Hint text="in the last 14 days" />
-          <InfoTip label="What Discjockey watches">{rows.map((r) => r.title).join(' · ')}.</InfoTip></div>
+          <InfoTip label="What Discjockey watches">{usage.watched_text}</InfoTip></div>
       </Surface>
     {:else}
-      <Surface kind="list" label="Warning signs" summary="{bad} in 14 days{anyNew ? '' : ' · seen'}"
-        tone={paused ? 'problem' : anyNew ? 'warn' : 'default'} grow={{ rows: rows.length + (tip ? 1 : 0), tall: true }}
+      {@const fresh = usage.any_new && !seeing}
+      <Surface kind="list" label="Warning signs" summary="{usage.warning_kinds} in 14 days{fresh ? '' : ' · seen'}"
+        tone={(seeing ? usage.signals_seen_tone : usage.signals_tone) as CardTone}
+        grow={{ rows: usage.signals_by_kind.length + (tip ? 1 : 0), tall: true }}
         style="--row-cols: 16px minmax(0, 1fr) auto"
         data-test="signals">
         {#snippet header()}
-          {#if anyNew}<Button size="sm" onclick={gotIt} data-test="got-it">Got it</Button>{/if}
+          {#if fresh}<Button size="sm" onclick={gotIt} data-test="got-it">Got it</Button>{/if}
         {/snippet}
         {#if tip}
           <ListRow height={52} test="suggestion">
-            {#snippet lead()}<StatusMark tone={paused ? 'problem' : 'warn'} />{/snippet}
+            {#snippet lead()}<StatusMark tone={tip.tone as Mark} />{/snippet}
             {#snippet name()}{tip.text}{/snippet}
             {#snippet sub()}{SUGGESTION_WHY}{/snippet}
             {#snippet trailing()}
@@ -236,19 +231,19 @@
             {/snippet}
           </ListRow>
         {/if}
-        {#each rows as r (r.kind)}
+        {#each usage.signals_by_kind as r (r.kind)}
           {#if r.ok}
             <ListRow height={40} test="signal-{r.kind}">
-              {#snippet lead()}<StatusMark tone="good" quiet />{/snippet}
+              {#snippet lead()}<StatusMark tone={r.tone as Mark} quiet />{/snippet}
               {#snippet name()}<span class="quiet">{r.title}</span>{/snippet}
             </ListRow>
           {:else}
-            <ListRow height={52} class={r.isNew && !seeing ? '' : 'seen'} test="signal-{r.kind}">
-              {#snippet lead()}<StatusMark tone={r.kind === 'auto_stop' && paused ? 'problem' : 'warn'} />{/snippet}
-              {#snippet name()}<b>{r.title}</b>{#if r.isNew && !seeing}<span class="new"><Badge tone="accent" text="NEW" /></span>{/if}{/snippet}
-              {#snippet sub()}{r.latest}{/snippet}
+            <ListRow height={52} class={r.new && !seeing ? '' : 'seen'} test="signal-{r.kind}">
+              {#snippet lead()}<StatusMark tone={r.tone as Mark} />{/snippet}
+              {#snippet name()}<b>{r.title}</b>{#if r.new && !seeing}<span class="new"><Badge tone="accent" text="NEW" /></span>{/if}{/snippet}
+              {#snippet sub()}{r.latest_text}{/snippet}
               {#snippet trailing()}
-                <span class="clears">{clearsText(r.clearsIn)}</span><span class="count">{r.count}×</span>
+                <span class="clears">{r.clears_text}</span><span class="count">{r.count}×</span>
               {/snippet}
             </ListRow>
           {/if}
@@ -264,32 +259,33 @@
       {#snippet header()}<span class="field"><TextField bind:value={limitText} type="number" name="limit" label="Daily limit" /></span>{/snippet}
       <div class="value"><span class="v" data-test="limit-value">{draft.limit}</span>
         <span class="per">a day{draft.limit !== usage.setting.limit ? ` · saved ${usage.setting.limit}` : ''}</span></div>
-      <RiskScale {zones} value={Math.min(draft.limit, SLIDER_MAX)} saved={usage.setting.limit} max={SLIDER_MAX}
+      <RiskScale zones={usage.setting.zones} value={Math.min(draft.limit, SLIDER_MAX)} saved={usage.setting.limit} max={SLIDER_MAX}
         label="Daily limit" test="limit-scale"
         onchange={(v) => (draft.limit = v)} />
     </Surface>
-    <Surface kind="card" tone={RISK_TONE[risk]} data-test="verdict">
-      <div class="verdict"><StatusMark tone={RISK_TONE[risk]} />
-        <span class="vt"><b class:risky={risk === 'high'}>{say.title}</b><span>{say.sub}</span></span>
+    <Surface kind="card" tone={shown.assessment.tone as Mark} data-test="verdict">
+      <div class="verdict" class:catching><StatusMark tone={shown.assessment.tone as Mark} />
+        <span class="vt"><b class:risky={shown.assessment.tone === 'problem'}>{shown.assessment.title_text}</b><span>{shown.assessment.sub_text}</span></span>
         <InfoTip label="How sure is this?">{HONEST_NOTE[service]}</InfoTip></div>
     </Surface>
     <div class="pair" class:catching>
-      <StatCard value={days?.value ?? null} unit={days?.unit} label="Backlog done in" data-test="days">
-        {#if !days}<Hint text={usage.behind ? `set by ${usage.behind}` : 'nothing to load'} />
-        {:else if days.was}<span class="was" class:better={days.better}>{days.was}</span>{/if}
+      <StatCard value={shown.days_compare?.value_text ?? null} unit={shown.days_compare?.unit_text} label="Backlog done in" data-test="days">
+        {#if shown.days_compare}
+          {#if shown.days_compare.was_text}<span class="was" class:better={shown.days_compare.better}>{shown.days_compare.was_text}</span>{/if}
+        {:else if shown.days_to_load_text}<Hint text={shown.days_to_load_text} />{/if}
       </StatCard>
-      <StatCard value={run?.value ?? null} unit={run?.unit} label="One run takes" data-test="run">
-        {#if run?.was}<span class="was" class:better={run.better}>{run.was}</span>{/if}
+      <StatCard value={shown.run_compare.value_text} unit={shown.run_compare.unit_text} label="One run takes" data-test="run">
+        {#if shown.run_compare.was_text}<span class="was" class:better={shown.run_compare.better}>{shown.run_compare.was_text}</span>{/if}
       </StatCard>
     </div>
     <Surface kind="card" label="Extra just for today" data-test="extra">
       {#snippet header()}<Hint text="ends at midnight" />{/snippet}
       <Segmented label="Extra just for today" value={String(draft.extra)} test="extra"
-        options={extraOptions(usage.setting.extra_today, usage.setting.extra_max).map((o) => ({ key: o.key, label: o.label }))}
+        options={usage.setting.extra_options.map((o) => ({ key: String(o.amount), label: o.label }))}
         onchange={(k) => (draft.extra = Number(k))} />
     </Surface>
   {:else if loaded && !usage}
-    <EmptyState title={cards.some((c) => c.set_up) ? `Set up ${current?.name ?? 'this service'} to give it a daily limit.`
+    <EmptyState title={anySetUp ? `Set up ${serviceName} to give it a daily limit.`
       : 'Each paid service you set up gets its own daily limit.'} />
   {:else}
     <Surface kind="card"><Skeleton lines={4} /></Surface>
@@ -327,9 +323,9 @@
   .done { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--risk-safe); font-weight: var(--fw-semi); }
   .legend { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-label); color: var(--text-muted); }
   .legend i { width: 8px; height: 8px; border-radius: 2px; margin-left: var(--s-2); }
-  .legend i.safe { background: var(--risk-safe); }
-  .legend i.notice { background: var(--risk-notice); }
-  .legend i.high { background: var(--risk-high); }
+  .legend i.good { background: var(--risk-safe); }
+  .legend i.warn { background: var(--risk-notice); }
+  .legend i.problem { background: var(--risk-high); }
   .ok { display: flex; align-items: center; gap: var(--s-2); }
   .ok b { color: var(--text-strong); font-weight: var(--fw-semi); }
   .quiet { color: var(--text-muted); }
@@ -348,6 +344,8 @@
   .vt b.risky { color: var(--risk-high); }
   .vt span { color: var(--text-muted); font-size: var(--fs-small); }
   .catching :global(.stat-card .num) { opacity: .55; transition: opacity var(--t-press) var(--ease); }
+  .verdict .vt { transition: opacity var(--t-press) var(--ease); }
+  .verdict.catching .vt { opacity: .55; }
   .was { color: var(--text-muted); font-size: var(--fs-small); }
   .was.better { color: var(--risk-safe); }
   .footer { display: flex; gap: var(--s-2); }

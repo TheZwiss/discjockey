@@ -7,7 +7,7 @@
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
-  import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
+  import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
@@ -223,8 +223,11 @@
   let chip = $state<'all' | 'weak' | 'fake'>('all');
   let pickedCard = $state<'q' | 'y' | 's'>('q');
   let riskValue = $state(72);
-  const GALLERY_ZONES = [{ name: 'careful', from: 1, to: 40 }, { name: 'normal', from: 41, to: 60 },
-    { name: 'faster', from: 61, to: 79 }, { name: 'fast', from: 80, to: 100 }, { name: 'risky', from: 101, to: 500 }];
+  const GALLERY_ZONES: UsageZone[] = [{ name: 'careful', from: 1, to: 40, tone: 'good', range_text: '≤ 40' },
+    { name: 'normal', from: 41, to: 60, tone: 'good', range_text: '41–60' },
+    { name: 'faster', from: 61, to: 79, tone: 'warn', range_text: '61–79' },
+    { name: 'fast', from: 80, to: 100, tone: 'warn', range_text: '80–100' },
+    { name: 'risky', from: 101, to: 500, tone: 'problem', range_text: '> 100' }];
   // ToggleGroup · Segmented
   const flip = (list: ToggleItem[], key: string, on: boolean) => setOn(list, [key], on);
   const playlists = (names: string[], counts: number[], off: number[]): ToggleItem[] =>
