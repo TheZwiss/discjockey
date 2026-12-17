@@ -19,7 +19,7 @@
   } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { api } from '$lib/bridge/client';
-  import type { MoveBatches, OverlapCard, PlaylistLine, PlaylistTrack, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
+  import type { MoveBatches, PlaylistLine, PlaylistTrack, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
   import { dataVersion, networkReadsAllowed } from '$lib/stores/hub';
   import { artistTitle, noun, runWhen, signed } from '$lib/format';
   import {
@@ -33,12 +33,11 @@
     toggleTick, visibleRows, type MoveItem, type SaveQuestion,
   } from './tidyModel';
 
-  let { dirty, empty = false, lines, overlaps, cards, saving, tab, onpanel, ontab, onundo, onsave, onundobatch }: {
+  let { dirty, empty = false, lines, playlists, saving, tab, onpanel, ontab, onundo, onsave, onundobatch }: {
     dirty: boolean;                          // the draft differs from the loaded file
     empty?: boolean;                         // no playlist yet: the panel says how one comes in
     lines: PlaylistLine[];                   // lines(draft), top first
-    overlaps: Playlists['overlaps'];         // from playlists(), for the "not dirty" view
-    cards: OverlapCard[];                    // from playlists(): the overlaps grouped by the playlist that loses them
+    playlists: Playlists | null;             // from playlists(), for the "not dirty" view: the overlap count, words and cards
     saving: boolean;                         // a save is running
     tab: PanelTab;                           // nothing unsaved: which list the panel shows
     onpanel: (p: PanelState) => void;        // what the panel shows now (Save allowed, the preview)
@@ -76,7 +75,7 @@
     ask(lines, id);
   }
 
-  const panel = $derived(panelFor(dirty, preview, overlaps));
+  const panel = $derived(panelFor(dirty, preview, playlists?.overlaps ?? []));
   $effect(() => { onpanel(panel); });
 
   // ---------- the save question ----------
@@ -112,33 +111,52 @@
   });
   const showMoves = $derived(panel.view === 'overlaps' && tab === 'moves');
 
-  const shownCards = $derived(panel.view === 'overlaps' && !showMoves ? cards : []);
+  const shownCards = $derived(panel.view === 'overlaps' && !showMoves ? playlists?.overlap_cards ?? [] : []);
   const p = $derived(panel.preview && !panel.preview.problem ? panel.preview : null);
   // the button unmounts with the question, and WebKit fires no pointerleave or blur for that
   $effect(() => { if (!(p && q)) leaving = false; });
   // the folders the engine says to show (`shown`: a switched-off playlist's folder keeps its files, issue 38), the scale
   // of their bars the biggest change
-  const bars = $derived(p && !q ? { rows: p.folders.filter((f) => f.shown), max: Math.max(0, ...p.folders.filter((f) => f.shown)
-    .map((f) => Math.abs(f.delta))) } : { rows: [], max: 0 });
+  const bars = $derived.by(() => {
+    const rows = p && !q ? p.folders.filter((f) => f.shown).map((f) => ({ f, gain: f.delta > 0 })) : [];
+    return { rows, max: Math.max(0, ...rows.map((r) => Math.abs(r.f.delta))) };
+  });
   const routes = $derived(p && !q ? p.routes : []);
   // the backend's headline only when no number or list says the change (rename of an empty folder, nothing changes)
   const headlineOnly = $derived(!!p && !q && !p.new_downloads && !p.stopped && !bars.rows.length && !routes.length
-    && !p.unknown.length);
+    && !p.unknown_text);
+  // whether a part of the sent answer has content to show, and the rows a list gives its height by
+  const shows = $derived({
+    movesEmpty: !!moves && !moves.batches.length, movesList: !!moves?.batches.length,
+    movesRows: moves ? moves.batches.length : 0, newDownloads: !!p?.new_downloads, days: !!p?.days, stopped: !!p?.stopped,
+    cards: shownCards.length, cardRows: shownCards.length + shownCards.reduce((n, c) => n + c.tracks.length, 0),
+    routes: !!routes.length, routeRows: routes.length + routes.reduce((n, r) => n + r.tracks.length, 0),
+  });
+  // the number of tracks a section lists, shown on its head
+  const sections = $derived({
+    cards: shownCards.map((c) => ({ ...c, count: String(c.tracks.length) })),
+    routes: routes.map((r) => ({ ...r, count: String(r.tracks.length) })),
+  });
+  // Save is off while nothing is changed, while the answer is on its way, and while the sent answer has a problem
+  const save = $derived({
+    off: !dirty || !panel.saveAllowed || panel.view === 'loading',
+    title: !dirty ? 'Nothing to save yet.' : !panel.saveAllowed ? 'Fix the problem first.'
+      : panel.view === 'loading' ? 'Working out what changes…' : undefined,
+  });
   const hasFill = $derived(!empty && ((panel.view === 'overlaps' && (showMoves ? true : shownCards.length > 0))
     || !!(p && q) || !!(p && routes.length)));
 </script>
 
-<!-- a track of a list: its quality badge once it has a file, else its engine's note ("never download") or "not downloaded
-     yet"; `lands_in` leads the note when the playlist's tracks land in more than one folder -->
+<!-- a track of a list: its quality badge once it has a file, else the engine's note ("never download", "not downloaded
+     yet"); `lands_in` leads the note when the playlist's tracks land in more than one folder -->
 {#snippet track(t: PlaylistTrack, lands_in: string | null)}
   {@const song = artistTitle(t.artist, t.title)}
   <ListRow item={t.track_id} height={40} title={song}>
     {#snippet lead()}<Cover url={t.cover_url} seed={t.track_id} size={28} />{/snippet}
     {#snippet name()}{song}{/snippet}
     {#snippet trailing()}
-      {#if lands_in || t.note_text}<span class="note">{#if lands_in}→ {lands_in}{/if}{#if lands_in && t.note_text} · {/if}{t.note_text}</span>{/if}
-      {#if t.badge}<QualityBadge quality={t.quality} label={t.quality_label ?? ''} />
-      {:else if !lands_in && !t.note_text}<span class="note">not downloaded yet</span>{/if}
+      {#if lands_in || t.note_text}<span class="note">{#if lands_in}→ {lands_in}{/if}{#if lands_in && t.note_text}{' · '}{/if}{t.note_text}</span>{/if}
+      {#if t.badge}<QualityBadge quality={t.quality} label={t.quality_label ?? ''} />{/if}
     {/snippet}
   </ListRow>
 {/snippet}
@@ -156,17 +174,19 @@
       <LinkGuide data-test="panel-link-guide" />
     {:else if panel.view === 'overlaps'}
       <Segmented label="What the panel shows" value={tab} onchange={ontab} test="panel-tab"
-        options={[{ key: 'overlaps', label: 'In several playlists', count: panel.overlaps.length },
+        options={[{ key: 'overlaps', label: 'In several playlists', count: playlists?.overlap_count },
           { key: 'moves', label: 'Recent moves', count: moves?.total ?? null }]} />
       {#if showMoves}
         {#if movesFail}
           <ProblemCard compact kind={movesFail.kind} message={movesFail.message} onretry={loadMoves} />
-        {:else if moves && !moves.batches.length}
+        {:else if shows.movesEmpty}
           <Surface kind="card" data-test="moves-empty"><EmptyState title={NO_MOVES_YET} action={null} /></Surface>
         {/if}
       {:else}
-        <StatCard value={panel.overlaps.length} unit={noun(panel.overlaps.length, 'track')}
-          label={panel.overlaps.length ? 'in several playlists, downloaded once' : 'in several playlists'} data-test="overlaps" />
+        {#if playlists}
+          <StatCard value={playlists.overlap_count} unit={playlists.overlap_unit} label={playlists.overlap_text}
+            data-test="overlaps" />
+        {/if}
       {/if}
     {:else if panel.view === 'loading'}
       <Surface kind="card" data-test="preview-loading">
@@ -184,23 +204,23 @@
         <span data-test="preview-problem-text">{panel.preview.problem}</span></NoteCard>
     {:else if p}
       <div class="part" data-test="preview-{panel.view}">
-        {#if p.new_downloads}
+        {#if shows.newDownloads}
           <div class="pair">
             <StatCard value={p.new_downloads} label={noun(p.new_downloads, 'new download')}
               data-test="stat-new" />
-            {#if p.days}
+            {#if shows.days}
               <StatCard value={p.days} unit={noun(p.days, 'day')} label="at your daily limit"
                 data-test="stat-days" />
             {/if}
           </div>
         {/if}
-        {#if p.stopped}
+        {#if shows.stopped}
           <StatCard value={p.stopped} unit={noun(p.stopped, 'track')}
             label="left out of the sync · their files stay" data-test="stat-stopped" />
         {/if}
-        {#if p.unknown.length}
+        {#if p.unknown_text}
           <NoteCard title="Discjockey hasn't read the new playlist yet" data-test="preview-unknown">
-            {#each p.unknown as u, i (i)}{#if i} · {/if}{u}{/each}</NoteCard>
+            {p.unknown_text}</NoteCard>
         {/if}
         {#if q && q.renames.length}
           <Surface kind="list" data-test="rename-offers">
@@ -217,17 +237,17 @@
               : 'Read your playlists after saving to see its tracks.'} />
           </Surface>
         {/if}
-        {#if bars.rows.length}
-          <Surface kind="list" label={bars.rows.length === 1 ? '1 folder changes' : `${bars.rows.length} folders change`}
+        {#if p.folders_text}
+          <Surface kind="list" label={p.folders_text ?? undefined}
             style="--row-cols: minmax(0, 1fr) auto" data-test="folder-changes">
             {#snippet header()}<Hint text="files after" />{/snippet}
-            {#each bars.rows as f (f.folder)}
+            {#each bars.rows as { f, gain } (f.folder)}
               <ListRow height={40} title={f.folder} data-folder={f.folder}>
-                {#snippet name()}<span class:top={f.delta > 0}>{f.folder}</span>{/snippet}
+                {#snippet name()}<span class:top={gain}>{f.folder}</span>{/snippet}
                 {#snippet trailing()}
                   <DeltaBar value={f.delta} max={bars.max} />
                   <span class="after">{f.after}</span>
-                  <span class="diff" class:gain={f.delta > 0}>{signed(f.delta)}</span>
+                  <span class="diff" class:gain>{signed(f.delta)}</span>
                 {/snippet}
               </ListRow>
             {/each}
@@ -240,8 +260,8 @@
 
 {#snippet fill()}
   {#if showMoves}
-    {#if moves?.batches.length}
-      <Surface kind="list" style="--row-cols: minmax(0, 1fr) var(--w-row-action)" grow={{ rows: moves.batches.length, tall: true }}
+    {#if shows.movesList && moves}
+      <Surface kind="list" style="--row-cols: minmax(0, 1fr) var(--w-row-action)" grow={{ rows: shows.movesRows, tall: true }}
         data-test="recent-moves">
         {#each moves.batches as b (b.id)}
           <ListRow item={b.id} wrap title={b.title} data-batch={b.id} test="batch">
@@ -260,22 +280,22 @@
       dim={panel.dim} test="save-files"
       ontick={(r) => { if (question) question = { ...question, ticks: toggleTick(question.ticks, r) }; }}
       ongroup={() => { if (question && qGroups) question = { ...question, ticks: toggleGroup(question.ticks, qGroups.yours) }; }} />
-  {:else if panel.view === 'overlaps' && shownCards.length}
+  {:else if shows.cards}
     <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(0, 1fr) auto"
-      grow={{ rows: shownCards.length + shownCards.reduce((n, c) => n + c.tracks.length, 0) }} data-test="overlap-list">
-      {#each shownCards as c (c.folder)}
-        <ListSection label={c.folder} summary={String(c.tracks.length)} hint={c.hint_text} test="overlap-section" />
+      grow={{ rows: shows.cardRows }} data-test="overlap-list">
+      {#each sections.cards as c (c.folder)}
+        <ListSection label={c.folder} summary={c.count} hint={c.hint_text} test="overlap-section" />
         {#each c.tracks as t (t.track_id)}
           {@render track(t, c.split ? t.lands_in : null)}
         {/each}
       {/each}
     </Surface>
-  {:else if p && routes.length}
-    <Surface kind="list" label={p.reroutes_text ?? undefined}
+  {:else if shows.routes}
+    <Surface kind="list" label={p?.reroutes_text ?? undefined}
       class={panel.dim ? 'dim' : ''} style="--row-cols: 28px minmax(0, 1fr) auto"
-      grow={{ rows: routes.length + routes.reduce((n, r) => n + r.tracks.length, 0) }} data-test="moves">
-      {#each routes as r (`${r.from}→${r.to}`)}
-        <ListSection label="{r.from} → {r.to}" summary={String(r.tracks.length)} test="route" />
+      grow={{ rows: shows.routeRows }} data-test="moves">
+      {#each sections.routes as r, i (i)}
+        <ListSection label="{r.from} → {r.to}" summary={r.count} test="route" />
         {#each r.tracks as t (t.track_id)}{@render track(t, null)}{/each}
       {/each}
     </Surface>
@@ -290,13 +310,13 @@
     {/if}
     <div class="safe" class:dim={panel.dim} data-test="checklist">
       <Hint wrap text={LEAVE_HINT} data-test="leave-hint" />
-      {#if p.checklist.length}<InfoTip label="What this change keeps safe">{#each p.checklist as c, i (i)}{#if i}. {/if}{c}{/each}.</InfoTip>{/if}
+      {#if p.checklist_text}<InfoTip label="What this change keeps safe">{p.checklist_text}</InfoTip>{/if}
     </div>
-  {:else if p && p.checklist.length}
+  {:else if p && p.checklist_text}
     <!-- what stays safe, in one line above Save (the tracks list keeps the height); the full list behind the ⓘ -->
     <div class="safe" class:dim={panel.dim} data-test="checklist">
       <Hint text="Nothing is deleted · at the next sync" />
-      <InfoTip label="What this change keeps safe">{#each p.checklist as c, i (i)}{#if i}. {/if}{c}{/each}.</InfoTip>
+      <InfoTip label="What this change keeps safe">{p.checklist_text}</InfoTip>
     </div>
   {/if}
 {/snippet}
@@ -319,9 +339,7 @@
   {:else}
     <div class="foot">
       <Button disabled={!dirty || saving} onclick={onundo} data-test="undo">Undo</Button>
-      <WriteButton wide variant="filled" busy={saving} disabled={!dirty || !panel.saveAllowed || panel.view === 'loading'}
-        title={!dirty ? 'Nothing to save yet.' : !panel.saveAllowed ? 'Fix the problem first.'
-          : panel.view === 'loading' ? 'Working out what changes…' : undefined}
+      <WriteButton wide variant="filled" busy={saving} disabled={save.off} title={save.title}
         onclick={() => onsave(null, [])} data-test="save">Save</WriteButton>
     </div>
   {/if}

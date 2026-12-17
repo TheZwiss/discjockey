@@ -229,7 +229,7 @@
         onbusy={(b) => (movesBusy = b)} />
     {/key}
   {:else}
-    <ChangePanel {dirty} empty={noPlaylists && !draft.length} lines={draftLines} overlaps={pl?.overlaps ?? []} cards={pl?.overlap_cards ?? []} {saving} {tab}
+    <ChangePanel {dirty} empty={noPlaylists && !draft.length} lines={draftLines} playlists={pl} {saving} {tab}
       onpanel={(p) => (panel = p)} ontab={(t) => (tab = t)} onundo={() => loaded && (draft = undo(loaded))}
       onsave={save} onundobatch={(id) => openFlow({ kind: 'undo', batch_id: id })} />
   {/if}

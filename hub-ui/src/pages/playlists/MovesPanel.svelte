@@ -27,6 +27,7 @@
   import { api, runJob } from '$lib/bridge/client';
   import { onEvent } from '$lib/bridge/events';
   import type { ProblemKind, TidyPreview, UndoPreview } from '$lib/bridge/types';
+  import { noun } from '$lib/format';
   import { problemCopy } from '$lib/copy';
   import { toasts } from '$lib/stores/toasts';
   import TidyList from './TidyList.svelte';
@@ -153,6 +154,13 @@
   const done = $derived(progressDone(progress));
   const total = $derived(progressTotal(progress));
   const result = $derived(step.s === 'result' ? step.outcome : null);
+  // whether a part of the sent answer has content to show, and the rows a list gives its height by
+  const shows = $derived({
+    tidyEmpty: !!tidy && !tidy.preview.rows.length,
+    undoRows: undo ? undo.rows.length + (undo.skipped ? 1 : 0) : 0, undoSkipped: !!undo?.skipped, undoSkippedCount: undo ? String(undo.skipped) : '',
+    undoWarning: !!undo?.warning.length,
+    resultSkipped: !!result?.skipped.length, resultRows: result ? result.skipped.length : 0,
+  });
   const hasFill = $derived(!!tidy?.preview.rows.length || !!undo?.rows.length || !!moving
     || !!result?.skipped.length);
 </script>
@@ -174,7 +182,7 @@
   {:else if step.s === 'failed'}
     <ProblemCard kind={step.kind} message={step.message} onretry={step.retry} />
   {:else if tidy}
-    {#if !tidy.preview.rows.length}
+    {#if shows.tidyEmpty}
       <Surface kind="card" data-test="tidy-empty">
         <EmptyState title={tidy.preview.empty ?? 'Every file is where the playlist order puts it.'} action={null} />
       </Surface>
@@ -190,7 +198,7 @@
       <ProgressBar value={total ? done / total : 0} label="Files moved" />
     </StatCard>
   {:else if result}
-    <StatCard value={result.moved} unit={result.moved === 1 ? 'file' : 'files'}
+    <StatCard value={result.moved} unit={noun(result.moved, 'file')}
       label={result.back ? 'moved back' : 'moved'} valueTest="moves-moved" data-test="moves-result" />
   {/if}
 {/snippet}
@@ -203,8 +211,8 @@
       yoursControl={tidy.preview.yours?.control} ontick={(r) => { tidy.ticks = toggleTick(tidy.ticks, r); }}
       ongroup={() => { tidy.ticks = toggleGroup(tidy.ticks, g.yours); }} />
   {:else if undo}
-    <Surface kind="list" label={undo.title} summary="{undo.going} of {undo.rows.length} go back"
-      style="--row-cols: 16px minmax(0, 1fr)" grow={{ rows: undo.rows.length + (undo.skipped ? 1 : 0), tall: true }}
+    <Surface kind="list" label={undo.title} summary={undo.going_text}
+      style="--row-cols: 16px minmax(0, 1fr)" grow={{ rows: shows.undoRows, tall: true }}
       data-test="undo-list">
       {#each undo.rows as r, i (i)}{#if !r.skip}
         <ListRow wrap title={undoRowName(r)} test="undo-row">
@@ -213,8 +221,8 @@
           {#snippet sub()}{@render route(r.from, r.to)}{@render count(r.files)}{/snippet}
         </ListRow>
       {/if}{/each}
-      {#if undo.skipped}
-        <ListSection label={CANT_MOVE_BACK} summary={String(undo.skipped)} test="undo-skipped" />
+      {#if shows.undoSkipped}
+        <ListSection label={CANT_MOVE_BACK} summary={shows.undoSkippedCount} test="undo-skipped" />
         {#each undo.rows as r, i (i)}{#if r.skip}
           {@const skip = r.skip}
           <ListRow wrap title={undoRowName(r)} test="undo-skip">
@@ -240,14 +248,14 @@
                 <path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.3 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></svg></span>
             {:else}<Cover url={it.cover_url} seed={it.track_id ?? it.key} size={28} />{/if}
           {/snippet}
-          {#snippet name()}{it.folder ? `${it.label}, the whole folder` : it.label}{/snippet}
+          {#snippet name()}{it.label}{#if it.folder}, the whole folder{/if}{/snippet}
           {#snippet sub()}{@render route(it.from, it.to)}{@render count(it.files)}{/snippet}
         </ListRow>
       {/each}
     </Surface>
-  {:else if result && result.skipped.length}
+  {:else if shows.resultSkipped && result}
     <Surface kind="list" label={notMovedText(result.skipped.length)} style="--row-cols: 16px minmax(0, 1fr)"
-      grow={{ rows: result.skipped.length, tall: true }} data-test="moves-skipped">
+      grow={{ rows: shows.resultRows, tall: true }} data-test="moves-skipped">
       {#each result.skipped as s, i (i)}
         <ListRow wrap title={s.label} test="skipped-row">
           {#snippet lead()}<StatusMark tone={skipTone(s.reason)} />{/snippet}
@@ -263,7 +271,7 @@
   {#if tidy && tidyCount}
     <NoteCard tone="warn" title={tidyCount} data-test="tidy-warning">
       {[...tidy.preview.rekordbox, tidy.preview.undo_note].join(' ')}</NoteCard>
-  {:else if undo && undo.warning.length}
+  {:else if shows.undoWarning && undo}
     <NoteCard tone="warn" data-test="undo-warning">
       {#each undo.warning as w (w)}<p class="line">{w}</p>{/each}</NoteCard>
   {/if}
@@ -271,7 +279,7 @@
 
 {#snippet foot()}
   <div class="foot">
-    {#if tidy && !tidy.preview.rows.length}
+    {#if shows.tidyEmpty}
       <Button wide onclick={onclose} data-test="moves-cancel">Cancel</Button>
     {:else if tidy}
       <Button onclick={onclose} data-test="moves-cancel">Cancel</Button>

@@ -4385,7 +4385,7 @@
    "at": "bars",
    "count": 2,
    "reason": "layout",
-   "why": "§9.1 layout: the folder list shows the folders the engine says to show, the scale of its bars is the biggest change"
+   "why": "§9.1 layout: the folder list shows the folders the engine says to show; a gaining folder is accented; the bars' scale is the biggest change"
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
@@ -4403,6 +4403,20 @@
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "save",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: Save is off while nothing is changed, while the answer loads and while the sent answer has a problem; fixed words on those states"
+  },
+  {
+   "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "sections",
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the number of tracks a section lists, shown on its head"
+  },
+  {
+   "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "showMoves",
    "count": 1,
    "reason": "open_panel",
@@ -4410,11 +4424,18 @@
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "shows",
+   "count": 10,
+   "reason": "layout",
+   "why": "§9.1 layout: whether a part of the sent answer has content to show, and the rows a list gives its height by"
+  },
+  {
+   "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "template",
-   "count": 32,
+   "count": 7,
    "reason": "debt",
    "row": null,
-   "group": "V6.9/V6.10"
+   "group": "V6.11/V6.12"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
@@ -4439,11 +4460,18 @@
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
+   "at": "shows",
+   "count": 7,
+   "reason": "layout",
+   "why": "§9.1 layout: whether a part of the sent answer has content to show, and the rows a list gives its height by"
+  },
+  {
+   "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "template",
-   "count": 25,
+   "count": 14,
    "reason": "debt",
    "row": null,
-   "group": "V6.9/V6.10"
+   "group": "V6.11/V6.12"
   },
   {
    "file": "src/pages/playlists/Page.svelte",
