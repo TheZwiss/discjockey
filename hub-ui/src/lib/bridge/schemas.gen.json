@@ -303,8 +303,13 @@
     },
     "AddedPlaylist": {
       "additionalProperties": false,
-      "description": "`add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and `suggested_folder`.",
+      "description": "`add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and `suggested_folder`. With the window's draft (`lines`) a playlist it lists already is refused `exists` instead.",
       "properties": {
+        "found_text": {
+          "description": "The found card's line: \"{service} · {owner} · {n} tracks\" (a part not known is left out; `n` is `info.track_count`, else `tracks`).",
+          "type": "string",
+          "x-shown": true
+        },
         "hint": {
           "anyOf": [
             {
@@ -329,6 +334,16 @@
           "description": "What the service says of the playlist, null when not readable.",
           "x-shown": true
         },
+        "info_text": {
+          "description": "The new row's line while it is switched on, as `playlists()` words a row's: its name and owner, or the service's hint for a playlist it won't show.",
+          "type": "string",
+          "x-shown": true
+        },
+        "info_tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "`problem` when `info_text` is the service's hint, else `muted`.",
+          "x-shown": true
+        },
         "link": {
           "description": "The link to store.",
           "type": "string",
@@ -338,6 +353,11 @@
           "description": "The playlist's ref (see `playlists()`).",
           "type": "string",
           "x-shown": false
+        },
+        "read_text": {
+          "description": "What reading it takes: \"Discjockey reads it through your YouTube login\" for Liked music, else \"Discjockey can read this playlist\".",
+          "type": "string",
+          "x-shown": true
         },
         "readable": {
           "description": "Whether the service shows the playlist.",
@@ -381,7 +401,11 @@
         "tracks",
         "readable",
         "suggested_folder",
-        "hint"
+        "hint",
+        "info_text",
+        "info_tone",
+        "found_text",
+        "read_text"
       ],
       "type": "object"
     },
@@ -3206,7 +3230,7 @@
           "x-shown": true
         },
         "folders": {
-          "description": "The folders whose file count changes (a switched-off playlist's folder has `after` 0 and is not shown as a change).",
+          "description": "The folders the change touches, each with its counts; `shown` says which are a change to show (a switched-off playlist's folder has `after` 0 and is not).",
           "items": {
             "$ref": "#/$defs/ChangePreviewFolder"
           },
@@ -3285,6 +3309,26 @@
           "type": "array",
           "x-shown": true
         },
+        "reroutes_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 track moves\" / \"{n} tracks move\" over `reroutes`; null when none.",
+          "x-shown": true
+        },
+        "routes": {
+          "description": "The reroutes grouped by route, the biggest route first, equal ones in the backend's order.",
+          "items": {
+            "$ref": "#/$defs/MoveRoute"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "stopped": {
           "description": "How many songs a switched-off playlist stops syncing.",
           "type": "integer",
@@ -3323,6 +3367,8 @@
         "tidy",
         "renames",
         "reroutes",
+        "routes",
+        "reroutes_text",
         "new_downloads",
         "days",
         "stopped",
@@ -3353,7 +3399,7 @@
           "x-shown": true
         },
         "folders": {
-          "description": "The folders whose file count changes (a switched-off playlist's folder has `after` 0 and is not shown as a change).",
+          "description": "The folders the change touches, each with its counts; `shown` says which are a change to show (a switched-off playlist's folder has `after` 0 and is not).",
           "items": {
             "$ref": "#/$defs/ChangePreviewFolder"
           },
@@ -3437,6 +3483,26 @@
           "type": "array",
           "x-shown": true
         },
+        "reroutes_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"1 track moves\" / \"{n} tracks move\" over `reroutes`; null when none.",
+          "x-shown": true
+        },
+        "routes": {
+          "description": "The reroutes grouped by route, the biggest route first, equal ones in the backend's order.",
+          "items": {
+            "$ref": "#/$defs/MoveRoute"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "stopped": {
           "description": "How many songs a switched-off playlist stops syncing.",
           "type": "integer",
@@ -3475,6 +3541,8 @@
         "tidy",
         "renames",
         "reroutes",
+        "routes",
+        "reroutes_text",
         "new_downloads",
         "days",
         "stopped",
@@ -3501,16 +3569,28 @@
           "type": "integer",
           "x-shown": true
         },
+        "delta": {
+          "description": "`after` minus `before`.",
+          "type": "integer",
+          "x-shown": true
+        },
         "folder": {
           "description": "The folder.",
           "type": "string",
+          "x-shown": true
+        },
+        "shown": {
+          "description": "Whether the change is one to show: the count changes and the folder's playlist is switched on in `lines` (a switched-off playlist keeps its files, so its folder is no change).",
+          "type": "boolean",
           "x-shown": true
         }
       },
       "required": [
         "folder",
         "before",
-        "after"
+        "after",
+        "delta",
+        "shown"
       ],
       "type": "object"
     },
@@ -9371,6 +9451,36 @@
       ],
       "type": "object"
     },
+    "MoveRoute": {
+      "additionalProperties": false,
+      "description": "The tracks without a file that land in another folder by one route.",
+      "properties": {
+        "from": {
+          "description": "The folder they would have gone to.",
+          "type": "string",
+          "x-shown": true
+        },
+        "to": {
+          "description": "The folder they go to.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tracks": {
+          "description": "The tracks on this route, in the backend's order.",
+          "items": {
+            "$ref": "#/$defs/ChangeReroute"
+          },
+          "type": "array",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "tracks"
+      ],
+      "type": "object"
+    },
     "MovesRunData": {
       "additionalProperties": false,
       "description": "The `data` of `tidy run` and `batch undo moves:`: the batch's result with its name as the command line says it.",
@@ -9443,6 +9553,11 @@
           "type": "string",
           "x-shown": true
         },
+        "going": {
+          "description": "How many rows go back (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
         "moving": {
           "description": "How many files go back.",
           "type": "integer",
@@ -9459,6 +9574,11 @@
             "$ref": "#/$defs/UndoRow"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows.",
+          "type": "integer",
           "x-shown": true
         },
         "title": {
@@ -9486,7 +9606,9 @@
         "rows",
         "moving",
         "warning",
-        "nothing_left"
+        "nothing_left",
+        "going",
+        "skipped"
       ],
       "type": "object"
     },
@@ -10184,6 +10306,11 @@
           "description": "Its songs by quality class: always the five counts, all 0 while the tracks were not read (a switched-off playlist is never read).",
           "x-shown": true
         },
+        "remove_confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "The question before the row leaves the list: its files stay in the saved folder (not in an unsaved rename).",
+          "x-shown": true
+        },
         "service": {
           "$ref": "#/$defs/PlaylistService",
           "description": "The row's service.",
@@ -10233,7 +10360,8 @@
         "info_tone",
         "setup_text",
         "setup_tone",
-        "lossless_text"
+        "lossless_text",
+        "remove_confirm"
       ],
       "type": "object"
     },
@@ -18901,6 +19029,11 @@
           "type": "integer",
           "x-shown": false
         },
+        "going": {
+          "description": "How many rows go back (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
         "moving": {
           "description": "How many files go back.",
           "type": "integer",
@@ -18917,6 +19050,11 @@
             "$ref": "#/$defs/UndoRow"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows.",
+          "type": "integer",
           "x-shown": true
         },
         "title": {
@@ -18944,7 +19082,9 @@
         "rows",
         "moving",
         "warning",
-        "nothing_left"
+        "nothing_left",
+        "going",
+        "skipped"
       ],
       "type": "object"
     },

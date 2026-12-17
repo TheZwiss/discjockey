@@ -11,7 +11,7 @@ const info = (name: string, n: number) => ({ name, owner_name: 'DJ One', yours: 
   readable: true, image_url: null, track_count: n, hint: 'Make your own copy.' });
 // the words the engine adds to a row and a track (the window code under test does not read them: the engine's parity
 // cases pin them)
-const ROW_WORDS = { info_text: '', info_tone: 'muted' as const, setup_text: '', setup_tone: 'muted' as const,
+const ROW_WORDS = { remove_confirm: { title: '', body: '', confirm_label: '', tone: 'danger' as const }, info_text: '', info_tone: 'muted' as const, setup_text: '', setup_tone: 'muted' as const,
   lossless_text: null };
 const MARKS = { badge: false, note_text: null };
 // the contract example (playlists())
@@ -34,7 +34,8 @@ const loaded = loadedFrom(EXAMPLE);
 const ADDED: AddedPlaylist = { playlist_id: '37i9dQZF1DXcBWIGoYBM5M',
   service: 'spotify', service_name: 'Spotify',
   link: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', info: info('Name of 37i9', 0), tracks: 0,
-  readable: true, suggested_folder: 'Name_of_37i9', hint: null };
+  readable: true, suggested_folder: 'Name_of_37i9', hint: null,
+  info_text: '', info_tone: 'muted', found_text: '', read_text: '' };
 
 describe('lines()', () => {
   it('turns the contract example into lines, top first', () => {
@@ -181,8 +182,9 @@ describe('row texts', () => {
 // the contract example (preview_playlist_change), with the nit as the backend sends it
 const MOVES: PreviewAnswer = {
   ok: true, kind: 'moves', headline: '1 track change folder',
-  folders: [{ folder: 'Powertrance', before: 1, after: 2 }, { folder: 'Hard_Bounce', before: 4, after: 3 }],
-  tidy: null, renames: [], reroutes: [], new_downloads: 0, days: 0, stopped: 0, unknown: [],
+  folders: [{ folder: 'Powertrance', before: 1, after: 2, delta: 1, shown: true },
+    { folder: 'Hard_Bounce', before: 4, after: 3, delta: -1, shown: true }],
+  tidy: null, renames: [], reroutes: [], routes: [], reroutes_text: null, new_downloads: 0, days: 0, stopped: 0, unknown: [],
   checklist: ['No downloads, no Qobuz quota used', 'Nothing is deleted'], problem: null,
   lines: [], version: '481d45b7d451c816dd949d1a86b559bf9083ef5d02f69831f870dafbccffc36b', items: [],
 };
@@ -270,7 +272,7 @@ describe('panel texts', () => {
     expect(overlapCards([], rows)).toEqual([]);
   });
   it('the move view: changed folders with their count after and the difference, on one scale', () => {
-    const f = (folder: string, before: number, after: number) => ({ folder, before, after });
+    const f = (folder: string, before: number, after: number) => ({ folder, before, after, delta: after - before, shown: after !== before });
     expect(folderBars([f('S', 23, 50), f('H', 38, 38), f('P', 288, 284), f('B', 291, 271)])).toEqual({
       rows: [{ folder: 'S', after: 50, delta: 27 }, { folder: 'P', after: 284, delta: -4 },
         { folder: 'B', after: 271, delta: -20 }], max: 27 });
@@ -308,7 +310,7 @@ describe('the switch (issue 38)', () => {
   // as saved: Powertrance switched off and never read (no info, no count, a quality of zeros)
   const saved = loadedFrom({ ...EXAMPLE, rows: [EXAMPLE.rows[0], { ...EXAMPLE.rows[1], enabled: false, info: null,
     tracks: null, quality: NONE }] });
-  const f = (folder: string, before: number, after: number) => ({ folder, before, after });
+  const f = (folder: string, before: number, after: number) => ({ folder, before, after, delta: after - before, shown: after !== before });
 
   it('on → off → on before saving is clean, and so is off → on → off', () => {
     const d = draftFrom(loaded);

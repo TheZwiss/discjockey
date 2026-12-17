@@ -7,7 +7,7 @@ read the playlists, start a sync, save a limit or scan the library. The meanings
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import (ByQuality, EmptyKind, ErrorKind, LibraryFilter, PlaylistService, ProblemKind, Quality,
+from .common import (ByQuality, Confirm, EmptyKind, ErrorKind, LibraryFilter, PlaylistService, ProblemKind, Quality,
                      Result, SettingKey, StatusLine, Tone, TrackRow, Which)
 from .kernel import F, alias, shape
 from .todo import AutoUpgradeBlock, FileState, TrackLink
@@ -900,6 +900,8 @@ class PlaylistRow(TypedDict):
     setup_tone: Annotated[Tone, F("`muted` when the row is switched off, else as `info_tone`.")]
     lossless_text: Annotated[str | None, F("\"{lossless} of {n} lossless\" over `quality`; null while it counts "
                                           "no track.")]
+    remove_confirm: Annotated[Confirm, F("The question before the row leaves the list: its files stay in the saved "
+                                         "folder (not in an unsaved rename).")]
 
 
 @shape

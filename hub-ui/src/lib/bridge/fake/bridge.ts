@@ -11,7 +11,8 @@ import {
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
 } from './data';
-import { overlapCards, playlistTrackMarks, TIDY_NO_PLAYLISTS } from './playlists';
+import { addedWords, applyOp, changeFolders, listed, moveRoutes, overlapCards, PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS,
+  tracksMove } from './playlists';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, trackPlace } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
@@ -727,6 +728,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   // add_playlist's answer for a pasted link; what it finds is kept (`found`), as the engine keeps each read's info
   // (hub/api.py `_infos`), so a playlist saved right after it lists with its name, owner and tracks, not "not read yet"
   const found = new Map<string, PlaylistInfo>();
+  // a short link or "you/likes" is expanded first (the real engine: sources.expand); here to the sample set / likes
+  const expanded = (url: string) => (url ?? '').trim().replace(/^https?:\/\/on\.soundcloud\.com\/\w+\/?$/i, SOUNDCLOUD_SET_LINK)
+    .replace(/^(https?:\/\/(?:www\.)?soundcloud\.com\/)you\/likes\/?$/i, '$1example-dj/likes');
   async function findPlaylist(url: string) {
     const block = networkBlock();
     if (block) return block;
@@ -743,9 +747,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           image_url: null, track_count: 18, hint: hintOf('qobuz') }, tracks: 18, readable: true,
         suggested_folder: name.replace(/\W+/g, '_'), hint: null }));
     }
-    // a short link or "you/likes" is expanded first (the real engine: sources.expand); here to the sample set / likes
-    const pasted = (url ?? '').trim().replace(/^https?:\/\/on\.soundcloud\.com\/\w+\/?$/i, SOUNDCLOUD_SET_LINK)
-      .replace(/^(https?:\/\/(?:www\.)?soundcloud\.com\/)you\/likes\/?$/i, '$1example-dj/likes');
+    const pasted = expanded(url);
     const sc = /^https?:\/\/(?:www\.)?soundcloud\.com\/([\w-]+(?:\/(?:sets\/[\w-]+(?:\/s-\w+)?|likes))?)\/?$/i.exec(pasted);
     if (sc) {
       if (s.soundcloudUnreadable) return later(700, () => fail('playlist_unreadable', SOUNDCLOUD_UNREADABLE, 'soundcloud'));
@@ -1100,10 +1102,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return later(1200, () => ok({ url: toneUrl(30, 262 + (Math.abs(hash(candidate?.key ?? '')) % 5) * 30),
         path: `/Users/you/Library/Application Support/Discjockey/cache/previews/${candidate?.source}_${candidate?.id}.aiff` }));
     },
-    async add_playlist(url: string) {
+    async add_playlist(url: string, lines?: PlaylistLine[] | null) {
+      // as the engine: a playlist the window's draft lists already is refused before anything is read
+      if (lines && listed(lines, expanded(url))) return fail('exists', PLAYLIST_LISTED);
       const r = await findPlaylist(url);
-      if (r.ok) found.set(r.link, r.info);
-      return r;
+      if (!r.ok) return r;
+      found.set(r.link, r.info);
+      return { ...r, ...addedWords(r) };
     },
     async tidy_preview(_moves?: [number, string][] | null, _every?: boolean, _with_yours?: boolean) { return ok(tidyPreview(s)); },  // (the command line's selection: the fake lists every row)
     async move_batches() { return ok(moveBatches(s)); },
@@ -1111,11 +1116,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const p = undoPreview(s, batch_id);
       return p ? ok(p) : fail('refused', NO_BATCH);
     },
-    // the window always sends its lines and `read_unread`; the command line's `op` is not part of the window's fake
-    async preview_playlist_change(lines: PlaylistLine[] | null, _op?: PlaylistOp | null, _read_unread?: boolean) {
+    // the window sends its lines, an `add` or `rename` `op` on them (the engine refuses with the list's own words and
+    // answers the lines after the change) and `read_unread`; the command line's other ops are not part of the fake
+    async preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, _read_unread?: boolean) {
+      const base = lines ?? s.playlists.map((p) => ({ folder: p.folder, link: p.link, enabled: p.enabled }));
+      const made = op ? applyOp(base, op, LINK_REFUSED) : null;
+      if (made && !made.ok) return fail('refused', made.message);
       const block = networkBlock();
       if (block) return block;
-      const asked = lines ?? s.playlists.map((p) => ({ folder: p.folder, link: p.link, enabled: p.enabled }));
+      const asked = made ? made.lines : base;
       return later(300, () => ok(changePreview(asked)));
     },
 
@@ -1147,9 +1156,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }
       return ok({ stopped: false });
     },
-    // the window always sends its lines and no `op` or `plan_id`: those are the command line's, which the fake does not make
-    async save_playlists(lines: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, _op?: PlaylistOp | null,
+    // the window sends its lines, or (Setup's step) one `add` `op` on the file's rows as they are now: no version to
+    // hold, so no change since the step loaded the list can refuse it; `plan_id` is the command line's
+    async save_playlists(lines0: PlaylistLine[] | null, loaded_version: string | null, files?: SaveFiles | null, op?: PlaylistOp | null,
       _plan_id?: string | null) {
+      const made = lines0 === null && op ? applyOp(s.playlists.map((p) => ({ folder: p.folder, link: p.link, enabled: p.enabled })), op, LINK_REFUSED) : null;
+      if (made && !made.ok) return fail('refused', made.message);
+      const lines = lines0 ?? (made && made.ok ? made.lines : null);
       if (lines === null) return fail('refused', 'Send the playlist rows or one change to save.');
       const problem = linesProblem(lines);
       if (problem) return fail('refused', problem);
@@ -1868,10 +1881,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
 
   function changePreview(lines: PlaylistLine[]): ChangePreview {
     const answer = changeAnswer(lines);
-    return { ...answer, items: saveItems(answer) };
+    // the engine's views.playlist_change: the folders with their delta and whether to show it, the reroutes by route
+    return { ...answer, folders: changeFolders(answer.folders, lines), routes: moveRoutes(answer.reroutes),
+      reroutes_text: tracksMove(answer.reroutes.length), items: saveItems(answer) };
   }
 
-  function changeAnswer(lines: PlaylistLine[]): Omit<ChangePreview, 'items'> {
+  function changeAnswer(lines: PlaylistLine[]): Omit<ChangePreview, 'items' | 'folders' | 'routes' | 'reroutes_text'>
+    & { folders: { folder: string; before: number; after: number }[] } {
     const checklist = (n: number, moves: boolean) => [n ? `${n} download${n === 1 ? '' : 's'}, counted toward your Qobuz limit`
       : 'No downloads, no Qobuz quota used', 'Nothing is deleted',
     ...(moves ? ['Files move only if you choose to', 'Moves can be undone on this page'] : ['Happens at the next sync, not right away'])];

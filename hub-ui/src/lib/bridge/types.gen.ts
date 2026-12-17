@@ -2856,6 +2856,11 @@ export type PlaylistRow = {
   setup_tone: Tone;
   /** "{lossless} of {n} lossless" over `quality`; null while it counts no track. */
   lossless_text: string | null;
+  /**
+   * The question before the row leaves the list: its files stay in the saved folder (not in an unsaved
+   * rename).
+   */
+  remove_confirm: Confirm;
 };
 /** A track on the playlists page. */
 export type PlaylistTrack = {
@@ -3838,7 +3843,8 @@ export type PreviewAnswer = {
 };
 /**
  * `add_playlist(url)`: a pasted link read through its service's reader. Add the row with `link` and
- * `suggested_folder`.
+ * `suggested_folder`. With the window's draft (`lines`) a playlist it lists already is refused `exists`
+ * instead.
  */
 export type AddedPlaylist = {
   /** The playlist's ref (see `playlists()`). */
@@ -3859,6 +3865,23 @@ export type AddedPlaylist = {
   suggested_folder: string;
   /** When not readable: the service's words, the same as `info.hint`; else null. */
   hint: string | null;
+  /**
+   * The new row's line while it is switched on, as `playlists()` words a row's: its name and owner, or the
+   * service's hint for a playlist it won't show.
+   */
+  info_text: string;
+  /** `problem` when `info_text` is the service's hint, else `muted`. */
+  info_tone: Tone;
+  /**
+   * The found card's line: "{service} · {owner} · {n} tracks" (a part not known is left out; `n` is
+   * `info.track_count`, else `tracks`).
+   */
+  found_text: string;
+  /**
+   * What reading it takes: "Discjockey reads it through your YouTube login" for Liked music, else "Discjockey
+   * can read this playlist".
+   */
+  read_text: string;
 };
 /**
  * What a playlist edit would do: `moves` or `rename` (files would sit in another folder), `reroute` (only
@@ -3874,6 +3897,13 @@ export type ChangePreviewFolder = {
   before: number;
   /** Its files after (0 for a switched-off playlist's folder). */
   after: number;
+  /** `after` minus `before`. */
+  delta: number;
+  /**
+   * Whether the change is one to show: the count changes and the folder's playlist is switched on in `lines`
+   * (a switched-off playlist keeps its files, so its folder is no change).
+   */
+  shown: boolean;
 };
 /**
  * A folder rename on disk a save could do: one per playlist whose folder name changes other than in case and
@@ -4057,6 +4087,10 @@ export type UndoPreview = {
   warning: string[];
   /** No row can go back: the page offers no Undo. */
   nothing_left: boolean;
+  /** How many rows go back (those with no `skip`). */
+  going: number;
+  /** How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows. */
+  skipped: number;
   /**
    * The id of the undo batch that put these moves back already, when nothing of them can go back now (the undo
    * refuses it). Absent otherwise.
@@ -4236,6 +4270,15 @@ export type PlaylistOp = {
   /** `edit`: the full path of a playlists file whose lines replace the list; read when the change is made. */
   file?: string;
 };
+/** The tracks without a file that land in another folder by one route. */
+export type MoveRoute = {
+  /** The folder they would have gone to. */
+  from: string;
+  /** The folder they go to. */
+  to: string;
+  /** The tracks on this route, in the backend's order. */
+  tracks: ChangeReroute[];
+};
 /**
  * `preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op`
  * to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once
@@ -4248,8 +4291,8 @@ export type ChangePreview = {
   /** Ready to show. */
   headline: string;
   /**
-   * The folders whose file count changes (a switched-off playlist's folder has `after` 0 and is not shown as a
-   * change).
+   * The folders the change touches, each with its counts; `shown` says which are a change to show (a switched-
+   * off playlist's folder has `after` 0 and is not).
    */
   folders: ChangePreviewFolder[];
   /** The files this change would put in another folder, null when none. */
@@ -4258,6 +4301,10 @@ export type ChangePreview = {
   renames: RenameOffer[];
   /** Tracks without a file yet that will land in another folder. */
   reroutes: ChangeReroute[];
+  /** The reroutes grouped by route, the biggest route first, equal ones in the backend's order. */
+  routes: MoveRoute[];
+  /** "1 track moves" / "{n} tracks move" over `reroutes`; null when none. */
+  reroutes_text: string | null;
   /** How many tracks are new to download. */
   new_downloads: number;
   /** How many days of downloads that is. */

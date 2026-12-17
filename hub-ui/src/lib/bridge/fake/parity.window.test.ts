@@ -10,8 +10,9 @@ import {
   lastDownload, serviceStatus, suggestion, todayLine, verdict, warningRows, zoneIndex,
 } from '../../../pages/limits/limitsModel';
 import {
-  foldTrack, infoLine, losslessText, overlapCards, setupLine, type DraftRow,
+  folderBars, foldTrack, infoLine, losslessText, moveRoutes, overlapCards, setupLine, switchedOffFolders, type DraftRow,
 } from '../../../pages/playlists/changeModel';
+import { folderProblem, hasLink, readLine } from '../../components/addRowModel';
 import { CASES, type ParityCase } from './parityCases';
 
 /** Cases with no window twin: the engine's own function, or one that lives inside a component. */
@@ -21,6 +22,14 @@ const ENGINE_ONLY = new Set([
   'zone_range_first', 'zone_range_middle', 'zone_range_last', // RiskScale's `range`, inside the component
   'signal_latest_this_year', 'signal_latest_other_year', // the line inside warningRows
   'suggestion_tie_first_in_order', // the window's sort names the later of two equal kinds, by its comparator
+  // the engine's own rules, where the window's differ: NFC and casefold for names, `sources.recognise` for "listed"
+  // (a link no source recognises is never listed: the window's raw-link and `playlist[/:]` fallbacks go with W9)
+  'folder_problem_nfd_vs_nfc', 'listed_unrecognised_link_engine_only',
+  // the words and counts inside a component's template or script, with no function of their own
+  ...['count_from_info', 'count_from_tracks', 'one_track', 'no_info', 'no_count', 'no_owner', 'collaborative'].map((s) => `found_line_${s}`),
+  'tracks_move_0', 'tracks_move_1', 'tracks_move_7', // ChangePanel's head of the moves list
+  'remove_confirm_folder', 'remove_confirm_saved_folder_with_a_space', // Page.svelte's removeRow
+  'undo_counts_all_go', 'undo_counts_some_skipped', 'undo_counts_all_skipped', 'undo_counts_none', // MovesPanel's two filters
 ]);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -55,6 +64,7 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   day_tooltip: (day: string, used: number, zone: string) => barTooltip(day, used, zone),
   downloads_count: (n: number) => plural(n, 'download'),
   ...playlistAdapters(),
+  ...changeAdapters(),
 };
 
 /** The Playlists page (V6.10): a window row from the case's snippet, the window's `bad` tone as the engine's `problem`. */
@@ -70,6 +80,23 @@ function playlistAdapters(): Record<string, (...args: any[]) => unknown> { // es
     playlist_track_marks: (t: Obj) => { const f = foldTrack(t as PlaylistTrack); return { badge: f.badge !== null, note_text: f.note }; },
     overlap_cards: (overlaps: Obj[], rows: Obj[]) => overlapCards(overlaps as never, rows.map((r) => ({ folder: r.folder, tracks: null })))
       .map((c) => ({ folder: c.folder, go_to: c.goTo, tracks: c.lost, split: c.goTo.length > 1, hint_text: c.hint })),
+  };
+}
+
+/** The Playlists page's change and Add (V6.9): the window's own functions on the case's snippets. */
+function changeAdapters(): Record<string, (...args: any[]) => unknown> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const refs = (lines: Obj[]) => lines.map((l) => ({ key: l.link, folder: l.folder, link: l.link }));
+  return {
+    // a window row's key is its link here (the cases keep one line to a link); the engine's own line is `own_link`
+    folder_problem: (name: string, lines: Obj[], ownLink: string | null) => folderProblem(name, refs(lines), ownLink),
+    listed: (lines: Obj[], link: string) => hasLink(refs(lines), link),
+    playlist_read_line: (id: string) => readLine(id === 'youtube_music:LM' ? 'https://music.youtube.com/playlist?list=LM' : `https://open.spotify.com/playlist/${id}`),
+    change_folders: (folders: Obj[], lines: Obj[]) => folders.map((f) => {
+      const row = folderBars([f as never], switchedOffFolders(lines as never)).rows[0];
+      return { ...f, delta: row?.delta ?? f.after - f.before, shown: !!row };
+    }),
+    move_routes: (reroutes: Obj[]) => moveRoutes({ reroutes: reroutes as never })
+      .map((r) => ({ from: r.from, to: r.to, tracks: r.rows.map((t) => ({ track_id: t.track_id })) })),
   };
 }
 

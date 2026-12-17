@@ -4,7 +4,10 @@
 import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloadsCount, extraOptions, lastDownload,
   signalLatest, todayLine, verdictSub, verdictTitle, zoneIndex, zoneRange, zoneTone, backlog, compareDays, compareRun,
   serviceStatus, signalsByKind, suggestion } from './limitsWords';
-import { overlapCards, playlistInfo, playlistLossless, playlistSetup, playlistTrackMarks } from './playlists';
+import {
+  changeFolders, folderProblem, listed, moveRoutes, overlapCards, playlistFoundLine, playlistInfo, playlistLossless,
+  playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm, tracksMove, undoCounts,
+} from './playlists';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const PARITY: Record<string, (...args: any[]) => unknown> = {
@@ -34,4 +37,13 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   playlist_lossless: playlistLossless,
   playlist_track_marks: playlistTrackMarks,
   overlap_cards: overlapCards,
+  playlist_found_line: playlistFoundLine,
+  playlist_read_line: playlistReadLine,
+  change_folders: changeFolders,
+  move_routes: moveRoutes,
+  tracks_move: tracksMove,
+  folder_problem: folderProblem,
+  listed,
+  playlist_remove_confirm: removeConfirm,
+  undo_counts: undoCounts,
 };

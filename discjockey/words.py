@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 
 from . import convert, rbstep, report
+from .playlists_file import LIKED_MUSIC_REF
 from .hub.outcomes import person_step
 from .rekordbox.preview import REASON_WORDS
 
@@ -1128,3 +1129,34 @@ def overlap_hint(go_to: list[Mapping]) -> str:
     if len(go_to) == 1:
         return f"lands in {go_to[0]['to']}"
     return " · ".join(f"{g['count']} in {g['to']}" for g in go_to)
+
+
+PLAYLIST_REMOVE_TITLE = "Remove this playlist from Discjockey?"
+PLAYLIST_REMOVE_LABEL = "Remove"
+PLAYLIST_READ_LIKED = "Discjockey reads it through your YouTube login"
+PLAYLIST_READ_OTHER = "Discjockey can read this playlist"
+
+
+def playlist_remove_body(folder: str) -> str:
+    """What a removed playlist leaves behind: its files, in the folder the list has saved for it."""
+    return f"Its files stay in Library/{folder}."
+
+
+def playlist_found_line(added: Mapping) -> str:
+    """The found card's line for an added playlist: "Qobuz · Example Curator · 18 tracks" (the service, the owner and
+    the track count: `info.track_count`, else `tracks`; a part that is not known is left out)."""
+    info, tracks = added.get("info"), added.get("tracks")
+    count = info["track_count"] if info and info["track_count"] is not None else tracks
+    parts = (added["service_name"], _playlist_owner(info) if info else "",
+             "" if count is None else plural(count, "1 track", "{n} tracks"))
+    return " · ".join(part for part in parts if part)
+
+
+def playlist_read_line(playlist_id: str) -> str:
+    """What reading a found playlist takes: Liked music goes through the YouTube login, any other is just read."""
+    return PLAYLIST_READ_LIKED if playlist_id == LIKED_MUSIC_REF else PLAYLIST_READ_OTHER
+
+
+def tracks_move(n: int) -> str | None:
+    """The head of the tracks that land in another folder later: "1 track moves" / "7 tracks move"; None when none."""
+    return plural(n, "1 track moves", "{n} tracks move") if n else None

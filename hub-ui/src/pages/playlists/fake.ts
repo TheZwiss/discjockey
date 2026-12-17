@@ -1,6 +1,7 @@
 // Playlists fake scenarios (fake mode only). Open them with ?scenario=playlists:<name>.
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import { isoLocal, pathOf, type FakeMove, type FakeState, type FakeTrack } from '$lib/bridge/fake/data';
+import { undoCounts } from '$lib/bridge/fake/playlists';
 import { hasFile, outOfPlace } from '$lib/bridge/fake/tidy';
 import type { UndoPreview } from '$lib/bridge/types';
 
@@ -118,21 +119,23 @@ const fake: PageFake = {
         { kind: 'folder', files: 7, label: 'Sets_2025', from: 'Sets_2025', to: 'Old_Sets',
           skip: { reason: 'playlist_renamed', text: "The playlist isn't called Sets_2025 any more" } },
       ];
-      return { ...r, rows: [...r.rows.filter((x) => !x.skip), ...skips] };
+      const rows = [...r.rows.filter((x) => !x.skip), ...skips];
+      const [going, skipped] = undoCounts(rows);
+      return { ...r, rows, going, skipped };
     },
     // with no playlists there is nothing to overlap (the base fake derives overlaps from its tracks)
     playlists: (ctx, base) => async () => {
       const r = await base();
       return r.ok && !ctx.s.playlists.length ? { ...r, overlaps: [], overlap_cards: [] } : r;
     },
-    preview_playlist_change: (ctx, base) => async (lines) => {
-      const r = await base(lines);
+    preview_playlist_change: (ctx, base) => async (lines, op, read_unread) => {
+      const r = await base(lines, op, read_unread);
       const out = r.ok && previewProblem.has(ctx.s) ? { ...r, problem: PROBLEM } : r;
       return slowPreview.has(ctx.s) ? ctx.later(2200, () => out) : out;
     },
-    save_playlists: (ctx, base) => async (lines, loaded_version, files) => {
+    save_playlists: (ctx, base) => async (lines, loaded_version, files, op, plan_id) => {
       if (changedElsewhere.has(ctx.s)) { changedElsewhere.delete(ctx.s); ctx.s.version++; }
-      return base(lines, loaded_version, files);
+      return base(lines, loaded_version, files, op, plan_id);
     },
   },
 };

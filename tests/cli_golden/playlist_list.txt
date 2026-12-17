@@ -5,9 +5,9 @@ Overlap cards  none
 Empty          none
 
 Rows
-Place  Folder       Link                                                      Playlist id             Service  Service name  Enabled  Needs setting  Tracks  Quality                                                   Info          Info tone  Setup text    Setup tone  Lossless text
-1      Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       none
-2      Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       none
+Place  Folder       Link                                                      Playlist id             Service  Service name  Enabled  Needs setting  Tracks  Quality                                                   Info          Info tone  Setup text    Setup tone  Lossless text  Remove confirm
+1      Hard_Bounce  https://open.spotify.com/playlist/0DiscjockeyExampleList  0DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       none           title: Remove this playlist from Discjockey?, body: Its files stay in Library/Hard_Bounce., confirm_label: Remove, tone: danger
+2      Powertrance  https://open.spotify.com/playlist/3DiscjockeyExampleList  3DiscjockeyExampleList  spotify  Spotify       yes      none           none    lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0  not read yet  muted      not read yet  muted       none           title: Remove this playlist from Discjockey?, body: Its files stay in Library/Powertrance., confirm_label: Remove, tone: danger
 2 of 2 shown
 
 Tidy

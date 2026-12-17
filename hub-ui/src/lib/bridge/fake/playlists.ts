@@ -1,8 +1,12 @@
 // Fake mode only: the Playlists page's words and decisions, one function for each of discjockey/words.py and
 // hub/views.py that says a fact of the list (phase 6, V6.10). Same names (camelCase where the engine's differ), same
 // arguments, same answers: the parity cases (tests/fixtures/parity/playlists.json) run each one here and in Python.
-import type { ByQuality, PlaylistInfo, PlaylistOverlap, PlaylistRow, SettingKey, Tone } from '../types';
+import type {
+  AddedPlaylist, ByQuality, ChangePreviewFolder, ChangeReroute, Confirm, MoveRoute, PlaylistInfo, PlaylistLine, PlaylistOp,
+  PlaylistOverlap, PlaylistRow, SettingKey, Tone, UndoRow,
+} from '../types';
 import { plural } from '../../format';
+import { canonicalLink, recognise } from './recognise';
 
 export const PLAYLIST_OFF_LINE = 'switched off · files stay';
 export const PLAYLIST_NOT_READ = 'not read yet';
@@ -61,4 +65,119 @@ export function overlapCards(overlaps: PlaylistOverlap[], rows: Pick<PlaylistRow
     return { folder, go_to, tracks, split: go_to.length > 1,
       hint_text: go_to.length === 1 ? `lands in ${go_to[0].to}` : go_to.map((g) => `${g.count} in ${g.to}`).join(' · ') };
   });
+}
+
+// ---------- the change half (phase 6, V6.9): the draft's refusals, the change's folders and routes, the confirms ----------
+
+/** playlist_words.FOLDER_* and PLAYLIST_* (the words of the list's rules) */
+export const FOLDER_NEEDED = 'A folder name is needed.';
+export const FOLDER_SLASH = 'A folder name can\'t contain "/".';
+export const FOLDER_PICK_ANOTHER = 'Pick another folder name.';
+export const PLAYLIST_LISTED = 'This playlist is already in your list.';
+export const PLAYLIST_REMOVE_TITLE = 'Remove this playlist from Discjockey?';
+export const PLAYLIST_REMOVE_LABEL = 'Remove';
+export const LIKED_MUSIC_REF = 'youtube_music:LM';
+
+/** names.fold: NFC and case-insensitive (`toLowerCase` is casefold but for a few letters such as ß). */
+const fold = (s: string) => s.normalize('NFC').toLowerCase();
+/** playlists_file._name: a folder as the list keeps it. */
+const nameOf = (s: string) => s.normalize('NFC').trim();
+
+/** words.playlist_found_line: "Qobuz · Example Curator · 18 tracks", a part not known left out. */
+export function playlistFoundLine(a: Pick<AddedPlaylist, 'service_name' | 'info' | 'tracks'>): string {
+  const n = a.info?.track_count ?? a.tracks;
+  return [a.service_name, a.info ? owner(a.info) : '', n == null ? '' : plural(n, 'track')].filter(Boolean).join(' · ');
+}
+
+/** words.playlist_read_line */
+export function playlistReadLine(playlistId: string): string {
+  return playlistId === LIKED_MUSIC_REF ? 'Discjockey reads it through your YouTube login' : 'Discjockey can read this playlist';
+}
+
+/** views.added_playlist: the answer of add_playlist with its words (the row's line and the found card's). */
+export function addedWords(a: AddedPlaylist | Omit<AddedPlaylist, 'info_text' | 'info_tone' | 'found_text' | 'read_text'>):
+  Pick<AddedPlaylist, 'info_text' | 'info_tone' | 'found_text' | 'read_text'> {
+  return { ...playlistInfo(a), found_text: playlistFoundLine(a), read_text: playlistReadLine(a.playlist_id) };
+}
+
+/** playlists_file.folder_problem: why `name` can't be a playlist's folder, or null. The line whose link is `ownLink`
+ *  may keep its own name (a case-only rename is fine). */
+export function folderProblem(name: string, lines: Pick<PlaylistLine, 'folder' | 'link'>[], ownLink: string | null = null): string | null {
+  const n = name.trim();
+  if (!n) return FOLDER_NEEDED;
+  if (n.includes('/')) return FOLDER_SLASH;
+  if (n === '.' || n === '..') return FOLDER_PICK_ANOTHER;
+  const own = ownLink === null ? null : recognise(ownLink);
+  const other = lines.find((l) => recognise(l.link) !== own && fold(l.folder) === fold(n));
+  return other ? `Another playlist already uses the folder ${other.folder}.` : null;
+}
+
+/** playlists_file.listed (sources.recognise): whether the list already has the playlist `link` names, however written. */
+export function listed(lines: Pick<PlaylistLine, 'link'>[], link: string): boolean {
+  const ref = recognise(link);
+  return ref !== null && lines.some((l) => recognise(l.link) === ref);
+}
+
+/** views.change_folders: each folder with its `delta` and whether the change is one to show (the count changes and the
+ *  folder's playlist is not switched off in `lines`). */
+export function changeFolders(folders: { folder: string; before: number; after: number }[],
+  lines: Pick<PlaylistLine, 'folder' | 'enabled'>[]): ChangePreviewFolder[] {
+  const off = new Set(lines.filter((l) => !l.enabled).map((l) => fold(l.folder)));
+  return folders.map((f) => ({ ...f, delta: f.after - f.before, shown: f.after !== f.before && !off.has(fold(f.folder)) }));
+}
+
+/** views.move_routes: the reroutes grouped by route, the biggest first, equal ones in the order they came in. */
+export function moveRoutes(reroutes: ChangeReroute[]): MoveRoute[] {
+  const routes = new Map<string, MoveRoute>();
+  for (const r of reroutes) {
+    const k = `${r.from}\u0000${r.to}`;
+    if (!routes.has(k)) routes.set(k, { from: r.from, to: r.to, tracks: [] });
+    routes.get(k)!.tracks.push(r);
+  }
+  return [...routes.values()].sort((a, b) => b.tracks.length - a.tracks.length);
+}
+
+/** words.tracks_move */
+export const tracksMove = (n: number): string | null => (n === 0 ? null : n === 1 ? '1 track moves' : `${n} tracks move`);
+
+/** views.playlist_remove_confirm (words.playlist_remove_body): the question before a saved row leaves the list. */
+export function removeConfirm(folder: string): Confirm {
+  return { title: PLAYLIST_REMOVE_TITLE, body: `Its files stay in Library/${folder}.`, confirm_label: PLAYLIST_REMOVE_LABEL, tone: 'danger' };
+}
+
+/** views.undo_counts: (rows that go back, rows that can't) of an undo's rows. */
+export function undoCounts(rows: Pick<UndoRow, 'skip'>[]): [number, number] {
+  const skipped = rows.filter((r) => r.skip !== null).length;
+  return [rows.length - skipped, skipped];
+}
+
+/** What a draft change can be refused with: the engine's words, from `playlists_file.apply` (the fake makes an `add` and
+ *  a `rename`, the two the window sends). */
+export type OpResult = { ok: true; lines: PlaylistLine[] } | { ok: false; message: string };
+
+/** playlists_file.apply for an add or a rename on the draft's lines: the lines after the change, or the refusal. */
+export function applyOp(lines: PlaylistLine[], op: PlaylistOp, linkRefused: string): OpResult {
+  if (op.op === 'add') {
+    const ref = recognise(op.url ?? '');
+    if (ref === null) return { ok: false, message: linkRefused };
+    const link = canonicalLink(ref);
+    if (listed(lines, link)) return { ok: false, message: PLAYLIST_LISTED };
+    const folder = nameOf(op.folder ?? '');
+    const problem = folderProblem(folder, lines);
+    if (problem) return { ok: false, message: problem };
+    const at = Math.min(Math.max(op.at ?? lines.length + 1, 1), lines.length + 1);
+    return { ok: true, lines: [...lines.slice(0, at - 1), { folder, link, enabled: !op.off }, ...lines.slice(at - 1)] };
+  }
+  if (op.op === 'rename') {
+    const text = (op.playlist ?? '').trim();
+    const name = text.startsWith('playlist:') ? text.slice('playlist:'.length).trim() : text;
+    const hits = lines.filter((l) => fold(l.folder) === fold(name));
+    if (hits.length === 0) return { ok: false, message: `None of your playlists is called ${name}.` };
+    if (hits.length > 1) return { ok: false, message: `${name} names more than one of your playlists: say its folder name.` };
+    const folder = nameOf(op.folder ?? '');
+    const problem = folderProblem(folder, lines, hits[0].link);
+    if (problem) return { ok: false, message: problem };
+    return { ok: true, lines: lines.map((l) => (l === hits[0] ? { ...l, folder } : l)) };
+  }
+  return { ok: false, message: 'The fake makes only an add and a rename.' };
 }

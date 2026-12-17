@@ -29,13 +29,14 @@ from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place,
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
-from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, PACE, SPOTIFY_STATE,
+from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, PACE, PLAYLIST_REMOVE_LABEL,
+                     PLAYLIST_REMOVE_TITLE, SPOTIFY_STATE,
                      SPOTIFY_STATE_NO_NAME, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY, backlog_line, backlog_unit, card_status_text,
                      clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text, downloads_count,
                      estimate_text, extra_label, instead_of, last_download, limit_suggestion, minutes_estimate,
-                     overlap_hint, person_steps, playlist_info_line, playlist_lossless, playlist_setup_line,
-                     playlist_track_note, plural, short_day, signal_latest, signal_title, today_line, verdict_sub,
-                     verdict_title, watched_text, zone_range)
+                     overlap_hint, person_steps, playlist_found_line, playlist_info_line, playlist_lossless,
+                     playlist_read_line, playlist_remove_body, playlist_setup_line, playlist_track_note, plural, short_day, signal_latest, signal_title, today_line,
+                     tracks_move, verdict_sub, verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -2962,6 +2963,12 @@ def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> di
             "skipped": skipped, "stopped": r.stopped}
 
 
+def undo_counts(rows: list[dict]) -> tuple[int, int]:
+    """(rows that go back, rows that can't: `skip` set) of an undo's rows."""
+    skipped = sum(1 for r in rows if r["skip"] is not None)
+    return len(rows) - skipped, skipped
+
+
 def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str] = (),
                  title: str | None = None) -> dict:
     """What an undo would do (`moves` as `tidy.undo_preview` plans them, some already skipped with a reason).
@@ -2986,8 +2993,9 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
     folder = next((m for m in running if m.kind == "folder"), None)
     if folder is not None:
         warning.append(UNDO_RENAME.format(old=_rel(folder.dst)))
+    going, skipped = undo_counts(rows)
     answer = {"batch_id": batch.id, "title": title if title is not None else batch_title(batch), "rows": rows,
-              "moving": moving, "warning": warning, "nothing_left": not running}
+              "moving": moving, "warning": warning, "nothing_left": not running, "going": going, "skipped": skipped}
     if (by := batch.undone_already) is not None:
         answer["undone_by"] = by
     return answer
@@ -3038,8 +3046,23 @@ def playlist_setup(row: Mapping) -> dict:
 
 
 def playlist_row_lines(row: dict) -> dict:
-    """The words of one built Playlists row: its info and Setup lines with their colours, and its lossless text."""
-    return {**playlist_info(row), **playlist_setup(row), "lossless_text": playlist_lossless(row["quality"])}
+    """The words of one built Playlists row: its info and Setup lines with their colours, its lossless text and the
+    question before it leaves the list (its files stay in the saved folder, `row["folder"]`)."""
+    return {**playlist_info(row), **playlist_setup(row), "lossless_text": playlist_lossless(row["quality"]),
+            "remove_confirm": playlist_remove_confirm(row["folder"])}
+
+
+def playlist_remove_confirm(folder: str) -> dict:
+    """The question before a saved row leaves the list: its files stay in `folder`, the folder the list has saved."""
+    return {"title": PLAYLIST_REMOVE_TITLE, "body": playlist_remove_body(folder), "confirm_label": PLAYLIST_REMOVE_LABEL,
+            "tone": "danger"}
+
+
+def added_playlist(added: dict) -> dict:
+    """`api.add_playlist`'s answer with the words of the found card and of the new row: the row's line and colour (as a
+    switched-on row of the list says it), the card's line and what reading it takes."""
+    return {**added, **playlist_info(added), "found_text": playlist_found_line(added),
+            "read_text": playlist_read_line(added["playlist_id"])}
 
 
 def overlap_cards(overlaps: list[dict], rows: list[dict]) -> list[dict]:
@@ -3199,7 +3222,29 @@ def playlist_change(old: list, new: list, tracks_by_id: dict, state: dict, files
     tidy = {"headline": save_headline, "rows": [tidy_row(r, tracks[r.track_id], cover, _by_rename(r, renames))
                                                 for r in tidy_list],
             "rekordbox": list(REKORDBOX_NOTES), "undo_note": UNDO_NOTE} if tidy_list else None
+    lines = [{"folder": r.folder, "link": r.link, "enabled": r.enabled} for r in new]
     return {"kind": kind, "headline": headline,
-            "folders": [{"folder": f, "before": c.before.get(f, 0), "after": c.after.get(f, 0)} for f in folders],
-            "tidy": tidy, "renames": rename_items, "reroutes": reroutes, "new_downloads": len(c.new), "days": days,
-            "stopped": len(c.stopped), "unknown": c.unknown, "checklist": checklist}
+            "folders": change_folders([{"folder": f, "before": c.before.get(f, 0), "after": c.after.get(f, 0)}
+                                       for f in folders], lines),
+            "tidy": tidy, "renames": rename_items, "reroutes": reroutes, "routes": move_routes(reroutes),
+            "reroutes_text": tracks_move(len(reroutes)), "new_downloads": len(c.new), "days": days,
+            "stopped": len(c.stopped), "unknown": c.unknown, "checklist": checklist, "lines": lines}
+
+
+def change_folders(folders: list[dict], lines: list[dict]) -> list[dict]:
+    """A change's folders with `delta` (after - before) and `shown`: whether the change is one to show. A folder whose
+    count stays is none, and neither is the folder of a playlist that is switched off in `lines`: the engine counts a
+    folder's songs by the playlists that are on, so it always "loses" them all, but its files go nowhere (issue 38)."""
+    off = {fold(line["folder"]) for line in lines if not line["enabled"]}
+    return [{**f, "delta": f["after"] - f["before"],
+             "shown": f["after"] != f["before"] and fold(f["folder"]) not in off} for f in folders]
+
+
+def move_routes(reroutes: list[dict]) -> list[dict]:
+    """The tracks that land in another folder later, grouped by route (from, to), the biggest route first, equal ones in
+    the order the reroutes came in."""
+    routes: dict[tuple[str, str], list[dict]] = {}
+    for r in reroutes:
+        routes.setdefault((r["from"], r["to"]), []).append(r)
+    return [{"from": frm, "to": to, "tracks": tracks}
+            for (frm, to), tracks in sorted(routes.items(), key=lambda kv: -len(kv[1]))]

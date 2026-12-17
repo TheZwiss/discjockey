@@ -948,6 +948,85 @@ describe('fake backend: Qobuz playlists (stage 3)', () => {
   });
 });
 
+describe('fake Playlists draft (issue 39 V6.9): the engine\'s refusals, change words and confirms', () => {
+  const make = () => {
+    const evs: HubEvent[] = [];
+    return { f: createFakeBridge('normal', { speed: 100, emit: (e) => evs.push(e) }), evs };
+  };
+  const SP = 'https://open.spotify.com/playlist/';
+  const FRESH = `${SP}${'4'.repeat(22)}`;
+
+  it('add_playlist refuses a playlist the draft lists, however it is written, and carries its words otherwise', async () => {
+    const { f } = make();
+    const pl = await f.playlists();
+    if (!pl.ok) throw new Error();
+    const draft = pl.rows.map((r) => ({ folder: r.folder, link: r.link, enabled: r.enabled }));
+    expect(await f.add_playlist(`${draft[0].link}?si=zzz`, draft)).toMatchObject({
+      ok: false, kind: 'exists', message: 'This playlist is already in your list.' });
+    const spotify = draft.find((l) => l.link.startsWith(SP))!;
+    expect(await f.add_playlist(`spotify:playlist:${spotify.link.slice(SP.length)}`, draft)).toMatchObject({ ok: false, kind: 'exists' });
+    expect(await f.add_playlist(spotify.link)).toMatchObject({ ok: true });  // `playlist check` names no draft
+    const added = await f.add_playlist(FRESH, draft);
+    if (!added.ok) throw new Error();
+    expect(added).toMatchObject({ info_text: '"Name of 4444" · yours', info_tone: 'muted', found_text: 'Spotify · yours · 24 tracks',
+      read_text: 'Discjockey can read this playlist' });
+  });
+
+  it('preview_playlist_change applies an add and a rename to the draft, refusing with the list\'s own words', async () => {
+    const { f } = make();
+    const pl = await f.playlists();
+    if (!pl.ok) throw new Error();
+    const draft = pl.rows.map((r) => ({ folder: r.folder, link: r.link, enabled: r.enabled }));
+    const add = (folder: string, url = FRESH) => f.preview_playlist_change(draft, { op: 'add', url, folder }, true);
+    const rename = (folder: string) => f.preview_playlist_change(draft, { op: 'rename', playlist: `playlist:${draft[0].folder}`, folder }, true);
+    expect(await add('Fresh', `${draft[0].link}?si=1`)).toMatchObject({ ok: false, kind: 'refused', message: 'This playlist is already in your list.' });
+    for (const [folder, words] of [['', 'A folder name is needed.'], ['a/b', 'A folder name can\'t contain "/".'], ['..', 'Pick another folder name.'],
+      [draft[1].folder.toUpperCase(), `Another playlist already uses the folder ${draft[1].folder}.`]] as const) {
+      expect(await add(folder), folder).toMatchObject({ ok: false, message: words });
+      expect(await rename(folder), folder).toMatchObject({ ok: false, message: words });
+    }
+    const nfd = 'Cafe\u0301';
+    const added = await add(`  ${nfd} `);
+    if (!added.ok) throw new Error();
+    expect(added.lines.at(-1)).toEqual({ folder: 'Caf\u00e9', link: FRESH, enabled: true });
+    const renamed = await rename(draft[0].folder.toLowerCase());  // its own name in another case is fine
+    if (!renamed.ok) throw new Error();
+    expect(renamed.lines[0].folder).toBe(draft[0].folder.toLowerCase());
+  });
+
+  it('the change carries each folder\'s delta and whether to show it, its routes and the head of them', async () => {
+    const { f } = make();
+    const pl = await f.playlists();
+    if (!pl.ok) throw new Error();
+    const draft = pl.rows.map((r) => ({ folder: r.folder, link: r.link, enabled: r.enabled }));
+    const off = await f.preview_playlist_change(draft.map((l, i) => (i === 0 ? { ...l, enabled: false } : l)), null, true);
+    if (!off.ok) throw new Error();
+    expect(off.folders.every((x) => x.delta === x.after - x.before)).toBe(true);
+    expect(off.folders.find((x) => x.folder === draft[0].folder)).toMatchObject({ shown: false });  // a switched-off playlist's folder is no change to show
+    const swapped = await f.preview_playlist_change([draft[1], draft[0], ...draft.slice(2)], null, true);
+    if (!swapped.ok) throw new Error();
+    expect(swapped.routes.flatMap((r) => r.tracks).length).toBe(swapped.reroutes.length);
+    const n = swapped.reroutes.length;
+    expect(swapped.reroutes_text).toBe(n === 0 ? null : n === 1 ? '1 track moves' : `${n} tracks move`);
+  });
+
+  it('a saved row carries its remove question with its saved folder; an add op saves without lines or a version', async () => {
+    const { f, evs } = make();
+    const pl = await f.playlists();
+    if (!pl.ok) throw new Error();
+    expect(pl.rows.map((r) => r.remove_confirm.body)).toEqual(pl.rows.map((r) => `Its files stay in Library/${r.folder}.`));
+    expect(pl.rows[0].remove_confirm).toMatchObject({ title: 'Remove this playlist from Discjockey?', confirm_label: 'Remove', tone: 'danger' });
+    expect(await f.save_playlists(null, null, null, { op: 'add', url: `${pl.rows[0].link}?si=1`, folder: 'Other' })).toMatchObject({
+      ok: false, message: 'This playlist is already in your list.' });
+    const saved = await f.save_playlists(null, null, null, { op: 'add', url: FRESH, folder: 'Setup_Added' });
+    if (!saved.ok) throw new Error();
+    await until(evs, (e) => e.type === 'JobFinished' && e.job_id === saved.job_id);
+    const after = await f.playlists();
+    if (!after.ok) throw new Error();
+    expect(after.rows.map((r) => r.folder)).toEqual([...pl.rows.map((r) => r.folder), 'Setup_Added']);
+  });
+});
+
 describe('fake Sync scope (issue 39 V2.5b)', () => {
   it('a switch persists through sync_scope(): off adds in order with names and labels, on takes it back', async () => {
     const evs: HubEvent[] = [];

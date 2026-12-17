@@ -459,8 +459,8 @@ path (`<support>/cache/previews/<source>_<id>.aiff`); `url` is the media server'
 `file://` address.
 Shape: `PreviewAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
-`add_playlist(url)` — pasted link, a playlist of Spotify, Qobuz, SoundCloud or YouTube Music (`sources.recognise`); its info and tracks are read
-through that service's reader. The link is first run through `sources.expand`: a short SoundCloud link (`on.soundcloud.com/…`) becomes the set's or likes list's link, and `soundcloud.com/you/likes` becomes `<your permalink>/likes` through the SoundCloud login of Settings (the stored line then needs no login; this may ask macOS for the browser's Keychain access). A failure there (or in the read) is an ordinary `ok: false` answer with its `kind` and `service`, never a rejection.
+`add_playlist(url, lines = null)` — pasted link, a playlist of Spotify, Qobuz, SoundCloud or YouTube Music (`sources.recognise`); its info and tracks are read
+through that service's reader. The link is first run through `sources.expand`: a short SoundCloud link (`on.soundcloud.com/…`) becomes the set's or likes list's link, and `soundcloud.com/you/likes` becomes `<your permalink>/likes` through the SoundCloud login of Settings (the stored line then needs no login; this may ask macOS for the browser's Keychain access). A failure there (or in the read) is an ordinary `ok: false` answer with its `kind` and `service`, never a rejection. `lines` is the window's draft (`PlaylistLine`s; the command line never sends it): a playlist the draft lists already (`sources.recognise`'s ref, however the link is written) is refused `exists` with `playlist_words.PLAYLIST_LISTED`, before any reader opens or login is checked. The answer carries the words of the found card and of the new row (`info_text`/`info_tone`, `found_text`, `read_text`).
 Shape: `AddedPlaylist` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 Add the row with `link` and `suggested_folder` (editable). `hint` (when not readable) is the service's words, the same as
 `info.hint`. The answers that are not ok carry the service:
@@ -1256,3 +1256,12 @@ switched on: the Settings choice it needs, "not read yet", the service's hint, e
 download" without a badge); `Playlists.overlap_cards` is `overlaps` by the playlist that loses them (`OverlapCard`,
 `OverlapGoTo`, `hint_text`); `PlaylistsTidy.blocked`/`blocked_text` gate "Tidy up files" when there is no playlist.
 Switched off is the window's own draft word, not an engine line: a saved row's off line is `setup_text`.
+
+The change half of the Playlists page (V6.9): `ChangePreviewFolder` carries `delta` and `shown` (the count changes and its playlist
+is not switched off in `lines`), `ChangePreview.routes` groups `reroutes` by route (`MoveRoute`, biggest first) with
+`reroutes_text` ("1 track moves" / "{n} tracks move"), and `UndoPreview.going`/`skipped` count the rows that go back and
+those that can't. `PlaylistRow.remove_confirm` is the question before a saved row leaves the list (its files stay in the
+saved folder). The draft's own checks are the engine's: `preview_playlist_change(lines, op)` with an `add` or `rename`
+`op` refuses with `playlists_file.folder_problem`'s or `PLAYLIST_LISTED`'s words (`refused`, `message`) and answers the
+`lines` after the change (folder NFC and trimmed); it reads nothing and writes nothing without `read_unread`. Setup's
+step saves one `save_playlists(op={add, url, folder})` to the file's rows as they are, with no lines and no version.

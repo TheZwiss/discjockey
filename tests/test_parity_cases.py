@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 
 from discjockey import accounts, words
+from discjockey import playlists_file as pf
 from discjockey.hub import views
+from discjockey.hub.api import rows_from
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
 
@@ -42,6 +44,17 @@ REGISTRY = {
     "playlist_lossless": words.playlist_lossless,
     "playlist_track_marks": views.playlist_track_marks,
     "overlap_cards": views.overlap_cards,
+    "playlist_found_line": words.playlist_found_line,
+    "playlist_read_line": words.playlist_read_line,
+    "change_folders": views.change_folders,
+    "move_routes": views.move_routes,
+    "tracks_move": words.tracks_move,
+    # the draft's lines as the engine reads them (`rows_from`); `own_link`: the line being renamed, none for an add
+    "folder_problem": lambda name, lines, own_link: pf.folder_problem(
+        name, rows_from(lines), pf.Row("x", own_link).ref if own_link else None),
+    "listed": lambda lines, link: pf.listed(rows_from(lines), link) is not None,
+    "playlist_remove_confirm": views.playlist_remove_confirm,
+    "undo_counts": views.undo_counts,
 }
 
 

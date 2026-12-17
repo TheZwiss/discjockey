@@ -61,7 +61,7 @@ export interface Bridge {
   // read with network (refused with sync_running during any sync)
   search_candidates(track_id: string): Promise<Res<Candidates>>;
   preview(track_id: string, candidate: Candidate): Promise<Res<PreviewAnswer>>;
-  add_playlist(url: string): Promise<Res<AddedPlaylist>>;
+  add_playlist(url: string, lines?: PlaylistLine[] | null): Promise<Res<AddedPlaylist>>;
   /** The window sends its lines and `read_unread` true (a switched-on line not read yet is read once); `lines` null is the
    *  file's own lines, `op` one change to them: the command line's ways, which read nothing without `read_unread` */
   preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean): Promise<Res<ChangePreview>>;

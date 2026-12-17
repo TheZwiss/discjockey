@@ -14,6 +14,7 @@ from discjockey.models import (Action, BatchResult, BatchRow, FetchedPlaylist, M
 from discjockey.planner import ENTRY_KEYS, TidyRow, tidy_rows
 from discjockey import playlists_file as pf
 from discjockey.playlists_file import Loaded, Row
+from discjockey import tidy
 from discjockey.tidy import rename_offer
 from discjockey.run import Prepared
 from discjockey.settings import Account, Settings
@@ -954,6 +955,10 @@ def test_playlists_page_fields():
     off = views.playlists(Loaded([OLD[0], Row("Powertrance", OLD[1].link, False)], "v1", None), {}, {}, PL_STATE)["rows"][1]
     assert (off["setup_text"], off["setup_tone"], off["lossless_text"]) == ("switched off · files stay", "muted", None)
     assert all(isinstance(t["badge"], bool) and "note_text" in t for t in page["overlaps"])
+    # the question before a row leaves the list names the folder the files sit in now, whatever a draft renames it to
+    assert [r["remove_confirm"] for r in page["rows"]] == [
+        {"title": "Remove this playlist from Discjockey?", "body": f"Its files stay in Library/{r['folder']}.",
+         "confirm_label": "Remove", "tone": "danger"} for r in page["rows"]]
     assert page["tidy"]["blocked"] is False and page["tidy"]["blocked_text"] is None
     # b and c are in both lists: Powertrance (second) loses them to Hard_Bounce
     assert [(c["folder"], c["hint_text"], c["split"], [t["track_id"] for t in c["tracks"]]) for c in page["overlap_cards"]
@@ -989,8 +994,8 @@ def test_change_reorder():
     c = change([OLD[1], OLD[0]])
     assert c["kind"] == "moves" and c["headline"] == "2 files would sit in a different folder"
     assert c["tidy"]["headline"] == c["headline"] and c["renames"] == []
-    assert c["folders"] == [{"folder": "Powertrance", "before": 2, "after": 4},
-                            {"folder": "Hard_Bounce", "before": 3, "after": 1}]
+    assert c["folders"] == [{"folder": "Powertrance", "before": 2, "after": 4, "delta": 2, "shown": True},
+                            {"folder": "Hard_Bounce", "before": 3, "after": 1, "delta": -2, "shown": True}]
     assert "moves" not in c
     assert [(m["track_id"], m["file_id"], m["from"], m["to"], m["from_path"], m["ticked"], m["by_rename"])
             for m in c["tidy"]["rows"]] == [
@@ -1176,13 +1181,61 @@ def test_change_of_tracks_without_a_file_says_where_they_will_go():
     assert (c["kind"], c["headline"]) == ("reroute", "2 tracks will go to Powertrance instead of Hard_Bounce")
     assert c["tidy"] is None and [(r["track_id"], r["from"], r["to"], r["downloaded"]) for r in c["reroutes"]] == [
         ("n1", "Hard_Bounce", "Powertrance", False), ("n2", "Hard_Bounce", "Powertrance", False)]
-    assert c["folders"] == [{"folder": "Powertrance", "before": 1, "after": 3},
-                            {"folder": "Hard_Bounce", "before": 3, "after": 1}]
+    assert c["folders"] == [{"folder": "Powertrance", "before": 1, "after": 3, "delta": 2, "shown": True},
+                            {"folder": "Hard_Bounce", "before": 3, "after": 1, "delta": -2, "shown": True}]
     one = change([OLD[1], OLD[0]], {ID1: [t("a"), t("n1")], ID2: [t("n1"), t("d")]})
     assert one["headline"] == "1 track will go to Powertrance instead of Hard_Bounce"
     renamed = call_change([Row("Fresh", OLD[1].link)], [Row("Fresh 2026", OLD[1].link)],
                                     {ID2: [t("n1")]}, PL_STATE, PL_FILES, TODAY, MONEY)
     assert (renamed["kind"], renamed["headline"]) == ("rename", "1 track will go to the new folder name")
+
+
+def test_change_folders_say_their_delta_and_whether_it_is_a_change_to_show():
+    c = change([OLD[0], Row("Powertrance", OLD[1].link, False)])  # Powertrance is switched off by this edit
+    assert c["kind"] == "switch_off"
+    # the engine counts a folder by the playlists that are on: the off folder "loses" all of its songs, its files stay
+    assert {f["folder"]: (f["delta"], f["shown"]) for f in c["folders"]} == {
+        "Hard_Bounce": (0, False), "Powertrance": (-2, False)}
+    moved = change([OLD[1], OLD[0]])
+    assert [(f["folder"], f["delta"], f["shown"]) for f in moved["folders"]] == [
+        ("Powertrance", 2, True), ("Hard_Bounce", -2, True)]
+    assert views.change_folders([{"folder": "A", "before": 3, "after": 3}], []) == [
+        {"folder": "A", "before": 3, "after": 3, "delta": 0, "shown": False}]
+    # a folder name compares by `fold`: NFD against NFC is the same folder
+    nfd = unicodedata.normalize("NFD", "Café")
+    assert views.change_folders([{"folder": "Café", "before": 2, "after": 0}],
+                                [{"folder": nfd, "link": "l", "enabled": False}])[0]["shown"] is False
+
+
+def test_change_routes_group_the_reroutes_biggest_first_and_say_how_many_move():
+    rr = lambda i, frm, to: {"track_id": i, "from": frm, "to": to}  # noqa: E731
+    routes = views.move_routes([rr("a", "H", "P"), rr("b", "H", "S"), rr("c", "B", "S"), rr("d", "H", "S"),
+                                rr("e", "B", "P")])
+    assert [(r["from"], r["to"], [t["track_id"] for t in r["tracks"]]) for r in routes] == [
+        ("H", "S", ["b", "d"]), ("H", "P", ["a"]), ("B", "S", ["c"]), ("B", "P", ["e"])]  # ties keep the order they came
+    assert views.move_routes([]) == []
+    tracks = {ID1: [t("a"), t("n1"), t("n2")], ID2: [t("n1"), t("n2"), t("d")]}
+    c = change([OLD[1], OLD[0]], tracks)
+    assert [(r["from"], r["to"], len(r["tracks"])) for r in c["routes"]] == [("Hard_Bounce", "Powertrance", 2)]
+    assert c["reroutes_text"] == "2 tracks move"
+    assert change([OLD[1], OLD[0]], {ID1: [t("a"), t("n1")], ID2: [t("n1"), t("d")]})["reroutes_text"] == "1 track moves"
+    none = change(list(OLD))
+    assert none["routes"] == [] and none["reroutes_text"] is None
+
+
+@pytest.mark.parametrize("why", sorted(set(tidy.OFFER_SKIP) - {"no_folder"}))
+def test_change_renames_all_shown(why):
+    # every refusal code of a rename offer that can reach the answer (`no_folder` is left out: nothing to rename) has
+    # words, so each sent offer is offered or says why not
+    c = call_change([Row("Old", OLD[1].link)], [Row("New", OLD[1].link)], {ID2: [t("a")]}, PL_STATE, PL_FILES, TODAY,
+                    MONEY, rename_offer=lambda *a, **kw: why)
+    assert [(r["offered"], bool(r["why_not"])) for r in c["renames"]] == [(False, True)]
+
+
+def test_a_rename_offer_the_save_question_cannot_show_is_not_sent():
+    c = call_change([Row("Old", OLD[1].link)], [Row("New", OLD[1].link)], {ID2: [t("a")]}, PL_STATE, PL_FILES, TODAY,
+                    MONEY, rename_offer=lambda *a, **kw: "no_folder")
+    assert c["renames"] == []
 
 
 def test_change_headline_for_one_track():
@@ -1676,6 +1729,9 @@ def test_undo_preview_of_files():
     nothing = views.undo_preview(b, [pm(skip=("moved_on", None))])
     assert nothing["nothing_left"] and nothing["moving"] == 0 and nothing["warning"] == []
     assert views.undo_preview(b, [])["nothing_left"]
+    assert [(x["going"], x["skipped"]) for x in (p, one, nothing, views.undo_preview(b, []))] == [
+        (2, 2), (1, 0), (0, 1), (0, 0)]
+    assert views.undo_counts(p["rows"]) == (2, 2)
 
 
 def test_undo_preview_rows_say_their_kind_and_a_folder_its_files():
