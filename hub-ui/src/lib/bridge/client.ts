@@ -1,7 +1,7 @@
 // The only bridge to Python. Only this file touches window.pywebview (plan 64.4).
 import type {
   AddedPlaylist, Empty, Opened, Stopped, Runs, RunAnswer, SpectrumAnswer, AppUpdate, Candidate, Candidates, ChangePreview, Dashboard, Fail, JobEvents, JobStart, JobStatus, Library,
-  Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, QobuzUsage, Res,
+  Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
   RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,

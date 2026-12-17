@@ -1,7 +1,6 @@
 Service          qobuz
 Default service  qobuz
 Any set up       yes
-Name             Qobuz
 
 Cards
 Service     Name             Set up  Used  Allowance  Warnings  New warnings  Paused  Status

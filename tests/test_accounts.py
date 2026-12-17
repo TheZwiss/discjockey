@@ -8,7 +8,7 @@ QOBUZ_ZONES = [{"name": "careful", "from": 1, "to": 40}, {"name": "normal", "fro
                {"name": "risky", "from": 101, "to": 500}]
 
 
-def test_qobuz_zones_and_assessment_stay_as_before():
+def test_qobuz_zones_and_assessment_by_zone():
     assert ac.zones("qobuz") == QOBUZ_ZONES
     expected = {1: 1, 40: 1, 41: 2, 60: 2, 61: 3, 79: 3, 80: 4, 81: 4, 100: 4, 101: 5, 500: 5}
     assert {limit: ac.assessment("qobuz", limit)["level"] for limit in expected} == expected
@@ -21,7 +21,7 @@ def test_assessment_is_the_zone(service):
     answers to one question."""
     table = ac.zones(service)
     for n in range(1, ac.MAX_LIMIT + 1):
-        zone, said = ac.zone_of(service, n), ac.assessment(service, n)
+        zone, said = table[ac.zone_index(n, table)], ac.assessment(service, n)
         assert zone["from"] <= n <= zone["to"]
         assert said["label"] == zone["name"] and said["level"] == ac.zone_index(n, table) + 1
     assert not hasattr(ac, "ASSESSMENT_TOPS")

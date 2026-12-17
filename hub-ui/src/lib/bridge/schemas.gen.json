@@ -113,18 +113,6 @@
       ],
       "type": "object"
     },
-    "AccountSignalKind": {
-      "description": "A kind of warning sign of a YouTube or SoundCloud account (SoundCloud has no `bot_check`).",
-      "enum": [
-        "cookies_unreadable",
-        "bot_check",
-        "rate_limited",
-        "refused",
-        "premium_missing",
-        "download_rejected",
-        "auto_stop"
-      ]
-    },
     "AccountStatus": {
       "additionalProperties": false,
       "description": "A YouTube or SoundCloud account that is set up.",
@@ -1151,7 +1139,7 @@
       "type": "object"
     },
     "AnySignalKind": {
-      "description": "A kind of warning sign of any service: a `SignalKind` or an `AccountSignalKind`.",
+      "description": "A kind of warning sign of any service: Qobuz's six, or a YouTube or SoundCloud account's (SoundCloud has no `bot_check`).",
       "enum": [
         "login_failed",
         "search_failed",
@@ -1274,7 +1262,7 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/MarkTone",
           "description": "The zone's colour: careful and normal good, faster and fast warn, risky problem.",
           "x-shown": true
         }
@@ -3124,6 +3112,15 @@
         "notes"
       ],
       "type": "object"
+    },
+    "CardTone": {
+      "description": "The colour of a card's frame: a `MarkTone`, or `default` for the plain look. A subset of `Tone`.",
+      "enum": [
+        "good",
+        "warn",
+        "problem",
+        "default"
+      ]
     },
     "CdjWhy": {
       "additionalProperties": false,
@@ -8199,7 +8196,7 @@
     },
     "LimitSignalRow": {
       "additionalProperties": false,
-      "description": "One kind of warning sign of a service: what happened, or that it never did.",
+      "description": "One kind of warning sign of a service: what happened, or that it never did. The rows of the kinds that happened come first, newest sign first; when two have their newest sign in the same minute, the later kind of the service's order comes first (the pause above the refusal that caused it).",
       "properties": {
         "clears_in": {
           "anyOf": [
@@ -8244,7 +8241,7 @@
               "type": "null"
             }
           ],
-          "description": "The newest sign: \"18 Oct 21:54 · <message>\"; null when quiet.",
+          "description": "The newest sign: \"18 Oct 21:54 · <message>\", with the year only for another year than today's (\"30 Dec 2025 21:54 · ...\"); null when quiet.",
           "x-shown": true
         },
         "new": {
@@ -8263,7 +8260,7 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/MarkTone",
           "description": "The mark's colour: good when quiet, problem for a pause that holds today, else warn.",
           "x-shown": true
         }
@@ -8296,7 +8293,7 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/MarkTone",
           "description": "The mark's colour: problem while the service is paused, else warn.",
           "x-shown": true
         }
@@ -8330,11 +8327,6 @@
           "description": "The service the page opens on without one asked for: the first set-up service in quality order, else Qobuz.",
           "x-shown": true
         },
-        "name": {
-          "description": "The page service's name (also when it is not set up).",
-          "type": "string",
-          "x-shown": true
-        },
         "service": {
           "$ref": "#/$defs/Service",
           "description": "The service the page is for.",
@@ -8358,8 +8350,7 @@
         "cards",
         "usage",
         "default_service",
-        "any_set_up",
-        "name"
+        "any_set_up"
       ],
       "type": "object"
     },
@@ -8454,6 +8445,14 @@
         "signed_in"
       ],
       "type": "object"
+    },
+    "MarkTone": {
+      "description": "The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose mark has no other colour, so the window passes it to the mark as sent.",
+      "enum": [
+        "good",
+        "warn",
+        "problem"
+      ]
     },
     "MatchCounts": {
       "additionalProperties": false,
@@ -10765,124 +10764,6 @@
         "exists",
         "rekordbox_open"
       ]
-    },
-    "QobuzSignal": {
-      "additionalProperties": false,
-      "description": "A warning sign of Qobuz.",
-      "properties": {
-        "clears_in": {
-          "description": "Days until it leaves the 14 days (1 = tomorrow).",
-          "type": "integer",
-          "x-shown": true
-        },
-        "kind": {
-          "$ref": "#/$defs/SignalKind",
-          "description": "What kind of sign it is.",
-          "x-shown": true
-        },
-        "message": {
-          "description": "What happened, in words.",
-          "type": "string",
-          "x-shown": true
-        },
-        "new": {
-          "description": "After the time in settings.json `warnings_seen[service]`, or never marked.",
-          "type": "boolean",
-          "x-shown": true
-        },
-        "time": {
-          "description": "When it happened, an ISO time.",
-          "type": "string",
-          "x-shown": true
-        }
-      },
-      "required": [
-        "time",
-        "message",
-        "new",
-        "clears_in",
-        "kind"
-      ],
-      "type": "object"
-    },
-    "QobuzUsage": {
-      "additionalProperties": false,
-      "description": "Qobuz's page of Download limits.",
-      "properties": {
-        "assessment": {
-          "$ref": "#/$defs/Assessment",
-          "description": "What the limit means.",
-          "x-shown": true
-        },
-        "days": {
-          "description": "The last 14 days, oldest first.",
-          "items": {
-            "$ref": "#/$defs/UsageDay"
-          },
-          "type": "array",
-          "x-shown": true
-        },
-        "last_download": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "When the last download that counted toward the limit was, an ISO time (any day); null if none yet.",
-          "x-shown": true
-        },
-        "setting": {
-          "$ref": "#/$defs/UsageSetting",
-          "description": "The setting and what the slider offers.",
-          "x-shown": true
-        },
-        "signal_summary": {
-          "additionalProperties": {
-            "type": "integer"
-          },
-          "description": "A count for every `SignalKind`.",
-          "type": "object",
-          "x-shown": true
-        },
-        "signals": {
-          "description": "The warning signs of the last 14 days.",
-          "items": {
-            "$ref": "#/$defs/QobuzSignal"
-          },
-          "type": "array",
-          "x-shown": true
-        },
-        "still_to_load": {
-          "$ref": "#/$defs/StillToLoad",
-          "description": "The downloads still to do.",
-          "x-shown": true
-        },
-        "today": {
-          "$ref": "#/$defs/Budget",
-          "description": "Today's numbers.",
-          "x-shown": true
-        },
-        "what_if": {
-          "$ref": "#/$defs/WhatIf",
-          "description": "What the saved limit means, in the answer of `limits_what_if`.",
-          "x-shown": true
-        }
-      },
-      "required": [
-        "today",
-        "days",
-        "setting",
-        "assessment",
-        "what_if",
-        "last_download",
-        "still_to_load",
-        "signals",
-        "signal_summary"
-      ],
-      "type": "object"
     },
     "Quality": {
       "description": "A song's colour class: lossless green, good_lossy yellow, weak red (cutoff 17 kHz or less), fake purple, missing red.",
@@ -13898,12 +13779,12 @@
           "x-shown": true
         },
         "signals_seen_tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/CardTone",
           "description": "What \"Got it\" leaves it at: problem while paused, else default.",
           "x-shown": true
         },
         "signals_tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/CardTone",
           "description": "The warning-signs card's colour: problem while paused, warn when any is new, else default.",
           "x-shown": true
         },
@@ -14754,17 +14635,6 @@
       ],
       "type": "object"
     },
-    "SignalKind": {
-      "description": "A kind of warning sign of Qobuz.",
-      "enum": [
-        "login_failed",
-        "search_failed",
-        "download_rejected",
-        "preview_only",
-        "duration_mismatch",
-        "auto_stop"
-      ]
-    },
     "SkippedMove": {
       "additionalProperties": false,
       "description": "A move that was not made.",
@@ -15054,7 +14924,7 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/MarkTone",
           "description": "The mark's colour.",
           "x-shown": true
         }
@@ -20177,12 +20047,12 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/MarkTone",
           "description": "That zone's colour.",
           "x-shown": true
         },
         "tooltip_text": {
-          "description": "The bar's tooltip: \"18 Oct · 3 downloads · careful\" (no zone for 0).",
+          "description": "The bar's tooltip: \"18 Oct · 3 downloads · careful\" (no zone for 0), with the year only for another year than today's (\"30 Dec 2025 · ...\").",
           "type": "string",
           "x-shown": true
         },
@@ -20295,7 +20165,7 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/MarkTone",
           "description": "Its colour: careful and normal good, faster and fast warn, risky problem.",
           "x-shown": true
         }

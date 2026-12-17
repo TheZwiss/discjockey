@@ -36,7 +36,7 @@
   const service = $derived<Service>(isService(params.service) ? params.service : 'qobuz');
   let cards = $state<LimitCard[]>([]);
   let anySetUp = $state(false);
-  let serviceName = $state('');   // the page service's name, also when it is not set up
+  const serviceName = $derived(cards.find((c) => c.service === service)?.name ?? '');   // the sent name of the page's service
   let usage = $state<ServiceUsage | null>(null);
   let shownFor = $state<Service | null>(null);
   let loaded = $state(view(false, 'loading'));
@@ -59,7 +59,6 @@
       if (r.ok) {
         cards = r.cards;
         anySetUp = r.any_set_up;
-        serviceName = r.name;
         if (!isService(params.service)) {  // #/limits or #/qobuz: open the service the engine names
           void go(`/limits/${r.default_service}`, { replace: true });
           return;

@@ -1237,8 +1237,11 @@ window's variable. (D4.3) the shared shapes are declared once in `shapes/common.
 words, exported as `TONES`; a group extends it, never adds a second), `OutcomeTone`, `TextPart {text, strong}`,
 `Outcome {tone, text}`, `Action {id, label, primary, blocked, blocked_text, command}` (`id` the method the button
 calls, `command` what a person types), `Confirm {title, body, confirm_label, tone}` and `StatusLine {tone, text}` (a
-mark and its words); `Action`, `Confirm`, `Outcome` and `TextPart` are declared before an answer uses them, and the
-later groups' shapes extend them. (D4.4) one commit changes the shape, the builder, `words.py`, the fake, the case file
+mark and its words); `Action`, `Outcome`, `OutcomeTone` and `TextPart` are declared before an answer uses them (the
+list `DECLARED_UNUSED` in `tests/test_hub_shapes.py`: a shape nothing uses that is not on it fails the test, and so does
+one on it that is used), and the later groups' shapes extend them. A field whose mark or card knows fewer colours is
+typed with the subset (`MarkTone` good/warn/problem, `CardTone` those and `default`), so the window passes it on without
+a cast. (D4.7) one commit changes the shape, the builder, `words.py`, the fake, the case file
 and the goldens together. (D4.6) the cases of a function are `tests/fixtures/parity/<area>.json` (`{id, fn, args,
 expect}`): `tests/test_parity_cases.py` runs them on Python, `fake/parity.test.ts` on the fake's twin and
 `fake/parity.window.test.ts` on the window's own function while it still exists; a case naming no function, and a
@@ -1247,7 +1250,9 @@ tone and words of every number the page shows (`UsageZone.tone`/`range_text`, `U
 `tooltip_text`, `Assessment.tone`/`title_text`/`sub_text`, `WhatIf.days_compare`/`run_compare`, `ServiceUsage.backlog`/
 `signals_by_kind`/`suggestion`/`today_text`/`last_download_text`, `LimitCard.status`, `Limits.default_service`), and
 `accounts.zones` is the only zone table (`assessment` is the zone that holds the limit, so 79 and 80 cannot answer one
-question twice).
+question twice). Two answers differ from the window's old copy on purpose (the engine's rule wins): the warning rows of
+a service whose newest signs share a minute put the later kind first (the pause above the refusal that caused it), and
+a date of another year than today's says its year ("30 Dec 2025", in `latest_text` and `tooltip_text`).
 
 The Playlists page (V6.10) is the second area: each `PlaylistRow` carries `info_text`/`info_tone` (the line while it is
 switched on: the Settings choice it needs, "not read yet", the service's hint, else `"name" · owner`), `setup_text`/

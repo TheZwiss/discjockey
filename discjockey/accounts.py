@@ -38,17 +38,11 @@ def zones(service: str) -> list[dict]:
 
 def zone_index(value: int, zones: list[dict]) -> int:
     """The index of the zone `value` falls in (0 careful ... 4 risky): below the first zone it is 0, above the last the
-    last. The window's twin: `zoneIndex` in limitsModel.ts."""
+    last. The fake's twin: `zoneIndex` in hub-ui/src/lib/bridge/fake/limitsWords.ts."""
     for i, zone in enumerate(zones):
         if zone["from"] <= value <= zone["to"]:
             return i
     return 0 if value < zones[0]["from"] else len(zones) - 1
-
-
-def zone_of(service: str, n: int) -> dict:
-    """The zone of `zones(service)` that a daily limit of `n` falls in."""
-    table = zones(service)
-    return table[zone_index(n, table)]
 
 
 def assessment(service: str, limit: int) -> dict:

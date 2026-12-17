@@ -179,6 +179,13 @@ export const TONES: readonly Tone[] = [
   'primary',
 ];
 /**
+ * The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field
+ * whose mark has no other colour, so the window passes it to the mark as sent.
+ */
+export type MarkTone = 'good' | 'warn' | 'problem';
+/** The colour of a card's frame: a `MarkTone`, or `default` for the plain look. A subset of `Tone`. */
+export type CardTone = 'good' | 'warn' | 'problem' | 'default';
+/**
  * What a line of a confirmation promises: what is kept, a step that follows, what is lost, or the file's own
  * fate.
  */
@@ -235,7 +242,7 @@ export type Confirm = {
 /** A status mark and its words: one line of a card's state. */
 export type StatusLine = {
   /** The mark's colour. */
-  tone: Tone;
+  tone: MarkTone;
   /** The words next to it. */
   text: string;
 };
@@ -1673,24 +1680,10 @@ export type LibraryView = 'all' | 'unlisted' | 'playlist' | 'folder';
  * (only in a playlist view).
  */
 export type LibraryFileState = 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
-/** A kind of warning sign of Qobuz. */
-export type SignalKind =
-  | 'login_failed'
-  | 'search_failed'
-  | 'download_rejected'
-  | 'preview_only'
-  | 'duration_mismatch'
-  | 'auto_stop';
-/** A kind of warning sign of a YouTube or SoundCloud account (SoundCloud has no `bot_check`). */
-export type AccountSignalKind =
-  | 'cookies_unreadable'
-  | 'bot_check'
-  | 'rate_limited'
-  | 'refused'
-  | 'premium_missing'
-  | 'download_rejected'
-  | 'auto_stop';
-/** A kind of warning sign of any service: a `SignalKind` or an `AccountSignalKind`. */
+/**
+ * A kind of warning sign of any service: Qobuz's six, or a YouTube or SoundCloud account's (SoundCloud has no
+ * `bot_check`).
+ */
 export type AnySignalKind =
   | 'login_failed'
   | 'search_failed'
@@ -2951,7 +2944,7 @@ export type Assessment = {
   /** The zone's name (careful, normal, faster, fast, risky). */
   label: string;
   /** The zone's colour: careful and normal good, faster and fast warn, risky problem. */
-  tone: Tone;
+  tone: MarkTone;
   /** The verdict's title in words ("The recommended pace"). */
   title_text: string;
   /** What the verdict means, in words. */
@@ -3023,11 +3016,6 @@ export type Signal = SignalBase & {
   /** What kind of sign it is. */
   kind: AnySignalKind;
 };
-/** A warning sign of Qobuz. */
-export type QobuzSignal = SignalBase & {
-  /** What kind of sign it is. */
-  kind: SignalKind;
-};
 /** One day of a service's use. */
 export type UsageDay = {
   /** The day, an ISO date. */
@@ -3037,12 +3025,15 @@ export type UsageDay = {
   /** The name of the zone `used` falls in (0 falls in careful). */
   zone: string;
   /** That zone's colour. */
-  tone: Tone;
+  tone: MarkTone;
   /** Whether it is today, the last day. */
   today: boolean;
   /** The label under the bar: "today" or the day of the month. */
   label_text: string;
-  /** The bar's tooltip: "18 Oct · 3 downloads · careful" (no zone for 0). */
+  /**
+   * The bar's tooltip: "18 Oct · 3 downloads · careful" (no zone for 0), with the year only for another year
+   * than today's ("30 Dec 2025 · ...").
+   */
   tooltip_text: string;
 };
 export type UsageZone = {
@@ -3053,7 +3044,7 @@ export type UsageZone = {
   /** Its last limit. */
   to: number;
   /** Its colour: careful and normal good, faster and fast warn, risky problem. */
-  tone: Tone;
+  tone: MarkTone;
   /** The limits it covers: "≤ 40", "41–60", "> 100". */
   range_text: string;
 };
@@ -3096,7 +3087,11 @@ export type LimitBacklog = {
   /** Whether nothing waits or it all fits today. */
   done: boolean;
 };
-/** One kind of warning sign of a service: what happened, or that it never did. */
+/**
+ * One kind of warning sign of a service: what happened, or that it never did. The rows of the kinds that
+ * happened come first, newest sign first; when two have their newest sign in the same minute, the later kind
+ * of the service's order comes first (the pause above the refusal that caused it).
+ */
 export type LimitSignalRow = {
   /** The kind of sign. */
   kind: AnySignalKind;
@@ -3106,7 +3101,10 @@ export type LimitSignalRow = {
   title: string;
   /** How many signs of this kind; 0 when quiet. */
   count: number;
-  /** The newest sign: "18 Oct 21:54 · <message>"; null when quiet. */
+  /**
+   * The newest sign: "18 Oct 21:54 · <message>", with the year only for another year than today's ("30 Dec
+   * 2025 21:54 · ..."); null when quiet.
+   */
   latest_text: string | null;
   /** Whether any is after the last "Got it". */
   new: boolean;
@@ -3115,7 +3113,7 @@ export type LimitSignalRow = {
   /** "clears tomorrow", "clears in 9 days"; null when quiet. */
   clears_text: string | null;
   /** The mark's colour: good when quiet, problem for a pause that holds today, else warn. */
-  tone: Tone;
+  tone: MarkTone;
 };
 /** A slower limit to try, after new signs of going too fast. */
 export type LimitSuggestion = {
@@ -3124,7 +3122,7 @@ export type LimitSuggestion = {
   /** Why: "Qobuz refused 2 downloads this week." */
   text: string;
   /** The mark's colour: problem while the service is paused, else warn. */
-  tone: Tone;
+  tone: MarkTone;
 };
 /** What every service's page has: today, the last 14 days, the setting, its meaning and the last download. */
 export type UsageBase = {
@@ -3140,15 +3138,6 @@ export type UsageBase = {
   what_if: WhatIf;
   /** When the last download that counted toward the limit was, an ISO time (any day); null if none yet. */
   last_download: string | null;
-};
-/** Qobuz's page of Download limits. */
-export type QobuzUsage = UsageBase & {
-  /** The downloads still to do. */
-  still_to_load: StillToLoad;
-  /** The warning signs of the last 14 days. */
-  signals: QobuzSignal[];
-  /** A count for every `SignalKind`. */
-  signal_summary: Record<string, number>;
 };
 /** The Download limits page of one set-up service. */
 export type ServiceUsage = UsageBase & {
@@ -3187,9 +3176,9 @@ export type ServiceUsage = UsageBase & {
   /** Whether any warning sign is after the last "Got it". */
   any_new: boolean;
   /** The warning-signs card's colour: problem while paused, warn when any is new, else default. */
-  signals_tone: Tone;
+  signals_tone: CardTone;
   /** What "Got it" leaves it at: problem while paused, else default. */
-  signals_seen_tone: Tone;
+  signals_seen_tone: CardTone;
   /**
    * One row per kind of the service: the kinds that happened first (newest sign first), then the quiet ones in
    * the service's order.
@@ -3215,8 +3204,6 @@ export type Limits = {
   default_service: Service;
   /** Whether any service is set up. */
   any_set_up: boolean;
-  /** The page service's name (also when it is not set up). */
-  name: string;
 };
 /** The run history. */
 export type Runs = {

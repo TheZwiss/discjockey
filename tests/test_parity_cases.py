@@ -55,6 +55,13 @@ REGISTRY = {
     "listed": lambda lines, link: pf.listed(rows_from(lines), link) is not None,
     "playlist_remove_confirm": views.playlist_remove_confirm,
     "undo_counts": views.undo_counts,
+    "signal_title": words.signal_title,
+    "limit_suggestion": words.limit_suggestion,
+    "signals_card": views.signals_card,
+    "left_today": views.left_today,
+    "days_used": views.days_used,
+    "usage_day": views.usage_day,
+    "zone_rows": views.zone_rows,
 }
 
 

@@ -79,6 +79,13 @@ Tone = alias(
         "`problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a "
         "button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this "
         "list; it never adds a second one.")
+MarkTone = alias(
+    "MarkTone", Literal["good", "warn", "problem"],
+    doc="The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose "
+        "mark has no other colour, so the window passes it to the mark as sent.")
+CardTone = alias(
+    "CardTone", Literal["good", "warn", "problem", "default"],
+    doc="The colour of a card's frame: a `MarkTone`, or `default` for the plain look. A subset of `Tone`.")
 OutcomeTone = alias(
     "OutcomeTone", Literal["kept", "step", "lost", "file"],
     doc="What a line of a confirmation promises: what is kept, a step that follows, what is lost, or the file's own "
@@ -130,7 +137,7 @@ class Confirm(TypedDict):
 @shape
 class StatusLine(TypedDict):
     """A status mark and its words: one line of a card's state."""
-    tone: Annotated[Tone, F("The mark's colour.")]
+    tone: Annotated[MarkTone, F("The mark's colour.")]
     text: Annotated[str, F("The words next to it.")]
 
 

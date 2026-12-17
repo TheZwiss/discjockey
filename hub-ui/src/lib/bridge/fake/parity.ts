@@ -3,7 +3,8 @@
 // A later area adds its functions here with its case file.
 import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloadsCount, extraOptions, lastDownload,
   signalLatest, todayLine, verdictSub, verdictTitle, zoneIndex, zoneRange, zoneTone, backlog, compareDays, compareRun,
-  serviceStatus, signalsByKind, suggestion } from './limitsWords';
+  serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
+  zoneRows } from './limitsWords';
 import {
   changeFolders, folderProblem, listed, moveRoutes, overlapCards, playlistFoundLine, playlistInfo, playlistLossless,
   playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm, tracksMove, undoCounts,
@@ -46,4 +47,11 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   listed,
   playlist_remove_confirm: removeConfirm,
   undo_counts: undoCounts,
+  signal_title: signalTitle,
+  limit_suggestion: limitSuggestion,
+  signals_card: signalsCard,
+  left_today: leftToday,
+  days_used: daysUsed,
+  usage_day: usageDay,
+  zone_rows: zoneRows,
 };

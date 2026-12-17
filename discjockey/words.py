@@ -26,7 +26,7 @@ from .rekordbox.preview import REASON_WORDS
 
 def minutes_estimate(minutes: int | None) -> tuple[str, str]:
     """A time estimate in one format, value and unit apart: below 2 h in minutes ("~75", "min"), then hours to the half
-    hour ("~3.5", "h"); no number: ("—", ""). The window's twin: `estimate` in lib/format.ts."""
+    hour ("~3.5", "h"); no number: ("—", ""). Sync's window still has its own `estimate` in lib/format.ts (until its group)."""
     if minutes is None:
         return "—", ""
     t = max(0, int(minutes + 0.5))
@@ -426,8 +426,7 @@ SETTING_LOGGED = {"auto_upgrade": "Upgrade automatically when I sync: turned {st
                   "limit": "{service} daily limit: {limit} a day (was {old}).",
                   "extra": "{service} extra for today: {extra} (was {old}).",
                   "scope_off": "Left out of the sync: {names}.", "scope_on": "Back in the sync: {names}."}
-# Setup's writes (`setup music`, `setup skip-import`)
-
+# What `setup skip-import` says
 IMPORT_SKIPPED = ("Setup's step \"Your existing music\" counts as done. Add a folder of your music any time: `folder "
                   "add <folder>`.")
 # The login commands' words (`login skip`, `login sign-out`, `login check`): what a finished write says beside its empty result
@@ -892,7 +891,6 @@ LIMIT_SAVED_EXTRA = "{service} daily limit saved: {limit} a day, and {extra} ext
 WARNINGS_SEEN = "The warning signs of {service} are marked as seen. `limits show {key}` still lists them for 14 days."
 
 
-
 def limit_logged(service: str, limit: int, old_limit: int, extra: int, old_extra: int) -> str:
     """The history line of a saved limit: a sentence for what changed, the limit and/or today's extra ("none" for 0),
     joined with a space. Empty when neither changed."""
@@ -902,6 +900,7 @@ def limit_logged(service: str, limit: int, old_limit: int, extra: int, old_extra
     if extra != old_extra:
         parts.append(SETTING_LOGGED["extra"].format(service=service, extra=extra or "none", old=old_extra or "none"))
     return " ".join(parts)
+
 
 # What a limit means, by the zone that holds it (level 1 careful ... 5 risky): the verdict's title and what it means.
 VERDICT = {

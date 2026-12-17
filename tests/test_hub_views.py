@@ -1394,6 +1394,25 @@ def test_limits_what_if_for_an_account():
     assert (w["allowance_today"], w["remaining_today"], w["days_to_load"]) == (45, 42, 2)
 
 
+def test_limits_what_if_reads_the_plan_once_and_the_saved_limit_is_its_own_comparison(monkeypatch):
+    """The slider asks every 150 ms: the downloads left do not depend on the limit, so the plan is read once, and the
+    saved limit (what `limits` asks about) needs no second set of numbers."""
+    s = state()
+    s["youtube_usage"] = {"days": {"2026-10-19": 45, "2026-10-20": 3}, "signals": []}
+    settings = Settings(qobuz_skipped=True, accounts=YT.accounts)
+    read = read_with([a("acquire", f"t{i}", "new") for i in range(50)], s)
+    reads, numbers = [], []
+    real_rest, real_numbers = views._acquisitions, views._what_if_numbers
+    monkeypatch.setattr(views, "_acquisitions", lambda *args: reads.append(1) or real_rest(*args))
+    monkeypatch.setattr(views, "_what_if_numbers", lambda *args: numbers.append(1) or real_numbers(*args))
+    saved = settings.limit_of("youtube")
+    same = views.limits_what_if("youtube", saved, settings.extra_of("youtube", TODAY), s, settings, read.prep, TODAY)
+    assert (len(reads), len(numbers)) == (1, 1)
+    assert same["days_compare"]["was_text"] is None and same["run_compare"]["was_text"] is None
+    views.limits_what_if("youtube", saved + 10, 0, s, settings, read.prep, TODAY)
+    assert (len(reads), len(numbers)) == (2, 3)
+
+
 def test_limits_page_fields():
     """The words and facts the Download limits page shows, said once (phase 6, V6.9)."""
     # a paused account behind Qobuz: its auto-stop signal of today
@@ -1404,7 +1423,8 @@ def test_limits_page_fields():
     read = read_with([a("acquire", f"t{i}", "new") for i in range(12)], s)
     page = views.limits("youtube", s, YT, read.prep, TODAY)
     u = page["usage"]
-    assert (page["name"], page["any_set_up"], page["default_service"]) == ("YouTube Premium", True, "qobuz")
+    assert (page["any_set_up"], page["default_service"], "name" in page) == (True, "qobuz", False)  # the card's name is the page's
+    assert u["name"] == "YouTube Premium"
     assert page["cards"][1]["status"] == {"tone": "problem", "text": "Paused today"}
     assert (u["paused"], u["left_today"], u["signals_tone"], u["signals_seen_tone"]) == (True, 0, "problem", "problem")
     assert (u["any_new"], u["warning_kinds"]) == (True, 2)
@@ -1432,7 +1452,7 @@ def test_limits_page_fields():
                                "tone": "problem"}
     # a service that is not set up: no usage, but the page still says whose it is
     off = views.limits("soundcloud", s, YT, read.prep, TODAY)
-    assert off["usage"] is None and off["name"] == "SoundCloud Go+" and off["any_set_up"] is True
+    assert off["usage"] is None and "name" not in off and off["any_set_up"] is True
     assert views.limits("qobuz", s, Settings(qobuz_skipped=True), read.prep, TODAY)["default_service"] == "qobuz"
     nothing = views.limits("youtube", s, Settings(qobuz_skipped=True), read.prep, TODAY)
     assert (nothing["any_set_up"], nothing["usage"], nothing["cards"][0]["status"]) == (False, None, None)

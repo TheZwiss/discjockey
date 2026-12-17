@@ -3,8 +3,8 @@
 // parity cases (tests/fixtures/parity/limits.json) run each one here and in Python. Dates arrive as ISO strings and
 // `today` as an ISO date, as in Python; a time without an offset is the local clock, as Python reads it.
 import type {
-  AnySignalKind, ExtraOption, LimitBacklog, LimitCard, LimitCompare, LimitSignalRow, LimitSuggestion, Service, Signal,
-  StatusLine, Tone, UsageDay, UsageZone,
+  AnySignalKind, CardTone, ExtraOption, LimitBacklog, LimitCard, LimitCompare, LimitSignalRow, LimitSuggestion, Service, Signal,
+  MarkTone, StatusLine, UsageDay, UsageZone,
 } from '../types';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -17,7 +17,7 @@ export type Zone = { name: string; from: number; to: number };
 // ---------- accounts.py ----------
 
 export const ZONE_NAMES = ['careful', 'normal', 'faster', 'fast', 'risky'];
-export const ZONE_TONES: Tone[] = ['good', 'good', 'warn', 'warn', 'problem'];
+export const ZONE_TONES: MarkTone[] = ['good', 'good', 'warn', 'warn', 'problem'];
 const ZONE_TOPS: Record<Service, number[]> = { qobuz: [40, 60, 79, 100], youtube: [20, 30, 45, 60], soundcloud: [40, 60, 79, 100] };
 export const SERVICE_SIGNALS: Record<Service, AnySignalKind[]> = {
   qobuz: ['login_failed', 'search_failed', 'download_rejected', 'preview_only', 'duration_mismatch', 'auto_stop'],
@@ -35,7 +35,7 @@ export function zoneIndex(value: number, zones: Zone[]): number {
   const i = zones.findIndex((z) => value >= z.from && value <= z.to);
   return i >= 0 ? i : value < zones[0].from ? 0 : zones.length - 1;
 }
-export const zoneTone = (index: number): Tone => ZONE_TONES[index];
+export const zoneTone = (index: number): MarkTone => ZONE_TONES[index];
 /** accounts.assessment: the zone that holds the limit; the one table. */
 export function assessment(service: Service, limit: number): { level: number; label: string } {
   const zones = zonesOf(service), i = zoneIndex(limit, zones);
@@ -154,7 +154,7 @@ export const daysToLoadText = (behind: string | null): string => (behind ? `set 
 
 export function serviceStatus(card: Pick<LimitCard, 'set_up' | 'paused' | 'new_warnings' | 'warnings'>): StatusLine | null {
   if (!card.set_up) return null;
-  const tone: Tone = card.paused ? 'problem' : card.new_warnings ? 'warn' : 'good';
+  const tone: MarkTone = card.paused ? 'problem' : card.new_warnings ? 'warn' : 'good';
   return { tone, text: cardStatusText(card.paused, card.new_warnings, card.warnings) };
 }
 export const defaultService = (cards: Pick<LimitCard, 'service' | 'set_up'>[]): Service =>
@@ -206,6 +206,17 @@ export function signalsByKind(service: Service, signals: Signal[], paused: boole
   bad.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : b.order - a.order));
   return [...bad.map(({ time: _t, order: _o, ...row }) => row), ...quiet];
 }
+/** views.signals_card: the warning-signs card's counts and the colour before and after "Got it". */
+export function signalsCard(rows: Pick<LimitSignalRow, 'ok' | 'new'>[], paused: boolean):
+  { warning_kinds: number; any_new: boolean; signals_tone: CardTone; signals_seen_tone: CardTone } {
+  const anyNew = rows.some((r) => r.new);
+  return { warning_kinds: rows.filter((r) => !r.ok).length, any_new: anyNew,
+    signals_tone: paused ? 'problem' : anyNew ? 'warn' : 'default', signals_seen_tone: paused ? 'problem' : 'default' };
+}
+/** views.left_today: what is left of today's allowance, nothing while paused. */
+export const leftToday = (paused: boolean, remaining: number): number => (paused ? 0 : remaining);
+/** views.days_used: the downloads of the 14 days. */
+export const daysUsed = (days: { used: number }[]): number => days.reduce((n, d) => n + d.used, 0);
 type SuggestionIn = { name: string; paused: boolean; signals: Signal[]; setting: { limit: number; zones: Zone[] } };
 export function suggestion(usage: SuggestionIn): LimitSuggestion | null {
   const careful = usage.setting.zones[0].to;

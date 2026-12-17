@@ -614,13 +614,13 @@ def _acquisitions(prep, state: dict) -> int | None:
     return sum(1 for a in planned(prep, state)[0] if a.kind == "acquire") if prep else None
 
 
-def _what_if_numbers(service: str, limit: int, extra_today: int, state: dict, settings: Settings, prep,
+def _what_if_numbers(service: str, limit: int, extra_today: int, state: dict, settings: Settings, rest: int | None,
                      today: date) -> dict:
     """The numbers of a daily limit (and a one-time extra) of one service: today's allowance and what is left of it, the
-    days for the rest (None for an account behind Qobuz, where Qobuz decides, and before a read) and the run's length."""
+    days for the `rest` of the downloads (None for an account behind Qobuz, where Qobuz decides, and before a read) and
+    the run's length."""
     trial = settings.with_limit(service, limit, today.isoformat() if extra_today else None, extra_today)
     money = moneys(state, trial, today)
-    rest = _acquisitions(prep, state)
     behind = "qobuz" in money and service != "qobuz"
     g = gate(money)
     per_run = min(limit, rest) if rest is not None else limit
@@ -632,10 +632,14 @@ def _what_if_numbers(service: str, limit: int, extra_today: int, state: dict, se
 def limits_what_if(service: str, limit: int, extra_today: int, state: dict, settings: Settings, prep,
                    today: date) -> dict:
     """What a daily limit (and a one-time extra) of one service would mean: assessment, days for the rest, run
-    length, each beside the saved setting's. For an account behind Qobuz the days stay None: Qobuz decides them."""
-    now = _what_if_numbers(service, limit, extra_today, state, settings, prep, today)
-    saved = _what_if_numbers(service, settings.limit_of(service), settings.extra_of(service, today), state, settings,
-                             prep, today)
+    length, each beside the saved setting's. For an account behind Qobuz the days stay None: Qobuz decides them.
+    The plan is read once (the downloads left do not depend on the limit), and the saved setting's numbers are the
+    answer's own when the limit asked about is the saved one."""
+    rest = _acquisitions(prep, state)
+    saved_limit, saved_extra = settings.limit_of(service), settings.extra_of(service, today)
+    now = _what_if_numbers(service, limit, extra_today, state, settings, rest, today)
+    saved = now if (limit, extra_today) == (saved_limit, saved_extra) else _what_if_numbers(
+        service, saved_limit, saved_extra, state, settings, rest, today)
     days = None if now["days_to_load"] is None or saved["days_to_load"] is None else compare_days(
         now["days_to_load"], saved["days_to_load"])
     return {"limit": limit, "extra_today": extra_today, "assessment": assessment(limit, service),
@@ -645,12 +649,32 @@ def limits_what_if(service: str, limit: int, extra_today: int, state: dict, sett
             "run_compare": compare_run(now["run_minutes"], saved["run_minutes"])}
 
 
+def signals_card(rows: list[dict], paused: bool) -> dict:
+    """What the warning-signs card shows of its rows: how many kinds happened, whether any is after the last "Got it",
+    and the card's colour before (problem while paused, warn when any is new, else default) and after "Got it" (problem
+    while paused, else default)."""
+    any_new = any(r["new"] for r in rows)
+    return {"warning_kinds": sum(1 for r in rows if not r["ok"]), "any_new": any_new,
+            "signals_tone": "problem" if paused else "warn" if any_new else "default",
+            "signals_seen_tone": "problem" if paused else "default"}
+
+
+def left_today(paused: bool, remaining: int) -> int:
+    """What is left of today's allowance: nothing while the service is paused."""
+    return 0 if paused else remaining
+
+
+def days_used(days: list[dict]) -> int:
+    """The downloads of the last 14 days (the `used` of each day)."""
+    return sum(d["used"] for d in days)
+
+
 def limits(service: str, state: dict, settings: Settings, prep, today: date) -> dict:
     """The Download limits page (spec §6): the three cards, and for a set-up service today's numbers, the last 14
     days, its setting, what it means and its warning signs."""
     cards = limit_cards(state, settings, today)
     page = {"service": service, "cards": cards, "default_service": default_service(cards),
-            "any_set_up": any(c["set_up"] for c in cards), "name": SERVICE_NAMES[service]}
+            "any_set_up": any(c["set_up"] for c in cards)}
     if service not in services_of(settings):
         return {**page, "usage": None}
     money = moneys(state, settings, today)
@@ -671,7 +695,7 @@ def limits(service: str, state: dict, settings: Settings, prep, today: date) -> 
     limit = settings.limit_of(service)
     paused = next(c["paused"] for c in cards if c["service"] == service)
     rows = signals_by_kind(service, signals, paused, iso_today)
-    any_new = any(r["new"] for r in rows)
+    total = days_used(last14)
     usage = {
         "service": service, "name": SERVICE_NAMES[service], "behind": behind,
         "today": own, "days": last14,
@@ -684,14 +708,11 @@ def limits(service: str, state: dict, settings: Settings, prep, today: date) -> 
         "assessment": assessment(limit, service),
         "what_if": limits_what_if(service, limit, settings.extra_of(service, today), state, settings, prep, today),
         "signals": signals, "signal_summary": summary, "last_download": u.get("last_download"),
-        "paused": paused, "left_today": 0 if paused else own["remaining"],
+        "paused": paused, "left_today": left_today(paused, own["remaining"]),
         "today_text": today_line(own["limit"], own["carry_over"], own["extra"]),
         "last_download_text": last_download(u.get("last_download"), iso_today),
-        "days_used": sum(d["used"] for d in last14),
-        "days_used_text": downloads_count(sum(d["used"] for d in last14)),
-        "warning_kinds": sum(1 for r in rows if not r["ok"]), "any_new": any_new,
-        "signals_tone": "problem" if paused else "warn" if any_new else "default",
-        "signals_seen_tone": "problem" if paused else "default", "signals_by_kind": rows,
+        "days_used": total, "days_used_text": downloads_count(total),
+        **signals_card(rows, paused), "signals_by_kind": rows,
         "watched_text": watched_text([signal_title(k, True) for k in SERVICE_SIGNALS[service]])}
     usage["backlog"] = backlog(usage)
     usage["suggestion"] = suggestion(usage)

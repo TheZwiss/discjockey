@@ -7,8 +7,8 @@ read the playlists, start a sync, save a limit or scan the library. The meanings
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import (ByQuality, Confirm, EmptyKind, ErrorKind, LibraryFilter, PlaylistService, ProblemKind, Quality,
-                     Result, SettingKey, StatusLine, Tone, TrackRow, Which)
+from .common import (ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, MarkTone, PlaylistService,
+                     ProblemKind, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, Which)
 from .kernel import F, alias, shape
 from .todo import AutoUpgradeBlock, FileState, TrackLink
 
@@ -31,20 +31,12 @@ LibraryFileState = alias(
     "LibraryFileState", Literal["here", "offline", "folder_missing", "file_missing", "no_file"],
     doc="A row's file as the Library says it: a `FileState`, or `no_file` for a playlist song that has no file yet "
         "(only in a playlist view).")
-SignalKind = alias(
-    "SignalKind", Literal["login_failed", "search_failed", "download_rejected", "preview_only", "duration_mismatch",
-                          "auto_stop"],
-    doc="A kind of warning sign of Qobuz.")
-AccountSignalKind = alias(
-    "AccountSignalKind",
-    Literal["cookies_unreadable", "bot_check", "rate_limited", "refused", "premium_missing", "download_rejected",
-            "auto_stop"],
-    doc="A kind of warning sign of a YouTube or SoundCloud account (SoundCloud has no `bot_check`).")
 AnySignalKind = alias(
     "AnySignalKind",
     Literal["login_failed", "search_failed", "download_rejected", "preview_only", "duration_mismatch", "auto_stop",
             "cookies_unreadable", "bot_check", "rate_limited", "refused", "premium_missing"],
-    doc="A kind of warning sign of any service: a `SignalKind` or an `AccountSignalKind`.")
+    doc="A kind of warning sign of any service: Qobuz's six, or a YouTube or SoundCloud account's (SoundCloud has no "
+        "`bot_check`).")
 
 
 # --- the read status, the plan's counts and the estimate ---
@@ -975,7 +967,7 @@ class Assessment(TypedDict):
     """What a daily limit means."""
     level: Annotated[int, F("The zone's place, 1 (careful) to 5 (risky).")]
     label: Annotated[str, F("The zone's name (careful, normal, faster, fast, risky).")]
-    tone: Annotated[Tone, F("The zone's colour: careful and normal good, faster and fast warn, risky problem.")]
+    tone: Annotated[MarkTone, F("The zone's colour: careful and normal good, faster and fast warn, risky problem.")]
     title_text: Annotated[str, F("The verdict's title in words (\"The recommended pace\").")]
     sub_text: Annotated[str, F("What the verdict means, in words.")]
 
@@ -1032,28 +1024,23 @@ class Signal(SignalBase):
 
 
 @shape
-class QobuzSignal(SignalBase):
-    """A warning sign of Qobuz."""
-    kind: Annotated[SignalKind, F("What kind of sign it is.")]
-
-
-@shape
 class UsageDay(TypedDict):
     """One day of a service's use."""
     date: Annotated[str, F("The day, an ISO date.")]
     used: Annotated[int, F("Downloads that counted that day.")]
     zone: Annotated[str, F("The name of the zone `used` falls in (0 falls in careful).")]
-    tone: Annotated[Tone, F("That zone's colour.")]
+    tone: Annotated[MarkTone, F("That zone's colour.")]
     today: Annotated[bool, F("Whether it is today, the last day.")]
     label_text: Annotated[str, F("The label under the bar: \"today\" or the day of the month.")]
-    tooltip_text: Annotated[str, F("The bar's tooltip: \"18 Oct · 3 downloads · careful\" (no zone for 0).")]
+    tooltip_text: Annotated[str, F("The bar's tooltip: \"18 Oct · 3 downloads · careful\" (no zone for 0), with the "
+                                   "year only for another year than today's (\"30 Dec 2025 · ...\").")]
 
 
 UsageZone = TypedDict("UsageZone", {
     "name": Annotated[str, F("The zone's name (careful, normal, faster, fast, risky).")],
     "from": Annotated[int, F("Its first limit.")],
     "to": Annotated[int, F("Its last limit.")],
-    "tone": Annotated[Tone, F("Its colour: careful and normal good, faster and fast warn, risky problem.")],
+    "tone": Annotated[MarkTone, F("Its colour: careful and normal good, faster and fast warn, risky problem.")],
     "range_text": Annotated[str, F("The limits it covers: \"≤ 40\", \"41–60\", \"> 100\".")],
 })
 shape(UsageZone)
@@ -1088,16 +1075,19 @@ class LimitBacklog(TypedDict):
 
 @shape
 class LimitSignalRow(TypedDict):
-    """One kind of warning sign of a service: what happened, or that it never did."""
+    """One kind of warning sign of a service: what happened, or that it never did. The rows of the kinds that happened
+    come first, newest sign first; when two have their newest sign in the same minute, the later kind of the service's
+    order comes first (the pause above the refusal that caused it)."""
     kind: Annotated[AnySignalKind, F("The kind of sign.")]
     ok: Annotated[bool, F("True when nothing of this kind happened in the 14 days.")]
     title: Annotated[str, F("The row's title: \"Download refused\", or \"No refused downloads\" when it is quiet.")]
     count: Annotated[int, F("How many signs of this kind; 0 when quiet.")]
-    latest_text: Annotated[str | None, F("The newest sign: \"18 Oct 21:54 · <message>\"; null when quiet.")]
+    latest_text: Annotated[str | None, F("The newest sign: \"18 Oct 21:54 · <message>\", with the year only for another "
+                                         "year than today's (\"30 Dec 2025 21:54 · ...\"); null when quiet.")]
     new: Annotated[bool, F("Whether any is after the last \"Got it\".")]
     clears_in: Annotated[int | None, F("Days until the kind leaves the 14 days (1 = tomorrow); null when quiet.")]
     clears_text: Annotated[str | None, F("\"clears tomorrow\", \"clears in 9 days\"; null when quiet.")]
-    tone: Annotated[Tone, F("The mark's colour: good when quiet, problem for a pause that holds today, else warn.")]
+    tone: Annotated[MarkTone, F("The mark's colour: good when quiet, problem for a pause that holds today, else warn.")]
 
 
 @shape
@@ -1105,7 +1095,7 @@ class LimitSuggestion(TypedDict):
     """A slower limit to try, after new signs of going too fast."""
     limit: Annotated[int, F("The limit to try: the top of the careful zone.")]
     text: Annotated[str, F("Why: \"Qobuz refused 2 downloads this week.\"")]
-    tone: Annotated[Tone, F("The mark's colour: problem while the service is paused, else warn.")]
+    tone: Annotated[MarkTone, F("The mark's colour: problem while the service is paused, else warn.")]
 
 
 @shape
@@ -1118,14 +1108,6 @@ class UsageBase(TypedDict):
     what_if: Annotated[WhatIf, F("What the saved limit means, in the answer of `limits_what_if`.")]
     last_download: Annotated[str | None, F("When the last download that counted toward the limit was, an ISO time "
                                            "(any day); null if none yet.")]
-
-
-@shape
-class QobuzUsage(UsageBase):
-    """Qobuz's page of Download limits."""
-    still_to_load: Annotated[StillToLoad, F("The downloads still to do.")]
-    signals: Annotated[list[QobuzSignal], F("The warning signs of the last 14 days.")]
-    signal_summary: Annotated[dict[str, int], F("A count for every `SignalKind`.")]
 
 
 @shape
@@ -1152,9 +1134,9 @@ class ServiceUsage(UsageBase):
     days_used_text: Annotated[str, F("\"37 downloads\", \"1 download\".")]
     warning_kinds: Annotated[int, F("How many kinds of warning sign happened in the 14 days.")]
     any_new: Annotated[bool, F("Whether any warning sign is after the last \"Got it\".")]
-    signals_tone: Annotated[Tone, F("The warning-signs card's colour: problem while paused, warn when any is new, "
+    signals_tone: Annotated[CardTone, F("The warning-signs card's colour: problem while paused, warn when any is new, "
                                     "else default.")]
-    signals_seen_tone: Annotated[Tone, F("What \"Got it\" leaves it at: problem while paused, else default.")]
+    signals_seen_tone: Annotated[CardTone, F("What \"Got it\" leaves it at: problem while paused, else default.")]
     signals_by_kind: Annotated[list[LimitSignalRow], F("One row per kind of the service: the kinds that happened "
                                                        "first (newest sign first), then the quiet ones in the "
                                                        "service's order.")]
@@ -1173,7 +1155,6 @@ class Limits(TypedDict):
     default_service: Annotated[Service, F("The service the page opens on without one asked for: the first set-up "
                                           "service in quality order, else Qobuz.")]
     any_set_up: Annotated[bool, F("Whether any service is set up.")]
-    name: Annotated[str, F("The page service's name (also when it is not set up).")]
 
 
 @shape
