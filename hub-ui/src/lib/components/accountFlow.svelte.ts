@@ -83,7 +83,7 @@ export class AccountFlow implements AccountActions {
     if (this.service === 'qobuz') return;
     this.loadError = null;
     const r = await api.find_logins(this.service);
-    if (r.ok) this.logins = { browsers: r.browsers };
+    if (r.ok) this.logins = { browsers: r.browsers, offer: r.offer, menu: r.menu };
     else this.loadError = r.message;
   }
 

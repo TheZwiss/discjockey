@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
+import { withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
 import type { DownloadsAccount, DownloadsView, FindLogins, JobSnap, LoginBrowser } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 import {
@@ -23,7 +23,7 @@ const safari = (def = false): LoginBrowser => ({ id: 'safari', name: 'Safari', d
   problem: 'no_access', profiles: [{ id: null, name: 'Safari', signed_in: false }] });
 const firefox = (signed = false): LoginBrowser => ({ id: 'firefox', name: 'Firefox', default: false, readable: true,
   problem: null, profiles: [{ id: 'abc.default', name: 'default', signed_in: signed }] });
-const fl = (...browsers: LoginBrowser[]): FindLogins => ({ browsers });
+const fl = (...browsers: LoginBrowser[]): FindLogins => withOffers('youtube', browsers, []);
 const snap = (kind: string, running = true): JobSnap => ({ id: 'job:00000001', kind, track_id: null, started: '', running,
   stopping: false, last: {}, results: [], finished: null, actions: [] });
 
@@ -110,12 +110,12 @@ describe('main action', () => {
     expect(mainAction({ kind: 'checking', browserName: null })).toBeNull();
   });
   it('a finished check: works → the state says it; no Premium warns; Safari refused → unreadable', () => {
-    expect(checkPhase({ ok: true, problem: null, kbps: 256, message: 'ok' }, found)).toBeNull();
-    expect(checkPhase({ ok: false, problem: 'no_premium', kbps: 160, message: 'No Premium.' }, found)).toEqual(
+    expect(checkPhase({ ok: true, problem: null, kbps: 256, message: 'ok', tone: 'good' }, found)).toBeNull();
+    expect(checkPhase({ ok: false, problem: 'no_premium', kbps: 160, message: 'No Premium.', tone: 'warn' }, found)).toEqual(
       { kind: 'result', message: 'No Premium.', tone: 'warn', retry: found });
-    expect(checkPhase({ ok: false, problem: 'not_logged_in', kbps: null, message: 'Not signed in.' }, found))
+    expect(checkPhase({ ok: false, problem: 'not_logged_in', kbps: null, message: 'Not signed in.', tone: 'problem' }, found))
       .toMatchObject({ tone: 'problem' });
-    expect(checkPhase({ ok: false, problem: 'cookies_unreadable', kbps: null, message: 'FDA' },
+    expect(checkPhase({ ok: false, problem: 'cookies_unreadable', kbps: null, message: 'FDA', tone: 'problem' },
       { ...found, browser: 'safari', browserName: 'Safari' })).toEqual(
       { kind: 'unreadable', browser: 'safari', browserName: 'Safari', profile: null, picked: undefined });
   });

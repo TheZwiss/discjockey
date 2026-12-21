@@ -667,6 +667,12 @@
         },
         "browser_name": {
           "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "offer": {
+          "type": "object"
         }
       },
       "required": [
@@ -674,7 +680,9 @@
         "service",
         "phase",
         "browser",
-        "browser_name"
+        "browser_name",
+        "text",
+        "offer"
       ],
       "additionalProperties": false
     },

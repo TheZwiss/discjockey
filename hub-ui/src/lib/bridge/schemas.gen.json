@@ -42,13 +42,23 @@
           ],
           "description": "What is wrong, else null.",
           "x-shown": true
+        },
+        "tone": {
+          "description": "The mark: `good` when it works, `warn` without Premium or Go+, else `problem`.",
+          "enum": [
+            "good",
+            "warn",
+            "problem"
+          ],
+          "x-shown": true
         }
       },
       "required": [
         "ok",
         "problem",
         "kbps",
-        "message"
+        "message",
+        "tone"
       ],
       "type": "object"
     },
@@ -102,6 +112,18 @@
           "$ref": "#/$defs/Service",
           "description": "The service.",
           "x-shown": true
+        },
+        "unreadable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoginOffer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the panel offers when Safari's cookies could not be read (Full Disk Access), else null.",
+          "x-shown": true
         }
       },
       "required": [
@@ -109,7 +131,8 @@
         "browser",
         "profile",
         "saved",
-        "check"
+        "check",
+        "unreadable"
       ],
       "type": "object"
     },
@@ -5211,6 +5234,18 @@
           "type": "integer",
           "x-shown": true
         },
+        "unreadable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoginOffer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the panel offers while `state` is `unreadable` (macOS keeps the browser's login shut), else null.",
+          "x-shown": true
+        },
         "works": {
           "description": "The source downloads now or comes back by itself (`on`, `paused`, `used_up`).",
           "type": "boolean",
@@ -5237,7 +5272,8 @@
         "gain_text",
         "download_account",
         "gain_caption_text",
-        "sign_out_confirm"
+        "sign_out_confirm",
+        "unreadable"
       ],
       "type": "object"
     },
@@ -6573,10 +6609,25 @@
           },
           "type": "array",
           "x-shown": true
+        },
+        "menu": {
+          "description": "The browser menu: every browser and profile, the default browser first.",
+          "items": {
+            "$ref": "#/$defs/LoginChoice"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "offer": {
+          "$ref": "#/$defs/LoginOffer",
+          "description": "The login offered first: the first signed-in profile of a readable browser (default first, then by name); else the browsers looked in; all shut: the first.",
+          "x-shown": true
         }
       },
       "required": [
-        "browsers"
+        "browsers",
+        "offer",
+        "menu"
       ],
       "type": "object"
     },
@@ -8846,6 +8897,216 @@
       ],
       "type": "object"
     },
+    "LoginChoice": {
+      "additionalProperties": false,
+      "description": "One row of the \"Use another browser\" menu: a browser and one of its profiles.",
+      "properties": {
+        "browser": {
+          "$ref": "#/$defs/Browser",
+          "description": "The browser.",
+          "x-shown": false
+        },
+        "browser_name": {
+          "description": "Its name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "good": {
+          "description": "The row holds a login.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "key": {
+          "description": "`<browser>:<profile id or #index>`, unique in the menu.",
+          "type": "string",
+          "x-shown": false
+        },
+        "label": {
+          "description": "The browser, with the profile's name when it has several.",
+          "type": "string",
+          "x-shown": true
+        },
+        "no_access": {
+          "description": "macOS keeps this browser's logins shut.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The mark: `needs Full Disk Access`, `signed in`, `default browser`; else null.",
+          "x-shown": true
+        },
+        "offer": {
+          "$ref": "#/$defs/LoginOffer",
+          "description": "What the panel offers when this row is picked.",
+          "x-shown": true
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's folder; null: the default one.",
+          "x-shown": false
+        },
+        "profile_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's display name; only when the browser has several.",
+          "x-shown": true
+        },
+        "signed_in": {
+          "description": "The profile holds a login (never for a browser macOS keeps shut).",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "note_text",
+        "good",
+        "browser",
+        "browser_name",
+        "profile",
+        "profile_name",
+        "signed_in",
+        "no_access",
+        "offer"
+      ],
+      "type": "object"
+    },
+    "LoginOffer": {
+      "additionalProperties": false,
+      "description": "The login an account panel offers, with its words.",
+      "properties": {
+        "browser": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Browser"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The browser offered; null when no browser on this Mac can be read.",
+          "x-shown": false
+        },
+        "browser_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The browser's name, null with `browser`.",
+          "x-shown": true
+        },
+        "checked_before": {
+          "description": "A YouTube or SoundCloud login from this browser was checked before.",
+          "type": "boolean",
+          "x-shown": false
+        },
+        "hint_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quieter line: what Sign in does (`none`), what to do about a shut login (`unreadable`); null for `found`.",
+          "x-shown": true
+        },
+        "keychain_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The \"Safe Storage\" warning for a Chrome, Brave or Edge never checked before; else null.",
+          "x-shown": true
+        },
+        "kind": {
+          "$ref": "#/$defs/OfferKind",
+          "description": "`found`, `none` (no login in `searched`; `browser` is null when no browser on this Mac can be read) or `unreadable`.",
+          "x-shown": false
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's folder; null: the default one.",
+          "x-shown": false
+        },
+        "profile_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's display name; only when the browser has more than one.",
+          "x-shown": true
+        },
+        "searched": {
+          "description": "The browsers looked in (a `none` offer); one name for a browser picked by hand.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "text": {
+          "description": "The sentence: \"Found your YouTube login in Chrome (DJ).\", \"No YouTube login in Chrome, Firefox or Safari.\" or what macOS refused.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "kind",
+        "browser",
+        "browser_name",
+        "profile",
+        "profile_name",
+        "searched",
+        "text",
+        "hint_text",
+        "keychain_text",
+        "checked_before"
+      ],
+      "type": "object"
+    },
     "MarkTone": {
       "description": "The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose mark has no other colour, so the window passes it to the mark as sent.",
       "enum": [
@@ -10094,6 +10355,14 @@
         "suggested"
       ],
       "type": "object"
+    },
+    "OfferKind": {
+      "description": "What the account panel offers first: `found` (a profile holds a login), `none` (no login in the browsers looked in), `unreadable` (macOS keeps the browser's logins shut).",
+      "enum": [
+        "found",
+        "none",
+        "unreadable"
+      ]
     },
     "OpResult": {
       "additionalProperties": false,

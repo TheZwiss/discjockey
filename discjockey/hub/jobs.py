@@ -85,6 +85,8 @@ class SignInPhase:
     phase: str  # waiting | checking
     browser: str
     browser_name: str
+    text: str  # what the panel says meanwhile ("Waiting for your sign-in in Chrome…", "Checking one song…")
+    offer: dict  # a `LoginOffer` (hub/shapes/setup.py): the `none` offer for that browser, what the panel offers if the sign-in ends without a login
 
 
 @dataclass(frozen=True)

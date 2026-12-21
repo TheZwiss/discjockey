@@ -1482,7 +1482,7 @@ def test_limits_page_fields():
     rows = {r["kind"]: r for r in u["signals_by_kind"]}
     assert [r["kind"] for r in u["signals_by_kind"]][:2] == ["auto_stop", "bot_check"]  # newest first
     assert rows["auto_stop"]["tone"] == "problem" and rows["bot_check"]["tone"] == "warn"
-    assert rows["auto_stop"]["latest_text"] == "20 Oct 10:01 · y" and rows["auto_stop"]["clears_text"] == "clears in 14 days"
+    assert rows["auto_stop"]["latest_text"] == "20 Oct 10:01 · y" and rows["auto_stop"]["clears_text"] == "clears in 14 days"
     assert rows["refused"] == {"kind": "refused", "ok": True, "title": "No refused requests", "count": 0,
                                "latest_text": None, "new": False, "clears_in": None, "clears_text": None, "tone": "good"}
     assert u["watched_text"].startswith("Browser login always readable · No “not a bot” checks") and u["watched_text"].endswith(".")
@@ -1495,8 +1495,8 @@ def test_limits_page_fields():
     assert [d["today"] for d in u["days"]] == [False] * 13 + [True]
     assert (u["days"][-1]["label_text"], u["days"][-2]["label_text"], u["days"][-2]["zone"], u["days"][-2]["tone"]) == (
         "today", "19", "normal", "good")
-    assert u["days"][-2]["tooltip_text"] == "19 Oct · 30 downloads · normal"
-    assert (u["days"][0]["zone"], u["days"][0]["tooltip_text"]) == ("careful", "7 Oct · 0 downloads")
+    assert u["days"][-2]["tooltip_text"] == "19 Oct · 30 downloads · normal"
+    assert (u["days"][0]["zone"], u["days"][0]["tooltip_text"]) == ("careful", "7 Oct · 0 downloads")
     assert (u["days_used"], u["days_used_text"]) == (33, "33 downloads")
     # two new pace signs above the careful top (20): a tie of one each, so not the auto-stop names it
     assert u["suggestion"] == {"limit": 20, "text": "YouTube Premium asked once whether you're a bot this week.",

@@ -3,7 +3,7 @@ import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
   BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
-  AccountCheck, Browser, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
+  AccountCheck, Browser, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState, nextStep,
@@ -28,6 +28,7 @@ import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, spotifyView } from './downloads';
+import { browserOrder, checkResult, checkedBrowsers, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -64,7 +65,8 @@ const FAKE_HOME = '/Users/you';
 const PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';  // api._PRIVACY_SETTINGS
 
 /** Like FallbackSource.check_account + accounts.check_message: Safari needs Full Disk Access, the rest works. */
-function accountCheck(service: 'youtube' | 'soundcloud', browser: Browser): AccountCheck {
+type EngineCheck = Omit<AccountCheck, 'tone'>;  // what the check found; `_account_result` adds the tone
+function accountCheck(service: 'youtube' | 'soundcloud', browser: Browser): EngineCheck {
   if (browser === 'safari') {
     return { ok: false, problem: 'cookies_unreadable', kbps: null, message: "macOS didn't let Discjockey read Safari's "
       + 'login. Give Discjockey Full Disk Access (System Settings → Privacy & Security → Full Disk Access), or pick '
@@ -93,8 +95,9 @@ export type FakeContext = {
    *  has the job before the watch sees it): `last_sync` names it, `job_events` serves it. A scenario's own console already has it. */
   startTerminal(mode?: TerminalMode): void;
   /** a login check's outcome saved / recorded as the engine does it (HubApi._account_result) */
-  accountResult(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null, check: AccountCheck):
-    { service: 'youtube' | 'soundcloud'; browser: Browser; profile: string | null; saved: boolean; check: AccountCheck };
+  accountResult(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null, check: EngineCheck):
+    { service: 'youtube' | 'soundcloud'; browser: Browser; profile: string | null; saved: boolean; check: AccountCheck;
+      unreadable: LoginOffer | null };
 };
 export type Finish = (ok: boolean, result?: unknown, problem?: ProblemKind | null, message?: string,
   service?: PlaylistService | null) => void;
@@ -213,7 +216,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     : s.offline ? fail('offline', MSG.offline) : null;
   const track = (id: string) => s.tracks.find((t) => t.track_id === id);
   /** setup_account / account_sign_in saving a login with its profile and check (as HubApi._account_result) */
-  function saveAccount(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null, check: AccountCheck) {
+  function saveAccount(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null, check: EngineCheck) {
     const old = s.accounts[service];
     const lastCheck = checkRecord(check);
     const profileName = (s.browsers?.[service] ?? defaultBrowsers()).find((x) => x.id === browser)?.profiles
@@ -222,20 +225,30 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       : { limit: RECOMMENDED[service], extra_today: 0, carry_over: 0, used_today: 0, days: Array(14).fill(0),
         signals: [], last_download: null, browser, profile, profileName, lastCheck };
   }
-  const checkRecord = (check: AccountCheck) =>
+  const checkRecord = (check: EngineCheck) =>
     ({ ok: check.ok, problem: check.problem, kbps: check.kbps, at: isoLocal(new Date()) });
   /** setup_account / account_sign_in after the check, as HubApi._account_result: saved when ok (also without
    *  Premium or Go+: YouTube's then only reads Liked music); a failed check of the saved login itself (same browser and profile) is recorded on it */
   function accountResult(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null,
-    check: AccountCheck) {
+    check: EngineCheck) {
     const saved = check.ok || check.problem === 'no_premium';
     const old = s.accounts[service];
     if (saved) saveAccount(service, browser, profile, check);
     else if (old && old.browser === browser && (old.profile ?? null) === profile) {
       s.accounts[service] = { ...old, lastCheck: checkRecord(check) };
     }
-    return { service, browser, profile, saved, check };
+    const { tone, unreadable } = checkResult(service, browser, profile, check, checkedIn());
+    return { service, browser, profile, saved, check: { ...check, tone }, unreadable };
   }
+  /** the browsers a saved login was checked in (HubApi._checked_browsers) */
+  const checkedIn = () => checkedBrowsers(Object.values(s.accounts).filter((a): a is FakeAccount => !!a)
+    .map((a) => ({ browser: a.browser, last_check: a.lastCheck })));
+  /** the SignInPhase event's words and offer (HubApi._sign_in_phase) */
+  const signInPhase = (service: 'youtube' | 'soundcloud', phase: 'waiting' | 'checking', browser: Browser): HubEvent => {
+    const defaultName = (s.browsers?.[service] ?? defaultBrowsers()).find((x) => x.default)?.name ?? null;
+    return { type: 'SignInPhase', service, phase, browser, browser_name: BROWSER_NAMES[browser],
+      ...signInOffer(service, phase, browser, defaultName, checkedIn()) };
+  };
 
   /** check_music_folder: a path in s.folders answers as set; any other absolute path is a new, usable folder */
   function checkFolder(path: string): FolderCheck {
@@ -1017,8 +1030,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async find_logins(service: 'youtube' | 'soundcloud') {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
-      return later(250, () => ok({ browsers: (s.browsers?.[service] ?? defaultBrowsers()).map((b) => ({ ...b,
-        profiles: b.profiles.map((p) => ({ ...p })) })) }));
+      return later(250, () => ok(withOffers(service, (s.browsers?.[service] ?? defaultBrowsers()).map((b) => ({ ...b,
+        profiles: b.profiles.map((p) => ({ ...p })) })).sort(browserOrder), checkedIn())));
     },
     async account_sign_in(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null = null) {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
@@ -1044,7 +1057,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           end(false, null, 'failed', accountCheck(service, 'safari').message);
           return;
         }
-        send({ type: 'SignInPhase', service, phase: 'waiting', browser, browser_name: BROWSER_NAMES[browser] });
+        send(signInPhase(service, 'waiting', browser));
         if (s.signInWaits) return;
         if (s.signInTimesOut) {
           timers.push(setTimeout(() => end(false, null, 'failed', "Didn't see a login in 10 minutes. Sign in again."),
@@ -1052,7 +1065,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           return;
         }
         timers.push(setTimeout(() => {
-          send({ type: 'SignInPhase', service, phase: 'checking', browser, browser_name: BROWSER_NAMES[browser] });
+          send(signInPhase(service, 'checking', browser));
           timers.push(setTimeout(() => {
             const check = accountCheck(service, browser);
             const prof = profile ?? b.profiles[0]?.id ?? null;

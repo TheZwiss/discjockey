@@ -220,10 +220,54 @@ class LoginBrowser(TypedDict):
     profiles: Annotated[list[LoginBrowserProfile], F("Its profiles and which hold a login.")]
 
 
+OfferKind = alias(
+    "OfferKind", Literal["found", "none", "unreadable"],
+    doc="What the account panel offers first: `found` (a profile holds a login), `none` (no login in the browsers "
+        "looked in), `unreadable` (macOS keeps the browser's logins shut).")
+
+
+@shape
+class LoginOffer(TypedDict):
+    """The login an account panel offers, with its words."""
+    kind: Annotated[OfferKind, F("`found`, `none` (no login in `searched`; `browser` is null when no browser on this "
+                                 "Mac can be read) or `unreadable`.", shown=False)]
+    browser: Annotated[Browser | None, F("The browser offered; null when no browser on this Mac can be read.", shown=False)]
+    browser_name: Annotated[str | None, F("The browser's name, null with `browser`.")]
+    profile: Annotated[str | None, F("The profile's folder; null: the default one.", shown=False)]
+    profile_name: Annotated[str | None, F("The profile's display name; only when the browser has more than one.")]
+    searched: Annotated[list[str], F("The browsers looked in (a `none` offer); one name for a browser picked by hand.")]
+    text: Annotated[str, F("The sentence: \"Found your YouTube login in Chrome (DJ).\", \"No YouTube login in Chrome, "
+                           "Firefox or Safari.\" or what macOS refused.")]
+    hint_text: Annotated[str | None, F("The quieter line: what Sign in does (`none`), what to do about a shut login "
+                                       "(`unreadable`); null for `found`.")]
+    keychain_text: Annotated[str | None, F("The \"Safe Storage\" warning for a Chrome, Brave or Edge never checked "
+                                           "before; else null.")]
+    checked_before: Annotated[bool, F("A YouTube or SoundCloud login from this browser was checked before.", shown=False)]
+
+
+@shape
+class LoginChoice(TypedDict):
+    """One row of the \"Use another browser\" menu: a browser and one of its profiles."""
+    key: Annotated[str, F("`<browser>:<profile id or #index>`, unique in the menu.", shown=False)]
+    label: Annotated[str, F("The browser, with the profile's name when it has several.")]
+    note_text: Annotated[str | None, F("The mark: `needs Full Disk Access`, `signed in`, `default browser`; else null.")]
+    good: Annotated[bool, F("The row holds a login.")]
+    browser: Annotated[Browser, F("The browser.", shown=False)]
+    browser_name: Annotated[str, F("Its name.")]
+    profile: Annotated[str | None, F("The profile's folder; null: the default one.", shown=False)]
+    profile_name: Annotated[str | None, F("The profile's display name; only when the browser has several.")]
+    signed_in: Annotated[bool, F("The profile holds a login (never for a browser macOS keeps shut).")]
+    no_access: Annotated[bool, F("macOS keeps this browser's logins shut.")]
+    offer: Annotated[LoginOffer, F("What the panel offers when this row is picked.")]
+
+
 @shape
 class FindLogins(TypedDict):
     """`find_logins(service)`: the installed browsers, the default first, and which profiles hold a login."""
     browsers: Annotated[list[LoginBrowser], F("The installed browsers, the default one first.")]
+    offer: Annotated[LoginOffer, F("The login offered first: the first signed-in profile of a readable browser (default "
+                                   "first, then by name); else the browsers looked in; all shut: the first.")]
+    menu: Annotated[list[LoginChoice], F("The browser menu: every browser and profile, the default browser first.")]
 
 
 RungId = alias(
@@ -319,6 +363,8 @@ class DownloadsAccount(TypedDict):
     gain_caption_text: Annotated[str, F("What the account lifts a stream's quality from (\"with Premium · about 130 "
                                         "without\").")]
     sign_out_confirm: Annotated[Confirm, F("The question before Sign out forgets the login.")]
+    unreadable: Annotated[LoginOffer | None, F("What the panel offers while `state` is `unreadable` (macOS keeps the "
+                                               "browser's login shut), else null.")]
 
 
 @shape
@@ -368,6 +414,8 @@ class AccountCheck(TypedDict):
                        F("What is wrong, else null.")]
     kbps: Annotated[int | None, F("The stream quality found, else null.")]
     message: Annotated[str, F("The sentence to show.")]
+    tone: Annotated[Literal["good", "warn", "problem"], F("The mark: `good` when it works, `warn` without Premium or "
+                                                          "Go+, else `problem`.")]
 
 
 @shape
@@ -425,6 +473,8 @@ class AccountSaved(TypedDict):
     profile: Annotated[str | None, F("The profile whose login was found; null: the default one.", shown=False)]
     saved: Annotated[bool, F("Whether the login was saved.")]
     check: Annotated[AccountCheck, F("What the check found.")]
+    unreadable: Annotated[LoginOffer | None, F("What the panel offers when Safari's cookies could not be read (Full Disk "
+                                               "Access), else null.")]
 
 
 @shape

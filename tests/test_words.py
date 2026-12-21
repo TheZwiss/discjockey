@@ -86,15 +86,15 @@ def test_minutes_estimate_is_minutes_below_two_hours_then_half_hours(minutes, sa
 
 def test_a_stored_time_is_read_as_the_local_clock():
     assert words.clock("2026-10-19T21:47:03") == "21:47"
-    assert words.day_month("2026-10-19T23:59:00", "2026-10-20") == "19 Oct"
-    assert words.day_month("2025-12-31T10:00:00", "2026-01-02") == "31 Dec 2025"  # the year only when another
+    assert words.day_month("2026-10-19T23:59:00", "2026-10-20") == "19 Oct"
+    assert words.day_month("2025-12-31T10:00:00", "2026-01-02") == "31 Dec 2025"  # the year only when another
     aware = "2026-10-19T21:47:03+00:00"  # a time with an offset is converted to this Mac's clock
     assert words.clock(aware) == datetime.fromisoformat(aware).astimezone().strftime("%H:%M")
 
 
 def test_last_download_compares_the_local_day_with_today():
     assert words.last_download("2026-10-20T00:05:00", "2026-10-20") == "last download 00:05"
-    assert words.last_download("2026-10-19T23:55:00", "2026-10-20") == "last download 19 Oct"
+    assert words.last_download("2026-10-19T23:55:00", "2026-10-20") == "last download 19 Oct"
 
 
 def test_the_verdict_clamps_its_level():
@@ -154,9 +154,9 @@ def test_a_found_playlist_line_leaves_out_what_is_not_known_and_a_track_note_nee
 def test_an_account_says_its_state_in_four_forms_and_a_check_of_another_year_says_its_year():
     rung = {"state": "on", "browser": "chrome", "browser_name": "Chrome", "profile": "Profile 2", "profile_name": "DJ",
             "last_check": {"ok": True, "problem": None, "kbps": 256, "at": "2025-12-30T09:00:00"}, "tracks": 0}
-    assert words.account_row("youtube", rung, "2026-10-22") == "via Chrome (DJ) · 256 kbps · checked 30 Dec 2025"
+    assert words.account_row("youtube", rung, "2026-10-22") == "via Chrome (DJ) · 256 kbps · checked 30 Dec 2025"
     assert words.account_title("youtube", rung) == "Signed in via Chrome (DJ)"  # the title never says when
-    assert words.account_sub("youtube", rung, "2026-10-22") == "256 kbps · checked 30 Dec 2025"
+    assert words.account_sub("youtube", rung, "2026-10-22") == "256 kbps · checked 30 Dec 2025"
     assert words.account_compact("youtube", rung, "2026-10-22") == words.account_row("youtube", rung, "2026-10-22")
 
 
@@ -185,3 +185,41 @@ def test_a_chip_and_the_sign_out_question_name_the_account():
     assert words.sign_out_title("youtube") == "Sign out of YouTube Premium?"
     assert words.gain_caption("soundcloud") == "with Go+ · about 130 without"
     assert words.qobuz_share_text(443) == "lossless from Qobuz · of 443"
+
+
+def test_a_login_offer_says_what_was_found_or_not_and_what_signing_in_does():
+    found = {"kind": "found", "browser": "chrome", "browser_name": "Chrome", "profile_name": "DJ", "searched": []}
+    none = {"kind": "none", "browser": "chrome", "browser_name": "Chrome", "profile_name": None,
+            "searched": ["Chrome", "Firefox", "Brave"]}
+    assert words.login_offer_text("youtube", found) == "Found your YouTube login in Chrome (DJ)."
+    assert words.login_offer_hint("youtube", found, "Chrome") is None
+    assert words.login_offer_text("soundcloud", none) == "No SoundCloud login in Chrome, Firefox or Brave."
+    assert words.login_offer_hint("youtube", none, "Chrome") == "Sign in opens YouTube in Chrome, your default browser."
+    assert words.login_offer_hint("youtube", {**none, "profile_name": "DJ"}, "Chrome") == "Sign in opens YouTube in Chrome (DJ)."
+    assert words.login_offer_hint("youtube", {**none, "browser_name": "Firefox"}, "Chrome") == "Sign in opens YouTube in Firefox."
+    nobody = {**none, "browser": None, "browser_name": None, "searched": []}
+    assert words.login_offer_text("youtube", nobody) == "No browser Discjockey can read is on this Mac."
+    assert words.login_offer_hint("youtube", nobody, None) == "Install Chrome or Firefox, sign in there, then look again."
+    safari = {"kind": "unreadable", "browser": "safari", "browser_name": "Safari", "profile_name": None, "searched": []}
+    assert "Full Disk Access" in words.login_offer_hint("youtube", safari, None)
+    other = {**safari, "browser": "chrome", "browser_name": "Chrome"}
+    assert words.login_offer_text("youtube", other) == "macOS didn't let Discjockey read Chrome's login."
+    assert "Always Allow" in words.login_offer_hint("youtube", other, None)
+    assert [words.or_list(n) for n in ([], ["A"], ["A", "B"])] == ["", "A", "A or B"]
+
+
+def test_the_keychain_warning_names_the_browser_until_it_was_checked_once():
+    assert words.keychain_hint("chrome", False) == "macOS will ask about “Chrome Safe Storage” once. Click Always Allow."
+    assert "Microsoft Edge Safe Storage" in words.keychain_hint("edge", False)
+    assert [words.keychain_hint(b, c) for b, c in (("chrome", True), ("firefox", False), ("safari", False), (None, False))] \
+        == [None] * 4
+
+
+def test_the_browser_menu_marks_a_row_and_a_sign_in_says_where_it_stands():
+    assert words.login_choice_note(True, True, True) == "needs Full Disk Access"
+    assert words.login_choice_note(False, True, True) == "signed in"
+    assert words.login_choice_note(False, False, True) == "default browser"
+    assert words.login_choice_note(False, False, False) is None
+    assert words.login_choice_label("Chrome", "Work") == "Chrome · Work" and words.login_choice_label("Safari", None) == "Safari"
+    assert words.sign_in_phase("waiting", "Chrome") == "Waiting for your sign-in in Chrome…"
+    assert words.sign_in_phase("checking", "Chrome") == "Checking one song…"

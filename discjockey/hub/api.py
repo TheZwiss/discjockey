@@ -4246,7 +4246,8 @@ class HubApi:
             self._clear_read_problem("soundcloud", frozenset({"playlist_unreadable"}), soundcloud.LIKES_HINT)
         return {"service": service, "browser": browser, "profile": profile, "saved": saved,
                 "check": {**{k: check[k] for k in ("ok", "problem", "kbps")},
-                          "message": check_message(service, browser, check)}}
+                          "message": check_message(service, browser, check), "tone": views.check_tone(check)},
+                "unreadable": views.check_unreadable(service, browser, profile, check, self._checked_browsers())}
 
     @bridge
     def find_logins(self, service: str) -> dict:
@@ -4261,8 +4262,15 @@ class HubApi:
                         "problem": scan["problem"],
                         "profiles": [{**p, "signed_in": p["id"] in scan["profiles"]}
                                      for p in browsers.profiles(b, home)]})
-        out.sort(key=lambda x: (not x["default"], x["name"]))
-        return {"browsers": out}
+        out.sort(key=views.browser_order)
+        checked = self._checked_browsers()
+        return {"browsers": out, "offer": views.login_offer(service, out, checked),
+                "menu": views.login_menu(service, out, checked)}
+
+    def _checked_browsers(self) -> set[str]:
+        """The browsers a saved login was checked in (macOS has asked its keychain question for them)."""
+        return views.checked_browsers({"browser": a.browser, "last_check": a.last_check}
+                                      for a in self._settings().accounts.values())
 
     @bridge
     def account_sign_in(self, service: str, browser: str, profile: str | None = None) -> dict:
@@ -4294,7 +4302,7 @@ class HubApi:
             if first["problem"] == "no_access":
                 raise unreadable()
             self._svc.open_in(browser, _SIGN_IN_URLS[service], profile)
-            ctx.emit(SignInPhase(service, "waiting", browser, name))
+            ctx.emit(self._sign_in_phase(service, "waiting", browser))
             ctx.set_person_steps([outcomes.person_step("sign_in", site=SITE_NAMES[service], browser=name, job=ctx.job_id)])
             start = time.monotonic()
             while True:
@@ -4314,7 +4322,7 @@ class HubApi:
             except Busy:
                 raise OpProblem("A sync started while you signed in. Check again after the sync.",
                                 "sync_running") from None
-            ctx.emit(SignInPhase(service, "checking", browser, name))
+            ctx.emit(self._sign_in_phase(service, "checking", browser))
             ctx.set_person_steps([])  # the person has signed in
             with self._keychain_step(ctx, browser):
                 check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
@@ -4330,6 +4338,12 @@ class HubApi:
                                 "the sync.", e.kind) from None
 
         return {"job_id": self._jobs.start_sign_in("account_sign_in", work).id}
+
+    def _sign_in_phase(self, service: str, phase: str, browser: str) -> SignInPhase:
+        """The event of a sign-in phase: its words and the offer if it ends without a login."""
+        default = browsers.default_browser(self._svc.home)
+        sign_in = views.sign_in_offer(service, phase, browser, BROWSERS.get(default), self._checked_browsers())
+        return SignInPhase(service, phase, browser, BROWSERS[browser], sign_in["text"], sign_in["offer"])
 
     @bridge
     def stop_sign_in(self) -> dict:

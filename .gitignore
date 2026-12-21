@@ -12,6 +12,7 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 settings.json
+!tests/fixtures/parity/settings.json
 settings.json.tmp
 .superpowers/
 .cache/

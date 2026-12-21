@@ -3600,10 +3600,79 @@ export type LoginBrowser = {
   /** Its profiles and which hold a login. */
   profiles: LoginBrowserProfile[];
 };
+/**
+ * What the account panel offers first: `found` (a profile holds a login), `none` (no login in the browsers
+ * looked in), `unreadable` (macOS keeps the browser's logins shut).
+ */
+export type OfferKind = 'found' | 'none' | 'unreadable';
+/** The login an account panel offers, with its words. */
+export type LoginOffer = {
+  /**
+   * `found`, `none` (no login in `searched`; `browser` is null when no browser on this Mac can be read) or
+   * `unreadable`.
+   */
+  kind: OfferKind;
+  /** The browser offered; null when no browser on this Mac can be read. */
+  browser: Browser | null;
+  /** The browser's name, null with `browser`. */
+  browser_name: string | null;
+  /** The profile's folder; null: the default one. */
+  profile: string | null;
+  /** The profile's display name; only when the browser has more than one. */
+  profile_name: string | null;
+  /** The browsers looked in (a `none` offer); one name for a browser picked by hand. */
+  searched: string[];
+  /**
+   * The sentence: "Found your YouTube login in Chrome (DJ).", "No YouTube login in Chrome, Firefox or Safari."
+   * or what macOS refused.
+   */
+  text: string;
+  /**
+   * The quieter line: what Sign in does (`none`), what to do about a shut login (`unreadable`); null for
+   * `found`.
+   */
+  hint_text: string | null;
+  /** The "Safe Storage" warning for a Chrome, Brave or Edge never checked before; else null. */
+  keychain_text: string | null;
+  /** A YouTube or SoundCloud login from this browser was checked before. */
+  checked_before: boolean;
+};
+/** One row of the "Use another browser" menu: a browser and one of its profiles. */
+export type LoginChoice = {
+  /** `<browser>:<profile id or #index>`, unique in the menu. */
+  key: string;
+  /** The browser, with the profile's name when it has several. */
+  label: string;
+  /** The mark: `needs Full Disk Access`, `signed in`, `default browser`; else null. */
+  note_text: string | null;
+  /** The row holds a login. */
+  good: boolean;
+  /** The browser. */
+  browser: Browser;
+  /** Its name. */
+  browser_name: string;
+  /** The profile's folder; null: the default one. */
+  profile: string | null;
+  /** The profile's display name; only when the browser has several. */
+  profile_name: string | null;
+  /** The profile holds a login (never for a browser macOS keeps shut). */
+  signed_in: boolean;
+  /** macOS keeps this browser's logins shut. */
+  no_access: boolean;
+  /** What the panel offers when this row is picked. */
+  offer: LoginOffer;
+};
 /** `find_logins(service)`: the installed browsers, the default first, and which profiles hold a login. */
 export type FindLogins = {
   /** The installed browsers, the default one first. */
   browsers: LoginBrowser[];
+  /**
+   * The login offered first: the first signed-in profile of a readable browser (default first, then by name);
+   * else the browsers looked in; all shut: the first.
+   */
+  offer: LoginOffer;
+  /** The browser menu: every browser and profile, the default browser first. */
+  menu: LoginChoice[];
 };
 /**
  * The source ladder's rungs, best first: Qobuz, the artist's own file, Premium streams (YouTube Premium or
@@ -3736,6 +3805,8 @@ export type DownloadsAccount = {
   gain_caption_text: string;
   /** The question before Sign out forgets the login. */
   sign_out_confirm: Confirm;
+  /** What the panel offers while `state` is `unreadable` (macOS keeps the browser's login shut), else null. */
+  unreadable: LoginOffer | null;
 };
 /** The library's live tracks (in a playlist, not hidden) counted by rung. */
 export type DownloadsViewLibrary = {
@@ -3799,6 +3870,8 @@ export type AccountCheck = {
   kbps: number | null;
   /** The sentence to show. */
   message: string;
+  /** The mark: `good` when it works, `warn` without Premium or Go+, else `problem`. */
+  tone: 'good' | 'warn' | 'problem';
 };
 /** One download tool in Settings → This Mac. */
 export type DownloadTool = {
@@ -3864,6 +3937,8 @@ export type AccountSaved = {
   saved: boolean;
   /** What the check found. */
   check: AccountCheck;
+  /** What the panel offers when Safari's cookies could not be read (Full Disk Access), else null. */
+  unreadable: LoginOffer | null;
 };
 /** The result of `setup_forget_account`. */
 export type AccountForgotten = {

@@ -1296,6 +1296,17 @@ library, and the stat card's label). `DownloadsViewLibrary.total` counts the thr
 `LadderRung`s in `RUNG_IDS` order (`lit`, `text`, `compact_text`, and on `premium` two `LadderChip`s) and `ladder_text`
 the one line under it. The ladder follows `download_account`, not the login's state: an account that is no download
 account is `off` on its chip and lights nothing, so it differs from the window's old copy on purpose (the engine's rule
-wins). A date of another year than today's says its year ("checked 30 Dec 2025"), as everywhere (`words.day_month`).
+wins). A date of another year than today's says its year ("checked 30 Dec 2025"), as everywhere (`words.day_month`); a
+no-break space joins its day and month, so a line never splits a date between them.
 The cases of the area are `tests/fixtures/parity/settings.json` (`account_view`, `qobuz_share`, `ladder`,
 `sign_out_confirm`).
+
+The login the account panel offers (V6.11, second half; `login find`, the sign-in): `find_logins` adds `offer` (a
+`LoginOffer`: `kind` `found`/`none`/`unreadable`, the browser and profile, `searched`, and its words `text`, `hint_text`,
+`keychain_text`; `checked_before` says a login from that browser was checked, so macOS has asked its keychain question)
+and `menu` (one `LoginChoice` per browser and profile, the default browser first, each with the `offer` that picking it
+makes). `DownloadsAccount.unreadable` is the `unreadable` offer while the state is `unreadable`. A `SignInPhase` event
+carries `text` (what the panel says meanwhile) and `offer` (the `none` offer for its browser, what the panel offers if
+the sign-in ends without a login). `AccountCheck.tone` is `good`, `warn` (no Premium or Go+) or `problem`; `AccountSaved.unreadable` is the Full Disk Access offer after Safari's cookies could not
+be read. The cases are `login_offer`,
+`login_menu`, `sign_in_phase` and `check_tone` of the same case file.

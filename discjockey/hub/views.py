@@ -34,15 +34,16 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SERVICE_TITLES, SIGN_OUT_BODY,
                      SIGN_OUT_LABEL, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS,
                      TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
-                     account_title, add_headline, backlog_line, backlog_unit, card_status_text, check_downloads,
+                     account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text, check_downloads,
                      checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
                      downloads_count, estimate_text, extra_label, folders_change, gain_caption, gain_line, instead_of,
-                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, limit_suggestion,
+                     keychain_hint, ladder_chip_label, ladder_line, ladder_rung_text, last_download, limit_suggestion,
+                     login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
                      minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, rename_headline,
                      reroute_headline, rows_text, save_headline, short_day, sign_out_title, signal_latest,
-                     signal_title, today_line, tracks_move, undo_going, unknown_text, verdict_sub, verdict_title,
+                     sign_in_phase, signal_title, today_line, tracks_move, undo_going, unknown_text, verdict_sub, verdict_title,
                      watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
@@ -619,9 +620,13 @@ def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_na
     out["library"]["total"] = share["total"]
     out["qobuz"].update(account_view("qobuz", out["qobuz"], out, iso_today), share=share["share"],
                         share_text=share["share_text"])
+    checked = checked_browsers(out[service] for service in ACCOUNTS)
     for service in ACCOUNTS:
         out[service]["download_account"] = service in settings.download_accounts
         out[service]["sign_out_confirm"] = sign_out_confirm(service)
+        out[service]["unreadable"] = (
+            unreadable_offer(service, out[service]["browser"], out[service]["profile"], checked)
+            if out[service]["state"] == "unreadable" and out[service]["browser"] else None)
         out[service].update(account_view(service, out[service], out, iso_today))
     out.update(ladder(out))
     return out
@@ -676,6 +681,100 @@ def qobuz_share(downloads: Mapping) -> dict:
 def sign_out_confirm(service: str) -> dict:
     """The question before Sign out forgets an account's login."""
     return {"title": sign_out_title(service), "body": SIGN_OUT_BODY, "confirm_label": SIGN_OUT_LABEL, "tone": "danger"}
+
+
+# --- the login the account panel offers (find_logins, the sign-in) ---
+
+def checked_browsers(accounts: Iterable[Mapping]) -> set[str]:
+    """The browsers a saved YouTube or SoundCloud login was checked in (so macOS has asked its keychain question).
+    `accounts`: each saved account's `browser` and `last_check`."""
+    return {a["browser"] for a in accounts if a["browser"] and a["last_check"]}
+
+
+def _offer(service: str, kind: str, browser: str | None, browser_name: str | None, profile: str | None,
+           profile_name: str | None, searched: list[str], default_name: str | None, checked: Collection[str]) -> dict:
+    """One offer with its words: `checked` the browsers checked before, `default_name` the Mac's default browser."""
+    offer = {"kind": kind, "browser": browser, "browser_name": browser_name, "profile": profile,
+             "profile_name": profile_name, "searched": searched, "checked_before": browser in checked}
+    return {**offer, "text": login_offer_text(service, offer), "hint_text": login_offer_hint(service, offer, default_name),
+            "keychain_text": keychain_hint(browser, offer["checked_before"])}
+
+
+def unreadable_offer(service: str, browser: str, profile: str | None, checked: Collection[str]) -> dict:
+    """The offer while macOS keeps a browser's logins shut."""
+    return _offer(service, "unreadable", browser, BROWSERS[browser], profile, None, [], None, checked)
+
+
+def browser_order(b: Mapping) -> tuple[bool, str]:
+    """The order browsers are offered in: the Mac's default first, then by name."""
+    return (not b["default"], b["name"])
+
+
+def login_offer(service: str, browsers: list[dict], checked: Collection[str]) -> dict:
+    """The login offered first (`find_logins`' `browsers`): the first signed-in profile of a readable browser; else a
+    `none` offer naming the browsers looked in (the first of them is the one Sign in opens); when macOS keeps every
+    browser shut, the first of them; with no browser at all, a `none` offer without one."""
+    order = sorted(browsers, key=browser_order)
+    default = next((b["name"] for b in order if b["default"]), None)
+    readable = [b for b in order if b["problem"] != "no_access"]
+    for b in readable:
+        p = next((p for p in b["profiles"] if p["signed_in"]), None)
+        if p:
+            return _offer(service, "found", b["id"], b["name"], p["id"], p["name"] if len(b["profiles"]) > 1 else None,
+                          [], default, checked)
+    if readable:
+        return _offer(service, "none", readable[0]["id"], readable[0]["name"], None, None,
+                      [b["name"] for b in readable], default, checked)
+    if order:
+        return _offer(service, "unreadable", order[0]["id"], order[0]["name"], None, None, [], default, checked)
+    return _offer(service, "none", None, None, None, None, [], default, checked)
+
+
+def login_menu(service: str, browsers: list[dict], checked: Collection[str]) -> list[dict]:
+    """The "Use another browser" menu: a row for every browser and profile (a browser without profiles gives one row
+    named by the browser), the default browser first; each row with the offer picking it makes."""
+    default = next((b["name"] for b in browsers if b["default"]), None)
+    out = []
+    for b in sorted(browsers, key=browser_order):
+        no_access = b["problem"] == "no_access"
+        profiles = b["profiles"] or [{"id": None, "name": b["name"], "signed_in": False}]
+        many = len(profiles) > 1
+        for i, p in enumerate(profiles):
+            signed_in = not no_access and p["signed_in"]
+            name = p["name"] if many else None
+            if no_access:
+                offer = _offer(service, "unreadable", b["id"], b["name"], p["id"], None, [], default, checked)
+            elif signed_in:
+                offer = _offer(service, "found", b["id"], b["name"], p["id"], name, [], default, checked)
+            else:
+                offer = _offer(service, "none", b["id"], b["name"], p["id"], name,
+                               [browser_label(b["name"], name)], default, checked)
+            out.append({"key": f"{b['id']}:{p['id'] if p['id'] is not None else f'#{i}'}",
+                        "label": login_choice_label(b["name"], name),
+                        "note_text": login_choice_note(no_access, signed_in, b["default"]), "good": signed_in,
+                        "browser": b["id"], "browser_name": b["name"], "profile": p["id"], "profile_name": name,
+                        "signed_in": signed_in, "no_access": no_access, "offer": offer})
+    return out
+
+
+def sign_in_offer(service: str, phase: str, browser: str, default_name: str | None, checked: Collection[str]) -> dict:
+    """What a sign-in event carries: the words of its phase and the `none` offer for its browser, which the panel shows
+    if the sign-in ends without a login."""
+    name = BROWSERS[browser]
+    return {"text": sign_in_phase(phase, name),
+            "offer": _offer(service, "none", browser, name, None, None, [name], default_name, checked)}
+
+
+def check_tone(check: Mapping) -> str:
+    """The mark of a login check: `good` when it works, `warn` without Premium or Go+, else `problem`."""
+    return "good" if check["ok"] else "warn" if check["problem"] == "no_premium" else "problem"
+
+
+def check_unreadable(service: str, browser: str, profile: str | None, check: Mapping, checked: Collection[str]) -> dict | None:
+    """The offer after a check macOS refused for Safari (the panel offers Full Disk Access); None otherwise."""
+    if check["ok"] or check["problem"] != "cookies_unreadable" or browser != "safari":
+        return None
+    return unreadable_offer(service, browser, profile, checked)
 
 
 def _chip_tone(state: str) -> str:

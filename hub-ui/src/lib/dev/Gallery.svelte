@@ -9,7 +9,7 @@
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
+  import { withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -158,13 +158,13 @@
   const gDl = (o: Partial<DownloadsFacts> = {}): DownloadsView => withWords({ qobuz: { state: 'on', tracks: 412,
     last_check: { ok: true, problem: null, kbps: null, at: checkedAt } }, youtube: gAcc(), soundcloud: gAcc(),
     library: { lossless: 412, account: 0, free: 31 }, ...o }, dateOnly(now));
-  const G_LOGINS: FindLogins = { browsers: [
+  const G_LOGINS: FindLogins = withOffers('youtube', [
     { id: 'chrome', name: 'Chrome', default: true, readable: true, problem: null,
       profiles: [{ id: 'Default', name: 'Person 1', signed_in: false }, { id: 'Profile 2', name: 'DJ', signed_in: true }] },
     { id: 'firefox', name: 'Firefox', default: false, readable: true, problem: null,
       profiles: [{ id: 'abc.default', name: 'default', signed_in: false }] },
     { id: 'safari', name: 'Safari', default: false, readable: false, problem: 'no_access',
-      profiles: [{ id: null, name: 'Safari', signed_in: false }] }] };
+      profiles: [{ id: null, name: 'Safari', signed_in: false }] }], []);
   let accAsked = $state('');
   const said = (what: string) => async () => { accAsked = what; };
   const G_ACTIONS: AccountActions = {

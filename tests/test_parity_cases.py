@@ -73,6 +73,12 @@ REGISTRY = {
     "qobuz_share": views.qobuz_share,
     "ladder": views.ladder,
     "sign_out_confirm": views.sign_out_confirm,
+    "login_offer": views.login_offer,
+    "login_menu": views.login_menu,
+    "sign_in_phase": views.sign_in_offer,
+    # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
+    "check_tone": lambda service, browser, profile, check, checked: {
+        "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},
 }
 
 

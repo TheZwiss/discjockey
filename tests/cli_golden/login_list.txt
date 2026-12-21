@@ -26,6 +26,7 @@ Profile name       none
 Last check         none
 Tracks             0
 Download account   no
+Unreadable         none
 Name               YouTube Premium
 Tone               none
 Card tone          default
@@ -53,6 +54,7 @@ Profile name       none
 Last check         none
 Tracks             0
 Download account   no
+Unreadable         none
 Name               SoundCloud Go+
 Tone               none
 Card tone          default

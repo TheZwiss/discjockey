@@ -1,1 +1,14 @@
 Browsers  none
+Menu      none
+
+Offer
+Kind            none
+Browser         none
+Browser name    none
+Profile         none
+Profile name    none
+Searched        none
+Checked before  no
+Text            No browser Discjockey can read is on this Mac.
+Hint text       Install Chrome or Firefox, sign in there, then look again.
+Keychain text   none

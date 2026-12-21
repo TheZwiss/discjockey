@@ -6,10 +6,13 @@
 // function its window files still have, until the window reads the engine's fields (W11a). Where the window and the
 // engine differ on purpose the case is listed in ENGINE_ONLY_IDS (the engine's rule wins).
 import { describe, expect, it } from 'vitest';
-import { compactLine, gainCaption, gainLine, isWorking, panelLine, qobuzShare, SERVICE_TITLES, type AccountService } from '../../components/accountModel';
+import { browserMenu, checkPhase, checkedBefore, chromiumHint, compactLine, firstFound, foundText, gainCaption, gainLine, isWorking,
+  noneText, panelLine, pickedPhase, qobuzShare, signInHint, unreadableText, waitingText, SERVICE_TITLES, type AccountService,
+  type Offer } from '../../components/accountModel';
 import { chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords, qobuzLit, qobuzWords } from '../../components/ladderModel';
 import { rowLine, type RowContext } from '../../../pages/settings/settingsModel';
-import type { DownloadsView, Service } from '../types';
+import type { AccountCheck, Browser, DownloadsView, FindLogins, LoginBrowser, Service } from '../types';
+import { BROWSER_NAMES } from './browsers';
 import { withWords, type DownloadsFacts } from './accountWords';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -41,8 +44,23 @@ type Downloads = { qobuz: DownloadsFacts['qobuz']; youtube?: DownloadsFacts['you
 /** The window's functions read a `DownloadsView`: the case's facts with every other source off. */
 const viewOf = (d: Downloads): DownloadsView => withWords({ qobuz: d.qobuz, youtube: d.youtube ?? OFF, soundcloud: d.soundcloud ?? OFF,
   library: d.library }, '2026-10-22');
-/** The window joins a day and its month with a no-break space, the engine with a plain one. */
-const plain = (text: string | null) => (text === null ? null : text.replace(/\u00A0/g, ' '));
+/** An engine `LoginOffer` as the window says it: its own functions on its `Offer`; `checked` the browsers a saved login was
+ *  checked in. */
+function offerFields(service: AccountService, o: Offer, defaultName: string | null, checked: Browser[]) {
+  const still = (b: Browser | undefined) => (b ? { ...OFF, state: 'on' as const, browser: b, browser_name: BROWSER_NAMES[b],
+    last_check: { ok: true, problem: null, kbps: 256, at: '2026-10-20T10:00:00' } } : OFF);
+  const view = viewOf({ qobuz: { state: 'on', last_check: null, tracks: 0 }, youtube: still(checked[0]), soundcloud: still(checked[1]),
+    library: { lossless: 0, account: 0, free: 0 } });
+  return {
+    kind: o.kind, browser: o.browser, browser_name: o.browserName, profile: o.profile, profile_name: o.kind === 'unreadable' ? null : o.profileName,
+    searched: o.kind === 'none' ? o.searched : [],
+    text: o.kind === 'found' ? foundText(service, o) : o.kind === 'none' ? noneText(service, o) : unreadableText(o.browserName).text,
+    hint_text: o.kind === 'none' ? signInHint(service, o, defaultName) : o.kind === 'unreadable' ? unreadableText(o.browserName).hint : null,
+    keychain_text: chromiumHint(o.browser, checkedBefore(o.browser, view)), checked_before: checkedBefore(o.browser, view),
+  };
+}
+const logins = (browsers: LoginBrowser[]) => ({ browsers }) as FindLogins;
+const defaultOf = (browsers: LoginBrowser[]) => browsers.find((b) => b.default)?.name ?? null;
 const nowOf = (today: string) => { const [y, m, d] = today.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
@@ -55,8 +73,8 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       // AccountPanel's `tone`: the mark's colour for a card frame, else the plain look
       card_tone: line.tone === 'good' || line.tone === 'warn' || line.tone === 'problem' ? line.tone : 'default',
       works: isWorking(service, d), href_kind: limitsHref(service, rung.state) ? 'limits' : null,
-      row_text: plain(rowLine(service, { downloads: d, now } as RowContext).text), compact_text: plain(compactLine(service, d, now).text),
-      title_text: line.title, sub_text: plain(line.sub), gain_text: gainLine(service, d),
+      row_text: rowLine(service, { downloads: d, now } as RowContext).text, compact_text: compactLine(service, d, now).text,
+      title_text: line.title, sub_text: line.sub, gain_text: gainLine(service, d),
       ...(service === 'qobuz' ? {} : { gain_caption_text: gainCaption(service as AccountService) }),
     };
   },
@@ -82,6 +100,28 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       ],
       ladder_text: ladderLine(l),
     };
+  },
+  login_offer(service: AccountService, browsers: LoginBrowser[], checked: Browser[]) {
+    return offerFields(service, firstFound(logins(browsers)), defaultOf(browsers), checked);
+  },
+  login_menu(service: AccountService, browsers: LoginBrowser[], checked: Browser[]) {
+    return browserMenu(logins(browsers)).map((c) => ({
+      key: c.key, label: c.label, note_text: c.note, good: c.good, browser: c.browser, browser_name: c.browserName, profile: c.profile,
+      profile_name: c.profileName, signed_in: c.signedIn, no_access: c.noAccess,
+      offer: offerFields(service, pickedPhase(c), defaultOf(browsers), checked),
+    }));
+  },
+  sign_in_phase(service: AccountService, phase: 'waiting' | 'checking', browser: Browser, defaultName: string | null, checked: Browser[]) {
+    const name = BROWSER_NAMES[browser];  // the window keeps "Checking one song…" as a literal of AccountPanel: only `waiting` has a function
+    const retry: Offer = { kind: 'none', browser, browserName: name, profile: null, profileName: null, searched: [name] };
+    return { ...(phase === 'waiting' ? { text: waitingText(name) } : {}), offer: offerFields(service, retry, defaultName, checked) };
+  },
+  check_tone(service: AccountService, browser: Browser, profile: string | null, check: Pick<AccountCheck, 'ok' | 'problem'>, checked: Browser[]) {
+    const retry: Offer = { kind: 'none', browser, browserName: BROWSER_NAMES[browser], profile, profileName: null, searched: [] };
+    const next = checkPhase({ ...check, kbps: null, message: '', tone: 'good' }, retry);
+    // a refused Safari is no result in the window, so it has no tone there
+    return { ...(next === null ? { tone: 'good' } : next.kind === 'result' ? { tone: next.tone } : {}),
+      unreadable: next?.kind === 'unreadable' ? offerFields(service, next, null, checked) : null };
   },
 };
 

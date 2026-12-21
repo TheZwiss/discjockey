@@ -31,7 +31,8 @@ SAMPLES = [
     jobs.JobFinished("job:00000007", "sync", True, None, "", {"exit_code": 0}),
     jobs.ConsoleBusy(True, "job:00000007", "sync", "4 of 60", "Sync running in the Terminal · 4 of 60", "In the Terminal"),
     jobs.FileDropped("Get Naughty (Extended Mix).wav", "/Users/you/Downloads/Get Naughty (Extended Mix).wav", True, ""),
-    jobs.SignInPhase("youtube", "waiting", "chrome", "Chrome"),
+    jobs.SignInPhase("youtube", "waiting", "chrome", "Chrome", "Waiting for your sign-in in Chrome…",
+                     {"kind": "none", "browser": "chrome", "browser_name": "Chrome", "searched": ["Chrome"]}),
     jobs.AppUpdate("available", "1.0.0", "1.1.0", "https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0"),
     jobs.DrivesChanged(1),
 ]

@@ -55,7 +55,7 @@ export const daysCount = (n: number): string => plural(n, '1 day', '{n} days');
 export const downloadsCount = (n: number): string => plural(n, '1 download', '{n} downloads');
 const dayOf = (iso: string): Date => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
 export function dayMonth(iso: string, today: string): string {
-  const d = dayOf(iso), day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const d = dayOf(iso), day = `${d.getDate()}\u00A0${MONTHS[d.getMonth()]}`; // no-break: a date never splits between day and month
   return d.getFullYear() === Number(today.slice(0, 4)) ? day : `${day} ${d.getFullYear()}`;
 }
 export const clock = (iso: string): string => { const d = new Date(iso); return `${two(d.getHours())}:${two(d.getMinutes())}`; };

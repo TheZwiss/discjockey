@@ -58,9 +58,10 @@ def _local(iso: str) -> datetime:
 
 
 def day_month(iso: str, today: str) -> str:
-    """The day of an ISO date or time in few words ("18 Oct"; the year only for another year than `today`'s)."""
+    """The day of an ISO date or time in few words ("18 Oct"; the year only for another year than `today`'s). A no-break
+    space joins day and month, so a line never splits a date between them."""
     day = date.fromisoformat(iso) if len(iso) == 10 else _local(iso).date()
-    return short_day(day, date.fromisoformat(today))
+    return short_day(day, date.fromisoformat(today)).replace(" ", "\u00a0", 1)
 
 
 def clock(iso: str) -> str:
@@ -1443,3 +1444,78 @@ def ladder_line(ladder: Mapping) -> str:
     if ladder["accounts"]:
         return "Without Qobuz nothing comes in lossless, except the artists' own files."
     return f"Without Qobuz or an account, most songs come in at about {GAIN_KBPS['without']} kbps."
+
+
+# the Chromium browsers macOS asks a keychain question about, with the name in that question
+CHROMIUM = {"chrome": "Chrome", "brave": "Brave", "edge": "Microsoft Edge"}
+NO_READABLE_BROWSER = "No browser Discjockey can read is on this Mac."
+INSTALL_HINT = "Install Chrome or Firefox, sign in there, then look again."
+
+
+def or_list(names: list[str]) -> str:
+    """"A, B or C": the names a sentence lists."""
+    if len(names) <= 1:
+        return names[0] if names else ""
+    return f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+def login_offer_text(service: str, offer: Mapping) -> str:
+    """The sentence of a login the panel offers (`offer`: kind, browser, browser_name, profile_name, searched): found
+    ("Found your YouTube login in Chrome (DJ)."), none ("No YouTube login in Chrome, Firefox or Safari.") or one macOS
+    keeps shut."""
+    where = offer["browser_name"]
+    if offer["kind"] == "found":
+        return f"Found your {SITE[service]} login in {browser_label(where, offer['profile_name'])}."
+    if offer["kind"] == "unreadable":
+        return "macOS didn't let Discjockey read Safari's logins." if where == "Safari" \
+            else f"macOS didn't let Discjockey read {where}'s login."
+    if not offer["browser"]:
+        return NO_READABLE_BROWSER
+    return f"No {SITE[service]} login in {or_list(offer['searched'] or [where or ''])}."
+
+
+def login_offer_hint(service: str, offer: Mapping, default_name: str | None) -> str | None:
+    """The quieter line under an offer: what Sign in does for a none offer (the default browser's form only without a
+    profile), what to do for one macOS keeps shut; None for a found one."""
+    if offer["kind"] == "unreadable":
+        return "Turn on Discjockey under Full Disk Access, then come back." if offer["browser_name"] == "Safari" \
+            else "Use this login again and click Always Allow."
+    if offer["kind"] != "none":
+        return None
+    if not offer["browser"]:
+        return INSTALL_HINT
+    if not offer["browser_name"]:
+        return None
+    where = browser_label(offer["browser_name"], offer["profile_name"])
+    if offer["browser_name"] == default_name and not offer["profile_name"]:
+        return f"Sign in opens {SITE[service]} in {where}, your default browser."
+    return f"Sign in opens {SITE[service]} in {where}."
+
+
+def keychain_hint(browser: str | None, checked_before: bool) -> str | None:
+    """The one-line warning before the first check of a Chromium browser; None for Safari and Firefox, and once that
+    browser has been checked before (macOS asked already)."""
+    name = CHROMIUM.get(browser or "")
+    if not name or checked_before:
+        return None
+    return f"macOS will ask about “{name} Safe Storage” once. Click Always Allow."
+
+
+def login_choice_label(browser_name: str, profile_name: str | None) -> str:
+    """A row of the browser menu: "Chrome · DJ" (the profile only for a browser with several)."""
+    return _join(browser_name, profile_name)
+
+
+def login_choice_note(no_access: bool, signed_in: bool, default: bool) -> str | None:
+    """The mark on a row of the browser menu; the first that applies: needs Full Disk Access, signed in, default
+    browser."""
+    if no_access:
+        return "needs Full Disk Access"
+    if signed_in:
+        return "signed in"
+    return "default browser" if default else None
+
+
+def sign_in_phase(phase: str, browser_name: str) -> str:
+    """Where a sign-in through the browser stands: `waiting` for the login, or `checking` it."""
+    return f"Waiting for your sign-in in {browser_name}…" if phase == "waiting" else "Checking one song…"

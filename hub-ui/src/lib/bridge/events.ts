@@ -1,5 +1,5 @@
 // Engine and hub events, exactly as tests/fixtures/hub_events.schema.json (spec §6.4, contract "Events").
-import type { AppUpdate, Browser, PlannedAction, PlaylistService, ProblemKind, Result } from './types';
+import type { AppUpdate, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, Result } from './types';
 
 export type SourceTrack = { id: string; title: string; artists: string[]; album: string; image_url: string | null;
   duration_ms: number; isrc: string | null; service: string; link: string | null; streamable: boolean;
@@ -40,8 +40,9 @@ export type HubEvent =
   | { type: 'ConsoleBusy'; running: boolean; job: string | null; kind: string | null; line: string | null; text: string | null;
       where: string | null }
   | { type: 'FileDropped'; name: string; path: string | null; readable: boolean; message: string }
+  /** `text`: what the panel says meanwhile (the engine's words); `offer`: the `none` offer for the browser, what the panel offers if the sign-in ends without a login */
   | { type: 'SignInPhase'; service: 'youtube' | 'soundcloud'; phase: 'waiting' | 'checking'; browser: Browser;
-      browser_name: string }
+      browser_name: string; text: string; offer: LoginOffer }
   | { type: 'AppUpdate'; state: AppUpdate['state']; current: string; latest: string | null; url: string | null }
   /** a watched folder came or went while the window is open (a drive plugged in or ejected): `away` folders now */
   | { type: 'DrivesChanged'; away: number };
@@ -73,7 +74,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service'],
   ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where'],
   FileDropped: ['type', 'name', 'path', 'readable', 'message'],
-  SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name'],
+  SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name', 'text', 'offer'],
   AppUpdate: ['type', 'state', 'current', 'latest', 'url'],
   DrivesChanged: ['type', 'away'],
 };

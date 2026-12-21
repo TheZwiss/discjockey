@@ -499,6 +499,52 @@ def test_find_logins_lists_installed_browsers_with_their_profiles(root, chrome_h
     assert api.find_logins("qobuz")["ok"] is False
 
 
+def test_find_logins_offers_the_first_login_and_the_browser_menu(root, chrome_home):
+    api, _ = make_api(root, home=chrome_home)
+    r = api.find_logins("youtube")
+    assert r["offer"]["kind"] == "found" and r["offer"]["text"] == "Found your YouTube login in Chrome (DJ)."
+    assert r["offer"]["keychain_text"] == "macOS will ask about “Chrome Safe Storage” once. Click Always Allow."
+    assert [(c["key"], c["label"], c["note_text"]) for c in r["menu"]] == [
+        ("chrome:Default", "Chrome · Person 1", "default browser"), ("chrome:Profile 2", "Chrome · DJ", "signed in"),
+        ("safari:#0", "Safari", None)]
+    assert [c["offer"]["kind"] for c in r["menu"]] == ["none", "found", "none"]
+
+
+def test_find_logins_does_not_warn_about_the_keychain_for_a_browser_checked_before(root, chrome_home):
+    save_settings(root.settings_file, Settings(75, accounts={"youtube": Account("chrome", 30, last_check={
+        "ok": True, "problem": None, "kbps": 256, "at": "2026-10-20T21:47:00"})}))
+    api, _ = make_api(root, home=chrome_home)
+    offer = api.find_logins("soundcloud")["offer"]
+    assert offer["checked_before"] and offer["keychain_text"] is None
+
+
+def test_sign_in_phase_words(root, chrome_home, monkeypatch):
+    polls = iter([NO_LOGIN, NO_LOGIN, NO_LOGIN, {"readable": True, "problem": None, "profiles": ["Profile 2"]}])
+    monkeypatch.setattr(browsers, "logins", lambda s, b, h: next(polls))
+    monkeypatch.setattr(api_mod, "_SIGN_IN_POLL", 0.01)
+    api, rec = make_api(root, home=chrome_home, fallback=CheckingFallback)
+    done = wait_sign_in(api, rec, api.account_sign_in("youtube", "chrome"))
+    waiting, checking = [e for e in rec.events if isinstance(e, jobs.SignInPhase)]
+    assert (waiting.text, checking.text) == ("Waiting for your sign-in in Chrome…", "Checking one song…")
+    assert waiting.offer["kind"] == "none" and waiting.offer["searched"] == ["Chrome"]
+    assert waiting.offer["text"] == "No YouTube login in Chrome."
+    assert waiting.offer["hint_text"] == "Sign in opens YouTube in Chrome, your default browser."
+    assert done.result["check"]["tone"] == "good" and done.result["unreadable"] is None
+
+
+@pytest.mark.parametrize("problem, tone, unreadable", [(None, "good", False), ("no_premium", "warn", False),
+                                                       ("not_logged_in", "problem", False), ("cookies_unreadable", "problem", True)])
+def test_a_check_says_its_tone_and_safari_offers_full_disk_access(root, problem, tone, unreadable):
+    CheckingFallback.answer = {"ok": problem is None, "problem": problem, "kbps": 160, "detail": ""}
+    try:
+        api, rec = make_api(root, fallback=CheckingFallback)
+        done = wait_job(api, rec, api.setup_account("youtube", "safari"))
+    finally:
+        CheckingFallback.answer = {"ok": True, "problem": None, "kbps": 256, "detail": ""}
+    assert done.result["check"]["tone"] == tone
+    assert (done.result["unreadable"] or {}).get("kind") == ("unreadable" if unreadable else None)
+
+
 def test_sign_in_opens_the_page_waits_then_checks_and_saves_the_profile(root, chrome_home, monkeypatch):
     polls = iter([NO_LOGIN, NO_LOGIN, NO_LOGIN, {"readable": True, "problem": None, "profiles": ["Profile 2"]}])
     monkeypatch.setattr(browsers, "logins", lambda s, b, h: next(polls))
