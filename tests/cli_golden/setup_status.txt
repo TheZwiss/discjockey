@@ -17,8 +17,9 @@ Attention         spotify
 
 Music
 State      ok
-Path       <tmp>
 Suggested  /nonexistent-home/Music/Discjockey
+Ready      yes
+Path       <tmp>
 
 Tools
 Ffmpeg   yes

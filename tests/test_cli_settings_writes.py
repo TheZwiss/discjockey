@@ -326,7 +326,7 @@ def test_the_dry_run_of_a_folder_with_other_files_says_so(lib, tmp_path, capsys)
     folder.mkdir()
     (folder / "notes.txt").write_text("mine")
     env = check([str(folder)], capsys)
-    assert (env["data"]["kind"], env["message"]) == ("other_files", words.MUSIC_FOLDER_OTHER_FILES)
+    assert (env["data"]["kind"], env["message"]) == ("other_files", words.OTHER_FILES_BODY)
 
 
 def test_a_relative_path_is_the_callers(lib, tmp_path, capsys):

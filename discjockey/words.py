@@ -482,7 +482,6 @@ BROWSER_MISSING = "{browser} isn't installed on this Mac."
 SIGN_IN_WHY = "opens the {site} sign-in page in {browser} and waits until you have signed in"
 PRIVACY_WHY = "opens System Settings at Full Disk Access"
 MUSIC_FOLDER_SET = "Your music folder is {path} now."
-MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
 # `library favourites add|remove|move` (the Favourites of the Library's sidebar; a favourite's name is its playlist's
 # folder name, else the last part of its folder's path)
 FAVOURITE_WORDS = "Say a playlist (playlist:<name>) or a folder (folder:<path>): favourites hold those."
@@ -1692,3 +1691,14 @@ def tidy_count(pairs: Sequence[tuple[str, str, int]]) -> str | None:
 def undo_row_name(label: str, kind: str) -> str:
     """The name of a row of an undo: a folder says so ("Sets_2025, the whole folder"), a file is its "Artist - Title"."""
     return f"{label}, the whole folder" if kind == "folder" else label
+
+
+# --- Watched folders and import (phase 6, V6.11) ---
+
+# the music folder's questions (`check_music_folder`'s `confirm`; `setup music --dry-run` says OTHER_FILES_BODY alone)
+CLOSE_TITLE = "Discjockey closes to use the new folder"
+CLOSE_BODY = "Your music stays where it is. To move it, move the folder in Finder first, then choose it here."
+CLOSE_LABEL = "Close and use it"
+OTHER_FILES_TITLE = "Use a folder with other files in it?"
+OTHER_FILES_BODY = "Other files are in it. Discjockey adds its folders next to them."
+OTHER_FILES_LABEL = "Use this folder"

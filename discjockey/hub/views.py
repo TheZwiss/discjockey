@@ -30,7 +30,8 @@ from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
-                     CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
+                     CHECK_NO_DOWNLOADS, CLOSE_BODY, CLOSE_LABEL, CLOSE_TITLE, OTHER_FILES_BODY, OTHER_FILES_LABEL,
+                     OTHER_FILES_TITLE, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
                      PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SERVICE_TITLES, SIGN_OUT_BODY,
                      SIGN_OUT_LABEL, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TOOLS_BACK_BODY, TOOLS_BACK_LABEL,
                      TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
@@ -46,7 +47,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      sign_in_phase, signal_title, tidy_count, today_line, tracks_move, undo_going, undo_row_name,
                      unknown_text, verdict_sub, verdict_title,
                      watched_text, zone_range, liked_music_sub, reopen_text, settings_row_line, spotify_row, spotify_title,
-                     tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
+                     short_path, tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -3608,3 +3609,30 @@ def move_routes(reroutes: list[dict]) -> list[dict]:
         routes.setdefault((r["from"], r["to"]), []).append(r)
     return [{"from": frm, "to": to, "tracks": tracks}
             for (frm, to), tracks in sorted(routes.items(), key=lambda kv: -len(kv[1]))]
+
+
+# --- The music folder (phase 6, V6.11) ---
+
+def music_status(state: str, path: str | None, suggested: str, home: str) -> dict:
+    """`MusicStatus`: the folder's state and path, `ready` (chosen and there) and `path_text` (the path as the page says
+    it, `~` for the home folder; null while no path)."""
+    return {"state": state, "path": path, "suggested": suggested, "ready": state == "ok",
+            "path_text": short_path(path, home) if path is not None else None}
+
+
+def music_confirm(check: Mapping, open_path: str | None) -> dict:
+    """`needs_yes` and `confirm` of a `FolderCheck`: setting a usable folder needs a yes when it holds other files, or when
+    this process has another music folder open (`open_path`; the set then closes the window). One question for both: the
+    closing one, led by the other-files sentence when both hold. An unusable folder asks nothing."""
+    usable = bool(check["usable"]) and not check["problem"]
+    other = usable and check["kind"] == "other_files"
+    closes = usable and open_path is not None and check["path"] != open_path
+    if closes:
+        body = f"{OTHER_FILES_BODY} {CLOSE_BODY}" if other else CLOSE_BODY
+        confirm = {"title": CLOSE_TITLE, "body": body, "confirm_label": CLOSE_LABEL, "tone": "primary"}
+    elif other:
+        confirm = {"title": OTHER_FILES_TITLE, "body": OTHER_FILES_BODY, "confirm_label": OTHER_FILES_LABEL,
+                   "tone": "primary"}
+    else:
+        confirm = None
+    return {"needs_yes": confirm is not None, "confirm": confirm}

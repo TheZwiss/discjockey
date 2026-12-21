@@ -7,6 +7,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   zoneRows } from './limitsWords';
 import { accountView, checkResult, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
+import { musicCheck, musicStatus } from './importWords';
 import { libraryPlace, saveCount, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs, undoRowName } from './tidy';
 import type { SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
 import {
@@ -92,4 +93,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   undo_rows: (p: { rows: UndoRow[] }) => p.rows.map((r) => ({ from_text: libraryPlace(r.from), to_text: libraryPlace(r.to),
     name_text: undoRowName(r.label, r.kind) })),
   skip_tone: skipTone,
+  // the music folder (V6.11, E11d1): a folder check's path and question, the status's marks
+  music_check: musicCheck,
+  music_status: musicStatus,
 };

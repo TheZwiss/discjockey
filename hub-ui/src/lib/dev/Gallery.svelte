@@ -333,7 +333,7 @@
   // the sortable table demo (Surface `columns` + SortHeader) and the playable cover
   let gSort = $state<{ col: 'track' | 'length'; desc: boolean }>({ col: 'track', desc: false });
   const gFolder = (o: Partial<FolderCheck>): FolderCheck =>
-    ({ path: '', exists: true, usable: true, problem: null, kind: 'empty', message: null, ...o });
+    ({ path: '', exists: true, usable: true, problem: null, kind: 'empty', message: null, path_text: '', needs_yes: false, confirm: null, ...o });
   const gSortBy = (col: 'track' | 'length') => { gSort = { col, desc: gSort.col === col ? !gSort.desc : false }; };
   const gSorted = (col: 'track' | 'length') => (gSort.col === col ? (gSort.desc ? 'desc' : 'asc') : null);
   let gPlaying = $state<string | null>('c2');

@@ -4,5 +4,6 @@ Restart  no
 
 Music
 State      ok
-Path       <tmp>/Elsewhere/Discjockey
 Suggested  <home>/Music/Discjockey
+Ready      yes
+Path       <tmp>/Elsewhere/Discjockey

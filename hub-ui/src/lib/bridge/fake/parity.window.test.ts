@@ -11,7 +11,8 @@ import { browserMenu, checkPhase, checkedBefore, chromiumHint, compactLine, firs
   type Offer } from '../../components/accountModel';
 import { chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords, qobuzLit, qobuzWords } from '../../components/ladderModel';
 import { aboutLine, updateLink } from '../../appUpdate';
-import { TOOL_PURPOSE } from '../../../pages/setup/setupModel';
+import { shortPath } from '../../musicFolder';
+import { TOOL_PURPOSE, mustChooseMusic } from '../../../pages/setup/setupModel';
 import { likedPanel, needsReopen, reopenNote, rowLine, spotifyState, toolsCard, updateLines, type RowContext } from '../../../pages/settings/settingsModel';
 import { countLine, folderName, groups, outcomeOf, pairsOf, resultUndo, skipTone, tickable, tickedRows, undoRowName,
   initialTicks } from '../../../pages/playlists/tidyModel';
@@ -176,6 +177,11 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   undo_rows: (p: { rows: { label: string; kind: 'file' | 'folder'; from: string; to: string }[] }) => p.rows.map((r) => ({
     from_text: folderName(r.from), to_text: folderName(r.to), name_text: undoRowName(r) })),
   skip_tone: (move: { reason: string }) => skipTone(move.reason),
+  // the music folder: the window shortens a path under /Users/<name> (the cases' home is one); its questions are asked in
+  // useFolder (musicFolderFlow.test.ts), which no plain function says
+  music_check: (check: { path: string }) => ({ path_text: shortPath(check.path) }),
+  music_status: (m: { state: 'ok' | 'not_chosen' | 'missing'; path: string | null }) => ({
+    ready: !mustChooseMusic({ music: m } as SetupStatus), path_text: m.path === null ? null : shortPath(m.path) }),
   check_tone(service: AccountService, browser: Browser, profile: string | null, check: Pick<AccountCheck, 'ok' | 'problem'>, checked: Browser[]) {
     const retry: Offer = { kind: 'none', browser, browserName: BROWSER_NAMES[browser], profile, profileName: null, searched: [] };
     const next = checkPhase({ ...check, kbps: null, message: '', tone: 'good' }, retry);

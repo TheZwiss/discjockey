@@ -6,7 +6,8 @@ import {
 } from './setupModel';
 
 const complete: SetupStatus = {
-  music: { state: 'ok', path: '/Users/you/Music/Discjockey', suggested: '/Users/you/Music/Discjockey' },
+  music: { state: 'ok', path: '/Users/you/Music/Discjockey', suggested: '/Users/you/Music/Discjockey', ready: true,
+    path_text: '~/Music/Discjockey' },
   tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true,
   spotify_login: true, qobuz: true, playlists: true, complete: true, next_step: null, version: '1.0.0',
   qobuz_skipped: false, spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
@@ -42,7 +43,7 @@ describe('the steps', () => {
   });
 });
 
-const noMusic = status({ music: { state: 'not_chosen', path: null, suggested: '/Users/you/Music/Discjockey' },
+const noMusic = status({ music: { state: 'not_chosen', path: null, suggested: '/Users/you/Music/Discjockey', ready: false, path_text: null },
   complete: false, next_step: 'music', playlists: false });
 
 describe('the music folder step', () => {

@@ -564,13 +564,17 @@ class HubApi:
     def _need_library(self) -> None:
         self._paths  # noqa: B018 - raises NoLibrary while unbound
 
-    def _music_status(self) -> dict:
+    def _music_status(self, saved: Path | None = None) -> dict:
+        """`MusicStatus`. `saved`: the folder just saved while the open window keeps its library (`set_music_folder`
+        asks to restart): it is what the status then names, chosen and there."""
         bound, missing = self._bound, self._missing
         gone = bound is not None and not bound.root.is_dir()  # bound at start, the folder left since
         state = ("missing" if gone else "ok") if bound is not None else "missing" if missing is not None else "not_chosen"
         path = bound.root if bound is not None else missing
-        return {"state": state, "path": str(path) if path is not None else None,
-                "suggested": str(self._svc.home / "Music" / "Discjockey")}
+        if saved is not None:
+            state, path = "ok", saved
+        return views.music_status(state, str(path) if path is not None else None,
+                                  str(self._svc.home / "Music" / "Discjockey"), str(self._svc.home))
 
     def _attach(self, paths: Paths) -> None:
         """Points the hub at a library without starting anything (_bind uses it; so do tests and the recorder)."""
@@ -4731,7 +4735,7 @@ class HubApi:
             if result.get("message"):  # a folder that cannot be the music folder says why
                 return {"message": result["message"]}
             if result.get("usable") and result.get("kind") == "other_files":
-                return {"message": engine_words.MUSIC_FOLDER_OTHER_FILES}
+                return {"message": engine_words.OTHER_FILES_BODY}
             return {}
         if method == "removal_preview" and "files" in result:
             return {"message": engine_words.removal_words(result["files"], result["redownload"])}
@@ -5028,8 +5032,12 @@ class HubApi:
     def check_music_folder(self, path: str) -> dict:
         """What the folder would be as the music folder; changes nothing."""
         c = self._check_folder(path)
-        return {"path": str(c.path), "exists": c.exists, "usable": c.usable, "problem": c.problem, "kind": c.kind,
-                "message": library.FOLDER_PROBLEMS.get(c.problem) if c.problem else None}
+        check = {"path": str(c.path), "exists": c.exists, "usable": c.usable, "problem": c.problem, "kind": c.kind,
+                 "message": library.FOLDER_PROBLEMS.get(c.problem) if c.problem else None}
+        # only the window has a folder open that a set closes: a command line process asks the other-files question alone
+        bound = self._bound if self._via == "window" else None
+        return {**check, "path_text": engine_words.short_path(check["path"], str(self._svc.home)),
+                **views.music_confirm(check, str(bound.root) if bound is not None else None)}
 
     def _music_folder_checked(self, path: str) -> library.FolderCheck:
         """`set_music_folder`'s refusal: a folder that cannot be the music folder is `refused` with the check's words.
@@ -5060,8 +5068,7 @@ class HubApi:
             if bound is not None:
                 # another folder: restart on it; the open one again (config pointed elsewhere after an earlier
                 # change): config is right now, nothing to restart
-                return {"music": {**self._music_status(), "state": "ok", "path": str(c.path)},
-                        "restart": c.path != bound.root}
+                return {"music": self._music_status(saved=c.path), "restart": c.path != bound.root}
             self._bind(Paths(c.path, support=self._support.support))
             music = self._music_status()
         self._first_read()  # after the lock is released: it starts a job of its own

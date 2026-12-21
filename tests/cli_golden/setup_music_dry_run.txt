@@ -1,6 +1,8 @@
-Path     <tmp>/Elsewhere/Discjockey
-Exists   no
-Usable   yes
-Problem  none
-Kind     new
-Message  none
+Exists     no
+Usable     yes
+Problem    none
+Kind       new
+Message    none
+Path       <tmp>/Elsewhere/Discjockey
+Needs yes  no
+Confirm    none

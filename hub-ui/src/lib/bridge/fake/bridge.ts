@@ -28,6 +28,7 @@ import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, spotifyView } from './downloads';
+import { musicCheck, musicStatus } from './importWords';
 import { downloadToolsWords, reopen, settingsRows, toolRows, toolsChangeLines, updateWords } from './settingsWords';
 import { browserOrder, checkResult, checkedBrowsers, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
@@ -253,13 +254,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
 
   /** check_music_folder: a path in s.folders answers as set; any other absolute path is a new, usable folder */
   function checkFolder(path: string): FolderCheck {
+    const facts = (c: Omit<FolderCheck, 'path_text' | 'needs_yes' | 'confirm'>): FolderCheck =>
+      ({ ...c, ...musicCheck(c, s.setup.music, FAKE_HOME) });
     if (typeof path !== 'string' || !(path.startsWith('/') || path.startsWith('~'))) {
-      return { path, exists: false, usable: false, problem: 'not_absolute', kind: null, message: FOLDER_PROBLEMS.not_absolute };
+      return facts({ path, exists: false, usable: false, problem: 'not_absolute', kind: null, message: FOLDER_PROBLEMS.not_absolute });
     }
     const full = path === '~' || path.startsWith('~/') ? FAKE_HOME + path.slice(1) : path;  // as the engine: resolved
     const known = s.folders[full] ?? s.folders[path];
-    if (!known) return { path: full, exists: false, usable: true, problem: null, kind: 'new', message: null };
-    return { path: full, ...known, message: known.message ?? (known.problem ? FOLDER_PROBLEMS[known.problem] : null) };
+    if (!known) return facts({ path: full, exists: false, usable: true, problem: null, kind: 'new', message: null });
+    return facts({ path: full, ...known, message: known.message ?? (known.problem ? FOLDER_PROBLEMS[known.problem] : null) });
   }
 
   function startJob(kind: string, track_id: string | null, body: (finish: Finish) => void, batch_kind: JobSnap['batch_kind'] = null): JobStart {
@@ -1015,7 +1018,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         last_check: a.lastCheck ?? null };
       const imports = s.imp.folders.filter((f) => f.kind === 'import').length;
       const facts = { ...s.setup, music: { ...s.setup.music }, tools: { ...s.setup.tools } };
-      return ok({ ...facts, ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotifyView(s),
+      return ok({ ...facts, music: musicStatus(s.setup.music, FAKE_HOME), ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotifyView(s),
         { ...s.appUpdate }, s.runs.length, FAKE_HOME), qobuz_skipped: s.qobuzSkipped,
         existing: imports > 0 || s.imp.skipped, import_folders: imports, import_skipped: s.imp.skipped,
         qobuz_last_check: s.qobuzLastCheck ?? null,
@@ -1604,16 +1607,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const c = checkFolder(path);
       if (!c.usable) return fail('refused', c.message ?? FOLDER_PROBLEMS[c.problem ?? 'not_absolute']);
       const music = s.setup.music;
-      if (music.state === 'ok' && music.path === c.path) return ok({ music: { ...music }, restart: false });
+      if (music.state === 'ok' && music.path === c.path) return ok({ music: musicStatus(music, FAKE_HOME), restart: false });
       // no library yet: no lock to share with a terminal run, as in the engine
       if (music.state === 'ok' && s.console_running) return fail('console', MSG.console);
       if (job?.running) return fail('busy', MSG.busy);
       // the choice is saved, the open window keeps its library: `music` is the folder just saved
-      if (music.state === 'ok') return ok({ music: { state: 'ok', path: c.path, suggested: music.suggested }, restart: true });
+      if (music.state === 'ok') return ok({ music: musicStatus({ state: 'ok', path: c.path, suggested: music.suggested }, FAKE_HOME), restart: true });
       s.setup = nextStep({ ...s.setup, music: { state: 'ok', path: c.path, suggested: music.suggested } });
-      return ok({ music: { ...s.setup.music }, restart: false });
+      return ok({ music: musicStatus(s.setup.music, FAKE_HOME), restart: false });
     },
-    async retry_music_folder() { return ok({ music: { ...s.setup.music } }); },
+    async retry_music_folder() { return ok({ music: musicStatus(s.setup.music, FAKE_HOME) }); },
 
     async quit() { return job?.running ? fail('busy', MSG.quit_busy) : ok({}); },
 

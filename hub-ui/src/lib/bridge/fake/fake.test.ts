@@ -587,6 +587,15 @@ describe('music folder', () => {
     expect(await f.set_music_folder('/Users/you/e')).toMatchObject({ ok: false, kind: 'refused',
       message: "Discjockey can't write in that folder. Choose one of your own folders." });
     expect(await f.check_music_folder('~/Music/X')).toMatchObject({ path: '/Users/you/Music/X', kind: 'new' });
+    // the engine's question: the open folder (normal has one) closes the window; with other files the sentence leads
+    expect(await f.check_music_folder('/Users/you/a')).toMatchObject({ path_text: '~/a', needs_yes: true,
+      confirm: { title: 'Discjockey closes to use the new folder', confirm_label: 'Close and use it', tone: 'primary' } });
+    expect(await f.check_music_folder('/Users/you/c')).toMatchObject({ needs_yes: true,
+      confirm: { body: expect.stringMatching(/^Other files are in it\..* Your music stays where it is\./) } });
+    expect(await f.check_music_folder('/Users/you/d')).toMatchObject({ needs_yes: false, confirm: null });
+    expect(await f.setup_status()).toMatchObject({ music: { ready: true, path_text: '~/Music/Discjockey' } });
+    expect(await createFakeBridge('no_music').setup_status()).toMatchObject({ music: { ready: false, path_text: null } });
+    expect(await createFakeBridge('no_music').check_music_folder('/Users/you/Other')).toMatchObject({ needs_yes: false, confirm: null });
   });
   it('shows the music folder itself with reveal(".")', async () => {
     expect(await createFakeBridge('normal').reveal('.')).toMatchObject({ ok: true });

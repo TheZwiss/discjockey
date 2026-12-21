@@ -3384,6 +3384,16 @@ export type MusicStatus = {
   path: string | null;
   /** The default to offer (`~/Music/Discjockey`). */
   suggested: string;
+  /**
+   * The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page shows the folder
+   * instead of the chooser.
+   */
+  ready: boolean;
+  /**
+   * `path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other
+   * path whole; null while `path` is null.
+   */
+  path_text: string | null;
 };
 /** What `check_music_folder(path)` found; it changes nothing. */
 export type FolderCheck = {
@@ -3399,6 +3409,23 @@ export type FolderCheck = {
   kind: FolderKind | null;
   /** The refusal in plain words; null when usable. */
   message: string | null;
+  /**
+   * `path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other
+   * path whole.
+   */
+  path_text: string;
+  /**
+   * Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), or this process has
+   * another music folder open (setting it closes the window). A command line process has no folder open: there
+   * it is the other-files case only.
+   */
+  needs_yes: boolean;
+  /**
+   * The question to ask when `needs_yes`, as the window asks it: closing the window (led by the other-files
+   * sentence when both hold) or the other files alone; null otherwise. `setup music`'s own question on the
+   * command line is a different, fixed one.
+   */
+  confirm: Confirm | null;
 };
 /** The answer of `retry_music_folder`: the status after the try. */
 export type MusicFolderAnswer = {

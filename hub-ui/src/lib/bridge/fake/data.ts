@@ -10,6 +10,7 @@ import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import type { UpdateNotice } from '../../appUpdate';
 import { cutoffStat } from '../../format';
+import type { MusicFacts } from './importWords';
 
 /** the fake's newest yt-dlp on PyPI */
 export const FAKE_NEWEST_YT_DLP = '2026.10.28';
@@ -173,7 +174,7 @@ export type FakePlaylist = { folder: string; link: string; enabled: boolean; inf
 export type FakeState = {
   scenario: string;
   /** what check_music_folder answers per path; a path not in it is `new` and usable (unless it isn't absolute) */
-  folders: Record<string, Omit<FolderCheck, 'path'>>;
+  folders: Record<string, Omit<FolderCheck, 'path' | 'path_text' | 'needs_yes' | 'confirm'>>;
   /** what the folder dialog (pick_folder) returns; null: the user cancelled */
   pick: string | null;
   now: Date;
@@ -880,10 +881,10 @@ export function sampleCandidates(t: FakeTrack): Candidate[] {
 
 // ---------- the state per scenario ----------
 export const FAKE_MUSIC = '/Users/you/Music/Discjockey';
-/** What the fake keeps of `setup_status`: the facts. `rows`, `attention` and Liked music's words are the engine's to say
- *  (`setup_status` builds them with settingsWords). */
-export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music'>
-  & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'> };
+/** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words and the music folder's
+ *  `ready` and `path_text` are the engine's to say (`setup_status` builds them with settingsWords and importWords). */
+export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music'>
+  & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'>; music: MusicFacts };
 export function setupComplete(): FakeSetup {
   return { music: { state: 'ok', path: FAKE_MUSIC, suggested: FAKE_MUSIC }, tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true, spotify_login: true, qobuz: true,
     playlists: true, complete: true, next_step: null, version: '1.0.0', qobuz_skipped: false,

@@ -6736,6 +6736,18 @@
       "additionalProperties": false,
       "description": "What `check_music_folder(path)` found; it changes nothing.",
       "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The question to ask when `needs_yes`, as the window asks it: closing the window (led by the other-files sentence when both hold) or the other files alone; null otherwise. `setup music`'s own question on the command line is a different, fixed one.",
+          "x-shown": true
+        },
         "exists": {
           "description": "Whether the folder is there.",
           "type": "boolean",
@@ -6765,8 +6777,18 @@
           "description": "The refusal in plain words; null when usable.",
           "x-shown": true
         },
+        "needs_yes": {
+          "description": "Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), or this process has another music folder open (setting it closes the window). A command line process has no folder open: there it is the other-files case only.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "path": {
           "description": "The resolved folder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "path_text": {
+          "description": "`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other path whole.",
           "type": "string",
           "x-shown": true
         },
@@ -6794,7 +6816,10 @@
         "usable",
         "problem",
         "kind",
-        "message"
+        "message",
+        "path_text",
+        "needs_yes",
+        "confirm"
       ],
       "type": "object"
     },
@@ -10407,6 +10432,23 @@
           "description": "The bound or missing folder; null while none is chosen.",
           "x-shown": true
         },
+        "path_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other path whole; null while `path` is null.",
+          "x-shown": true
+        },
+        "ready": {
+          "description": "The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page shows the folder instead of the chooser.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "state": {
           "$ref": "#/$defs/MusicState",
           "description": "Where the folder stands.",
@@ -10421,7 +10463,9 @@
       "required": [
         "state",
         "path",
-        "suggested"
+        "suggested",
+        "ready",
+        "path_text"
       ],
       "type": "object"
     },

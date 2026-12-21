@@ -6,7 +6,7 @@ import threading
 import pytest
 from hub_helpers import make_api, make_root, make_unbound_api, services, store_sync_read, wait_job
 
-from discjockey import library, tools
+from discjockey import library, tools, words
 from discjockey.hub import api as api_mod
 from discjockey.hub.api import LIBRARY_METHODS, HubApi
 from discjockey.library import Paths, Resolved, run_lock
@@ -29,8 +29,8 @@ def test_unbound_setup_status_starts_with_the_music_folder(support):
     api, _ = make_unbound_api(support)
     s = api.setup_status()
     assert s["ok"] and s["next_step"] == "music" and s["complete"] is False
-    assert s["music"] == {"state": "not_chosen", "path": None,
-                          "suggested": "/nonexistent-home/Music/Discjockey"}
+    assert s["music"] == {"state": "not_chosen", "path": None, "suggested": "/nonexistent-home/Music/Discjockey",
+                          "ready": False, "path_text": None}
     assert s["playlists"] is False
 
 
@@ -97,10 +97,46 @@ def test_check_music_folder_reports_what_is_there(support, tmp_path):
     (lib / "Library").mkdir(parents=True)
     r = api.check_music_folder(str(lib))
     assert r == {"ok": True, "path": str(lib.resolve()), "exists": True, "usable": True, "problem": None,
-                 "kind": "discjockey_library", "message": None}
+                 "kind": "discjockey_library", "message": None, "path_text": str(lib.resolve()), "needs_yes": False,
+                 "confirm": None}
     r = api.check_music_folder(str(support))
     assert (r["usable"], r["problem"], r["message"]) == (False, "is_support_dir",
                                                           library.FOLDER_PROBLEMS["is_support_dir"])
+
+
+def test_a_folder_with_other_files_needs_a_yes_and_says_the_question(support, tmp_path):
+    api, _ = make_unbound_api(support)
+    other = tmp_path / "Other"
+    other.mkdir()
+    (other / "song.mp3").write_bytes(b"x")
+    r = api.check_music_folder(str(other))
+    assert (r["kind"], r["needs_yes"]) == ("other_files", True)
+    assert r["confirm"] == {"title": words.OTHER_FILES_TITLE, "body": words.OTHER_FILES_BODY,
+                            "confirm_label": words.OTHER_FILES_LABEL, "tone": "primary"}
+
+
+def test_another_folder_while_one_is_open_needs_a_yes_that_says_the_window_closes(tmp_path):
+    paths = make_root(tmp_path / "open")
+    api, _ = make_api(paths)
+    new = tmp_path / "new"
+    new.mkdir()
+    r = api.check_music_folder(str(new))
+    assert r["needs_yes"] is True
+    assert r["confirm"] == {"title": words.CLOSE_TITLE, "body": words.CLOSE_BODY, "confirm_label": words.CLOSE_LABEL,
+                            "tone": "primary"}
+    (new / "song.mp3").write_bytes(b"x")  # with other files too: one question, led by them
+    assert api.check_music_folder(str(new))["confirm"]["body"] == f"{words.OTHER_FILES_BODY} {words.CLOSE_BODY}"
+    assert api.check_music_folder(str(paths.root))["needs_yes"] is False  # the open folder itself
+    assert api.check_music_folder("/System")["confirm"] is None  # a refused folder asks nothing
+
+
+def test_the_music_status_says_ready_and_the_path_under_the_home_folder(tmp_path):
+    paths = make_root(tmp_path / "lib")
+    api, _ = make_api(paths)
+    music = api._music_status()
+    assert (music["state"], music["ready"], music["path_text"]) == ("ok", True, str(paths.root))  # no home folder above it
+    saved = api._music_status(saved=tmp_path / "elsewhere")
+    assert (saved["state"], saved["path"], saved["ready"]) == ("ok", str(tmp_path / "elsewhere"), True)
 
 
 def test_change_of_a_bound_folder_saves_and_asks_to_restart(tmp_path, monkeypatch):
@@ -172,7 +208,7 @@ def test_missing_at_start_answers_no_library_then_binds_when_back(support, tmp_p
     assert (r["ok"], r["kind"], r["message"]) == (False, "no_library", api_mod.MISSING.format(path=gone))
     assert api.retry_music_folder()["music"]["state"] == "missing" and not gone.exists() and seen == []
     (support / "config.json").unlink()  # config.json no longer names a folder: back to Setup's first step
-    assert api.retry_music_folder()["music"] == {"state": "not_chosen", "path": None,
+    assert api.retry_music_folder()["music"] == {"state": "not_chosen", "path": None, "ready": False, "path_text": None,
                                                  "suggested": "/nonexistent-home/Music/Discjockey"}
     library.write_music_folder(support, gone)
     assert api.retry_music_folder()["music"]["state"] == "missing"
@@ -248,8 +284,8 @@ def test_a_music_folder_that_vanishes_while_open_is_missing_not_empty(tmp_path):
         r = getattr(api, name)() if name != "todo" else api.todo("all", False)
         assert (r["ok"], r["kind"], r["message"]) == (False, "no_library", library.MUSIC_GONE), name
     status = api.setup_status()
-    assert status["ok"] and status["music"] == {"state": "missing", "path": str(music),
-                                                "suggested": "/nonexistent-home/Music/Discjockey"}
+    assert status["ok"] and status["music"] == {"state": "missing", "path": str(music), "ready": False,
+                                                "path_text": str(music), "suggested": "/nonexistent-home/Music/Discjockey"}
     assert api.retry_music_folder()["music"]["state"] == "missing"  # nothing to rebind, still not there
     moved.rename(music)  # plugged in again
     r = api.retry_music_folder()

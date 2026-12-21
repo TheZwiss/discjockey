@@ -1,8 +1,7 @@
 // Fake scenarios of Setup, the first-run guide (fake mode only). Open them with ?scenario=setup:<name>.
 import type { PageFake } from '$lib/bridge/fake/bridge';
-import { nextStep, setupComplete, type FakeState } from '$lib/bridge/fake/data';
+import { nextStep, setupComplete, type FakeSetup, type FakeState } from '$lib/bridge/fake/data';
 import { account, chrome, safari, signedQobuz } from '$lib/bridge/fake/logins';
-import type { SetupStatus } from '$lib/bridge/types';
 
 type Mode = 'spotify-waits' | 'spotify-fails' | 'soundcloud-no-go';
 const mode = new WeakMap<FakeState, Mode>();
@@ -18,7 +17,7 @@ function noMusic(s: FakeState) {
   setup(s, { ...FRESH, music: { state: 'not_chosen', path: null, suggested: s.setup.music.suggested } });
   s.playlists = []; s.pick = DJ_SETS;
 }
-function setup(s: FakeState, patch: Partial<SetupStatus>) {
+function setup(s: FakeState, patch: Partial<FakeSetup>) {
   s.setup = nextStep({ ...setupComplete(), ...patch });
   wizard.add(s);
 }

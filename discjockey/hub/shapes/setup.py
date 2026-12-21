@@ -52,6 +52,10 @@ class MusicStatus(TypedDict):
     state: Annotated[MusicState, F("Where the folder stands.")]
     path: Annotated[str | None, F("The bound or missing folder; null while none is chosen.")]
     suggested: Annotated[str, F("The default to offer (`~/Music/Discjockey`).")]
+    ready: Annotated[bool, F("The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page "
+                             "shows the folder instead of the chooser.")]
+    path_text: Annotated[str | None, F("`path` as the page says it (words.short_path): `~` for the home folder, "
+                                       "`~/Music/X` under it, any other path whole; null while `path` is null.")]
 
 
 @shape
@@ -63,6 +67,15 @@ class FolderCheck(TypedDict):
     problem: Annotated[FolderProblem | None, F("Why it is not usable, else null.")]
     kind: Annotated[FolderKind | None, F("What a usable folder holds; null when it is not usable.")]
     message: Annotated[str | None, F("The refusal in plain words; null when usable.")]
+    path_text: Annotated[str, F("`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` "
+                                "under it, any other path whole.")]
+    needs_yes: Annotated[bool, F("Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), "
+                                 "or this process has another music folder open (setting it closes the window). A "
+                                 "command line process has no folder open: there it is the other-files case only.")]
+    confirm: Annotated[Confirm | None, F("The question to ask when `needs_yes`, as the window asks it: closing the "
+                                          "window (led by the other-files sentence when both hold) or the other files "
+                                          "alone; null otherwise. `setup music`'s own question on the command line is "
+                                          "a different, fixed one.")]
 
 
 @shape

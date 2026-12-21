@@ -97,6 +97,11 @@ REGISTRY = {
     "undo_rows": lambda preview: [{"from_text": words.library_place(r["from"]), "to_text": words.library_place(r["to"]),
                                    "name_text": words.undo_row_name(r["label"], r["kind"])} for r in preview["rows"]],
     "skip_tone": views.skip_tone,
+    # the music folder (V6.11, E11d1): a folder check's path and question (`open` the music status or null), the status's marks
+    "music_check": lambda check, music, home: {
+        "path_text": words.short_path(check["path"], home),
+        **views.music_confirm(check, music["path"] if music and music["state"] == "ok" else None)},
+    "music_status": lambda music, home: views.music_status(music["state"], music["path"], music["suggested"], home),
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check, checked: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},

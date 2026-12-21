@@ -235,7 +235,7 @@ def test_the_folder_check_says_why_not_what_the_folder_holds_or_nothing(root, tm
     (mine / "song.mp3").write_text("x")
     other = api.check_music_folder(str(mine))
     assert other["kind"] == "other_files"
-    assert said(api, "check_music_folder", other) == {"message": words.MUSIC_FOLDER_OTHER_FILES}
+    assert said(api, "check_music_folder", other) == {"message": words.OTHER_FILES_BODY}
     assert said(api, "check_music_folder", api.check_music_folder(str(tmp_path / "New"))) == {}  # kind new
     empty = tmp_path / "Empty"
     empty.mkdir()
