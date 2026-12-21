@@ -13267,7 +13267,40 @@
     },
     "RemovalPreview": {
       "additionalProperties": false,
-      "description": "`removal_preview(folder_id)`, and the result of `remove_watched_folder` (job `folders`).",
+      "description": "`removal_preview(folder_id)`: what removing the folder takes away, and the question before it.",
+      "properties": {
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "The question the window asks (`removal_title`, `removal_body`: the folder's short path leads the body when another watched folder has the same name), tone `danger`.",
+          "x-shown": true
+        },
+        "files": {
+          "description": "The folder's file count.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The folder's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "redownload": {
+          "description": "The playlist songs whose only file is there (they download again at the next sync).",
+          "type": "integer",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "name",
+        "files",
+        "redownload",
+        "confirm"
+      ],
+      "type": "object"
+    },
+    "RemovedFolder": {
+      "additionalProperties": false,
+      "description": "The result of `remove_watched_folder` (job `folders`): what it took away.",
       "properties": {
         "files": {
           "description": "The folder's file count.",
@@ -20663,6 +20696,11 @@
           "description": "The id of its folder.",
           "x-shown": false
         },
+        "name": {
+          "description": "The file's own name (the last part of `path`).",
+          "type": "string",
+          "x-shown": true
+        },
         "path": {
           "description": "The file's path.",
           "type": "string",
@@ -20672,12 +20710,19 @@
           "description": "Why, in words (\"macOS doesn't let Discjockey read it\", \"Discjockey can't find sound it can read in it\", \"The file is empty\").",
           "type": "string",
           "x-shown": true
+        },
+        "where_text": {
+          "description": "Where it is, not its name again (words.unreadable_where): its folder inside the watched folder, the watched folder's name when it lies at its top or outside it, the short path of its own folder when the watched folder is not known.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "folder_id",
         "path",
-        "reason"
+        "reason",
+        "name",
+        "where_text"
       ],
       "type": "object"
     },
@@ -21807,6 +21852,11 @@
       "additionalProperties": false,
       "description": "A watched folder: the Library (always `online`, `scanning` while an import looks for files) or an import folder.",
       "properties": {
+        "crate_switches": {
+          "description": "An import folder with at least one crate: Settings opens its crate switches on a pick.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "crates": {
           "description": "All the folder's crates in label order, hidden ones too, with the user's switches applied (Settings' switches); the Library row has none.",
           "items": {
@@ -21818,6 +21868,11 @@
         "files": {
           "description": "The tracks the folder lists, the same number the sidebar shows for it.",
           "type": "integer",
+          "x-shown": true
+        },
+        "files_text": {
+          "description": "`files` as the row says it (words.files_count): \"1 file\", \"1,240 files\".",
+          "type": "string",
           "x-shown": true
         },
         "id": {
@@ -21833,6 +21888,11 @@
           ],
           "x-shown": true
         },
+        "label_text": {
+          "description": "The folder as a sentence names it (words.folder_label): `name`, with its short path when another watched folder has the same name, case-blind (\"Crates (~/Music/Crates)\").",
+          "type": "string",
+          "x-shown": true
+        },
         "name": {
           "description": "Its name (\"Library\" for the Library).",
           "type": "string",
@@ -21840,6 +21900,11 @@
         },
         "path": {
           "description": "The folder's path.",
+          "type": "string",
+          "x-shown": true
+        },
+        "path_text": {
+          "description": "`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other path whole.",
           "type": "string",
           "x-shown": true
         },
@@ -21853,6 +21918,23 @@
             "importing"
           ],
           "x-shown": true
+        },
+        "state_text": {
+          "description": "The state in words (words.folder_state): \"Always watched\" for the Library, \"Online\", \"Offline: connect the drive\", \"Importing · 1,240 waiting\"; an import never puts its run's numbers here, only how many of this folder's files wait.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MarkTone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The row's mark: `good` readable, `warn` offline or not found (it keeps its files, it only waits); null while an import works on it (the window draws a spinner).",
+          "x-shown": false
         },
         "too_many": {
           "description": "More than 25 crates, so they start hidden.",
@@ -21880,7 +21962,13 @@
         "waiting",
         "unreadable",
         "crates",
-        "too_many"
+        "too_many",
+        "state_text",
+        "tone",
+        "files_text",
+        "label_text",
+        "path_text",
+        "crate_switches"
       ],
       "type": "object"
     },
@@ -21896,6 +21984,11 @@
           "type": "array",
           "x-shown": true
         },
+        "row": {
+          "$ref": "#/$defs/SettingsRowLine",
+          "description": "Settings' `folders` row (words.folders_row_line): a folder away says so (`warn`: \"Music is offline\", \"Music isn't found\"), none watched says \"Library only\" (`none`), else the count and the files (`good`: \"2 folders · 1,240 files\"). While an import runs the window says the live event's `text` instead.",
+          "x-shown": true
+        },
         "stopped": {
           "description": "The user stopped an import (kept in library.db until Continue import): offer Continue import.",
           "type": "boolean",
@@ -21909,9 +22002,26 @@
           "type": "array",
           "x-shown": true
         },
+        "unreadable_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The head of the list of unreadable files (words.unreadable_label): \"Couldn't read (3)\"; null when there are none.",
+          "x-shown": true
+        },
         "waiting": {
           "description": "The files an import would work through now (offline drives' left out).",
           "type": "integer",
+          "x-shown": true
+        },
+        "watching": {
+          "description": "At least one import folder is watched (Setup's Your existing music is done).",
+          "type": "boolean",
           "x-shown": true
         }
       },
@@ -21919,7 +22029,10 @@
         "folders",
         "unreadable",
         "waiting",
-        "stopped"
+        "stopped",
+        "watching",
+        "unreadable_text",
+        "row"
       ],
       "type": "object"
     },
@@ -22089,7 +22202,7 @@
     "rekordbox_restore_preview": "RestorePreview",
     "rekordbox_status": "RekordboxStatusAnswer",
     "removal_preview": "RemovalPreview",
-    "remove_watched_folder": "RemovalPreview",
+    "remove_watched_folder": "RemovedFolder",
     "rename": "AiffBatchResult",
     "rescan_library": "ScanResult",
     "retry_music_folder": "MusicFolderAnswer",
@@ -22180,7 +22293,7 @@
     "batch_resume": "AiffBatchResult",
     "batch_undo": "UndoResult",
     "facts": "FactsResult",
-    "folders": "RemovalPreview",
+    "folders": "RemovedFolder",
     "hide": "SwitchResult",
     "import": "ImportResult",
     "mark_warnings_seen": "WarningsSeenResult",

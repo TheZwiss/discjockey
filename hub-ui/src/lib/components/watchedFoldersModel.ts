@@ -170,7 +170,7 @@ export const UNREADABLE_HINT = 'Tried again at the next import.';
 // ---------- remove (W4) ----------
 /** `where`: the folder's short path, given when another watched folder has its name (the title stays W4's, the body
  *  says which one it is). */
-export function removeWords(p: RemovalPreview, where: string | null = null): { title: string; body: string } {
+export function removeWords(p: Pick<RemovalPreview, 'name' | 'files' | 'redownload'>, where: string | null = null): { title: string; body: string } {
   const which = where ? `This is the folder at ${where}. ` : '';
   const forget = `Discjockey forgets its ${filesText(p.files)}. The files stay where they are.`;
   const again = p.redownload <= 0 ? ''

@@ -7,10 +7,10 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   zoneRows } from './limitsWords';
 import { accountView, checkResult, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
-import { importView, musicCheck, musicStatus, phaseLine, phaseShare } from './importWords';
+import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
 import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
 import { libraryPlace, saveCount, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs, undoRowName } from './tidy';
-import type { SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
+import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -104,4 +104,15 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   import_status: importView,
   import_phase: (phase: Parameters<typeof phaseLine>[0], done: number, total: number) => ({ text: phaseLine(phase, done, total),
     share: phaseShare(phase, done, total) }),
+  // the watched folders (V6.11, E11d2b): each row's words and marks and the list's, the unreadable files' name and place, the
+  // question before a removal
+  folder_rows: (answer: Parameters<typeof folderTexts>[0], home: string) => {
+    const out = folderTexts(answer, home);
+    return { rows: out.folders.map(({ state_text, tone, files_text, label_text, path_text, crate_switches }) =>
+      ({ state_text, tone, files_text, label_text, path_text, crate_switches })),
+    watching: out.watching, unreadable_text: out.unreadable_text, row: out.row };
+  },
+  unreadable_files: (answer: Parameters<typeof folderTexts>[0], home: string) =>
+    folderTexts(answer, home).unreadable.map(({ name, where_text }) => ({ name, where_text })),
+  removal_confirm: (preview: Pick<RemovalPreview, 'name' | 'files' | 'redownload'>, where: string | null) => removeWords(preview, where),
 };

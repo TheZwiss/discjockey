@@ -4828,6 +4828,31 @@ export type WatchedFolderRow = {
   crates: Crate[];
   /** More than 25 crates, so they start hidden. */
   too_many: boolean;
+  /**
+   * The state in words (words.folder_state): "Always watched" for the Library, "Online", "Offline: connect the
+   * drive", "Importing · 1,240 waiting"; an import never puts its run's numbers here, only how many of this
+   * folder's files wait.
+   */
+  state_text: string;
+  /**
+   * The row's mark: `good` readable, `warn` offline or not found (it keeps its files, it only waits); null
+   * while an import works on it (the window draws a spinner).
+   */
+  tone: MarkTone | null;
+  /** `files` as the row says it (words.files_count): "1 file", "1,240 files". */
+  files_text: string;
+  /**
+   * The folder as a sentence names it (words.folder_label): `name`, with its short path when another watched
+   * folder has the same name, case-blind ("Crates (~/Music/Crates)").
+   */
+  label_text: string;
+  /**
+   * `path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other
+   * path whole.
+   */
+  path_text: string;
+  /** An import folder with at least one crate: Settings opens its crate switches on a pick. */
+  crate_switches: boolean;
 };
 /** A file the import could not read. */
 export type UnreadableFile = {
@@ -4840,6 +4865,14 @@ export type UnreadableFile = {
    * "The file is empty").
    */
   reason: string;
+  /** The file's own name (the last part of `path`). */
+  name: string;
+  /**
+   * Where it is, not its name again (words.unreadable_where): its folder inside the watched folder, the
+   * watched folder's name when it lies at its top or outside it, the short path of its own folder when the
+   * watched folder is not known.
+   */
+  where_text: string;
 };
 /**
  * `watched_folders()`: the Library first, then the import folders by id. The live phase and counts of an
@@ -4854,6 +4887,19 @@ export type WatchedFolders = {
   waiting: number;
   /** The user stopped an import (kept in library.db until Continue import): offer Continue import. */
   stopped: boolean;
+  /** At least one import folder is watched (Setup's Your existing music is done). */
+  watching: boolean;
+  /**
+   * The head of the list of unreadable files (words.unreadable_label): "Couldn't read (3)"; null when there
+   * are none.
+   */
+  unreadable_text: string | null;
+  /**
+   * Settings' `folders` row (words.folders_row_line): a folder away says so (`warn`: "Music is offline",
+   * "Music isn't found"), none watched says "Library only" (`none`), else the count and the files (`good`: "2
+   * folders · 1,240 files"). While an import runs the window says the live event's `text` instead.
+   */
+  row: SettingsRowLine;
 };
 /**
  * `import_status()`: the import card as data, for Settings' Watched folders, Setup's Your existing music and
@@ -4904,7 +4950,16 @@ export type ImportFolderCheck = {
   /** One line each ("{name} is inside it and becomes part of it."). */
   merge_hints: string[];
 };
-/** `removal_preview(folder_id)`, and the result of `remove_watched_folder` (job `folders`). */
+/** The result of `remove_watched_folder` (job `folders`): what it took away. */
+export type RemovedFolder = {
+  /** The folder's name. */
+  name: string;
+  /** The folder's file count. */
+  files: number;
+  /** The playlist songs whose only file is there (they download again at the next sync). */
+  redownload: number;
+};
+/** `removal_preview(folder_id)`: what removing the folder takes away, and the question before it. */
 export type RemovalPreview = {
   /** The folder's name. */
   name: string;
@@ -4912,6 +4967,11 @@ export type RemovalPreview = {
   files: number;
   /** The playlist songs whose only file is there (they download again at the next sync). */
   redownload: number;
+  /**
+   * The question the window asks (`removal_title`, `removal_body`: the folder's short path leads the body when
+   * another watched folder has the same name), tone `danger`.
+   */
+  confirm: Confirm;
 };
 /**
  * The result of the `import` job (`add_watched_folder`, `start_import`), also of a stopped one (`stopped`

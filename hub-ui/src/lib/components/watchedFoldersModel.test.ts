@@ -42,10 +42,12 @@ describe('fitPath', () => {
 });
 
 const row = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2, path: '/Volumes/Example Drive/Music',
-  name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false, ...over });
+  name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false,
+  state_text: '', tone: null, files_text: '', label_text: '', path_text: '', crate_switches: false, ...over });
 const lib = row({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', files: 412 });
 const data = (over: Partial<WatchedFolders> = {}): WatchedFolders => ({ folders: [lib, row()], unreadable: [], waiting: 0,
-  stopped: false, ...over });
+  stopped: false, watching: true, unreadable_text: null,
+  row: { id: 'folders', tone: 'good', line_text: '', card_tone: 'default' }, ...over });
 const job = (over: Partial<JobSnap> = {}): JobSnap => ({ id: 'job:00000007', kind: 'import', track_id: null, started: '', running: true,
   stopping: false, last: {}, results: [], finished: null, actions: [], ...over });
 const progress = (phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link', done = 0, total = 0) =>
@@ -141,7 +143,7 @@ describe('the import (W6)', () => {
 
 describe("couldn't read (W6)", () => {
   const folders = [lib, row({ path: '/Volumes/Example Drive/Music', name: 'Music' })];
-  const u = (path: string) => ({ folder_id: 2, path, reason: "macOS doesn't let Discjockey read it" });
+  const u = (path: string) => ({ folder_id: 2, path, reason: "macOS doesn't let Discjockey read it", name: '', where_text: '' });
   it('heads the list with the count', () => {
     expect(unreadableLabel(3)).toBe("Couldn't read (3)");
     expect(UNREADABLE_HINT).toBe('Tried again at the next import.');
@@ -152,7 +154,7 @@ describe("couldn't read (W6)", () => {
     expect(unreadableSub(u('/Volumes/Example Drive/Music/Old/a.wav'), folders))
       .toBe("Old · macOS doesn't let Discjockey read it");
     // a folder that is gone from the list: the file's folder, short
-    expect(unreadableWhere({ folder_id: 9, path: '/Users/you/Music/Crates/a.wav', reason: '' }, folders)).toBe('~/Music/Crates');
+    expect(unreadableWhere({ folder_id: 9, path: '/Users/you/Music/Crates/a.wav', reason: '', name: '', where_text: '' }, folders)).toBe('~/Music/Crates');
   });
 });
 

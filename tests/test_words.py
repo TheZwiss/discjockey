@@ -297,3 +297,43 @@ def test_a_stopped_or_finished_import_counts_its_files_in_the_singular_and_with_
     assert words.import_stopped(1) == "Import stopped with 1 file to go. It carries on where it stopped."
     assert words.import_stopped(1160) == "Import stopped with 1,160 files to go. It carries on where it stopped."
     assert (words.import_done(1), words.import_done(1240)) == ("Imported 1 file.", "Imported 1,240 files.")
+
+
+def test_a_folders_state_line_never_carries_the_imports_run_numbers_only_how_many_of_its_files_wait():
+    assert words.folder_state("library", "scanning", 4) == "Always watched"
+    assert [words.folder_state("import", s, 0) for s in ("online", "offline", "missing", "scanning")] == [
+        "Online", words.OFFLINE_WORDS, words.FOLDER_NOT_FOUND_LINE, "Checking for new files"]
+    assert [words.folder_state("import", "importing", n) for n in (0, 1, 1500)] == [
+        "Importing", "1 file waiting", "Importing · 1,500 waiting"]
+
+
+def test_a_folder_is_named_by_its_short_path_only_when_another_has_its_name():
+    assert words.folder_label("Crates", "/Users/you/Music/Crates", True, "/Users/you") == "Crates (~/Music/Crates)"
+    assert words.folder_label("Crates", "/Users/you/Music/Crates", False, "/Users/you") == "Crates"
+    assert words.folders_count(1) == "1 folder" and words.folders_count(1240) == "1,240 folders"
+
+
+def test_settings_row_of_the_folders_names_the_first_folder_away_else_counts():
+    away = {"state": "offline", "name": "Crates", "path": "/Volumes/D/Crates", "shared": True}
+    assert words.folders_row_line(away, 2, 10, "/Users/you") == "Crates (/Volumes/D/Crates) is offline"
+    assert words.folders_row_line({**away, "state": "missing", "shared": False}, 2, 10, "") == "Crates isn't found"
+    assert words.folders_row_line(None, 0, 0, "") == "Library only"
+    assert words.folders_row_line(None, 2, 1240, "") == "2 folders · 1,240 files"
+    assert words.folders_row_line(None, 1, 1, "") == "1 folder · 1 file"
+
+
+def test_an_unreadable_file_says_where_it_is_and_the_list_heads_with_its_count():
+    assert words.unreadable_label(3) == "Couldn't read (3)" and words.unreadable_label(1240) == "Couldn't read (1,240)"
+    root = ("/Volumes/D/Music", "Music")
+    assert words.unreadable_where("/Volumes/D/Music/Old/Sets/a.wav", *root, "/Users/you") == "Old/Sets"
+    assert words.unreadable_where("/Volumes/D/Music/a.wav", *root, "/Users/you") == "Music"
+    assert words.unreadable_where("/Volumes/D/Musical/a.wav", *root, "/Users/you") == "Music"  # not inside it
+    assert words.unreadable_where("/Users/you/Crates/a.wav", None, None, "/Users/you") == "~/Crates"
+
+
+def test_the_removal_question_names_the_folder_and_leads_with_its_place_when_two_share_a_name():
+    assert words.removal_title("Music") == "Remove Music?"
+    assert words.removal_body(1, 0, None) == "Discjockey forgets its 1 file. The files stay where they are."
+    assert words.removal_body(10, 0, "~/Music").startswith("This is the folder at ~/Music. Discjockey forgets its 10 files.")
+    assert words.removal_body(10, 1200, None).endswith("1,200 songs from your playlists had their only copy there. "
+                                                       "They will be downloaded again at the next sync.")

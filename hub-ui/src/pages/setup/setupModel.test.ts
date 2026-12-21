@@ -99,9 +99,11 @@ describe('steps done', () => {
   });
   it('skips Your existing music on Continue only when no folder is watched, by the status or by the folders read', () => {
     const lib: WatchedFolderRow = { id: 1, path: '/Users/you/Library', name: 'Library', kind: 'library', state: 'online',
-      files: 3, waiting: 0, unreadable: 0, crates: [], too_many: false };
+      files: 3, waiting: 0, unreadable: 0, crates: [], too_many: false,
+      state_text: '', tone: null, files_text: '', label_text: '', path_text: '', crate_switches: false };
     const crates: WatchedFolderRow = { ...lib, id: 2, name: 'Crates', kind: 'import' };
-    const folders = (...f: WatchedFolderRow[]): WatchedFolders => ({ folders: f, unreadable: [], waiting: 0, stopped: false });
+    const folders = (...f: WatchedFolderRow[]): WatchedFolders => ({ folders: f, unreadable: [], waiting: 0, stopped: false,
+      watching: false, unreadable_text: null, row: { id: 'folders', tone: 'none', line_text: '', card_tone: 'default' } });
     expect(skipsExisting(status({ existing: false }), null)).toBe(true);
     expect(skipsExisting(status({ existing: false }), folders(lib))).toBe(true);
     // a folder was just added: the status may not know yet, the folders do

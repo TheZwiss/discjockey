@@ -2196,6 +2196,15 @@ def test_sync_preview_counts_the_songs_waiting_for_an_answer_and_the_checks_left
     assert (none["waiting_answers"], none["deferred_checks"]) == (0, 0)
 
 
+HOME = "/Users/you"
+FOLDER_FACTS = ("id", "path", "name", "kind", "state", "files", "waiting", "unreadable", "crates", "too_many")  # a row before its words
+
+
+def facts(rows):
+    """The rows of `views.watched_folders` as the facts give them, without the words they carry."""
+    return [{k: r[k] for k in FOLDER_FACTS} for r in rows]
+
+
 def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
     lib = WatchedFolder(1, Path("/m/Library"), "library")
     one = WatchedFolder(2, Path("/Volumes/Example/Music"), "import")
@@ -2204,10 +2213,10 @@ def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
     unreadable = [(Path("/Volumes/Example/Music/Sub/bad.aiff"), "macOS doesn't let Discjockey read it")]
 
     def view(phase, stopped=False, away={3: "unmounted"}):
-        return views.watched_folders([lib, one, two], counts, away, {1: 500, 2: 120, 3: 0}, unreadable, 25, stopped, phase)
+        return views.watched_folders([lib, one, two], counts, away, {1: 500, 2: 120, 3: 0}, unreadable, 25, stopped, phase, HOME)
 
     out = view(None)
-    assert out["folders"] == [
+    assert facts(out["folders"]) == [
         {"id": 1, "path": "/m/Library", "name": "Library", "kind": "library", "state": "online", "files": 500,
          "waiting": 0, "unreadable": 0, "crates": [], "too_many": False},
         {"id": 2, "path": "/Volumes/Example/Music", "name": "Music", "kind": "import", "state": "online",
@@ -2215,7 +2224,7 @@ def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
         {"id": 3, "path": "/Volumes/Gone", "name": "Gone", "kind": "import", "state": "offline", "files": 0,
          "waiting": 7, "unreadable": 0, "crates": [], "too_many": False}]
     assert out["unreadable"] == [{"folder_id": 2, "path": "/Volumes/Example/Music/Sub/bad.aiff",
-                                  "reason": "macOS doesn't let Discjockey read it"}]
+                                  "reason": "macOS doesn't let Discjockey read it", "name": "bad.aiff", "where_text": "Sub"}]
     assert (out["waiting"], out["stopped"]) == (25, False)
     assert [r["state"] for r in view("scan")["folders"]] == ["scanning", "scanning", "offline"]
     assert [r["state"] for r in view("tags")["folders"]] == ["online", "importing", "offline"]
@@ -2224,7 +2233,7 @@ def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
     assert [r["state"] for r in view("tags", away={2: "missing", 3: "unmounted"})["folders"]] == [
         "online", "missing", "offline"]
     assert view(None, stopped=True)["stopped"] is True
-    done = views.watched_folders([lib, one], {2: ImportCounts(120, 0, 0, 0)}, {}, {1: 500, 2: 120}, [], 0, False, "link")
+    done = views.watched_folders([lib, one], {2: ImportCounts(120, 0, 0, 0)}, {}, {1: 500, 2: 120}, [], 0, False, "link", HOME)
     assert [r["state"] for r in done["folders"]] == ["online", "online"]  # nothing of it left to import
 
 
@@ -2273,8 +2282,8 @@ def test_the_library_row_counts_its_own_waiting_and_unreadable_files():
     counts = {1: ImportCounts(500, 3, 1, 2), 2: ImportCounts(120, 20, 5, 0)}
     unreadable = [(Path("/m/Library/House/bad.aiff"), "macOS doesn't let Discjockey read it"),
                   (Path("/m/Library/worse.wav"), "Discjockey can't find sound it can read in it")]
-    out = views.watched_folders([lib, one], counts, (), {1: 500, 2: 120}, unreadable, 29, False, None)
-    assert out["folders"][0] == {"id": 1, "path": "/m/Library", "name": "Library", "kind": "library",
+    out = views.watched_folders([lib, one], counts, (), {1: 500, 2: 120}, unreadable, 29, False, None, HOME)
+    assert facts(out["folders"])[0] == {"id": 1, "path": "/m/Library", "name": "Library", "kind": "library",
                                  "state": "online", "files": 500, "waiting": 4, "unreadable": 2, "crates": [],
                                  "too_many": False}
     assert out["folders"][1]["waiting"] == 25 and out["folders"][1]["unreadable"] == 0

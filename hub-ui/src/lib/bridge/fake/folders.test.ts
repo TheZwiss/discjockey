@@ -134,6 +134,36 @@ describe('fake watched folders', () => {
       state_text: expect.stringMatching(/^Imported [\d,]+ files?\.$/) });
   });
 
+  it('says each row and the list in the engine words: states, marks, files, short paths, the unreadable files and the Settings row', async () => {
+    const offline = must(await fake('folders_offline').f.watched_folders());
+    expect(offline.folders.map((r) => [r.state_text, r.tone, r.files_text, r.label_text, r.path_text])).toEqual([
+      ['Always watched', 'good', '40 files', 'Library', '~/Music/Discjockey/Library'],
+      ['Online', 'good', '1,240 files', 'Music (/Volumes/Example Drive/Music)', '/Volumes/Example Drive/Music'],
+      ['Offline: connect the drive', 'warn', '612 files', 'Music (/Volumes/Old Drive/Music)', '/Volumes/Old Drive/Music']]);
+    expect(offline).toMatchObject({ watching: true, unreadable_text: null,
+      row: { id: 'folders', tone: 'warn', line_text: 'Music (/Volumes/Old Drive/Music) is offline', card_tone: 'default' } });
+    const normal = must(await fake('normal').f.watched_folders());
+    expect(normal.row).toMatchObject({ tone: 'good', line_text: '1 folder · 24 files' });
+    const bad = must(await fake('folders_couldnt_read').f.watched_folders());
+    expect(bad.unreadable_text).toBe("Couldn't read (3)");
+    expect(bad.unreadable.map((u) => [u.name, u.where_text])).toEqual([['Neon Riot - Strobe Light.aiff', 'Crates'],
+      ['Rave Kollektiv - Hyperdrive.wav', 'Old'], ['Untitled 3.mp3', 'Old']]);
+    const only = must(await fake('folders_library_only').f.watched_folders());
+    expect(only).toMatchObject({ watching: false, row: { tone: 'none', line_text: 'Library only' } });
+    expect(only.folders[0]).toMatchObject({ state_text: 'Always watched', crate_switches: false });
+  });
+
+  it('asks the removal in the engine words, leading with the path when another folder has the name', async () => {
+    const { f } = fake('normal');
+    const rows = must(await f.watched_folders()).folders;
+    expect(must(await f.removal_preview(rows[1].id)).confirm).toEqual({ title: 'Remove Music?',
+      body: 'Discjockey forgets its 24 files. The files stay where they are.', confirm_label: 'Remove folder', tone: 'danger' });
+    const shared = fake('folders_offline').f;   // two folders called Music
+    const both = must(await shared.watched_folders()).folders;
+    expect(must(await shared.removal_preview(both[2].id)).confirm.body)
+      .toMatch(/^This is the folder at \/Volumes\/Old Drive\/Music\. Discjockey forgets its 612 files\./);
+  });
+
   it('folders_importing: import_status says what the held import is reading', async () => {
     const { f } = fake('folders_importing');
     expect(must(await f.import_status())).toMatchObject({ state: 'running', phase: 'tags', state_text: 'Reading tags · 340 of 1,500',

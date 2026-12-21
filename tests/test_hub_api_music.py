@@ -443,11 +443,22 @@ def test_a_folder_holding_watched_ones_says_it_takes_them_over(tmp_path, monkeyp
 def test_the_removal_preview_names_the_folder_and_counts_what_goes(tmp_path, monkeypatch):
     paths, folder, api, rec = watched(tmp_path, monkeypatch, n=3)
     fid = api.watched_folders()["folders"][1]["id"]
-    assert api.removal_preview(fid) == {"ok": True, "name": "Music", "files": 3, "redownload": 0}
+    assert api.removal_preview(fid) == {"ok": True, "name": "Music", "files": 3, "redownload": 0, "confirm": {
+        "title": "Remove Music?", "body": "Discjockey forgets its 3 files. The files stay where they are.",
+        "confirm_label": "Remove folder", "tone": "danger"}}
     for bad in (api.watched_folders()["folders"][0]["id"], 999, "1", None, True):
         r = api.removal_preview(bad)
         assert (r["ok"], r["kind"], r["message"]) == (False, "refused", "That folder isn't one of the watched folders.")
 
+def test_the_removal_question_says_which_folder_it_is_when_another_has_the_name(tmp_path, monkeypatch):
+    from hub_helpers import import_folder
+    paths, folder, api, rec = watched(tmp_path, monkeypatch, n=3)
+    other = import_folder(tmp_path, 2, name="Elsewhere/music")  # the same name, case apart
+    wait_job(api, rec, api.add_watched_folder(str(other)))
+    rows = api.watched_folders()["folders"]
+    assert [r["label_text"] for r in rows[1:]] == [f"Music ({folder})", f"music ({other})"]
+    confirm = api.removal_preview(rows[1]["id"])["confirm"]
+    assert confirm["body"].startswith(f"This is the folder at {folder}. Discjockey forgets its 3 files.")
 
 
 def test_the_library_row_counts_what_all_tracks_counts_before_there_is_a_library_db(tmp_path):

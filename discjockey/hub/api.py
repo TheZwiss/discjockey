@@ -1625,7 +1625,7 @@ class HubApi:
         files = [e["path"] for e in views.tracks_with_file(state)]
         crates = views.crates(files, [str(f.path) for f in rows if f.kind == "import"], overrides)
         return views.watched_folders(rows, counts, self._away_folders(rows), views.listed_counts(files, rows), unreadable,
-                                     waiting, stopped, phase, crates)
+                                     waiting, stopped, phase, str(self._svc.home), crates)
 
     def _brief_write(self, write: Callable[[sqlite3.Connection], None]) -> None:
         """A write to the records the hub keeps beside the library (Favourites, crate switches; plan library stage 5
@@ -1735,10 +1735,14 @@ class HubApi:
 
     @bridge
     def removal_preview(self, folder_id: int) -> dict:
-        """What removing the folder takes away (W4): its files, and the playlist songs that download again."""
+        """What removing the folder takes away (W4): its files, and the playlist songs that download again, with the
+        question the window asks before it (`confirm`; its short path leads when another watched folder has the name)."""
         folder = self._import_folder(folder_id)
         counts = folders_mod.removal(self._paths, folder.id)
-        return {"name": folder.path.name or str(folder.path), "files": counts.files, "redownload": counts.redownload}
+        preview = {"name": folder.path.name or str(folder.path), "files": counts.files, "redownload": counts.redownload}
+        row = next(r for r in self._watched_folders()["folders"] if r["id"] == folder.id)
+        where = row["path_text"] if row["label_text"] != row["name"] else None  # another folder has its name
+        return {**preview, "confirm": views.removal_confirm(preview, where)}
 
     def _service(self, service: str, set_up: bool = False) -> str:
         if service not in SERVICES:
@@ -4779,8 +4783,8 @@ class HubApi:
             if result.get("usable") and result.get("kind") == "other_files":
                 return {"message": engine_words.OTHER_FILES_BODY}
             return {}
-        if method == "removal_preview" and "files" in result:
-            return {"message": engine_words.removal_words(result["files"], result["redownload"])}
+        if method == "removal_preview" and "confirm" in result:
+            return {"message": result["confirm"]["body"]}
         if method == "remove_watched_folder" and "files" in result:
             return {"message": f"{engine_words.REMOVED.format(name=result['name'])} "
                                f"{engine_words.removal_words(result['files'], result['redownload'])}"}

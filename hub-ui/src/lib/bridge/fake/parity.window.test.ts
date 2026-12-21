@@ -12,7 +12,8 @@ import { browserMenu, checkPhase, checkedBefore, chromiumHint, compactLine, firs
 import { chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords, qobuzLit, qobuzWords } from '../../components/ladderModel';
 import { aboutLine, updateLink } from '../../appUpdate';
 import { shortPath } from '../../musicFolder';
-import { canContinue, importView, phaseLine, phaseShare } from '../../components/watchedFoldersModel';
+import { canContinue, filesText, folderLabel, folderLine, folderMark, importView, phaseLine, phaseShare, removeWords, settingsLine,
+  unreadableLabel, unreadableWhere } from '../../components/watchedFoldersModel';
 import { OPTIONAL_STEPS, STEPS, TOOL_PURPOSE, continueFilled, mustChooseMusic, nextRule, reachable, stepsDone,
   toolFixes } from '../../../pages/setup/setupModel';
 import { likedPanel, needsReopen, reopenNote, rowLine, spotifyState, toolsCard, updateLines, type RowContext } from '../../../pages/settings/settingsModel';
@@ -215,6 +216,21 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   },
   import_phase: (phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link', done: number, total: number) => ({
     text: phaseLine({ phase, done, total }), share: phaseShare({ phase, done, total }) }),
+  // the watched folders: the window's folder functions on the case's rows. `crate_switches` is WatchedFolderList's `pickable` (it also
+  // wants an `onpick`), so no function says it; the window shortens a path under /Users/<name> (the cases' home is one)
+  folder_rows: (answer: WatchedFolders) => ({
+    rows: answer.folders.map((f) => ({ state_text: folderLine(f), tone: folderMark(f) === 'working' ? null : folderMark(f),
+      files_text: filesText(f.files), label_text: folderLabel(f, answer.folders), path_text: shortPath(f.path) })),
+    watching: answer.folders.some((f) => f.kind === 'import'),
+    unreadable_text: answer.unreadable.length ? unreadableLabel(answer.unreadable.length) : null,
+    row: (({ tone, text }) => ({ id: 'folders', tone, line_text: text }))(settingsLine(answer, null)) }),
+  // the file's own `name` is UnreadableList's `fileName`, a function of the component
+  unreadable_files: (answer: WatchedFolders) => answer.unreadable.map((u) => ({ where_text: unreadableWhere(u, answer.folders) })),
+  // the title and body; the button's words and tone are the flow's literals
+  removal_confirm: (preview: { name: string; files: number; redownload: number }, where: string | null) => {
+    const { title, body } = removeWords(preview, where);
+    return { title, body };
+  },
   check_tone(service: AccountService, browser: Browser, profile: string | null, check: Pick<AccountCheck, 'ok' | 'problem'>, checked: Browser[]) {
     const retry: Offer = { kind: 'none', browser, browserName: BROWSER_NAMES[browser], profile, profileName: null, searched: [] };
     const next = checkPhase({ ...check, kbps: null, message: '', tone: 'good' }, retry);

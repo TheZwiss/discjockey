@@ -1,7 +1,9 @@
 // The words and decisions of the music folder, the watched folders and the import, as the engine says them (words.py
 // `# --- Watched folders and import ---`, views.py `# --- The music folder ---`). The fake builds the fields the window
 // used to work out; tests/fixtures/parity/settings.json holds the cases both sides run.
-import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, WatchedFolders } from '../types';
+import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, RemovalPreview, SettingsRowLine, UnreadableFile, WatchedFolderRow,
+  WatchedFolders } from '../types';
+import { FOLDER_NOT_FOUND_LINE, OFFLINE_WORDS } from '../../format';
 import { shortPath } from './settingsWords';
 
 export const CLOSE_TITLE = 'Discjockey closes to use the new folder';
@@ -83,4 +85,84 @@ export function importView(job: ImportJobFacts, folders: Pick<WatchedFolders, 'w
     if (fin.message) return { ...idle, state: 'failed', state_text: fin.message, tone: 'problem' };
   }
   return idle;
+}
+
+// ---------- the watched folders (words.py `folder_state` and the lines after it; views.folder_texts, removal_confirm) ----------
+/** "1 folder" · "2 folders" (words.folders_count). */
+export const foldersCount = (n: number): string => (n === 1 ? '1 folder' : `${count(n)} folders`);
+
+/** A folder's state line (words.folder_state): the Library is always watched; an import says how many of its own files wait. */
+export function folderLine(kind: WatchedFolderRow['kind'], state: WatchedFolderRow['state'], waiting: number): string {
+  if (kind === 'library') return 'Always watched';
+  switch (state) {
+    case 'online': return 'Online';
+    case 'offline': return OFFLINE_WORDS;
+    case 'missing': return FOLDER_NOT_FOUND_LINE;
+    case 'scanning': return 'Checking for new files';
+    case 'importing':
+      if (waiting <= 0) return 'Importing';
+      return waiting === 1 ? '1 file waiting' : `Importing · ${count(waiting)} waiting`;
+  }
+}
+/** A row's mark (`WatchedFolderRow.tone`): good readable, warn away, null while an import works on it. */
+export function folderMark(state: WatchedFolderRow['state']): WatchedFolderRow['tone'] {
+  if (state === 'offline' || state === 'missing') return 'warn';
+  return state === 'scanning' || state === 'importing' ? null : 'good';
+}
+/** Two watched folders may share a name (case apart); then the short path tells them apart. */
+export const sharesName = (f: Pick<WatchedFolderRow, 'id' | 'name'>, all: Pick<WatchedFolderRow, 'id' | 'name'>[]): boolean =>
+  all.some((o) => o.id !== f.id && o.name.toLowerCase() === f.name.toLowerCase());
+/** The folder as a sentence names it (words.folder_label). */
+export const folderLabel = (name: string, path: string, shared: boolean, home: string): string =>
+  (shared ? `${name} (${shortPath(path, home)})` : name);
+/** Settings' `folders` row (words.folders_row_line): the first folder away, else how many folders and files. */
+export function foldersRowLine(away: { state: string; name: string; path: string; shared: boolean } | null, imports: number,
+  files: number, home: string): string {
+  if (away) {
+    const label = folderLabel(away.name, away.path, away.shared, home);
+    return away.state === 'offline' ? `${label} is offline` : `${label} isn't found`;
+  }
+  return imports ? `${foldersCount(imports)} · ${filesCount(files)}` : 'Library only';
+}
+export const unreadableLabel = (n: number): string => `Couldn't read (${count(n)})`;
+/** Where an unreadable file is, not its name again (words.unreadable_where). */
+export function unreadableWhere(path: string, rootPath: string | null, rootName: string | null, home: string): string {
+  const dir = path.replace(/\/[^/]*$/, '');
+  if (rootPath === null || rootName === null) return shortPath(dir, home);
+  const base = rootPath.replace(/\/+$/, '');
+  if (dir === base || !dir.startsWith(`${base}/`)) return rootName;
+  return dir.slice(base.length + 1);
+}
+/** The question before a watched folder is removed (views.removal_confirm); `where` leads the body when another folder has the name. */
+export function removeWords(p: Pick<RemovalPreview, 'name' | 'files' | 'redownload'>, where: string | null): Confirm {
+  const lead = where ? `This is the folder at ${where}. ` : '';
+  const forget = `Discjockey forgets its ${filesCount(p.files)}. The files stay where they are.`;
+  const again = p.redownload <= 0 ? ''
+    : p.redownload === 1
+      ? ' 1 song from your playlists had its only copy there. It will be downloaded again at the next sync.'
+      : ` ${count(p.redownload)} songs from your playlists had their only copy there. They will be downloaded again at the next sync.`;
+  return { title: `Remove ${p.name}?`, body: lead + forget + again, confirm_label: 'Remove folder', tone: 'danger' };
+}
+
+export type FolderFacts = Omit<WatchedFolderRow, 'state_text' | 'tone' | 'files_text' | 'label_text' | 'path_text' | 'crate_switches'>;
+export type UnreadableFacts = Omit<UnreadableFile, 'name' | 'where_text'>;
+/** `WatchedFolders` from the facts of its folders and files (views.folder_texts): every row's and file's words, and the list's. */
+export function folderTexts(answer: { folders: FolderFacts[]; unreadable: UnreadableFacts[]; waiting: number; stopped: boolean },
+  home: string): WatchedFolders {
+  const { folders: rows } = answer;
+  const folders: WatchedFolderRow[] = rows.map((r) => ({ ...r, state_text: folderLine(r.kind, r.state, r.waiting), tone: folderMark(r.state),
+    files_text: filesCount(r.files), label_text: folderLabel(r.name, r.path, sharesName(r, rows), home), path_text: shortPath(r.path, home),
+    crate_switches: r.kind === 'import' && r.crates.length > 0 }));
+  const imports = rows.filter((r) => r.kind === 'import');
+  const first = imports.find((r) => r.state === 'offline' || r.state === 'missing');
+  const away = first ? { state: first.state, name: first.name, path: first.path, shared: sharesName(first, rows) } : null;
+  const unreadable = answer.unreadable.map((u) => {
+    const root = rows.find((r) => r.id === u.folder_id);
+    return { ...u, name: u.path.split('/').filter(Boolean).at(-1) ?? u.path,
+      where_text: unreadableWhere(u.path, root?.path ?? null, root?.name ?? null, home) };
+  });
+  const row: SettingsRowLine = { id: 'folders', tone: first ? 'warn' : imports.length ? 'good' : 'none',
+    line_text: foldersRowLine(away, imports.length, imports.reduce((n, r) => n + r.files, 0), home), card_tone: 'default' };
+  return { ...answer, folders, unreadable, watching: imports.length > 0,
+    unreadable_text: unreadable.length ? unreadableLabel(unreadable.length) : null, row };
 }

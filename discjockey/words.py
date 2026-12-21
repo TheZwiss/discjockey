@@ -572,9 +572,9 @@ REMOVED = "Stopped watching {name}."
 def removal_words(files: int, redownload: int) -> str:
     """What removing a watched folder takes away: its files (they stay on disk) and the playlist songs that download
     again (the window's `removeWords` body)."""
-    out = [REMOVAL_FORGETS.format(files=f"{files:,} file{'s' if files != 1 else ''}")]
+    out = [REMOVAL_FORGETS.format(files=files_count(files))]
     if redownload > 0:
-        out.append(REMOVAL_AGAIN[1] if redownload == 1 else REMOVAL_AGAIN[None].format(n=f"{redownload:,}"))
+        out.append(REMOVAL_AGAIN[1] if redownload == 1 else REMOVAL_AGAIN[None].format(n=count(redownload)))
     return " ".join(out)
 
 
@@ -1777,3 +1777,84 @@ def import_stopped(left: int) -> str:
 def import_done(files: int) -> str:
     """What a finished import says: the files it brought in."""
     return IMPORT_DONE.format(files=files_count(files))
+
+
+# the watched folders' rows and lists (`WatchedFolderRow`, `WatchedFolders`, `UnreadableFile`, `RemovalPreview`)
+OFFLINE_WORDS = "Offline: connect the drive"  # a folder whose drive is away; also the state line of a file's picture
+FOLDER_NOT_FOUND_LINE = "Folder not found: moved, renamed or deleted? Put it back or remove it here."
+LIBRARY_LINE = "Always watched"
+FOLDER_STATE_LINES = {"online": "Online", "offline": OFFLINE_WORDS, "missing": FOLDER_NOT_FOUND_LINE,
+                      "scanning": "Checking for new files"}
+FOLDER_IMPORTING = "Importing"
+FOLDER_WAITING_ONE = "1 file waiting"
+FOLDER_WAITING_MANY = "Importing · {n} waiting"
+FOLDER_AWAY_ROW = {"offline": "{label} is offline", "missing": "{label} isn't found"}
+FOLDERS_LIBRARY_ONLY = "Library only"
+FOLDERS_ROW = "{folders} · {files}"
+UNREADABLE_LABEL = "Couldn't read ({n})"
+REMOVAL_TITLE = "Remove {name}?"
+REMOVAL_LABEL = "Remove folder"
+REMOVAL_WHERE = "This is the folder at {where}. "
+
+
+def folders_count(n: int) -> str:
+    """"1 folder", "2 folders"."""
+    return "1 folder" if n == 1 else f"{count(n)} folders"
+
+
+def folder_state(kind: str, state: str, waiting: int) -> str:
+    """A watched folder's state line. The Library is always watched; an import runs through its files, so a folder says
+    how many of its own wait (never the run's numbers: the import card has those)."""
+    if kind == "library":
+        return LIBRARY_LINE
+    if state != "importing":
+        return FOLDER_STATE_LINES[state]
+    if waiting <= 0:
+        return FOLDER_IMPORTING
+    return FOLDER_WAITING_ONE if waiting == 1 else FOLDER_WAITING_MANY.format(n=count(waiting))
+
+
+def folder_label(name: str, path: str, shared: bool, home: str) -> str:
+    """The folder as a sentence names it: its name, with its short path when another watched folder has the same name
+    (`~/Music/Crates` and `/Volumes/Drive/Crates`)."""
+    return f"{name} ({short_path(path, home)})" if shared else name
+
+
+def folders_row_line(away: Mapping | None, imports: int, files: int, home: str) -> str:
+    """The Settings row of the watched folders. `away`: the first import folder whose drive or folder is away, as
+    `{state, name, path, shared}`, else None; `imports`: the import folders; `files`: the tracks they list."""
+    if away is not None:
+        label = folder_label(away["name"], away["path"], away["shared"], home)
+        return FOLDER_AWAY_ROW[away["state"]].format(label=label)
+    if not imports:
+        return FOLDERS_LIBRARY_ONLY
+    return FOLDERS_ROW.format(folders=folders_count(imports), files=files_count(files))
+
+
+def unreadable_label(n: int) -> str:
+    """The head of the list of files the import could not read."""
+    return UNREADABLE_LABEL.format(n=count(n))
+
+
+def unreadable_where(path: str, root_path: str | None, root_name: str | None, home: str) -> str:
+    """Where an unreadable file is, not its name again: its folder inside the watched folder, that folder's name when the
+    file lies at its top or outside it, the short path of its own folder when the watched folder is not known."""
+    where = path.rsplit("/", 1)[0] if "/" in path else ""
+    if root_path is None or root_name is None:
+        return short_path(where, home)
+    base = root_path.rstrip("/")
+    if where == base or not where.startswith(base + "/"):
+        return root_name
+    return where[len(base) + 1:]
+
+
+def removal_title(name: str) -> str:
+    """The question before a watched folder is removed."""
+    return REMOVAL_TITLE.format(name=name)
+
+
+def removal_body(files: int, redownload: int, where: str | None) -> str:
+    """What the removal question says: which folder it is when another has the same name (`where`, its short path), what
+    goes and what stays (`removal_words`)."""
+    lead = REMOVAL_WHERE.format(where=where) if where else ""
+    return lead + removal_words(files, redownload)

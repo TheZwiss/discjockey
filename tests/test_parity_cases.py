@@ -17,6 +17,14 @@ from discjockey.hub.api import rows_from, save_count as api_save_count
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
 
+
+def _folder_rows(answer: dict) -> dict:
+    """The words of `views.folder_texts`' answer, as the cases pin them (not the facts the case gave)."""
+    keys = ("state_text", "tone", "files_text", "label_text", "path_text", "crate_switches")
+    return {"rows": [{k: r[k] for k in keys} for r in answer["folders"]], "watching": answer["watching"],
+            "unreadable_text": answer["unreadable_text"], "row": answer["row"]}
+
+
 REGISTRY = {
     "zone_index": accounts.zone_index,
     "assessment": accounts.assessment,
@@ -109,6 +117,12 @@ REGISTRY = {
     "import_status": views.import_status,
     "import_phase": lambda phase, done, total: {"text": words.import_phase(phase, done, total),
                                                 "share": words.import_share(phase, done, total)},
+    # the watched folders (V6.11, E11d2b): each row's words and marks and the list's, the unreadable files' name and place,
+    # the question before a removal
+    "folder_rows": lambda answer, home: _folder_rows(views.folder_texts(answer, home)),
+    "unreadable_files": lambda answer, home: [{k: u[k] for k in ("name", "where_text")}
+                                               for u in views.folder_texts(answer, home)["unreadable"]],
+    "removal_confirm": views.removal_confirm,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check, checked: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},

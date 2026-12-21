@@ -1,8 +1,15 @@
-Unreadable  none
 Waiting     0
 Stopped     no
+Watching    no
+Unreadable  none
 
 Folders
-Id  Path           Name     Kind     State   Files  Waiting  Unreadable  Crates  Too many
-1   <tmp>/Library  Library  library  online  2      0        0           none    no
+Id  Name     Kind     Waiting  Unreadable  Crates  Too many  State           Tone  Files    Label text  Path           Crate switches
+1   Library  library  0        0           none    no        Always watched  good  2 files  Library     <tmp>/Library  no
 1 of 1 shown
+
+Row
+Id         folders
+Tone       none
+Line text  Library only
+Card tone  default

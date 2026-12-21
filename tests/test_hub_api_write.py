@@ -1903,7 +1903,10 @@ def test_removing_the_folder_of_a_playlist_songs_only_file_makes_it_download_aga
     assert load_state(paths)["tracks"]["t3"]["path"].endswith("Example Artist - Song 1.aiff")
     assert api.todo()["chips"]["same_song"] == 0 and "local:1" not in load_state(paths)["tracks"]
     fid = next(r["id"] for r in api.watched_folders()["folders"] if r["kind"] == "import")
-    assert api.removal_preview(fid) == {"ok": True, "name": "Music", "files": 3, "redownload": 1}
+    preview = api.removal_preview(fid)
+    assert (preview["ok"], preview["name"], preview["files"], preview["redownload"]) == (True, "Music", 3, 1)
+    assert preview["confirm"]["body"] == ("Discjockey forgets its 3 files. The files stay where they are. 1 song from your "
+                                          "playlists had its only copy there. It will be downloaded again at the next sync.")
     done = wait_job(api, rec, api.remove_watched_folder(fid))
     assert done.result == {"name": "Music", "files": 3, "redownload": 1}
     assert load_state(paths)["tracks"]["t3"]["path"] is None

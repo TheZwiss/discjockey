@@ -204,11 +204,14 @@ describe('settings list', () => {
   });
   it('the watched folders row: Library only, what is watched, an offline drive, the running import live', () => {
     const lib: WatchedFolderRow = { id: 1, path: '/Users/you/Music/Discjockey/Library', name: 'Library', kind: 'library',
-      state: 'online', files: 412, waiting: 0, unreadable: 0, crates: [], too_many: false };
+      state: 'online', files: 412, waiting: 0, unreadable: 0, crates: [], too_many: false,
+      state_text: '', tone: null, files_text: '', label_text: '', path_text: '', crate_switches: false };
     const drive: WatchedFolderRow = { id: 2, path: '/Volumes/Example Drive/Music', name: 'Music', kind: 'import',
-      state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false };
+      state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false,
+      state_text: '', tone: null, files_text: '', label_text: '', path_text: '', crate_switches: false };
     const wf = (folders: WatchedFolderRow[], over: Partial<WatchedFolders> = {}): WatchedFolders =>
-      ({ folders, unreadable: [], waiting: 0, stopped: false, ...over });
+      ({ folders, unreadable: [], waiting: 0, stopped: false, watching: true, unreadable_text: null,
+        row: { id: 'folders', tone: 'good', line_text: '', card_tone: 'default' }, ...over });
     expect(rowLine('folders', ctx())).toEqual({ tone: null, text: '' });   // still reading: the skeleton
     expect(rowLine('folders', ctx({ folders: wf([lib]) }))).toEqual({ tone: 'none', text: 'Library only' });
     expect(rowLine('folders', ctx({ folders: wf([lib, drive]) }))).toEqual({ tone: 'good', text: '1 folder · 1,240 files' });

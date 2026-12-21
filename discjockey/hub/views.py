@@ -34,19 +34,19 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      OTHER_FILES_TITLE, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
                      PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SERVICE_TITLES, SIGN_OUT_BODY,
                      SIGN_OUT_LABEL, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TOOLS_BACK_BODY, TOOLS_BACK_LABEL,
-                     TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
+                     REMOVAL_LABEL, TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text, check_downloads,
                      checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
-                     downloads_count, estimate_text, extra_label, folders_change, gain_caption, gain_line, import_done, import_phase, import_share,
+                     downloads_count, estimate_text, extra_label, files_count, folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, import_done, import_phase, import_share,
                      import_stopped, instead_of,
                      keychain_hint, ladder_chip_label, ladder_line, ladder_rung_text, last_download, limit_suggestion,
                      library_place, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
                      minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, rename_headline,
-                     reroute_headline, rows_text, save_headline, short_day, sign_out_title, signal_latest,
+                     removal_body, removal_title, reroute_headline, rows_text, save_headline, short_day, sign_out_title, signal_latest,
                      sign_in_phase, signal_title, tidy_count, today_line, tracks_move, undo_going, undo_row_name,
-                     unknown_text, verdict_sub, verdict_title,
+                     unknown_text, unreadable_label, unreadable_where, verdict_sub, verdict_title,
                      watched_text, zone_range, liked_music_sub, reopen_text, settings_row_line, spotify_row, spotify_title,
                      setup_step_blocked, short_path, tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
 from ..sources import SOURCES
@@ -2968,13 +2968,14 @@ AWAY_STATE = {"unmounted": "offline", "missing": "missing"}  # scanner.away_reas
 
 def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, ImportCounts], away: Mapping[int, str],
                     listed: Mapping[int, int], unreadable: Sequence[tuple[PurePosixPath, str]], waiting: int, stopped: bool,
-                    phase: str | None, crates: Mapping[str, dict] | None = None) -> dict:
+                    phase: str | None, home: str, crates: Mapping[str, dict] | None = None) -> dict:
     """The watched folders and how far their import is. `folders`: db.watched_folders (the Library first); `counts`:
     db.import_counts; `away`: folder id -> why its path isn't there now ("unmounted" |
     "missing", scanner.away_reason); `listed`: `listed_counts`' answer,
     the tracks each folder lists (the sidebar's number: one definition for both); `unreadable`: db.import_unreadable (path, reason); `waiting`: db.import_left, the files an import would work
     through now (offline drives' left out); `stopped`: the user stopped an import (kept in library.db until Continue import);
-    `phase`: the running import's phase (ImportProgress.phase), None when none runs; `crates`: `crates()`' answer by
+    `phase`: the running import's phase (ImportProgress.phase), None when none runs; `home`: the home folder (`~` in a
+    path); `crates`: `crates()`' answer by
     folder path (Settings' switches): each import row gets `crates` (all of them, label order) and `too_many`, the
     Library row none ([], False).
 
@@ -3006,10 +3007,55 @@ def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, Impor
         inside = [i for i, root in roots.items() if path.is_relative_to(root)]
         return max(inside, key=lambda i: len(roots[i].parts), default=None)
 
-    return {"folders": rows,
-            "unreadable": [{"folder_id": owner(PurePosixPath(str(p))), "path": str(p), "reason": reason}
-                           for p, reason in unreadable],
-            "waiting": waiting, "stopped": stopped}
+    return folder_texts({"folders": rows,
+                         "unreadable": [{"folder_id": owner(PurePosixPath(str(p))), "path": str(p), "reason": reason}
+                                        for p, reason in unreadable],
+                         "waiting": waiting, "stopped": stopped}, home)
+
+
+def folder_texts(answer: Mapping, home: str) -> dict:
+    """`watched_folders`' answer with its words and marks: each row's `state_text`, `tone`, `files_text`, `label_text`,
+    `path_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
+    `unreadable_text` and Settings' `row`. `answer`: the rows and files as the facts give them (`folders`, `unreadable`,
+    `waiting`, `stopped`); `home`: the home folder."""
+    rows = answer["folders"]
+    by_name = Counter(r["name"].lower() for r in rows)  # a name two folders have: their short paths tell them apart
+
+    def label(r: Mapping) -> str:
+        return folder_label(r["name"], r["path"], by_name[r["name"].lower()] > 1, home)
+
+    def tone(r: Mapping) -> str | None:
+        if r["state"] in ("offline", "missing"):
+            return "warn"
+        return None if r["state"] in ("scanning", "importing") else "good"
+
+    shown = [{**r, "state_text": folder_state(r["kind"], r["state"], r["waiting"]), "tone": tone(r),
+              "files_text": files_count(r["files"]), "label_text": label(r), "path_text": short_path(r["path"], home),
+              "crate_switches": r["kind"] == "import" and bool(r["crates"])} for r in rows]
+    imports = [r for r in rows if r["kind"] == "import"]
+    first_away = next((r for r in imports if r["state"] in ("offline", "missing")), None)
+    away = None if first_away is None else {"state": first_away["state"], "name": first_away["name"],
+                                            "path": first_away["path"], "shared": by_name[first_away["name"].lower()] > 1}
+    line = folders_row_line(away, len(imports), sum(r["files"] for r in imports), home)
+    by_id = {r["id"]: r for r in rows}
+    files = []
+    for u in answer["unreadable"]:
+        root = by_id.get(u["folder_id"])
+        parts = [part for part in u["path"].split("/") if part]
+        files.append({**u, "name": parts[-1] if parts else u["path"],
+                      "where_text": unreadable_where(u["path"], root["path"] if root else None,
+                                                     root["name"] if root else None, home)})
+    return {**answer, "folders": shown, "unreadable": files, "watching": bool(imports),
+            "unreadable_text": unreadable_label(len(files)) if files else None,
+            "row": {"id": "folders", "tone": "warn" if away else "none" if not imports else "good", "line_text": line,
+                    "card_tone": "default"}}
+
+
+def removal_confirm(preview: Mapping, where: str | None) -> dict:
+    """The question before a watched folder is removed. `preview`: `name`, `files`, `redownload`; `where`: the folder's
+    short path when another watched folder has its name (the body leads with it), else None."""
+    return {"title": removal_title(preview["name"]), "body": removal_body(preview["files"], preview["redownload"], where),
+            "confirm_label": REMOVAL_LABEL, "tone": "danger"}
 
 
 def import_status(job: Mapping, folders: Mapping) -> dict:

@@ -3,14 +3,14 @@ import type {
   FileState, LibraryRow,
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
   DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
-  PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy, UnreadableFile,
+  PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy,
   RekordboxCheckView,
 } from '../types';
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import type { UpdateNotice } from '../../appUpdate';
 import { cutoffStat } from '../../format';
-import type { MusicFacts } from './importWords';
+import type { MusicFacts, UnreadableFacts } from './importWords';
 
 /** the fake's newest yt-dlp on PyPI */
 export const FAKE_NEWEST_YT_DLP = '2026.10.28';
@@ -154,7 +154,7 @@ export type FakeDuplicate = { group_id: string; why: DuplicateWhy; files: FileSi
 export type FakeImport = {
   folders: FakeFolder[]; nextId: number;
   /** the files the import couldn't read, with their reason's words */
-  unreadable: UnreadableFile[];
+  unreadable: UnreadableFacts[];
   /** the user stopped an import (kept in library.db until Continue import) */
   stopped: boolean;
   /** Setup's "Your existing music" was skipped */
@@ -881,6 +881,8 @@ export function sampleCandidates(t: FakeTrack): Candidate[] {
 
 // ---------- the state per scenario ----------
 export const FAKE_MUSIC = '/Users/you/Music/Discjockey';
+/** the fake Mac's home folder, for `~` */
+export const FAKE_HOME = '/Users/you';
 /** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words, the music folder's `ready` and
  *  `path_text`, the steps and Spotify's state and line are the engine's to say (`setup_status` builds them with settingsWords,
  *  importWords and setupWords). */

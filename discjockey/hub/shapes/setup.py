@@ -1090,6 +1090,19 @@ class WatchedFolderRow(TypedDict):
     crates: Annotated[list[Crate], F("All the folder's crates in label order, hidden ones too, with the user's "
                                      "switches applied (Settings' switches); the Library row has none.")]
     too_many: Annotated[bool, F("More than 25 crates, so they start hidden.")]
+    state_text: Annotated[str, F("The state in words (words.folder_state): \"Always watched\" for the Library, \"Online\", "
+                                 "\"Offline: connect the drive\", \"Importing · 1,240 waiting\"; an import never puts its "
+                                 "run's numbers here, only how many of this folder's files wait.")]
+    tone: Annotated[MarkTone | None, F("The row's mark: `good` readable, `warn` offline or not found (it keeps its "
+                                       "files, it only waits); null while an import works on it (the window draws a "
+                                       "spinner).", shown=False)]
+    files_text: Annotated[str, F("`files` as the row says it (words.files_count): \"1 file\", \"1,240 files\".")]
+    label_text: Annotated[str, F("The folder as a sentence names it (words.folder_label): `name`, with its short path "
+                                 "when another watched folder has the same name, case-blind (\"Crates (~/Music/Crates)\").")]
+    path_text: Annotated[str, F("`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` "
+                                "under it, any other path whole.")]
+    crate_switches: Annotated[bool, F("An import folder with at least one crate: Settings opens its crate switches on "
+                                      "a pick.", shown=False)]
 
 
 @shape
@@ -1099,6 +1112,10 @@ class UnreadableFile(TypedDict):
     path: Annotated[str, F("The file's path.")]
     reason: Annotated[str, F("Why, in words (\"macOS doesn't let Discjockey read it\", \"Discjockey can't find sound "
                              "it can read in it\", \"The file is empty\").")]
+    name: Annotated[str, F("The file's own name (the last part of `path`).")]
+    where_text: Annotated[str, F("Where it is, not its name again (words.unreadable_where): its folder inside the "
+                                 "watched folder, the watched folder's name when it lies at its top or outside it, the "
+                                 "short path of its own folder when the watched folder is not known.")]
 
 
 @shape
@@ -1110,6 +1127,13 @@ class WatchedFolders(TypedDict):
                                                   "folder.")]
     waiting: Annotated[int, F("The files an import would work through now (offline drives' left out).")]
     stopped: Annotated[bool, F("The user stopped an import (kept in library.db until Continue import): offer Continue import.")]
+    watching: Annotated[bool, F("At least one import folder is watched (Setup's Your existing music is done).")]
+    unreadable_text: Annotated[str | None, F("The head of the list of unreadable files (words.unreadable_label): "
+                                             "\"Couldn't read (3)\"; null when there are none.")]
+    row: Annotated[SettingsRowLine, F("Settings' `folders` row (words.folders_row_line): a folder away says so (`warn`: "
+                                      "\"Music is offline\", \"Music isn't found\"), none watched says \"Library only\" "
+                                      "(`none`), else the count and the files (`good`: \"2 folders · 1,240 files\"). "
+                                      "While an import runs the window says the live event's `text` instead.")]
 
 
 @shape
@@ -1146,12 +1170,23 @@ class ImportFolderCheck(TypedDict):
 
 
 @shape
-class RemovalPreview(TypedDict):
-    """`removal_preview(folder_id)`, and the result of `remove_watched_folder` (job `folders`)."""
+class RemovedFolder(TypedDict):
+    """The result of `remove_watched_folder` (job `folders`): what it took away."""
     name: Annotated[str, F("The folder's name.")]
     files: Annotated[int, F("The folder's file count.")]
     redownload: Annotated[int, F("The playlist songs whose only file is there (they download again at the next "
                                  "sync).")]
+
+
+@shape
+class RemovalPreview(TypedDict):
+    """`removal_preview(folder_id)`: what removing the folder takes away, and the question before it."""
+    name: Annotated[str, F("The folder's name.")]
+    files: Annotated[int, F("The folder's file count.")]
+    redownload: Annotated[int, F("The playlist songs whose only file is there (they download again at the next "
+                                 "sync).")]
+    confirm: Annotated[Confirm, F("The question the window asks (`removal_title`, `removal_body`: the folder's short "
+                                  "path leads the body when another watched folder has the same name), tone `danger`.")]
 
 
 @shape
@@ -1322,7 +1357,7 @@ ANSWERS: dict[str, str] = {
     "setup_skip_import": "Empty",
     # J methods: the shape of the job's result
     "save_playlists": "SavePlaylistsResult", "tidy_up": "BatchResult", "undo_moves": "BatchResult",
-    "add_watched_folder": "ImportResult", "remove_watched_folder": "RemovalPreview", "start_import": "ImportResult",
+    "add_watched_folder": "ImportResult", "remove_watched_folder": "RemovedFolder", "start_import": "ImportResult",
     "answer_same_song": "Empty", "keep_duplicates": "Empty", "keep_file": "KeepFileResult",
     "set_read_liked_music": "LikedMusicSet", "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet",
     "setup_account": "AccountSaved", "account_sign_in": "AccountSaved", "qobuz_check_login": "Empty",
@@ -1333,7 +1368,7 @@ ANSWERS: dict[str, str] = {
     "batch_resume": "AiffBatchResult", "batch_undo": "UndoResult",
 }
 RESULTS: dict[str, str] = {
-    "import": "ImportResult", "folders": "RemovalPreview", "answer": "Empty", "supersede": "KeepFileResult",
+    "import": "ImportResult", "folders": "RemovedFolder", "answer": "Empty", "supersede": "KeepFileResult",
     "save_playlists": "SavePlaylistsResult", "tidy": "BatchResult", "undo_moves": "BatchResult",
     "setup_skip_qobuz": "Empty", "setup_skip_spotify": "Empty", "set_read_liked_music": "LikedMusicSet",
     "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet", "setup_account": "AccountSaved",

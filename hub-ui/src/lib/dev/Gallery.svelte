@@ -10,6 +10,7 @@
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
   import { withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
+  import { folderTexts, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -365,21 +366,25 @@
     void Promise.all([addNeeds?.check(LM_LINK), addTaken?.check(TAKEN_LINK)]).then(() => markReady('gallery'));
     focusMe?.querySelector('button')?.focus();
   });
-  const gFolders: WatchedFolderRow[] = [
+  // the rows as the engine says them (folderTexts is the fake's words; the facts here are what the folders hold)
+  const gHome = '/Users/you';
+  const gFacts: FolderFacts[] = [
     { id: 1, path: '/Users/you/Music/Discjockey/Library', name: 'Library', kind: 'library', state: 'online', files: 412, waiting: 0, unreadable: 0, crates: [], too_many: false },
     { id: 2, path: '/Volumes/Example Drive/Music', name: 'Music', kind: 'import', state: 'importing', files: 1840, waiting: 1500, unreadable: 0, crates: [], too_many: false },
     { id: 3, path: '/Volumes/Old Drive/Music', name: 'Music', kind: 'import', state: 'offline', files: 612, waiting: 0, unreadable: 0, crates: [], too_many: false },
     { id: 4, path: '/Users/you/Music/Crates', name: 'Crates', kind: 'import', state: 'online', files: 1, waiting: 0, unreadable: 0, crates: [], too_many: false },
   ];
+  const gWords = (folders: FolderFacts[], unreadable: UnreadableFacts[] = []) => folderTexts({ folders, unreadable, waiting: 0, stopped: false }, gHome);
+  const gFolders: WatchedFolderRow[] = gWords(gFacts).folders;
   // Settings: import folders with crates are rows to pick (`onpick`), the picked one washed; `cap` keeps the list to 4 rows and a peek
   const gCrate = (name: string) => ({ path: `/Users/you/Music/Rekordbox Library/${name}`, label: name, name, tip: `Rekordbox Library › ${name}`, files: 4, hidden: false, has_crates: false });
-  const gPickable: WatchedFolderRow[] = [
-    gFolders[0],
+  const gPickable: WatchedFolderRow[] = gWords([
+    gFacts[0],
     { id: 5, path: '/Users/you/Music/Rekordbox Library', name: 'Rekordbox Library', kind: 'import', state: 'online', files: 30, waiting: 0, unreadable: 0, crates: [gCrate('Bounce'), gCrate('Edits')], too_many: false },
     { id: 6, path: '/Volumes/Example Drive/Albums', name: 'Albums', kind: 'import', state: 'online', files: 312, waiting: 0, unreadable: 0, crates: [gCrate('Night Tapes')], too_many: false },
-    gFolders[3],
+    gFacts[3],
     { id: 7, path: '/Users/you/Music/Festival Sets', name: 'Festival Sets', kind: 'import', state: 'online', files: 41, waiting: 0, unreadable: 0, crates: [], too_many: false },
-  ];
+  ]).folders;
 </script>
 
 {#snippet head(name: string, rule: string)}
@@ -1388,9 +1393,9 @@
       <div class="w372"><ImportCard view={{ kind: 'running', line: 'Looking for music files', share: null, stopping: true }} onstop={() => {}} test="g-wf-stopping" /></div>
       <div class="w372"><ImportCard view={{ kind: 'stopped', line: 'Import stopped with 1,160 files to go. It carries on where it stopped.' }} oncontinue={() => {}} test="g-wf-stopped" /></div>
       <div class="w372"><ImportCard view={{ kind: 'done', line: 'Imported 1,240 files.' }} test="g-wf-done" /></div>
-      <div class="w372"><UnreadableList folders={gFolders} files={[{ folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Untitled 3.mp3', reason: "Discjockey can't find sound it can read in it" },
+      <div class="w372"><UnreadableList folders={gFolders} files={gWords(gFacts, [{ folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Untitled 3.mp3', reason: "Discjockey can't find sound it can read in it" },
         { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT).wav', reason: 'The file is empty' },
-        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]} test="g-wf-unreadable" /></div>
+        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]).unreadable} test="g-wf-unreadable" /></div>
     </div>
   </section>
 
