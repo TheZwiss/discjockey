@@ -9,7 +9,7 @@
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
+  import { signInOffer, withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
   import { folderTexts, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
@@ -178,9 +178,12 @@
   };
   const ytOn = gAcc({ state: 'on', browser: 'chrome', browser_name: 'Chrome', profile: 'Profile 2', profile_name: 'DJ',
     last_check: { ok: true, problem: null, kbps: 256, at: checkedAt }, tracks: 12 });
-  const found: PanelPhase = { kind: 'found', browser: 'chrome', browserName: 'Chrome', profile: 'Profile 2', profileName: 'DJ' };
-  const noneChrome: PanelPhase = { kind: 'none', browser: 'chrome', browserName: 'Chrome', profile: null, profileName: null,
-    searched: ['Chrome', 'Firefox'] };
+  // the offers as the engine sends them: found in Chrome (DJ), no login in Chrome or Firefox, Safari kept shut
+  const found: PanelPhase = G_LOGINS.offer;
+  const noneChrome: PanelPhase = withOffers('youtube', G_LOGINS.browsers.filter((b) => b.id !== 'safari')
+    .map((b) => ({ ...b, profiles: b.profiles.map((p) => ({ ...p, signed_in: false })) })), []).offer;
+  const safariShut: PanelPhase = withOffers('youtube', G_LOGINS.browsers.filter((b) => b.id === 'safari'), []).offer;
+  const waitingChrome = signInOffer('youtube', 'waiting', 'chrome', 'Chrome', []);
   const qOff = { state: 'off' as const, last_check: null, tracks: 0 };
   const ACCOUNT_PANELS: { key: string; cap: string; service: Service; d: DownloadsView | null; phase: PanelPhase;
     why?: string; steps?: boolean; busy?: boolean }[] = [
@@ -188,14 +191,14 @@
     { key: 'found', cap: 'found in Chrome (DJ) → Use this login', service: 'youtube', d: gDl(), phase: found },
     { key: 'none', cap: 'no login → Sign in with the default browser', service: 'youtube', d: gDl(), phase: noneChrome },
     { key: 'waiting', cap: 'waiting for the browser · Cancel', service: 'youtube', d: gDl(), busy: true,
-      phase: { kind: 'waiting', browser: 'chrome', browserName: 'Chrome' } },
+      phase: { kind: 'waiting', browser: 'chrome', browserName: 'Chrome', text: waitingChrome.text } },
     { key: 'checking', cap: 'checking one song', service: 'youtube', d: gDl(), busy: true, phase: { kind: 'checking', browserName: 'Chrome' } },
     { key: 'works', cap: 'works · nothing in the foot', service: 'youtube', d: gDl({ youtube: ytOn }), phase: { kind: 'working' } },
     { key: 'no-premium', cap: 'signed in, no Premium: reads Liked music, downloads stay free', service: 'youtube', phase: { kind: 'no_premium' },
       d: gDl({ youtube: gAcc({ state: 'no_premium', browser: 'chrome', browser_name: 'Chrome',
         last_check: { ok: false, problem: 'no_premium', kbps: 160, at: checkedAt } }) }) },
     { key: 'safari', cap: 'Safari without Full Disk Access → Open System Settings', service: 'youtube', d: gDl(),
-      phase: { kind: 'unreadable', browser: 'safari', browserName: 'Safari', profile: null } },
+      phase: safariShut },
     { key: 'timed-out', cap: 'the sign-in timed out → Sign in again', service: 'youtube', d: gDl(),
       phase: { kind: 'result', tone: 'problem', message: "Didn't see a login in 10 minutes. Sign in again.", retry: noneChrome } },
     { key: 'paused', cap: 'paused today → Download limits', service: 'youtube', phase: { kind: 'working' },

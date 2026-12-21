@@ -50,7 +50,7 @@ import type {
   DownloadsView, SetupStatus, SetupTools, WatchedFolderRow, WatchedFolders,
 } from '$lib/bridge/types';
 import {
-  LIKED_NO_LOGIN, ROW_GROUPS, ROW_LEADS, SETTINGS_ROWS, likedPanel, checkedWhen, firstAttention, isAccountRow, rowLine, type RowContext,
+  LIKED_NO_LOGIN, ROW_GROUPS, ROW_LEADS, SETTINGS_ROWS, likedPanel, firstAttention, isAccountRow, rowLine, type RowContext,
 } from './settingsModel';
 
 const NOW = new Date(2026, 9, 22, 12, 0);
@@ -141,10 +141,6 @@ describe('settings rows', () => {
     expect(firstAttention(ctx())).toBe('qobuz');
     expect(firstAttention(ctx({ tools: tools(['ffmpeg']) }))).toBe('programs');
     expect(firstAttention(ctx({ downloads: view({ soundcloud: acc({ state: 'paused' }) }) }))).toBe('soundcloud');
-  });
-  it('checked when', () => {
-    expect(checkedWhen(null, NOW)).toBe('');
-    expect(checkedWhen({ ok: true, problem: null, kbps: null, at: '2026-10-22T00:01:00' }, NOW)).toBe('checked today');
   });
 });
 

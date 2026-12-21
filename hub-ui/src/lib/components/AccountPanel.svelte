@@ -1,7 +1,8 @@
 <script lang="ts">
   // One download login (spec settings-setup §5): what it gives, its state, the sign-in. Presentational (plan R11): it
   // renders `phase` and calls `actions` (an AccountFlow, accountFlow.svelte.ts, or the gallery's stand-in), so every
-  // phase shows without running a job. Words and decisions come from accountModel.ts.
+  // phase shows without running a job. Every fact and sentence of the account is the engine's (`downloads`, the phase's
+  // offer); accountModel.ts decides which phase shows.
   // Full form (Settings, `compact={false}`): a `Panel`. Its head is the gain card (a StatCard: 256 kbps against about
   // 130 with two bars; Qobuz: its tracks and their share) and the state card, named after the service with the risk
   // note behind the ⓘ at its head's end (Playlists' list head puts its ⓘ there too); the foot holds the phase's one
@@ -30,11 +31,8 @@
   import TextField from './TextField.svelte';
   import type { AccountActions } from './accountFlow.svelte';
   import {
-    GAIN_KBPS, RISK_NOTE, SERVICE_TITLES, browserMenu, checkedBefore, chromiumHint, compactLine, foundText, gainCaption,
-    gainLine, isWorking, mainAction, noneText, panelLine, qobuzPasswordSteps, qobuzShare, signInHint, unreadableText,
-    waitingText, dismissable, type AccountService, type Offer, type PanelPhase,
+    GAIN_KBPS, RISK_NOTE, mainAction, qobuzPasswordSteps, dismissable, type AccountService, type Offer, type PanelPhase,
   } from './accountModel';
-  import { limitsHref } from './ladderModel';
 
   type Props = {
     service: Service; downloads: DownloadsView | null; phase: PanelPhase; actions: AccountActions;
@@ -49,18 +47,18 @@
     disabledWhy?: string | null;
     /** Qobuz: the Google, Apple or Facebook steps are open */
     stepsOpen?: boolean;
-    now?: Date; test?: string;
+    test?: string;
   };
   let { service, downloads, phase, actions, logins = null, compact = false, filled = false, busy = false,
-    disabledWhy = null, stepsOpen = $bindable(false), now = new Date(), test = `account-${service}` }: Props = $props();
+    disabledWhy = null, stepsOpen = $bindable(false), test = `account-${service}` }: Props = $props();
 
   const isQ = $derived(service === 'qobuz');
   const acc = $derived(service as AccountService);
-  const name = $derived(SERVICE_TITLES[service]);
-  const line = $derived(downloads ? panelLine(service, downloads, now) : null);
-  const head = $derived(downloads ? compactLine(service, downloads, now) : null);
-  const works = $derived(!!downloads && isWorking(service, downloads));
   const row = $derived(!isQ && downloads ? downloads[acc] : null);
+  /** the source as the engine sent it: its name, state, words and gain (Qobuz's or an account's) */
+  const src = $derived(isQ ? downloads?.qobuz : row);
+  const name = $derived(src?.name ?? '');
+  const works = $derived(src?.works ?? false);
   const action = $derived(mainAction(phase));
   const off = $derived(!!disabledWhy || busy);
   /** the browser profile the phase offers (a result offers its retry) */
@@ -69,16 +67,14 @@
     if (phase.kind === 'result' && phase.retry && phase.retry.kind !== 'form') return phase.retry;
     return null;
   });
-  // macOS's keychain prompt, before the first check of a Chromium browser (null for Safari and Firefox)
-  const keychain = $derived(offer ? chromiumHint(offer.browser, checkedBefore(offer.browser, downloads)) : null);
-  const defaultName = $derived(logins?.browsers.find((b) => b.default)?.name ?? null);
+  // macOS's keychain prompt, before the first check of a Chromium browser (the offer's, null for Safari and Firefox)
+  const keychain = $derived(offer?.keychain_text ?? null);
   const formShown = $derived(isQ && (phase.kind === 'form' || (phase.kind === 'result' && phase.retry?.kind === 'form')));
   // a failed attempt whose saved state is a problem too (Qobuz's rejected login, a lost login that didn't come back):
   // the attempt's own words are the headline, so the problem is said once
-  const resultHeads = $derived(phase.kind === 'result' && line?.tone === 'problem');
-  // paused or used up for today: where that is explained and can be lifted
-  const limits = $derived(downloads ? limitsHref(service, isQ ? downloads.qobuz.state : downloads[acc].state) : null);
-  const tone = $derived(line?.tone === 'good' || line?.tone === 'warn' || line?.tone === 'problem' ? line.tone : 'default');
+  const resultHeads = $derived(phase.kind === 'result' && src?.tone === 'problem');
+  // paused or used up for today: where that is explained and can be lifted (`href_kind` `limits`)
+  const limits = $derived(src?.href_kind ? `#/limits/${service}` : null);
 
   // ---- Qobuz's fields: the email is no secret; the password stays in its element ----
   let email = $state('');
@@ -100,9 +96,9 @@
   }
 
   // ---- "Use another browser ▾" ----
-  const choices = $derived(browserMenu(logins));
+  const choices = $derived(logins?.menu ?? []);
   let menu = $state<{ x: number; y: number; keyboard: boolean } | null>(null);
-  const items = $derived<MenuItem[]>(choices.map((c) => ({ key: c.key, label: c.label, note: c.note, good: c.good,
+  const items = $derived<MenuItem[]>(choices.map((c) => ({ key: c.key, label: c.label, note: c.note_text, good: c.good,
     test: `${test}-menu-${c.key}`, onpick: () => { menu = null; actions.pick(c); } })));
   function openMenu(e: MouseEvent) {
     e.stopPropagation();   // the menu closes on any window click, this one included
@@ -122,15 +118,15 @@
 <!-- ─── pieces shared by both forms ─── -->
 
 {#snippet stateRow()}
-  {#if line}
+  {#if src}
     <div class="item" data-test="{test}-line" role={resultHeads ? 'alert' : undefined}>
-      <StatusMark tone={line.tone} />
+      <StatusMark tone={src.tone} />
       <div class="two"><span class="title" data-test={resultHeads ? `${test}-result` : undefined}>{resultHeads
-        && phase.kind === 'result' ? phase.message : line.title}</span>{#if line.sub}<span class="sub">{line.sub}</span>{/if}</div>
+        && phase.kind === 'result' ? phase.message : src.title_text}</span>{#if src.sub_text}<span class="sub">{src.sub_text}</span>{/if}</div>
       <!-- Sign out wherever a login is saved, also one that stopped working (spec §5 item 4); not mid sign-in -->
       {#if !compact && !isQ && row?.browser && phase.kind !== 'waiting' && phase.kind !== 'checking'}
         <Button variant="link" muted size="sm" disabled={off} title={disabledWhy ?? undefined}
-          onclick={() => void actions.signOut()} data-test="{test}-sign-out">Sign out</Button>
+          onclick={() => void actions.signOut(row)} data-test="{test}-sign-out">Sign out</Button>
       {/if}
     </div>
   {:else}
@@ -139,7 +135,7 @@
 {/snippet}
 
 {#snippet otherBrowser()}
-  {#if choices.length}
+  {#if choices[0]}
     <Button size={ctl} disabled={off} title={disabledWhy ?? undefined} onclick={openMenu} aria-haspopup="menu"
       aria-expanded={!!menu} data-test="{test}-other">Another browser ▾</Button>
   {/if}
@@ -163,7 +159,7 @@
       ? 'Checking the login with one search…' : 'Checking one song…'}</span></div>
   {:else if phase.kind === 'waiting'}
     <div class="item"><Spinner size={12} label="Waiting" /><div class="two">
-      <span class="text" data-test="{test}-waiting">{waitingText(phase.browserName)}</span>
+      <span class="text" data-test="{test}-waiting">{phase.text}</span>
       <span class="sub">Use the window that just opened to sign in. Discjockey keeps watching for 10 minutes.</span></div></div>
   {:else if phase.kind === 'result' && !resultHeads}
     <!-- the keychain note sits under the result's words in the same column, as it does under found/none -->
@@ -174,15 +170,13 @@
   {:else if phase.kind === 'found' || phase.kind === 'none' || phase.kind === 'unreadable'}
     <div class="item"><span></span><div class="two">
       {#if phase.kind === 'found'}
-        <span class="text" data-test="{test}-found">{foundText(acc, phase)}</span>
+        <span class="text" data-test="{test}-found">{phase.text}</span>
         <span class="sub">Use it, and Discjockey checks one song for the {GAIN_KBPS.with} kbps.</span>
       {:else if phase.kind === 'none'}
-        {@const hint = signInHint(acc, phase, defaultName)}
-        <span class="text" data-test="{test}-none">{noneText(acc, phase)}</span>
-        {#if hint}<span class="sub">{hint} Discjockey notices the login by itself.</span>{/if}
+        <span class="text" data-test="{test}-none">{phase.text}</span>
+        {#if phase.hint_text}<span class="sub">{phase.hint_text} Discjockey notices the login by itself.</span>{/if}
       {:else}
-        {@const u = unreadableText(phase.browserName)}
-        <span class="text" data-test="{test}-unreadable">{u.text}</span><span class="sub">{u.hint}</span>
+        <span class="text" data-test="{test}-unreadable">{phase.text}</span>{#if phase.hint_text}<span class="sub">{phase.hint_text}</span>{/if}
       {/if}
       {#if keychain && action && action.kind !== 'privacy'}<span class="sub" data-test="{test}-keychain">{keychain}</span>{/if}
     </div></div>
@@ -290,14 +284,13 @@
 
 {#snippet gainCard()}
   {#if isQ}
-    {@const q = downloads ? qobuzShare(downloads) : null}
-    <StatCard value={q ? q.tracks : null} unit="tracks" label={q && q.total ? `lossless from Qobuz · of ${q.total}`
-      : 'lossless from Qobuz · 16-bit AIFF'} data-test="{test}-gain">
+    {@const q = downloads?.qobuz ?? null}
+    <StatCard value={q ? q.tracks : null} unit="tracks" label={q?.share_text ?? ''} data-test="{test}-gain">
       <ProgressBar value={q?.share ?? null} tone="lossless" label="Your tracks from Qobuz" />
     </StatCard>
   {:else}
-    {@const g = downloads ? gainLine(acc, downloads) : null}
-    <StatCard value={GAIN_KBPS.with} unit="kbps" label={gainCaption(acc)} data-test="{test}-gain">
+    {@const g = row?.gain_text ?? null}
+    <StatCard value={GAIN_KBPS.with} unit="kbps" label={row?.gain_caption_text ?? ''} data-test="{test}-gain">
       <div class="gain">
         <span class="gk">{acc === 'youtube' ? 'Premium' : 'Go+'}</span>
         <span class="track"><i class="fill good" style:width="100%"></i></span><b>{GAIN_KBPS.with}</b>
@@ -313,7 +306,7 @@
 {#snippet fullHead()}
   <div class="col" data-test={test}>
     {@render gainCard()}
-    <Surface kind="card" label={name} {tone} data-test="{test}-state">
+    <Surface kind="card" label={name} tone={src?.card_tone} data-test="{test}-state">
       {#snippet header()}<InfoTip label="About {name}'s terms" data-test="{test}-risk">{RISK_NOTE[service]}</InfoTip>{/snippet}
       {@render stateRow()}
       {#if isQ}{@render qobuzBody()}{:else}{@render area()}{@render accountButtons()}{/if}
@@ -330,11 +323,11 @@
 
 {#if compact}
   <div class="col" data-test={test} data-compact>
-    <Surface kind="card" {tone} data-test="{test}-state">
+    <Surface kind="card" tone={src?.card_tone} data-test="{test}-state">
       <div class="chead">
-        {#if head}<StatusMark tone={head.tone ?? 'none'} />{:else}<StatusMark tone="none" />{/if}
+        <StatusMark tone={src?.tone ?? 'none'} />
         <b class="name">{name}</b>
-        <span class="csub" data-test="{test}-line">{head?.text ?? ''}</span>
+        <span class="csub" data-test="{test}-line">{src?.compact_text ?? ''}</span>
         <!-- "optional" speaks to a login still to do; on a working card it would only cut the state line short -->
         {#if !isQ && !works}<span class="opt">optional</span>{/if}
         <InfoTip label="About {name}'s terms" data-test="{test}-risk">{RISK_NOTE[service]}</InfoTip>

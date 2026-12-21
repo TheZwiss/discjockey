@@ -34,91 +34,59 @@
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
-   "at": "defaultName",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
    "at": "formShown",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: the Qobuz form shows in the form phase or a result that retries it"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "isQ",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the panel is Qobuz's (form body) or an account's (browser body), from the service the page opened"
+  },
+  {
+   "file": "src/lib/components/AccountPanel.svelte",
+   "at": "items",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the sent menu rows as the menu's items: note_text as the note, a test id on each"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "limits",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
-   "at": "name",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the Download limits link's route `#/limits/<service>`, built from the sent href_kind and the panel's service"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "resultHeads",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: a failed result takes the card's head place while the panel's result phase is open; tone as sent"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "row",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: picks the sent account object by the panel's service; no fact is made"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
-   "at": "service,downloads,phase,actions,logins,compact,filled,busy,disabledWhy,stepsOpen,now,test",
+   "at": "service,downloads,phase,actions,logins,compact,filled,busy,disabledWhy,stepsOpen,test",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the data-test id pattern account-{service}; the props carry no fact"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "template",
-   "count": 3,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
-   "at": "tone",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
-   "at": "works",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the risk note behind the ⓘ is fixed words per service (RISK_NOTE)"
   },
   {
    "file": "src/lib/components/AddRow.svelte",
@@ -635,25 +603,22 @@
    "file": "src/lib/components/SourceLadder.svelte",
    "at": "pickable",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: rungs are buttons when the page gave an onpick and the ladder has loaded"
   },
   {
    "file": "src/lib/components/SourceLadder.svelte",
    "at": "rungs",
-   "count": 4,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: each fixed rung (RUNG_IDS) beside the sent rung with its id; names, badges and colours are the window's"
   },
   {
    "file": "src/lib/components/SourceLadder.svelte",
    "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "count": 3,
+   "reason": "layout",
+   "why": "§9.1 layout: busy while loading; a lit rung's badge shows its quality colour; each fixed chip takes the sent chip of its service"
   },
   {
    "file": "src/lib/components/Spectrum.svelte",
@@ -813,42 +778,30 @@
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.#offerFor",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 2,
+   "reason": "selection",
+   "why": "§9.3 the offer for the browser and profile the user picked is the engine's, found by the ids it sent; nothing is made"
   },
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.#phaseEvent",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 the panel follows only the SignInPhase event of its own service; the words and the offer are the engine's"
   },
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.#restore",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 a sign-in still waiting from before is this panel's when its job and service are; the words and the offer are the engine's"
   },
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.phase",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountFlow.svelte.ts",
-   "at": "AccountFlow.signOut",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: which phase machine (Qobuz form or browser flow) the open panel runs; its facts are sent"
   },
   {
    "file": "src/lib/components/accountModel.ts",
@@ -860,179 +813,10 @@
   },
   {
    "file": "src/lib/components/accountModel.ts",
-   "at": "accountSaid",
-   "count": 4,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "browserLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "browserMenu",
-   "count": 5,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "byDefaultThenName",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "checkPhase",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "checkedBefore",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "checkedWhen",
-   "count": 3,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "chromiumHint",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "compactLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
    "at": "dismissable",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "firstFound",
-   "count": 5,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "foundText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "gainCaption",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "gainLine",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "isWorking",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "noneText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "orList",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "qobuzShare",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "said",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "signInHint",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "unreadableText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "waitingText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: a result with nothing to do again gets an OK back to the account's own state"
   },
   {
    "file": "src/lib/components/addRowModel.ts",
@@ -1121,38 +905,6 @@
    "reason": "debt",
    "row": 27,
    "group": "V6.7/V6.8"
-  },
-  {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "limitsHref",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "premiumWords",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "qobuzLit",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "working",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
   },
   {
    "file": "src/lib/components/linkGuideModel.ts",

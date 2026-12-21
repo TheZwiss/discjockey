@@ -2,25 +2,22 @@
   // Where the music comes from, best first (spec settings-setup §4): four rungs on a vertical chain, each lit in its
   // quality colour when the download uses it, greyed with an outlined node when it doesn't; the chain passes an
   // unlit rung dashed (the download skips it). Rungs: Qobuz · the artist's own file · Premium streams (one chip per
-  // account, either lights it) · free streams. Under the chain one Hint says what the setup means (`ladderLine`).
-  // Settings shows it full width; Setup `compact` in its 372 px column, with the short sub-lines. The line may take
+  // account, either lights it) · free streams. Under the chain one Hint says what the setup means
+  // (the engine's `ladder_text`). Settings shows it full width; Setup `compact` in its 372 px column, with the short sub-lines. The line may take
   // two lines where the column is narrow (the four sentences don't fit one at 372 px). `downloads={null}` is
   // loading: every rung greyed, the unknown lines and the summary as Skeletons, nothing clickable.
   // `onpick(row)`: Qobuz's name and each account chip select that row (Settings) or scroll to its card (Setup);
   // without it the names and chips are plain text. A chip that is paused or used up for today goes to Download
-  // limits instead (`limitsHref`, on every page: that is where the pause is explained and lifted, plan R26). Every state is in words: the sub-lines, and each chip's
-  // "YouTube Premium: signed in" (read out, and its tooltip). State changes fade (`--t-state`, colours only, so
+  // limits instead (the chip's `href_kind`, on every page: that is where the pause is explained and lifted, plan R26).
+  // Every state is in words: the sub-lines, and each chip's "YouTube Premium: signed in" (read out, and its tooltip). State changes fade (`--t-state`, colours only, so
   // reduced motion keeps them); sizes are fixed, more width only gives the sub-lines room.
-  import type { DownloadsView } from '../bridge/types';
+  import { RUNG_IDS, type DownloadsView, type LadderRung, type RungId } from '../bridge/types';
   import Badge from './Badge.svelte';
   import Hint from './Hint.svelte';
   import Skeleton from './Skeleton.svelte';
   import StatusMark from './StatusMark.svelte';
   import Surface from './Surface.svelte';
   import { link } from '../router';
-  import {
-    chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords, qobuzLit, qobuzWords, type AccountService,
-  } from './ladderModel';
 
   type Row = 'qobuz' | 'youtube' | 'soundcloud';
   let { downloads, onpick, compact = false, test }: {
@@ -28,56 +25,55 @@
   } = $props();
 
   type Tone = 'lossless' | 'good_lossy' | 'weak';
-  type Rung = { key: 'qobuz' | 'own' | 'premium' | 'free'; name: string; words: string | null; badge: string; tone: Tone; lit: boolean };
-
-  const ladder = $derived(downloads ? ladderState(downloads) : null);
-  const rungs = $derived.by((): Rung[] => {
-    const l = ladder;
-    return [
-      { key: 'qobuz', name: 'Qobuz', words: l ? qobuzWords(l.qobuz, compact) : null, badge: 'LOSSLESS', tone: 'lossless',
-        lit: !!l && qobuzLit(l.qobuz) },
-      { key: 'own', name: "The artist's own file", words: compact ? 'no login needed' : 'SoundCloud download button · no login needed',
-        badge: 'OFTEN LOSSLESS', tone: 'lossless', lit: !!l },
-      { key: 'premium', name: 'Premium streams', words: l ? premiumWords(l, compact) : null, badge: '~256 KBPS', tone: 'good_lossy',
-        lit: !!l && l.accounts },
-      { key: 'free', name: 'Free streams', words: compact ? 'the last resort' : 'YouTube Music, SoundCloud, YouTube · the last resort',
-        badge: '~130 KBPS', tone: 'weak', lit: !!l },
-    ];
-  });
+  /** What stays the window's per rung: its name, quality badge and colour (the engine sends `lit`, the lines and the chips). */
+  const RUNG_LOOK: Record<RungId, { name: string; badge: string; tone: Tone }> = {
+    qobuz: { name: 'Qobuz', badge: 'LOSSLESS', tone: 'lossless' },
+    own: { name: "The artist's own file", badge: 'OFTEN LOSSLESS', tone: 'lossless' },
+    premium: { name: 'Premium streams', badge: '~256 KBPS', tone: 'good_lossy' },
+    free: { name: 'Free streams', badge: '~130 KBPS', tone: 'weak' },
+  };
   const COLOUR: Record<Tone, string> = { lossless: '--q-lossless', good_lossy: '--q-good', weak: '--q-weak' };
-  const CHIPS: { service: AccountService; name: string }[] = [{ service: 'youtube', name: 'YouTube' }, { service: 'soundcloud', name: 'SoundCloud' }];
-  const pickable = $derived(!!onpick && !!ladder);
+  /** The chips' names, also while the ladder is loading (the engine's `label_text` says each one's state). */
+  const CHIPS: { service: 'youtube' | 'soundcloud'; name: string }[] = [{ service: 'youtube', name: 'YouTube' }, { service: 'soundcloud', name: 'SoundCloud' }];
+
+  /** The four rungs best first: each one's look beside what the engine sent (null while loading). */
+  const rungs = $derived(RUNG_IDS.map((id) => {
+    const sent: LadderRung | null = downloads?.ladder.find((r) => r.rung === id) ?? null;
+    return { id, look: RUNG_LOOK[id], sent };
+  }));
+  const pickable = $derived(!!onpick && !!downloads);
 </script>
 
 <Surface kind="card" label="Where your music comes from" data-test={test}>
   {#snippet header()}<Hint text="best first" />{/snippet}
-  <ol class="lad" class:compact aria-busy={!ladder}>
-    {#each rungs as r, i (r.key)}
-      <li class="rung" class:lit={r.lit} class:before-off={r.lit && !rungs[i + 1]?.lit}
-        style="--c: var({COLOUR[r.tone]}); --c-line: var({COLOUR[r.tone]}-line)" data-rung={r.key} data-lit={r.lit}>
+  <ol class="lad" class:compact aria-busy={!downloads}>
+    {#each rungs as r, i (r.id)}
+      {@const lit = r.sent?.lit ?? false}
+      {@const words = r.sent ? (compact ? r.sent.compact_text : r.sent.text) : null}
+      <li class="rung" class:lit class:before-off={lit && !rungs[i + 1]?.sent?.lit}
+        style="--c: var({COLOUR[r.look.tone]}); --c-line: var({COLOUR[r.look.tone]}-line)" data-rung={r.id} data-lit={lit}>
         <span class="node" aria-hidden="true"></span>
-        {#if r.key === 'qobuz' && pickable}
-          <button type="button" class="name pick" onclick={() => onpick?.('qobuz')} data-test={test && `${test}-qobuz`}>{r.name}</button>
-        {:else}<span class="name">{r.name}</span>{/if}
-        <span class="q"><Badge tone={r.lit ? r.tone : 'muted'} text={r.badge} /></span>
-        {#if r.words !== null}<span class="words" title={r.words}>{r.words}</span>
+        {#if r.id === 'qobuz' && pickable}
+          <button type="button" class="name pick" onclick={() => onpick?.('qobuz')} data-test={test && `${test}-qobuz`}>{r.look.name}</button>
+        {:else}<span class="name">{r.look.name}</span>{/if}
+        <span class="q"><Badge tone={lit ? r.look.tone : 'muted'} text={r.look.badge} /></span>
+        {#if words !== null}<span class="words" title={words}>{words}</span>
         {:else}<span class="words wait"><Skeleton height={12} width="120px" /></span>{/if}
-        {#if r.key === 'premium'}
+        {#if r.id === 'premium'}
           <span class="chips">
             {#each CHIPS as c (c.service)}
-              {@const s = ladder?.[c.service] ?? 'off'}
-              {@const label = ladder ? chipLabel(c.service, s) : `${c.name}: checking`}
-              {@const limits = ladder ? limitsHref(c.service, s) : null}
-              {#if limits}
-                <a class="chip tone-{chipTone(s)}" href={limits} use:link title={label}
-                  data-test={test && `${test}-${c.service}`}><StatusMark tone={chipTone(s)} /><span aria-hidden="true">{c.name}</span><span
+              {@const chip = r.sent?.chips.find((x) => x.service === c.service) ?? null}
+              {@const label = chip?.label_text ?? `${c.name}: checking`}
+              {#if chip?.href_kind}
+                <a class="chip tone-{chip?.tone ?? 'none'}" href="#/limits/{c.service}" use:link title={label}
+                  data-test={test && `${test}-${c.service}`}><StatusMark tone={chip?.tone ?? 'none'} /><span aria-hidden="true">{c.name}</span><span
                     class="sr-only">{label}</span></a>
               {:else if pickable}
-                <button type="button" class="chip tone-{chipTone(s)}" title={label} onclick={() => onpick?.(c.service)}
-                  data-test={test && `${test}-${c.service}`}><StatusMark tone={chipTone(s)} /><span aria-hidden="true">{c.name}</span><span
+                <button type="button" class="chip tone-{chip?.tone ?? 'none'}" title={label} onclick={() => onpick?.(c.service)}
+                  data-test={test && `${test}-${c.service}`}><StatusMark tone={chip?.tone ?? 'none'} /><span aria-hidden="true">{c.name}</span><span
                     class="sr-only">{label}</span></button>
               {:else}
-                <span class="chip tone-{chipTone(s)}" title={label}><StatusMark tone={chipTone(s)} /><span aria-hidden="true">{c.name}</span><span
+                <span class="chip tone-{chip?.tone ?? 'none'}" title={label}><StatusMark tone={chip?.tone ?? 'none'} /><span aria-hidden="true">{c.name}</span><span
                     class="sr-only">{label}</span></span>
               {/if}
             {/each}
@@ -87,7 +83,7 @@
     {/each}
   </ol>
   <div class="line">
-    {#if ladder}<Hint text={ladderLine(ladder)} data-test={test && `${test}-line`} />
+    {#if downloads}<Hint text={downloads.ladder_text} data-test={test && `${test}-line`} />
     {:else}<span class="wait-line"><Skeleton height={12} width="60%" /></span>{/if}
   </div>
 </Surface>

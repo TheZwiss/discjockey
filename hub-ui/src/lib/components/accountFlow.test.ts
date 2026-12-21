@@ -1,11 +1,12 @@
+import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
 import { signInOffer, withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
 import { _resetJobs } from '../stores/jobs';
 import { AccountFlow } from './accountFlow.svelte';
-import { answerConfirm } from './confirm';
-import { browserMenu, dismissable, mainAction } from './accountModel';
+import { answerConfirm, confirmRequest } from './confirm';
+import { dismissable, mainAction } from './accountModel';
 
 const LOGINS = withOffers('youtube', [
   { id: 'chrome', name: 'Chrome', default: true, readable: true, problem: null,
@@ -49,7 +50,7 @@ describe('AccountFlow', () => {
     fakeWindow();
     const f = new AccountFlow('youtube', () => {});
     await f.load();
-    expect(f.phase(D)).toMatchObject({ kind: 'found', browser: 'chrome', profile: 'Profile 2', profileName: 'DJ' });
+    expect(f.phase(D)).toEqual(LOGINS.offer);
   });
   it('a failed look is an error the panel can retry', async () => {
     fakeWindow({ find_logins: async () => ({ ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' }) });
@@ -79,7 +80,7 @@ describe('AccountFlow', () => {
     await f.load();
     const p = f.useLogin('chrome', 'Profile 2');
     await flush();
-    finish('job:00000001', 'setup_account', { result: { check: { ok: false, problem: 'no_premium', kbps: 160, message: 'No Premium.' } } });
+    finish('job:00000001', 'setup_account', { result: { check: { ok: false, problem: 'no_premium', kbps: 160, message: 'No Premium.', tone: 'warn' }, unreadable: null } });
     await p;
     const ph = f.phase(D);
     expect(ph).toMatchObject({ kind: 'result', tone: 'warn', message: 'No Premium.' });
@@ -91,11 +92,18 @@ describe('AccountFlow', () => {
     const off = f.mount();
     await flush();
     const p = f.signIn('chrome');
-    expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome' });
+    expect(f.busy).toBe(true);
     await flush();
+    // the waiting phase is the engine's event: its words come with it (another service's event changes nothing)
+    dispatch({ type: 'SignInPhase', service: 'youtube', phase: 'waiting', browser: 'chrome', browser_name: 'Chrome',
+      ...signInOffer('youtube', 'waiting', 'chrome', 'Chrome', []) });
+    expect(f.active).toBeNull();
+    const waiting = signInOffer('soundcloud', 'waiting', 'chrome', 'Chrome', []);
+    dispatch({ type: 'SignInPhase', service: 'soundcloud', phase: 'waiting', browser: 'chrome', browser_name: 'Chrome', ...waiting });
+    expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome', text: waiting.text });
     dispatch({ type: 'SignInPhase', service: 'youtube', phase: 'checking', browser: 'chrome', browser_name: 'Chrome',
       ...signInOffer('youtube', 'checking', 'chrome', 'Chrome', []) });
-    expect(f.phase(D).kind).toBe('waiting');   // another service's event
+    expect(f.phase(D).kind).toBe('waiting');
     dispatch({ type: 'SignInPhase', service: 'soundcloud', phase: 'checking', browser: 'chrome', browser_name: 'Chrome',
       ...signInOffer('soundcloud', 'checking', 'chrome', 'Chrome', []) });
     expect(f.phase(D)).toEqual({ kind: 'checking', browserName: 'Chrome' });
@@ -110,10 +118,11 @@ describe('AccountFlow', () => {
     fakeWindow();
     const f = new AccountFlow('youtube', () => {});
     await f.load();
-    const person1 = browserMenu(f.logins)[0];
+    const person1 = f.logins!.menu[0];
     f.pick(person1);
     const picked = f.phase(D);
-    expect(picked).toMatchObject({ kind: 'none', profile: 'Default', picked: true });
+    expect(picked).toEqual({ ...person1.offer, picked: true });
+    expect(picked).toMatchObject({ kind: 'none', profile: 'Default' });
     const p = f.signIn('chrome', 'Default');
     await flush();
     await f.cancel();
@@ -132,7 +141,7 @@ describe('AccountFlow', () => {
     fakeWindow();
     const f = new AccountFlow('youtube', () => {});
     await f.load();
-    f.pick(browserMenu(f.logins).find((c) => c.noAccess)!);
+    f.pick(f.logins!.menu.find((c) => c.no_access)!);
     expect(mainAction(f.phase(D))?.kind).toBe('privacy');
     f.back();
     expect(f.phase(D).kind).toBe('found');
@@ -155,7 +164,8 @@ describe('AccountFlow', () => {
     const f = new AccountFlow('youtube', changed);
     const off = f.mount();
     await flush(); await flush();
-    expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome' });
+    expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome',
+      text: signInOffer('youtube', 'waiting', 'chrome', 'Chrome', []).text });
     finish('job:00000007', 'account_sign_in', { result: { check: { ok: true, problem: null, kbps: 256, message: '' } } });
     await flush();
     expect(f.active).toBeNull();
@@ -208,12 +218,15 @@ describe('AccountFlow', () => {
   it('a failed sign-out is a result with OK, which goes back to the account', async () => {
     fakeWindow();
     const f = new AccountFlow('youtube', () => {});
-    const p = f.signOut();
+    const p = f.signOut(D.youtube);
+    // the engine's question, as sent
+    expect(get(confirmRequest)).toMatchObject({ title: D.youtube.sign_out_confirm.title, body: D.youtube.sign_out_confirm.body,
+      confirmLabel: D.youtube.sign_out_confirm.confirm_label, tone: 'danger' });
     answerConfirm(true);
     await flush();
     finish('job:00000001', 'setup_forget_account', { ok: false, problem: 'busy', message: 'Wait until the current change is finished.' });
     await p;
-    const on = { ...D, youtube: { ...D.youtube, state: 'on' as const, browser: 'chrome' as const, browser_name: 'Chrome' } };
+    const on = withWords({ ...FACTS, youtube: { ...ACC, state: 'on', browser: 'chrome', browser_name: 'Chrome' } }, '2026-10-22');
     const phase = f.phase(on);
     expect(phase).toMatchObject({ kind: 'result', retry: null });
     expect(mainAction(phase)).toBeNull();

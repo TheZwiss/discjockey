@@ -1,12 +1,12 @@
 // Settings (spec settings-setup §3): the rows, the one line each says about its state, and which row opens first.
 // Pure: the page passes in what the bridge answered and the time.
-// The download sources' lines live with the account panel (accountModel), so a row and its panel say the same thing.
+// The download sources' lines are the engine's (`row_text` of the account), so a row and its panel say the same thing.
 import { aboutLine, type UpdateNotice } from '$lib/appUpdate';
 import { autoUpgradeLine, autoUpgradeOn } from '$lib/autoUpgrade';
 import type {
   DownloadsView, DownloadTool, DownloadTools, JobSnap, SetupStatus, SetupTools, ReadStatus, WatchedFolders,
 } from '$lib/bridge/types';
-import { WHAT_IT_GIVES, checkedWhen, stateLine, type RowLine, type Tone } from '$lib/components/accountModel';
+import type { RowLine, Tone } from '$lib/components/accountModel';
 import type { LogoKey } from '$lib/components/serviceLogos';
 import { shortPath } from '$lib/musicFolder';
 import { settingsLine } from '$lib/components/watchedFoldersModel';
@@ -47,7 +47,6 @@ export function isAccountRow(r: SettingsRow): r is AccountRow {
 }
 
 export type { RowLine, Tone };
-export { checkedWhen };
 export type RowContext = {
   downloads: DownloadsView | null; status: SetupStatus | null; tools: SetupTools | null; reports: number | null;
   now: Date;
@@ -84,9 +83,9 @@ export function rowLine(row: SettingsRow, c: RowContext): RowLine {
     case 'youtube':
     case 'soundcloud': {
       if (!c.downloads) return { tone: null, text: '' };
-      // a login not set up says what it would give, so the list shows the gain before the panel is open (spec §1)
-      const l = stateLine(row, c.downloads, c.now);
-      return l.tone === 'none' && l.text === 'not set up' ? { tone: 'none', text: `not set up · ${WHAT_IT_GIVES[row]}` } : l;
+      // the engine's line: a login not set up says what it would give, so the list shows the gain before the panel is open
+      const a = c.downloads[row];
+      return { tone: a.tone, text: a.row_text };
     }
     case 'spotify': {
       const s = c.status;
