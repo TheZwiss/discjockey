@@ -1113,6 +1113,25 @@ class WatchedFolders(TypedDict):
 
 
 @shape
+class ImportStatus(TypedDict):
+    """`import_status()`: the import card as data, for Settings' Watched folders, Setup's Your existing music and
+    `import status`."""
+    state: Annotated[Literal["idle", "running", "stopped", "done", "failed"], F(
+        "`running` while an import job runs (in any process); else `stopped` (the user stopped one and files wait); "
+        "else `done` or `failed` (this process's own last import ended well / with a message, not stopped: a command "
+        "line process has none); else `idle`.")]
+    phase: Annotated[ImportPhase | None, F("The running import's phase; null while none runs.")]
+    state_text: Annotated[str | None, F("The card's line for its state (\"Reading tags · 340 of 1,500\", \"Import stopped "
+                                        "with 12 files to go. It carries on where it stopped.\", \"Imported 1,240 "
+                                        "files.\", a failure's message); null when idle.")]
+    share: Annotated[float | None, F("The bar's fill, 0 to 1, while the phase counts files (`facts`, `tags`, `sound`); "
+                                     "null for looking for files, linking, or no files in the phase.")]
+    waiting: Annotated[int, F("The files an import would work through now.")]
+    can_continue: Annotated[bool, F("\"Continue import\" is offered: files wait and no import runs.")]
+    tone: Annotated[CardTone, F("`good` when done, `problem` when failed, else `default`.")]
+
+
+@shape
 class ImportFolderCheck(TypedDict):
     """What `check_import_folder(path)` found; it changes nothing."""
     path: Annotated[str, F("The resolved folder.")]
@@ -1296,7 +1315,7 @@ ANSWERS: dict[str, str] = {
     "setup_status": "SetupStatus", "check_music_folder": "FolderCheck", "retry_music_folder": "MusicFolderAnswer",
     "set_music_folder": "MusicFolderSet", "rekordbox_status": "RekordboxStatusAnswer", "app_update": "AppUpdate",
     "downloads_view": "DownloadsViewAnswer", "find_logins": "FindLogins", "setup_check_tools": "SetupTools",
-    "watched_folders": "WatchedFolders", "check_import_folder": "ImportFolderCheck",
+    "watched_folders": "WatchedFolders", "import_status": "ImportStatus", "check_import_folder": "ImportFolderCheck",
     "removal_preview": "RemovalPreview", "tidy_preview": "TidyPreview", "move_batches": "MoveBatches",
     "undo_preview": "UndoPreview", "search_candidates": "Candidates", "preview": "PreviewAnswer",
     "add_playlist": "AddedPlaylist", "preview_playlist_change": "ChangePreview", "aiff_plan": "AiffPlanAnswer",

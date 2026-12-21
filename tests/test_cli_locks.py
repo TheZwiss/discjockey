@@ -603,6 +603,7 @@ DRIVERS = {
     "sidebar": lambda api, rec: api.sidebar(),
     "sync_preview": _plan,
     "watched_folders": lambda api, rec: api.watched_folders(),
+    "import_status": lambda api, rec: api.import_status(),
     "check_import_folder": lambda api, rec: api.check_import_folder(str(api._paths.root / "Crate")),
     "spectrum": _spectrum,  # a file's own samples: not master.db
     "rekordbox_status": lambda api, rec: api.rekordbox_status(),

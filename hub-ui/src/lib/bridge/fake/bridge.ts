@@ -28,7 +28,7 @@ import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, spotifyView } from './downloads';
-import { musicCheck, musicStatus } from './importWords';
+import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
 import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
 import { TOOL_HINTS, downloadToolsWords, reopen, settingsRows, toolRows, toolsChangeLines, updateWords } from './settingsWords';
 import { browserOrder, checkResult, checkedBrowsers, signInOffer, withOffers } from './accountWords';
@@ -303,6 +303,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       importRun = run;
       void runImport(ctx, run, (...args) => { importRun = null; finish(...args); }, { ...opts, holdAt: holdImport });
     });
+  }
+
+  /** The import job's facts for `import_status` (HubApi._import_job_facts): the window's own job, which is the only process here. */
+  function importJobFacts(): ImportJobFacts {
+    const own = job?.kind === 'import' ? job : null;
+    const progress = own?.last.ImportProgress as { phase: ImportJobFacts['phase']; done: number; total: number } | undefined;
+    const fin = own?.finished as { ok: boolean; problem: string | null; message: string; result: { files?: number } | null } | null | undefined;
+    return { running: !!own?.running, phase: progress?.phase ?? null, done: progress?.done ?? 0, total: progress?.total ?? 0,
+      finished: !own?.running && fin ? { ok: fin.ok, problem: fin.problem, message: fin.message, files: fin.result?.files ?? 0 } : null };
   }
 
   /** Runs move batches as the body of a write job: ends `stopped` (with the batches so far) when Stop came. */
@@ -1297,6 +1306,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }, 300 / speed));
     },
     async watched_folders() { return ok(watchedFolders(s)); },
+    async import_status() { return ok(importView(importJobFacts(), watchedFolders(s))); },
     async check_import_folder(path: string) { return ok(checkImportFolder(s, path)); },
     async removal_preview(folder_id: number) {
       const r = removalPreview(s, folder_id);
@@ -2050,7 +2060,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const total = s.imp.folders.reduce((n, f) => n + (f.kind === 'import' ? f.waiting : 0), 0);
       beginImport({ resume: { phase: 'tags', done: 340 }, hold: true });
       s.imp.phase = 'tags';
-      job?.record({ type: 'ImportProgress', phase: 'tags', done: 340, total, unreadable: 0 });
+      job?.record({ type: 'ImportProgress', phase: 'tags', done: 340, total, unreadable: 0, text: phaseLine('tags', 340, total),
+        share: phaseShare('tags', 340, total) });
     });
   }
   if (baseScenario === 'finished') {

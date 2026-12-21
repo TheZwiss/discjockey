@@ -4855,6 +4855,36 @@ export type WatchedFolders = {
   /** The user stopped an import (kept in library.db until Continue import): offer Continue import. */
   stopped: boolean;
 };
+/**
+ * `import_status()`: the import card as data, for Settings' Watched folders, Setup's Your existing music and
+ * `import status`.
+ */
+export type ImportStatus = {
+  /**
+   * `running` while an import job runs (in any process); else `stopped` (the user stopped one and files wait);
+   * else `done` or `failed` (this process's own last import ended well / with a message, not stopped: a
+   * command line process has none); else `idle`.
+   */
+  state: 'idle' | 'running' | 'stopped' | 'done' | 'failed';
+  /** The running import's phase; null while none runs. */
+  phase: ImportPhase | null;
+  /**
+   * The card's line for its state ("Reading tags · 340 of 1,500", "Import stopped with 12 files to go. It
+   * carries on where it stopped.", "Imported 1,240 files.", a failure's message); null when idle.
+   */
+  state_text: string | null;
+  /**
+   * The bar's fill, 0 to 1, while the phase counts files (`facts`, `tags`, `sound`); null for looking for
+   * files, linking, or no files in the phase.
+   */
+  share: number | null;
+  /** The files an import would work through now. */
+  waiting: number;
+  /** "Continue import" is offered: files wait and no import runs. */
+  can_continue: boolean;
+  /** `good` when done, `problem` when failed, else `default`. */
+  tone: CardTone;
+};
 /** What `check_import_folder(path)` found; it changes nothing. */
 export type ImportFolderCheck = {
   /** The resolved folder. */

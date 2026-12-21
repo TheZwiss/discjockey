@@ -49,7 +49,7 @@ def test_the_schema_is_up_to_date():
     assert script.event_schema() == SCHEMA  # a renamed field breaks this (rerun the script and update the UI)
 
 
-@pytest.mark.parametrize("name", ["hub_events_sync.jsonl", "hub_events_stopped.jsonl", "hub_events_moves.jsonl"])
+@pytest.mark.parametrize("name", ["hub_events_sync.jsonl", "hub_events_stopped.jsonl", "hub_events_moves.jsonl", "hub_events_import.jsonl"])
 def test_every_recorded_event_fits_the_schema(name):
     for event in lines(name):
         assert valid(event, SCHEMA, SCHEMA["$defs"]), event
@@ -83,6 +83,17 @@ def test_the_moves_log_carries_the_jobs_numbers_and_the_registry_reduces_them(tm
         reducer(events_module.MovesProgress(**{k: v for k, v in e.items() if k != "type"}))
     assert (files.state()["progress"]["done"], files.state()["progress"]["total"]) == (2, 2)
     assert files.state()["progress"]["line"] == "2 of 2"
+
+
+def test_the_import_log_says_each_phase_in_the_engines_words():
+    """An import of three files (recorded from the importer on a test library, the paths gone): every ImportProgress carries
+    its line and the bar's fill, which the window's fake says the same way (events.schema.test.ts)."""
+    progress = [e for e in lines("hub_events_import.jsonl") if e["type"] == "ImportProgress"]
+    assert [(e["phase"], e["done"], e["total"], e["text"], e["share"]) for e in progress] == [
+        ("scan", 0, 0, "Looking for music files", None), ("tags", 0, 3, "Reading tags · 0 of 3", 0.0),
+        ("tags", 3, 3, "Reading tags · 3 of 3", 1.0), ("sound", 0, 3, "Checking the sound · 0 of 3", 0.0),
+        ("sound", 3, 3, "Checking the sound · 3 of 3", 1.0), ("link", 0, 0, "Linking to your playlists", None)]
+    assert lines("hub_events_import.jsonl")[-1]["message"] == "Imported 3 files."
 
 
 def test_the_stopped_sync_ends_with_130():

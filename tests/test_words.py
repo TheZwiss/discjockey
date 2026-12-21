@@ -273,3 +273,27 @@ def test_the_spotify_line_of_setup_joins_into_its_sentence():
     assert [p["text"] for p in words.setup_spotify_parts("left_out", None) if p["strong"]] == ["Left out."]
     assert line("connected", "dj") == "Connected as dj" and line("connected") == "Connected"
     assert not any(p["strong"] for p in words.setup_spotify_parts("not_set_up", None))
+
+
+def test_counts_carry_their_thousands_and_files_say_one_in_the_singular():
+    assert (words.count(0), words.count(999), words.count(1240), words.count(1234567)) == ("0", "999", "1,240", "1,234,567")
+    assert (words.files_count(0), words.files_count(1), words.files_count(2), words.files_count(12400)) == (
+        "0 files", "1 file", "2 files", "12,400 files")
+
+
+def test_the_import_card_says_each_phase_with_counts_where_it_counts():
+    assert words.import_phase("scan", 0, 0) == "Looking for music files"
+    assert words.import_phase("facts", 12, 40) == "Reading what your files are · 12 of 40"
+    assert words.import_phase("tags", 340, 1500) == "Reading tags · 340 of 1,500"
+    assert words.import_phase("sound", 1, 2) == "Checking the sound · 1 of 2"
+    assert words.import_phase("link", 0, 0) == "Linking to your playlists"
+    assert words.import_share("tags", 375, 1500) == 0.25 and words.import_share("facts", 10, 40) == 0.25
+    assert words.import_share("scan", 0, 0) is None and words.import_share("link", 0, 0) is None
+    assert words.import_share("tags", 0, 0) is None  # no files in the phase: nothing to fill
+    assert words.import_share("sound", 1600, 1500) == 1.0  # a phase never fills past the bar
+
+
+def test_a_stopped_or_finished_import_counts_its_files_in_the_singular_and_with_thousands():
+    assert words.import_stopped(1) == "Import stopped with 1 file to go. It carries on where it stopped."
+    assert words.import_stopped(1160) == "Import stopped with 1,160 files to go. It carries on where it stopped."
+    assert (words.import_done(1), words.import_done(1240)) == ("Imported 1 file.", "Imported 1,240 files.")

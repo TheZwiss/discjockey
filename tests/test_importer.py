@@ -157,6 +157,10 @@ def test_a_folder_of_five_files_becomes_five_own_songs_each_done(paths, tmp_path
     assert ("tags", 0, 5) in phases and ("tags", 5, 5) in phases
     assert ("sound", 0, 5) in phases and ("sound", 5, 5) in phases
     assert phases[-1] == ("link", 0, 0)
+    shown = {(e.phase, e.done): (e.text, e.share) for e in events if isinstance(e, ImportProgress)}
+    assert shown[("scan", 0)] == ("Looking for music files", None)  # the line and the bar's fill come with the event
+    assert shown[("tags", 5)] == ("Reading tags · 5 of 5", 1.0)
+    assert shown[("link", 0)] == ("Linking to your playlists", None)
 
 
 def test_after_pass_one_the_quality_is_the_codecs_and_the_sound_isnt_checked_yet(paths, tmp_path):
@@ -403,6 +407,7 @@ def test_the_words_at_the_end_take_a_singular_form():
     assert words(12, 0, False) == "Imported 12 files."
     assert words(3, 1, True) == "Import stopped with 1 file to go. It carries on where it stopped."
     assert words(3, 7, True) == "Import stopped with 7 files to go. It carries on where it stopped."
+    assert words(1240, 0, False) == "Imported 1,240 files."  # the thousands, as the window's lines say them
 
 
 def test_a_stop_while_linking_links_at_the_next_import(paths, tmp_path):

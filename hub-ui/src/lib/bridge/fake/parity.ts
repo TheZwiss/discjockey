@@ -7,7 +7,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   zoneRows } from './limitsWords';
 import { accountView, checkResult, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
-import { musicCheck, musicStatus } from './importWords';
+import { importView, musicCheck, musicStatus, phaseLine, phaseShare } from './importWords';
 import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
 import { libraryPlace, saveCount, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs, undoRowName } from './tidy';
 import type { SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
@@ -100,4 +100,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
   setup_steps: (status: Parameters<typeof setupDone>[0]) => setupSteps(setupDone(status)),
   setup_spotify: setupSpotifyParts,
+  // the import card (V6.11, E11d2a): the card from the job's facts and the folders' answer; a running phase's line and fill
+  import_status: importView,
+  import_phase: (phase: Parameters<typeof phaseLine>[0], done: number, total: number) => ({ text: phaseLine(phase, done, total),
+    share: phaseShare(phase, done, total) }),
 };

@@ -452,6 +452,7 @@ ENTRIES: tuple[Entry, ...] = (
        fixed={"filter": "rekordbox_check"}, built=True, locks={"rekordbox_r"}),
     _e("sidebar", "library collections", "R", "library collections", built=True),
     _e("watched_folders", "folder list", "R", "folder list", built=True),
+    _e("import_status", "import status", "R", "import status", built=True),
     _e("removal_preview", "", "R", params={"folder_id": _positional("folder", type="int")}, built=True),  # `folder remove --dry-run`
     _e("check_import_folder", "folder check", "R", "folder check /Music/Crate", built=True),
     _e("tidy_preview", "", "R", pages="rows", built=True),  # `tidy run --dry-run`

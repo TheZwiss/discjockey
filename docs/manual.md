@@ -661,8 +661,8 @@ rekordbox lacks.
   waiting for you to decide (see [Upgrades](#upgrades)). It sits next to `Library/`, so rekordbox doesn't
   see these files, but you can listen to them in Finder.
 
-**In the Terminal:** `discjockey folder list` lists the folders Discjockey watches and `folder check <path>` says what
-watching a folder would find, before you add it.
+**In the Terminal:** `discjockey folder list` lists the folders Discjockey watches, `folder check <path>` says what
+watching a folder would find, before you add it, and `import status` says whether an import is running and how far it is.
 
 ## Reports and not_lossless.md
 

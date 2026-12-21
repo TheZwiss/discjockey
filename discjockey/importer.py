@@ -32,8 +32,8 @@ from typing import TYPE_CHECKING
 import mutagen
 from mutagen.id3 import ID3
 
-from . import db, identify, library, quality
-from .events import Cancelled, CancelToken, Emit, ImportProgress, Message, no_emit
+from . import db, identify, library, quality, words
+from .events import Cancelled, CancelToken, Emit, ImportPhase, ImportProgress, Message, no_emit
 from .library import Paths, StateError
 from .models import FileAudio, ImportRow, OwnFacts
 
@@ -45,15 +45,6 @@ ID3_FRAMES = {"artist": "TPE1", "title": "TIT2", "album": "TALB", "isrc": "TSRC"
 PROGRESS_EVERY = 25  # files
 PROGRESS_SECONDS = 0.5
 
-# W6 / W11 (plan library stage 4 I12): the words the window shows
-SCANNING = "Looking for music files"
-READING_TAGS = "Reading tags · {done} of {total}"
-CHECKING_SOUND = "Checking the sound · {done} of {total}"
-LINKING = "Linking to your playlists"
-STOPPED = "Import stopped with {left} files to go. It carries on where it stopped."
-STOPPED_ONE = "Import stopped with 1 file to go. It carries on where it stopped."
-DONE = "Imported {files} files."
-DONE_ONE = "Imported 1 file."
 LINK_LATER = "Your playlists couldn't be read, so the imported files are linked to them at the next sync."
 LINK_FAILED = "Your playlists couldn't be linked yet: {reason}."  # playlists.txt or the settings need fixing
 # why a file couldn't be read: "{path}: {reason}"
@@ -80,9 +71,7 @@ class ImportResult:
 
 def result_words(result: ImportResult) -> str:
     """W6's line for the end of an import: stopped with the files to go, or the files imported (1 is singular)."""
-    if result.stopped:
-        return STOPPED_ONE if result.left == 1 else STOPPED.format(left=result.left)
-    return DONE_ONE if result.files == 1 else DONE.format(files=result.files)
+    return words.import_stopped(result.left) if result.stopped else words.import_done(result.files)
 
 
 class ImportStopped(Cancelled):
@@ -155,19 +144,25 @@ def _link_failed(e: Exception) -> str:
     return LINK_FAILED.format(reason=(str(e).strip().rstrip(".") or type(e).__name__))
 
 
+def progress(phase: ImportPhase, done: int, total: int, unreadable: int) -> ImportProgress:
+    """An ImportProgress with its line and bar fill filled in (the one place an import's progress is made)."""
+    return ImportProgress(phase, done, total, unreadable, words.import_phase(phase, done, total),
+                          words.import_share(phase, done, total))
+
+
 class _Pacer:
     """ImportProgress at most every PROGRESS_EVERY files or PROGRESS_SECONDS, and always at a phase's start and end."""
 
-    def __init__(self, emit: Emit, phase: str, total: int, unreadable: int):
+    def __init__(self, emit: Emit, phase: ImportPhase, total: int, unreadable: int):
         self.emit, self.phase, self.total = emit, phase, total
         self.last_done, self.last_at = 0, time.monotonic()
-        emit(ImportProgress(phase, 0, total, unreadable))
+        emit(progress(phase, 0, total, unreadable))
 
     def step(self, done: int, unreadable: int) -> None:
         now = time.monotonic()
         if done == self.total or done - self.last_done >= PROGRESS_EVERY or now - self.last_at >= PROGRESS_SECONDS:
             self.last_done, self.last_at = done, now
-            self.emit(ImportProgress(self.phase, done, self.total, unreadable))
+            self.emit(progress(self.phase, done, self.total, unreadable))
 
 
 def _reason(e: BaseException, path: Path) -> str:
@@ -335,7 +330,7 @@ def run_import(paths: Paths, *, emit: Emit = no_emit, token: CancelToken, link: 
     after the current file is written. Files that couldn't be read before are tried again (this import's scan is
     spec §12's "next scan"); files on a drive that isn't there wait for it."""
     run = _Run(paths, emit, token, read_tags, probe, inspect)
-    emit(ImportProgress("scan", 0, 0, 0))
+    emit(progress("scan", 0, 0, 0))
     state = library.open_state(paths, emit)
     recovered = library.recover_pending(paths, state)  # as every writer's start (tidy._begin)
     for message, ok in recovered:
@@ -351,7 +346,7 @@ def run_import(paths: Paths, *, emit: Emit = no_emit, token: CancelToken, link: 
         with db.connect(paths.db_file) as conn:
             pending = db.import_link_pending(conn)
         if pending:
-            emit(ImportProgress("link", 0, 0, len(run.failed)))
+            emit(progress("link", 0, 0, len(run.failed)))
             run.link_note = link()
             with db.connect(paths.db_file) as conn:  # linked, or left to the next sync (its plan links them too)
                 db.set_import_link_pending(conn, False)

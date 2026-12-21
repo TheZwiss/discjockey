@@ -239,11 +239,15 @@ class ImportProgress:
     """How far the import is (importer.run_import, plan library stage 4 I8): `phase` one of IMPORT_PHASES (looking
     for music files, reading what the files are (the audio facts), reading tags, checking the sound, linking to the
     playlists); `done` of `total` files of that
-    phase (0 of 0 for scan and link); `unreadable`: the files this import couldn't read so far."""
+    phase (0 of 0 for scan and link); `unreadable`: the files this import couldn't read so far; `text`: the phase's
+    line as the card says it (`words.import_phase`); `share`: how far the phase got, 0..1, None while there is nothing
+    to count (`words.import_share`). The importer fills both (`importer.progress`): no front end words a phase."""
     phase: ImportPhase
     done: int
     total: int
     unreadable: int
+    text: str
+    share: float | None
 
 
 @dataclass(frozen=True)

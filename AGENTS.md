@@ -439,12 +439,16 @@ rekordbox lock (safety rule 3).
 `import run` reads the new files of every watched folder, as the window's Continue import does (`folder add` starts
 the first import). `data` is `files`, `own_songs`, `sound_checked`, `unreadable`, `left`, `stopped` and `link_note`.
 While an import runs, every other write answers `busy` / `library_lock` (`data.holder` names the import).
+`import status` says how the import stands, as the window's import card does: `state` (`running` while an import runs, in any
+process; `stopped` when files wait after a Stop; `done` / `failed` only for the window's own last import, so never from the Terminal;
+else `idle`), `state_text` (its line), `phase`, `share` (0..1), `waiting` and `can_continue` (`import run` is the next command).
 
 ### Folders, settings, setup
 
 | To do | Run |
 |---|---|
 | The folders Discjockey watches for the person's own music | `folder list` |
+| Whether an import runs, which phase, whether files wait for Continue import | `import status` |
 | **W** Which of a watched folder's folders the sidebar shows: show, hide, or back to the folder's default | `folder crates show\|hide\|default PATH…` |
 | What watching a folder would find, before adding it | `folder check PATH` |
 | **W** Watch a folder (nothing is copied, moved, renamed or re-tagged) / stop watching one (needs `--yes`) | `folder add PATH --dry-run` / `folder remove folder:PATH --dry-run`, then `--yes` |

@@ -4,7 +4,7 @@ import type {
   Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
-  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
+  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
   AiffPlanAnswer, PreviewAnswer, DownloadsViewAnswer, MusicFolderSet, MusicFolderAnswer,
 } from './types';
 import { CONTRACT_METHODS } from './contract';
@@ -31,6 +31,7 @@ export interface Bridge {
   undo_preview(batch_id: number): Promise<Res<UndoPreview>>;
   // watched folders and the import (library stage 4)
   watched_folders(): Promise<Res<WatchedFolders>>;
+  import_status(): Promise<Res<ImportStatus>>;
   check_import_folder(path: string): Promise<Res<ImportFolderCheck>>;
   removal_preview(folder_id: number): Promise<Res<RemovalPreview>>;
   /** What Download again (`download_again`) or Don't want it (`dont_want`) would do for songs whose file is missing

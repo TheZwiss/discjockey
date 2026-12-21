@@ -10,6 +10,7 @@ import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
 import { cratesIn, listedCounts } from './library';
+import { doneLine, phaseLine, phaseShare, stoppedLine } from './importWords';
 
 // ---------- the engine's words ----------
 export const IMPORTING_BUSY = 'Discjockey is importing your music. Stop the import in Settings → Watched folders to do '
@@ -38,9 +39,6 @@ const MERGE_HINT = (name: string) => `${name} is inside it and becomes part of i
 const NO_ACCESS = "macOS doesn't let Discjockey read it";
 const NO_SOUND = "Discjockey can't find sound it can read in it";
 const EMPTY = 'The file is empty';
-const DONE = (files: number) => (files === 1 ? 'Imported 1 file.' : `Imported ${files} files.`);
-const STOPPED = (left: number) => `Import stopped with ${left === 1 ? '1 file' : `${left} files`} to go. `
-  + 'It carries on where it stopped.';
 const QUESTION_WORDS = (why: QuestionWhy, delta: number | null): string => {
   if (why === 'artist') return 'Same title, different artist';
   if (why === 'no_artist') return 'Same title, no artist in your file';
@@ -231,7 +229,8 @@ export async function runImport(ctx: FakeContext, run: ImportRun, finish: Finish
   const progress = (phase: ImportPhase, done: number, total: number) => {
     s.imp.phase = phase;
     s.imp.onStep?.(phase, done, total);
-    emit({ type: 'ImportProgress', phase, done, total, unreadable: s.imp.unreadable.length });
+    emit({ type: 'ImportProgress', phase, done, total, unreadable: s.imp.unreadable.length, text: phaseLine(phase, done, total),
+      share: phaseShare(phase, done, total) });
   };
   const resumed = opts.resume;
   if (!resumed) {
@@ -250,9 +249,9 @@ export async function runImport(ctx: FakeContext, run: ImportRun, finish: Finish
     s.imp.phase = null;
     if (stopped) {
       s.imp.stopped = true;
-      return finish(false, result(true), 'stopped', STOPPED(total - judged));
+      return finish(false, result(true), 'stopped', stoppedLine(total - judged));
     }
-    finish(true, result(false), null, DONE(read));
+    finish(true, result(false), null, doneLine(read));
   };
   const step = Math.max(1, Math.ceil(total / 24));
   if (run.stopped) return end(true);

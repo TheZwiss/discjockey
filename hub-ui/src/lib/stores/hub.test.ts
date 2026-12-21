@@ -31,7 +31,8 @@ describe('reduceHub', () => {
     expect(s.job).toMatchObject({ id: 'job:00000006', running: true });
   });
   it("keeps the running import's last ImportProgress on its job, and only there", () => {
-    const p = { type: 'ImportProgress' as const, phase: 'tags' as const, done: 40, total: 300, unreadable: 1 };
+    const p = { type: 'ImportProgress' as const, phase: 'tags' as const, done: 40, total: 300, unreadable: 1,
+      text: 'Reading tags · 40 of 300', share: 40 / 300 };
     expect(reduceHub(EMPTY_HUB, p)).toBe(EMPTY_HUB);
     const sync = reduceHub(EMPTY_HUB, { type: 'JobStarted', job_id: 'job:00000002', kind: 'sync', track_id: null, batch_kind: null });
     expect(reduceHub(sync, p).job?.last.ImportProgress).toBeUndefined();

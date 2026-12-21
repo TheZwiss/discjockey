@@ -136,7 +136,7 @@ LIBRARY_METHODS = frozenset((
     "rekordbox_checked", "upgrade", "upgrade_all", "undo_upgrade", "batch_resume", "batch_undo", "aiff_plan", "convert",
     "rename", "make_aiff", "rescan_library", "show_in_finder", "reveal", "open_report",
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
-    "watched_folders", "set_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
+    "watched_folders", "import_status", "set_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash",
 ))
@@ -1567,6 +1567,42 @@ class HubApi:
         """The watched folders (the Library first, then the import folders) with how far their import is, the files
         it couldn't read, how many wait, and whether the user stopped the import (kept in library.db until Continue import; plan library stage 4
         I11)."""
+        return self._watched_folders()
+
+    @bridge
+    def import_status(self) -> dict:
+        """The import card as data: `state` (`running` while an import job runs, in this process or another; `stopped`
+        when files wait after a Stop; `done` / `failed` for this process's own last import that was not stopped;
+        else `idle`), the running `phase`, its line `state_text` and the bar's `share`, how many files `waiting`, and
+        whether Continue import is offered (`can_continue`). Read only."""
+        return views.import_status(self._import_job_facts(), self._watched_folders())
+
+    def _import_job_facts(self) -> dict:
+        """The import job's facts for `views.import_status`: whether one runs (this process's own job, or another's in the
+        registry: a Terminal `import run`) with its newest phase and counts, and this process's own last import's end."""
+        own = self._jobs.current
+        own = own if own is not None and own.kind == "import" else None
+        facts = {"running": False, "phase": None, "done": 0, "total": 0, "finished": None}
+        if own is not None and not own.done.is_set():
+            progress = own.last.get("ImportProgress") or {}
+            return {**facts, "running": True, "phase": progress.get("phase"), "done": progress.get("done", 0),
+                    "total": progress.get("total", 0)}
+        registry_ = self._jobs.registry
+        if registry_ is not None and self._bound is not None:
+            for state in registry_.list(self._bound.root):
+                if state.get("kind") == "import" and state.get("status") in ("running", "stopping"):
+                    step = state.get("progress") or {}
+                    return {**facts, "running": True, "phase": step.get("step"), "done": step.get("done") or 0,
+                            "total": step.get("total") or 0}
+        if own is not None and own.finished is not None:
+            fin = own.finished
+            files = (fin.get("result") or {}).get("files", 0)
+            return {**facts, "finished": {"ok": fin["ok"], "problem": fin["problem"], "message": fin["message"],
+                                          "files": files}}
+        return facts
+
+    def _watched_folders(self) -> dict:
+        """`watched_folders`' answer, for it and for `import_status`."""
         paths = self._paths
         state = self._state()
         job = self._jobs.running()

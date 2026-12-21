@@ -49,7 +49,7 @@ const data = (over: Partial<WatchedFolders> = {}): WatchedFolders => ({ folders:
 const job = (over: Partial<JobSnap> = {}): JobSnap => ({ id: 'job:00000007', kind: 'import', track_id: null, started: '', running: true,
   stopping: false, last: {}, results: [], finished: null, actions: [], ...over });
 const progress = (phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link', done = 0, total = 0) =>
-  ({ type: 'ImportProgress' as const, phase, done, total, unreadable: 0 });
+  ({ type: 'ImportProgress' as const, phase, done, total, unreadable: 0, text: '', share: null });
 
 describe('a folder row (W3)', () => {
   it('says its state in the engine words, the Library always watched', () => {

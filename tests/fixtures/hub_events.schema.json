@@ -482,6 +482,15 @@
         },
         "unreadable": {
           "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "share": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -489,7 +498,9 @@
         "phase",
         "done",
         "total",
-        "unreadable"
+        "unreadable",
+        "text",
+        "share"
       ],
       "additionalProperties": false
     },

@@ -1,0 +1,6 @@
+Phase         none
+State         idle
+Share         none
+Waiting       0
+Can continue  no
+Tone          default

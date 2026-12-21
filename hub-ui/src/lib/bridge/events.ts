@@ -34,7 +34,7 @@ export type HubEvent =
   | { type: 'BatchProgress'; batch_id: number; done: number; total: number; track_id: string | null; name: string | null;
       /** the phase's words (batches.progress_words): "Upgrading" / "3 of 5 upgraded", "Putting in better versions" / "3 of 5 put in"; empty for a list that has no batch record */
       lead: string; count: string }
-  | { type: 'ImportProgress'; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link'; done: number; total: number; unreadable: number }
+  | { type: 'ImportProgress'; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link'; done: number; total: number; unreadable: number; text: string; share: number | null }
   | { type: 'JobStarted'; job_id: string; kind: string; track_id: string | null; batch_kind: 'upgrade' | 'convert' | 'mixed' | null }
   | { type: 'JobFinished'; job_id: string; kind: string; ok: boolean; problem: ProblemKind | null; message: string;
       result: any | null; service?: PlaylistService | null }
@@ -73,7 +73,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   ReadingPlaylist: ['type', 'index', 'total', 'folder'],
   MovesProgress: ['type', 'batch_id', 'done', 'total', 'job_done', 'job_total'],
   BatchProgress: ['type', 'batch_id', 'done', 'total', 'track_id', 'name', 'lead', 'count'],
-  ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable'],
+  ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable', 'text', 'share'],
   JobStarted: ['type', 'job_id', 'kind', 'track_id', 'batch_kind'],
   JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service'],
   ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where'],

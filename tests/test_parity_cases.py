@@ -105,6 +105,10 @@ REGISTRY = {
     # Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
     "setup_steps": lambda status: views.setup_steps(views.setup_done(status)),
     "setup_spotify": words.setup_spotify_parts,
+    # the import card (V6.11, E11d2a): the card from the job's facts and the folders' answer; a running phase's line and fill
+    "import_status": views.import_status,
+    "import_phase": lambda phase, done, total: {"text": words.import_phase(phase, done, total),
+                                                "share": words.import_share(phase, done, total)},
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check, checked: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},

@@ -1315,6 +1315,73 @@ def test_a_stop_with_one_file_to_go_says_so_in_the_singular(lib):
     assert f.result["left"] == 1 and f.message == "Import stopped with 1 file to go. It carries on where it stopped."
 
 
+def test_the_import_card_says_idle_running_done_and_stopped_with_the_engines_words(lib):
+    paths, folder, fakes = lib
+    api, rec = make_api(paths)
+    idle = api.import_status()
+    assert (idle["state"], idle["state_text"], idle["phase"], idle["share"], idle["can_continue"], idle["tone"]) == (
+        "idle", None, None, None, False, "default")
+    gate, reading = threading.Event(), threading.Event()
+    fakes.on_probe = lambda n: reading.set() or gate.wait(10) if n == 2 else None
+    job = api.add_watched_folder(str(folder))
+    try:
+        assert job["ok"] and reading.wait(5)
+        running = api.import_status()
+        live = [e for e in rec.events if isinstance(e, ImportProgress)][-1]
+        assert running["state"] == "running" and running["can_continue"] is False
+        assert (running["phase"], running["state_text"], running["share"]) == (live.phase, live.text, live.share)
+    finally:
+        gate.set()
+    done = wait_job(api, rec, job)
+    assert done.ok
+    finished = api.import_status()
+    assert (finished["state"], finished["state_text"], finished["tone"]) == ("done", "Imported 3 files.", "good")
+    assert (finished["phase"], finished["share"], finished["waiting"], finished["can_continue"]) == (None, None, 0, False)
+
+
+def test_a_stopped_import_says_so_offers_continue_and_ends_done_after_it(lib):
+    paths, folder, fakes = lib
+    api, rec = make_api(paths)
+    fakes.on_probe = lambda n: api.stop() if n == 2 else None
+    assert not wait_job(api, rec, api.add_watched_folder(str(folder))).ok
+    stopped = api.import_status()
+    assert (stopped["state"], stopped["waiting"], stopped["can_continue"], stopped["tone"]) == ("stopped", 3, True, "default")
+    assert stopped["state_text"] == "Import stopped with 3 files to go. It carries on where it stopped."
+    fakes.on_probe = None
+    assert wait_job(api, rec, api.start_import()).ok
+    again = api.import_status()
+    assert (again["state"], again["state_text"], again["can_continue"]) == ("done", "Imported 3 files.", False)
+
+
+def test_an_import_another_process_runs_shows_as_running_with_its_progress(lib):
+    from discjockey.hub import registry
+    paths, folder, fakes = lib
+    api, _ = make_api(paths)
+    files = registry.Registry(paths.support).create("import", "import run", {}, "terminal", {"music": str(paths.root)})
+    files.update(method="start_import", library_lock=True, status="running",
+                 progress={"step": "tags", "done": 340, "total": 1500, "line": "340 of 1500"})
+    files.flush()
+    try:
+        seen = api.import_status()
+        assert (seen["state"], seen["phase"], seen["state_text"]) == ("running", "tags", "Reading tags · 340 of 1,500")
+        assert round(seen["share"], 3) == 0.227 and seen["can_continue"] is False
+        files.update(progress={"step": None, "done": None, "total": None, "line": None})  # no progress yet: it looks for files
+        files.flush()
+        assert api.import_status()["state_text"] == "Looking for music files"
+    finally:
+        files.release_claim()
+
+
+def test_a_drive_that_came_back_leaves_files_waiting_without_a_stop(lib):
+    paths, folder, fakes = lib
+    api, rec = make_api(paths)
+    assert wait_job(api, rec, api.add_watched_folder(str(folder))).ok
+    with db.connect(paths.db_file) as conn:
+        conn.execute("UPDATE files SET import_state = 'new' WHERE import_state = 'done'")  # files the import has not read yet
+    waiting = api.import_status()
+    assert (waiting["can_continue"], waiting["state"], waiting["waiting"] > 0) == (True, "done", True)
+
+
 def import_jobs(rec):
     return [e for e in rec.events if isinstance(e, jobs.JobStarted) and e.kind == "import"]
 

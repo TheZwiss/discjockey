@@ -112,6 +112,34 @@ describe('fake watched folders', () => {
     expect(must(await f.watched_folders())).toMatchObject({ stopped: false, waiting: 0 });
   });
 
+  it('says the import card through import_status: idle, running with the phase line, stopped with Continue, done', async () => {
+    const { f, evs } = fake('folders_library_only', 20);
+    expect(must(await f.import_status())).toMatchObject({ state: 'idle', state_text: null, can_continue: false, tone: 'default' });
+    const start = must(await f.add_watched_folder('/Volumes/Other/Crates'));
+    const live = await until(evs, (e) => e.type === 'ImportProgress' && e.phase === 'tags' && e.done > 0) as
+      Extract<HubEvent, { type: 'ImportProgress' }>;
+    expect(live.text).toMatch(/^Reading tags · \d+ of \d+$/);
+    const running = must(await f.import_status());
+    expect(running).toMatchObject({ state: 'running', phase: 'tags', can_continue: false });
+    expect(running.state_text).toMatch(/^Reading tags · /);
+    expect(running.share).toBeGreaterThan(0);
+    must(await f.stop());
+    await finished(evs, start.job_id);
+    const stopped = must(await f.import_status());
+    expect(stopped).toMatchObject({ state: 'stopped', can_continue: true, tone: 'default' });
+    expect(stopped.state_text).toBe(`Import stopped with ${stopped.waiting} files to go. It carries on where it stopped.`);
+    const again = must(await f.start_import());
+    await finished(evs, again.job_id);
+    expect(must(await f.import_status())).toMatchObject({ state: 'done', tone: 'good', waiting: 0, can_continue: false,
+      state_text: expect.stringMatching(/^Imported [\d,]+ files?\.$/) });
+  });
+
+  it('folders_importing: import_status says what the held import is reading', async () => {
+    const { f } = fake('folders_importing');
+    expect(must(await f.import_status())).toMatchObject({ state: 'running', phase: 'tags', state_text: 'Reading tags · 340 of 1,500',
+      waiting: 1500, can_continue: false });
+  });
+
   it('holdImport stands the import still after that many files are read, until Stop (a screenshot does not race the timer)', async () => {
     const evs: HubEvent[] = [];
     const f = createFakeBridge('folders_library_only', { speed: 200, holdImport: 24, emit: (e) => evs.push(e) });

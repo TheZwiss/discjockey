@@ -37,7 +37,8 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text, check_downloads,
                      checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
-                     downloads_count, estimate_text, extra_label, folders_change, gain_caption, gain_line, instead_of,
+                     downloads_count, estimate_text, extra_label, folders_change, gain_caption, gain_line, import_done, import_phase, import_share,
+                     import_stopped, instead_of,
                      keychain_hint, ladder_chip_label, ladder_line, ladder_rung_text, last_download, limit_suggestion,
                      library_place, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
                      minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
@@ -3009,6 +3010,36 @@ def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, Impor
             "unreadable": [{"folder_id": owner(PurePosixPath(str(p))), "path": str(p), "reason": reason}
                            for p, reason in unreadable],
             "waiting": waiting, "stopped": stopped}
+
+
+def import_status(job: Mapping, folders: Mapping) -> dict:
+    """The import card (`ImportStatus`) from the import job's facts and the watched folders' answer. `job`: `running` (an
+    import job runs, in any process), `phase`, `done`, `total` (its newest progress: None before its first), and
+    `finished`, this process's own last import as `{ok, problem, message, files}` or None. `folders`: `watched_folders`'
+    answer (`waiting`, `stopped`).
+
+    A running import shows its phase. Else files left by a stop show the stopped line. Else this process's own last import
+    that was not stopped: done (its message, or the files it brought in) or, with a message and not ok, failed. Else idle.
+    Continue import is offered whenever files wait and no import runs, whether or not one was stopped (a drive that
+    came back leaves files waiting without a stop)."""
+    waiting, running, fin = folders["waiting"], job["running"], job["finished"]
+    can_continue = waiting > 0 and not running
+    status = {"state": "idle", "phase": None, "state_text": None, "share": None, "waiting": waiting,
+              "can_continue": can_continue, "tone": "default"}
+    if running:
+        phase = job["phase"] or "scan"
+        done, total = job["done"] or 0, job["total"] or 0
+        return {**status, "state": "running", "phase": phase, "state_text": import_phase(phase, done, total),
+                "share": import_share(phase, done, total)}
+    if folders["stopped"] and waiting > 0:
+        return {**status, "state": "stopped", "state_text": import_stopped(waiting)}
+    if fin and fin["problem"] != "stopped":
+        if fin["ok"]:
+            return {**status, "state": "done", "state_text": fin["message"] or import_done(fin["files"]),
+                    "tone": "good"}
+        if fin["message"]:
+            return {**status, "state": "failed", "state_text": fin["message"], "tone": "problem"}
+    return status
 
 
 # --- playlists ---

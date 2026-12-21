@@ -40,6 +40,16 @@ def estimate_text(minutes: int | None) -> str:
     return " ".join(part for part in minutes_estimate(minutes) if part)
 
 
+def count(n: int) -> str:
+    """A count as people read it, with its thousands: "1,240" (the engine's counts are never negative)."""
+    return f"{n:,}"
+
+
+def files_count(n: int) -> str:
+    """"1 file", "1,240 files"."""
+    return "1 file" if n == 1 else f"{count(n)} files"
+
+
 def days_count(n: int) -> str:
     """"1 day", "3 days"."""
     return plural(n, "1 day", "{n} days")
@@ -1733,3 +1743,37 @@ CLOSE_LABEL = "Close and use it"
 OTHER_FILES_TITLE = "Use a folder with other files in it?"
 OTHER_FILES_BODY = "Other files are in it. Discjockey adds its folders next to them."
 OTHER_FILES_LABEL = "Use this folder"
+
+# the import card's lines (importer.py's progress and end; the window's `ImportProgress.text` and `ImportStatus.state_text`)
+IMPORT_PHASE_LINES = {
+    "scan": "Looking for music files",
+    "facts": "Reading what your files are · {done} of {total}",
+    "tags": "Reading tags · {done} of {total}",
+    "sound": "Checking the sound · {done} of {total}",
+    "link": "Linking to your playlists",
+}
+IMPORT_STOPPED = "Import stopped with {files} to go. It carries on where it stopped."
+IMPORT_DONE = "Imported {files}."
+
+
+def import_phase(phase: str, done: int, total: int) -> str:
+    """The line of a running import's phase ("Reading tags · 340 of 1,500"); looking for files and linking count nothing."""
+    return IMPORT_PHASE_LINES[phase].format(done=count(done), total=count(total))
+
+
+def import_share(phase: str, done: int, total: int) -> float | None:
+    """How far the phase got, 0..1, for the card's bar; None while there is nothing to count (looking for files, linking,
+    a phase with no files)."""
+    if phase in ("scan", "link") or total <= 0:
+        return None
+    return max(0.0, min(1.0, done / total))
+
+
+def import_stopped(left: int) -> str:
+    """What a stopped import says: the files still to go."""
+    return IMPORT_STOPPED.format(files=files_count(left))
+
+
+def import_done(files: int) -> str:
+    """What a finished import says: the files it brought in."""
+    return IMPORT_DONE.format(files=files_count(files))

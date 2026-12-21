@@ -12,13 +12,14 @@ import { browserMenu, checkPhase, checkedBefore, chromiumHint, compactLine, firs
 import { chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords, qobuzLit, qobuzWords } from '../../components/ladderModel';
 import { aboutLine, updateLink } from '../../appUpdate';
 import { shortPath } from '../../musicFolder';
+import { canContinue, importView, phaseLine, phaseShare } from '../../components/watchedFoldersModel';
 import { OPTIONAL_STEPS, STEPS, TOOL_PURPOSE, continueFilled, mustChooseMusic, nextRule, reachable, stepsDone,
   toolFixes } from '../../../pages/setup/setupModel';
 import { likedPanel, needsReopen, reopenNote, rowLine, spotifyState, toolsCard, updateLines, type RowContext } from '../../../pages/settings/settingsModel';
 import { countLine, folderName, groups, outcomeOf, pairsOf, resultUndo, skipTone, tickable, tickedRows, undoRowName,
   initialTicks } from '../../../pages/playlists/tidyModel';
 import type { AccountCheck, TidyRow, BatchResult, Browser, DownloadsView, DownloadTool, FindLogins, LoginBrowser, Service, SetupStatus,
-  SetupTools } from '../types';
+  SetupTools, JobSnap, WatchedFolders } from '../types';
 import { BROWSER_NAMES } from './browsers';
 import { withWords, type DownloadsFacts } from './accountWords';
 import { CASES, type ParityCase } from './parityCases';
@@ -200,6 +201,20 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   music_check: (check: { path: string }) => ({ path_text: shortPath(check.path) }),
   music_status: (m: { state: 'ok' | 'not_chosen' | 'missing'; path: string | null }) => ({
     ready: !mustChooseMusic({ music: m } as SetupStatus), path_text: m.path === null ? null : shortPath(m.path) }),
+  // the import card: the window's `importView` on a job snapshot made of the case's facts; its tone is ImportCard's
+  import_status(job: { running: boolean; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link' | null; done: number; total: number;
+    finished: { ok: boolean; problem: string | null; message: string; files: number } | null }, folders: WatchedFolders) {
+    const snap = { id: 'job:00000007', kind: 'import', track_id: null, started: '', running: job.running, stopping: false, results: [],
+      actions: [], last: job.phase ? { ImportProgress: { type: 'ImportProgress', phase: job.phase, done: job.done, total: job.total,
+        unreadable: 0, text: '', share: null } } : {},
+      finished: job.finished && { ok: job.finished.ok, problem: job.finished.problem, message: job.finished.message,
+        result: { files: job.finished.files } } } as unknown as JobSnap;
+    const view = importView(snap, folders);
+    return { state: view?.kind ?? 'idle', state_text: view?.line ?? null, share: view?.kind === 'running' ? view.share : null,
+      can_continue: canContinue(snap, folders), tone: view?.kind === 'done' ? 'good' : view?.kind === 'failed' ? 'problem' : 'default' };
+  },
+  import_phase: (phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link', done: number, total: number) => ({
+    text: phaseLine({ phase, done, total }), share: phaseShare({ phase, done, total }) }),
   check_tone(service: AccountService, browser: Browser, profile: string | null, check: Pick<AccountCheck, 'ok' | 'problem'>, checked: Browser[]) {
     const retry: Offer = { kind: 'none', browser, browserName: BROWSER_NAMES[browser], profile, profileName: null, searched: [] };
     const next = checkPhase({ ...check, kbps: null, message: '', tone: 'good' }, retry);
