@@ -5,7 +5,7 @@ import { minutesByDownloads } from './minutes';
 import { checkText, playlistRef } from './data';
 import { LIBRARY_METHODS } from '../contract';
 import type { HubEvent } from '../events';
-import type { SyncPreview } from '../types';
+import type { SaveFiles, SyncPreview } from '../types';
 
 const until = (evs: HubEvent[], pred: (e: HubEvent) => boolean, ms = 3000) => new Promise<HubEvent>((resolve, reject) => {
   const t0 = Date.now();
@@ -636,7 +636,10 @@ describe('fake tidy-up', () => {
     expect(p.rows.every((r) => !r.skip || !r.ticked)).toBe(true);
     expect(p.yours).toMatchObject({ header: 'You put these here', control: 'Put these in playlist order too' });
     expect(p.rows[0]).toMatchObject({ from_path: p.rows[0].path, by_rename: null });
-    expect(p.empty).toBeNull();
+    expect([p.empty, p.empty_text]).toEqual([false, null]);
+    expect(p.rows.map((r) => r.group)).toEqual(p.rows.map((r) => (r.skip ? 'skipped' : r.yours ? 'yours' : 'main')));
+    expect(p.tickable).toBe(p.rows.filter((r) => !r.skip).length);
+    expect(p.count_text).toMatch(/^\d+ files? moves?\b/);
     const pl = await f.playlists();
     if (!pl.ok) throw new Error();
     expect(pl.tidy.waiting).toBe(p.ticked);
@@ -664,7 +667,9 @@ describe('fake tidy-up', () => {
     expect(done.ok).toBe(true);
     expect(done.result).toMatchObject({ title: 'Tidy-up', moved: rows.length, stopped: false, skipped: [],
       headline: `Moved ${rows.length} files.` });
-    expect(evs.filter((e) => e.type === 'MovesProgress')).toHaveLength(rows.length);
+    const progress = evs.filter((e) => e.type === 'MovesProgress');
+    expect(progress).toHaveLength(rows.length);  // one batch: the job's numbers are the batch's
+    expect(progress.map((e) => [e.job_done, e.job_total])).toEqual(progress.map((e) => [e.done, e.total]));
     expect((await preview(f)).rows.filter((r) => r.ticked)).toHaveLength(0);
     const log = await f.move_batches();
     if (!log.ok) throw new Error();
@@ -720,7 +725,8 @@ describe('fake tidy-up', () => {
     expect(cut.result).toMatchObject({ stopped: true, moved: 1 });
     expect(cut.result.skipped[0].text).toBe('Not moved: the moves were stopped first');
     const none = make((s) => { s.tidy.noRows = true; });
-    expect(await preview(none.f)).toMatchObject({ rows: [], ticked: 0, empty: 'Every file is where the playlist order puts it.' });
+    expect(await preview(none.f)).toMatchObject({ rows: [], ticked: 0, tickable: 0, count_text: null, empty: true,
+      empty_text: 'Every file is where the playlist order puts it.' });
   });
 
   it('only your own placements left: the preview says so and the button stays usable', async () => {
@@ -729,7 +735,8 @@ describe('fake tidy-up', () => {
     for (const r of rows) if (!r.yours) f._ctx.s.tidy.placed[r.track_id] = 'user';
     const p = await preview(f);
     expect(p.ticked).toBe(0);
-    expect(p.empty).toMatch(/files are where you put them, not where the playlist order puts them\.$/);
+    expect(p.empty).toBe(true);
+    expect(p.empty_text).toMatch(/files are where you put them, not where the playlist order puts them\.$/);
   });
 
   it('the save preview sends tidy rows and rename offers, and the save asks the question', async () => {
@@ -761,6 +768,16 @@ describe('fake tidy-up', () => {
     expect(r.items[0]).toMatchObject({ kind: 'rename', from: 'Hard_Bounce', to: 'Hard_New', file_id: null, ticked: true, by_rename: null });
     expect(r.items[1]).toMatchObject({ kind: 'move', from_path: r.tidy!.rows[0].from_path, by_rename: r.tidy!.rows[0].by_rename, files: null });
     expect(c.items.every((i) => i.kind === 'move')).toBe(true);  // a change with no rename offers only files
+    // the count line is the answer's to the save question: the default save, the window's own answer, or none (leave)
+    expect(r.tidy!.count_text).toMatch(/^\d+ files? moves?\b/);
+    const sentRows = r.tidy!.rows.map((x): [number, string] => [x.file_id, x.from_path]);
+    const asked = async (files: SaveFiles) => { const x = await f.preview_playlist_change(renamed, null, false, files); if (!x.ok) throw new Error(); return x.tidy!.count_text; };
+    expect(await asked({ choice: 'move' })).toBe(r.tidy!.count_text);
+    expect(await asked({ choice: 'leave' })).toBeNull();
+    expect(await asked({ choice: 'move', renames: [['Hard_Bounce', 'Hard_New']], moves: sentRows.filter((_, i) => r.tidy!.rows[i].ticked && !r.tidy!.rows[i].by_rename) })).toBe(r.tidy!.count_text);
+    expect(await asked({ choice: 'move', renames: [], moves: sentRows.filter((_, i) => r.tidy!.rows[i].ticked) }))
+      .toBe(await asked({ choice: 'move', no_rename: true }));
+    expect(await asked({ choice: 'move', renames: [], moves: [] })).toBeNull();
     const v = pl.version;
     const save = await f.save_playlists(renamed, v, { choice: 'move', renames: [['Hard_Bounce', 'Hard_New']], moves: [] });
     if (!save.ok) throw new Error();
@@ -778,7 +795,11 @@ describe('fake tidy-up', () => {
     expect(log.batches.find((b) => b.id === done.result.batches[0].batch_id)!.summary).toBe(`${carried} files moved`);
     const undo = await f.undo_preview(done.result.batches[0].batch_id);
     if (!undo.ok) throw new Error();
-    expect(undo.rows).toMatchObject([{ kind: 'folder', files: carried }]);
+    expect(undo.rows).toMatchObject([{ kind: 'folder', files: carried, name_text: 'Hard_Bounce, the whole folder', from_text: 'Hard_New', to_text: 'Hard_Bounce' }]);
+    // the job's numbers over the batches of the save, and the sums of its result
+    const steps = evs.filter((e) => e.type === 'MovesProgress');
+    expect(steps.map((e) => [e.job_done, e.job_total])).toEqual([[1, 1]]);  // the one rename is the one move asked
+    expect(done.result).toMatchObject({ moved: carried, undo_batch: done.result.batches[0].batch_id, undo_list: false });
     expect(undo.moving).toBe(carried);
   });
 
@@ -834,7 +855,7 @@ describe('fake tidy-up', () => {
     const after = await f.playlists();
     if (!after.ok) throw new Error();
     expect(after.version).not.toBe(pl.version);
-    expect(done.result).toEqual({ version: after.version, batches: [] });
+    expect(done.result).toEqual({ version: after.version, batches: [], moved: 0, moves_skipped: [], undo_batch: null, undo_list: false });
   });
 
   it('save checks folder names by the real rules and undo refuses a batch nobody recorded', async () => {

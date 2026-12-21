@@ -2126,13 +2126,15 @@ class HubApi:
 
     @bridge
     def preview_playlist_change(self, lines: list | None = None, op: PlaylistOp | None = None,
-                                read_unread: bool = False) -> dict:
+                                read_unread: bool = False, files: SaveFiles | None = None) -> dict:
         """"What this change does": the pure planner on the last playlists read, for edited (unsaved) `lines` or, with
         `lines` None, for the file's rows now; with `op` (one change, `PlaylistOp`) the rows after that change. No file
         changes. Only with `read_unread` (the window) a switched-on line not read yet is read once and stored, and a
         running sync refuses the preview; without it nothing goes to the network, library.db is not written, and the
         lines not read yet are named in `unknown` and `next`. The answer is `_change_answer`'s; a change `op` on the file's
-        own rows adds `plan_extra` (`{version, change}`), what the plan of its dry run keeps beside the answer's `items`."""
+        own rows adds `plan_extra` (`{version, change}`), what the plan of its dry run keeps beside the answer's `items`.
+        `files` is the save's answer to the save question (as `save_playlists` takes it): only the `tidy` part's
+        `count_text` follows it, the line over the files that answer moves."""
         if read_unread:
             self._no_sync_running()
         loaded = pf.load(self._paths.playlists_file)
@@ -2142,7 +2144,7 @@ class HubApi:
         if read_unread:
             self._read_unread(rows)
         answer = self._change_answer(loaded.rows, rows, loaded.version,
-                                     None if filled is None else pf.written(base, rows, filled))
+                                     None if filled is None else pf.written(base, rows, filled), files)
         if filled is not None and lines is None:  # the file's own change: what its plan keeps beside its items
             answer["plan_extra"] = {"version": loaded.version, "change": change_of(rows)}
             if answer["problem"] is None:  # the line that makes this change, guarded
@@ -2194,13 +2196,14 @@ class HubApi:
             self._record_signs(signs)
 
     def _change_answer(self, old: list[pf.Row], rows: list[pf.Row], version: str,
-                       written: pf.Row | None = None) -> dict:
+                       written: pf.Row | None = None, files: SaveFiles | None = None) -> dict:
         """The answer of a change preview (`ChangePreview`), also what a save that needs a choice hands back: what the
         change from `old` (the file's rows, whose `version` it is) to `rows` does to the library on the last playlists
         read, with `problem` (what would make the save refuse), `lines` (the rows after the change), `changed` (the row
         `written` by the change `op`, if there was one) and, when a line's playlist is not read yet, `next`: the command
-        that reads it. `items` are the choices the save question offers (`views.save_items`), each with its id.
-        Each placement (the old rows', the new rows') is worked out once."""
+        that reads it. `items` are the choices the save question offers (`views.save_items`), each with its id, and the
+        `tidy` part's `count_text` is the line over what the answer `files` to that question moves (`save_count`; none: the
+        default save). Each placement (the old rows', the new rows') is worked out once."""
         tracks = self._tracks_by_id()
         problem = None
         try:
@@ -2214,6 +2217,8 @@ class HubApi:
                                        rename_offer=tidy.rename_offer, before=pf.placement(old, tracks, state),
                                        after=pf.placement(rows, tracks, state), written=written)
         answer = {**change, "problem": problem, "version": version, "items": views.save_items(change)}
+        if answer["tidy"] is not None:
+            answer["tidy"] = {**answer["tidy"], "count_text": save_count(answer, files)}
         if change["unknown"]:
             link_of: dict[str, str] = {}
             for r in rows:
@@ -2344,8 +2349,7 @@ class HubApi:
         stale entry as `changed`)."""
         if choice is None or choice.files != "move":
             return None, None
-        if window and files.get("renames") is not None and files.get("moves") is not None \
-                and files.get("no_rename") is None and files.get("no_moves") is None:
+        if window and taken_as_sent(files):
             return None, None
         offers = plan.items if plan is not None else {i["key"]: i for i in views.save_items(change_now())}
         return offers, save_keys(offers, files)
@@ -2418,18 +2422,23 @@ class HubApi:
                     self._prune_copies(Path(copy))
             elif copy is not None:  # nothing changed: nothing to undo
                 Path(copy).unlink(missing_ok=True)
+            def result(done: list[BatchResult]) -> dict:  # every result, a failed or stopped one too, carries the sums
+                batches = self._batch_results(done)
+                return {"version": version, "batches": batches, **views.save_outcome(batches), **left}
+
             if picked is None:
-                return {"version": version, "batches": []}
+                return result([])
+            asked = len(picked.renames) + len(picked.moves)  # the moves the job was asked for: its progress total from the start
             try:
-                done = tidy.after_save(self._paths, retargeted, picked, emit=ctx.emit, token=ctx.token,
+                done = tidy.after_save(self._paths, retargeted, picked, emit=tidy.counted(ctx.emit, asked), token=ctx.token,
                                        now=self._svc.now, all_renames=all_renames, via=self._via)
             except tidy.Stopped as stopped:
-                ctx.failed_result = {"version": version, "batches": self._batch_results(stopped.results), **left}
+                ctx.failed_result = result(stopped.results)
                 raise
             except Exception:  # the file is saved: the page needs the new version, whatever else went wrong
-                ctx.failed_result = {"version": version, "batches": [], **left}
+                ctx.failed_result = result([])
                 raise
-            return {"version": version, "batches": self._batch_results(done), **left}
+            return result(done)
 
         return {"job_id": self._jobs.start("save_playlists", work).id}
 
@@ -2542,7 +2551,8 @@ class HubApi:
 
         def work(ctx) -> dict:
             try:
-                done = tidy.tidy_up(self._paths, sent, emit=ctx.emit, token=ctx.token, now=self._svc.now, via=self._via)
+                done = tidy.tidy_up(self._paths, sent, emit=tidy.counted(ctx.emit), token=ctx.token, now=self._svc.now,
+                                    via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = {**self._batch_result(stopped.result, left), **extra}
                 raise
@@ -2613,7 +2623,7 @@ class HubApi:
 
         def work(ctx) -> dict:
             try:
-                done = tidy.undo(self._paths, batch_id, emit=ctx.emit, token=ctx.token, now=self._svc.now,
+                done = tidy.undo(self._paths, batch_id, emit=tidy.counted(ctx.emit), token=ctx.token, now=self._svc.now,
                                  via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = self._batch_result(stopped.result)
@@ -5244,6 +5254,30 @@ def _offered_rename(renames: list[dict], old: str, new: str) -> dict:
     if found is None:
         raise BadId("unknown_id", playlist_words.SAVE_RENAME_NOT_OFFERED.format(old=old, new=new))
     return found
+
+
+def taken_as_sent(files: Mapping) -> bool:
+    """Whether `files` is the window's own answer to the save question: both lists sent and no `no_*` key. It is taken as
+    sent (what the person ticked on a page), not held against the offers."""
+    return (files.get("renames") is not None and files.get("moves") is not None
+            and files.get("no_rename") is None and files.get("no_moves") is None)
+
+
+def save_count(answer: Mapping, files: SaveFiles | None) -> str | None:
+    """The line over the files a save moves ("8 files move from A to B."), from a change preview's `answer` (its `items`) and
+    the answer to the save question: no `files` is the default save (`save_keys` with no picks), `leave` moves nothing (None),
+    the window's own answer is counted as sent (a rename or a file it names that the offers lack counts nothing), any other
+    `move` is `save_keys`' choice. None when nothing moves. Refuses as `save_choice` and `save_keys` do."""
+    choice = save_choice(files)
+    if choice is not None and choice.files == "leave":
+        return None
+    items = {i["key"]: i for i in answer["items"]}
+    if files is not None and taken_as_sent(files):
+        sent = {fold(f"rename:{old}") for old, _ in choice.renames} | {fmt_id("file", i) for i, _ in choice.moves}
+        keys = [k for k in items if fold(k) in sent]
+    else:
+        keys = save_keys(items, files or {})
+    return views.chosen_count(items, keys)
 
 
 def change_of(rows: list[pf.Row]) -> str:

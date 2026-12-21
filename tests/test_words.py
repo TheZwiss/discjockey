@@ -246,3 +246,13 @@ def test_the_tools_say_what_changed_and_what_waits_for_a_reopen():
     assert words.tool_value(None, "updated") == "not installed"
     assert words.tool_line("deno", False) == "missing · helps with YouTube downloads"
     assert words.reopen_text("2026.1.1", False).startswith("Quit Discjockey") and words.reopen_text("2026.1.1", True).startswith("Open")
+
+
+def test_the_tidy_count_line_says_the_routes_and_how_many_folders():
+    assert words.library_place("") == "Library" and words.library_place("Sets/not_lossless") == "Sets/not_lossless"
+    assert words.tidy_count([]) is None and words.tidy_count([("A", "B", 0)]) is None
+    assert words.tidy_count([("", "Sets", 3)]) == "3 files move from Library to Sets."
+    assert words.tidy_count([("A", "B", 1), ("C", "B", 2)]) == "3 files move: 1 from A to B, 2 from C to B."
+    assert words.tidy_count([("A", "B", 1), ("B", "C", 1), ("C", "D", 1), ("D", "A", 1)]) == "4 files move between 4 folders."
+    assert words.undo_row_name("Sets_2025", "folder") == "Sets_2025, the whole folder"
+    assert words.undo_row_name("A - B", "file") == "A - B"

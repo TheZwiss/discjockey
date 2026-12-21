@@ -1708,7 +1708,9 @@ def test_tidy_preview_ticks_follow_placed_by_and_yours_is_marked():
         1, "Old", "New", "Library/Old/a.aiff", None)
     assert by["a"]["skip"] is None and by["a"]["title"] == "A"
     assert by["d"]["skip"] == {"reason": "offline", "text": "Offline, skipped"}
-    assert p["ticked"] == 1 and p["empty"] is None
+    assert p["ticked"] == 1 and p["empty"] is False and p["empty_text"] is None
+    assert [r["group"] for r in p["rows"]] == ["main", "yours", "yours", "skipped"]  # skip first, then yours
+    assert p["tickable"] == 3 and p["count_text"] == "1 file moves from Old to New."  # only the default-ticked row
     assert p["rekordbox"] == ["rekordbox may show the moved tracks as missing.",
                               "Its Relocate finds them again by file name: Discjockey never renames them."]
     assert p["undo_note"] == "You can undo this afterwards."
@@ -1717,16 +1719,19 @@ def test_tidy_preview_ticks_follow_placed_by_and_yours_is_marked():
 
 
 def test_tidy_preview_empty_and_only_yours():
-    assert views.tidy_preview([], state())["empty"] == "Every file is where the playlist order puts it."
+    nothing = views.tidy_preview([], state())
+    assert (nothing["empty"], nothing["empty_text"]) == (True, "Every file is where the playlist order puts it.")
+    assert (nothing["tickable"], nothing["count_text"]) == (0, None)
     assert views.tidy_preview([], state())["yours"] is None
     st = tidy_state()
     del st["tracks"]["a"]
     del st["tracks"]["d"]
     p = tidy_of(st)
     assert p["ticked"] == 0
-    assert p["empty"] == "2 files are where you put them, not where the playlist order puts them."
+    assert p["empty"] is True and p["count_text"] is None  # the button stays usable: yours rows are still tickable
+    assert p["empty_text"] == "2 files are where you put them, not where the playlist order puts them."
     del st["tracks"]["c"]
-    assert tidy_of(st)["empty"] == "1 file is where you put it, not where the playlist order puts it."
+    assert tidy_of(st)["empty_text"] == "1 file is where you put it, not where the playlist order puts it."
 
 
 def test_tidy_preview_with_only_rows_that_cannot_move_has_no_empty_text():
@@ -1734,7 +1739,8 @@ def test_tidy_preview_with_only_rows_that_cannot_move_has_no_empty_text():
     for k in "abc":
         del st["tracks"][k]
     p = tidy_of(st)
-    assert p["ticked"] == 0 and p["empty"] is None and p["rows"][0]["skip"]["reason"] == "offline"
+    assert p["ticked"] == 0 and p["empty"] is False and p["empty_text"] is None
+    assert p["rows"][0]["skip"]["reason"] == "offline" and (p["rows"][0]["group"], p["tickable"]) == ("skipped", 0)
 
 
 def test_tidy_preview_with_a_selection_lists_only_the_chosen_rows_and_their_plan_items():
@@ -1747,7 +1753,10 @@ def test_tidy_preview_with_a_selection_lists_only_the_chosen_rows_and_their_plan
                           {"key": "file:2", "file_id": 2, "from_path": "Library/Old/b.aiff", "to": "New"}]
     assert p["items"][0] == views.tidy_item(rows[0])
     whole = views.tidy_preview(rows, st)
-    assert (p["empty"], p["yours"]) == (whole["empty"], whole["yours"]) and p["yours"]["count"] == 2  # of every row
+    assert (p["empty_text"], p["yours"]) == (whole["empty_text"], whole["yours"]) and p["yours"]["count"] == 2  # of every row
+    # a selection counts the chosen rows that can move, ticked or not; the whole preview those ticked by default
+    assert (p["tickable"], p["count_text"]) == (2, "2 files move from Old to New.")
+    assert whole["count_text"] == "1 file moves from Old to New."
     assert "items" not in whole and [r["key"] for r in whole["rows"]] == ["file:1", "file:2", "file:3", "file:4"]
     nothing = views.tidy_preview(rows, st, None, set())
     assert (nothing["rows"], nothing["items"], nothing["ticked"]) == ([], [], 0)
@@ -1802,8 +1811,8 @@ def test_batch_result_headlines_and_skips():
     assert r["headline"] == "Moved 1 file. 2 not moved:" and r["stopped"]
     assert r["skipped"] == [
         {"label": "Artist - Song", "from": "A", "to": "B", "reason": "failed",
-         "text": "Couldn't move it: the drive is full"},
-        {"label": "Artist - Song", "from": "A", "to": "", "reason": "name_taken",
+         "tone": "problem", "text": "Couldn't move it: the drive is full"},
+        {"label": "Artist - Song", "from": "A", "to": "", "reason": "name_taken", "tone": "warn",
          "text": "A file with this name is already in Library"}]
 
 
@@ -1813,7 +1822,7 @@ def test_batch_result_counts_the_moves_a_plan_left_out_after_the_batchs_own():
     r = views.batch_result(BatchResult(3, "tidy", 1, (own,), False), "Tidy-up", left)
     assert r["headline"] == "Moved 1 file. 2 not moved:"
     assert [(s["label"], s["reason"]) for s in r["skipped"]] == [("Artist - Song", "failed"), ("A - a", "changed")]
-    assert r["skipped"][1] == {"label": "A - a", "from": "Old", "to": "New", "reason": "changed",
+    assert r["skipped"][1] == {"label": "A - a", "from": "Old", "to": "New", "reason": "changed", "tone": "warn",
                                "text": "Changed since the list was shown"}
     alone = views.batch_result(BatchResult(None, "tidy", 0, (), False), "Tidy-up", left)
     assert alone["headline"] == "Moved 0 files. 1 not moved:" and len(alone["skipped"]) == 1
@@ -1863,7 +1872,8 @@ def test_undo_preview_of_a_folder_rename():
                             "finds them by file name.",
                             "The folder goes back to its old name Old, with everything in it, and the playlist is "
                             "called Old again."]
-    assert p["rows"] == [{"label": "New", "kind": "folder", "from": "New", "to": "Old", "files": 2, "skip": None}]
+    assert p["rows"] == [{"label": "New", "kind": "folder", "from": "New", "to": "Old", "files": 2, "skip": None,
+                          "from_text": "New", "to_text": "Old", "name_text": "New, the whole folder"}]
     gone = views.undo_preview(b, [pm("folder", src="Library/New", dst="Library/Old", label="New",
                                      skip=("playlist_renamed", None))], inside)
     assert gone["nothing_left"] and gone["warning"] == []

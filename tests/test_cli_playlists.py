@@ -199,6 +199,21 @@ def test_a_rename_dry_run_says_the_folder_carries_the_files_its_batch_counts(lib
     assert code == OK and [b["moved"] for b in env["data"]["batches"]] == [3]
 
 
+def test_a_dry_run_counts_the_files_of_the_answer_it_is_given(lib, capsys):
+    """`--files`, `--rename`, `--no-rename`, `--move` and `--no-move` reach the dry run: its `tidy.count_text` is the line
+    over what that answer would move, while the offers (`items`) stay the same."""
+    line = ["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2", "--dry-run"]
+    code, env = run_json(line, capsys)
+    assert code == OK and env["data"]["tidy"]["count_text"] == "2 files move from Hard_Bounce to Hard_Bounce_2."
+    keys = [i["key"] for i in env["data"]["items"]]
+    code, env = run_json([*line, "--files", "move", "--no-rename"], capsys)
+    assert code == OK and env["data"]["tidy"]["count_text"] == (
+        "2 files move: 1 from Hard_Bounce to Hard_Bounce_2, 1 from Hard_Bounce/not_lossless to Hard_Bounce_2/not_lossless.")
+    assert [i["key"] for i in env["data"]["items"]] == keys
+    code, env = run_json([*line, "--files", "leave"], capsys)
+    assert code == OK and env["data"]["tidy"]["count_text"] is None
+
+
 def test_the_undo_of_a_rename_with_its_files_puts_the_file_and_the_folder_back(lib, capsys):
     original = lib.playlists_file.read_bytes()
     assert run_json(["playlist", "rename", "Hard_Bounce", "Hard_Bounce_2", "--files", "move"], capsys)[0] == OK

@@ -1,10 +1,14 @@
 """The bridge's tidy-up, move log and undo, and the save question (plan library stage 2, group 5)."""
+import os
+import re
+from pathlib import Path
+
 import pytest
 from hub_helpers import ID1, ID2, LOSSY, PLAYLISTS, TRACKS, fake_spotify, make_api, make_root, refreshed, wait_job
 
 from discjockey import db, library, playlist_words, tidy, words
 from discjockey.events import no_emit
-from discjockey.hub import plan_store, views
+from discjockey.hub import jobs, plan_store, views
 from discjockey.hub.api import CliApi, HubApi, SaveAsk, change_of, save_choice, save_keys, tidy_chosen, tidy_way
 from discjockey.planner import TidyRow
 from discjockey.hub.ids import BadId
@@ -237,7 +241,8 @@ def test_a_save_that_fails_after_the_file_was_written_still_delivers_the_new_ver
     f = save(api, rec, {"choice": "move", "renames": [], "moves": moves(row)})
     assert not f.ok and f.problem != "stopped"
     new = api.playlists()["version"]
-    assert new != old and f.result == {"version": new, "batches": []}  # the page can save again from here
+    assert new != old and f.result == {"version": new, "batches": [], "moved": 0, "moves_skipped": [],
+                                       "undo_batch": None, "undo_list": False}  # the page can save again from here
 
 
 def test_save_refuses_a_malformed_choice_before_anything_starts(root):
@@ -814,7 +819,7 @@ def test_a_preview_with_a_selection_lists_the_chosen_rows_the_plan_items_and_the
     every = api.tidy_preview(every=True)
     assert [r["track_id"] for r in every["rows"]] == ["t1"] and every["ticked"] == 1
     assert every["plan_extra"] == {"way": "all"} and "next" not in every
-    assert every["yours"]["movable"] == 1 and every["empty"] is None  # the whole library's, not the selection's
+    assert every["yours"]["movable"] == 1 and every["empty"] is False  # the whole library's, not the selection's
     assert every["items"] == [{"key": rows["t1"]["key"], "file_id": rows["t1"]["file_id"],
                                "from_path": rows["t1"]["from_path"], "to": rows["t1"]["to"]}]
     both = api.tidy_preview(every=True, with_yours=True)
@@ -1090,3 +1095,113 @@ def test_a_batch_a_command_starts_says_terminal_and_the_windows_says_window(root
         with db.connect(root.db_file, read_only=True) as conn:
             assert [db.batch(conn, b.result["batch_id"]).via for b in (tidied, undone)] == [via, via], api_class
         # the undo put t2 back in `Elsewhere`: the next round has something to tidy again
+
+
+# --- the job's numbers, the save's sums and the count lines (issue 39 phase 6, V6.11 E11c) ---
+
+RENAMED = [{"folder": "Hard_New", "link": HARD[1], "enabled": True}, {"folder": "Powertrance", "link": POWER[1], "enabled": True}]
+FILES_MOVE = {"choice": "move"}
+RENAME_ONLY = [["Hard_Bounce", "Hard_New"]]
+
+
+def progress_of(rec):
+    """The `MovesProgress` events as `(batch, done, total, job_done, job_total)`."""
+    return [(e.batch_id, e.done, e.total, e.job_done, e.job_total) for e in rec.events if type(e).__name__ == "MovesProgress"]
+
+
+def window_picks(change):
+    """What the window sends for a change with the folder rename on: the rows that rename carries are not sent."""
+    return [m for r in change["tidy"]["rows"] if not r["by_rename"] for m in moves(r)]
+
+
+def rename_and_move_save(root, api, rec):
+    """A save of one folder rename (which carries t2) and one file moved on its own (t1, which sits elsewhere): a folder
+    batch, then a file batch. Returns the job's end."""
+    place_elsewhere(root, "t1")
+    refreshed(api, rec)
+    change = api.preview_playlist_change(RENAMED, read_unread=True)
+    assert [i["key"] for i in change["items"]] == ["rename:Hard_Bounce", "file:1", "file:2"]
+    rec.events.clear()  # the save job's events alone
+    return wait_job(api, rec, api.save_playlists(RENAMED, api.playlists()["version"], {
+        "choice": "move", "renames": RENAME_ONLY, "moves": window_picks(change)}))
+
+
+def test_moves_progress_job_counts(root):
+    api, rec = make_api(root)
+    f = rename_and_move_save(root, api, rec)
+    assert f.ok and [b["moved"] for b in f.result["batches"]] == [1, 1]
+    # one rename (of one file) and one move are two moves asked: the total stands from the first event and never shrinks, the done
+    # count rises across both batches (each event says its batch's own done and total beside the job's)
+    assert progress_of(rec) == [(1, 1, 1, 1, 2), (2, 1, 1, 2, 2)]
+    assert api._jobs.registry.get(f.job_id).state()["progress"]["line"] == "2 of 2"  # `job show` says the job's numbers
+    rec.events.clear()
+    place_elsewhere(root, "t1", "t2")
+    rows = api.tidy_preview()["rows"]
+    t = wait_job(api, rec, api.tidy_up([m for r in rows for m in moves(r)]))
+    assert t.ok and progress_of(rec) == [(3, 1, 2, 1, 2), (3, 2, 2, 2, 2)]  # one batch: the job's numbers are the batch's
+    rec.events.clear()
+    u = wait_job(api, rec, api.undo_moves(t.result["batch_id"]))
+    assert u.ok and progress_of(rec) == [(4, 1, 2, 1, 2), (4, 2, 2, 2, 2)]
+
+
+MOVES_LOG = Path(__file__).parent / "fixtures" / "hub_events_moves.jsonl"
+
+
+def test_the_recorded_moves_log_is_what_a_save_emits(root):
+    """`hub_events_moves.jsonl` is the window's replay of a save of a folder rename and a file move (the rename's batch,
+    then the file's: the job's numbers across both). Rerun with `DISCJOCKEY_RECORD_MOVES=1` to record it again."""
+    api, rec = make_api(root)
+    f = rename_and_move_save(root, api, rec)
+    lines = [re.sub(r"job:[0-9a-f]{8}", "job:00000001", jobs.event_json(e)) for e in rec.events]
+    if os.environ.get("DISCJOCKEY_RECORD_MOVES"):
+        MOVES_LOG.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert lines == MOVES_LOG.read_text(encoding="utf-8").splitlines()
+
+
+def test_a_saves_result_sums_its_batches_and_says_where_undo_goes(root):
+    api, rec = make_api(root)
+    f = rename_and_move_save(root, api, rec)
+    assert (f.result["moved"], f.result["undo_list"], f.result["undo_batch"]) == (2, True, None)  # two batches moved files
+    assert f.result["moves_skipped"] == []
+
+
+def test_a_saves_undo_goes_to_the_one_batch_that_moved_and_a_skip_tells_its_tone(root):
+    api, rec = make_api(root)
+    row = swapped_preview(api, rec)[0]
+    stale = save(api, rec, {"choice": "move", "renames": [], "moves": [[row["file_id"], "Library/Elsewhere/wrong.aiff"]]})
+    assert stale.ok and (stale.result["moved"], stale.result["undo_batch"], stale.result["undo_list"]) == (0, None, False)
+    [skipped] = stale.result["moves_skipped"]
+    assert (skipped["reason"], skipped["tone"]) == ("changed", "warn")  # nothing moved: no batch is kept, nothing to undo
+    f = save(api, rec, {"choice": "move", "renames": [], "moves": moves(row)})
+    assert f.ok and f.result["moved"] == 1 and f.result["undo_list"] is False
+    assert f.result["undo_batch"] == f.result["batches"][0]["batch_id"] is not None
+
+
+def test_the_count_line_of_a_preview_follows_the_answer_to_the_save_question(root):
+    api, rec = make_api(root)
+    place_elsewhere(root, "t1")
+    refreshed(api, rec)
+    both = api.preview_playlist_change(RENAMED, read_unread=True)
+    # the default save: the rename is one route of the files its folder carries (t2), t1's own move another
+    default = "2 files move: 1 from Hard_Bounce to Hard_New, 1 from Elsewhere to Hard_New."
+    assert both["tidy"]["count_text"] == default
+    sent = window_picks(both)
+    all_rows = [m for r in both["tidy"]["rows"] for m in moves(r)]
+    counted = lambda files: api.preview_playlist_change(RENAMED, files=files)["tidy"]["count_text"]  # noqa: E731
+    assert counted(None) == default and counted(FILES_MOVE) == default
+    assert counted({"choice": "leave"}) is None
+    assert counted({"choice": "leave", "renames": [], "moves": []}) is None  # the window's leave
+    # the window's own answer is counted as sent
+    assert counted({"choice": "move", "renames": RENAME_ONLY, "moves": sent}) == default
+    one_by_one = counted({"choice": "move", "renames": [], "moves": all_rows})
+    assert one_by_one == "2 files move: 1 from Elsewhere to Hard_New, 1 from Hard_Bounce/not_lossless to Hard_New/not_lossless."
+    assert counted({"choice": "move", "renames": [], "moves": []}) is None  # nothing ticked, no rename
+    # a command's picks are held against the offers
+    assert counted({"choice": "move", "no_rename": True}) == one_by_one
+    assert counted({"choice": "move", "no_rename": True, "no_moves": [sent[0]]}) \
+        == "1 file moves from Hard_Bounce/not_lossless to Hard_New/not_lossless."
+    assert api.preview_playlist_change(RENAMED, files={"choice": "move", "renames": [["No", "Such"]]})["reason"] == "unknown_id"
+    # a change by `op`, and a change with no files to move at all
+    assert api.preview_playlist_change(op=RENAME, files={"choice": "move", "no_rename": True})["tidy"]["count_text"] == one_by_one
+    assert api.preview_playlist_change(op=RENAME)["tidy"]["count_text"] == default
+    assert api.preview_playlist_change(op={"op": "disable", "playlist": "Powertrance"}, files=FILES_MOVE)["tidy"] is None

@@ -38,12 +38,13 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
                      downloads_count, estimate_text, extra_label, folders_change, gain_caption, gain_line, instead_of,
                      keychain_hint, ladder_chip_label, ladder_line, ladder_rung_text, last_download, limit_suggestion,
-                     login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
+                     library_place, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
                      minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, rename_headline,
                      reroute_headline, rows_text, save_headline, short_day, sign_out_title, signal_latest,
-                     sign_in_phase, signal_title, today_line, tracks_move, undo_going, unknown_text, verdict_sub, verdict_title,
+                     sign_in_phase, signal_title, tidy_count, today_line, tracks_move, undo_going, undo_row_name,
+                     unknown_text, verdict_sub, verdict_title,
                      watched_text, zone_range, liked_music_sub, reopen_text, settings_row_line, spotify_row, spotify_title,
                      tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
 from ..sources import SOURCES
@@ -3074,10 +3075,6 @@ def _rel(path: str) -> str:
     return path.removeprefix("Library/")
 
 
-def _where(folder: str) -> str:
-    return folder or "Library"
-
-
 def skip_text(reason: str | None, detail: str | None, *, to: str, old: str | None = None,
               new: str | None = None, frm: str | None = None) -> str:
     """The words for a skip reason. `to` is the target folder (relative to `Library/`); a folder move passes the
@@ -3093,7 +3090,7 @@ def skip_text(reason: str | None, detail: str | None, *, to: str, old: str | Non
     if reason == "not_found":
         return "Not where Discjockey last saw it"
     if reason == "name_taken":
-        return f"A file with this name is already in {_where(to)}"
+        return f"A file with this name is already in {library_place(to)}"
     if reason == "in_place":
         return "Nothing to move: the playlist order doesn't put it anywhere else now"
     if reason == "changed":
@@ -3130,11 +3127,19 @@ def _skip_words(kind: str, src: str, dst: str, reason: str | None, detail: str |
 def tidy_row(row: TidyRow, e: dict, cover: Url | None = None, by_rename: str | None = None) -> dict:
     """One row of the tidy preview (I5 `TidyRowJSON`). `yours`: placed by the user or by an import."""
     frm, to = folder_of(row.src), folder_of(row.dst)
+    yours = row.placed_by in ("user", "import")
     return {**track_row(row.track_id, e, cover), "key": fmt_id("file", row.file_id), "file_id": row.file_id,
-            "from": frm, "to": to, "from_path": row.src, "placed_by": row.placed_by, "ticked": row.ticked,
-            "yours": row.placed_by in ("user", "import"),
+            "from": frm, "to": to, "from_text": library_place(frm), "to_text": library_place(to),
+            "from_path": row.src, "placed_by": row.placed_by, "ticked": row.ticked, "yours": yours,
+            "group": tidy_group(yours, row.skip is not None),
             "skip": {"reason": row.skip, "text": skip_text(row.skip, None, to=to)} if row.skip else None,
             "by_rename": by_rename}
+
+
+def tidy_group(yours: bool, skipped: bool) -> str:
+    """The group of the tidy list a row is in: `skipped` (it can't be moved) whatever `yours` says, else `yours` (the person
+    put it there), else `main` (it moves by default)."""
+    return "skipped" if skipped else "yours" if yours else "main"
 
 
 def tidy_item(row: TidyRow) -> dict:
@@ -3144,26 +3149,48 @@ def tidy_item(row: TidyRow) -> dict:
     return {"key": fmt_id("file", row.file_id), "file_id": row.file_id, "from_path": row.src, "to": folder_of(row.dst)}
 
 
+def tidy_pairs(items: Iterable[Mapping]) -> list[tuple[str, str, int]]:
+    """The routes of `items` (each has `from` and `to`, and `n` files, default 1) as `(from, to, files)`, one route once, in
+    the order they first appear; a route of no file is left out. What `words.tidy_count` says a tidy-up or a save moves."""
+    routes: dict[tuple[str, str], int] = {}
+    for item in items:
+        route = (item["from"], item["to"])
+        routes[route] = routes.get(route, 0) + item.get("n", 1)
+    return [(frm, to, n) for (frm, to), n in routes.items() if n > 0]
+
+
+def tidy_facts(every: Sequence[Mapping], shown: Sequence[Mapping], selected: bool) -> dict:
+    """What the tidy preview says of its rows beyond each row's own fields (`every`: every row out of place, `shown`: the
+    rows listed, the chosen ones when `selected`). `tickable`: the shown rows that can be ticked; `count_text`: the line
+    over the files the tidy-up moves, the rows ticked by default (a selection: the chosen rows that can move); `empty` /
+    `empty_text`: the sentence shown instead of the list when no row is out of place, or only `yours` rows are left
+    (they are not ticked, but the button stays usable); both of every row, whatever is shown."""
+    movable_yours = sum(1 for r in every if r["yours"] and not r["skip"])
+    if not every:
+        empty = TIDY_EMPTY
+    elif not any(r["ticked"] for r in every) and movable_yours:
+        empty = plural(movable_yours, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
+    else:
+        empty = None
+    moving = [r for r in shown if not r["skip"] and (selected or r["ticked"])]
+    return {"tickable": sum(1 for r in shown if not r["skip"]), "count_text": tidy_count(tidy_pairs(moving)),
+            "empty": empty is not None, "empty_text": empty}
+
+
 def tidy_preview(rows: list[TidyRow], state: dict, cover: Url | None = None,
                  chosen: Collection[int] | None = None) -> dict:
     """The "Tidy up files" preview. Rows ticked by default are those a tidy-up moves for sure; `yours` rows
     (the user's own placement) are listed apart, with one control that ticks them all (plan P1). With `chosen` (file
     ids: a selection of the command line's `tidy run`) `rows` lists only those rows, `ticked` counts them and `items`
-    holds one per row, the dry run's plan; `empty` and `yours` are still those of every row."""
+    holds one per row, the dry run's plan; `empty` and `yours` are still those of every row. `tickable`: the shown rows
+    that can be ticked; `count_text`: what the tidy-up moves, the default-ticked rows (with `chosen` the chosen rows that
+    can move), null when none."""
     every = [tidy_row(r, state["tracks"][r.track_id], cover) for r in rows]
-    ticked_all = sum(1 for r in every if r["ticked"])
-    movable_yours = sum(1 for r in every if r["yours"] and not r["skip"])
-    if not every:
-        empty = TIDY_EMPTY
-    elif not ticked_all and movable_yours:
-        empty = plural(movable_yours, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
-    else:
-        empty = None
     yours = sum(1 for r in every if r["yours"])
     shown = every if chosen is None else [r for r in every if r["file_id"] in chosen]
-    out = {"rows": shown, "ticked": sum(1 for r in shown if r["ticked"]), "rekordbox": list(REKORDBOX_NOTES),
-           "undo_note": UNDO_NOTE, "empty": empty,
-           "yours": {"count": yours, "movable": movable_yours, "mark": TIDY_YOURS_MARK,
+    out = {"rows": shown, "ticked": sum(1 for r in shown if r["ticked"]), **tidy_facts(every, shown, chosen is not None),
+           "rekordbox": list(REKORDBOX_NOTES), "undo_note": UNDO_NOTE,
+           "yours": {"count": yours, "movable": sum(1 for r in every if r["yours"] and not r["skip"]), "mark": TIDY_YOURS_MARK,
                      "header": TIDY_YOURS_HEADER, "control": TIDY_YOURS_CONTROL} if yours else None}
     if chosen is not None:
         out["items"] = [tidy_item(r) for r in rows if r.file_id in chosen]
@@ -3232,18 +3259,27 @@ def batch_moves(moves: list[MoveRow]) -> list[dict]:
             for m in moves]
 
 
+def skip_tone(move: Mapping) -> str:
+    """The colour of a move that was not made: `problem` when it failed, else `warn` (it was held back, not broken)."""
+    return "problem" if move["reason"] == "failed" else "warn"
+
+
+def _skipped_move(label: str, frm: str, to: str, reason: str, text: str) -> dict:
+    """A `SkippedMove`: the one maker of the three places that say a move was not made."""
+    move = {"label": label, "from": frm, "to": to, "reason": reason, "text": text}
+    return {**move, "tone": skip_tone(move)}
+
+
 def _skipped_item(m: MoveRow) -> dict:
     frm, to, _, _ = _ends(m.kind, m.src, m.dst)
-    return {"label": m.label, "from": frm, "to": to, "reason": m.reason,
-            "text": _skip_words(m.kind, m.src, m.dst, m.reason, m.detail)}
+    return _skipped_move(m.label, frm, to, m.reason, _skip_words(m.kind, m.src, m.dst, m.reason, m.detail))
 
 
 def tidy_left(item: Mapping, label: str) -> dict:
     """The `SkippedMove` of a planned file (`tidy_item`) that a run with a plan did not move because its answer is
     another now: `changed`, with the folders the plan saw."""
     to = item["to"]
-    return {"label": label, "from": folder_of(item["from_path"]), "to": to, "reason": "changed",
-            "text": skip_text("changed", None, to=to)}
+    return _skipped_move(label, folder_of(item["from_path"]), to, "changed", skip_text("changed", None, to=to))
 
 
 def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> dict:
@@ -3257,6 +3293,23 @@ def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> di
         headline += f" {len(skipped)} not moved:"
     return {"batch_id": r.batch_id, "title": title, "moved": r.moved, "headline": headline,
             "skipped": skipped, "stopped": r.stopped}
+
+
+def save_outcome(batches: Sequence[Mapping]) -> dict:
+    """What a save's `BatchResult`s add up to, for the page that tells the result: `moved` the files moved over all of them,
+    `moves_skipped` every batch's skipped moves in batch order, and where Undo goes: `undo_batch` the one batch that moved
+    files, `undo_list` when more than one did (Undo then opens Recent moves). A batch with no id, or in which nothing
+    moved, has nothing to undo."""
+    undoable = [b["batch_id"] for b in batches if b["batch_id"] is not None and b["moved"] > 0]
+    return {"moved": sum(b["moved"] for b in batches), "moves_skipped": [m for b in batches for m in b["skipped"]],
+            "undo_batch": undoable[0] if len(undoable) == 1 else None, "undo_list": len(undoable) > 1}
+
+
+def chosen_count(items: Mapping[str, Mapping], keys: Sequence[str]) -> str | None:
+    """The line over what a save moves: the chosen `keys` of the save question's `items` (`save_items`, by key), a folder
+    rename as one route of all the files it carries, a file move as one file. Null when nothing moves."""
+    return tidy_count(tidy_pairs({"from": i["from"], "to": i["to"], "n": i["files"] if i["kind"] == "rename" else 1}
+                                 for i in (items[k] for k in keys)))
 
 
 def undo_counts(rows: list[dict]) -> tuple[int, int]:
@@ -3279,6 +3332,8 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
         reason, detail = m.skip or (None, None)
         inside = sum(1 for f in on_disk if f.startswith(f"{m.src}/")) if m.kind == "folder" else 0
         rows.append({"label": m.label, "kind": m.kind, "from": frm, "to": to,
+                     "from_text": library_place(frm), "to_text": library_place(to),
+                     "name_text": undo_row_name(m.label, m.kind),
                      "files": (inside or m.files) if m.kind == "folder" else None,
                      "skip": {"reason": reason, "text": _skip_words(m.kind, m.src, m.dst, reason, detail)}
                      if reason else None})
@@ -3452,8 +3507,7 @@ def skipped_item(item: Mapping) -> dict:
     """The `SkippedMove` of a chosen offer (`save_items`' item) whose answer is another by the time it would run:
     `changed`. The folder's name for a rename, the file's for a move; where the offer said it was and would go."""
     label = item["from"] if item["kind"] == "rename" else PurePosixPath(item["from_path"]).name
-    return {"label": label, "from": item["from"], "to": item["to"], "reason": "changed",
-            "text": skip_text("changed", None, to=item["to"])}
+    return _skipped_move(label, item["from"], item["to"], "changed", skip_text("changed", None, to=item["to"]))
 
 
 def _by_rename(row: TidyRow, pairs: list[tuple[str, str]]) -> str | None:

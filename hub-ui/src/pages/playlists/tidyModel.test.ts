@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BatchResult, RenameOffer, TidyRow, UndoPreview } from '$lib/bridge/types';
+import type { BatchResult, RenameOffer, TidyRow, UndoPreview, UndoRow } from '$lib/bridge/types';
 import {
   carryOver, confirmLabel, countLine, fileCountText, folderName, folderRows, groupState, groups, initialQuestion, initialTicks,
   itemOfRow, movesOf, notMovedText, offerDetail, outcomeOf, pairsOf, problemToTell, progressDone, progressStart, progressStep,
@@ -14,7 +14,7 @@ function row(from: string, to: string, extra: Partial<TidyRow> = {}): TidyRow {
     track_id: `t${n}`, artist: 'A', title: `T${n}`, folder: to, duration_s: 200, status: 'lossless', quality: 'lossless',
     quality_label: 'Lossless', cutoff_hz: null, source: null, source_name: null, in_playlists: true, own: false, hidden: false,
     upgrade_ready: false, path: `Library/${from}/A - T${n}.aiff`, added: null, cover_url: null, rev: null,
-    key: `file:${n}`, file_id: n, from, to, from_path: `Library/${from}/A - T${n}.aiff`, placed_by: 'app', ticked: true, yours: false,
+    key: `file:${n}`, file_id: n, from, to, from_text: from || 'Library', to_text: to || 'Library', group: 'main', from_path: `Library/${from}/A - T${n}.aiff`, placed_by: 'app', ticked: true, yours: false,
     skip: null, by_rename: null, ...extra,
   };
 }
@@ -193,20 +193,20 @@ describe('progress', () => {
   });
   it('undo lists the moves that run, in order; a row that can\'t go back is recorded skipped before the run', () => {
     const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 8, warning: [], nothing_left: false, going: 2, skipped: 1, going_text: '2 of 3 go back',
-      rows: [{ label: 'A - B', kind: 'file', files: null, from: 'X', to: 'Y', skip: null },
+      rows: ([{ label: 'A - B', kind: 'file', files: null, from: 'X', to: 'Y', skip: null },
         { label: 'C - D', kind: 'file', files: null, from: 'X', to: 'Z',
           skip: { reason: 'moved_on', text: 'Moved or changed since' } },
-        { label: 'Sets_2025', kind: 'folder', files: 7, from: 'Sets_2025', to: 'Old_Sets', skip: null }] };
+        { label: 'Sets_2025', kind: 'folder', files: 7, from: 'Sets_2025', to: 'Old_Sets', skip: null }] as BareUndoRow[]).map(texts) };
     const items = undoItems(u);
     expect(items.map((i) => i.label)).toEqual(['A - B', 'Sets_2025']);
     expect(items.map((i) => [i.folder, i.files])).toEqual([[false, null], [true, 7]]);
   });
   it('undo progress marks the planned moves done as the batch reports them', () => {
     const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 3, warning: [], nothing_left: false, going: 2, skipped: 1, going_text: '2 of 3 go back',
-      rows: [{ label: 'skip', kind: 'file', files: null, from: 'X', to: 'Y',
+      rows: ([{ label: 'skip', kind: 'file', files: null, from: 'X', to: 'Y',
         skip: { reason: 'offline', text: 'Offline, skipped' } },
       { label: 'A', kind: 'file', files: null, from: 'X', to: 'Y', skip: null },
-      { label: 'B', kind: 'file', files: null, from: 'X', to: 'Y', skip: null }] };
+      { label: 'B', kind: 'file', files: null, from: 'X', to: 'Y', skip: null }] as BareUndoRow[]).map(texts) };
     const items = undoItems(u);
     let p = progressStart(items.length);
     expect(progressTotal(p)).toBe(2);   // the skipped row isn't a planned move
@@ -222,11 +222,15 @@ describe('progress', () => {
   });
 });
 
+/** An undo row with the engine's words beside its facts (`UndoRow.from_text`, `to_text`, `name_text`). */
+type BareUndoRow = Omit<UndoRow, 'from_text' | 'to_text' | 'name_text'>;
+const texts = (r: BareUndoRow): UndoRow => ({ ...r, from_text: r.from || 'Library', to_text: r.to || 'Library', name_text: r.label });
+
 describe('results', () => {
   const r = (id: number | null, moved: number, skipped: BatchResult['skipped'] = []): BatchResult =>
     ({ batch_id: id, title: 'Tidy-up', moved, headline: '', skipped, stopped: false });
-  const failed = { label: 'K - N', from: 'A', to: 'B', reason: 'failed', text: "Couldn't move it: the drive is full" };
-  const stopped = { label: 'L - C', from: 'A', to: 'B', reason: 'stopped', text: 'Not moved: the moves were stopped first' };
+  const failed = { label: 'K - N', from: 'A', to: 'B', reason: 'failed', tone: 'problem' as const, text: "Couldn't move it: the drive is full" };
+  const stopped = { label: 'L - C', from: 'A', to: 'B', reason: 'stopped', tone: 'warn' as const, text: 'Not moved: the moves were stopped first' };
   it('adds the batches of one job up', () => {
     const o = outcomeOf([r(7, 1), r(8, 2, [failed, stopped])]);
     expect(o).toMatchObject({ moved: 3, back: false, batchIds: [7, 8] });

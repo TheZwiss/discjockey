@@ -3266,7 +3266,7 @@
     },
     "ChangePreview": {
       "additionalProperties": false,
-      "description": "`preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error. Without it nothing is read: such a line is in `unknown`.",
+      "description": "`preview_playlist_change(lines, op, read_unread, files)`: what saving the playlist lines (or making the change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error. Without it nothing is read: such a line is in `unknown`. `files` (the save's answer to the save question) changes nothing but the `tidy` part's `count_text`.",
       "properties": {
         "changed": {
           "anyOf": [
@@ -3722,6 +3722,18 @@
       "additionalProperties": false,
       "description": "The files this change would put in another folder.",
       "properties": {
+        "count_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"{n} files move from A to B.\" over the files the answer to the save question moves: with no `files` the default save (every offered rename as one route of its files, then the ticked rows no offered rename carries), else that answer; null when it moves nothing (`leave`).",
+          "x-shown": true
+        },
         "headline": {
           "description": "\"{n} files would sit in a different folder\".",
           "type": "string",
@@ -3753,7 +3765,8 @@
         "headline",
         "rows",
         "rekordbox",
-        "undo_note"
+        "undo_note",
+        "count_text"
       ],
       "type": "object"
     },
@@ -14232,6 +14245,19 @@
           "type": "array",
           "x-shown": true
         },
+        "moved": {
+          "description": "The files moved over all the `batches`.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "moves_skipped": {
+          "description": "The moves not made in every batch, in batch order (the `skipped` above are the ones left out before it ran).",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "new_since_plan": {
           "description": "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when there are none.",
           "items": {
@@ -14248,6 +14274,23 @@
           "type": "array",
           "x-shown": true
         },
+        "undo_batch": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one batch Undo goes to when exactly one batch moved files, else null.",
+          "x-shown": false
+        },
+        "undo_list": {
+          "description": "More than one batch moved files: Undo opens Recent moves.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "version": {
           "description": "The playlists' new version.",
           "type": "string",
@@ -14256,7 +14299,11 @@
       },
       "required": [
         "version",
-        "batches"
+        "batches",
+        "moved",
+        "moves_skipped",
+        "undo_batch",
+        "undo_list"
       ],
       "type": "object"
     },
@@ -14272,6 +14319,19 @@
           "type": "array",
           "x-shown": true
         },
+        "moved": {
+          "description": "The files moved over all the `batches`.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "moves_skipped": {
+          "description": "The moves not made in every batch, in batch order (the `skipped` above are the ones left out before it ran).",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "new_since_plan": {
           "description": "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when there are none.",
           "items": {
@@ -14288,6 +14348,23 @@
           "type": "array",
           "x-shown": true
         },
+        "undo_batch": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one batch Undo goes to when exactly one batch moved files, else null.",
+          "x-shown": false
+        },
+        "undo_list": {
+          "description": "More than one batch moved files: Undo opens Recent moves.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "version": {
           "description": "The playlists' new version.",
           "type": "string",
@@ -14296,7 +14373,11 @@
       },
       "required": [
         "version",
-        "batches"
+        "batches",
+        "moved",
+        "moves_skipped",
+        "undo_batch",
+        "undo_list"
       ],
       "type": "object"
     },
@@ -15577,6 +15658,11 @@
           "description": "Where it would have gone.",
           "type": "string",
           "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "`problem` for `failed`, else `warn`.",
+          "x-shown": true
         }
       },
       "required": [
@@ -15584,6 +15670,7 @@
         "from",
         "to",
         "reason",
+        "tone",
         "text"
       ],
       "type": "object"
@@ -16985,6 +17072,14 @@
       ],
       "type": "object"
     },
+    "TidyGroup": {
+      "description": "Which group of the tidy list a row is in: `main` (moves by default), `yours` (the person put it there) or `skipped` (can't be moved).",
+      "enum": [
+        "main",
+        "yours",
+        "skipped"
+      ]
+    },
     "TidyItem": {
       "additionalProperties": false,
       "description": "One file of a tidy-up's plan (`tidy_preview` with a selection): what `tidy run --plan` holds a file against.",
@@ -17041,7 +17136,24 @@
       "additionalProperties": false,
       "description": "`tidy_preview()`: every file the playlist order puts somewhere else (\"Tidy up files\").",
       "properties": {
+        "count_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"{n} files move from A to B.\" over the files this answer moves: the rows ticked by default, with a selection the chosen rows that can move; null when none moves.",
+          "x-shown": true
+        },
         "empty": {
+          "description": "True exactly when `empty_text` is set.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "empty_text": {
           "anyOf": [
             {
               "type": "string"
@@ -17090,6 +17202,11 @@
           "type": "array",
           "x-shown": true
         },
+        "tickable": {
+          "description": "How many of the `rows` can be ticked (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
         "ticked": {
           "description": "How many rows are ticked by default.",
           "type": "integer",
@@ -17116,9 +17233,12 @@
       "required": [
         "rows",
         "ticked",
+        "tickable",
+        "count_text",
         "rekordbox",
         "undo_note",
         "empty",
+        "empty_text",
         "yours"
       ],
       "type": "object"
@@ -17127,7 +17247,24 @@
       "additionalProperties": false,
       "description": "`tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their plan, and the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan).",
       "properties": {
+        "count_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"{n} files move from A to B.\" over the files this answer moves: the rows ticked by default, with a selection the chosen rows that can move; null when none moves.",
+          "x-shown": true
+        },
         "empty": {
+          "description": "True exactly when `empty_text` is set.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "empty_text": {
           "anyOf": [
             {
               "type": "string"
@@ -17181,6 +17318,11 @@
           "type": "array",
           "x-shown": true
         },
+        "tickable": {
+          "description": "How many of the `rows` can be ticked (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
         "ticked": {
           "description": "How many rows are ticked by default.",
           "type": "integer",
@@ -17207,9 +17349,12 @@
       "required": [
         "rows",
         "ticked",
+        "tickable",
+        "count_text",
         "rekordbox",
         "undo_note",
         "empty",
+        "empty_text",
         "yours"
       ],
       "type": "object"
@@ -17295,6 +17440,16 @@
           "description": "The snapshot path the page sends back to `tidy_up` and `save_playlists`.",
           "type": "string",
           "x-shown": false
+        },
+        "from_text": {
+          "description": "`from` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "group": {
+          "$ref": "#/$defs/TidyGroup",
+          "description": "The group of the list it is in: `skipped` when `skip` is set, else `yours` when `yours`, else `main`.",
+          "x-shown": true
         },
         "hidden": {
           "description": "Whether the user hid the song.",
@@ -17415,6 +17570,11 @@
           "type": "string",
           "x-shown": true
         },
+        "to_text": {
+          "description": "`to` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
+        },
         "track_id": {
           "description": "The song's id.",
           "type": "string",
@@ -17455,10 +17615,13 @@
         "file_id",
         "from",
         "to",
+        "from_text",
+        "to_text",
         "from_path",
         "placed_by",
         "ticked",
         "yours",
+        "group",
         "skip",
         "by_rename"
       ],
@@ -20130,6 +20293,11 @@
           "type": "string",
           "x-shown": true
         },
+        "from_text": {
+          "description": "`from` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
+        },
         "kind": {
           "description": "`folder`: a folder rename going back.",
           "enum": [
@@ -20140,6 +20308,11 @@
         },
         "label": {
           "description": "The file's or folder's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "name_text": {
+          "description": "The row's name: a folder row \"{label}, the whole folder\", a file row its label.",
           "type": "string",
           "x-shown": true
         },
@@ -20159,6 +20332,11 @@
           "description": "Where it goes back to.",
           "type": "string",
           "x-shown": true
+        },
+        "to_text": {
+          "description": "`to` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
@@ -20167,6 +20345,9 @@
         "files",
         "from",
         "to",
+        "from_text",
+        "to_text",
+        "name_text",
         "skip"
       ],
       "type": "object"

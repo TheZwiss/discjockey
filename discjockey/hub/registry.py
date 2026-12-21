@@ -414,10 +414,10 @@ class ProgressReducer:
             f["step"] = event.step
         elif isinstance(event, ev.ReadingPlaylist):
             f.update(step="reading playlists", done=event.index - 1, total=event.total, item=event.folder)
-        elif isinstance(event, (ev.MovesProgress, ev.BatchProgress)):
-            f.update(done=event.done, total=event.total)
-            if isinstance(event, ev.BatchProgress):
-                f["item"] = event.name
+        elif isinstance(event, ev.MovesProgress):  # the job's numbers: a save runs several batches
+            f.update(done=event.job_done, total=event.job_total)
+        elif isinstance(event, ev.BatchProgress):
+            f.update(done=event.done, total=event.total, item=event.name)
         elif isinstance(event, ev.ImportProgress):
             f.update(step=event.phase, done=event.done, total=event.total)
         elif isinstance(event, ev.Message):

@@ -24,7 +24,7 @@ SAMPLES = [
     events.RunFinished(0, "/x/reports/2026-10-20_120000.md"),
     events.Message("info", "Reading your playlists..."),
     events.ReadingPlaylist(2, 7, "Powertrance"),
-    events.MovesProgress(4, 2, 9),
+    events.MovesProgress(4, 2, 9, 5, 12),
     events.BatchProgress(7, 1, 3, "t1", "Vatoz Locoz - Gimme Gimme"),
     events.ImportProgress("tags", 120, 4000, 2),
     jobs.JobStarted("job:00000007", "sync", None),

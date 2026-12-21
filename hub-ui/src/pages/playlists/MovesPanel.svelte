@@ -184,10 +184,10 @@
   {:else if tidy}
     {#if shows.tidyEmpty}
       <Surface kind="card" data-test="tidy-empty">
-        <EmptyState title={tidy.preview.empty ?? 'Every file is where the playlist order puts it.'} action={null} />
+        <EmptyState title={tidy.preview.empty_text ?? 'Every file is where the playlist order puts it.'} action={null} />
       </Surface>
-    {:else if tidy.preview.empty}
-      <NoteCard data-test="tidy-only-yours">{tidy.preview.empty}</NoteCard>
+    {:else if tidy.preview.empty_text}
+      <NoteCard data-test="tidy-only-yours">{tidy.preview.empty_text}</NoteCard>
     {/if}
   {:else if undo?.nothing_left}
     <NoteCard data-test="undo-nothing-left">{NOTHING_LEFT}</NoteCard>

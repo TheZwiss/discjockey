@@ -13,6 +13,7 @@ from __future__ import annotations
 import errno
 import sqlite3
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
@@ -232,6 +233,23 @@ def _close(paths: Paths, batch_id: int, started_by: str, now: Now, *, stopped: b
                        skipped=tuple(m for m in moves if m.state == "skipped"), stopped=stopped)
 
 
+def counted(emit: Emit, asked: int = 0) -> Emit:
+    """`emit` with every `MovesProgress` made the job's: `job_done` the moves handled over all the batches so far and
+    `job_total` the moves `asked` for (a job that runs several batches knows its total from the first event; the total
+    is never less than the batches' own, so it does not shrink). With one batch and nothing `asked` they are the batch's
+    own `done` and `total`."""
+    batches: dict[int, tuple[int, int]] = {}  # batch id -> (done, total) of its latest event
+
+    def counting(event: object) -> None:
+        if isinstance(event, MovesProgress):
+            batches[event.batch_id] = (event.done, event.total)
+            event = replace(event, job_done=sum(d for d, _ in batches.values()),
+                            job_total=max(asked, sum(t for _, t in batches.values())))
+        emit(event)
+
+    return counting
+
+
 def _run(paths: Paths, state: dict, batch_id: int, started_by: str, *, emit: Emit, token: CancelToken,
          now: Now) -> BatchResult:
     """Every planned move of the batch, in order: Stop is checked before each; each one is done (a file's by
@@ -256,7 +274,7 @@ def _run(paths: Paths, state: dict, batch_id: int, started_by: str, *, emit: Emi
                     db.skip_move(conn, m.id, *skip)
             if skip is None and m.kind == "folder" and (warning := _playlist_follows(paths, m)):
                 emit(Message("warning", warning))
-            emit(MovesProgress(batch_id, n, len(planned)))
+            emit(MovesProgress(batch_id, n, len(planned), n, len(planned)))
     except Cancelled:
         raise Stopped(_close(paths, batch_id, started_by, now, stopped=True)) from None
     return _close(paths, batch_id, started_by, now, stopped=False)

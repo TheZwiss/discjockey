@@ -7,7 +7,7 @@ those of `docs/hub-bridge-contract.md` ("Tidy-up and the move log", "Read with n
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import CardTone, Confirm, Empty, FailNext, PlaylistLine, PlaylistService, Result, Tone, TrackRow
+from .common import CardTone, Confirm, Empty, FailNext, MarkTone, PlaylistLine, PlaylistService, Result, Tone, TrackRow
 from .kernel import F, alias, shape
 from .library import Browser, Crate, LibraryView, PlaylistInfo, PlaylistTrack, Service
 from .todo import AiffBatchResult, CdjWords, UndoResult
@@ -676,6 +676,11 @@ RenameOffer = _record(
 
 # --- the move log and the tidy-up (the ones the tidy preview and the playlist-change preview share) ---
 
+TidyGroup = alias("TidyGroup", Literal["main", "yours", "skipped"],
+                  doc="Which group of the tidy list a row is in: `main` (moves by default), `yours` (the person put it "
+                      "there) or `skipped` (can't be moved).")
+
+
 @shape
 class TidySkip(TypedDict):
     """Why a file can't be moved."""
@@ -690,12 +695,16 @@ TidyRow = _extend(TrackRow, "TidyRow", "One file a tidy-up could move: a track r
     "from": Annotated[str, F("The folder it is in, relative to `Library/` (`\"\"` is `Library` itself, shown "
                              "\"Library\").")],
     "to": Annotated[str, F("The folder the playlist order puts it in, relative to `Library/`.")],
+    "from_text": Annotated[str, F("`from` as the page says it: \"Library\" for `\"\"`, else the folder.")],
+    "to_text": Annotated[str, F("`to` as the page says it: \"Library\" for `\"\"`, else the folder.")],
     "from_path": Annotated[str, F("The snapshot path the page sends back to `tidy_up` and `save_playlists`.",
                                   shown=False)],
     "placed_by": Annotated[Literal["app", "user", "import"], F("Who put the file where it is.")],
     "ticked": Annotated[bool, F("Moves by default: no `skip` and placed by the app.")],
     "yours": Annotated[bool, F("Placed by the user or an import: the page marks it \"You put this here\" and lists "
                                "it apart.")],
+    "group": Annotated[TidyGroup, F("The group of the list it is in: `skipped` when `skip` is set, else `yours` when "
+                                    "`yours`, else `main`.")],
     "skip": Annotated[TidySkip | None, F("Why it can't be moved, else null.")],
     "by_rename": Annotated[str | None, F("Save preview only: the old folder name whose rename on disk would put the "
                                          "file at its target; null in `tidy_preview`.")],
@@ -734,10 +743,15 @@ class TidyPreview(TypedDict):
     """`tidy_preview()`: every file the playlist order puts somewhere else (\"Tidy up files\")."""
     rows: Annotated[list[TidyRow], F("The files a tidy-up could move; with a selection only the chosen rows.")]
     ticked: Annotated[int, F("How many rows are ticked by default.")]
+    tickable: Annotated[int, F("How many of the `rows` can be ticked (those with no `skip`).")]
+    count_text: Annotated[str | None, F("\"{n} files move from A to B.\" over the files this answer moves: the rows ticked by "
+                                        "default, with a selection the chosen rows that can move; null when none "
+                                        "moves.")]
     rekordbox: Annotated[list[str], F("Two lines for the confirmation.")]
     undo_note: Annotated[str, F("\"You can undo this afterwards.\"")]
-    empty: Annotated[str | None, F("Null, or the text shown instead of the list (nothing out of place, or only `yours` "
-                                   "rows left: the button then stays usable).")]
+    empty: Annotated[bool, F("True exactly when `empty_text` is set.")]
+    empty_text: Annotated[str | None, F("Null, or the text shown instead of the list (nothing out of place, or only "
+                                        "`yours` rows left: the button then stays usable).")]
     yours: Annotated[TidyYours | None, F("The \"You put these here\" group; null when no row is `yours`.")]
     items: NotRequired[Annotated[list[TidyItem], F("With a selection: one per chosen row, the dry run's plan.")]]
     next: NotRequired[Annotated[list[FailNext], F("Without a selection: the dry runs that make a plan, for the files a "
@@ -783,6 +797,9 @@ UndoRow = _record("UndoRow", "One move an undo would make.", {
                                      "carried; null for a file row.")],
     "from": Annotated[str, F("Where it is now.")],
     "to": Annotated[str, F("Where it goes back to.")],
+    "from_text": Annotated[str, F("`from` as the page says it: \"Library\" for `\"\"`, else the folder.")],
+    "to_text": Annotated[str, F("`to` as the page says it: \"Library\" for `\"\"`, else the folder.")],
+    "name_text": Annotated[str, F("The row's name: a folder row \"{label}, the whole folder\", a file row its label.")],
     "skip": Annotated[UndoSkip | None, F("Why it can't go back, else null.")],
 })
 
@@ -811,6 +828,7 @@ SkippedMove = _record("SkippedMove", "A move that was not made.", {
     "from": Annotated[str, F("Where it is.")],
     "to": Annotated[str, F("Where it would have gone.")],
     "reason": Annotated[str, F("The code.")],
+    "tone": Annotated[MarkTone, F("`problem` for `failed`, else `warn`.")],
     "text": Annotated[str, F("The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` "
                              "\"Nothing to move: the playlist order doesn't put it anywhere else now\", `changed` "
                              "\"Changed since the list was shown\", `failed` \"Couldn't move it: {why}\" and `stopped` "
@@ -844,6 +862,12 @@ class SavePlaylistsResult(TypedDict):
         "The folder renames and file moves the save was told to make that changed since the plan (or, without a plan, "
         "since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the moves "
         "that failed when run. Absent when there are none; the outcome is then `partial`.")]]
+    moved: Annotated[int, F("The files moved over all the `batches`.")]
+    moves_skipped: Annotated[list[SkippedMove], F("The moves not made in every batch, in batch order (the `skipped` "
+                                                  "above are the ones left out before it ran).")]
+    undo_batch: Annotated[int | None, F("The one batch Undo goes to when exactly one batch moved files, else null.",
+                                        shown=False)]
+    undo_list: Annotated[bool, F("More than one batch moved files: Undo opens Recent moves.")]
     new_since_plan: NotRequired[Annotated[list[str], F(
         "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when "
         "there are none.")]]
@@ -892,6 +916,10 @@ class ChangePreviewTidy(TypedDict):
     rekordbox: Annotated[list[str], F("What to tell the person about rekordbox when the files move (the same notes as "
                                       "the tidy-up preview's).")]
     undo_note: Annotated[str, F("That the move can be undone afterwards.")]
+    count_text: Annotated[str | None, F("\"{n} files move from A to B.\" over the files the answer to the save question "
+                                        "moves: with no `files` the default save (every offered rename as one route of "
+                                        "its files, then the ticked rows no offered rename carries), else that answer; "
+                                        "null when it moves nothing (`leave`).")]
 
 
 SaveItem = _record("SaveItem", "One choice the save question offers: a folder rename or a file move, with the id "
@@ -945,10 +973,11 @@ MoveRoute = _record("MoveRoute", "The tracks without a file that land in another
 
 @shape
 class ChangePreview(TypedDict):
-    """`preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op` to
+    """`preview_playlist_change(lines, op, read_unread, files)`: what saving the playlist lines (or making the change `op` to
     the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through
     its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an
-    error. Without it nothing is read: such a line is in `unknown`."""
+    error. Without it nothing is read: such a line is in `unknown`. `files` (the save's answer to the save question) changes
+    nothing but the `tidy` part's `count_text`."""
     kind: Annotated[ChangeKind, F("What the edit does.")]
     headline: Annotated[str, F("Ready to show.")]
     folders: Annotated[list[ChangePreviewFolder], F("The folders the change touches, each with its counts; `shown` says "

@@ -39,7 +39,7 @@ import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SW
 import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
-  tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
+  counted, saveCount, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
 import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, SKIP_WORDS as AIFF_SKIP_WORDS, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
@@ -1134,7 +1134,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     // the window sends its lines, an `add` or `rename` `op` on them (the engine refuses with the list's own words and
     // answers the lines after the change) and `read_unread`; the command line's other ops are not part of the fake
-    async preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean) {
+    async preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean, files?: SaveFiles | null) {
       // as the engine: only a preview that reads (`read_unread`) is refused while a sync runs, and before the change is made
       const block = read_unread ? networkBlock() : null;
       if (block) return block;
@@ -1142,7 +1142,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const made = op ? applyOp(base, op, LINK_REFUSED) : null;
       if (made && !made.ok) return fail('refused', made.message);
       const asked = made ? made.lines : base;
-      return later(300, () => ok(changePreview(asked, made ? made.changed : null)));
+      return later(300, () => ok(changePreview(asked, made ? made.changed : null, files)));
     },
 
     async start_sync(plan_id, selected, _how_many) {   // `how_many` is the command line's: the window sends its ticks
@@ -1204,7 +1204,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           // as the real setup_status, which reads playlists.txt: a saved list counts as "playlists added"
           s.setup = { ...s.setup, playlists: s.playlists.length > 0 };
           s.read_status = { ...s.read_status, lines_changed: true };
-          if (!choice) return finish(true, { version: versionHash(), batches: [] });
+          if (!choice) return finish(true, saveResult(versionHash(), []));
           // the songs get their new folder; their files stay until moved, and a file left in place is the user's own
           for (const t of s.tracks) {
             const m = moved.get(t.track_id);
@@ -1216,22 +1216,23 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
               if (choice.choice === 'leave' && !s.tidy.placed[t.track_id]) s.tidy.placed[t.track_id] = 'user';
             }
           }
-          if (choice.choice === 'leave') return finish(true, { version: versionHash(), batches: [] });
+          if (choice.choice === 'leave') return finish(true, saveResult(versionHash(), []));
           // as the real backend: a Stop before the moves start leaves the file saved and no batch run
-          if (wait.stopped) return finish(false, { version: versionHash(), batches: [] }, 'stopped', 'Stopped. Nothing was left half-done.');
+          if (wait.stopped) return finish(false, saveResult(versionHash(), []), 'stopped', 'Stopped. Nothing was left half-done.');
+          const job = counted(emit, choice.renames.length + choice.moves.length);  // the moves asked: the job's total from its first event
           moveJob(finish, async (run) => {
             const out: { result: BatchResult; stopped: boolean }[] = [];
             for (const [was, now] of choice.renames) {
-              const r = await runBatch(s, emit, run, 250 / speed, 'rename', [planRename(s, was, now)], { about: { from: was, to: now } });
+              const r = await runBatch(s, job, run, 250 / speed, 'rename', [planRename(s, was, now)], { about: { from: was, to: now } });
               out.push(r);
               if (r.stopped) return out;
             }
             const accept = new Map([...before].filter(([id]) => moved.has(id)));
             const sent = choice.moves.filter(([id]) => { const t = trackOfId(s, id); return !t || outOfPlace(t); });
             const plan = planTidy(s, sent, accept);
-            if (plan.length) out.push(await runBatch(s, emit, run, 250 / speed, 'save', plan));
+            if (plan.length) out.push(await runBatch(s, job, run, 250 / speed, 'save', plan));
             return out;
-          }, (batches) => ({ version: versionHash(), batches }));
+          }, (batches) => saveResult(versionHash(), batches));
         }, 500 / speed);
       });
       if (started.ok) savePending = wait;  // from now on a Stop reaches it, also before the job's first tick
@@ -1242,7 +1243,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!sent) return fail('refused', 'Each file to move needs its number and where it is now.');
       if (!sent.length) return fail('refused', NOTHING_CHOSEN);
       return startJob('tidy', null, (finish) => moveJob(finish, async (run) =>
-        [await runBatch(s, emit, run, 250 / speed, 'tidy', planTidy(s, sent))], (batches) => batches[0]));
+        [await runBatch(s, counted(emit), run, 250 / speed, 'tidy', planTidy(s, sent))], (batches) => batches[0]));
     },
     async undo_moves(batch_id: number) {
       const b = Number.isInteger(batch_id) ? s.tidy.batches.find((x) => x.id === batch_id) : undefined;
@@ -1250,7 +1251,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const by = undoneBy(s, b);
       if (by !== null) return fail('refused', undoneAlready(by));
       return startJob('undo_moves', null, (finish) => moveJob(finish, async (run) =>
-        [await runBatch(s, emit, run, 250 / speed, 'undo', planUndo(s, b), { undoes: b.id })],
+        [await runBatch(s, counted(emit), run, 250 / speed, 'undo', planUndo(s, b), { undoes: b.id })],
       (batches) => batches[0]));
     },
     // issue 43, 51: Download again / Don't want it, as the engine answers them (fake/missingFiles.ts); an unknown action
@@ -1900,19 +1901,23 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return null;
   }
 
-  function changePreview(lines: PlaylistLine[], changed: PlaylistLine | null = null): ChangePreview {
+  function changePreview(lines: PlaylistLine[], changed: PlaylistLine | null = null, files?: SaveFiles | null): ChangePreview {
     const { reroutes, ...answer } = changeAnswer(lines);
     // the engine's views.playlist_change: the folders with their delta and whether to show it, the reroutes by route,
     // the words of the panel's heads and the line the change wrote
     const folders = changeFolders(answer.folders, lines);
-    return { ...answer, folders, folders_text: foldersChange(folders.filter((f) => f.shown).length),
+    const items = saveItems(answer);
+    // the count line is the answer to the save question's: the default save, or `files` (api.save_count)
+    const tidy = answer.tidy && { ...answer.tidy, count_text: saveCount(items, files) };
+    return { ...answer, tidy, folders, folders_text: foldersChange(folders.filter((f) => f.shown).length),
       routes: moveRoutes(reroutes), reroutes_text: tracksMove(reroutes.length), unknown_text: unknownText(answer.unknown),
-      checklist_text: checklistText(answer.checklist), changed, items: saveItems(answer) };
+      checklist_text: checklistText(answer.checklist), changed, items };
   }
 
   function changeAnswer(lines: PlaylistLine[]): Omit<ChangePreview, 'items' | 'folders' | 'folders_text' | 'routes' | 'reroutes_text'
-    | 'unknown_text' | 'checklist_text' | 'changed'>
-    & { folders: { folder: string; before: number; after: number }[]; reroutes: ChangeReroute[] } {
+    | 'unknown_text' | 'checklist_text' | 'changed' | 'tidy'>
+    & { folders: { folder: string; before: number; after: number }[]; reroutes: ChangeReroute[];
+      tidy: Omit<NonNullable<ChangePreview['tidy']>, 'count_text'> | null } {
     const checklist = (n: number, moves: boolean) => [n ? `${n} download${n === 1 ? '' : 's'}, counted toward your Qobuz limit`
       : 'No downloads, no Qobuz quota used', 'Nothing is deleted',
     ...(moves ? ['Files move only if you choose to', 'Moves can be undone on this page'] : ['Happens at the next sync, not right away'])];

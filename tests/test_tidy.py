@@ -84,8 +84,8 @@ def test_a_batch_moves_the_sent_files_and_their_rows_follow(paths):
     assert [after["tracks"][k]["path"] for k in ("s1", "s2")] == ["Library/A/A - s1.aiff", "Library/A/A - s2.aiff"]
     assert (paths.library / "A" / "A - s2.aiff").read_bytes() == b"audio of s2"  # the same file, the same name
     assert placed(paths, "s2") == "app"  # a file a tidy-up moves follows the order from then on
-    assert [e for e in progress if isinstance(e, MovesProgress)] == [MovesProgress(result.batch_id, 1, 2),
-                                                                     MovesProgress(result.batch_id, 2, 2)]
+    assert [e for e in progress if isinstance(e, MovesProgress)] == [MovesProgress(result.batch_id, 1, 2, 1, 2),
+                                                                     MovesProgress(result.batch_id, 2, 2, 2, 2)]
     log = moves_of(paths, result.batch_id)
     assert [(m.state, m.placed_before, m.placed_after) for m in log] == [("done", "app", "app"),
                                                                          ("done", "user", "app")]

@@ -394,13 +394,21 @@
         },
         "total": {
           "type": "integer"
+        },
+        "job_done": {
+          "type": "integer"
+        },
+        "job_total": {
+          "type": "integer"
         }
       },
       "required": [
         "type",
         "batch_id",
         "done",
-        "total"
+        "total",
+        "job_done",
+        "job_total"
       ],
       "additionalProperties": false
     },

@@ -13,7 +13,7 @@ the USB step where the check has one: `report.usb_step`). The track's name is it
 command."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 
 from . import convert, rbstep, report
@@ -1657,3 +1657,38 @@ def reopen_text(waiting: str, quitting: bool) -> str:
 def tools_back_title(version: str) -> str:
     """The question before Go back: which yt-dlp it goes back to."""
     return f"Go back to yt-dlp {version}?"
+
+
+# --- Tidy-up (phase 6, V6.11) ---
+
+LIBRARY_PLACE = "Library"  # the Library folder itself, where a path relative to `Library/` is ""
+
+
+def library_place(folder: str) -> str:
+    """A folder as the page says it: `""` (the Library folder itself) is "Library", any other is its own name."""
+    return folder or LIBRARY_PLACE
+
+
+def tidy_count(pairs: Sequence[tuple[str, str, int]]) -> str | None:
+    """The line over the files a tidy-up or a save moves, from `(from, to, how many)` of each route in order of
+    appearance, or None when no file moves. One route: "8 files move from A to B."; two or three: "2 files move: 1 from
+    A to B, 1 from C to D."; more: "4 files move between 5 folders." (the folders are counted by name, once each)."""
+    n = sum(count for _, _, count in pairs)
+    if not n:
+        return None
+    verb = plural(n, "1 file moves", "{n} files move")
+
+    def route(frm: str, to: str) -> str:
+        return f"from {library_place(frm)} to {library_place(to)}"
+
+    if len(pairs) == 1:
+        return f"{verb} {route(pairs[0][0], pairs[0][1])}."
+    if len(pairs) <= 3:
+        return f"{verb}: " + ", ".join(f"{count} {route(frm, to)}" for frm, to, count in pairs) + "."
+    folders = {folder for frm, to, _ in pairs for folder in (frm, to)}
+    return f"{verb} between {len(folders)} folders."
+
+
+def undo_row_name(label: str, kind: str) -> str:
+    """The name of a row of an undo: a folder says so ("Sets_2025, the whole folder"), a file is its "Artist - Title"."""
+    return f"{label}, the whole folder" if kind == "folder" else label

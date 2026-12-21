@@ -13,7 +13,7 @@ import pytest
 from discjockey import accounts, words
 from discjockey import playlists_file as pf
 from discjockey.hub import views
-from discjockey.hub.api import rows_from
+from discjockey.hub.api import rows_from, save_count as api_save_count
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
 
@@ -86,6 +86,17 @@ REGISTRY = {
     "tool_value": lambda tool: words.tool_value(tool["version"], tool["source"]),
     "tools_change_lines": words.tools_change_lines,
     "reopen": views.reopen,
+    # Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone
+    "tidy_rows": lambda preview: {
+        "rows": [{"group": views.tidy_group(r["yours"], r["skip"] is not None), "from_text": words.library_place(r["from"]),
+                  "to_text": words.library_place(r["to"])} for r in preview["rows"]],
+        **views.tidy_facts(preview["rows"], preview["rows"], "items" in preview)},
+    "tidy_count": lambda items: words.tidy_count(views.tidy_pairs(items)),
+    "save_count": api_save_count,
+    "save_outcome": views.save_outcome,
+    "undo_rows": lambda preview: [{"from_text": words.library_place(r["from"]), "to_text": words.library_place(r["to"]),
+                                   "name_text": words.undo_row_name(r["label"], r["kind"])} for r in preview["rows"]],
+    "skip_tone": views.skip_tone,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check, checked: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},

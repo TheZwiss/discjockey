@@ -13,7 +13,9 @@ import { chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords,
 import { aboutLine, updateLink } from '../../appUpdate';
 import { TOOL_PURPOSE } from '../../../pages/setup/setupModel';
 import { likedPanel, needsReopen, reopenNote, rowLine, spotifyState, toolsCard, updateLines, type RowContext } from '../../../pages/settings/settingsModel';
-import type { AccountCheck, Browser, DownloadsView, DownloadTool, FindLogins, LoginBrowser, Service, SetupStatus } from '../types';
+import { countLine, folderName, groups, outcomeOf, pairsOf, resultUndo, skipTone, tickable, tickedRows, undoRowName,
+  initialTicks } from '../../../pages/playlists/tidyModel';
+import type { AccountCheck, TidyRow, BatchResult, Browser, DownloadsView, DownloadTool, FindLogins, LoginBrowser, Service, SetupStatus } from '../types';
 import { BROWSER_NAMES } from './browsers';
 import { withWords, type DownloadsFacts } from './accountWords';
 import { CASES, type ParityCase } from './parityCases';
@@ -30,7 +32,10 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'sign_out_confirm' /* accountFlow.signOut asks inline */,
   // the window's rowLine builds an account row from a DownloadsView's states, which these cases do not carry (they pin the
   // engine's row facts as sent); settingsModel.test.ts holds the window's own row cases
-  'settings_rows']);
+  'settings_rows',
+  // the window's saveCount counts its own ticks and switches; the engine's counts the answer a command line gives
+  // (`--no-rename`, `--no-move`), which the window has no state for
+  'save_count']);
 
 /** The cases where the engine's rule differs from the window's on purpose (the Premium rung follows `download_account`,
  *  the window's `downloadState` only turns a YouTube `no_premium` into `off`): a liked-only YouTube login that is not
@@ -69,6 +74,18 @@ function offerFields(service: AccountService, o: Offer, defaultName: string | nu
 const logins = (browsers: LoginBrowser[]) => ({ browsers }) as FindLogins;
 const defaultOf = (browsers: LoginBrowser[]) => browsers.find((b) => b.default)?.name ?? null;
 const nowOf = (today: string) => { const [y, m, d] = today.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+
+/** The window's tidy functions on the case's rows: its groups, its places and its count line. */
+const tidyOf = (p: { rows: TidyRow[]; items?: unknown }) => {
+  const rows = p.rows.map((r, i) => ({ ...r, file_id: i + 1 }));  // the window ticks by file id; the cases name none
+  const g = groups(rows);
+  const moving = 'items' in p ? tickable(rows) : tickedRows(rows, initialTicks(rows));
+  return {
+    rows: rows.map((r) => ({ group: g.skipped.includes(r) ? 'skipped' : g.yours.includes(r) ? 'yours' : 'main',
+      from_text: folderName(r.from), to_text: folderName(r.to) })),
+    tickable: tickable(rows).length, count_text: countLine(pairsOf(moving)),
+  };
+};
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -149,6 +166,16 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const note = (quitting: boolean) => (card.waiting ? reopenNote(card.waiting, null, quitting).text : null);
     return { needs_reopen: needsReopen(card, false), reopen_text: note(false), reopen_quit_text: note(true) };
   },
+  tidy_rows: tidyOf,
+  tidy_count: (items: { from: string; to: string; n?: number }[]) => countLine(pairsOf(items)),
+  save_outcome(batches: BatchResult[]) {
+    const o = outcomeOf(batches), undo = resultUndo(o);
+    return { moved: o.moved, moves_skipped: o.skipped, undo_batch: undo !== null && undo !== 'list' ? undo.batch : null,
+      undo_list: undo === 'list' };
+  },
+  undo_rows: (p: { rows: { label: string; kind: 'file' | 'folder'; from: string; to: string }[] }) => p.rows.map((r) => ({
+    from_text: folderName(r.from), to_text: folderName(r.to), name_text: undoRowName(r) })),
+  skip_tone: (move: { reason: string }) => skipTone(move.reason),
   check_tone(service: AccountService, browser: Browser, profile: string | null, check: Pick<AccountCheck, 'ok' | 'problem'>, checked: Browser[]) {
     const retry: Offer = { kind: 'none', browser, browserName: BROWSER_NAMES[browser], profile, profileName: null, searched: [] };
     const next = checkPhase({ ...check, kbps: null, message: '', tone: 'good' }, retry);

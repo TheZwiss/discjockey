@@ -3,10 +3,11 @@ import Ajv2020 from 'ajv/dist/2020';
 import schema from '$fixtures/hub_events.schema.json';
 import syncRaw from '$fixtures/hub_events_sync.jsonl?raw';
 import stoppedRaw from '$fixtures/hub_events_stopped.jsonl?raw';
+import movesRaw from '$fixtures/hub_events_moves.jsonl?raw';
 import { ACTION_FIELDS, EVENT_FIELDS, EVENT_TYPES, RESULT_FIELDS, TRACK_FIELDS } from './events';
 
 const lines = (raw: string) => raw.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
-const streams = { sync: lines(syncRaw), stopped: lines(stoppedRaw) };
+const streams = { sync: lines(syncRaw), stopped: lines(stoppedRaw), moves: lines(movesRaw) };
 const all = [...streams.sync, ...streams.stopped];
 
 describe('event schema', () => {

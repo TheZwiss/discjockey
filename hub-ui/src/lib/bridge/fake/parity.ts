@@ -7,6 +7,8 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   zoneRows } from './limitsWords';
 import { accountView, checkResult, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
+import { libraryPlace, saveCount, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs, undoRowName } from './tidy';
+import type { SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -80,4 +82,14 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   tool_value: (t: { version: string | null; source: string }) => toolValue(t.version, t.source),
   tools_change_lines: toolsChangeLines,
   reopen,
+  // Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone
+  tidy_rows: (p: { rows: TidyRow[]; items?: unknown }) => ({
+    rows: p.rows.map((r) => ({ group: tidyGroup(r.yours, r.skip !== null), from_text: libraryPlace(r.from), to_text: libraryPlace(r.to) })),
+    ...tidyFacts(p.rows, p.rows, 'items' in p) }),
+  tidy_count: (items: { from: string; to: string; n?: number }[]) => tidyCount(tidyPairs(items)),
+  save_count: (answer: { items: SaveItem[] }, files: SaveFiles | null) => saveCount(answer.items, files),
+  save_outcome: saveOutcome,
+  undo_rows: (p: { rows: UndoRow[] }) => p.rows.map((r) => ({ from_text: libraryPlace(r.from), to_text: libraryPlace(r.to),
+    name_text: undoRowName(r.label, r.kind) })),
+  skip_tone: skipTone,
 };

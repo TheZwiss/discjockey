@@ -4222,6 +4222,11 @@ export type RenameOffer = {
   /** The choice's detail ("One folder move instead of {n} file moves."). */
   detail: string;
 };
+/**
+ * Which group of the tidy list a row is in: `main` (moves by default), `yours` (the person put it there) or
+ * `skipped` (can't be moved).
+ */
+export type TidyGroup = 'main' | 'yours' | 'skipped';
 /** Why a file can't be moved. */
 export type TidySkip = {
   /** The code. */
@@ -4242,6 +4247,10 @@ export type TidyRow = TrackRow & {
   from: string;
   /** The folder the playlist order puts it in, relative to `Library/`. */
   to: string;
+  /** `from` as the page says it: "Library" for `""`, else the folder. */
+  from_text: string;
+  /** `to` as the page says it: "Library" for `""`, else the folder. */
+  to_text: string;
   /** The snapshot path the page sends back to `tidy_up` and `save_playlists`. */
   from_path: string;
   /** Who put the file where it is. */
@@ -4250,6 +4259,8 @@ export type TidyRow = TrackRow & {
   ticked: boolean;
   /** Placed by the user or an import: the page marks it "You put this here" and lists it apart. */
   yours: boolean;
+  /** The group of the list it is in: `skipped` when `skip` is set, else `yours` when `yours`, else `main`. */
+  group: TidyGroup;
   /** Why it can't be moved, else null. */
   skip: TidySkip | null;
   /**
@@ -4295,15 +4306,24 @@ export type TidyPreview = {
   rows: TidyRow[];
   /** How many rows are ticked by default. */
   ticked: number;
+  /** How many of the `rows` can be ticked (those with no `skip`). */
+  tickable: number;
+  /**
+   * "{n} files move from A to B." over the files this answer moves: the rows ticked by default, with a
+   * selection the chosen rows that can move; null when none moves.
+   */
+  count_text: string | null;
   /** Two lines for the confirmation. */
   rekordbox: string[];
   /** "You can undo this afterwards." */
   undo_note: string;
+  /** True exactly when `empty_text` is set. */
+  empty: boolean;
   /**
    * Null, or the text shown instead of the list (nothing out of place, or only `yours` rows left: the button
    * then stays usable).
    */
-  empty: string | null;
+  empty_text: string | null;
   /** The "You put these here" group; null when no row is `yours`. */
   yours: TidyYours | null;
   /** With a selection: one per chosen row, the dry run's plan. */
@@ -4364,6 +4384,12 @@ export type UndoRow = {
   from: string;
   /** Where it goes back to. */
   to: string;
+  /** `from` as the page says it: "Library" for `""`, else the folder. */
+  from_text: string;
+  /** `to` as the page says it: "Library" for `""`, else the folder. */
+  to_text: string;
+  /** The row's name: a folder row "{label}, the whole folder", a file row its label. */
+  name_text: string;
   /** Why it can't go back, else null. */
   skip: UndoSkip | null;
 };
@@ -4406,6 +4432,8 @@ export type SkippedMove = {
   to: string;
   /** The code. */
   reason: string;
+  /** `problem` for `failed`, else `warn`. */
+  tone: MarkTone;
   /**
    * The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` "Nothing to move:
    * the playlist order doesn't put it anywhere else now", `changed` "Changed since the list was shown",
@@ -4452,6 +4480,17 @@ export type SavePlaylistsResult = {
    * moves that failed when run. Absent when there are none; the outcome is then `partial`.
    */
   skipped?: SkippedMove[];
+  /** The files moved over all the `batches`. */
+  moved: number;
+  /**
+   * The moves not made in every batch, in batch order (the `skipped` above are the ones left out before it
+   * ran).
+   */
+  moves_skipped: SkippedMove[];
+  /** The one batch Undo goes to when exactly one batch moved files, else null. */
+  undo_batch: number | null;
+  /** More than one batch moved files: Undo opens Recent moves. */
+  undo_list: boolean;
   /**
    * The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent
    * when there are none.
@@ -4507,6 +4546,12 @@ export type ChangePreviewTidy = {
   rekordbox: string[];
   /** That the move can be undone afterwards. */
   undo_note: string;
+  /**
+   * "{n} files move from A to B." over the files the answer to the save question moves: with no `files` the
+   * default save (every offered rename as one route of its files, then the ticked rows no offered rename
+   * carries), else that answer; null when it moves nothing (`leave`).
+   */
+  count_text: string | null;
 };
 /**
  * One choice the save question offers: a folder rename or a file move, with the id `--rename`, `--move`,
@@ -4579,10 +4624,11 @@ export type MoveRoute = {
   tracks: ChangeReroute[];
 };
 /**
- * `preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op`
- * to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once
- * through its service's reader; a service that is not connected, or a playlist its service won't show, is
- * skipped without an error. Without it nothing is read: such a line is in `unknown`.
+ * `preview_playlist_change(lines, op, read_unread, files)`: what saving the playlist lines (or making the
+ * change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet
+ * is read once through its service's reader; a service that is not connected, or a playlist its service won't
+ * show, is skipped without an error. Without it nothing is read: such a line is in `unknown`. `files` (the
+ * save's answer to the save question) changes nothing but the `tidy` part's `count_text`.
  */
 export type ChangePreview = {
   /** What the edit does. */

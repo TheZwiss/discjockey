@@ -2,8 +2,8 @@
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import { isoLocal, pathOf, type FakeMove, type FakeState, type FakeTrack } from '$lib/bridge/fake/data';
 import { undoCounts, undoGoing } from '$lib/bridge/fake/playlists';
-import { hasFile, outOfPlace } from '$lib/bridge/fake/tidy';
-import type { UndoPreview } from '$lib/bridge/types';
+import { hasFile, libraryPlace, outOfPlace, undoRowName } from '$lib/bridge/fake/tidy';
+import type { UndoPreview, UndoRow } from '$lib/bridge/types';
 
 // playlists.txt gets changed in a text editor after the page loaded it (the next save is refused with `changed`)
 const changedElsewhere = new WeakSet<FakeState>();
@@ -105,7 +105,7 @@ const fake: PageFake = {
       const r = await base(batch_id);
       if (!r.ok || !undoSkips.has(ctx.s) || batch_id !== 1) return r;
       const name = (i: number) => { const t = ctx.s.tracks[i]; return `${t.artist} - ${t.title}`; };
-      const skips: UndoPreview['rows'] = [
+      const skips: UndoPreview['rows'] = ([
         { kind: 'file', files: null, label: name(3), from: 'Hard_Bounce', to: 'Bouncy', skip: { reason: 'moved_on', text: 'Moved or changed since' } },
         { kind: 'file', files: null, label: name(5), from: 'Bouncy', to: 'Powertrance',
           skip: { reason: 'place_taken', text: 'Another file is in its old place now' } },
@@ -118,7 +118,8 @@ const fake: PageFake = {
           skip: { reason: 'place_taken', text: 'Another playlist is called Old_Sets now.' } },
         { kind: 'folder', files: 7, label: 'Sets_2025', from: 'Sets_2025', to: 'Old_Sets',
           skip: { reason: 'playlist_renamed', text: "The playlist isn't called Sets_2025 any more" } },
-      ];
+      ] as Omit<UndoRow, 'from_text' | 'to_text' | 'name_text'>[]).map((x) => ({ ...x, from_text: libraryPlace(x.from),
+        to_text: libraryPlace(x.to), name_text: undoRowName(x.label, x.kind) }));
       const rows = [...r.rows.filter((x) => !x.skip), ...skips];
       const [going, skipped] = undoCounts(rows);
       return { ...r, rows, going, skipped, nothing_left: going === 0, going_text: undoGoing(going, rows.length) };
@@ -128,8 +129,8 @@ const fake: PageFake = {
       const r = await base();
       return r.ok && !ctx.s.playlists.length ? { ...r, overlaps: [], overlap_cards: [] } : r;
     },
-    preview_playlist_change: (ctx, base) => async (lines, op, read_unread) => {
-      const r = await base(lines, op, read_unread);
+    preview_playlist_change: (ctx, base) => async (lines, op, read_unread, files) => {
+      const r = await base(lines, op, read_unread, files);
       const out = r.ok && previewProblem.has(ctx.s) ? { ...r, problem: PROBLEM } : r;
       return slowPreview.has(ctx.s) ? ctx.later(2200, () => out) : out;
     },
