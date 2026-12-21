@@ -33,7 +33,8 @@ SAMPLES = [
     jobs.FileDropped("Get Naughty (Extended Mix).wav", "/Users/you/Downloads/Get Naughty (Extended Mix).wav", True, ""),
     jobs.SignInPhase("youtube", "waiting", "chrome", "Chrome", "Waiting for your sign-in in Chrome…",
                      {"kind": "none", "browser": "chrome", "browser_name": "Chrome", "searched": ["Chrome"]}),
-    jobs.AppUpdate("available", "1.0.0", "1.1.0", "https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0"),
+    jobs.AppUpdate("available", "1.0.0", "1.1.0", "https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0",
+                   "1.1 is available", "Discjockey 1.1 is available"),
     jobs.DrivesChanged(1),
 ]
 

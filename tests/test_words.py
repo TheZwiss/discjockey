@@ -223,3 +223,26 @@ def test_the_browser_menu_marks_a_row_and_a_sign_in_says_where_it_stands():
     assert words.login_choice_label("Chrome", "Work") == "Chrome · Work" and words.login_choice_label("Safari", None) == "Safari"
     assert words.sign_in_phase("waiting", "Chrome") == "Waiting for your sign-in in Chrome…"
     assert words.sign_in_phase("checking", "Chrome") == "Checking one song…"
+
+
+def test_a_path_shows_the_home_folder_as_a_tilde_and_only_for_that_folder():
+    assert words.short_path("/Users/you/Music/Discjockey", "/Users/you") == "~/Music/Discjockey"
+    assert words.short_path("/Users/you", "/Users/you/") == "~"
+    assert words.short_path("/Users/you/Musical", "/Users/you/Music") == "/Users/you/Musical"  # a sibling folder is no part of home
+    assert words.short_path("/Volumes/DJ SSD/Music", "/Users/you") == "/Volumes/DJ SSD/Music"
+
+
+def test_a_version_drops_a_zero_patch_only_when_it_is_x_y_z():
+    assert [words.short_version(v) for v in ("1.8.0", "1.10.0", "1.8.1", "1.8.0rc1", "odd", "1.8")] \
+        == ["1.8", "1.10", "1.8.1", "1.8.0rc1", "odd", "1.8"]
+    assert words.update_about("available", None) is None and words.update_about("unknown", "1.8.0") is None
+    assert words.update_link("available", "1.8.0", None) is None
+
+
+def test_the_tools_say_what_changed_and_what_waits_for_a_reopen():
+    assert words.tools_change_lines({"yt-dlp": "a", "streamrip": None}, {"yt-dlp": "a", "streamrip": "2"}) \
+        == ["yt-dlp a (already the newest)", "streamrip not installed → 2"]
+    assert words.tool_value("2025.10.22", "updated") == "2025.10.22 (updated)"
+    assert words.tool_value(None, "updated") == "not installed"
+    assert words.tool_line("deno", False) == "missing · helps with YouTube downloads"
+    assert words.reopen_text("2026.1.1", False).startswith("Quit Discjockey") and words.reopen_text("2026.1.1", True).startswith("Open")

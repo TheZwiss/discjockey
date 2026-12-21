@@ -94,6 +94,10 @@ soundcloud  off    none  SoundCloud Go+: not set up   none
 2 of 2 shown
 
 Spotify
-State  not_set_up
-User   none
-Text   Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).
+State       not_set_up
+User        none
+Text        Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).
+Tone        problem
+Card tone   problem
+Title text  Not set up
+Row text    not set up

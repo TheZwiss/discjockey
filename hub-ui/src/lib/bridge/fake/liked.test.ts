@@ -31,11 +31,16 @@ function make(scenario: string) {
 
 describe('fake Liked music', () => {
   it('setup_status says the choice, whether it can be turned on and whether it is listed', async () => {
-    expect((await make('normal').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: false, listed: false });
-    expect((await make('settings:liked-off').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: true, listed: false });
-    expect((await make('settings:liked-on').status()).youtube_music).toEqual({ liked_music: true, can_turn_on: true, listed: false });
-    expect((await make('settings:liked-no-login').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: false, listed: false });
-    expect((await make('playlists:liked-listed-off').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: true, listed: true });
+    expect((await make('normal').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: false, listed: false,
+      on: false, can_add: false, sub_text: 'Sign in to YouTube first' });
+    expect((await make('settings:liked-off').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: true, listed: false,
+      on: false, can_add: false, sub_text: 'uses your YouTube login' });
+    expect((await make('settings:liked-on').status()).youtube_music).toEqual({ liked_music: true, can_turn_on: true, listed: false,
+      on: true, can_add: true, sub_text: 'uses your YouTube login' });
+    expect((await make('settings:liked-no-login').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: false, listed: false,
+      on: false, can_add: false, sub_text: 'Sign in to YouTube first' });
+    expect((await make('playlists:liked-listed-off').status()).youtube_music).toEqual({ liked_music: false, can_turn_on: true, listed: true,
+      on: false, can_add: false, sub_text: 'uses your YouTube login' });
   });
 
   it('set_read_liked_music is refused without a YouTube login and saved with one', async () => {

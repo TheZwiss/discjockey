@@ -3384,3 +3384,30 @@ def test_sync_preview_gives_every_action_an_id_and_the_presets_of_the_scope():
     assert (gone["presets"], gone["default_how_many"]) == ([], None) and gone["groups"]
     none = views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)
     assert (none["plan_id"], none["presets"], none["default_how_many"]) == (None, [], None)
+
+
+def test_the_settings_list_leaves_out_the_watched_folders_and_opens_at_the_first_row_that_needs_the_user():
+    status = {"music": {"state": "ok", "path": "/Users/you/Music", "suggested": ""},
+              "tools": {"ffmpeg": True, "ffprobe": True, "deno": False}, "auto_upgrade": True, "version": "1.0.0",
+              "youtube_music": {"liked_music": False, "can_turn_on": False, "listed": False}}
+    source = {"row_text": "not set up", "tone": "none", "card_tone": "default"}
+    downloads = {"qobuz": source, "youtube": source, "soundcloud": {**source, "tone": "warn", "card_tone": "warn"}}
+    spotify = views.spotify_view(True, True, "DJ One", False, False)
+    update = {"state": "up_to_date", "latest": None, "url": None}
+    got = views.settings_rows(status, downloads, spotify, update, 3, "/Users/you")
+    assert "folders" not in [r["id"] for r in got["rows"]]
+    assert got["attention"] == "soundcloud"  # before Programs, which is missing too
+    assert {r["id"]: r["line_text"] for r in got["rows"]}["programs"] == "deno missing"
+    assert got["rows"][-1] == {"id": "reports", "tone": None, "line_text": "3 sync reports", "card_tone": "default"}
+    quiet = views.settings_rows({**status, "tools": {**status["tools"], "deno": True}}, {**downloads, "soundcloud": source},
+                                spotify, update, 0, "/Users/you")
+    assert quiet["attention"] == "qobuz"
+
+
+def test_go_back_asks_only_while_there_is_an_earlier_yt_dlp_and_the_reopen_follows_what_waits():
+    tool = {"version": "1", "source": "built_in", "waiting": None, "previous": None}
+    assert views.reopen({"yt-dlp": tool})["back_confirm"] is None
+    waiting = views.reopen({"yt-dlp": {**tool, "waiting": "2", "previous": "1"}})
+    assert waiting["needs_reopen"] is True and waiting["back_confirm"] == {
+        "title": "Go back to yt-dlp 1?", "body": words.TOOLS_BACK_BODY, "confirm_label": "Go back", "tone": "primary"}
+    assert views.reopen(None) == {"needs_reopen": False, "reopen_text": None, "reopen_quit_text": None, "back_confirm": None}

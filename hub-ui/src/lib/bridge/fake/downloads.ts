@@ -4,6 +4,7 @@ import { dateOnly, readStatus, type FakeState } from './data';
 import { cards } from './limits';
 import { BROWSER_NAMES } from './browsers';
 import { withWords } from './accountWords';
+import { spotifyPanel } from './settingsWords';
 
 const PREMIUM_MIN_KBPS = 200;
 const STREAMS = ['youtube_music', 'soundcloud', 'youtube'];
@@ -15,22 +16,12 @@ function cardState(c: LimitCard | undefined): 'paused' | 'used_up' | null {
   return c.allowance && c.used >= c.allowance ? 'used_up' : null;
 }
 
-const SPOTIFY_TEXT = {  // words.SPOTIFY_STATE
-  connected: (user: string | null) => (user ? `Connected as ${user}.` : 'Connected.'),
-  left_out: () => 'Left out: your playlists come from your Qobuz, SoundCloud and YouTube Music links.',
-  not_connected: () => 'Not connected. The Client ID is saved, so `login sign-in spotify` connects in one step.',
-  not_set_up: () => 'Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).',
-};
-
 /** Spotify's state beside the ladder, as views.spotify_view finds it: connected; else left out (skipped, no switched-on
  *  Spotify line); else not connected (a Client ID is saved); else not set up. */
 export function spotifyView(s: FakeState): DownloadsViewSpotify {
   // no music folder: no playlists.txt, so no line is Spotify's (the engine's `_logins()` answers none)
   const used = s.setup.music.state === 'ok' && readStatus(s).services.some((x) => x.service === 'spotify');
-  const state: DownloadsViewSpotify['state'] = s.setup.spotify_login ? 'connected'
-    : s.setup.spotify_skipped && !used ? 'left_out' : s.setup.spotify_app ? 'not_connected' : 'not_set_up';
-  const user = state === 'connected' ? s.spotifyUser ?? 'DJ One' : null;
-  return { state, user, text: SPOTIFY_TEXT[state](user) };
+  return spotifyPanel(s.setup.spotify_app, s.setup.spotify_login, s.spotifyUser ?? 'DJ One', s.setup.spotify_skipped, used);
 }
 
 export function downloads(s: FakeState): DownloadsView {

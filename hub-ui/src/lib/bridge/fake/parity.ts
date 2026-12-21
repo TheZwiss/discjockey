@@ -6,6 +6,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
   zoneRows } from './limitsWords';
 import { accountView, checkResult, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
+import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -71,4 +72,12 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   login_menu: loginMenu,
   sign_in_phase: signInOffer,
   check_tone: checkResult,
+  settings_rows: settingsRows,
+  update_words: updateWords,
+  spotify_panel: spotifyPanel,
+  liked_music_panel: likedMusicPanel,
+  tool_rows: toolRows,
+  tool_value: (t: { version: string | null; source: string }) => toolValue(t.version, t.source),
+  tools_change_lines: toolsChangeLines,
+  reopen,
 };

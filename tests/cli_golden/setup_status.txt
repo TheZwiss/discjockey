@@ -13,6 +13,7 @@ Import folders    0
 Import skipped    no
 Qobuz last check  none
 Spotify user      none
+Attention         spotify
 
 Music
 State      ok
@@ -28,7 +29,24 @@ Youtube music
 Liked music  no
 Can turn on  no
 Listed       no
+On           no
+Can add      no
+Sub text     Sign in to YouTube first
 
 Accounts
 Youtube     none
 Soundcloud  none
+
+Rows
+Id             Tone     Line text                                   Card tone
+qobuz          none     not set up · lossless for most songs        default
+youtube        none     not set up · about 256 kbps instead of 130  default
+soundcloud     none     not set up · about 256 kbps instead of 130  default
+spotify        problem  not set up                                  problem
+youtube_music  good     public playlists · Liked music off          default
+music          good     <tmp>                                       good
+upgrades       good     Automatic at the end of each sync           default
+programs       good     all there                                   default
+about          none     1.0.0                                       default
+reports        none     no reports yet                              default
+10 of 10 shown

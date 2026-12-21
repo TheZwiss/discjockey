@@ -363,13 +363,15 @@ describe('fake backend', () => {
       return r.spotify;
     };
     expect(await spotify(createFakeBridge('normal', { speed: 50 }))).toEqual({
-      state: 'connected', user: 'DJ One', text: 'Connected as DJ One.' });
+      state: 'connected', user: 'DJ One', text: 'Connected as DJ One.', tone: 'good', card_tone: 'good',
+      title_text: 'Connected as DJ One', row_text: 'connected as DJ One' });
     const first = createFakeBridge('first_run', { speed: 50 });
     expect(await spotify(first)).toMatchObject({ state: 'not_connected', user: null });
     const start = await first.setup_skip_spotify();
     if (!start.ok) throw new Error();
     await new Promise((r) => setTimeout(r, 200));
-    expect(await spotify(first)).toMatchObject({ state: 'left_out', text: expect.stringContaining('Left out:') });
+    expect(await spotify(first)).toMatchObject({ state: 'left_out', text: expect.stringContaining('Left out:'), tone: 'none',
+      card_tone: 'default', title_text: 'Left out', row_text: 'left out' });
   });
   it('setup_account names an unknown browser with the words of the command line', async () => {
     const f = createFakeBridge('normal', { speed: 50 });
@@ -385,17 +387,27 @@ describe('fake backend', () => {
       if (!t.download_tools) throw new Error();
       return t.download_tools['yt-dlp'];
     };
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null });
+    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
+      value_text: '2026.10.21 (built in)' });
     const up = await f.update_tools();
     if (!up.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === up.job_id)).toMatchObject(
-      { ok: true, result: { before: { 'yt-dlp': '2026.10.21' }, after: { 'yt-dlp': '2026.10.28' }, restart: true } });
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: '2026.10.28', previous: '2026.10.21' });
+      { ok: true, result: { before: { 'yt-dlp': '2026.10.21' }, after: { 'yt-dlp': '2026.10.28' }, restart: true,
+        lines_text: ['yt-dlp 2026.10.21 → 2026.10.28'] } });
+    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: '2026.10.28', previous: '2026.10.21',
+      value_text: '2026.10.21 (built in)' });
+    const waiting = await f.setup_check_tools();
+    expect(waiting).toMatchObject({ needs_reopen: true, reopen_text: 'Quit Discjockey and open it again to start using yt-dlp 2026.10.28.',
+      reopen_quit_text: 'Open Discjockey again to start using yt-dlp 2026.10.28.',
+      back_confirm: { title: 'Go back to yt-dlp 2026.10.21?', confirm_label: 'Go back', tone: 'primary' } });
     const back = await f.rollback_tools();
     if (!back.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === back.job_id)).toMatchObject(
-      { ok: true, result: { before: { 'yt-dlp': '2026.10.28' }, after: { 'yt-dlp': '2026.10.21' }, restart: false } });
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null });
+      { ok: true, result: { before: { 'yt-dlp': '2026.10.28' }, after: { 'yt-dlp': '2026.10.21' }, restart: false,
+        lines_text: ['yt-dlp 2026.10.28 → 2026.10.21'] } });
+    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
+      value_text: '2026.10.21 (built in)' });
+    expect(await f.setup_check_tools()).toMatchObject({ needs_reopen: false, reopen_text: null, reopen_quit_text: null, back_confirm: null });
     const again = await f.rollback_tools();
     if (!again.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === again.job_id))
@@ -506,11 +518,14 @@ describe('fake backend', () => {
 describe('update notice', () => {
   it('app_update: up to date in normal, a newer version in update_available', async () => {
     expect(await createFakeBridge('normal').app_update())
-      .toEqual({ ok: true, state: 'up_to_date', current: '1.0.0', latest: null, url: null, ran_check: false, checked_at: expect.any(String), message: null });
+      .toEqual({ ok: true, state: 'up_to_date', current: '1.0.0', latest: null, url: null, about_text: 'up to date', link_text: null,
+        ran_check: false, checked_at: expect.any(String), message: null });
     const r = await createFakeBridge('update_available').app_update();
-    expect(r).toMatchObject({ ok: true, state: 'available', latest: '1.1.0' });
+    expect(r).toMatchObject({ ok: true, state: 'available', latest: '1.1.0', about_text: '1.1 is available',
+      link_text: 'Discjockey 1.1 is available' });
     expect(await createFakeBridge('offline').app_update())
-      .toEqual({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, ran_check: false, checked_at: null, message: null });
+      .toEqual({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, about_text: null, link_text: null,
+        ran_check: false, checked_at: null, message: null });
     expect(await createFakeBridge('normal').app_update(true)).toMatchObject({ ok: true, ran_check: true, message: null });
     expect(await createFakeBridge('offline').app_update(true)).toMatchObject({ ok: true, ran_check: true, message: 'No answer: GitHub could not be reached.' });
     expect((r as { url: string }).url).toMatch(/^https:\/\/github\.com\/TheZwiss\/discjockey\/releases\/tag\//);
@@ -1159,5 +1174,26 @@ describe('freezeLine and a frozen replay', () => {
     r.start();
     r.cancel();
     expect(states).toEqual(['heading', null]);
+  });
+});
+
+describe('setup_status: the Settings list', () => {
+  const status = async (scenario: string) => {
+    const r = await createFakeBridge(scenario, { speed: 50 }).setup_status();
+    if (!r.ok) throw new Error();
+    return r;
+  };
+  it('says every row but the watched folders, with the page opening at Qobuz while nothing needs the user', async () => {
+    const r = await status('normal');
+    expect(r.rows.map((x) => x.id)).toEqual(['qobuz', 'youtube', 'soundcloud', 'spotify', 'youtube_music', 'music', 'upgrades',
+      'programs', 'about', 'reports']);
+    expect(r.rows.find((x) => x.id === 'spotify')).toEqual({ id: 'spotify', tone: 'good', line_text: 'connected as DJ One', card_tone: 'good' });
+    expect(r.rows.find((x) => x.id === 'music')).toMatchObject({ tone: 'good', line_text: '~/Music/Discjockey', card_tone: 'good' });
+    expect(r.rows.find((x) => x.id === 'about')).toMatchObject({ tone: null, line_text: '1.0.0 · up to date' });
+    expect(r.attention).toBe('qobuz');
+  });
+  it('opens at the first row that needs the user', async () => {
+    expect((await status('music_missing')).attention).toBe('music');
+    expect((await status('update_available')).rows.find((x) => x.id === 'about')?.line_text).toBe('1.0.0 · 1.1 is available');
   });
 });

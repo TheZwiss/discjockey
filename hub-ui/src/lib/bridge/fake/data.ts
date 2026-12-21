@@ -2,7 +2,7 @@
 import type {
   FileState, LibraryRow,
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
-  DownloadTools, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
+  DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
   PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy, UnreadableFile,
   RekordboxCheckView,
 } from '../types';
@@ -14,7 +14,9 @@ import { cutoffStat } from '../../format';
 /** the fake's newest yt-dlp on PyPI */
 export const FAKE_NEWEST_YT_DLP = '2026.10.28';
 
-export function builtInTools(): DownloadTools {
+/** The download tools as the fake keeps them: the facts (`value_text` is the engine's words, added when they are read). */
+export type FakeDownloadTools = Record<'yt-dlp' | 'streamrip', Omit<DownloadTool, 'value_text'>>;
+export function builtInTools(): FakeDownloadTools {
   return { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null },
     streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null } };
 }
@@ -206,9 +208,9 @@ export type FakeState = {
   /** bridge methods the engine doesn't answer: they come back `crashed`, as client.ts makes a call that throws */
   unanswered?: string[];
   spotifyUser?: string | null;
-  setup: SetupStatus;
+  setup: FakeSetup;
   /** setup_check_tools' download_tools; update_tools / rollback_tools change it as the engine would */
-  downloadTools: DownloadTools;
+  downloadTools: FakeDownloadTools;
   /** open_licenses is refused: the licences folder is missing from this copy */
   licensesMissing?: boolean;
   read_status: ReadStatus;
@@ -878,14 +880,18 @@ export function sampleCandidates(t: FakeTrack): Candidate[] {
 
 // ---------- the state per scenario ----------
 export const FAKE_MUSIC = '/Users/you/Music/Discjockey';
-export function setupComplete(): SetupStatus {
+/** What the fake keeps of `setup_status`: the facts. `rows`, `attention` and Liked music's words are the engine's to say
+ *  (`setup_status` builds them with settingsWords). */
+export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music'>
+  & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'> };
+export function setupComplete(): FakeSetup {
   return { music: { state: 'ok', path: FAKE_MUSIC, suggested: FAKE_MUSIC }, tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true, spotify_login: true, qobuz: true,
     playlists: true, complete: true, next_step: null, version: '1.0.0', qobuz_skipped: false,
     spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
     qobuz_last_check: null, spotify_user: null, accounts: { youtube: null, soundcloud: null },
     youtube_music: { liked_music: false, can_turn_on: false, listed: false }, auto_upgrade: true };
 }
-export function nextStep(s: SetupStatus): SetupStatus {
+export function nextStep(s: FakeSetup): FakeSetup {
   const missingTools = !s.tools.ffmpeg || !s.tools.ffprobe || !s.tools.deno;
   const next = s.music.state !== 'ok' ? 'music' : missingTools ? 'tools' : !(s.spotify_app && s.spotify_login || s.spotify_skipped) ? 'spotify' : !(s.qobuz || s.qobuz_skipped) ? 'downloads'
     : !s.playlists ? 'playlists' : null;

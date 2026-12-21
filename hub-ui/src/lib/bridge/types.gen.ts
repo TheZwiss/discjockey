@@ -3416,8 +3416,8 @@ export type MusicFolderSet = {
   restart: boolean;
 };
 /**
- * `app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields);
- * without `check` it never touches the network.
+ * `app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and
+ * the two texts); without `check` it never touches the network.
  */
 export type AppUpdate = {
   /** `unknown`: no answer yet (offline, rate limit, or a version that is not plain); the page shows nothing. */
@@ -3439,6 +3439,16 @@ export type AppUpdate = {
    * otherwise.
    */
   message: string | null;
+  /**
+   * The About row's state after the version (words.update_about): "up to date", "1.8 is available", or null
+   * without an answer.
+   */
+  about_text: string | null;
+  /**
+   * The link's words (words.update_link): "Discjockey 1.8 is available" while `available` with `latest` and
+   * `url`, else null.
+   */
+  link_text: string | null;
 };
 /** A saved login check (settings.json): when it ran and what it found. */
 export type LastCheck = {
@@ -3493,6 +3503,49 @@ export type SetupStatusYoutubeMusic = {
   can_turn_on: boolean;
   /** A Liked music line is in playlists.txt, switched on or off. */
   listed: boolean;
+  /** The Liked music switch as shown: `liked_music` and `can_turn_on`. */
+  on: boolean;
+  /** "Add Liked music to my playlists" is offered: the choice is on and no Liked music line is listed yet. */
+  can_add: boolean;
+  /** The switch's second line (words.liked_music_sub): what it uses, or why it can't be turned on. */
+  sub_text: string;
+};
+/** The Settings list's rows, in order. */
+export type SettingsRowId =
+  | 'qobuz'
+  | 'youtube'
+  | 'soundcloud'
+  | 'spotify'
+  | 'youtube_music'
+  | 'music'
+  | 'folders'
+  | 'upgrades'
+  | 'programs'
+  | 'about'
+  | 'reports';
+export const SETTINGS_ROWS: readonly SettingsRowId[] = [
+  'qobuz',
+  'youtube',
+  'soundcloud',
+  'spotify',
+  'youtube_music',
+  'music',
+  'folders',
+  'upgrades',
+  'programs',
+  'about',
+  'reports',
+];
+/** One row of the Settings list: its mark, its line and the colour of its panel's card. */
+export type SettingsRowLine = {
+  /** The row. */
+  id: SettingsRowId;
+  /** The row's mark; null for no mark (About, Reports). */
+  tone: Tone | null;
+  /** The one line the row says about its state (words.settings_row_line). */
+  line_text: string;
+  /** The colour of the row's panel card; `default` where the panel has no state card. */
+  card_tone: CardTone;
 };
 /**
  * What is set up (`setup_status()`): open the wizard while `complete` is false. It never carries a secret,
@@ -3541,6 +3594,15 @@ export type SetupStatus = {
   spotify_user: string | null;
   /** The YouTube and SoundCloud accounts. */
   accounts: SetupStatusAccounts;
+  /**
+   * The Settings list's rows in order, each with its mark and line. `folders` is not among them: its line
+   * counts a running import live (`watched_folders`).
+   */
+  rows: SettingsRowLine[];
+  /**
+   * The row `#/settings` opens: the first row (not `folders`) whose mark is `problem` or `warn`, else `qobuz`.
+   */
+  attention: SettingsRowId;
 };
 /** rekordbox on this Mac now: its library's state and whether it runs; the window's pair. */
 export type RekordboxStatus = {
@@ -3838,10 +3900,7 @@ export type DownloadsView = {
   /** The one line under the ladder: what this setup means. */
   ladder_text: string;
 };
-/**
- * Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from
- * `setup_status`).
- */
+/** Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same). */
 export type DownloadsViewSpotify = {
   /**
    * `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's);
@@ -3852,6 +3911,14 @@ export type DownloadsViewSpotify = {
   user: string | null;
   /** The sentence for the state (words.SPOTIFY_STATE). */
   text: string;
+  /** The state's mark: `good` connected, `none` left out, else `problem`. */
+  tone: Tone;
+  /** The panel card's frame: `good` connected, `default` left out, else `problem`. */
+  card_tone: CardTone;
+  /** The state as the panel's headline (words.spotify_title). */
+  title_text: string;
+  /** The state as Settings' row says it (words.spotify_row). */
+  row_text: string;
 };
 /** The answer of `downloads_view()`. */
 export type DownloadsViewAnswer = {
@@ -3883,6 +3950,11 @@ export type DownloadTool = {
   waiting: string | null;
   /** What Go back would use; null: nothing to go back to. */
   previous: string | null;
+  /**
+   * The tool as the Programs card says it: "2025.10.22 (updated)", "(built in)" or "not installed"
+   * (words.tool_value).
+   */
+  value_text: string;
 };
 /**
  * The two download tools by name: `yt-dlp`, and `streamrip` (always `built_in` with null `waiting` and
@@ -3898,10 +3970,23 @@ export type SetupToolsTools = {
   /** deno is found. */
   deno: boolean;
 };
+/** One program Discjockey needs from this Mac. */
+export type ToolRow = {
+  /** The program. */
+  name: 'ffmpeg' | 'ffprobe' | 'deno';
+  /** The program is found. */
+  found: boolean;
+  /** What it does for Discjockey (words.tool_purpose). */
+  purpose_text: string;
+  /** Setup's line for it: `purpose_text`, with "missing · " in front while it isn't found (words.tool_line). */
+  line_text: string;
+};
 /** What `setup_check_tools()` found, and the download tools of Settings → This Mac. */
 export type SetupTools = {
   /** Which tools are found. */
   tools: SetupToolsTools;
+  /** The programs in order: ffmpeg, ffprobe, deno. */
+  programs: ToolRow[];
   /** The tools not found. */
   missing: string[];
   /** For each missing tool, how to get it. */
@@ -3912,6 +3997,23 @@ export type SetupTools = {
   download_tools: DownloadTools | null;
   /** A plain sentence when `download_tools` is null, else null. */
   download_tools_problem: string | null;
+  /**
+   * A yt-dlp update or step back waits for Discjockey to be opened again (`download_tools['yt-dlp'].waiting`
+   * is set).
+   */
+  needs_reopen: boolean;
+  /**
+   * "Quit Discjockey and open it again to start using yt-dlp X."; null while nothing waits
+   * (words.reopen_text).
+   */
+  reopen_text: string | null;
+  /**
+   * The same once Quit was pressed: "Open Discjockey again to start using yt-dlp X."; null while nothing
+   * waits.
+   */
+  reopen_quit_text: string | null;
+  /** The question before Go back puts the earlier yt-dlp in place; null when there is nothing to go back to. */
+  back_confirm: Confirm | null;
 };
 /** The result of `update_tools` and `rollback_tools`: the version the next start uses before and after. */
 export type ToolsChange = {
@@ -3921,6 +4023,11 @@ export type ToolsChange = {
   after: Record<string, string | null>;
   /** True when that is not the version this window runs: ask to reopen, then `quit()`. */
   restart: boolean;
+  /**
+   * The outcome, one line per tool: "yt-dlp 2025.1 → 2025.2", or "yt-dlp 2025.2 (already the newest)"
+   * (words.tools_change_lines).
+   */
+  lines_text: string[];
 };
 /**
  * The result of `setup_account` and `account_sign_in`: the login checked and saved (a login without Premium or

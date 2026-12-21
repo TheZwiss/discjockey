@@ -43,7 +43,9 @@ export type HubEvent =
   /** `text`: what the panel says meanwhile (the engine's words); `offer`: the `none` offer for the browser, what the panel offers if the sign-in ends without a login */
   | { type: 'SignInPhase'; service: 'youtube' | 'soundcloud'; phase: 'waiting' | 'checking'; browser: Browser;
       browser_name: string; text: string; offer: LoginOffer }
-  | { type: 'AppUpdate'; state: AppUpdate['state']; current: string; latest: string | null; url: string | null }
+  /** `about_text`, `link_text`: the About row's state and the link's words (the engine's) */
+  | { type: 'AppUpdate'; state: AppUpdate['state']; current: string; latest: string | null; url: string | null;
+      about_text: string | null; link_text: string | null }
   /** a watched folder came or went while the window is open (a drive plugged in or ejected): `away` folders now */
   | { type: 'DrivesChanged'; away: number };
 export type EventOf<T extends HubEvent['type']> = Extract<HubEvent, { type: T }>;
@@ -75,7 +77,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where'],
   FileDropped: ['type', 'name', 'path', 'readable', 'message'],
   SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name', 'text', 'offer'],
-  AppUpdate: ['type', 'state', 'current', 'latest', 'url'],
+  AppUpdate: ['type', 'state', 'current', 'latest', 'url', 'about_text', 'link_text'],
   DrivesChanged: ['type', 'away'],
 };
 export const ACTION_FIELDS: readonly (keyof Action)[] = ['kind', 'track_id', 'folder', 'track', 'order', 'src',

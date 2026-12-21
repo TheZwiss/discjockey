@@ -32,7 +32,7 @@ from ..settings import MAX_EXTRA, Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
                      CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
                      PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SERVICE_TITLES, SIGN_OUT_BODY,
-                     SIGN_OUT_LABEL, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS,
+                     SIGN_OUT_LABEL, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TOOLS_BACK_BODY, TOOLS_BACK_LABEL,
                      TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text, check_downloads,
                      checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
@@ -44,7 +44,8 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, rename_headline,
                      reroute_headline, rows_text, save_headline, short_day, sign_out_title, signal_latest,
                      sign_in_phase, signal_title, today_line, tracks_move, undo_going, unknown_text, verdict_sub, verdict_title,
-                     watched_text, zone_range)
+                     watched_text, zone_range, liked_music_sub, reopen_text, settings_row_line, spotify_row, spotify_title,
+                     tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -567,7 +568,8 @@ def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: 
     """Spotify's state for Settings and `login list`: `connected` (a token with a refresh token), else `left_out`
     ("I don't use Spotify" was chosen, and no switched-on playlists.txt line is Spotify's: then the missing login is the
     problem it is), else `not_connected` (a Client ID is saved), else `not_set_up`. `used`: a switched-on Spotify line.
-    `user`: the saved account name, only shown while connected."""
+    `user`: the saved account name, only shown while connected. Its words and marks: the sentence, the panel's headline,
+    Settings' row line, the mark and the card's frame."""
     if login:
         state = "connected"
     elif skipped and not used:
@@ -576,7 +578,90 @@ def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: 
         state = "not_connected" if app else "not_set_up"
     name = user if login else None
     text = (SPOTIFY_STATE["connected"].format(user=name) if name else SPOTIFY_STATE_NO_NAME) if login else SPOTIFY_STATE[state]
-    return {"state": state, "user": name, "text": text}
+    return {"state": state, "user": name, "text": text,
+            "tone": {"connected": "good", "left_out": "none"}.get(state, "problem"),
+            "card_tone": {"connected": "good", "left_out": "default"}.get(state, "problem"),
+            "title_text": spotify_title(state, name), "row_text": spotify_row(state, name)}
+
+
+def liked_music_panel(youtube_music: Mapping) -> dict:
+    """What the YouTube Music panel shows of Liked music: the switch (on only with a YouTube login to read it with), whether
+    "Add Liked music to my playlists" is offered (on, and no line listed yet) and the switch's second line. `youtube_music`:
+    `liked_music`, `can_turn_on` and `listed` as `setup_status` says them."""
+    can = youtube_music["can_turn_on"]
+    return {"on": can and youtube_music["liked_music"], "can_add": can and youtube_music["liked_music"] and not youtube_music["listed"],
+            "sub_text": liked_music_sub(can)}
+
+
+def update_words(update: Mapping) -> dict:
+    """The words of the update check's answer: the About row's state and the link's text (None without them)."""
+    return {"about_text": update_about(update["state"], update["latest"]),
+            "link_text": update_link(update["state"], update["latest"], update["url"])}
+
+
+def download_tools_words(download_tools: Mapping) -> dict:
+    """The download tools as `setup_check_tools` answers them, each with how the Programs card says its version."""
+    return {name: {**tool, "value_text": tool_value(tool["version"], tool["source"])} for name, tool in download_tools.items()}
+
+
+def tool_rows(tools: Mapping[str, bool]) -> list[dict]:
+    """The programs Discjockey needs, in order, each with what it does and Setup's line (`tools`: name -> found)."""
+    return [{"name": name, "found": found, "purpose_text": tool_purpose(name), "line_text": tool_line(name, found)}
+            for name, found in tools.items()]
+
+
+def reopen(download_tools: Mapping | None) -> dict:
+    """What the Programs card says while a yt-dlp waits for Discjockey to be opened again (`waiting` is set), and the
+    question before Go back (`previous` is set); nothing when the download tools can't be read."""
+    yt = (download_tools or {}).get("yt-dlp") or {}
+    waiting, previous = yt.get("waiting"), yt.get("previous")
+    return {"needs_reopen": waiting is not None,
+            "reopen_text": reopen_text(waiting, False) if waiting is not None else None,
+            "reopen_quit_text": reopen_text(waiting, True) if waiting is not None else None,
+            "back_confirm": {"title": tools_back_title(previous), "body": TOOLS_BACK_BODY, "confirm_label": TOOLS_BACK_LABEL,
+                             "tone": "primary"} if previous is not None else None}
+
+
+SETTINGS_ROW_ORDER = ("qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music", "folders", "upgrades",
+                      "programs", "about", "reports")  # the Settings list, top to bottom (`SettingsRowId`)
+
+
+def settings_rows(status: Mapping, downloads: Mapping, spotify: Mapping, update: Mapping, reports: int, home: str) -> dict:
+    """The Settings list: each row's mark, line and card frame, and the row `#/settings` opens (the first whose mark is
+    `problem` or `warn`, else Qobuz). `status`: `setup_status`'s own facts (`music`, `tools`, `auto_upgrade`, `version`,
+    `youtube_music`); `downloads` and `spotify`: `downloads_view`'s two parts; `update`: the update check's answer;
+    `reports`: how many sync reports there are; `home`: the home folder (`~` in a path). No `folders` row: its line counts
+    a running import live, so the window reads it from the watched folders itself."""
+    missing = [name for name, found in status["tools"].items() if not found]
+    music = status["music"]
+    facts = {
+        "spotify": {"state": spotify["state"], "user": spotify["user"]},
+        "youtube_music": {"liked_music": status["youtube_music"]["liked_music"]},
+        "music": {"state": music["state"], "path": music["path"], "home": home},
+        "upgrades": {"auto_upgrade": status["auto_upgrade"]},
+        "programs": {"missing": missing},
+        "about": {"version": status["version"], "about_text": update_words(update)["about_text"]},
+        "reports": {"count": reports},
+    }
+    marks = {
+        "spotify": (spotify["tone"], spotify["card_tone"]),
+        "youtube_music": ("good", "default"),
+        "music": {"ok": ("good", "good"), "missing": ("problem", "default")}.get(music["state"], ("none", "default")),
+        "upgrades": ("good" if status["auto_upgrade"] else "none", "default"),
+        "programs": ("problem" if missing else "good", "default"),
+        "about": (None, "default"),
+        "reports": (None, "default"),
+    }
+    rows = []
+    for row in SETTINGS_ROW_ORDER:
+        if row == "folders":
+            continue
+        if row in downloads:
+            facts[row], marks[row] = downloads[row], (downloads[row]["tone"], downloads[row]["card_tone"])
+        tone, card_tone = marks[row]
+        rows.append({"id": row, "tone": tone, "line_text": settings_row_line(row, facts[row]), "card_tone": card_tone})
+    attention = next((r["id"] for r in rows if r["tone"] in ("problem", "warn")), "qobuz")
+    return {"rows": rows, "attention": attention}
 
 
 def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_names: dict, today: date) -> dict:

@@ -1,20 +1,33 @@
 Missing                 none
 Redirect uri            http://127.0.0.1:8888/callback
 Download tools problem  none
+Needs reopen            no
+Reopen text             none
+Reopen quit text        none
+Back confirm            none
 
 Tools
 Ffmpeg   yes
 Ffprobe  yes
 Deno     yes
 
+Programs
+Name     Found  Purpose text                                   Line text
+ffmpeg   yes    converts files to AIFF                         converts files to AIFF
+ffprobe  yes    checks length and quality (comes with ffmpeg)  checks length and quality (comes with ffmpeg)
+deno     yes    helps with YouTube downloads                   helps with YouTube downloads
+3 of 3 shown
+
 Download tools › Yt-dlp
-Version   2026.10.21
-Source    built_in
-Waiting   none
-Previous  none
+Version     2026.10.21
+Source      built_in
+Waiting     none
+Previous    none
+Value text  2026.10.21 (built in)
 
 Download tools › Streamrip
-Version   2.1.0
-Source    built_in
-Waiting   none
-Previous  none
+Version     2.1.0
+Source      built_in
+Waiting     none
+Previous    none
+Value text  2.1.0 (built in)

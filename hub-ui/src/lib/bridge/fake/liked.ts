@@ -11,6 +11,7 @@
 import { isoLocal, type FakeState } from './data';
 import { account } from './logins';
 import type { SettingKey, SetupStatus } from '../types';
+import { likedMusicPanel } from './settingsWords';
 
 export const LIKED_LINK = 'https://music.youtube.com/playlist?list=LM';
 export const LIKED_FOLDER = 'Liked_music';
@@ -26,7 +27,8 @@ export const isLikedLink = (link: string) => /^https?:\/\/(?:music\.|www\.|m\.)?
 export const likedOn = (s: FakeState): boolean => !!s.likedMusic && !!s.accounts.youtube;
 
 export function likedStatus(s: FakeState): SetupStatus['youtube_music'] {
-  return { liked_music: likedOn(s), can_turn_on: !!s.accounts.youtube, listed: s.playlists.some((p) => isLikedLink(p.link)) };
+  const facts = { liked_music: likedOn(s), can_turn_on: !!s.accounts.youtube, listed: s.playlists.some((p) => isLikedLink(p.link)) };
+  return { ...facts, ...likedMusicPanel(facts) };
 }
 
 /** What a listed Liked music line needs while the choice is off (a PlaylistRow's `needs_setting`) */

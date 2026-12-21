@@ -709,6 +709,18 @@
             "string",
             "null"
           ]
+        },
+        "about_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link_text": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -716,7 +728,9 @@
         "state",
         "current",
         "latest",
-        "url"
+        "url",
+        "about_text",
+        "link_text"
       ],
       "additionalProperties": false
     },

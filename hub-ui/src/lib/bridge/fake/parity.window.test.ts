@@ -10,8 +10,10 @@ import { browserMenu, checkPhase, checkedBefore, chromiumHint, compactLine, firs
   noneText, panelLine, pickedPhase, qobuzShare, signInHint, unreadableText, waitingText, SERVICE_TITLES, type AccountService,
   type Offer } from '../../components/accountModel';
 import { chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords, qobuzLit, qobuzWords } from '../../components/ladderModel';
-import { rowLine, type RowContext } from '../../../pages/settings/settingsModel';
-import type { AccountCheck, Browser, DownloadsView, FindLogins, LoginBrowser, Service } from '../types';
+import { aboutLine, updateLink } from '../../appUpdate';
+import { TOOL_PURPOSE } from '../../../pages/setup/setupModel';
+import { likedPanel, needsReopen, reopenNote, rowLine, spotifyState, toolsCard, updateLines, type RowContext } from '../../../pages/settings/settingsModel';
+import type { AccountCheck, Browser, DownloadsView, DownloadTool, FindLogins, LoginBrowser, Service, SetupStatus } from '../types';
 import { BROWSER_NAMES } from './browsers';
 import { withWords, type DownloadsFacts } from './accountWords';
 import { CASES, type ParityCase } from './parityCases';
@@ -25,13 +27,18 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'change_folders', 'folder_problem', 'listed', 'move_routes', 'overlap_cards', 'playlist_found_line', 'playlist_info',
   'playlist_lossless', 'playlist_read_line', 'playlist_remove_confirm', 'playlist_setup', 'playlist_track_marks', 'tracks_move',
   'undo_counts', 'rows_text', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text',
-  'sign_out_confirm' /* accountFlow.signOut asks inline */]);
+  'sign_out_confirm' /* accountFlow.signOut asks inline */,
+  // the window's rowLine builds an account row from a DownloadsView's states, which these cases do not carry (they pin the
+  // engine's row facts as sent); settingsModel.test.ts holds the window's own row cases
+  'settings_rows']);
 
 /** The cases where the engine's rule differs from the window's on purpose (the Premium rung follows `download_account`,
  *  the window's `downloadState` only turns a YouTube `no_premium` into `off`): a liked-only YouTube login that is not
  *  `no_premium` is `off` in the engine and still itself in the window. */
 const ENGINE_ONLY_IDS = new Set(['ladder_lit_liked_music_only_youtube_lights_nothing',
-  'ladder_lit_liked_music_only_youtube_beside_soundcloud']);
+  'ladder_lit_liked_music_only_youtube_beside_soundcloud',
+  // the engine's About line needs no release page (an available answer always has one); the window's aboutLine wants it
+  'update_words_link_needs_a_page']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -116,6 +123,32 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const retry: Offer = { kind: 'none', browser, browserName: name, profile: null, profileName: null, searched: [name] };
     return { ...(phase === 'waiting' ? { text: waitingText(name) } : {}), offer: offerFields(service, retry, defaultName, checked) };
   },
+  update_words(u: { state: 'available' | 'up_to_date' | 'unknown'; latest: string | null; url: string | null }) {
+    const notice = { current: '1.0.0', ...u };
+    return { about_text: aboutLine(notice), link_text: updateLink(notice)?.text ?? null };
+  },
+  spotify_panel(app: boolean, login: boolean, user: string | null, skipped: boolean, used: boolean) {
+    const status = { spotify_app: app, spotify_login: login, spotify_skipped: skipped, spotify_user: login ? user : null } as SetupStatus;
+    const line = rowLine('spotify', { status, spotifyUsed: used } as RowContext);
+    return { state: spotifyState(status, used), tone: line.tone, row_text: line.text };
+  },
+  liked_music_panel(y: SetupStatus['youtube_music']) {
+    const p = likedPanel(y, null);
+    return { on: p.on, can_add: p.canAdd, sub_text: p.sub };
+  },
+  tool_rows(tools: Record<'ffmpeg' | 'ffprobe' | 'deno', boolean>) {
+    return (Object.keys(TOOL_PURPOSE) as (keyof typeof TOOL_PURPOSE)[]).map((name) => ({ name, found: tools[name],
+      purpose_text: TOOL_PURPOSE[name], line_text: tools[name] ? TOOL_PURPOSE[name] : `missing · ${TOOL_PURPOSE[name]}` }));
+  },
+  tool_value(t: DownloadTool) {
+    return toolsCard({ 'yt-dlp': t, streamrip: t }).rows[0].value;
+  },
+  tools_change_lines: (before: Record<string, string | null>, after: Record<string, string | null>) => updateLines(before, after),
+  reopen(tools: Record<string, DownloadTool> | null) {
+    const card = toolsOf(tools);
+    const note = (quitting: boolean) => (card.waiting ? reopenNote(card.waiting, null, quitting).text : null);
+    return { needs_reopen: needsReopen(card, false), reopen_text: note(false), reopen_quit_text: note(true) };
+  },
   check_tone(service: AccountService, browser: Browser, profile: string | null, check: Pick<AccountCheck, 'ok' | 'problem'>, checked: Browser[]) {
     const retry: Offer = { kind: 'none', browser, browserName: BROWSER_NAMES[browser], profile, profileName: null, searched: [] };
     const next = checkPhase({ ...check, kbps: null, message: '', tone: 'good' }, retry);
@@ -124,6 +157,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       unreadable: next?.kind === 'unreadable' ? offerFields(service, next, null, checked) : null };
   },
 };
+
+/** A `DownloadTool` of the case's facts (the window's card reads the tools by name). */
+const toolsOf = (t: Record<string, Omit<DownloadTool, 'value_text'>> | null) => (t
+  ? toolsCard({ streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null, value_text: '' }, ...t } as never) : toolsCard(null));
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not
  * the window's to say). */

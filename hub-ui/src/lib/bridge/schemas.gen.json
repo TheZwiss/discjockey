@@ -1185,8 +1185,20 @@
     },
     "AppUpdate": {
       "additionalProperties": false,
-      "description": "`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields); without `check` it never touches the network.",
+      "description": "`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and the two texts); without `check` it never touches the network.",
       "properties": {
+        "about_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The About row's state after the version (words.update_about): \"up to date\", \"1.8 is available\", or null without an answer.",
+          "x-shown": true
+        },
         "checked_at": {
           "anyOf": [
             {
@@ -1214,6 +1226,18 @@
             }
           ],
           "description": "The newest version; only for `available`.",
+          "x-shown": true
+        },
+        "link_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The link's words (words.update_link): \"Discjockey 1.8 is available\" while `available` with `latest` and `url`, else null.",
           "x-shown": true
         },
         "message": {
@@ -1262,7 +1286,9 @@
         "url",
         "ran_check",
         "checked_at",
-        "message"
+        "message",
+        "about_text",
+        "link_text"
       ],
       "type": "object"
     },
@@ -5032,6 +5058,11 @@
           ],
           "x-shown": true
         },
+        "value_text": {
+          "description": "The tool as the Programs card says it: \"2025.10.22 (updated)\", \"(built in)\" or \"not installed\" (words.tool_value).",
+          "type": "string",
+          "x-shown": true
+        },
         "version": {
           "anyOf": [
             {
@@ -5061,7 +5092,8 @@
         "version",
         "source",
         "waiting",
-        "previous"
+        "previous",
+        "value_text"
       ],
       "type": "object"
     },
@@ -5521,8 +5553,18 @@
     },
     "DownloadsViewSpotify": {
       "additionalProperties": false,
-      "description": "Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`).",
+      "description": "Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same).",
       "properties": {
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The panel card's frame: `good` connected, `default` left out, else `problem`.",
+          "x-shown": false
+        },
+        "row_text": {
+          "description": "The state as Settings' row says it (words.spotify_row).",
+          "type": "string",
+          "x-shown": true
+        },
         "state": {
           "description": "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).",
           "enum": [
@@ -5536,6 +5578,16 @@
         "text": {
           "description": "The sentence for the state (words.SPOTIFY_STATE).",
           "type": "string",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The state as the panel's headline (words.spotify_title).",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone",
+          "description": "The state's mark: `good` connected, `none` left out, else `problem`.",
           "x-shown": true
         },
         "user": {
@@ -5554,7 +5606,11 @@
       "required": [
         "state",
         "user",
-        "text"
+        "text",
+        "tone",
+        "card_tone",
+        "title_text",
+        "row_text"
       ],
       "type": "object"
     },
@@ -14686,6 +14742,62 @@
       ],
       "type": "object"
     },
+    "SettingsRowId": {
+      "description": "The Settings list's rows, in order.",
+      "enum": [
+        "qobuz",
+        "youtube",
+        "soundcloud",
+        "spotify",
+        "youtube_music",
+        "music",
+        "folders",
+        "upgrades",
+        "programs",
+        "about",
+        "reports"
+      ]
+    },
+    "SettingsRowLine": {
+      "additionalProperties": false,
+      "description": "One row of the Settings list: its mark, its line and the colour of its panel's card.",
+      "properties": {
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The colour of the row's panel card; `default` where the panel has no state card.",
+          "x-shown": false
+        },
+        "id": {
+          "$ref": "#/$defs/SettingsRowId",
+          "description": "The row.",
+          "x-shown": true
+        },
+        "line_text": {
+          "description": "The one line the row says about its state (words.settings_row_line).",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The row's mark; null for no mark (About, Reports).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "id",
+        "tone",
+        "line_text",
+        "card_tone"
+      ],
+      "type": "object"
+    },
     "SettingsView": {
       "additionalProperties": false,
       "description": "`settings show`: what Settings holds, in the window's words where it has them. It needs no music folder (the settings file is the support folder's). A file that cannot be read is `config_invalid`.",
@@ -14803,6 +14915,11 @@
           "description": "The YouTube and SoundCloud accounts.",
           "x-shown": true
         },
+        "attention": {
+          "$ref": "#/$defs/SettingsRowId",
+          "description": "The row `#/settings` opens: the first row (not `folders`) whose mark is `problem` or `warn`, else `qobuz`.",
+          "x-shown": true
+        },
         "auto_upgrade": {
           "description": "\"Upgrade automatically when I sync\" (Settings, Setup's Downloads step): on by default; false too when settings.json can't be read.",
           "type": "boolean",
@@ -14872,6 +14989,14 @@
           "type": "boolean",
           "x-shown": true
         },
+        "rows": {
+          "description": "The Settings list's rows in order, each with its mark and line. `folders` is not among them: its line counts a running import live (`watched_folders`).",
+          "items": {
+            "$ref": "#/$defs/SettingsRowLine"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "spotify_app": {
           "description": "The Spotify Client ID is saved.",
           "type": "boolean",
@@ -14934,7 +15059,9 @@
         "import_skipped",
         "qobuz_last_check",
         "spotify_user",
-        "accounts"
+        "accounts",
+        "rows",
+        "attention"
       ],
       "type": "object"
     },
@@ -15004,6 +15131,11 @@
       "additionalProperties": false,
       "description": "YouTube Music's Liked music.",
       "properties": {
+        "can_add": {
+          "description": "\"Add Liked music to my playlists\" is offered: the choice is on and no Liked music line is listed yet.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "can_turn_on": {
           "description": "A YouTube account is set up.",
           "type": "boolean",
@@ -15018,12 +15150,25 @@
           "description": "A Liked music line is in playlists.txt, switched on or off.",
           "type": "boolean",
           "x-shown": true
+        },
+        "on": {
+          "description": "The Liked music switch as shown: `liked_music` and `can_turn_on`.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "sub_text": {
+          "description": "The switch's second line (words.liked_music_sub): what it uses, or why it can't be turned on.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "liked_music",
         "can_turn_on",
-        "listed"
+        "listed",
+        "on",
+        "can_add",
+        "sub_text"
       ],
       "type": "object"
     },
@@ -15041,6 +15186,18 @@
       "additionalProperties": false,
       "description": "What `setup_check_tools()` found, and the download tools of Settings → This Mac.",
       "properties": {
+        "back_confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The question before Go back puts the earlier yt-dlp in place; null when there is nothing to go back to.",
+          "x-shown": true
+        },
         "download_tools": {
           "anyOf": [
             {
@@ -15081,10 +15238,47 @@
           "type": "array",
           "x-shown": true
         },
+        "needs_reopen": {
+          "description": "A yt-dlp update or step back waits for Discjockey to be opened again (`download_tools['yt-dlp'].waiting` is set).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "programs": {
+          "description": "The programs in order: ffmpeg, ffprobe, deno.",
+          "items": {
+            "$ref": "#/$defs/ToolRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "redirect_uri": {
           "description": "The Spotify redirect address to enter in the Spotify app.",
           "type": "string",
           "x-shown": false
+        },
+        "reopen_quit_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The same once Quit was pressed: \"Open Discjockey again to start using yt-dlp X.\"; null while nothing waits.",
+          "x-shown": true
+        },
+        "reopen_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"Quit Discjockey and open it again to start using yt-dlp X.\"; null while nothing waits (words.reopen_text).",
+          "x-shown": true
         },
         "tools": {
           "$ref": "#/$defs/SetupToolsTools",
@@ -15094,11 +15288,16 @@
       },
       "required": [
         "tools",
+        "programs",
         "missing",
         "hints",
         "redirect_uri",
         "download_tools",
-        "download_tools_problem"
+        "download_tools_problem",
+        "needs_reopen",
+        "reopen_text",
+        "reopen_quit_text",
+        "back_confirm"
       ],
       "type": "object"
     },
@@ -18303,6 +18502,43 @@
         "primary"
       ]
     },
+    "ToolRow": {
+      "additionalProperties": false,
+      "description": "One program Discjockey needs from this Mac.",
+      "properties": {
+        "found": {
+          "description": "The program is found.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "line_text": {
+          "description": "Setup's line for it: `purpose_text`, with \"missing · \" in front while it isn't found (words.tool_line).",
+          "type": "string",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The program.",
+          "enum": [
+            "ffmpeg",
+            "ffprobe",
+            "deno"
+          ],
+          "x-shown": true
+        },
+        "purpose_text": {
+          "description": "What it does for Discjockey (words.tool_purpose).",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "name",
+        "found",
+        "purpose_text",
+        "line_text"
+      ],
+      "type": "object"
+    },
     "ToolsChange": {
       "additionalProperties": false,
       "description": "The result of `update_tools` and `rollback_tools`: the version the next start uses before and after.",
@@ -18337,6 +18573,14 @@
           "type": "object",
           "x-shown": true
         },
+        "lines_text": {
+          "description": "The outcome, one line per tool: \"yt-dlp 2025.1 → 2025.2\", or \"yt-dlp 2025.2 (already the newest)\" (words.tools_change_lines).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "restart": {
           "description": "True when that is not the version this window runs: ask to reopen, then `quit()`.",
           "type": "boolean",
@@ -18346,7 +18590,8 @@
       "required": [
         "before",
         "after",
-        "restart"
+        "restart",
+        "lines_text"
       ],
       "type": "object"
     },

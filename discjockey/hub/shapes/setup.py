@@ -82,7 +82,7 @@ class MusicFolderSet(TypedDict):
 
 @shape
 class AppUpdate(TypedDict):
-    """`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields); without
+    """`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and the two texts); without
     `check` it never touches the network."""
     state: Annotated[Literal["available", "up_to_date", "unknown"], F(
         "`unknown`: no answer yet (offline, rate limit, or a version that is not plain); the page shows nothing.")]
@@ -94,6 +94,10 @@ class AppUpdate(TypedDict):
     checked_at: Annotated[str | None, F("When the last answer was fetched; null when it never was.")]
     message: Annotated[str | None, F("Why a check that ran has no answer (a developer's version asks nobody; GitHub could "
                                      "not be reached); null otherwise.")]
+    about_text: Annotated[str | None, F("The About row's state after the version (words.update_about): \"up to date\", "
+                                        "\"1.8 is available\", or null without an answer.")]
+    link_text: Annotated[str | None, F("The link's words (words.update_link): \"Discjockey 1.8 is available\" while "
+                                       "`available` with `latest` and `url`, else null.")]
 
 
 @shape
@@ -139,6 +143,29 @@ class SetupStatusYoutubeMusic(TypedDict):
                                    "forgetting that login turns it off for good).")]
     can_turn_on: Annotated[bool, F("A YouTube account is set up.")]
     listed: Annotated[bool, F("A Liked music line is in playlists.txt, switched on or off.")]
+    on: Annotated[bool, F("The Liked music switch as shown: `liked_music` and `can_turn_on`.")]
+    can_add: Annotated[bool, F("\"Add Liked music to my playlists\" is offered: the choice is on and no Liked music line "
+                               "is listed yet.")]
+    sub_text: Annotated[str, F("The switch's second line (words.liked_music_sub): what it uses, or why it can't be "
+                               "turned on.")]
+
+
+SettingsRowId = alias(
+    "SettingsRowId",
+    Literal["qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music", "folders", "upgrades", "programs",
+            "about", "reports"],
+    const="SETTINGS_ROWS",
+    doc="The Settings list's rows, in order.")
+
+
+@shape
+class SettingsRowLine(TypedDict):
+    """One row of the Settings list: its mark, its line and the colour of its panel's card."""
+    id: Annotated[SettingsRowId, F("The row.")]
+    tone: Annotated[Tone | None, F("The row's mark; null for no mark (About, Reports).")]
+    line_text: Annotated[str, F("The one line the row says about its state (words.settings_row_line).")]
+    card_tone: Annotated[CardTone, F("The colour of the row's panel card; `default` where the panel has no state card.",
+                                     shown=False)]
 
 
 @shape
@@ -169,6 +196,11 @@ class SetupStatus(TypedDict):
     spotify_user: Annotated[str | None, F("The Spotify account's display name saved at login; null when not "
                                           "connected or not known.")]
     accounts: Annotated[SetupStatusAccounts, F("The YouTube and SoundCloud accounts.")]
+    rows: Annotated[list[SettingsRowLine], F(
+        "The Settings list's rows in order, each with its mark and line. `folders` is not among them: its line counts a "
+        "running import live (`watched_folders`).")]
+    attention: Annotated[SettingsRowId, F("The row `#/settings` opens: the first row (not `folders`) whose mark is "
+                                          "`problem` or `warn`, else `qobuz`.")]
 
 
 @shape
@@ -391,12 +423,17 @@ class DownloadsView(TypedDict):
 
 @shape
 class DownloadsViewSpotify(TypedDict):
-    """Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`)."""
+    """Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same)."""
     state: Annotated[Literal["connected", "left_out", "not_connected", "not_set_up"], F(
         "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); "
         "`not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).")]
     user: Annotated[str | None, F("The account's name while connected, else null.")]
     text: Annotated[str, F("The sentence for the state (words.SPOTIFY_STATE).")]
+    tone: Annotated[Tone, F("The state's mark: `good` connected, `none` left out, else `problem`.")]
+    card_tone: Annotated[CardTone, F("The panel card's frame: `good` connected, `default` left out, else `problem`.",
+                                     shown=False)]
+    title_text: Annotated[str, F("The state as the panel's headline (words.spotify_title).")]
+    row_text: Annotated[str, F("The state as Settings' row says it (words.spotify_row).")]
 
 
 @shape
@@ -427,6 +464,8 @@ class DownloadTool(TypedDict):
     waiting: Annotated[str | None, F("The version the next start uses, when it differs: an update or a step back "
                                      "waits for a reopen.")]
     previous: Annotated[str | None, F("What Go back would use; null: nothing to go back to.")]
+    value_text: Annotated[str, F("The tool as the Programs card says it: \"2025.10.22 (updated)\", \"(built in)\" or "
+                                 "\"not installed\" (words.tool_value).")]
 
 
 # `yt-dlp` is no Python name, so the shape is written in the functional form
@@ -445,15 +484,34 @@ class SetupToolsTools(TypedDict):
 
 
 @shape
+class ToolRow(TypedDict):
+    """One program Discjockey needs from this Mac."""
+    name: Annotated[Literal["ffmpeg", "ffprobe", "deno"], F("The program.")]
+    found: Annotated[bool, F("The program is found.")]
+    purpose_text: Annotated[str, F("What it does for Discjockey (words.tool_purpose).")]
+    line_text: Annotated[str, F("Setup's line for it: `purpose_text`, with \"missing · \" in front while it isn't found "
+                                "(words.tool_line).")]
+
+
+@shape
 class SetupTools(TypedDict):
     """What `setup_check_tools()` found, and the download tools of Settings → This Mac."""
     tools: Annotated[SetupToolsTools, F("Which tools are found.")]
+    programs: Annotated[list[ToolRow], F("The programs in order: ffmpeg, ffprobe, deno.")]
     missing: Annotated[list[str], F("The tools not found.")]
     hints: Annotated[dict[str, str], F("For each missing tool, how to get it.")]
     redirect_uri: Annotated[str, F("The Spotify redirect address to enter in the Spotify app.", shown=False)]
     download_tools: Annotated[DownloadTools | None, F(
         "The download tools; null when reading them failed unexpectedly (`download_tools_problem` says so).")]
     download_tools_problem: Annotated[str | None, F("A plain sentence when `download_tools` is null, else null.")]
+    needs_reopen: Annotated[bool, F("A yt-dlp update or step back waits for Discjockey to be opened again "
+                                    "(`download_tools['yt-dlp'].waiting` is set).")]
+    reopen_text: Annotated[str | None, F("\"Quit Discjockey and open it again to start using yt-dlp X.\"; null while "
+                                         "nothing waits (words.reopen_text).")]
+    reopen_quit_text: Annotated[str | None, F("The same once Quit was pressed: \"Open Discjockey again to start using "
+                                              "yt-dlp X.\"; null while nothing waits.")]
+    back_confirm: Annotated[Confirm | None, F("The question before Go back puts the earlier yt-dlp in place; null when "
+                                              "there is nothing to go back to.")]
 
 
 @shape
@@ -462,6 +520,8 @@ class ToolsChange(TypedDict):
     before: Annotated[dict[str, str | None], F("The version the next start uses before, per tool.")]
     after: Annotated[dict[str, str | None], F("The version the next start uses after, per tool.")]
     restart: Annotated[bool, F("True when that is not the version this window runs: ask to reopen, then `quit()`.")]
+    lines_text: Annotated[list[str], F("The outcome, one line per tool: \"yt-dlp 2025.1 → 2025.2\", or \"yt-dlp 2025.2 "
+                                       "(already the newest)\" (words.tools_change_lines).")]
 
 
 @shape

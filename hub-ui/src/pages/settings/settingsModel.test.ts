@@ -67,11 +67,13 @@ const status = (over: Partial<SetupStatus> = {}): SetupStatus => ({
   playlists: true, complete: true, next_step: null, version: '1.0.0', qobuz_skipped: false, spotify_skipped: false, spotify_user: 'dj',
   existing: false, import_folders: 0, import_skipped: false, qobuz_last_check: null,
   accounts: { youtube: null, soundcloud: null },
-  youtube_music: { liked_music: false, can_turn_on: false, listed: false }, ...over });
+  youtube_music: { liked_music: false, can_turn_on: false, listed: false, on: false, can_add: false, sub_text: 'Sign in to YouTube first' },
+  rows: [], attention: 'qobuz', ...over });
 const tools = (missing: string[] = []): SetupTools => ({ tools: { ffmpeg: true, ffprobe: true, deno: true }, missing,
+  programs: [], needs_reopen: false, reopen_text: null, reopen_quit_text: null, back_confirm: null,
   hints: {}, redirect_uri: 'http://127.0.0.1:8888/callback',
-  download_tools: { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null },
-  streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null } },
+  download_tools: { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null, value_text: '2026.10.21 (built in)' },
+  streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null, value_text: '2.1.0 (built in)' } },
   download_tools_problem: null });
 const ctx = (over: Partial<RowContext> = {}): RowContext => ({ downloads: view(), status: status(), tools: tools(),
   reports: 23, now: NOW, ...over });
@@ -187,7 +189,7 @@ describe('settings list', () => {
   });
   it("YouTube Music's line says the Liked music choice; it never needs the user", () => {
     expect(rowLine('youtube_music', ctx())).toEqual({ tone: 'good', text: 'public playlists · Liked music off' });
-    const on = status({ youtube_music: { liked_music: true, can_turn_on: true, listed: false } });
+    const on = status({ youtube_music: { liked_music: true, can_turn_on: true, listed: false, on: true, can_add: true, sub_text: 'uses your YouTube login' } });
     expect(rowLine('youtube_music', ctx({ status: on }))).toEqual({ tone: 'good', text: 'public playlists · Liked music on' });
     expect(rowLine('youtube_music', ctx({ status: null }))).toEqual({ tone: null, text: '' });
     expect(firstAttention(ctx())).toBe('qobuz');
@@ -240,7 +242,7 @@ describe('settings list', () => {
 });
 
 const tool = (o: Partial<DownloadTool> = {}): DownloadTool =>
-  ({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null, ...o });
+  ({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null, value_text: '', ...o });
 
 describe('the Download tools card', () => {
   it('says where each version came from', () => {
@@ -289,7 +291,7 @@ describe('when Discjockey has to be opened again', () => {
 });
 
 describe('the YouTube Music panel', () => {
-  const y = (over: Partial<SetupStatus['youtube_music']> = {}) => ({ liked_music: false, can_turn_on: true, listed: false, ...over });
+  const y = (over: Partial<SetupStatus['youtube_music']> = {}) => ({ liked_music: false, can_turn_on: true, listed: false, on: false, can_add: false, sub_text: 'uses your YouTube login', ...over });
   it('off with a login: the switch can be turned on, nothing to add', () => {
     expect(likedPanel(y(), null)).toEqual({ on: false, locked: false, sub: 'uses your YouTube login', canAdd: false });
   });

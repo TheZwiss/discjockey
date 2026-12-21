@@ -28,6 +28,7 @@ import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, spotifyView } from './downloads';
+import { downloadToolsWords, reopen, settingsRows, toolRows, toolsChangeLines, updateWords } from './settingsWords';
 import { browserOrder, checkResult, checkedBrowsers, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
@@ -1013,7 +1014,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         daily_limit: a.limit, profile: a.profile ?? null, profile_name: a.profileName ?? null,
         last_check: a.lastCheck ?? null };
       const imports = s.imp.folders.filter((f) => f.kind === 'import').length;
-      return ok({ ...s.setup, music: { ...s.setup.music }, tools: { ...s.setup.tools }, qobuz_skipped: s.qobuzSkipped,
+      const facts = { ...s.setup, music: { ...s.setup.music }, tools: { ...s.setup.tools } };
+      return ok({ ...facts, ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotifyView(s),
+        { ...s.appUpdate }, s.runs.length, FAKE_HOME), qobuz_skipped: s.qobuzSkipped,
         existing: imports > 0 || s.imp.skipped, import_folders: imports, import_skipped: s.imp.skipped,
         qobuz_last_check: s.qobuzLastCheck ?? null,
         spotify_user: s.setup.spotify_login ? s.spotifyUser ?? 'DJ One' : null,
@@ -1590,7 +1593,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async app_update(check?: boolean) {
       const unknown = s.appUpdate.state === 'unknown';
-      return ok({ ...s.appUpdate, ran_check: !!check, checked_at: unknown ? null : '2026-10-20T21:47:00+00:00',
+      return ok({ ...s.appUpdate, ...updateWords(s.appUpdate), ran_check: !!check, checked_at: unknown ? null : '2026-10-20T21:47:00+00:00',
         message: check && unknown ? 'No answer: GitHub could not be reached.' : null });
     },
     // the music folder (api.py pick_folder / check_music_folder / set_music_folder / retry_music_folder)
@@ -1616,10 +1619,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async setup_check_tools() {
       const tools = { ...s.setup.tools };
       const missing = Object.entries(tools).filter(([, v]) => !v).map(([k]) => k);
-      return later(400, () => ok({ tools, missing, hints: Object.fromEntries(missing.map((m) => [m, `Install ${m} with Homebrew: brew install ${m === 'ffprobe' ? 'ffmpeg' : m}`])),
+      const downloadTools = { 'yt-dlp': { ...s.downloadTools['yt-dlp'] }, streamrip: { ...s.downloadTools.streamrip } };
+      return later(400, () => ok({ tools, programs: toolRows(tools), missing, hints: Object.fromEntries(missing.map((m) => [m, `Install ${m} with Homebrew: brew install ${m === 'ffprobe' ? 'ffmpeg' : m}`])),
         redirect_uri: 'http://127.0.0.1:8888/callback',
-        download_tools: { 'yt-dlp': { ...s.downloadTools['yt-dlp'] }, streamrip: { ...s.downloadTools.streamrip } },
-        download_tools_problem: null }));
+        download_tools: downloadToolsWords(downloadTools), download_tools_problem: null, ...reopen(downloadTools) }));
     },
     async setup_save_client_id(client_id: string) {
       if (!/^[0-9a-f]{32}$/i.test(client_id ?? '')) return fail('refused', 'A Client ID has 32 letters and digits (0–9, a–f).');
@@ -1726,19 +1729,23 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }, 300 / speed));
     },
     async update_tools() {
+      const changed = (before: Record<string, string | null>, after: Record<string, string | null>, restart: boolean) =>
+        ({ before, after, restart, lines_text: toolsChangeLines(before, after) });
       return startJob('update_tools', null, (finish) => setTimeout(() => {
         const yt = s.downloadTools['yt-dlp'];
         const next = yt.waiting ?? yt.version;
         if (next === FAKE_NEWEST_YT_DLP) {
-          finish(true, { before: { 'yt-dlp': next }, after: { 'yt-dlp': next }, restart: yt.waiting !== null });
+          finish(true, changed({ 'yt-dlp': next }, { 'yt-dlp': next }, yt.waiting !== null));
           return;
         }
         s.downloadTools = { ...s.downloadTools,
           'yt-dlp': { ...yt, waiting: FAKE_NEWEST_YT_DLP, previous: next } };
-        finish(true, { before: { 'yt-dlp': next }, after: { 'yt-dlp': FAKE_NEWEST_YT_DLP }, restart: true });
+        finish(true, changed({ 'yt-dlp': next }, { 'yt-dlp': FAKE_NEWEST_YT_DLP }, true));
       }, 3000 / speed));
     },
     async rollback_tools() {
+      const changed = (before: Record<string, string | null>, after: Record<string, string | null>, restart: boolean) =>
+        ({ before, after, restart, lines_text: toolsChangeLines(before, after) });
       return startJob('rollback_tools', null, (finish) => setTimeout(() => {
         const yt = s.downloadTools['yt-dlp'];
         if (!yt.previous) { finish(false, null, 'refused', 'There is no earlier version to go back to.'); return; }
@@ -1748,7 +1755,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         // version, so after stepping back (to the built-in) there is nothing earlier: previous null, as the engine says.
         s.downloadTools = { ...s.downloadTools,
           'yt-dlp': { ...yt, waiting: after === yt.version ? null : after, previous: null } };
-        finish(true, { before: { 'yt-dlp': before }, after: { 'yt-dlp': after }, restart: after !== yt.version });
+        finish(true, changed({ 'yt-dlp': before }, { 'yt-dlp': after }, after !== yt.version));
       }, 600 / speed));
     },
   };

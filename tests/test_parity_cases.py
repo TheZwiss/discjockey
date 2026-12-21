@@ -76,6 +76,16 @@ REGISTRY = {
     "login_offer": views.login_offer,
     "login_menu": views.login_menu,
     "sign_in_phase": views.sign_in_offer,
+    # Settings (V6.11, E11b): the rows and where the page opens, the update words, Spotify's panel, the Liked music panel, the
+    # programs and the download tools' words
+    "settings_rows": views.settings_rows,
+    "update_words": views.update_words,
+    "spotify_panel": views.spotify_view,
+    "liked_music_panel": views.liked_music_panel,
+    "tool_rows": views.tool_rows,
+    "tool_value": lambda tool: words.tool_value(tool["version"], tool["source"]),
+    "tools_change_lines": words.tools_change_lines,
+    "reopen": views.reopen,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check, checked: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},

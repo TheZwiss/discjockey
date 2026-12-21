@@ -96,6 +96,8 @@ class AppUpdate:
     current: str  # discjockey.__version__
     latest: str | None  # "1.1.0" when available
     url: str | None  # its release page when available
+    about_text: str | None  # the About row's state after the version (`words.update_about`)
+    link_text: str | None  # the link's words (`words.update_link`)
 
 
 @dataclass(frozen=True)

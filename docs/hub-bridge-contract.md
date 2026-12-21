@@ -614,7 +614,9 @@ answer was fetched (null: never). `unknown` means no answer (offline, rate limit
 then the page shows nothing; a call with `check` that ends `unknown` says why in `message` ("No answer: this is a
 developer's version." / "No answer: GitHub could not be reached."), else `message` is null. `latest` and `url` are set
 only for `available`, and the page opens `url` with `open_external`. Read it at boot; the `AppUpdate` event brings later
-changes and carries only `state`, `current`, `latest` and `url`.
+changes and carries `state`, `current`, `latest` and `url` with the two texts: `about_text` ("up to date", "1.8 is available",
+null without an answer: the About row's state after the version) and `link_text` ("Discjockey 1.8 is available" while
+`available` with `latest` and `url`, else null), made by `views.update_words`.
 Shape: `AppUpdate` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 `quit()` (immediate) — closes the hub window (after `update_tools` or `rollback_tools` with `restart`: the page says
@@ -627,7 +629,14 @@ it has finished, then quit.") while a write job runs; otherwise `{}` and the win
 (`download_tools`: `version` is what this window runs, `waiting` the version the next start uses when it differs (an
 update or a step back waits for a reopen), `previous` the version **Go back** would use; streamrip is always `built_in`
 with null `waiting`/`previous`). If reading them fails unexpectedly, `download_tools` is null and `download_tools_problem`
-holds a plain sentence (the logged detail stays out of it); the rest of the check still answers.
+holds a plain sentence (the logged detail stays out of it); the rest of the check still answers. The engine says the
+words of the Programs card: `programs` (ffmpeg, ffprobe, deno in order: `purpose_text`, and `line_text` with "missing · "
+in front while it isn't found), each download tool's `value_text` ("2025.10.22 (updated)", "(built in)", "not installed"),
+`needs_reopen` (`download_tools['yt-dlp'].waiting` is set) with `reopen_text` and `reopen_quit_text` (before and after
+Quit was pressed; null while nothing waits) and `back_confirm` (the question before Go back; null without a `previous`).
+`update_tools` and `rollback_tools` end with `lines_text`, one line per tool ("yt-dlp 2025.1 → 2025.2", or "(already
+the newest)"). `ToolsChange.restart` and `needs_reopen` agree right after a change; they can differ only when a
+version can't be read.
 Shape: `SetupTools` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 | method | job kind | result |
@@ -677,7 +686,8 @@ carries `profile`. A failed check of the saved login (same browser and profile) 
 (YouTube) is used only to read Liked music, never for a download. Without a music folder the library counts are zero. `spotify` (`DownloadsViewSpotify`: `state`, `user`, `text`) is Spotify's state, which is no rung
 of the ladder (`views.spotify_view`: `connected`, else `left_out` when skipped and no switched-on playlist line is Spotify's, else
 `not_connected` when a Client ID is saved, else `not_set_up`); `login list` prints it, and the window ignores it (Settings'
-own row computes the same from `setup_status`).
+own row says the same through `setup_status().rows`). `DownloadsViewSpotify` also says the state's `tone` and `card_tone`
+(the mark and the panel's frame), `title_text` (the panel's headline) and `row_text` (Settings' row).
 Shape: `DownloadsViewAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 
@@ -791,7 +801,7 @@ sides, and `hub-ui/src/lib/bridge/events.ts` (type and `EVENT_FIELDS`) follows i
 | `ConsoleBusy` | `running` bool, `job`, `kind`, `line`, `text`, `where` (each a string or null: another process's job holds the library lock or has ended → banner, read-only). `job`, `kind` (a job kind, as `state.json`'s) and `line` (its progress line, "4 of 60") come from the registry; `text` is what the banner says (`words.holder_text`: "<job> running in the Terminal · <line>", "... in another window" for a window's job, without " · <line>" while no line is known); `where` is "In the Terminal" or "In another window" (`words.holder_where`), the Sync page's live view says it of a followed sync; all null when `running` is false, and for a holder with no registry entry (an older Discjockey or the legacy console: the lock probe) only `text` is set, the sentence "A Discjockey command is running in the Terminal". Sent when `running`, `job`, `kind` or `line` changes (`text` follows from them), so a changed `line` is a new event; the registry is looked at once a second, the first look sends only when something runs. A foreign job's end, any kind, is a `JobFinished` of the same shape the window sends for its own (rebuilt from the job's `result.json`; `worker_lost` words when it left none), so the pages re-read; a foreign `refresh` ending while the window's own refresh runs sends none. The banner shows `text`, then "You can look around; changes wait until it's finished." |
 | `FileDropped` | `name` str, `path` str\|null (the full path the window gave, also for a file that can't be read; null when it gave none), `readable` bool, `message` str ("" when readable; else why not: "macOS didn't let Discjockey read this file…", or "…Drag it from a Finder window." when there is no path). The engine remembers no drop and no selection: the window knows which to-do item a drop belongs to and passes the `path` back in `add_bought_file` |
 | `SignInPhase` | `service` (`youtube\|soundcloud`), `phase` `waiting\|checking`, `browser`, `browser_name` — a sign-in through the browser (Settings, Setup) |
-| `AppUpdate` | `state`, `current`, `latest`, `url` as `app_update()` — sent when the update check's answer changes (at start, then at most daily) |
+| `AppUpdate` | `state`, `current`, `latest`, `url`, `about_text`, `link_text` as `app_update()` — sent when the update check's answer changes (at start, then at most daily) |
 | `DrivesChanged` | `away` int (how many watched folders are away now) — sent once when the set of import folders that are away (and why: `unmounted` or `missing`, `scanner.away_reason`) differs from the last look: a drive plugged in or ejected, a watched folder renamed or put back while the window is open. The hub's drives watch looks every 2 s, read only (no scan, no write); its first look is the baseline and sends nothing, and a look that can't read `library.db` sends nothing and keeps the last answer. The page re-reads what shows a file's or a watched folder's state (`library()` and the open `track()`, `todo()` and its panel, `watched_folders()`, `sidebar()`), not every page. A new event rather than `JobFinished` (no job ran) or `ConsoleBusy` (it means the window goes read-only) |
 | `RunStarted` | `total` int, `actions` [{`kind`, `track_id`, `title`, `artist`, `image_url` str\|null}] — every action of the run in the order the run does them ("Up next", time left; `image_url`: Spotify's cover for the rows) |
 | `ActionStarted` | `index` (1-based), `total`, `action` {kind, track_id, folder, track {id, title, artists[], album, image_url, duration_ms, isrc, service, link\|null, streamable, account_only}, order [int,int], src, dest_dir, aliases[], reason, qobuz_id\|null, upload SourceTrack\|null} (`track.service` `spotify\|qobuz\|soundcloud\|youtube_music`: the service the track was read from; `id` is that service's own id, and `link` its page; `track.account_only`: only the SoundCloud Go+ account plays the whole track; `upload`: the playlist's own SoundCloud or YouTube Music upload of the song, tried after Qobuz and before the search (null: none), a `SourceTrack` with the same fields as `track`) |
@@ -1300,6 +1310,17 @@ wins). A date of another year than today's says its year ("checked 30 Dec 2025")
 no-break space joins its day and month, so a line never splits a date between them.
 The cases of the area are `tests/fixtures/parity/settings.json` (`account_view`, `qobuz_share`, `ladder`,
 `sign_out_confirm`).
+
+The Settings list (V6.11, second half; `setup_status()` / `setup status`): `rows` is one `SettingsRowLine` for every row
+of `SettingsRowId` but `folders` (its line counts a running import live, so the window reads it from `watched_folders`
+itself), in order: its `tone` (the mark; null for no mark: About and Reports), `line_text` and `card_tone` (the colour of
+its panel's card, `default` where the panel has no state card). The download rows say what `downloads_view()` says of the
+same sources, Spotify's row `spotify.row_text`. `attention` is the row `#/settings` opens: the first row (never `folders`)
+whose mark is `problem` or `warn`, else `qobuz`. The status reads the library's records for the rows, and falls back to
+an empty library when they can't be read, as `doctor` does. `youtube_music` also says `on` (the switch as shown),
+`can_add` ("Add Liked music to my playlists" is offered) and `sub_text`. The cases are in the same file
+(`settings_rows`, `update_words`, `spotify_panel`, `liked_music_panel`, `tool_rows`, `tool_value`, `tools_change_lines`,
+`reopen`).
 
 The login the account panel offers (V6.11, second half; `login find`, the sign-in): `find_logins` adds `offer` (a
 `LoginOffer`: `kind` `found`/`none`/`unreadable`, the browser and profile, `searched`, and its words `text`, `hint_text`,

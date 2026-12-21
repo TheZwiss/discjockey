@@ -11,14 +11,16 @@ const complete: SetupStatus = {
   spotify_login: true, qobuz: true, playlists: true, complete: true, next_step: null, version: '1.0.0',
   qobuz_skipped: false, spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
   qobuz_last_check: null, spotify_user: null, accounts: { youtube: null, soundcloud: null },
-  youtube_music: { liked_music: false, can_turn_on: false, listed: false }, auto_upgrade: true };
+  youtube_music: { liked_music: false, can_turn_on: false, listed: false, on: false, can_add: false, sub_text: 'Sign in to YouTube first' }, auto_upgrade: true,
+  rows: [], attention: 'qobuz' };
 const fresh: SetupStatus = { ...complete, spotify_app: false, spotify_login: false, qobuz: false, playlists: false,
   complete: false, next_step: 'spotify' };
 const status = (over: Partial<SetupStatus>): SetupStatus => ({ ...complete, ...over });
-const toolsOk: SetupTools = { tools: { ffmpeg: true, ffprobe: true, deno: true }, missing: [], hints: {},
+const toolsOk: SetupTools = { tools: { ffmpeg: true, ffprobe: true, deno: true }, missing: [], hints: {}, programs: [],
+  needs_reopen: false, reopen_text: null, reopen_quit_text: null, back_confirm: null,
   redirect_uri: 'http://127.0.0.1:8888/callback',
-  download_tools: { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null },
-  streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null } },
+  download_tools: { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null, value_text: '2026.10.21 (built in)' },
+  streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null, value_text: '2.1.0 (built in)' } },
   download_tools_problem: null };
 const toolsMissing: SetupTools = { ...toolsOk, tools: { ffmpeg: true, ffprobe: true, deno: false }, missing: ['deno'],
   hints: { deno: 'brew install deno' } };

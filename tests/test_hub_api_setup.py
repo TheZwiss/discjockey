@@ -9,7 +9,7 @@ from hub_helpers import make_api, make_root, make_unbound_api, wait_job
 from tools_helpers import CheckRun, FakePyPI
 
 import discjockey
-from discjockey import qobuz, tool_updates, tools, words
+from discjockey import library, qobuz, tool_updates, tools, words
 from discjockey.sources import soundcloud, spotify
 from discjockey.library import run_lock
 from discjockey.settings import Account, Settings, load_settings, save_settings
@@ -29,7 +29,12 @@ def test_check_tools(root):
     assert t["redirect_uri"] == "http://127.0.0.1:8888/callback"
     assert "versions" not in t and t["download_tools_problem"] is None
     assert t["download_tools"]["yt-dlp"] == {"version": yt_dlp.version.__version__, "source": "built_in",
-                                             "waiting": None, "previous": None}
+                                             "waiting": None, "previous": None,
+                                             "value_text": f"{yt_dlp.version.__version__} (built in)"}
+    assert [(p["name"], p["found"], p["line_text"]) for p in t["programs"]] == [
+        ("ffmpeg", True, words.TOOL_PURPOSE["ffmpeg"]), ("ffprobe", True, words.TOOL_PURPOSE["ffprobe"]),
+        ("deno", False, "missing · helps with YouTube downloads")]
+    assert (t["needs_reopen"], t["reopen_text"], t["reopen_quit_text"], t["back_confirm"]) == (False, None, None, None)
     assert t["download_tools"]["streamrip"]["version"] and t["download_tools"]["streamrip"]["source"] == "built_in"
 
 
@@ -176,6 +181,44 @@ def test_setup_status_says_the_version(tmp_path):
     assert status["version"] == discjockey.__version__ and "app_created" not in status
 
 
+def test_setup_status_without_a_music_folder_says_the_settings_rows(tmp_path):
+    api, _ = make_unbound_api(tmp_path / "support")
+    status = api.setup_status()
+    rows = {r["id"]: r for r in status["rows"]}
+    assert [r["id"] for r in status["rows"]] == ["qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music",
+                                                  "upgrades", "programs", "about", "reports"]  # no `folders`: its line is live
+    assert (rows["music"]["line_text"], rows["music"]["tone"]) == ("not chosen", "none")
+    assert rows["reports"]["line_text"] == "no reports yet" and rows["reports"]["tone"] is None
+    assert rows["about"]["line_text"].startswith(discjockey.__version__)
+    assert status["attention"] == "spotify"  # a Spotify that is not set up needs the user first
+
+
+def test_setup_status_rows_follow_the_library_and_the_settings(root):
+    api, _ = make_api(root, which=lambda tool: None if tool == "deno" else f"/opt/homebrew/bin/{tool}")
+    status = api.setup_status()
+    rows = {r["id"]: r for r in status["rows"]}
+    assert rows["music"]["line_text"].startswith("/") or rows["music"]["line_text"].startswith("~")
+    assert (rows["programs"]["line_text"], rows["programs"]["tone"]) == ("deno missing", "problem")
+    assert (rows["upgrades"]["line_text"], rows["upgrades"]["tone"]) == ("Automatic at the end of each sync", "good")
+    assert rows["youtube_music"]["line_text"] == "public playlists · Liked music off"
+    # the rows say what `downloads_view` says of the same sources, as sent
+    downloads = api.downloads_view()
+    for service in ("qobuz", "youtube", "soundcloud"):
+        assert rows[service]["line_text"] == downloads["downloads"][service]["row_text"]
+        assert rows[service]["card_tone"] == downloads["downloads"][service]["card_tone"]
+    assert rows["spotify"]["line_text"] == downloads["spotify"]["row_text"]
+
+
+def test_setup_status_still_answers_when_the_records_cannot_be_read(root):
+    api, _ = make_api(root)
+    def unreadable():
+        raise library.StateError("library.db can't be read")
+
+    api._shown_state = unreadable
+    status = api.setup_status()
+    assert status["ok"] and status["attention"] in {r["id"] for r in status["rows"]}
+
+
 def test_open_licenses_opens_the_folder(tmp_path, monkeypatch):
     folder = tmp_path / "licenses"
     folder.mkdir()
@@ -202,9 +245,16 @@ def test_update_tools(root):
     api, rec = make_api(root, fetch=FakePyPI("2999.1.1"), run=CheckRun())  # newer than any installed yt-dlp
     f = wait_job(api, rec, api.update_tools())
     assert f.ok and f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
-    assert api.setup_check_tools()["download_tools"]["yt-dlp"]["waiting"] == "2999.1.1"
+    assert f.result["lines_text"] == [f"yt-dlp {f.result['before']['yt-dlp']} → 2999.1.1"]
+    checked = api.setup_check_tools()
+    assert checked["download_tools"]["yt-dlp"]["waiting"] == "2999.1.1"
+    # the reopen note follows `waiting`, which `restart` equals right after a change (they differ only when a version is unreadable)
+    assert checked["needs_reopen"] is True and checked["reopen_text"] == words.reopen_text("2999.1.1", False)
+    assert checked["reopen_quit_text"] == words.reopen_text("2999.1.1", True)
+    assert checked["back_confirm"]["title"] == words.tools_back_title(checked["download_tools"]["yt-dlp"]["previous"])
     f = wait_job(api, rec, api.update_tools())  # the same newest again: nothing downloaded, the reopen still waits
     assert f.ok and f.result["before"] == f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
+    assert f.result["lines_text"] == ["yt-dlp 2999.1.1 (already the newest)"]
     offline, rec2 = make_api(root)  # the default fetch: no network in tests
     f = wait_job(offline, rec2, offline.update_tools())
     assert (f.ok, f.problem, f.message) == (False, "offline", tool_updates.OFFLINE)
@@ -256,6 +306,8 @@ def test_rollback_tools(root):
     f = wait_job(api, rec, api.rollback_tools())
     assert f.ok and f.result["before"] == {"yt-dlp": "2999.1.1"} and f.result["after"] == {"yt-dlp": previous}
     assert f.result["restart"] is False  # this window never used 2999.1.1
+    assert f.result["lines_text"] == [f"yt-dlp 2999.1.1 → {previous}"]
+    assert api.setup_check_tools()["needs_reopen"] is False
     assert tools.current_folder(root.support) is None
     f = wait_job(api, rec, api.rollback_tools())
     assert (f.ok, f.problem, f.message) == (False, "refused", tool_updates.NOTHING_TO_UNDO)

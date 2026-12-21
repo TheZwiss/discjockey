@@ -1519,3 +1519,141 @@ def login_choice_note(no_access: bool, signed_in: bool, default: bool) -> str | 
 def sign_in_phase(phase: str, browser_name: str) -> str:
     """Where a sign-in through the browser stands: `waiting` for the login, or `checking` it."""
     return f"Waiting for your sign-in in {browser_name}…" if phase == "waiting" else "Checking one song…"
+
+
+# --- Settings (phase 6, V6.11) ---
+
+TOOL_PURPOSE = {"ffmpeg": "converts files to AIFF", "ffprobe": "checks length and quality (comes with ffmpeg)",
+                "deno": "helps with YouTube downloads"}  # what each program does for Discjockey
+LIKED_NO_LOGIN = "Sign in to YouTube first"  # the Liked music switch's sub line while no YouTube login is saved
+LIKED_USES_LOGIN = "uses your YouTube login"
+AUTO_UPGRADE_LINE = {True: "Automatic at the end of each sync",
+                     False: "Off: upgrades wait for you in To-do"}  # Settings' Upgrades row, by the switch
+TOOLS_BACK_BODY = ("Use this when downloads got worse after the last update. Discjockey uses the earlier version once "
+                   "you open it again.")  # the question before Go back puts the earlier yt-dlp in place
+TOOLS_BACK_LABEL = "Go back"
+MISSING_TOOL = "missing · {purpose}"  # Setup's line for a program that is not found
+TOOL_NOT_INSTALLED = "not installed"  # a download tool or version that is not there
+
+
+def short_version(v: str) -> str:
+    """"1.8.0" -> "1.8" (a patch of 0 is dropped); "1.8.1" and anything that is not x.y.z stay as they are."""
+    parts = v.split(".")
+    if len(parts) == 3 and all(p.isascii() and p.isdigit() for p in parts) and parts[2] == "0":
+        return f"{parts[0]}.{parts[1]}"
+    return v
+
+
+def update_about(state: str, latest: str | None) -> str | None:
+    """The About row's state after the version: "up to date", "1.8 is available", or None without an answer."""
+    if state == "up_to_date":
+        return "up to date"
+    return f"{short_version(latest)} is available" if state == "available" and latest else None
+
+
+def update_link(state: str, latest: str | None, url: str | None) -> str | None:
+    """The link's text while a newer version is out and its page is known ("Discjockey 1.8 is available"), else
+    None."""
+    if state != "available" or not latest or not url:
+        return None
+    return f"Discjockey {short_version(latest)} is available"
+
+
+def short_path(path: str, home: str) -> str:
+    """A path for the user's eyes: the home folder as `~`; a path outside it stays as it is."""
+    home = home.rstrip("/")
+    if home and path == home:
+        return "~"
+    return f"~{path[len(home):]}" if home and path.startswith(home + "/") else path
+
+
+def spotify_title(state: str, user: str | None) -> str:
+    """Spotify's state as its panel's headline (`user` only while connected)."""
+    if state == "connected":
+        return f"Connected as {user}" if user else "Connected"
+    return {"left_out": "Left out", "not_connected": "Not connected"}.get(state, "Not set up")
+
+
+def spotify_row(state: str, user: str | None) -> str:
+    """Spotify's state as Settings' row says it."""
+    if state == "connected":
+        return f"connected as {user}" if user else "connected"
+    return {"left_out": "left out", "not_connected": "not connected"}.get(state, "not set up")
+
+
+def _music_row(facts: Mapping) -> str:
+    if facts["state"] == "ok" and facts["path"]:
+        return short_path(facts["path"], facts["home"])
+    return "not found" if facts["state"] == "missing" else "not chosen"
+
+
+def _programs_row(facts: Mapping) -> str:
+    return f"{', '.join(facts['missing'])} missing" if facts["missing"] else "all there"
+
+
+def _about_row(facts: Mapping) -> str:
+    return _join(facts["version"], facts["about_text"])
+
+
+def _reports_row(facts: Mapping) -> str:
+    count = facts["count"]
+    return "no reports yet" if count == 0 else "1 sync report" if count == 1 else f"{count} sync reports"
+
+
+def settings_row_line(row: str, facts: Mapping) -> str:
+    """The one line a Settings row says about its state. `facts` by row: a download source its `row_text` (E11a's, as
+    sent); spotify `state`, `user`; youtube_music `liked_music`; music `state`, `path`, `home`; upgrades `auto_upgrade`;
+    programs `missing` (the programs not found); about `version`, `about_text`; reports `count`."""
+    if row in SERVICE_TITLES:
+        return facts["row_text"]
+    if row == "spotify":
+        return spotify_row(facts["state"], facts["user"])
+    if row == "youtube_music":
+        return f"public playlists · Liked music {ON_OFF[facts['liked_music']]}"
+    if row == "upgrades":
+        return AUTO_UPGRADE_LINE[facts["auto_upgrade"]]
+    return {"music": _music_row, "programs": _programs_row, "about": _about_row, "reports": _reports_row}[row](facts)
+
+
+def liked_music_sub(can_turn_on: bool) -> str:
+    """The Liked music switch's second line: what it uses, or why it can't be turned on."""
+    return LIKED_USES_LOGIN if can_turn_on else LIKED_NO_LOGIN
+
+
+def tool_purpose(name: str) -> str:
+    """What a program does for Discjockey."""
+    return TOOL_PURPOSE[name]
+
+
+def tool_line(name: str, found: bool) -> str:
+    """Setup's line for a program: what it does, with "missing · " in front while it isn't found."""
+    return TOOL_PURPOSE[name] if found else MISSING_TOOL.format(purpose=TOOL_PURPOSE[name])
+
+
+def tool_value(version: str | None, source: str) -> str:
+    """A download tool as the Programs card says it: "2025.10.22 (updated)", "(built in)", or "not installed"."""
+    if not version:
+        return TOOL_NOT_INSTALLED
+    return f"{version} ({'updated' if source == 'updated' else 'built in'})"
+
+
+def tools_change_lines(before: Mapping[str, str | None], after: Mapping[str, str | None]) -> list[str]:
+    """What an update or a step back did, one line per tool (those of `before`, then the new ones of `after`):
+    "yt-dlp 2025.1 → 2025.2", or "yt-dlp 2025.2 (already the newest)" when the version didn't change."""
+    lines = []
+    for name in dict.fromkeys([*before, *after]):
+        was, now = before.get(name) or TOOL_NOT_INSTALLED, after.get(name) or TOOL_NOT_INSTALLED
+        lines.append(f"{name} {now} (already the newest)" if was == now else f"{name} {was} → {now}")
+    return lines
+
+
+def reopen_text(waiting: str, quitting: bool) -> str:
+    """The note while a yt-dlp waits for Discjockey to be opened again: Quit first, then (`quitting`) open it."""
+    what = f"yt-dlp {waiting}"
+    return f"Open Discjockey again to start using {what}." if quitting \
+        else f"Quit Discjockey and open it again to start using {what}."
+
+
+def tools_back_title(version: str) -> str:
+    """The question before Go back: which yt-dlp it goes back to."""
+    return f"Go back to yt-dlp {version}?"

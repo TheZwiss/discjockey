@@ -449,6 +449,7 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
             liked_listed = pf.lists_liked_music(pf.load(paths.playlists_file).rows)
         except OSError:
             pass
+    liked = {"liked_music": settings.reads_liked_music, "can_turn_on": "youtube" in settings.accounts, "listed": liked_listed}
     steps = [("music", music["state"] == "ok"), ("tools", all(tools.values())),
              ("spotify", (spotify_app and spotify_login) or settings.spotify_skipped), ("downloads", qobuz_ok or settings.qobuz_skipped),
              ("playlists", playlists_ok)]
@@ -460,8 +461,7 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
             "spotify_skipped": settings.spotify_skipped,
             # YouTube Music's Liked music (sources-round D5, I3): the choice, whether it can be turned on (a YouTube
             # account is set up) and whether a Liked music line is in playlists.txt (on or off)
-            "youtube_music": {"liked_music": settings.reads_liked_music, "can_turn_on": "youtube" in settings.accounts,
-                              "listed": liked_listed},
+            "youtube_music": {**liked, **views.liked_music_panel(liked)},
             # Auto-upgrade (issue 33 stage C): "Upgrade automatically when I sync", on by default (Setup, Settings)
             "auto_upgrade": settings.auto_upgrade,
             # "Your existing music" (plan library stage 4 I11): done once a folder is watched or the step was skipped;
@@ -1769,16 +1769,34 @@ class HubApi:
 
     @bridge
     def setup_status(self) -> dict:
-        return setup_status(self._support, self._bound, self._music_status(), self._svc.which, self._svc.home)
+        """What is set up, and the Settings list: `rows` (each row's mark and line) and `attention` (the row the page opens)
+        say the download sources' states from the same read `downloads_view` makes. A library whose records can't be read
+        counts as empty here, as in `doctor`: the status still answers (the boot route reads it)."""
+        music = self._music_status()
+        status = setup_status(self._support, self._bound, music, self._svc.which, self._svc.home)
+        try:
+            downloads = self._downloads(records=music["state"] == "ok")
+        except (StateError, NoLibrary):  # unreadable records, or the folder left since `music` was read
+            downloads = self._downloads(records=False)
+        try:
+            reports = len(self._reports()) if music["state"] == "ok" else 0
+        except NoLibrary:
+            reports = 0
+        return {**status, **views.settings_rows(status, downloads, self._spotify(), self.app_update(), reports,
+                                                str(self._svc.home))}
 
     @bridge
     def downloads_view(self) -> dict:
         """The source ladder and the account panels (Settings, Setup): each source's state and the library by rung.
         Without a music folder the library counts are zero. `spotify`: Spotify's state, which is no rung (`login list`)."""
+        return {"downloads": self._downloads(), "spotify": self._spotify()}
+
+    def _spotify(self) -> dict:
+        """Spotify's state with its words and marks (`views.spotify_view`): `used` is a switched-on Spotify line of
+        playlists.txt."""
         app, login, user = spotify_files(self._support)
         used = any(service == "spotify" for service, _ in self._logins())
-        return {"downloads": self._downloads(),
-                "spotify": views.spotify_view(app, login, user, self._settings().spotify_skipped, used)}
+        return views.spotify_view(app, login, user, self._settings().spotify_skipped, used)
 
     def _downloads(self, records: bool = True) -> dict:
         """`views.downloads` for the settings as they are now (`downloads_view`'s answer and `doctor`'s read).
@@ -1870,7 +1888,8 @@ class HubApi:
         message = None
         if check and status["state"] == "unknown":
             message = engine_words.UPDATE_NO_ANSWER_DEV if self._update.developer_version else engine_words.UPDATE_NO_ANSWER_OFFLINE
-        return {**status, "ran_check": bool(check), "checked_at": self._update.cached_at(), "message": message}
+        return {**status, **views.update_words(status), "ran_check": bool(check), "checked_at": self._update.cached_at(),
+                "message": message}
 
     def _watch_app_update(self, interval: float = _UPDATE_TICK) -> threading.Thread:
         """The update check at start, then every `interval` while the window is open: the cached answer, or GitHub's
@@ -1880,7 +1899,8 @@ class HubApi:
         def tick() -> None:
             try:
                 if self._update.check():
-                    self._emit(AppUpdate(**self._update.status()))
+                    status = self._update.status()
+                    self._emit(AppUpdate(**status, **views.update_words(status)))
             except Exception:  # a bug here must never end the window's session; Checker itself never raises
                 log.warning("update check failed", exc_info=True)
 
@@ -3772,9 +3792,10 @@ class HubApi:
         except Exception:  # noqa: BLE001 - one unreadable folder must not blank the whole tool check
             log.warning("download tools: could not read their status", exc_info=True)
             problem = DOWNLOAD_TOOLS_UNREADABLE
-        return {"tools": tools_, "missing": [t for t, ok in tools_.items() if not ok],
+        return {"tools": tools_, "programs": views.tool_rows(tools_), "missing": [t for t, ok in tools_.items() if not ok],
                 "hints": {t: TOOL_HINTS[t] for t, ok in tools_.items() if not ok}, "redirect_uri": REDIRECT_URI,
-                "download_tools": download_tools, "download_tools_problem": problem}
+                "download_tools": views.download_tools_words(download_tools) if download_tools else None,
+                "download_tools_problem": problem, **views.reopen(download_tools)}
 
     @bridge
     def setup_save_client_id(self, client_id: str) -> dict:
@@ -4952,7 +4973,7 @@ class HubApi:
                                                              run=self._svc.run, check=ctx.token.check)
             except tool_updates.ToolsError as e:
                 raise OpProblem(str(e), e.kind) from None
-            return {"before": before, "after": after, "restart": restart}
+            return {"before": before, "after": after, "restart": restart, "lines_text": engine_words.tools_change_lines(before, after)}
 
         return {"job_id": self._support_job("update_tools", work).id}
 
@@ -4965,7 +4986,7 @@ class HubApi:
                 before, after, restart = tool_updates.rollback(self._support.support)
             except tool_updates.ToolsError as e:
                 raise OpProblem(str(e), e.kind) from None
-            return {"before": before, "after": after, "restart": restart}
+            return {"before": before, "after": after, "restart": restart, "lines_text": engine_words.tools_change_lines(before, after)}
 
         return {"job_id": self._support_job("rollback_tools", work).id}
 
