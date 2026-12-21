@@ -5,7 +5,7 @@ import { minutesByDownloads } from './minutes';
 import { checkText, playlistRef } from './data';
 import { LIBRARY_METHODS } from '../contract';
 import type { HubEvent } from '../events';
-import type { SaveFiles, SyncPreview } from '../types';
+import { SETUP_STEPS, type SaveFiles, type SyncPreview } from '../types';
 
 const until = (evs: HubEvent[], pred: (e: HubEvent) => boolean, ms = 3000) => new Promise<HubEvent>((resolve, reject) => {
   const t0 = Date.now();
@@ -1204,6 +1204,52 @@ describe('freezeLine and a frozen replay', () => {
     r.start();
     r.cancel();
     expect(states).toEqual(['heading', null]);
+  });
+});
+
+describe('setup_status: the steps and the Spotify line', () => {
+  const status = async (scenario: string) => {
+    const r = await createFakeBridge(scenario, { speed: 50 }).setup_status();
+    if (!r.ok) throw new Error();
+    return r;
+  };
+  it('says the six steps in order while next_step names only the five', async () => {
+    const r = await status('setup:new');
+    expect(r.steps.map((x) => x.id)).toEqual(SETUP_STEPS);
+    expect(r.steps.map((x) => [x.id, x.done, x.reachable, x.blocked])).toEqual([
+      ['music', true, true, false], ['existing', true, true, false], ['tools', true, true, false], ['spotify', false, true, true],
+      ['downloads', false, false, true], ['playlists', false, false, true]]);
+    expect(r.steps[3]).toMatchObject({ blocked_text: "Connect Spotify, or choose I don't use Spotify.", continue_filled: false });
+    expect(r.next_step).toBe('spotify');
+  });
+  it('opens only the music folder while none is chosen, and says what is missing under Programs', async () => {
+    expect((await status('setup:music-new')).steps.filter((x) => x.reachable).map((x) => x.id)).toEqual(['music']);
+    expect((await status('setup:tools-missing')).steps.find((x) => x.id === 'tools'))
+      .toMatchObject({ done: false, blocked: true, blocked_text: 'Install the missing programs, then Check again.' });
+  });
+  it('says Your existing music done once a folder is watched or the step was skipped', async () => {
+    const f = createFakeBridge('setup_existing_empty', { speed: 50 });
+    const existing = async () => { const r = await f.setup_status(); if (!r.ok) throw new Error(); return r.steps[1]; };
+    expect(await existing()).toMatchObject({ done: false, continue_filled: false });
+    await f.setup_skip_import();
+    expect(await existing()).toMatchObject({ done: true, optional: true, continue_filled: true });
+  });
+  it('says where Spotify stands as downloads_view does, with the line for it', async () => {
+    for (const scenario of ['normal', 'setup:new', 'setup:no-qobuz']) {
+      const f = createFakeBridge(scenario, { speed: 50 });
+      const r = await f.setup_status(), d = await f.downloads_view();
+      if (!r.ok || !d.ok) throw new Error();
+      expect(r.spotify_state).toBe(d.spotify.state);
+    }
+    const r = await status('normal');
+    expect(r.spotify_parts).toEqual([{ text: 'Connected as DJ One', strong: true }]);
+    expect((await status('setup:new')).spotify_parts).toEqual([{ text: 'Not set up. It needs a free Spotify app, once (about 2 minutes).', strong: false }]);
+  });
+  it('says the line to type under a missing program, once per command', async () => {
+    const t = await createFakeBridge('setup:tools-missing', { speed: 50 }).setup_check_tools();
+    if (!t.ok) throw new Error();
+    expect(t.programs.map((p) => [p.name, p.fix])).toEqual([['ffmpeg', 'brew install ffmpeg'], ['ffprobe', null], ['deno', null]]);
+    expect(t.hints).toEqual({ ffmpeg: 'brew install ffmpeg', ffprobe: 'brew install ffmpeg' });
   });
 });
 

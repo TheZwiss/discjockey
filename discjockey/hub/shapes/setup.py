@@ -7,7 +7,8 @@ those of `docs/hub-bridge-contract.md` ("Tidy-up and the move log", "Read with n
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import CardTone, Confirm, Empty, FailNext, MarkTone, PlaylistLine, PlaylistService, Result, Tone, TrackRow
+from .common import (CardTone, Confirm, Empty, FailNext, MarkTone, PlaylistLine, PlaylistService, Result, TextPart, Tone,
+                     TrackRow)
 from .kernel import F, alias, shape
 from .library import Browser, Crate, LibraryView, PlaylistInfo, PlaylistTrack, Service
 from .todo import AiffBatchResult, CdjWords, UndoResult
@@ -44,6 +45,14 @@ FolderProblem = alias(
 SetupStep = alias(
     "SetupStep", Literal["music", "tools", "spotify", "downloads", "playlists"],
     doc="The required step `setup_status` names next; `downloads` is Qobuz signed in or left out.")
+SetupStepId = alias(
+    "SetupStepId", Literal["music", "existing", "tools", "spotify", "downloads", "playlists"], const="SETUP_STEPS",
+    doc="Setup's six steps, in order: the five required ones (`SetupStep`) and \"Your existing music\", which is never "
+        "required.")
+SpotifyState = alias(
+    "SpotifyState", Literal["connected", "left_out", "not_connected", "not_set_up"],
+    doc="Where Spotify stands: `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is "
+        "Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).")
 
 
 @shape
@@ -182,6 +191,21 @@ class SettingsRowLine(TypedDict):
 
 
 @shape
+class SetupStepRow(TypedDict):
+    """One step of Setup: where it stands and what its Continue button does."""
+    id: Annotated[SetupStepId, F("The step.")]
+    done: Annotated[bool, F("The step is done.")]
+    reachable: Annotated[bool, F("The strip can open the step: with no music folder only the first step; then every step "
+                                 "up to the first required one not done, and \"Your existing music\" always.")]
+    optional: Annotated[bool, F("The step is never required: \"Your existing music\" never blocks Continue and never locks a "
+                                "later step.")]
+    blocked: Annotated[bool, F("Continue is off on this step; `blocked_text` says why.")]
+    blocked_text: Annotated[str | None, F("Why Continue is off (words.setup_step_blocked), null when it is not.")]
+    continue_filled: Annotated[bool, F("Continue is the screen's filled button: not blocked and, on an optional step, "
+                                       "done (before that its own main action is the filled one).")]
+
+
+@shape
 class SetupStatus(TypedDict):
     """What is set up (`setup_status()`): open the wizard while `complete` is false. It never carries a secret, only
     whether it is there. Setup's \"Your existing music\" step is not among the required ones: `existing` never changes
@@ -214,6 +238,11 @@ class SetupStatus(TypedDict):
         "running import live (`watched_folders`).")]
     attention: Annotated[SettingsRowId, F("The row `#/settings` opens: the first row (not `folders`) whose mark is "
                                           "`problem` or `warn`, else `qobuz`.")]
+    steps: Annotated[list[SetupStepRow], F("Setup's six steps in `SETUP_STEPS` order, each with where it stands. "
+                                           "`next_step` and `complete` stay the five required ones.")]
+    spotify_state: Annotated[SpotifyState, F("Where Spotify stands (`downloads_view`'s `spotify.state`).")]
+    spotify_parts: Annotated[list[TextPart], F("Setup's Spotify line (words.setup_spotify_parts): the state in words, its "
+                                               "first words strong where the line leads with them.")]
 
 
 @shape
@@ -437,9 +466,7 @@ class DownloadsView(TypedDict):
 @shape
 class DownloadsViewSpotify(TypedDict):
     """Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same)."""
-    state: Annotated[Literal["connected", "left_out", "not_connected", "not_set_up"], F(
-        "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); "
-        "`not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).")]
+    state: Annotated[SpotifyState, F("Where Spotify stands.")]
     user: Annotated[str | None, F("The account's name while connected, else null.")]
     text: Annotated[str, F("The sentence for the state (words.SPOTIFY_STATE).")]
     tone: Annotated[Tone, F("The state's mark: `good` connected, `none` left out, else `problem`.")]
@@ -504,6 +531,9 @@ class ToolRow(TypedDict):
     purpose_text: Annotated[str, F("What it does for Discjockey (words.tool_purpose).")]
     line_text: Annotated[str, F("Setup's line for it: `purpose_text`, with \"missing · \" in front while it isn't found "
                                 "(words.tool_line).")]
+    fix: Annotated[str | None, F("The Terminal line under a missing program, once per command (views.tool_fixes): "
+                                 "`brew install ffmpeg` only under ffmpeg while ffmpeg and ffprobe are both missing, "
+                                 "under ffprobe when only it is; null when the program is found.")]
 
 
 @shape

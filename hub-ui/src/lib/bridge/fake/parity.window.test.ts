@@ -12,11 +12,13 @@ import { browserMenu, checkPhase, checkedBefore, chromiumHint, compactLine, firs
 import { chipLabel, chipTone, ladderLine, ladderState, limitsHref, premiumWords, qobuzLit, qobuzWords } from '../../components/ladderModel';
 import { aboutLine, updateLink } from '../../appUpdate';
 import { shortPath } from '../../musicFolder';
-import { TOOL_PURPOSE, mustChooseMusic } from '../../../pages/setup/setupModel';
+import { OPTIONAL_STEPS, STEPS, TOOL_PURPOSE, continueFilled, mustChooseMusic, nextRule, reachable, stepsDone,
+  toolFixes } from '../../../pages/setup/setupModel';
 import { likedPanel, needsReopen, reopenNote, rowLine, spotifyState, toolsCard, updateLines, type RowContext } from '../../../pages/settings/settingsModel';
 import { countLine, folderName, groups, outcomeOf, pairsOf, resultUndo, skipTone, tickable, tickedRows, undoRowName,
   initialTicks } from '../../../pages/playlists/tidyModel';
-import type { AccountCheck, TidyRow, BatchResult, Browser, DownloadsView, DownloadTool, FindLogins, LoginBrowser, Service, SetupStatus } from '../types';
+import type { AccountCheck, TidyRow, BatchResult, Browser, DownloadsView, DownloadTool, FindLogins, LoginBrowser, Service, SetupStatus,
+  SetupTools } from '../types';
 import { BROWSER_NAMES } from './browsers';
 import { withWords, type DownloadsFacts } from './accountWords';
 import { CASES, type ParityCase } from './parityCases';
@@ -36,7 +38,9 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'settings_rows',
   // the window's saveCount counts its own ticks and switches; the engine's counts the answer a command line gives
   // (`--no-rename`, `--no-move`), which the window has no state for
-  'save_count']);
+  'save_count',
+  // Setup's Spotify line is a template of StepSpotify.svelte, not a function
+  'setup_spotify']);
 
 /** The cases where the engine's rule differs from the window's on purpose (the Premium rung follows `download_account`,
  *  the window's `downloadState` only turns a YouTube `no_premium` into `off`): a liked-only YouTube login that is not
@@ -154,9 +158,23 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const p = likedPanel(y, null);
     return { on: p.on, can_add: p.canAdd, sub_text: p.sub };
   },
-  tool_rows(tools: Record<'ffmpeg' | 'ffprobe' | 'deno', boolean>) {
+  tool_rows(tools: Record<'ffmpeg' | 'ffprobe' | 'deno', boolean>, hints: Record<string, string>) {
+    const fixes = toolFixes({ tools, hints } as SetupTools);
     return (Object.keys(TOOL_PURPOSE) as (keyof typeof TOOL_PURPOSE)[]).map((name) => ({ name, found: tools[name],
-      purpose_text: TOOL_PURPOSE[name], line_text: tools[name] ? TOOL_PURPOSE[name] : `missing · ${TOOL_PURPOSE[name]}` }));
+      purpose_text: TOOL_PURPOSE[name], line_text: tools[name] ? TOOL_PURPOSE[name] : `missing · ${TOOL_PURPOSE[name]}`,
+      fix: fixes[name] ?? null }));
+  },
+  // the window's strip, Continue's gate and fill on the case's status; its Programs rule reads the check's answer, which here
+  // is the status's own tools
+  setup_steps(s: Pick<SetupStatus, 'tools'>) {
+    const status = s as SetupStatus;
+    const done = stepsDone(status);
+    const tools = { tools: s.tools, missing: Object.entries(s.tools).filter(([, ok]) => !ok).map(([n]) => n), hints: {} } as unknown as SetupTools;
+    return STEPS.map((id) => {
+      const rule = nextRule(id, status, tools);
+      return { id, done: done[id], reachable: reachable(id, status), optional: OPTIONAL_STEPS.includes(id), blocked: !rule.allowed,
+        blocked_text: rule.why, continue_filled: continueFilled(id, status, rule) };
+    });
   },
   tool_value(t: DownloadTool) {
     return toolsCard({ 'yt-dlp': t, streamrip: t }).rows[0].value;

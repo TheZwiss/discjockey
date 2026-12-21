@@ -631,7 +631,9 @@ update or a step back waits for a reopen), `previous` the version **Go back** wo
 with null `waiting`/`previous`). If reading them fails unexpectedly, `download_tools` is null and `download_tools_problem`
 holds a plain sentence (the logged detail stays out of it); the rest of the check still answers. The engine says the
 words of the Programs card: `programs` (ffmpeg, ffprobe, deno in order: `purpose_text`, and `line_text` with "missing · "
-in front while it isn't found), each download tool's `value_text` ("2025.10.22 (updated)", "(built in)", "not installed"),
+in front while it isn't found, and `fix`, the Terminal line to type: once per command, so `brew install ffmpeg` stands under
+ffmpeg only while ffmpeg and ffprobe are both missing, under ffprobe when only it is; null for a program that is found),
+each download tool's `value_text` ("2025.10.22 (updated)", "(built in)", "not installed"),
 `needs_reopen` (`download_tools['yt-dlp'].waiting` is set) with `reopen_text` and `reopen_quit_text` (before and after
 Quit was pressed; null while nothing waits) and `back_confirm` (the question before Go back; null without a `previous`).
 `update_tools` and `rollback_tools` end with `lines_text`, one line per tool ("yt-dlp 2025.1 → 2025.2", or "(already
@@ -1321,6 +1323,16 @@ an empty library when they can't be read, as `doctor` does. `youtube_music` also
 `can_add` ("Add Liked music to my playlists" is offered) and `sub_text`. The cases are in the same file
 (`settings_rows`, `update_words`, `spotify_panel`, `liked_music_panel`, `tool_rows`, `tool_value`, `tools_change_lines`,
 `reopen`).
+
+Setup's steps (V6.11; `setup_status()` / `setup status`): `steps` is one `SetupStepRow` for each of `SETUP_STEPS` (the six:
+music, existing, tools, spotify, downloads, playlists) while `next_step` and `complete` keep the five required ones. A row says
+`done`, `reachable` (the strip can open it: with no music folder only the first step, else the done steps, every optional
+step and the steps up to the first required one not done), `optional` (Your existing music), `blocked` with `blocked_text`
+(Continue is off: a required step not done, and why) and `continue_filled` (Continue is the screen's filled button: not
+blocked and, on an optional step, done). The Programs step's `done` reads the engine's own `which` (the three programs), not
+`setup_check_tools`. `spotify_state` is `downloads_view`'s `spotify.state` (Connect saves the Client ID first only while it is `not_set_up`, then signs in) and `spotify_parts` Setup's Spotify line as pieces
+(`text`, `strong`). The cases are in the same file (`setup_steps_*` from the status's facts, `setup_spotify_*`,
+`tool_rows_fix_*`).
 
 The login the account panel offers (V6.11, second half; `login find`, the sign-in): `find_logins` adds `offer` (a
 `LoginOffer`: `kind` `found`/`none`/`unreadable`, the browser and profile, `searched`, and its words `text`, `hint_text`,

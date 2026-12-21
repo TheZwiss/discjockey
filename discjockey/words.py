@@ -1658,6 +1658,37 @@ def tools_back_title(version: str) -> str:
     return f"Go back to yt-dlp {version}?"
 
 
+# --- Setup (phase 6, V6.11) ---
+
+# why Continue is off on a step (`SetupStepRow.blocked_text`); "Your existing music" never blocks
+SETUP_STEP_BLOCKED = {
+    "music": "Choose your music folder first.",
+    "tools": "Install the missing programs, then Check again.",
+    "spotify": "Connect Spotify, or choose I don't use Spotify.",
+    "downloads": "Sign in to Qobuz, or choose I don't have Qobuz.",
+    "playlists": "Add a playlist first.",
+}
+SETUP_SPOTIFY = {  # Setup's Spotify line by state: (strong lead, rest); `connected` is built from the account
+    "left_out": ("Left out.", " Connect it here or in Settings when a playlist of yours is on Spotify."),
+    "not_connected": ("", "Your Spotify app is ready. Connect to log in."),
+    "not_set_up": ("", "Not set up. It needs a free Spotify app, once (about 2 minutes)."),
+}
+
+
+def setup_step_blocked(step: str) -> str:
+    """Why Continue is off on a Setup step that blocks it."""
+    return SETUP_STEP_BLOCKED[step]
+
+
+def setup_spotify_parts(state: str, user: str | None) -> list[dict]:
+    """Setup's Spotify line as pieces, the strong ones marked: "Connected as dj" (just "Connected" without a name) while
+    connected, "Left out." in front of what to do when it is left out, else one plain sentence."""
+    if state == "connected":
+        return [{"text": f"Connected as {user}" if user else "Connected", "strong": True}]
+    lead, rest = SETUP_SPOTIFY[state]
+    return ([{"text": lead, "strong": True}] if lead else []) + [{"text": rest, "strong": False}]
+
+
 # --- Tidy-up (phase 6, V6.11) ---
 
 LIBRARY_PLACE = "Library"  # the Library folder itself, where a path relative to `Library/` is ""

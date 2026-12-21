@@ -14,6 +14,7 @@ Import skipped    no
 Qobuz last check  none
 Spotify user      none
 Attention         spotify
+Spotify state     not_set_up
 
 Music
 State      ok
@@ -25,6 +26,16 @@ Tools
 Ffmpeg   yes
 Ffprobe  yes
 Deno     yes
+
+Steps
+Id         Done  Optional  Reachable  Blocked                                          Continue filled
+music      yes   no        yes        no                                               yes
+existing   no    yes       yes        no                                               no
+tools      yes   no        yes        no                                               yes
+spotify    no    no        yes        Connect Spotify, or choose I don't use Spotify.  no
+downloads  no    no        no         Sign in to Qobuz, or choose I don't have Qobuz.  no
+playlists  yes   no        yes        no                                               yes
+6 of 6 shown
 
 Youtube music
 Liked music  no
@@ -51,3 +62,8 @@ programs       good     all there                                   default
 about          none     1.0.0                                       default
 reports        none     no reports yet                              default
 10 of 10 shown
+
+Spotify parts
+Text                                                              Strong
+Not set up. It needs a free Spotify app, once (about 2 minutes).  no
+1 of 1 shown

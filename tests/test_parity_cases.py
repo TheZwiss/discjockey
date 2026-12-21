@@ -102,6 +102,9 @@ REGISTRY = {
         "path_text": words.short_path(check["path"], home),
         **views.music_confirm(check, music["path"] if music and music["state"] == "ok" else None)},
     "music_status": lambda music, home: views.music_status(music["state"], music["path"], music["suggested"], home),
+    # Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
+    "setup_steps": lambda status: views.setup_steps(views.setup_done(status)),
+    "setup_spotify": words.setup_spotify_parts,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check, checked: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},

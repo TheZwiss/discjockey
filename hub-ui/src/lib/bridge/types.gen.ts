@@ -3376,6 +3376,24 @@ export type FolderProblem =
   | 'not_writable';
 /** The required step `setup_status` names next; `downloads` is Qobuz signed in or left out. */
 export type SetupStep = 'music' | 'tools' | 'spotify' | 'downloads' | 'playlists';
+/**
+ * Setup's six steps, in order: the five required ones (`SetupStep`) and "Your existing music", which is never
+ * required.
+ */
+export type SetupStepId = 'music' | 'existing' | 'tools' | 'spotify' | 'downloads' | 'playlists';
+export const SETUP_STEPS: readonly SetupStepId[] = [
+  'music',
+  'existing',
+  'tools',
+  'spotify',
+  'downloads',
+  'playlists',
+];
+/**
+ * Where Spotify stands: `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line
+ * is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).
+ */
+export type SpotifyState = 'connected' | 'left_out' | 'not_connected' | 'not_set_up';
 /** The music folder (spec public-release §4). */
 export type MusicStatus = {
   /** Where the folder stands. */
@@ -3574,6 +3592,29 @@ export type SettingsRowLine = {
   /** The colour of the row's panel card; `default` where the panel has no state card. */
   card_tone: CardTone;
 };
+/** One step of Setup: where it stands and what its Continue button does. */
+export type SetupStepRow = {
+  /** The step. */
+  id: SetupStepId;
+  /** The step is done. */
+  done: boolean;
+  /**
+   * The strip can open the step: with no music folder only the first step; then every step up to the first
+   * required one not done, and "Your existing music" always.
+   */
+  reachable: boolean;
+  /** The step is never required: "Your existing music" never blocks Continue and never locks a later step. */
+  optional: boolean;
+  /** Continue is off on this step; `blocked_text` says why. */
+  blocked: boolean;
+  /** Why Continue is off (words.setup_step_blocked), null when it is not. */
+  blocked_text: string | null;
+  /**
+   * Continue is the screen's filled button: not blocked and, on an optional step, done (before that its own
+   * main action is the filled one).
+   */
+  continue_filled: boolean;
+};
 /**
  * What is set up (`setup_status()`): open the wizard while `complete` is false. It never carries a secret,
  * only whether it is there. Setup's "Your existing music" step is not among the required ones: `existing`
@@ -3630,6 +3671,18 @@ export type SetupStatus = {
    * The row `#/settings` opens: the first row (not `folders`) whose mark is `problem` or `warn`, else `qobuz`.
    */
   attention: SettingsRowId;
+  /**
+   * Setup's six steps in `SETUP_STEPS` order, each with where it stands. `next_step` and `complete` stay the
+   * five required ones.
+   */
+  steps: SetupStepRow[];
+  /** Where Spotify stands (`downloads_view`'s `spotify.state`). */
+  spotify_state: SpotifyState;
+  /**
+   * Setup's Spotify line (words.setup_spotify_parts): the state in words, its first words strong where the
+   * line leads with them.
+   */
+  spotify_parts: TextPart[];
 };
 /** rekordbox on this Mac now: its library's state and whether it runs; the window's pair. */
 export type RekordboxStatus = {
@@ -3929,11 +3982,8 @@ export type DownloadsView = {
 };
 /** Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same). */
 export type DownloadsViewSpotify = {
-  /**
-   * `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's);
-   * `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).
-   */
-  state: 'connected' | 'left_out' | 'not_connected' | 'not_set_up';
+  /** Where Spotify stands. */
+  state: SpotifyState;
   /** The account's name while connected, else null. */
   user: string | null;
   /** The sentence for the state (words.SPOTIFY_STATE). */
@@ -4007,6 +4057,12 @@ export type ToolRow = {
   purpose_text: string;
   /** Setup's line for it: `purpose_text`, with "missing · " in front while it isn't found (words.tool_line). */
   line_text: string;
+  /**
+   * The Terminal line under a missing program, once per command (views.tool_fixes): `brew install ffmpeg` only
+   * under ffmpeg while ffmpeg and ffprobe are both missing, under ffprobe when only it is; null when the
+   * program is found.
+   */
+  fix: string | null;
 };
 /** What `setup_check_tools()` found, and the download tools of Settings → This Mac. */
 export type SetupTools = {

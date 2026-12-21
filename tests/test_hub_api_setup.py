@@ -34,8 +34,18 @@ def test_check_tools(root):
     assert [(p["name"], p["found"], p["line_text"]) for p in t["programs"]] == [
         ("ffmpeg", True, words.TOOL_PURPOSE["ffmpeg"]), ("ffprobe", True, words.TOOL_PURPOSE["ffprobe"]),
         ("deno", False, "missing · helps with YouTube downloads")]
+    assert [p["fix"] for p in t["programs"]] == [None, None, "brew install deno"]  # the line to type, only under a missing one
     assert (t["needs_reopen"], t["reopen_text"], t["reopen_quit_text"], t["back_confirm"]) == (False, None, None, None)
     assert t["download_tools"]["streamrip"]["version"] and t["download_tools"]["streamrip"]["source"] == "built_in"
+
+
+def test_a_missing_ffmpeg_and_ffprobe_show_one_install_line_under_ffmpeg(root):
+    api, _ = make_api(root, which=lambda tool: None)
+    assert {p["name"]: p["fix"] for p in api.setup_check_tools()["programs"]} == {
+        "ffmpeg": "brew install ffmpeg", "ffprobe": None, "deno": "brew install deno"}
+    api, _ = make_api(root, which=lambda tool: None if tool == "ffprobe" else "/opt/homebrew/bin/" + tool)
+    assert {p["name"]: p["fix"] for p in api.setup_check_tools()["programs"]} == {
+        "ffmpeg": None, "ffprobe": "brew install ffmpeg", "deno": None}
 
 
 def test_save_client_id(root):
@@ -191,6 +201,58 @@ def test_setup_status_without_a_music_folder_says_the_settings_rows(tmp_path):
     assert rows["reports"]["line_text"] == "no reports yet" and rows["reports"]["tone"] is None
     assert rows["about"]["line_text"].startswith(discjockey.__version__)
     assert status["attention"] == "spotify"  # a Spotify that is not set up needs the user first
+
+
+def test_setup_status_says_the_six_steps_and_keeps_the_five_required_ones_for_next_step(tmp_path):
+    api, _ = make_unbound_api(tmp_path / "support")
+    status = api.setup_status()
+    assert [(s["id"], s["reachable"], s["blocked"]) for s in status["steps"]] == [
+        ("music", True, True), ("existing", False, False), ("tools", False, False), ("spotify", False, True),
+        ("downloads", False, True), ("playlists", False, True)]  # no folder: only the first step opens
+    assert status["steps"][0]["blocked_text"] == "Choose your music folder first." and status["next_step"] == "music"
+
+
+def test_the_steps_follow_the_library_and_the_settings(root, monkeypatch):
+    api, _ = make_api(root, which=lambda tool: None if tool == "deno" else f"/opt/homebrew/bin/{tool}")
+    steps = {s["id"]: s for s in api.setup_status()["steps"]}
+    assert (steps["tools"]["done"], steps["tools"]["blocked_text"]) == (False, "Install the missing programs, then Check again.")
+    assert steps["music"]["done"] and steps["music"]["continue_filled"] and steps["playlists"]["done"]
+    assert not steps["spotify"]["reachable"] and steps["existing"]["reachable"]  # the open step locks the later ones, not "existing"
+    api._svc.which = lambda tool: f"/opt/homebrew/bin/{tool}"
+    save_settings(root.settings_file, Settings(import_skipped=True))
+    status = api.setup_status()
+    assert {s["id"]: s["done"] for s in status["steps"]}["existing"] and status["next_step"] == "spotify"
+    assert [s["id"] for s in status["steps"] if s["blocked"]] == ["spotify", "downloads"]
+
+
+def test_the_optional_step_never_changes_next_step_or_complete(root):
+    api, _ = make_api(root)
+    root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
+    root.spotify_token.write_text(json.dumps({"access_token": "a", "refresh_token": "r"}))
+    save_settings(root.settings_file, Settings(qobuz_skipped=True))
+    status = api.setup_status()
+    assert status["complete"] and status["next_step"] is None and not status["existing"]
+    assert all(s["done"] for s in status["steps"] if not s["optional"])
+    assert [s["id"] for s in status["steps"] if s["optional"]] == ["existing"]
+
+
+def test_setup_status_says_where_spotify_stands_as_downloads_view_does(root):
+    api, _ = make_api(root)
+    for facts in ({}, {"client_id": "0" * 32}, {"client_id": "0" * 32, "user": "DJ One"}):
+        root.spotify_app.write_text(json.dumps(facts))
+        status = api.setup_status()
+        assert status["spotify_state"] == api.downloads_view()["spotify"]["state"]
+    assert status["spotify_state"] == "not_connected"
+    assert status["spotify_parts"] == [{"text": "Your Spotify app is ready. Connect to log in.", "strong": False}]
+    root.spotify_token.write_text(json.dumps({"refresh_token": "r"}))
+    status = api.setup_status()
+    assert (status["spotify_state"], status["spotify_parts"]) == ("connected", [{"text": "Connected as DJ One", "strong": True}])
+    root.spotify_token.unlink()
+    save_settings(root.settings_file, Settings(spotify_skipped=True))
+    assert api.setup_status()["spotify_state"] == "not_connected"  # skipped, but a playlist of the file is Spotify's
+    root.playlists_file.write_text("")
+    status = api.setup_status()
+    assert status["spotify_state"] == "left_out" and status["spotify_parts"][0] == {"text": "Left out.", "strong": True}
 
 
 def test_setup_status_rows_follow_the_library_and_the_settings(root):

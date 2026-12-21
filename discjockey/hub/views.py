@@ -47,7 +47,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      sign_in_phase, signal_title, tidy_count, today_line, tracks_move, undo_going, undo_row_name,
                      unknown_text, verdict_sub, verdict_title,
                      watched_text, zone_range, liked_music_sub, reopen_text, settings_row_line, spotify_row, spotify_title,
-                     short_path, tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
+                     setup_step_blocked, short_path, tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -606,10 +606,30 @@ def download_tools_words(download_tools: Mapping) -> dict:
     return {name: {**tool, "value_text": tool_value(tool["version"], tool["source"])} for name, tool in download_tools.items()}
 
 
-def tool_rows(tools: Mapping[str, bool]) -> list[dict]:
-    """The programs Discjockey needs, in order, each with what it does and Setup's line (`tools`: name -> found)."""
-    return [{"name": name, "found": found, "purpose_text": tool_purpose(name), "line_text": tool_line(name, found)}
-            for name, found in tools.items()]
+def tool_fixes(found: Mapping[str, bool], hints: Mapping[str, str]) -> dict[str, str | None]:
+    """The Terminal line under each missing program, once per command: ffprobe comes with ffmpeg, so a missing pair shows
+    `brew install ffmpeg` only under ffmpeg. A hint is cut to its `brew install ...` when it has one, else it is the line
+    itself; null for a program that is found or has no hint. `found`: name -> found, in order; `hints`: name -> how to get it."""
+    seen: set[str] = set()
+    out: dict[str, str | None] = {}
+    for name, ok in found.items():
+        hint = hints.get(name)
+        out[name] = None
+        if ok or not hint:
+            continue
+        line = (re.search(r"brew install \S+", hint) or [hint])[0]
+        if line not in seen:
+            out[name] = line
+            seen.add(line)
+    return out
+
+
+def tool_rows(tools: Mapping[str, bool], hints: Mapping[str, str]) -> list[dict]:
+    """The programs Discjockey needs, in order, each with what it does, Setup's line and the line to type while it is
+    missing (`tools`: name -> found; `hints`: name -> how to get it, as `setup_check_tools` says them)."""
+    fixes = tool_fixes(tools, hints)
+    return [{"name": name, "found": found, "purpose_text": tool_purpose(name), "line_text": tool_line(name, found),
+             "fix": fixes[name]} for name, found in tools.items()]
 
 
 def reopen(download_tools: Mapping | None) -> dict:
@@ -3609,6 +3629,41 @@ def move_routes(reroutes: list[dict]) -> list[dict]:
         routes.setdefault((r["from"], r["to"]), []).append(r)
     return [{"from": frm, "to": to, "tracks": tracks}
             for (frm, to), tracks in sorted(routes.items(), key=lambda kv: -len(kv[1]))]
+
+
+# --- Setup (phase 6, V6.11) ---
+
+SETUP_STEP_ORDER = ("music", "existing", "tools", "spotify", "downloads", "playlists")  # `SetupStepId`
+OPTIONAL_STEPS = ("existing",)  # never required: they block nothing and lock nothing
+
+
+def setup_done(status: Mapping) -> dict[str, bool]:
+    """Which Setup steps are done, from `setup_status`'s facts (`music`, `tools`, `spotify_app`, `spotify_login`,
+    `spotify_skipped`, `qobuz`, `qobuz_skipped`, `existing`, `playlists`): the music folder is there, a folder is watched or
+    the step was skipped, every program is found, Spotify is connected or left out, Qobuz is signed in or left out."""
+    return {"music": status["music"]["state"] == "ok", "existing": bool(status["existing"]),
+            "tools": all(status["tools"].values()),
+            "spotify": (status["spotify_app"] and status["spotify_login"]) or status["spotify_skipped"],
+            "downloads": status["qobuz"] or status["qobuz_skipped"], "playlists": status["playlists"]}
+
+
+def setup_steps(done: Mapping[str, bool]) -> list[dict]:
+    """Setup's six steps with where each stands (`done`: step -> done, as `setup_done` says it). Reachable: with no music
+    folder only that step; then the done steps, every optional step and the steps up to the first required one not done.
+    Continue is blocked on a required step that is not done (`blocked_text` says why); it is the filled button once it is not
+    blocked, and on an optional step only once the step is done."""
+    first_open = next((i for i, k in enumerate(SETUP_STEP_ORDER) if not done[k] and k not in OPTIONAL_STEPS), None)
+    rows = []
+    for i, step in enumerate(SETUP_STEP_ORDER):
+        optional = step in OPTIONAL_STEPS
+        blocked = not optional and not done[step]
+        rows.append({
+            "id": step, "done": done[step], "optional": optional,
+            "reachable": step == "music" if not done["music"]
+            else optional or done[step] or first_open is None or i <= first_open,
+            "blocked": blocked, "blocked_text": setup_step_blocked(step) if blocked else None,
+            "continue_filled": not blocked and (not optional or done[step])})
+    return rows
 
 
 # --- The music folder (phase 6, V6.11) ---

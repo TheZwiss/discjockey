@@ -13,7 +13,7 @@ const complete: SetupStatus = {
   qobuz_skipped: false, spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
   qobuz_last_check: null, spotify_user: null, accounts: { youtube: null, soundcloud: null },
   youtube_music: { liked_music: false, can_turn_on: false, listed: false, on: false, can_add: false, sub_text: 'Sign in to YouTube first' }, auto_upgrade: true,
-  rows: [], attention: 'qobuz' };
+  rows: [], attention: 'qobuz', steps: [], spotify_state: 'connected', spotify_parts: [] };
 const fresh: SetupStatus = { ...complete, spotify_app: false, spotify_login: false, qobuz: false, playlists: false,
   complete: false, next_step: 'spotify' };
 const status = (over: Partial<SetupStatus>): SetupStatus => ({ ...complete, ...over });

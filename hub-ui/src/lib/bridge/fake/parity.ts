@@ -8,6 +8,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
 import { accountView, checkResult, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
 import { musicCheck, musicStatus } from './importWords';
+import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
 import { libraryPlace, saveCount, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs, undoRowName } from './tidy';
 import type { SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
 import {
@@ -96,4 +97,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // the music folder (V6.11, E11d1): a folder check's path and question, the status's marks
   music_check: musicCheck,
   music_status: musicStatus,
+  // Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
+  setup_steps: (status: Parameters<typeof setupDone>[0]) => setupSteps(setupDone(status)),
+  setup_spotify: setupSpotifyParts,
 };

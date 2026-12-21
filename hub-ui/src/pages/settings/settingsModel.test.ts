@@ -68,7 +68,7 @@ const status = (over: Partial<SetupStatus> = {}): SetupStatus => ({
   existing: false, import_folders: 0, import_skipped: false, qobuz_last_check: null,
   accounts: { youtube: null, soundcloud: null },
   youtube_music: { liked_music: false, can_turn_on: false, listed: false, on: false, can_add: false, sub_text: 'Sign in to YouTube first' },
-  rows: [], attention: 'qobuz', ...over });
+  rows: [], attention: 'qobuz', steps: [], spotify_state: 'connected', spotify_parts: [], ...over });
 const tools = (missing: string[] = []): SetupTools => ({ tools: { ffmpeg: true, ffprobe: true, deno: true }, missing,
   programs: [], needs_reopen: false, reopen_text: null, reopen_quit_text: null, back_confirm: null,
   hints: {}, redirect_uri: 'http://127.0.0.1:8888/callback',

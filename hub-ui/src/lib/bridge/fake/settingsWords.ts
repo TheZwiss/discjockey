@@ -13,6 +13,9 @@ type ToolName = ToolRow['name'];
 export const TOOL_PURPOSE: Record<ToolName, string> = {
   ffmpeg: 'converts files to AIFF', ffprobe: 'checks length and quality (comes with ffmpeg)', deno: 'helps with YouTube downloads',
 };
+export const TOOL_HINTS: Record<ToolName, string> = {  // tools.TOOL_HINTS: how to get each program
+  ffmpeg: 'brew install ffmpeg', ffprobe: 'brew install ffmpeg', deno: 'brew install deno',
+};
 export const LIKED_NO_LOGIN = 'Sign in to YouTube first';
 const LIKED_USES_LOGIN = 'uses your YouTube login';
 const AUTO_UPGRADE_LINE = { on: 'Automatic at the end of each sync', off: 'Off: upgrades wait for you in To-do' } as const;
@@ -131,8 +134,26 @@ export const updateWords = (u: { state: string; latest: string | null; url: stri
 export const downloadToolsWords = (tools: Record<string, Omit<DownloadTool, 'value_text'>>): DownloadTools =>
   Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, { ...t, value_text: toolValue(t.version, t.source) }]));
 
-export const toolRows = (tools: Record<ToolName, boolean>): ToolRow[] => (Object.entries(tools) as [ToolName, boolean][])
-  .map(([name, found]) => ({ name, found, purpose_text: toolPurpose(name), line_text: toolLine(name, found) }));
+/** The Terminal line under each missing program, once per command (views.tool_fixes): a hint is cut to its `brew install ...`
+ *  when it has one, else it is the line itself; null for a program that is found or has no hint. */
+export function toolFixes(found: Record<ToolName, boolean>, hints: Partial<Record<ToolName, string>>): Record<ToolName, string | null> {
+  const seen = new Set<string>();
+  const out = {} as Record<ToolName, string | null>;
+  for (const [name, ok] of Object.entries(found) as [ToolName, boolean][]) {
+    const hint = hints[name];
+    out[name] = null;
+    if (ok || !hint) continue;
+    const line = /brew install \S+/.exec(hint)?.[0] ?? hint;
+    if (!seen.has(line)) { out[name] = line; seen.add(line); }
+  }
+  return out;
+}
+
+export const toolRows = (tools: Record<ToolName, boolean>, hints: Partial<Record<ToolName, string>>): ToolRow[] => {
+  const fixes = toolFixes(tools, hints);
+  return (Object.entries(tools) as [ToolName, boolean][])
+    .map(([name, found]) => ({ name, found, purpose_text: toolPurpose(name), line_text: toolLine(name, found), fix: fixes[name] }));
+};
 
 type Waiting = Pick<DownloadTool, 'waiting' | 'previous'>;
 export function reopen(tools: Record<string, Waiting> | null): Pick<SetupTools, 'needs_reopen' | 'reopen_text' | 'reopen_quit_text' | 'back_confirm'> {

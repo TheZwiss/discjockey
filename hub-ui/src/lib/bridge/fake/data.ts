@@ -881,9 +881,10 @@ export function sampleCandidates(t: FakeTrack): Candidate[] {
 
 // ---------- the state per scenario ----------
 export const FAKE_MUSIC = '/Users/you/Music/Discjockey';
-/** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words and the music folder's
- *  `ready` and `path_text` are the engine's to say (`setup_status` builds them with settingsWords and importWords). */
-export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music'>
+/** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words, the music folder's `ready` and
+ *  `path_text`, the steps and Spotify's state and line are the engine's to say (`setup_status` builds them with settingsWords,
+ *  importWords and setupWords). */
+export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_state' | 'spotify_parts'>
   & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'>; music: MusicFacts };
 export function setupComplete(): FakeSetup {
   return { music: { state: 'ok', path: FAKE_MUSIC, suggested: FAKE_MUSIC }, tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true, spotify_login: true, qobuz: true,

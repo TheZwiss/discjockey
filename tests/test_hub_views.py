@@ -3421,3 +3421,45 @@ def test_go_back_asks_only_while_there_is_an_earlier_yt_dlp_and_the_reopen_follo
     assert waiting["needs_reopen"] is True and waiting["back_confirm"] == {
         "title": "Go back to yt-dlp 1?", "body": words.TOOLS_BACK_BODY, "confirm_label": "Go back", "tone": "primary"}
     assert views.reopen(None) == {"needs_reopen": False, "reopen_text": None, "reopen_quit_text": None, "back_confirm": None}
+
+
+def test_the_setup_steps_are_the_shape_s_six_in_its_order():
+    from typing import get_args
+    from discjockey.hub.shapes.setup import SetupStepId
+    assert views.SETUP_STEP_ORDER == get_args(get_args(SetupStepId)[0])
+    assert [r["id"] for r in views.setup_steps(dict.fromkeys(views.SETUP_STEP_ORDER, False))] == list(views.SETUP_STEP_ORDER)
+
+
+def test_a_step_blocks_continue_only_while_it_is_required_and_not_done():
+    done = dict.fromkeys(views.SETUP_STEP_ORDER, False)
+    rows = {r["id"]: r for r in views.setup_steps(done)}
+    assert [r["id"] for r in rows.values() if r["blocked"]] == ["music", "tools", "spotify", "downloads", "playlists"]
+    assert not rows["existing"]["blocked"] and rows["existing"]["blocked_text"] is None
+    assert not rows["existing"]["continue_filled"]  # Continue skips it: its own button is the filled one
+    assert all(not r["continue_filled"] for r in rows.values())
+    rows = {r["id"]: r for r in views.setup_steps({**done, "existing": True})}
+    assert rows["existing"]["continue_filled"] and not rows["existing"]["blocked"]
+
+
+def test_the_first_open_required_step_locks_the_later_ones_but_not_the_optional_one():
+    done = {"music": True, "existing": False, "tools": True, "spotify": False, "downloads": True, "playlists": False}
+    reach = {r["id"]: r["reachable"] for r in views.setup_steps(done)}
+    assert reach == {"music": True, "existing": True, "tools": True, "spotify": True, "downloads": True, "playlists": False}
+    reach = {r["id"]: r["reachable"] for r in views.setup_steps({**done, "music": False})}
+    assert [k for k, v in reach.items() if v] == ["music"]  # no folder: nothing else opens, done or not
+
+
+def test_setup_done_reads_the_status_facts():
+    status = {"music": {"state": "missing"}, "tools": {"ffmpeg": True, "ffprobe": True, "deno": False}, "spotify_app": True,
+              "spotify_login": False, "spotify_skipped": True, "qobuz": False, "qobuz_skipped": False, "existing": 0, "playlists": True}
+    assert views.setup_done(status) == {"music": False, "existing": False, "tools": False, "spotify": True,
+                                        "downloads": False, "playlists": True}
+
+
+def test_a_tool_fix_is_the_brew_line_of_a_hint_once_per_command():
+    hints = {"ffmpeg": "Run: brew install ffmpeg", "ffprobe": "brew install ffmpeg (ffprobe comes with it)", "deno": "get deno"}
+    assert views.tool_fixes({"ffmpeg": False, "ffprobe": False, "deno": False}, hints) == {
+        "ffmpeg": "brew install ffmpeg", "ffprobe": None, "deno": "get deno"}
+    assert views.tool_fixes({"ffmpeg": True, "ffprobe": False, "deno": True}, hints) == {
+        "ffmpeg": None, "ffprobe": "brew install ffmpeg", "deno": None}
+    assert views.tool_fixes({"ffmpeg": False, "ffprobe": True, "deno": True}, {}) == {"ffmpeg": None, "ffprobe": None, "deno": None}

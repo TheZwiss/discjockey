@@ -5579,13 +5579,8 @@
           "x-shown": true
         },
         "state": {
-          "description": "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).",
-          "enum": [
-            "connected",
-            "left_out",
-            "not_connected",
-            "not_set_up"
-          ],
+          "$ref": "#/$defs/SpotifyState",
+          "description": "Where Spotify stands.",
           "x-shown": true
         },
         "text": {
@@ -15132,9 +15127,22 @@
           "type": "boolean",
           "x-shown": true
         },
+        "spotify_parts": {
+          "description": "Setup's Spotify line (words.setup_spotify_parts): the state in words, its first words strong where the line leads with them.",
+          "items": {
+            "$ref": "#/$defs/TextPart"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "spotify_skipped": {
           "description": "\"I don't use Spotify\": the Spotify step counts as done; connecting Spotify clears it.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "spotify_state": {
+          "$ref": "#/$defs/SpotifyState",
+          "description": "Where Spotify stands (`downloads_view`'s `spotify.state`).",
           "x-shown": true
         },
         "spotify_user": {
@@ -15147,6 +15155,14 @@
             }
           ],
           "description": "The Spotify account's display name saved at login; null when not connected or not known.",
+          "x-shown": true
+        },
+        "steps": {
+          "description": "Setup's six steps in `SETUP_STEPS` order, each with where it stands. `next_step` and `complete` stay the five required ones.",
+          "items": {
+            "$ref": "#/$defs/SetupStepRow"
+          },
+          "type": "array",
           "x-shown": true
         },
         "tools": {
@@ -15186,7 +15202,10 @@
         "spotify_user",
         "accounts",
         "rows",
-        "attention"
+        "attention",
+        "steps",
+        "spotify_state",
+        "spotify_parts"
       ],
       "type": "object"
     },
@@ -15306,6 +15325,75 @@
         "downloads",
         "playlists"
       ]
+    },
+    "SetupStepId": {
+      "description": "Setup's six steps, in order: the five required ones (`SetupStep`) and \"Your existing music\", which is never required.",
+      "enum": [
+        "music",
+        "existing",
+        "tools",
+        "spotify",
+        "downloads",
+        "playlists"
+      ]
+    },
+    "SetupStepRow": {
+      "additionalProperties": false,
+      "description": "One step of Setup: where it stands and what its Continue button does.",
+      "properties": {
+        "blocked": {
+          "description": "Continue is off on this step; `blocked_text` says why.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Continue is off (words.setup_step_blocked), null when it is not.",
+          "x-shown": true
+        },
+        "continue_filled": {
+          "description": "Continue is the screen's filled button: not blocked and, on an optional step, done (before that its own main action is the filled one).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "done": {
+          "description": "The step is done.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "id": {
+          "$ref": "#/$defs/SetupStepId",
+          "description": "The step.",
+          "x-shown": true
+        },
+        "optional": {
+          "description": "The step is never required: \"Your existing music\" never blocks Continue and never locks a later step.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "reachable": {
+          "description": "The strip can open the step: with no music folder only the first step; then every step up to the first required one not done, and \"Your existing music\" always.",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "id",
+        "done",
+        "reachable",
+        "optional",
+        "blocked",
+        "blocked_text",
+        "continue_filled"
+      ],
+      "type": "object"
     },
     "SetupTools": {
       "additionalProperties": false,
@@ -15839,6 +15927,15 @@
         "user"
       ],
       "type": "object"
+    },
+    "SpotifyState": {
+      "description": "Where Spotify stands: `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).",
+      "enum": [
+        "connected",
+        "left_out",
+        "not_connected",
+        "not_set_up"
+      ]
     },
     "Status": {
       "description": "What the sound check made of a file.",
@@ -18713,6 +18810,18 @@
       "additionalProperties": false,
       "description": "One program Discjockey needs from this Mac.",
       "properties": {
+        "fix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Terminal line under a missing program, once per command (views.tool_fixes): `brew install ffmpeg` only under ffmpeg while ffmpeg and ffprobe are both missing, under ffprobe when only it is; null when the program is found.",
+          "x-shown": true
+        },
         "found": {
           "description": "The program is found.",
           "type": "boolean",
@@ -18742,7 +18851,8 @@
         "name",
         "found",
         "purpose_text",
-        "line_text"
+        "line_text",
+        "fix"
       ],
       "type": "object"
     },

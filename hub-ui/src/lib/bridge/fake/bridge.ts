@@ -29,7 +29,8 @@ import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, spotifyView } from './downloads';
 import { musicCheck, musicStatus } from './importWords';
-import { downloadToolsWords, reopen, settingsRows, toolRows, toolsChangeLines, updateWords } from './settingsWords';
+import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
+import { TOOL_HINTS, downloadToolsWords, reopen, settingsRows, toolRows, toolsChangeLines, updateWords } from './settingsWords';
 import { browserOrder, checkResult, checkedBrowsers, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
@@ -1018,9 +1019,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         last_check: a.lastCheck ?? null };
       const imports = s.imp.folders.filter((f) => f.kind === 'import').length;
       const facts = { ...s.setup, music: { ...s.setup.music }, tools: { ...s.setup.tools } };
-      return ok({ ...facts, music: musicStatus(s.setup.music, FAKE_HOME), ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotifyView(s),
+      const spotify = spotifyView(s), existing = imports > 0 || s.imp.skipped;
+      return ok({ ...facts, music: musicStatus(s.setup.music, FAKE_HOME), ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotify,
         { ...s.appUpdate }, s.runs.length, FAKE_HOME), qobuz_skipped: s.qobuzSkipped,
-        existing: imports > 0 || s.imp.skipped, import_folders: imports, import_skipped: s.imp.skipped,
+        steps: setupSteps(setupDone({ ...facts, qobuz_skipped: s.qobuzSkipped, existing })),
+        spotify_state: spotify.state, spotify_parts: setupSpotifyParts(spotify.state, spotify.user),
+        existing, import_folders: imports, import_skipped: s.imp.skipped,
         qobuz_last_check: s.qobuzLastCheck ?? null,
         spotify_user: s.setup.spotify_login ? s.spotifyUser ?? 'DJ One' : null,
         accounts: { youtube: status(s.accounts.youtube), soundcloud: status(s.accounts.soundcloud) },
@@ -1624,7 +1628,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const tools = { ...s.setup.tools };
       const missing = Object.entries(tools).filter(([, v]) => !v).map(([k]) => k);
       const downloadTools = { 'yt-dlp': { ...s.downloadTools['yt-dlp'] }, streamrip: { ...s.downloadTools.streamrip } };
-      return later(400, () => ok({ tools, programs: toolRows(tools), missing, hints: Object.fromEntries(missing.map((m) => [m, `Install ${m} with Homebrew: brew install ${m === 'ffprobe' ? 'ffmpeg' : m}`])),
+      const hints = Object.fromEntries(missing.map((m) => [m, TOOL_HINTS[m as keyof typeof TOOL_HINTS]]));  // tools.TOOL_HINTS
+      return later(400, () => ok({ tools, programs: toolRows(tools, hints), missing, hints,
         redirect_uri: 'http://127.0.0.1:8888/callback',
         download_tools: downloadToolsWords(downloadTools), download_tools_problem: null, ...reopen(downloadTools) }));
     },

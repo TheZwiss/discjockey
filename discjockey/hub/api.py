@@ -450,13 +450,18 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
         except OSError:
             pass
     liked = {"liked_music": settings.reads_liked_music, "can_turn_on": "youtube" in settings.accounts, "listed": liked_listed}
-    steps = [("music", music["state"] == "ok"), ("tools", all(tools.values())),
-             ("spotify", (spotify_app and spotify_login) or settings.spotify_skipped), ("downloads", qobuz_ok or settings.qobuz_skipped),
-             ("playlists", playlists_ok)]
+    facts = {"music": music, "tools": tools, "spotify_app": spotify_app, "spotify_login": spotify_login, "qobuz": qobuz_ok,
+             "playlists": playlists_ok, "qobuz_skipped": settings.qobuz_skipped, "spotify_skipped": settings.spotify_skipped,
+             # "Your existing music" (plan library stage 4 I11): done once a folder is watched or the step was skipped;
+             # a step of `steps`, but never a required one: it never blocks Continue and is never `next_step`
+             "existing": import_folders > 0 or settings.import_skipped}
+    done = views.setup_done(facts)
+    steps = views.setup_steps(done)
+    required = [(row["id"], row["done"]) for row in steps if not row["optional"]]
     return {"music": music, "tools": tools, "spotify_app": spotify_app, "spotify_login": spotify_login,
             "qobuz": qobuz_ok,
-            "playlists": playlists_ok, "complete": all(ok for _, ok in steps),
-            "next_step": next((name for name, ok in steps if not ok), None),
+            "playlists": playlists_ok, "complete": all(ok for _, ok in required),
+            "next_step": next((name for name, ok in required if not ok), None), "steps": steps,
             "version": __version__, "qobuz_skipped": settings.qobuz_skipped,
             "spotify_skipped": settings.spotify_skipped,
             # YouTube Music's Liked music (sources-round D5, I3): the choice, whether it can be turned on (a YouTube
@@ -464,9 +469,7 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
             "youtube_music": {**liked, **views.liked_music_panel(liked)},
             # Auto-upgrade (issue 33 stage C): "Upgrade automatically when I sync", on by default (Setup, Settings)
             "auto_upgrade": settings.auto_upgrade,
-            # "Your existing music" (plan library stage 4 I11): done once a folder is watched or the step was skipped;
-            # not among `steps`, so it never blocks Continue
-            "existing": import_folders > 0 or settings.import_skipped, "import_folders": import_folders,
+            "existing": facts["existing"], "import_folders": import_folders,
             "import_skipped": settings.import_skipped,
             "qobuz_last_check": dict(settings.qobuz_last_check) if settings.qobuz_last_check else None,
             "spotify_user": spotify_user if spotify_login else None,
@@ -1786,8 +1789,10 @@ class HubApi:
             reports = len(self._reports()) if music["state"] == "ok" else 0
         except NoLibrary:
             reports = 0
-        return {**status, **views.settings_rows(status, downloads, self._spotify(), self.app_update(), reports,
-                                                str(self._svc.home))}
+        spotify = self._spotify()
+        return {**status, **views.settings_rows(status, downloads, spotify, self.app_update(), reports, str(self._svc.home)),
+                "spotify_state": spotify["state"],
+                "spotify_parts": engine_words.setup_spotify_parts(spotify["state"], spotify["user"])}
 
     @bridge
     def downloads_view(self) -> dict:
@@ -3806,8 +3811,9 @@ class HubApi:
         except Exception:  # noqa: BLE001 - one unreadable folder must not blank the whole tool check
             log.warning("download tools: could not read their status", exc_info=True)
             problem = DOWNLOAD_TOOLS_UNREADABLE
-        return {"tools": tools_, "programs": views.tool_rows(tools_), "missing": [t for t, ok in tools_.items() if not ok],
-                "hints": {t: TOOL_HINTS[t] for t, ok in tools_.items() if not ok}, "redirect_uri": REDIRECT_URI,
+        hints = {t: TOOL_HINTS[t] for t, ok in tools_.items() if not ok}
+        return {"tools": tools_, "programs": views.tool_rows(tools_, hints), "missing": [t for t, ok in tools_.items() if not ok],
+                "hints": hints, "redirect_uri": REDIRECT_URI,
                 "download_tools": views.download_tools_words(download_tools) if download_tools else None,
                 "download_tools_problem": problem, **views.reopen(download_tools)}
 

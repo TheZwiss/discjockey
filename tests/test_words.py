@@ -256,3 +256,20 @@ def test_the_tidy_count_line_says_the_routes_and_how_many_folders():
     assert words.tidy_count([("A", "B", 1), ("B", "C", 1), ("C", "D", 1), ("D", "A", 1)]) == "4 files move between 4 folders."
     assert words.undo_row_name("Sets_2025", "folder") == "Sets_2025, the whole folder"
     assert words.undo_row_name("A - B", "file") == "A - B"
+
+
+def test_setup_says_why_continue_is_off_for_every_required_step_and_never_for_the_optional_one():
+    assert [words.setup_step_blocked(s) for s in ("music", "tools", "spotify", "downloads", "playlists")] == [
+        "Choose your music folder first.", "Install the missing programs, then Check again.",
+        "Connect Spotify, or choose I don't use Spotify.", "Sign in to Qobuz, or choose I don't have Qobuz.",
+        "Add a playlist first."]
+    with pytest.raises(KeyError):
+        words.setup_step_blocked("existing")
+
+
+def test_the_spotify_line_of_setup_joins_into_its_sentence():
+    line = lambda state, user=None: "".join(p["text"] for p in words.setup_spotify_parts(state, user))
+    assert line("left_out") == "Left out. Connect it here or in Settings when a playlist of yours is on Spotify."
+    assert [p["text"] for p in words.setup_spotify_parts("left_out", None) if p["strong"]] == ["Left out."]
+    assert line("connected", "dj") == "Connected as dj" and line("connected") == "Connected"
+    assert not any(p["strong"] for p in words.setup_spotify_parts("not_set_up", None))

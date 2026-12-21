@@ -12,10 +12,10 @@ Ffprobe  yes
 Deno     yes
 
 Programs
-Name     Found  Purpose text                                   Line text
-ffmpeg   yes    converts files to AIFF                         converts files to AIFF
-ffprobe  yes    checks length and quality (comes with ffmpeg)  checks length and quality (comes with ffmpeg)
-deno     yes    helps with YouTube downloads                   helps with YouTube downloads
+Name     Found  Purpose text                                   Line text                                      Fix
+ffmpeg   yes    converts files to AIFF                         converts files to AIFF                         none
+ffprobe  yes    checks length and quality (comes with ffmpeg)  checks length and quality (comes with ffmpeg)  none
+deno     yes    helps with YouTube downloads                   helps with YouTube downloads                   none
 3 of 3 shown
 
 Download tools › Yt-dlp
