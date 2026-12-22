@@ -1140,7 +1140,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       found.set(r.link, r.info);
       return { ...r, ...addedWords(r) };
     },
-    async tidy_preview(_moves?: [number, string][] | null, _every?: boolean, _with_yours?: boolean) { return ok(tidyPreview(s)); },  // (the command line's selection: the fake lists every row)
+    // with `moves` (the window's selection: its ticks) the rows are those files only and the count line is over them; the
+    // command line's `every` and `with_yours` are not part of the fake
+    async tidy_preview(moves?: [number, string][] | null, _every?: boolean, _with_yours?: boolean) {
+      if (moves == null) return ok(tidyPreview(s));
+      const sent = validMoves(moves);
+      if (!sent) return fail('refused', 'Each file to move needs its number and where it is now.');
+      if (!sent.length) return fail('refused', NOTHING_CHOSEN);
+      return ok(tidyPreview(s, new Set(sent.map(([id]) => id))));
+    },
     async move_batches() { return ok(moveBatches(s)); },
     async undo_preview(batch_id: number) {
       const p = undoPreview(s, batch_id);

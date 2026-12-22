@@ -4119,6 +4119,20 @@
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "countOld",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the count line is dimmed while the person's choices are newer than its answer; the old line is never shown as current"
+  },
+  {
+   "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "effect",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the count line is asked again once the person's switches and ticks rest, unless the line shown already answers them"
+  },
+  {
+   "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "hasFill",
    "count": 1,
    "reason": "layout",
@@ -4168,6 +4182,20 @@
    "group": "V6.11/V6.12"
   },
   {
+   "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "wantKey",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the save question's switches and ticks as the file choices to count, kept as one key so an unchanged choice asks nothing"
+  },
+  {
+   "file": "src/pages/playlists/MovesPanel.svelte",
+   "at": "effect",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 U5: the ticked keys are sent to the selection's dry run once the ticks rest, unless the shown count line already answers them"
+  },
+  {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "followSave",
    "count": 1,
@@ -4183,25 +4211,31 @@
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
-   "at": "moveTicked",
-   "count": 1,
-   "reason": "selection",
-   "why": "§9.1 selection: sends the ticked rows' sent moves to tidy_up and shows its outcome"
+   "at": "progress",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: the moving step's unit says 'moved' while a folder rename is among the moves; the bar fills with the last job_done of job_total"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "shows",
-   "count": 7,
+   "count": 8,
    "reason": "layout",
    "why": "§9.1 layout: whether a part of the sent answer has content to show, and the rows a list gives its height by"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "template",
-   "count": 14,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: a moving row shows its done mark while the last MovesProgress's job_done has passed its place in the list"
+  },
+  {
+   "file": "src/pages/playlists/MovesPanel.svelte",
+   "at": "tick",
+   "count": 2,
+   "reason": "selection",
+   "why": "§9.3 U4/U5: how many rows the person ticked (the Move button's label, its off state, its words) and whether the shown count line answers older ticks"
   },
   {
    "file": "src/pages/playlists/Page.svelte",
@@ -4256,17 +4290,29 @@
    "file": "src/pages/playlists/TidyList.svelte",
    "at": "count",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: how many rows the list grows to (rows, folder rows and the section heads)"
+  },
+  {
+   "file": "src/pages/playlists/TidyList.svelte",
+   "at": "g",
+   "count": 3,
+   "reason": "layout",
+   "why": "§9.1 layout: the list's three sections are the sent rows by their `group`, in the order they came"
+  },
+  {
+   "file": "src/pages/playlists/TidyList.svelte",
+   "at": "heads",
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the number of rows a section lists, shown on its head"
   },
   {
    "file": "src/pages/playlists/TidyList.svelte",
    "at": "template",
-   "count": 6,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 U4: a row shows ticked when the person's ticks hold its file"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
@@ -4370,209 +4416,99 @@
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "carryOver",
    "count": 5,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: the save question keeps the person's ticks and switches across a newer answer for the same draft"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
-   "at": "countLine",
+   "at": "confirmLabel",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U5: the Move button counts the files the person ticked (a view number: D4.1)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
-   "at": "files",
+   "at": "folderParts",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "folderName",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: where a shown folder name may break (after a '/', never inside a name)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "folderRows",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: the renames the person left switched on in the save question; each offer's facts are sent"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "groupState",
    "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "groups",
-   "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: how many of the yours group the person ticked (none, some or all) for the group's tick"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "initialQuestion",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: the save question's draft starts from the sent `ticked` and `offered`"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "initialTicks",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: the ticks start as the rows whose sent `ticked` is true (the engine's default)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "itemOfRow",
-   "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "outcomeOf",
-   "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "pairsOf",
-   "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "progressDone",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "progressStep",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "progressTotal",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "renameDetail",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "resultUndo",
-   "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "skipTone",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "tickable",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: the moving list's row key; its words are the sent texts"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "tickedRows",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "count": 3,
+   "reason": "selection",
+   "why": "§9.3 U5: the rows the person ticked, main group first then the ones they put there, as the keys sent to tidy_up and the selection's dry run"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "toggleGroup",
    "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: ticks or unticks the yours group's movable rows (a skipped row is never ticked)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "toggleRename",
    "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: a rename offer switched on or off in the save question (offered ones only, as sent)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "toggleTick",
    "count": 4,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: one row ticked or unticked (a skipped row has no tick)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "undoItems",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "undoRowName",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: the moving step lists the sent undo rows that go back (no skip) while the job runs"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "visibleRows",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: rows a switched-on rename carries are hidden from the question's list"
   },
   {
    "file": "src/pages/settings/FoldersPanel.svelte",

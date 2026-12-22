@@ -8,9 +8,7 @@ import { shortPath } from '../../musicFolder';
 import { canContinue, filesText, folderLabel, folderLine, folderMark, importView, phaseLine, phaseShare, removeWords, settingsLine,
   unreadableLabel, unreadableWhere } from '../../components/watchedFoldersModel';
 import { OPTIONAL_STEPS, STEPS, continueFilled, mustChooseMusic, nextRule, reachable, stepsDone } from '../../../pages/setup/setupModel';
-import { countLine, folderName, groups, outcomeOf, pairsOf, resultUndo, skipTone, tickable, tickedRows, undoRowName,
-  initialTicks } from '../../../pages/playlists/tidyModel';
-import type { TidyRow, BatchResult, SetupStatus, SetupTools, JobSnap, WatchedFolders } from '../types';
+import type { SetupStatus, SetupTools, JobSnap, WatchedFolders } from '../types';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -27,27 +25,16 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // Settings (V6.11/V6.12, window W11b): the rows, the Spotify and Liked music panels, the programs, the reopen note, the
   // tools card and the update words are the engine's; the page, RowPanel, YouTubeMusicPanel and StepTools read the fields
   'settings_rows', 'update_words', 'spotify_panel', 'liked_music_panel', 'tool_rows', 'tool_value', 'tools_change_lines', 'reopen',
-  // the window's saveCount counts its own ticks and switches; the engine's counts the answer a command line gives
-  // (`--no-rename`, `--no-move`), which the window has no state for
-  'save_count',
+  // the tidy-up and save windows (V6.11/V6.12, window W11c): the groups, the places, the count lines, the save's results, the
+  // undo rows' words and a skipped move's tone are the engine's; MovesPanel, TidyList and ChangePanel read the fields
+  // (`save_count` is asked with the answer the person's ticks and switches make)
+  'tidy_rows', 'tidy_count', 'save_count', 'save_outcome', 'undo_rows', 'skip_tone',
   // Setup's Spotify line is a template of StepSpotify.svelte, not a function
   'setup_spotify']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-/** The window's tidy functions on the case's rows: its groups, its places and its count line. */
-const tidyOf = (p: { rows: TidyRow[]; items?: unknown }) => {
-  const rows = p.rows.map((r, i) => ({ ...r, file_id: i + 1 }));  // the window ticks by file id; the cases name none
-  const g = groups(rows);
-  const moving = 'items' in p ? tickable(rows) : tickedRows(rows, initialTicks(rows));
-  return {
-    rows: rows.map((r) => ({ group: g.skipped.includes(r) ? 'skipped' : g.yours.includes(r) ? 'yours' : 'main',
-      from_text: folderName(r.from), to_text: folderName(r.to) })),
-    tickable: tickable(rows).length, count_text: countLine(pairsOf(moving)),
-  };
-};
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -63,16 +50,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
         blocked_text: rule.why, continue_filled: continueFilled(id, status, rule) };
     });
   },
-  tidy_rows: tidyOf,
-  tidy_count: (items: { from: string; to: string; n?: number }[]) => countLine(pairsOf(items)),
-  save_outcome(batches: BatchResult[]) {
-    const o = outcomeOf(batches), undo = resultUndo(o);
-    return { moved: o.moved, moves_skipped: o.skipped, undo_batch: undo !== null && undo !== 'list' ? undo.batch : null,
-      undo_list: undo === 'list' };
-  },
-  undo_rows: (p: { rows: { label: string; kind: 'file' | 'folder'; from: string; to: string }[] }) => p.rows.map((r) => ({
-    from_text: folderName(r.from), to_text: folderName(r.to), name_text: undoRowName(r) })),
-  skip_tone: (move: { reason: string }) => skipTone(move.reason),
   // the music folder: the window shortens a path under /Users/<name> (the cases' home is one); its questions are asked in
   // useFolder (musicFolderFlow.test.ts), which no plain function says
   music_check: (check: { path: string }) => ({ path_text: shortPath(check.path) }),

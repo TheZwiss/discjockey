@@ -183,10 +183,13 @@ export function tidyWaiting(s: FakeState): number {
   return s.tracks.filter((t) => outOfPlace(t) && !s.tidy.skips[t.track_id] && placedBy(s, t) === 'app').length;
 }
 
-export function tidyPreview(s: FakeState): TidyPreview {
-  const rows = s.tidy.noRows ? [] : s.tracks.filter(outOfPlace).map((t) => tidyRow(s, t, t.folder));
-  const yours = rows.filter((r) => r.yours);
-  return { rows, ticked: rows.filter((r) => r.ticked).length, ...tidyFacts(rows, rows, false), rekordbox: [...REKORDBOX],
+/** `tidy_preview`: every row, or with `picked` (the files of a selection, `views.tidy_preview(chosen=…)`) only those rows,
+ *  `ticked` and the count line over them; `empty` and `yours` stay those of every row. */
+export function tidyPreview(s: FakeState, picked?: ReadonlySet<number>): TidyPreview {
+  const every = s.tidy.noRows ? [] : s.tracks.filter(outOfPlace).map((t) => tidyRow(s, t, t.folder));
+  const rows = picked ? every.filter((r) => picked.has(r.file_id)) : every;
+  const yours = every.filter((r) => r.yours);
+  return { rows, ticked: rows.filter((r) => r.ticked).length, ...tidyFacts(every, rows, !!picked), rekordbox: [...REKORDBOX],
     undo_note: UNDO_NOTE,
     yours: yours.length ? { count: yours.length, movable: yours.filter((r) => !r.skip).length, mark: 'You put this here',
       header: 'You put these here', control: 'Put these in playlist order too' } : null };

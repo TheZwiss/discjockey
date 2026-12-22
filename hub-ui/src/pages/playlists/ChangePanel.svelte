@@ -28,7 +28,7 @@
   } from './changeModel';
   import TidyList from './TidyList.svelte';
   import {
-    LEAVE_HINT, NOTHING_LEFT, NO_MOVES_YET, R1, R2, U1, carryOver, folderRows, groups, offerDetail, saveCount,
+    LEAVE_HINT, NOTHING_LEFT, NO_MOVES_YET, R1, R2, U1, carryOver, folderRows, initialQuestion, offerDetail,
     saveFileCount, saveFiles, saveHeadline, saveItems, saveMoving, toggleGroup, toggleRename,
     toggleTick, visibleRows, type MoveItem, type SaveQuestion,
   } from './tidyModel';
@@ -49,15 +49,25 @@
 
   const req = previewRequests();
   let preview = $state<PreviewState>(NO_PREVIEW);
+  // the save question's count line (`ChangePreviewTidy.count_text`) and the answer it is for: `key` is the question's
+  // `saveFiles` ("move") it was asked with; a new list's answer is for the default save, which is what the question
+  // starts as. A key the question has moved on from means the line is old (shown dimmed) until the engine answers.
+  let counted = $state<{ key: string; text: string | null } | null>(null);
+  const countReq = previewRequests();
 
   async function ask(ls: PlaylistLine[], id: number) {
     const r = await api.preview_playlist_change(ls, null, true);  // the window reads a line not read yet
-    if (req.isLatest(id)) preview = { loading: false, answer: r };
+    if (!req.isLatest(id)) return;
+    preview = { loading: false, answer: r };
+    if (r.ok && r.tidy) {
+      countReq.cancel();   // a count asked for the older list no longer counts
+      counted = { key: JSON.stringify(saveFiles(initialQuestion(r.tidy.rows, r.renames), 'move')), text: r.tidy.count_text };
+    }
   }
 
   $effect(() => {
     const ls = lines;
-    if (!dirty) { req.cancel(); preview = NO_PREVIEW; return; }
+    if (!dirty) { req.cancel(); countReq.cancel(); preview = NO_PREVIEW; counted = null; return; }
     if (!$networkReadsAllowed) {
       req.cancel();
       preview = { loading: false, answer: { ok: false, kind: 'sync_running', message: PREVIEW_AFTER_SYNC } };
@@ -88,10 +98,26 @@
   const q = $derived(question);
   // the pointer or the keyboard is on "Save, leave files where they are": it renames no folder, so the switch greys out
   let leaving = $state(false);
-  const qGroups = $derived(q ? groups(visibleRows(q)) : null);
   const qShown = $derived(q ? visibleRows(q) : []);
-  const qCount = $derived(q ? saveCount(q) : null);
   const qMoving = $derived(q ? saveMoving(q) : 0);
+  // the count line follows the switches and ticks: the engine counts the question as the person has it now, asked once
+  // they rest (the same throttle as the line edits; a request id drops an answer to older choices)
+  const wantFiles = $derived(q ? saveFiles(q, 'move') : null);
+  const wantKey = $derived(wantFiles ? JSON.stringify(wantFiles) : null);
+  async function recount(files: SaveFiles, key: string, id: number) {
+    const r = await api.preview_playlist_change(lines, null, true, files);
+    if (!countReq.isLatest(id)) return;
+    if (r.ok) counted = { key, text: r.tidy?.count_text ?? null };
+    else preview = { loading: false, answer: r };
+  }
+  $effect(() => {
+    const files = wantFiles, key = wantKey;
+    if (!files || key === null || key === counted?.key) return;
+    const id = countReq.next();
+    const t = setTimeout(() => void recount(files, key, id), PREVIEW_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  });
+  const countOld = $derived(panel.dim || (wantKey !== null && wantKey !== counted?.key));
 
   // ---------- recent moves ----------
   let moves = $state<MoveBatches | null>(null);
@@ -285,7 +311,7 @@
     <TidyList label={saveHeadline(saveFileCount(q))} rows={qShown} ticks={q.ticks} folders={folderRows(q)}
       dim={panel.dim} test="save-files"
       ontick={(r) => { if (question) question = { ...question, ticks: toggleTick(question.ticks, r) }; }}
-      ongroup={() => { if (question && qGroups) question = { ...question, ticks: toggleGroup(question.ticks, qGroups.yours) }; }} />
+      ongroup={(group) => { if (question) question = { ...question, ticks: toggleGroup(question.ticks, group) }; }} />
   {:else if shows.cards}
     <Surface kind="list" label="Where they land" style="--row-cols: 28px minmax(7.5rem, 1fr) auto"
       grow={{ rows: shows.cardRows }} data-test="overlap-list">
@@ -310,8 +336,8 @@
 
 {#snippet after()}
   {#if p && q}
-    {#if qCount}
-      <NoteCard tone="warn" title={qCount} class={panel.dim ? 'dim' : ''} data-test="save-warning">
+    {#if counted?.text}
+      <NoteCard tone="warn" title={counted.text} class={countOld ? 'dim' : ''} data-test="save-warning">
         {[R1, R2, U1].join(' ')}</NoteCard>
     {/if}
     <div class="safe" class:dim={panel.dim} data-test="checklist">

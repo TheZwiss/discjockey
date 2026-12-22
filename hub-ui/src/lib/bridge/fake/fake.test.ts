@@ -654,6 +654,18 @@ describe('fake tidy-up', () => {
     expect(pl.tidy.waiting).toBe(p.ticked);
   });
 
+  it('a selection (the window\'s ticks) lists only those rows and counts only those; an empty one is refused', async () => {
+    const { f } = make();
+    const all = await preview(f);
+    const one = all.rows.find((r) => r.ticked)!;
+    const sel = await f.tidy_preview([[one.file_id, one.from_path]]);
+    if (!sel.ok) throw new Error();
+    expect(sel.rows.map((r) => r.file_id)).toEqual([one.file_id]);
+    expect([sel.ticked, sel.tickable, sel.count_text]).toEqual([1, 1, `1 file moves from ${one.from_text} to ${one.to_text}.`]);
+    expect(sel.yours?.count).toBe(all.yours?.count);   // `yours` and `empty` stay those of every row
+    expect(await f.tidy_preview([])).toMatchObject({ ok: false, message: 'No files were chosen to move.' });
+  });
+
   it('a tidy-up moves the ticked files, logs a batch and the undo puts them back (one file moved on)', async () => {
     const { f, evs } = make();
     const seeded = await f.move_batches();
