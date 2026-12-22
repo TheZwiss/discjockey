@@ -1,0 +1,1 @@
+import{du as o,t as r,s as d,B as s,l as m,D as c,G as i}from"./index-DN5qmQgr.js";var f=i("<ol><!></ol>");function v(l,e){var t=f();let a;var n=c(t);o(n,()=>e.children),r(()=>{a=d(t,1,"steps svelte-3r1m0b",null,a,{warn:e.tone==="warn"}),s(t,"data-test",e.test),s(t,"data-tone",e.tone)}),m(l,t)}export{v as N};
