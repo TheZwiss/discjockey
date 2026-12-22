@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
+import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, dateShort, dayMonth, duration, estimate, estimateText, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
   qualityWords, runIdFromReport, runWhen, upgradeLabel, headLine, orDash, withCount } from './format';
 
 describe('format', () => {
@@ -131,20 +131,6 @@ describe('qualityWords', () => {
     expect(qualityWords('lossless', 'LOSSLESS', false)).toBe('sound not checked yet');
     expect(qualityWords('good_lossy', 'LOSSY', false)).toBe('sound not checked yet');
   });
-  it('cutoffStat shows nothing for a file whose sound is not checked yet', () => {
-    expect(cutoffStat({ status: 'not_lossless', cutoff_hz: null, sound_checked: false })).toBeNull();
-    expect(cutoffStat({ status: 'not_lossless', cutoff_hz: null, sound_checked: true })).not.toBeNull();
-  });
-  it('cutoffStat names the format a fake lossless file really is, from its path', () => {
-    const fake = (path: string | null) => cutoffStat({ status: 'fake_lossless', cutoff_hz: 16000, path })!.label;
-    expect(fake('/Volumes/Example/x.wav')).toBe('where the highs end · a lossy file inside the WAV');
-    expect(fake('Library/A/x.FLAC')).toBe('where the highs end · a lossy file inside the FLAC');
-    expect(fake('/m/x.aiff')).toBe('where the highs end · a lossy file inside the AIFF');
-    expect(fake('/m/x.aif')).toContain('the AIFF');
-    expect(fake('/m/no-extension')).toBe('where the highs end · a lossy file inside a lossless file');
-    expect(fake(null)).toBe('where the highs end · a lossy file inside a lossless file');
-    expect(fileFormat('/m/x.mp3')).toBeNull();
-  });
   it('OFFLINE_WORDS are the folder state line\'s words', () => expect(OFFLINE_WORDS).toBe('Offline: connect the drive'));
   it('says why a file isn\'t there, by the file state', () => {
     const t = (status: 'lossless' | 'missing', file_state: FileState | 'no_file') => ({ status, file_state });
@@ -246,6 +232,7 @@ describe('headLine', () => {
     expect(headLine('Lio Sander', 268, 'Hard_Bounce')).toBe('Lio Sander · 4:28 · Hard_Bounce');
     expect(headLine('Lio Sander', null, 'Hard_Bounce')).toBe('Lio Sander · Hard_Bounce');
     expect(headLine('', 268, '')).toBe('4:28');
+    expect(headLine('Lio Sander', 0, 'not downloaded yet')).toBe('Lio Sander · not downloaded yet');
   });
 });
 

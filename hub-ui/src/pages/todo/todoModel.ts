@@ -381,7 +381,7 @@ export function qobuzText(next: string | null): string | null {
   return day ? `not there yet · looks again on ${day}` : null;
 }
 
-export { cueTone, cutoffStat, foundText } from '$lib/format';
+export { cueTone, foundText } from '$lib/format';
 
 /** "will be filed as Library/Hard_Bounce/Armin Hermann – Get Naughty" (bought_name without the extension). */
 export function filedAs(bought_name: string): string {

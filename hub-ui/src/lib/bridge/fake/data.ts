@@ -8,7 +8,6 @@ import type {
 } from '../types';
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
-import { fileFormat } from '../../format';
 import { notConnected, readWords } from './problemWords';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
@@ -296,13 +295,16 @@ export function qualityLabel(t: FakeTrack): string {
   if (q === 'fake') return `FAKE · ${khz(t.cutoff_hz ?? 16000)}`;
   return t.cutoff_hz ? khz(t.cutoff_hz) : 'LOSSY';
 }
+/** views.CUTOFF_FORMATS: the lossless containers a fake lossless file's card names, by its path's extension. */
+const CUTOFF_FORMATS: Record<string, string> = { flac: 'FLAC', wav: 'WAV', wave: 'WAV', aif: 'AIFF', aiff: 'AIFF',
+  aifc: 'AIFF', alac: 'ALAC', caf: 'CAF', wv: 'WavPack', ape: 'APE' };
 /** views.cutoff: the current file's cutoff as its stat card shows it, the number of kHz over where the highs end and
  *  what that means (null for a lossless or missing file and for a sound not checked yet). */
 export function cutoffOf(t: { status: Status; cutoff_hz: number | null; unchecked?: boolean; path?: string | null }): Cutoff | null {
   if (t.status === 'lossless' || t.status === 'missing' || t.unchecked) return null;
   const value = t.cutoff_hz ? (t.cutoff_hz / 1000).toFixed(1) : null;
   if (t.status === 'fake_lossless') {
-    const format = fileFormat(t.path);
+    const format = CUTOFF_FORMATS[/\.([A-Za-z0-9]+)$/.exec(t.path ?? '')?.[1].toLowerCase() ?? ''];
     return { value, label: `where the highs end · a lossy file inside ${format ? `the ${format}` : 'a lossless file'}` };
   }
   return { value, label: value ? 'where the highs end · lossless reaches about 22 kHz' : 'no clear edge in the highs' };

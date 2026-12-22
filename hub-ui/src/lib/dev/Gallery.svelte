@@ -101,6 +101,7 @@
   const specCut = fakeSpectrum(16000, 11, 268);
   const specFull = fakeSpectrum(null, 5, 156);
   const env = envelope(specFull);
+  const galleryPicture = (spectrum: typeof specFull | null, loading = false) => ({ spectrum, loading, error: null });
   const upExact = makeUpgrade(weak, 'exact', dateOnly(now));
   const upDifferent = makeUpgrade(weak, 'different', dateOnly(now));
   const toneA = toneUrl(40, 220);
@@ -1577,10 +1578,10 @@
           {#snippet badge()}<Badge tone="quiet" text="Waiting" />{/snippet}
         </TrackHead>
       </Surface>
-      <UpgradeCards track={{ ...weak, audio_url: toneA, source_format_line: 'Opus · 135 kbps', upgrade: upExact }} current={specCut}
-        upgrade={specFull} loading={false} swap way={galleryUpWay} onway={(w) => (galleryUpWay = w)} />
-      <UpgradeCards track={{ ...weak, audio_url: null, source_format_line: null, upgrade: upDifferent }} current={specCut}
-        upgrade={null} loading swap={false} way="add_new" onway={() => {}} />
+      <UpgradeCards track={{ ...weak, audio_url: toneA, source_format_line: 'Opus · 135 kbps', file_state_text: null, upgrade: upExact }} current={galleryPicture(specCut)}
+        upgrade={galleryPicture(specFull)} swap way={galleryUpWay} onway={(w) => (galleryUpWay = w)} />
+      <UpgradeCards track={{ ...weak, audio_url: null, source_format_line: null, file_state_text: null, upgrade: upDifferent }} current={galleryPicture(specCut)}
+        upgrade={galleryPicture(null, true)} swap={false} way="add_new" onway={() => {}} />
     </div>
   </section>
 

@@ -1239,14 +1239,6 @@
    "group": "V6.3/V6.4"
   },
   {
-   "file": "src/lib/decisions/UpgradeCards.svelte",
-   "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 5,
-   "group": "V6.3/V6.4"
-  },
-  {
    "file": "src/lib/decisions/UpgradeSelection.svelte",
    "at": "drop",
    "count": 2,
@@ -2121,6 +2113,20 @@
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
+  },
+  {
+   "file": "src/lib/decisions/picturesFlow.svelte.ts",
+   "at": "Box.load",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: which read of which file the box already holds or waits for, so it is asked once and stays"
+  },
+  {
+   "file": "src/lib/decisions/picturesFlow.svelte.ts",
+   "at": "PicturesFlow.show",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: the keys of a box's read, made of the sent audio_url and the page's file counter, never shown"
   },
   {
    "file": "src/lib/musicFolder.ts",
@@ -3010,13 +3016,6 @@
    "count": 2,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays); an answer come too late moves no selection"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "loadTrack",
-   "count": 1,
-   "reason": "loading",
-   "why": "L D16: the inspector loads the selected track's details (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -5008,14 +5007,6 @@
   },
   {
    "file": "src/pages/todo/Details.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Details.svelte",
    "at": "hasFile",
    "count": 1,
    "reason": "debt",
@@ -5025,14 +5016,6 @@
   {
    "file": "src/pages/todo/Details.svelte",
    "at": "hide",
-   "count": 1,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Details.svelte",
-   "at": "loadSpectra",
    "count": 1,
    "reason": "debt",
    "row": 24,

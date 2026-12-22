@@ -7,7 +7,7 @@ import {
   canRetryAdd,
   dropDecision,
   FILTER_ORDER, isFilter, segOptions, filterFrom, flatten, itemKey, keepSelection, moveSelection, rowDim, rowOff,
-  cutoffStat, freeHint, qobuzText, selectAfterHide, selectFromTrack,
+  freeHint, qobuzText, selectAfterHide, selectFromTrack,
   NO_VALUE, compareLines, fileFolder, filePlace, fileName, fileQueue, fileState, keepLabel, linkService, queueRows, rowBadge,
   checkCard, editLine, fileFormat, fileWords, keepWords, lastFolder, localDay, replaceLabel, replacedCard,
   sinceText, upgradeWays, findHeld, ghostOf, holdApplies, openCount, withHeldItem, type TodoHold,
@@ -141,15 +141,6 @@ describe('texts', () => {
     expect(qobuzText('2026-10-20')).toBe('not there yet · looks again on 20\u00A0Oct');
     expect(qobuzText('next_sync')).toBe('not there yet · looks again at the next sync');
     expect(qobuzText(null)).toBeNull();
-  });
-  it('gives the cutoff of a lossy file as a number with what it means', () => {
-    expect(cutoffStat({ status: 'not_lossless', cutoff_hz: 20100 }))
-      .toEqual({ value: '20.1', label: 'where the highs end · lossless reaches about 22 kHz' });
-    expect(cutoffStat({ status: 'not_lossless', cutoff_hz: null })).toEqual({ value: null, label: 'no clear edge in the highs' });
-    expect(cutoffStat({ status: 'fake_lossless', cutoff_hz: 16000, path: 'Library/A/x.flac' }))
-      .toEqual({ value: '16.0', label: 'where the highs end · a lossy file inside the FLAC' });
-    expect(cutoffStat({ status: 'lossless', cutoff_hz: null })).toBeNull();
-    expect(cutoffStat({ status: 'missing', cutoff_hz: null })).toBeNull();
   });
 });
 

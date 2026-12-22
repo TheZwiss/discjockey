@@ -11,8 +11,9 @@
   // "Open in {Service} ↗". It belongs to the song, file or no file, so a waiting song (`empty`) shows it too. The row
   // reaches the card's edges, so TrackHead is the one content of a padded `Surface kind="card"` (as every page has it).
   import type { Snippet } from 'svelte';
-  import type { TrackDetail, TrackLink } from '../bridge/types';
+  import type { TrackDetail, TrackLink, WaitMark } from '../bridge/types';
   import { headLine } from '../format';
+  import Badge from './Badge.svelte';
   import Cover from './Cover.svelte';
   import ExternalLink from './ExternalLink.svelte';
   import ServiceMark from './ServiceMark.svelte';
@@ -20,16 +21,20 @@
   import { tip } from './tip';
   import { wordHidden } from './trackHeadModel';
 
-  let { track, place, empty = false, link = null, badge, word, action, children }: {
+  let { track, place, empty = false, link = null, wait = null, badge, word, action, children }: {
     track: Pick<TrackDetail, 'cover_url' | 'track_id' | 'title' | 'artist' | 'duration_s'>; place: string;
     /** no file yet: the cover's place is an empty dashed outline (Cover `empty`), as in the table's row */
     empty?: boolean;
     /** the song's page on its service: the "Open in {Service} ↗" row at the card's foot */
     link?: TrackLink | null;
-    /** the state line's badge (QualityBadge, Badge); `word` says it in words beside it, whole or not at all */
-    /** the state badge; its argument says whether the line's Tip (the hidden word) covers it, so the badge drops its
-     *  own titles there (one hover, one tooltip) and keeps them while the word shows (the ↑ chip's "Upgrade ready") */
+    /** what a song without a file waits for (the engine's `wait_mark`, as in the table's Quality column): when set it
+     *  is the state line's badge, in place of `badge` */
+    wait?: WaitMark | null;
+    /** the state line's badge (QualityBadge, Badge). Its argument says whether the line's Tip (the hidden word) covers
+     *  it, so the badge drops its own titles there (one hover, one tooltip) and keeps them while the word shows (the ↑
+     *  chip's "Upgrade ready") */
     badge?: Snippet<[boolean]>;
+    /** the badge in words, beside it, whole or not at all */
     word?: string;
     /** at the title's right end, e.g. Hide */
     action?: Snippet;
@@ -63,9 +68,12 @@
         {#if action}<span class="action">{@render action()}</span>{/if}
       </div>
       {#if line}<div class="sub" use:tip={{ text: line, cut: true }} data-test="head-line">{line}</div>{/if}
-      {#if badge}
+      {#if wait || badge}
         <div class="state" data-test="head-state">
-          <span class="badge" bind:this={badgeEl} use:tip={hidden && word ? word : null}>{@render badge(hidden && !!word)}</span>
+          <span class="badge" bind:this={badgeEl} use:tip={hidden && word ? word : null}>
+            {#if wait}<Badge tone={wait.tone} text={wait.text} tip={hidden && word ? null : wait.tip_text} />
+            {:else}{@render badge?.(hidden && !!word)}{/if}
+          </span>
           {#if word}<span class="word" bind:this={wordEl}
             data-hidden={hidden || undefined}>{word}</span>{/if}
         </div>

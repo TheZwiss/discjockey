@@ -1,8 +1,9 @@
 <script lang="ts">
   // The selected track in the panel (design system mockup design-system/library.html), as a Panel with the same
   // cards in the same order as To-do's: the track card (cover, name, "Artist · length · place", quality and its
-  // words), then the decision the track waits for (`detail.decision`, the engine's), the very panel To-do shows and
-  // decided here the same way (lib/decisions, mockup todo-decisions): the rekordbox check a replace left (its steps, what was
+  // words; a song without a file that `track()` knows is headed by what it waits for, `wait_mark`), then the decision
+  // the track waits for (`detail.decision`, the engine's), the very panel To-do shows and decided here the same way
+  // (lib/decisions, mockup todo-decisions): the rekordbox check a replace left (its steps, what was
   // replaced; Done and Undo the replace in the foot), "Which file stays?" for a duplicate group one of its files is in
   // (Keep … in the foot), or the upgrade (Now/New and the compare player stand in for the file's own spectrum and
   // player, "In rekordbox"; Replace with lossless and Discard in the foot). Without an upgrade the cutoff follows as a
@@ -16,39 +17,39 @@
   // D11); the playlists it is in are the Playlists row, by name ("–" for none).
   // A playlist song without a file (`pending`, the selected row: a song only just read isn't a track `track()` knows)
   // has no file to show: its head (the dashed cover, "Artist · length · not downloaded yet", the row's Waiting or NOT
-  // FOUND mark, its Open in) and one NoteCard with the row's words on what happens next; a song not found also has Open
-  // in to-do, where the ways to get it are.
+  // FOUND mark, its Open in) and one NoteCard with the row's words on what happens next; one on the To-do list also has
+  // Open in To-do, where it is decided.
+  // A read of the song on screen that fails (after a job) says so in a compact card above the track card: what stands
+  // under it is from before.
   // A song whose file waits as missing (issue 43 §7.3): the engine's line and hint as a warn NoteCard where the file's
   // picture would say it, the facts of the file it last had (no cutoff, spectrum or player: there is nothing to measure
   // or play; an offline drive keeps its picture, which says to connect it), and Open in To-do in the foot, to its Missing
   // files item: the actions are decided there, the Library draws none of its own for it.
-  import type { ComponentProps } from 'svelte';
   import {
-    Badge, Button, EmptyState, ExternalLink, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Skeleton,
+    Button, EmptyState, ExternalLink, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Skeleton,
     Spectrum, StatCard, Surface, TrackHead, envelope,
   } from '$lib/components';
   import {
     AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, DuplicateChoice, DuplicateFlow, DuplicateFoot, UpgradeCards, UpgradeFlow,
-    UpgradeFoot, canSwap, upgradeWays,
+    UpgradeFoot, NO_PICTURE, canSwap, upgradeWays, type Picture,
   } from '$lib/decisions';
   import { Panel } from '$lib/frames';
-  import { artistTitle, cutoffStat, dateShort } from '$lib/format';
+  import { artistTitle, dateShort } from '$lib/format';
   import type { Fail, LibraryRow, TrackDetail } from '$lib/bridge/types';
   import { buildHash } from '$lib/router';
   import { missingNote } from '$lib/decisions/missingModel';
   import { NO_FILE_PLACE } from './libraryModel';
 
-  type Spec = ComponentProps<typeof Spectrum>['spectrum'];
-  let { detail, playSource, pending = null, loading = false, gone = false, error = null, spectrum = null,
-    spectrumLoading = false, spectrumError = null, upgradeSpectrum = null, onretry, onrecheck, onfinder, ontodo, onlisten,
-    onacted }: {
+  let { detail, playSource, pending = null, loading = false, gone = false, error = null, current = NO_PICTURE,
+    upgrade = NO_PICTURE, onretry, onrecheck, onfinder, ontodo, onlisten, onacted }: {
     detail: TrackDetail | null;
     /** the foot's link back while a duplicate's file plays: this track in this view */
     playSource?: { label: string; href: string };
     /** the selected row when it is a playlist song without a file */
     pending?: LibraryRow | null;
-    loading?: boolean; gone?: boolean; error?: Fail | null; spectrum?: Spec;
-    spectrumLoading?: boolean; spectrumError?: string | null; upgradeSpectrum?: Spec;
+    loading?: boolean; gone?: boolean; error?: Fail | null;
+    /** the file's picture and, for an upgrade decision, the parked version's (PicturesFlow) */
+    current?: Picture; upgrade?: Picture;
     onretry: () => void; onfinder: () => void; ontodo: () => void;
     /** ask for this song's details again, with the panel as it stands */
     onrecheck: () => void;
@@ -77,7 +78,7 @@
   // rekordbox as it is now, asked while the card shows (for each track) and when the window gets focus back
   $effect(() => { if (!aiff || !t) return; void t.track_id; return aiffFlow.attach(); });
   // the upgrade decision's Now/New and compare player stand in for the cutoff and the file's own spectrum and player
-  const cutoff = $derived(t && t.decision?.kind !== 'upgrade' && !note ? cutoffStat(t) : null);
+  const cutoff = $derived(t && t.decision?.kind !== 'upgrade' && !note ? t.cutoff : null);
   // the decisions' state (the "In rekordbox" pick, the file that stays, the running job), as in To-do's panel
   const upFlow = new UpgradeFlow({ onact: () => onacted?.(null) });
   const dupFlow = new DuplicateFlow({ onact: (keep) => onacted?.(keep) });
@@ -102,8 +103,9 @@
 {#snippet head()}
   {#if t}
     <div class="details" class:fading={loading} data-test="track-details" data-track={t.track_id}>
+      {@render failed()}
       <Surface kind="card">
-        <TrackHead track={t} place={t.place_text ?? ''} link={t.track_link} word={t.quality_text ?? undefined}>
+        <TrackHead track={t} place={t.place_text ?? ''} link={t.track_link} wait={t.wait_mark} word={t.quality_text}>
           {#snippet badge(tipped)}<QualityBadge quality={t.quality} label={t.quality_label} upgrade={t.upgrade_ready}
             checked={t.sound_checked} titled={!tipped} />{/snippet}
         </TrackHead>
@@ -115,11 +117,12 @@
       {#if dup}<DuplicateChoice item={dup} flow={dupFlow} source={playSource} />{/if}
 
       {#if t.decision?.kind === 'upgrade' && t.upgrade}
-        <UpgradeCards track={t} current={spectrum ?? null} upgrade={upgradeSpectrum ?? null} loading={spectrumLoading} {swap}
-          {way} onway={(w) => (upFlow.picked = w)} busy={upFlow.busy !== null} />
+        <UpgradeCards track={t} {current} {upgrade} {swap} {way} onway={(w) => (upFlow.picked = w)}
+          busy={upFlow.busy !== null} />
       {:else if cutoff}
         <StatCard value={cutoff.value} unit={cutoff.value ? 'kHz' : undefined} label={cutoff.label} wrap data-test="cutoff">
-          <Spectrum {spectrum} height={64} loading={spectrumLoading} error={spectrumError} {away} cutoffLabel={false} />
+          <Spectrum spectrum={current.spectrum} height={64} loading={current.loading} error={current.error} {away}
+            cutoffLabel={false} />
         </StatCard>
       {/if}
 
@@ -131,12 +134,12 @@
           {#if note}
             {#if noteAway}<div data-test="spectrum"><Spectrum spectrum={null} height={64} away={noteAway} /></div>{/if}
           {:else if !cutoff && t.decision?.kind !== 'upgrade'}
-            <div data-test="spectrum"><Spectrum {spectrum} height={64} loading={spectrumLoading} error={spectrumError}
-              {away} /></div>
+            <div data-test="spectrum"><Spectrum spectrum={current.spectrum} height={64} loading={current.loading}
+              error={current.error} {away} /></div>
           {/if}
           {#if t.decision?.kind !== 'upgrade' && !note}
             <MiniPlayer url={t.audio_url} title={artistTitle(t.artist, t.title)} track_id={t.track_id}
-              envelope={envelope(spectrum)} length_s={t.duration_s} start={onlisten} />
+              envelope={envelope(current.spectrum)} length_s={t.duration_s} start={onlisten} />
           {/if}
           <div class="facts">
             {#if t.format_line}<KeyValue keyWidth={76} k="Format" v={t.format_line} />{/if}
@@ -147,7 +150,7 @@
               {:else}{t.source_full ?? t.source_name ?? '–'}{/if}{#if t.source_format_line}{' · '}<span class="fmt">{t.source_format_line}</span>{/if}
             </KeyValue>
             {#if playlists}<KeyValue keyWidth={76} k="Playlists" v={playlists} />{/if}
-            <KeyValue keyWidth={76} k="Added" v={dateShort(t.added) || '–'} />
+            <KeyValue keyWidth={76} k="Added" v={t.added ? dateShort(t.added) : '–'} />
             <KeyValue keyWidth={76} k="File">{#if t.file_name}<MiddleText text={t.file_name} />{:else}–{/if}</KeyValue>
           </div>
         </Surface>
@@ -160,9 +163,7 @@
   {#if pending}
     <div class="details" data-test="track-details" data-track={pending.track_id} data-wait={pending.wait}>
       <Surface kind="card">
-        <TrackHead track={pending} place={NO_FILE_PLACE} empty link={pending.track_link}>
-          {#snippet badge()}{#if pending?.wait_mark}<Badge tone={pending.wait_mark.tone} text={pending.wait_mark.text} />{/if}{/snippet}
-        </TrackHead>
+        <TrackHead track={pending} place={NO_FILE_PLACE} empty link={pending.track_link} wait={pending.wait_mark} />
       </Surface>
       <NoteCard data-test="no-file-note">{pending.no_file_text}</NoteCard>
     </div>
@@ -194,7 +195,7 @@
 {/snippet}
 
 {#if pending}
-  <Panel head={noFile} foot={pending.wait === 'not_found' && !pending.hidden ? noFileFoot : undefined} />
+  <Panel head={noFile} foot={pending.in_todo ? noFileFoot : undefined} />
 {:else if gone}
   <Panel head={isGone} />
 {:else if error && !t}

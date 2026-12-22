@@ -1,6 +1,7 @@
 <script lang="ts">
   // The selected to-do in the panel (spec §5.3, design system mockup design-system/todo.html), as a Panel: the head
-  // holds the track card (cover, name, quality, Hide at the title's end for every kind), what this to-do needs (the
+  // holds the track card (cover, name, quality, or for a song waiting for a download what it waits for (`wait_mark`),
+  // Hide at the title's end for every kind), what this to-do needs (the
   // rekordbox check's cards, the Other note, the upgrade decision, or what is still being looked for), the cutoff as
   // a number over the spectrum, the current file (player, facts, Wrong song?; not for an upgrade decision, whose Now
   // column says it) and the song's bought file (the artist's free download, buy links, the drop zone, in a card titled
@@ -23,7 +24,7 @@
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { dropTarget } from '$lib/stores/drag';
-  import type { Spectrum as Spec, TodoItem, TrackDetail } from '$lib/bridge/types';
+  import type { TodoItem, TrackDetail } from '$lib/bridge/types';
   import { api, runJob } from '$lib/bridge/client';
   import { networkReadsAllowed } from '$lib/stores/hub';
   import { onEvent } from '$lib/bridge/events';
@@ -35,12 +36,13 @@
     TrackHead, WriteButton, envelope,
   } from '$lib/components';
   import {
-    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, UpgradeCards, UpgradeFlow, UpgradeFoot, canSwap,
+    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
+    canSwap,
   } from '$lib/decisions';
   import { missingFoot, missingNote, type MissingFootButton } from '$lib/decisions/missingModel';
   import { fileName } from '$lib/decisions/decisionModel';
   import { Panel } from '$lib/frames';
-  import { cutoffStat, dropDecision, freeHint, qobuzText, upgradeWays } from './todoModel';
+  import { dropDecision, freeHint, qobuzText, upgradeWays } from './todoModel';
   import BoughtFile from './BoughtFile.svelte';
 
   let { track, item, onhidden, onversions, onlisten, onacted }: {
@@ -60,7 +62,7 @@
   // file to swap: Download again puts it in), and there is no file to measure
   const note = $derived(missingNote(track));
   const gone = $derived(missingFoot(track));
-  const cutoff = $derived(track.upgrade || note ? null : cutoffStat(track));
+  const cutoff = $derived(track.upgrade || note ? null : track.cutoff);
   const hasFile = $derived(track.status !== 'missing');
   // the file isn't there (drive away, folder or file not found): no spectrum to ask for, the pictures say why, the
   // player stays off
@@ -69,35 +71,12 @@
   // the note already says the file is missing; only a drive or folder that is away has a picture of its own to add
   const goneAway = $derived(note && track.file_state !== 'file_missing' ? awayWords : null);
 
-  // spectra: current (when there is a file) and upgrade; re-fetched when the file changes (audio_url carries ?v=)
-  let current = $state<Spec | null>(null);
-  let upSpec = $state<Spec | null>(null);
-  let specError = $state<string | null>(null);
-  let specLoading = $state(false);
-  let seq = 0;
+  // the pictures: the file's own and the parked better version's, read again when a file changes (audio_url carries ?v=)
+  const pictures = new PicturesFlow();
   $effect(() => {
-    const key = `${track.track_id}|${track.audio_url}|${track.upgrade?.audio_url ?? ''}`;
-    untrack(() => void loadSpectra(key));
+    const t = track;
+    untrack(() => pictures.show(t));
   });
-  let lastKey = '';
-  async function loadSpectra(key: string) {
-    if (key === lastKey) return;
-    const sameTrack = lastKey.split('|')[0] === track.track_id;
-    lastKey = key;
-    const my = ++seq;
-    if (!sameTrack) { current = null; upSpec = null; }
-    specError = null;
-    specLoading = true;
-    const id = track.track_id;
-    const [c, u] = await Promise.all([
-      hasFile && !driveAway ? api.spectrum(id, 'current') : Promise.resolve(null),
-      track.upgrade && !note ? api.spectrum(id, 'upgrade') : Promise.resolve(null),
-    ]);
-    if (my !== seq) return;
-    specLoading = false;
-    if (c && c.ok) current = c.spectrum; else { current = null; if (c) specError = c.message; }
-    upSpec = u && u.ok ? u.spectrum : null;
-  }
 
   // A file the CDJs refuse (the CDJ group's item) offers Convert to AIFF as the lib/decisions AiffCard with its own foot,
   // while Convert or Rename is among the song's buttons (the engine leaves both out beside a decision and for a file
@@ -163,7 +142,7 @@
 {#snippet head()}
   <div class="details" data-test="details" data-track={track.track_id}>
     <Surface kind="card">
-      <TrackHead {track} place={track.folder} action={hideLink} link={track.track_link}
+      <TrackHead {track} place={track.folder} action={hideLink} link={track.track_link} wait={track.wait_mark}
         word={qualityWords(track.quality, track.quality_label)}>
         {#snippet badge(tipped)}<span data-test="details-state"><QualityBadge quality={track.quality} label={track.quality_label}
           upgrade={track.upgrade_ready} titled={!tipped} /></span>{/snippet}
@@ -180,7 +159,7 @@
     {/if}
 
     {#if track.upgrade && !note}
-      <UpgradeCards {track} {current} upgrade={upSpec} loading={specLoading} {swap} {way}
+      <UpgradeCards {track} current={pictures.current} upgrade={pictures.upgrade} {swap} {way}
         onway={(w) => (flow.picked = w)} busy={flow.busy !== null} />
     {/if}
 
@@ -195,8 +174,8 @@
 
     {#if cutoff}
       <StatCard value={cutoff.value} unit={cutoff.value ? 'kHz' : undefined} label={cutoff.label} wrap data-test="cutoff">
-        <Spectrum spectrum={current} height={64} loading={specLoading} error={specError} cutoffLabel={false}
-          away={awayWords} />
+        <Spectrum spectrum={pictures.current.spectrum} height={64} loading={pictures.current.loading}
+          error={pictures.current.error} cutoffLabel={false} away={awayWords} />
       </StatCard>
     {/if}
 
@@ -227,11 +206,12 @@
           {/each}
         {/snippet}
         {#if !cutoff}
-          <Spectrum spectrum={current} height={64} loading={specLoading} error={specError} away={awayWords} />
+          <Spectrum spectrum={pictures.current.spectrum} height={64} loading={pictures.current.loading}
+            error={pictures.current.error} away={awayWords} />
         {/if}
         {#if track.path}
           <MiniPlayer url={track.audio_url} title={artistTitle(track.artist, track.title)} track_id={track.track_id}
-            envelope={envelope(current)} length_s={track.duration_s} start={onlisten} />
+            envelope={envelope(pictures.current.spectrum)} length_s={track.duration_s} start={onlisten} />
         {/if}
         {#if track.format_line || track.source_full || track.source_url || qobuz}
           <div class="facts">

@@ -11,15 +11,18 @@
   // actions (stage C plan §6.3: it is this panel's news, and at the end of a long body it sat under the foot's fade;
   // the waiting sentence is UpgradeFoot's Hint). The action itself ("Replace with lossless") is the
   // panel foot's filled button (UpgradeFoot, reading the same UpgradeFlow).
-  import type { Spectrum as Spec, TrackDetail, Upgrade } from '$lib/bridge/types';
+  import type { TrackDetail, Upgrade } from '$lib/bridge/types';
   import { ChoiceGroup, ComparePlayer, Hint, KeyValue, NoteCard, OutcomeList, Spectrum, Surface, tip } from '$lib/components';
   import type { ChoiceOption } from '$lib/components';
   import { foundText, upgradeLabel } from '$lib/format';
+  import type { Picture } from './picturesFlow.svelte';
   import { KEPT_FILE, autoNotes, editLine, nowLabel, nowTip, upgradeWays, waysTitle, type Way } from './decisionModel';
 
-  let { track, current, upgrade, loading, swap, way, onway, busy = false }: {
-    track: Pick<TrackDetail, 'audio_url' | 'duration_s' | 'source_format_line' | 'quality_label'> & { upgrade: Upgrade | null };
-    current: Spec | null; upgrade: Spec | null; loading: boolean;
+  let { track, current, upgrade, swap, way, onway, busy = false }: {
+    track: Pick<TrackDetail, 'audio_url' | 'duration_s' | 'source_format_line' | 'quality_label' | 'file_state_text'>
+      & { upgrade: Upgrade | null };
+    /** the two versions' pictures, each with what its box waits for (PicturesFlow) */
+    current: Picture; upgrade: Picture;
     /** both ways are possible (canSwap) */
     swap: boolean;
     /** the picked way, and where a new pick goes */
@@ -46,12 +49,14 @@
   <div class="up" data-test="upgrade-box" data-swap={swap}>
     <div class="specs">
       <div>
-        <Spectrum spectrum={current} height={28} loading={loading && !current} cutoffLabel={false} />
+        <Spectrum spectrum={current.spectrum} height={28} loading={current.loading} error={current.error}
+          away={track.file_state_text} cutoffLabel={false} />
         <span class="fmt"><span class="caps">Now</span><span class="q" use:tip={nowTip(track) ?? { text: now, cut: true }}
           data-test="upgrade-now">{now}</span></span>
       </div>
       <div>
-        <Spectrum spectrum={upgrade} height={28} loading={loading && !upgrade} cutoffLabel={false} />
+        <Spectrum spectrum={upgrade.spectrum} height={28} loading={upgrade.loading} error={upgrade.error}
+          cutoffLabel={false} />
         <span class="fmt"><span class="caps">New</span><span class="q" title={up.format_line}>{up.format_line}</span></span>
       </div>
     </div>

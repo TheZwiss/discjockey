@@ -26,11 +26,11 @@
   // answer; a playlist never read has Read playlists in the header's read-status slot (its one place, design language
   // §4); a watched folder with too many crates for the sidebar links to Settings' list, where the user picks the ones
   // to show.
-  import { untrack, type ComponentProps } from 'svelte';
+  import { untrack } from 'svelte';
   import {
-    Button, EmptyState, PageHeader, ProblemCard, SearchField, Segmented, Skeleton, Spectrum, SummaryStrip, Surface,
+    Button, EmptyState, PageHeader, ProblemCard, SearchField, Segmented, Skeleton, SummaryStrip, Surface,
   } from '$lib/components';
-  import { AiffBatchPanel, aiffBatch } from '$lib/decisions';
+  import { AiffBatchPanel, PicturesFlow, aiffBatch } from '$lib/decisions';
   import { NONE, escape as escapeSelection, only, single, type Selection } from '$lib/components/selectionModel';
   import { ListPanelFrame } from '$lib/frames';
   import { api } from '$lib/bridge/client';
@@ -61,7 +61,6 @@
   } from './libraryModel';
 
   let { params, query }: { params: Record<string, string>; query: URLSearchParams } = $props();
-  type Spec = ComponentProps<typeof Spectrum>['spectrum'];
 
   // the route's collection (router.libraryTarget) as one string: `target` changes only when it does, not on ?track=
   const folder = $derived(targetKey(libraryTarget(params)));
@@ -101,13 +100,7 @@
   let detailLoading = $state(false);
   let gone = $state(false);
   let detailError = $state<Fail | null>(null);
-  let spectrum = $state<Spec>(null);
-  let spectrumLoading = $state(false);
-  let spectrumError = $state<string | null>(null);
-  let upgradeSpectrum = $state<Spec>(null);
-  /** the files version the current spectrum was drawn at: a replace keeps the file's name (and so its audio_url) but
-   *  not its sound, so a new version draws it again (the old picture stays meanwhile) */
-  let spectrumAt = -1;
+  const pictures = new PicturesFlow();
   let ready = false;
   let retry = $state(0);
 
@@ -251,7 +244,7 @@
       gone = false;
       detailError = null;
       if (!id || skip) { detail = null; detailLoading = false; return; }
-      if (detail?.track_id !== id) { detail = null; spectrum = null; upgradeSpectrum = null; }
+      if (detail?.track_id !== id) { detail = null; pictures.clear(); }
       void loadTrack(id, turn, version);
     });
   });
@@ -268,25 +261,9 @@
       return;
     }
     const t = r.track;
-    const fresh = detail?.track_id !== t.track_id || detail?.audio_url !== t.audio_url;
     detail = t;
-    // no file to measure: nothing of an earlier read stands (its picture, its wait, its problem)
-    if (!t.audio_url) { spectrum = null; spectrumLoading = false; spectrumError = null; return; }
-    if (fresh || !spectrum || spectrumAt !== version) {
-      spectrumAt = version;
-      spectrumLoading = true;
-      spectrumError = null;
-      const s = await api.spectrum(id, 'current');
-      if (turn !== trackTurn) return;
-      spectrumLoading = false;
-      if (s.ok) spectrum = s.spectrum;
-      else { spectrum = null; spectrumError = s.message; }
-    }
-    upgradeSpectrum = null;
-    if (t.upgrade) {
-      const s = await api.spectrum(id, 'upgrade');
-      if (turn === trackTurn && s.ok) upgradeSpectrum = s.spectrum;
-    }
+    detailError = null;   // a re-read that works takes the last one's card away
+    pictures.show(t, version);
   }
 
   function setFilter(f: LibraryFilter) {
@@ -490,8 +467,8 @@
       oncancel={subject.kind === 'view' ? leaveView : leaveSelection}
       ondone={subject.kind === 'view' ? leaveView : leaveSelection} />
   {:else}
-  <TrackDetails {detail} {playSource} pending={noFileRow} loading={detailLoading} {gone} error={detailError} {spectrum}
-    {spectrumLoading} {spectrumError} {upgradeSpectrum} onretry={() => { trackRetry++; }}
+  <TrackDetails {detail} {playSource} pending={noFileRow} loading={detailLoading} {gone} error={detailError}
+    current={pictures.current} upgrade={pictures.upgrade} onretry={() => { trackRetry++; }}
     onrecheck={() => { if (selected) void loadTrack(selected, trackTurn, $filesVersion, true); }}
     onfinder={() => detail && void finder(detail.track_id)} ontodo={() => { const id = noFileRow?.track_id ?? detail?.track_id; if (id) todo(id); }}
     onlisten={() => detail && play(detail.track_id)} onacted={acted} />

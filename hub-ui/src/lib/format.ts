@@ -18,7 +18,8 @@ export function duration(s: number | null | undefined): string {
 /** A track head's line, "Artist · 3:12 · place": the parts that are known, in that order. It stays on one line and
  *  ends in "…" when the panel is narrow; the whole line is then its Tip (TrackHead). */
 export function headLine(artist: string, seconds: number | null | undefined, place: string): string {
-  return [artist, seconds == null ? '' : duration(seconds), place].filter(Boolean).join(' · ');
+  // 0 is a length nobody knows (a song only read from its playlist): no part, not "0:00"
+  return [artist, seconds ? duration(seconds) : '', place].filter(Boolean).join(' · ');
 }
 /** The seconds left of a countdown that had `from` left at `startedMs`, read at `nowMs` (both from Date.now(), the
  *  page's clock: a countdown that ran on performance.now would not follow it). Never below 0, never above `from` (the
@@ -287,32 +288,9 @@ export const fileAwayWords = (t: Pick<TrackDetail, 'status' | 'file_state'>): st
   return away ? FILE_STATE_WORDS[away] : null;
 };
 
-/** The name of a file's container as people say it ("FLAC", "WAV", "AIFF"), from its path's extension; null for none
- *  we know (a path without an extension, a lossy format). */
-const FILE_FORMATS: Record<string, string> = { flac: 'FLAC', wav: 'WAV', wave: 'WAV', aif: 'AIFF', aiff: 'AIFF', aifc: 'AIFF',
-  alac: 'ALAC', caf: 'CAF', wv: 'WavPack', ape: 'APE' };
-export function fileFormat(path: string | null | undefined): string | null {
-  const m = /\.([A-Za-z0-9]+)$/.exec(path ?? '');
-  return (m && FILE_FORMATS[m[1].toLowerCase()]) || null;
-}
-
 /** A format's words for display with no line break inside "16-bit": the hyphen after a bit depth becomes a no-break
  *  hyphen (U+2011). Used wherever the UI prints a format or kind line ("FLAC · 24-bit · 96 kHz", "24-bit AIFF → 16-bit
  *  AIFF"); the engine's strings and every comparison stay plain. */
 export function formatWords(text: string): string {
   return text.replace(/(\d)-(?=bit\b)/gi, '$1\u2011');
-}
-
-/** The current file's cutoff as a number for its StatCard (where the highs end, over the spectrum; To-do and
- *  Library): null for a lossless file or none (nothing to show), "—" (value null) when the analysis found no edge.
- *  A fake lossless file names the format it really is ("a lossy file inside the WAV"), else says "a lossless file". */
-export function cutoffStat(t: Pick<TrackDetail, 'status' | 'cutoff_hz'> & { sound_checked?: boolean; path?: string | null }): { value: string | null; label: string } | null {
-  // a file whose sound isn't checked yet has no cutoff to show: "no clear edge" would be a verdict
-  if (t.status === 'lossless' || t.status === 'missing' || t.sound_checked === false) return null;
-  const value = t.cutoff_hz ? (t.cutoff_hz / 1000).toFixed(1) : null;
-  if (t.status === 'fake_lossless') {
-    const format = fileFormat(t.path);
-    return { value, label: `where the highs end · a lossy file inside ${format ? `the ${format}` : 'a lossless file'}` };
-  }
-  return { value, label: value ? 'where the highs end · lossless reaches about 22 kHz' : 'no clear edge in the highs' };
 }

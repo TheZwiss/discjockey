@@ -38,6 +38,8 @@
     }
     g.putImageData(img, 0, 0);
   });
+  // a strip too low for a second line (the upgrade's Now/New boxes): its words stay on one, whole in its title
+  const low = $derived(height < 40);
   const cut = $derived(spectrum?.cutoff_hz ? Math.min(1, spectrum.cutoff_hz / spectrum.max_hz) : null);
 </script>
 
@@ -45,11 +47,13 @@
   {#if loading && !spectrum}
     <Skeleton height={height - 2} />
   {:else if error}
-    <div class="msg bad">{error}</div>
+    <div class="msg bad" class:low title={error}><span>{error}</span></div>
   {:else if !spectrum}
-    <div class="msg" data-test="spectrum-empty">{away ?? 'No file yet'}</div>
+    <div class="msg" class:low title={away ?? undefined} data-test="spectrum-empty"><span>{away ?? 'No file yet'}</span></div>
   {:else}
-    <canvas bind:this={canvas} aria-label="Spectrum{cut ? ', cut off at ' : ''}{cut ? khz(spectrum.cutoff_hz) : ''}"></canvas>
+    <!-- a canvas is read as a picture with its name only when it says it is one (Svelte counts it as interactive) -->
+    <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+    <canvas bind:this={canvas} role="img" aria-label="Spectrum{cut ? ', cut off at ' : ''}{cut ? khz(spectrum.cutoff_hz) : ''}"></canvas>
     {#if cut !== null}
       <div class="cut" style:bottom="{cut * 100}%"></div>
       <!-- near the top the label goes below the line; above it, it would be cut off by the frame -->
@@ -72,5 +76,7 @@
   .axis.top { top: 3px; }
   .msg { height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-label);
     font-size: var(--fs-small); }
+  .msg span { min-width: 0; text-align: center; }
+  .low span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 var(--s-1); }
   .bad { color: var(--q-weak); }
 </style>

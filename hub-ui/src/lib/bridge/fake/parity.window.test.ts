@@ -8,7 +8,7 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail } from '../types';
-import { cutoffStat, fileAwayWords, qualityWords } from '../../format';
+import { fileAwayWords, qualityWords } from '../../format';
 import { stripView } from '../../components/summaryStripModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
@@ -78,8 +78,8 @@ const ENGINE_ONLY_FNS = new Set([
   // the folders around a folder, a crate's search words and the note over too many crates (V6.1/V6.2, window W1b3a):
   // the column reads a row's `around`, CrateSwitches `search_words` and `too_many_text`
   'folders_around', 'crate_search_words', 'crates_too_many_note',
-  // the cutoff card as one phrase (V6.1, FX1-E1b): the engine joins it; the window shows the card (`cutoff`)
-  'cutoff_text',
+  // the cutoff card and the card as one phrase (V6.1, FX1): the engine works them out, both panels show `cutoff`
+  'cutoff', 'cutoff_text',
   // how names and searches compare (names.py): the window compares none, it sends the query
   'fold', 'search_fold',
   // the order a view's rows are in (V6.1): with nothing saved the page asks without one and reads `sort`
@@ -108,16 +108,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  // the strip's To-do words (window W3 reads `to_do_text`, `to_do_tip_text`) and the cutoff card (window W2 reads
-  // `cutoff`)
+  // the strip's To-do words (window W3 reads `to_do_text`, `to_do_tip_text`)
   to_do_words: (to_do: number, not_lossless: number) => {
     const by_quality = { lossless: 0, good_lossy: not_lossless, weak: 0, fake: 0, missing: 0 };
     const row = stripView({ tracks: not_lossless, lossless_share: 0, by_quality, upgrades_ready: 0, to_do, to_do_text: null,
       to_do_tip_text: null, not_lossless, not_lossless_in_todo: to_do }).notLossless;
     return { to_do_text: row.todo, to_do_tip_text: row.tip };
   },
-  cutoff: (e: { status: TrackDetail['status']; cutoff_hz: number | null; path?: string; import_state?: string }) =>
-    cutoffStat({ status: e.status, cutoff_hz: e.cutoff_hz, path: e.path, sound_checked: e.import_state !== 'identified' }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

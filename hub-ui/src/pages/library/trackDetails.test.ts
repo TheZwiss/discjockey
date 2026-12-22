@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import TrackDetails from './TrackDetails.svelte';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
-import { isDuplicate, type Action, type ActionId, type Spectrum, type TrackDetail } from '$lib/bridge/types';
+import { failed } from '$lib/bridge/fake/problemWords';
+import type { Picture } from '$lib/decisions';
+import { isDuplicate, type Action, type ActionId, type Fail, type LibraryRow, type TrackDetail } from '$lib/bridge/types';
 
 // the compare player stops its animation when it goes, which the server render does at once
 beforeAll(() => { vi.stubGlobal('cancelAnimationFrame', () => {}); });
@@ -22,7 +24,7 @@ const todo = offer('todo', 'Open in To-do');
 const convert = offer('convert', 'Convert to AIFF');
 
 /** the panel's html and its foot's `data-test`s, in the order drawn */
-function draw(detail: TrackDetail, more: { spectrum?: Spectrum | null; spectrumLoading?: boolean } = {}) {
+function draw(detail: TrackDetail | null, more: { current?: Picture; upgrade?: Picture; error?: Fail; pending?: LibraryRow } = {}) {
   const none = () => {};
   const { body } = render(TrackDetails, { props: { detail, onretry: none, onrecheck: none, onfinder: none, ontodo: none,
     ...more } });
@@ -86,15 +88,67 @@ describe("the file's picture", () => {
     const t = await track('library:aiff-flac', 'own:1');
     const r = await createFakeBridge('library:aiff-flac', { speed: 1000 }).spectrum('own:1', 'current');
     if (!r.ok) throw new Error(r.message);
-    const drawn = draw(t, { spectrum: r.spectrum, spectrumLoading: true }).body;
+    const drawn = draw(t, { current: { spectrum: r.spectrum, loading: true, error: null } }).body;
     expect(drawn).toContain('<canvas');
-    const first = draw(t, { spectrumLoading: true }).body;
+    expect(drawn).toContain('role="img"');
+    const first = draw(t, { current: { spectrum: null, loading: true, error: null } }).body;
     expect(first).not.toContain('<canvas');
     expect(first).not.toContain('data-test="spectrum-empty"');
   });
   it('a file that is not there says why in its place', async () => {
     const t = await track('library:aiff-flac', 'own:1');
     const gone = { ...t, audio_url: null, file_state: 'offline' as const, file_state_text: 'Offline: connect the drive', actions: [] };
-    expect(draw(gone).body).toMatch(/data-test="spectrum-empty"[^>]*>Offline: connect the drive</);
+    expect(draw(gone).body).toMatch(/data-test="spectrum-empty"[^>]*><span[^>]*>Offline: connect the drive</);
+  });
+  it('the upgrade cards: the new version waits, or says why it failed, and never "No file yet" for it', async () => {
+    const t = await track('normal', 't2');
+    const r = await createFakeBridge('normal', { speed: 1000 }).spectrum('t2', 'current');
+    if (!r.ok) throw new Error(r.message);
+    const now = { spectrum: r.spectrum, loading: false, error: null };
+    const waiting = draw(t, { current: now, upgrade: { spectrum: null, loading: true, error: null } }).body;
+    expect(waiting).not.toContain('No file yet');
+    const failed = draw(t, { current: now, upgrade: { spectrum: null, loading: false, error: "Couldn't read it." } }).body;
+    expect(failed).toContain('title="Couldn\'t read it."');
+    expect(failed).not.toContain('No file yet');
+  });
+});
+
+describe('what stands over the track card', () => {
+  const broke = failed('failed', 'It broke.');
+  it('a re-read of the song on screen that fails says so, above the details from before', async () => {
+    const t = await track('library:aiff-flac', 'own:1');
+    const { body } = draw(t, { error: broke });
+    expect(body).toContain('It broke.');
+    expect(body.indexOf('It broke.')).toBeLessThan(body.indexOf('data-test="head-line"'));
+    expect(draw(t).body).not.toContain('It broke.');
+  });
+  it('a waiting song is headed by what it waits for, not by a quality badge', async () => {
+    const t = await track('normal', 't2');
+    const { body } = draw({ ...t, wait_mark: { tone: 'quiet', text: 'Waiting', tip_text: 'Downloads at the next sync' } });
+    const head = body.slice(body.indexOf('data-test="head-state"'), body.indexOf('data-test="current-file"'));
+    expect(head).toContain('>Waiting<');
+    expect(head).not.toContain('class="qb"');
+  });
+  it('an unknown "Added" is the dash of every other unknown fact', async () => {
+    const t = await track('library:aiff-flac', 'own:1');
+    expect(draw({ ...t, added: null }).body).toMatch(/Added<[\s\S]{0,200}>–</);
+  });
+});
+
+describe('a song without a file, drawn from its row', () => {
+  const row = async (): Promise<LibraryRow> => {
+    const f = createFakeBridge('normal', { speed: 1000 });
+    const r = await f.library('all', null, '', 'all', null);
+    if (!r.ok) throw new Error(r.message);
+    return r.rows.find((x) => x.file_state === 'no_file')!;
+  };
+  it('its head has the row\'s mark, its note the row\'s words, and Open in To-do stands while it is on the list', async () => {
+    const pending = await row();
+    const mark = { tone: 'quiet' as const, text: 'Waiting', tip_text: '' };
+    const listed = draw(null, { pending: { ...pending, wait_mark: mark, no_file_text: 'What happens next.', in_todo: true } });
+    expect(listed.body).toContain('>Waiting<');
+    expect(listed.body).toContain('What happens next.');
+    expect(listed.tests).toEqual(['details-todo']);
+    expect(draw(null, { pending: { ...pending, in_todo: false } }).tests).toEqual([]);
   });
 });
