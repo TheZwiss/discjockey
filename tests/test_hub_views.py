@@ -688,7 +688,7 @@ def test_library_folder_chips_and_sort():
     assert [r["title"] for r in lib["rows"]] == ["Balling (LÄUFF Remix)", "Get Naughty", "Gimme Gimme", "Old Favourite"]
     assert lib["chips"] == {"all": 4, "lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "upgrade_ready": 1}
     assert lib["summary"] == {"tracks": 4, "lossless_share": 0.5, "upgrades_ready": 1, "to_do": 2, "not_lossless": 2,
-                              "to_do_text": "all in To-do", "to_do_tip_text": None,
+                              "not_lossless_in_todo": 2, "to_do_text": "all in To-do", "to_do_tip_text": None,
                               "by_quality": {"lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "missing": 0}}
     assert lib["empty"] is None
     assert [r["title"] for r in views.library(LIB, "folder", "Library/Hard_Bounce", "", "weak", "title", today=TODAY, lines=[])["rows"]] == ["Get Naughty"]
@@ -737,6 +737,14 @@ def test_library_to_do_counts_only_what_the_to_do_list_shows():
     s = state(**{**LIB["tracks"], "h": e("not_lossless", folder="Hard_Bounce", cutoff=16000, hidden=True)})
     # b (upgrade) and c (good lossy) are to-dos; a is lossless, f is in no playlist, h is hidden
     assert views.library(s, "folder", "Library/Hard_Bounce", "", "all", "artist", today=TODAY, lines=[])["summary"]["to_do"] == 2
+
+
+def test_the_strips_to_do_words_count_only_the_files_that_are_not_lossless():
+    """A lossless file with a better version waiting is a to-do, and must not stand in for a lossy one that isn't."""
+    s = state(a=e(folder="Hard_Bounce", upgrade=UPGRADE), b=e("not_lossless", folder="Hard_Bounce", cutoff=16000, hidden=True))
+    summary = views.library(s, "folder", "Library/Hard_Bounce", "", "all", "artist", today=TODAY, lines=[])["summary"]
+    assert (summary["to_do"], summary["not_lossless"], summary["not_lossless_in_todo"]) == (1, 1, 0)
+    assert summary["to_do_text"] == "none in To-do"
 
 
 def test_library_to_do_counts_an_own_file_with_a_better_version_waiting():
@@ -2873,9 +2881,9 @@ def test_the_watched_folders_come_by_name_with_place_files_state_and_crates():
     assert out[0]["crates"] == [{"path": f"{W}/Hard", "label": "Hard", "name": "Hard", "tip": "Crates › Hard",
                                  "files": 1, "hidden": False, "has_crates": False, "target": f"folder:{W}/Hard",
                                  "tip_text": "Crates › Hard\n1 track\nOffline: connect the drive",
-                                 "away_text": "Offline: connect the drive", "search_words": "", "favourite": False,
+                                 "state_text": "Offline: connect the drive", "search_words": "", "favourite": False,
                                  "reveal_path": None, "around": [{"target": f"folder:{W}", "name": "Crates"}]}]
-    assert [w["away_text"] for w in out] == ["Offline: connect the drive", None]
+    assert [w["state_text"] for w in out] == ["Offline: connect the drive", None]
     assert views.sidebar(st, [], 0, watched=[sets], away={3: "missing"})["watched"][0]["state"] == "folder_missing"
     assert views.sidebar(st, [], 0)["watched"] == []  # no library.db: nothing watched
 
@@ -2931,7 +2939,7 @@ def test_a_switched_off_playlist_is_dimmed_and_an_away_folder_is_not():
     keys = [f"playlist:{lines[0].ref}", f"folder:{W}"]
     sb = views.sidebar(st, lines, 0, watched=[folder], away={2: "unmounted"}, favourites=keys)
     assert (sb["playlists"][0]["dim"], sb["playlists"][0]["dim_text"]) == (True, "switched off")
-    assert [(f["dim"], f["dim_text"], f["away_text"]) for f in sb["favourites"]] == [
+    assert [(f["dim"], f["dim_text"], f["state_text"]) for f in sb["favourites"]] == [
         (True, "switched off", None), (False, None, "Offline: connect the drive")]
 
 

@@ -54,7 +54,7 @@ describe('browserList without a filter', () => {
 
   it('keeps a switched-off playlist in place, dimmed and saying why as the engine sent it', () => {
     const off = list().sections[1].rows[2];
-    expect(off).toMatchObject({ kind: 'playlist', enabled: false, dim: true, dim_text: 'switched off', away_text: null,
+    expect(off).toMatchObject({ kind: 'playlist', enabled: false, dim: true, dim_text: 'switched off', state_text: null,
       tip_text: side.playlists[2].tip_text });
     expect(list().sections[1].rows[0]).toMatchObject({ dim: false, dim_text: null });
   });
@@ -310,15 +310,15 @@ describe('watched folders and their crates', () => {
   it('says on each folder row what the engine sent with its collection', () => {
     const rows = folders();
     const row = (n: string) => rows.find((r) => r.name === n)!;
-    expect(row('Rekordbox Library')).toMatchObject({ tip_text: full.watched[1].tip_text, away_text: null, dim: false });
-    expect(row('Hardtechno')).toMatchObject({ tip_text: full.watched[1].crates[2].tip_text, away_text: null });
+    expect(row('Rekordbox Library')).toMatchObject({ tip_text: full.watched[1].tip_text, state_text: null, dim: false });
+    expect(row('Hardtechno')).toMatchObject({ tip_text: full.watched[1].crates[2].tip_text, state_text: null });
     expect(row('Old_Sets').tip_text).toBe(full.library_folders[0].tip_text);
-    expect(row('Vinyl Rips')).toMatchObject({ tip_text: full.watched[2].tip_text, away_text: 'Offline: connect the drive' });
+    expect(row('Vinyl Rips')).toMatchObject({ tip_text: full.watched[2].tip_text, state_text: 'Offline: connect the drive' });
   });
   it('says a crate is away with its watched folder, without a lead of its own', () => {
     const gone = sent([{ ...rekordbox, state: 'folder_missing' }]);
     const rows = browserList({ side: gone, query: '', az: false, closed: [] }).sections.find((x) => x.key === 'folders')!.rows;
-    expect(rows.slice(0, 2).map((r) => [r.name, r.lead, r.away_text])).toEqual([
+    expect(rows.slice(0, 2).map((r) => [r.name, r.lead, r.state_text])).toEqual([
       ['Rekordbox Library', 'warn', 'Folder not found'], ['Bounce · Old Sets', 'none', 'Folder not found']]);
   });
 });
@@ -362,8 +362,8 @@ describe('Favourites', () => {
       ['fav:playlist:b', 'playlist:b', 'service', false, 7],
       [`fav:folder:${RB}/DJ/Hardtechno`, `folder:${RB}/DJ/Hardtechno`, 'folder', false, 9],
       [`fav:folder:${VINYL}`, `folder:${VINYL}`, 'warn', false, 6]]);
-    expect(rows.map((r) => [r.tip_text, r.away_text, r.dim_text]))
-      .toEqual(favs.favourites.map((f) => [f.tip_text, f.away_text, f.dim_text]));
+    expect(rows.map((r) => [r.tip_text, r.state_text, r.dim_text]))
+      .toEqual(favs.favourites.map((f) => [f.tip_text, f.state_text, f.dim_text]));
     expect(rows[0].href).toBe('#/library/playlist/Hard_Bounce');
   });
   it('steps aside while filtering', () => {

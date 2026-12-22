@@ -324,7 +324,7 @@
       return;
     }
     const rows = playQueue(r);
-    const away = row.kind === 'view' ? undefined : row.away_text ?? undefined;
+    const away = row.kind === 'view' ? undefined : row.state_text ?? undefined;
     if (!rows.length || !listen(rows, rows[0].track_id, { label: row.name, href: row.href })) {
       toasts.show({ tone: 'info', title: 'Nothing here can play right now.', body: away });
     }
@@ -531,7 +531,7 @@
   {#if !r.indent}<RowLead row={r} />{/if}
   {@render name(r.name, r.match)}
   {#if isOff(r)}<span class="sr-only">, {r.dim_text}</span>{/if}
-  {#if r.away_text}<span class="sr-only">, {r.away_text}</span>{/if}
+  {#if r.state_text}<span class="sr-only">, {r.state_text}</span>{/if}
   {#if r.kind === 'folder' && r.fold}<span class="chev-room" aria-hidden="true"></span>{/if}
   {#if count}<span class="n num" class:cw={r.kind === 'folder' && r.fold}>{r.count === null ? '' : thousands(r.count)}</span>{/if}
 {/snippet}

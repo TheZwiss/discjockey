@@ -97,7 +97,7 @@ Spotify or Qobuz and a playlists.txt that names no playlist carry theirs even wh
 (`api._moves_on`).
 
 Beside `ok`, `kind`, `message`, `said` (and `service`, `setting`) every ok:false answer also carries what the command line
-reads (issue 39; additive, the page ignores it; the `Fail` shape has every field; a failure with kind `bad_args` is the `CliFail` shape, which the window never gets): `outcome` is the row of `kind` in
+reads (issue 39; additive, the page ignores it; the `Fail` shape has every field; a failure with kind `bad_args` is the `CliFail` shape, without `said`; the window gets one only from `edit_favourites`, see the `bad_args` row): `outcome` is the row of `kind` in
 `discjockey/hub/outcomes.py` `KIND_OUTCOME` (`busy`, `console`, `sync_running` are `busy`; `not_set_up`, `no_library`,
 `setting_off`, `exists`, `changed`, `refused`, `protected` are `refused`; `login_expired`, `rekordbox_open` are
 `needs_person`; `stopped` is `stopped`; the rest are `failed`), `reason` is a key of `REASONS` in the same module (the
@@ -149,7 +149,7 @@ label order (numbers read as numbers, case ignored), hidden ones too. A crate is
 `favourites` are the stored Favourites keys in their order, resolved; a key whose playlist or folder is gone is
 left out of the answer, and stays stored.
 Every row says its collection key (`target`; a Favourite's `key`) and its tooltip (`tip_text`, lines parted by a line
-break); a folder that isn't there says why in `away_text`, and a switched-off playlist is `dim` with `dim_text` (a folder
+break); a folder that isn't there says why in `state_text`, and a switched-off playlist is `dim` with `dim_text` (a folder
 never is). A Favourite says what its row says, except that a hidden crate's tooltip leaves out that it is hidden; its `hidden` says it (a hidden crate has no Sync switch of its own and goes with its folder).
 What a row offers: `favourite` (its key is among `favourites`; a Favourite needs no mark); `reveal_path`, what `reveal`
 opens (`Library/<name>` of a playlist, null until its first download makes the folder; a Library folder; an import
@@ -309,11 +309,13 @@ Unicode form, and a folder with no file left stays a `playlist` that is `gone`. 
 `playlists.txt` spells it, a folder's is its stored path (NFC, no trailing slash, so it equals the sidebar's `path`);
 `folder` keeps the old meaning (`null`, `"__not_in_playlist__"`, the playlist's folder name or the folder's key).
 
-*Subtitle.* `subtitle` is the header's second line as parts in order of importance (the page drops the last parts first
-when it is too long; `1 track` for one): All tracks `["{n} tracks", "every folder"]`; Not in a playlist
+*Subtitle.* `subtitle` is what the view is, as parts in order of importance, every count in it (`1 track` for one). The
+header's second line is `header_subtitle`, made from these: a read playlist's count says "13 of 18 downloaded" while the
+view has no file and leaves the line while it has one (the filter strip says it there); the page drops the last parts
+first when the line is too long and keeps the first whole. `subtitle`: All tracks `["{n} tracks", "every folder"]`; Not in a playlist
 `["{n} tracks", "in no playlist"]`; a playlist `["{Service} playlist", "{n} tracks", ("switched off",) "Library ›
 {folder}"]`, or `["{Service} playlist", "not read yet"]` while it was never read (the service leads both: it is the
-one part the view says nowhere else in words, so it is the last to drop; the header keeps the first part whole); a Library folder no line uses
+one part the view says nowhere else in words, so it is the last to drop); a Library folder no line uses
 `["{n} tracks", "no playlist uses it", "Library › {name}"]`; a watched folder `["{n} tracks", ("Offline: connect the
 drive" | "Folder not found",) "{k} folders with music", "{place}"]` (the folders part is left out at none; `{place}` as
 the sidebar's `place`); a crate `["{n} tracks", ("Offline: …" | "Folder not found",) "{tip}"]`. An away folder (the
@@ -324,7 +326,8 @@ Shape: `TrackAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjock
 Beside the facts it says the panel's words (V6.1, `views.track_words`): `place_text`, `playlists_text` (null both
 for no playlist and while none were read: `playlists` tells which; it names the playlists as the song's Library row
 does, from their read records, switched-off ones too), `file_name`, `source_url_text`, `source_how_text`,
-`quality_text`, `file_state_text`; and `in_todo`, by the same rule as a Library row's. The command line prints the
+`quality_text`, `file_state_text`, `next_qobuz_check_text` (`next_qobuz_check` as a Library row's `next_try_text`
+says it); and `in_todo`, by the same rule as a Library row's. The command line prints the
 whole value where the words only cut it short (path, link, place), and those cut forms with `--verbose`.
 
 `decision` (V6.1, `views.track_decision`): what stands before anything else can be done with the song, else null: its
@@ -341,7 +344,7 @@ The media server (`audio_url`) answers `Access-Control-Allow-Origin: http://127.
 page's own origin, and nothing (never `*`) to any other: the compare player `fetch()`es both files to decode them, and
 the page and the server run on different ports. A CORS preflight (`OPTIONS`) is answered the same way.
 
-`track()`'s words: `free_downloads` are the artists' free downloads found on SoundCloud while the track is not lossless; `quality_line` of a lossy download carries the bitrate when known ("YouTube Music OPUS 135 kbps · cutoff 20.1 kHz"); `cutoff` is the stat card's cutoff, `{value, label}` ("16.0" over "where the highs end · …"; null for a lossless or missing file and a sound not checked yet), and `cutoff_text` the same as one phrase; a fake lossless file's label names the format of the file's extension ("16.0 kHz · where the highs end · a lossy file inside the WAV", else "a lossless file"). A dropped bought file may be WAV, AIFF, FLAC or MP3. `format_line` is the file itself: a download is always `"AIFF · 16-bit"` (every download is converted), an own or bought file names its container by its extension (`AIFF`, `WAV`, `FLAC`, `MP3`, `AAC`, `ALAC`) plus the bit depth when its stored codec is a PCM one (`"WAV · 24-bit"`; a FLAC or MP3 stays `"FLAC"`, `"MP3"`); `source_format_line` is what a download was made from (the bitrate only for a lossy download). `source_how` is stored in `library.db` as `files.source_how` (schema 5) and travels with the file: a parked upgrade carries it as `how`, a Swap or Add as new file moves it into the entry and an undo puts the old one back; `source_how_text` words it
+`track()`'s words: `free_downloads` are the artists' free downloads found on SoundCloud while the track is not lossless; `quality_line` of a lossy download carries the bitrate when known ("YouTube Music OPUS 135 kbps · cutoff 20.1 kHz"); `cutoff` is the stat card's cutoff, `{value, label}` ("16.0" over "where the highs end · …"; null for a lossless file, a song without a file and a sound not checked yet), and `cutoff_text` the same as one phrase; a fake lossless file's label names the format of the file's extension ("16.0 kHz · where the highs end · a lossy file inside the WAV", else "a lossless file"). A dropped bought file may be WAV, AIFF, FLAC or MP3. `format_line` is the file itself: a download is always `"AIFF · 16-bit"` (every download is converted), an own or bought file names its container by its extension (`AIFF`, `WAV`, `FLAC`, `MP3`, `AAC`, `ALAC`) plus the bit depth when its stored codec is a PCM one (`"WAV · 24-bit"`; a FLAC or MP3 stays `"FLAC"`, `"MP3"`); `source_format_line` is what a download was made from (the bitrate only for a lossy download). `source_how` is stored in `library.db` as `files.source_how` (schema 5) and travels with the file: a parked upgrade carries it as `how`, a Swap or Add as new file moves it into the entry and an undo puts the old one back; `source_how_text` words it
 (`words.SOURCE_HOW`; To-do's panel and the Sync card still word it in `copy.ts`). For a file with `sound_checked: false`, `quality_line` ends "sound not checked yet" instead of "verified lossless" ("Your own file (PCM) · sound not checked yet"; a lossy codec: "Your own file (MP3) · lossy, sound not checked yet").
 `track()` also carries `file_state` (2026-10-29, replaces the boolean `online`): `here`, `offline` (the file's drive is
 not connected), `folder_missing` (its watched folder is not found: moved, renamed or deleted while the drive is there)
@@ -771,8 +774,8 @@ Where the library lives (spec public-release §4). The hub opens without one: Se
 | `retry_music_folder()` | immediate | The missing-folder screen's Try again; binds the library when the folder is back; `music.state` becomes `not_chosen` when `config.json` no longer names a folder. With a library bound already (see "bound but missing" below) there is nothing to bind: it answers the status, `ok` once the folder is back. Shape: `MusicFolderAnswer` |
 
 While no music folder is bound, every method in `LIBRARY_METHODS` answers `no_library` before anything runs, with
-"Choose your music folder first. It is the first step of Setup." (not chosen) or "Your music folder isn't there:
-{path}. Connect the drive it is on, or choose another folder." (missing). `LIBRARY_METHODS` (api.py, `contract.ts`;
+"Choose your music folder first. It is the first step of Setup." (not chosen) or "Your music folder isn't there any
+more. Connect the drive it is on, or choose the folder again. It was at {path}." (missing). `LIBRARY_METHODS` (api.py, `contract.ts`;
 a test compares them): `dashboard`, `sidebar`, `sync_preview`, `refresh`, `library`, `track`, `todo`, `playlists`,
 `limits`, `limits_what_if`, `save_limits`, `mark_warnings_seen`, `runs`, `run`, `spectrum`,
 `search_candidates`, `preview`, `add_playlist`, `preview_playlist_change`, `start_sync`, `save_playlists`, `hide`,
@@ -808,7 +811,7 @@ Every word below is the engine's (`folders.py`, `importer.py`, `jobs.py`, `views
 | `answer_same_song(song_key, own_key, same)` | write → job `answer` | "Is this the same song?" answered (`same`: bool): the preview is planned again (Yes: the next plan links the file to the playlist song; No: the song downloads at the next sync, and is never asked again). `result` is `Empty`. `changed` when `song_key` isn't a playlist song any more, or when the question isn't open now (answered since, or its own file gone from the records: `views.question_open`), before the job (the command line's check) and in it (under the lock, so a question is never answered twice); `JobFinished.message` says the answer ("Linked: …" / "Kept apart: …"; the window shows its own toast) |
 | `keep_duplicates(group_id, paths)` | write → job `answer` | "Keep both" / "Keep all": the group isn't asked again; it applies to every file of the group (a group can hold more than two). `paths`: the group's files' `path`s as the card showed them (list of strings, any order); `changed` when they are not the group's files now (a file id can be given out again to another file). `result` is `Empty`. `JobFinished.message`: "Kept every file. This group isn't asked about again." (the window shows its own toast) |
 | `keep_file(group_id, file_id, paths)` | write → job `supersede` | "Keep this file" of a duplicate group (the panel's "Keep the …"): every other file of the group goes to Superseded/ in one job (`folders.keep_file`: one move after the other, each checked against the group as it is then); nothing is deleted. `file_id` is the file that stays. `paths`: as for `keep_duplicates`; `file_id` not in the group, or a group that isn't as the page showed it (a file gone, offline or a different group), is `changed` before anything moves. `result` is `KeepFileResult`: `results` one report line per moved file in the order they moved (`section` `replaced`, `path` where the file went, relative to the music folder, `track_id` the song it was linked to), `recovered` `[]`, `kept_track` the song the kept file belongs to afterwards (a playlist song takes it over from an own song when its own file moved; null when linked to no song). `JobFinished.message`: "Moved to {path}." for one file, "Moved {n} files to Superseded/." for more. A move that is refused stops the job (`failed`, "Nothing was moved: …"): the files moved before stay moved, listed in the failed job's `result` (`kept_track` null) |
-| `edit_favourites(op, keys, to?)` | brief save | `FavouritesEdited` `{op, favourites, changed, unchanged, place, total}`: edits the stored list of Favourites, keys `playlist:<ref>` / `folder:<path>` in the user's order (the command line's `library favourites add\|remove\|move`, and every Favourites change of the window). Not a job and no engine lock: it works during a sync, an import and a terminal run (see "Calling"). `add` appends the keys not stored yet (a stored one, also one whose place is gone right now, is `unchanged`; any other key that is no place the sidebar lists is `bad_args` / `unknown_id` and nothing is saved); with `to` (one key) it puts that key at the place instead, stored already or not; `remove` takes keys out (a gone one too); `move` puts one stored key at `to`. `to` counts among the favourites the Library lists (stored and there right now) from 1, past the end being the last; the gone keys keep their places. A list that comes out as it was is not written. `bad_args` / `usage` for an unknown `op`, a `to` with `remove`, more than one key or a `to` below 1 where a place is meant; `refused` for a gone key asked to a place, and for anything but a list of such keys. A stored key whose playlist or folder is gone right now (`sidebar()` leaves it out; a playlist taken out of playlists.txt for a while, a folder on an unplugged drive) stays stored until `remove` names it; a renamed playlist keeps its favourite (the key is its ref). `busy` ("Discjockey couldn't save that just now. Try again in a moment.") when a running job's write holds `library.db` past the 1.5 s wait, nothing changed; `refused` with "Discjockey has no records of your library yet, so it can't save that. Quit and open Discjockey again." while there is no `library.db` |
+| `edit_favourites(op, keys, to?)` | brief save | `FavouritesEdited` `{op, favourites, changed, unchanged, place, total}`: edits the stored list of Favourites, keys `playlist:<ref>` / `folder:<path>` in the user's order (the command line's `library favourites add\|remove\|move`, and every Favourites change of the window). Not a job and no engine lock: it works during a sync, an import and a terminal run (see "Calling"). `add` appends the keys not stored yet (a stored one, also one whose place is gone right now, is `unchanged`; any other key that is no place the sidebar lists is `bad_args` / `unknown_id` and nothing is saved); with `to` (one key) it puts that key at the place instead, stored already or not; `remove` takes keys out (a gone one too); `move` puts one stored key at `to` (a key that isn't stored is `bad_args` / `unknown_id`). `to` counts among the favourites the Library lists (stored and there right now) from 1, past the end being the last; the gone keys keep their places. A list that comes out as it was is not written. `bad_args` / `usage` for an unknown `op`, a `to` with `remove`, more than one key or a `to` below 1 where a place is meant; `refused` for a gone key asked to a place, and for anything but a list of such keys. A stored key whose playlist or folder is gone right now (`sidebar()` leaves it out; a playlist taken out of playlists.txt for a while, a folder on an unplugged drive) stays stored until `remove` names it; a renamed playlist keeps its favourite (the key is its ref). `busy` ("Discjockey couldn't save that just now. Try again in a moment.") when a running job's write holds `library.db` past the 1.5 s wait, nothing changed; `refused` with "Discjockey has no records of your library yet, so it can't save that. Quit and open Discjockey again." while there is no `library.db` |
 | `set_crate_shown(path, shown)` | brief save | `{path, shown}`: shows (`true`) or hides (`false`) the crate at snapshot path `path` in the sidebar, or goes back to the default (`null`: shown, hidden under a folder with more than 25 crates). Settings' switch. Not a job either; `busy` and the refusal without `library.db` as `edit_favourites` (`refused` for an empty path or a `shown` that is neither bool nor null, and for a path that is no crate of a watched folder right now: `BAD_CRATE`). `shown` is the state asked for; the engine stores a switch only where it differs from the folder's default (shown, or hidden under a folder with more than 25 crates), and `null` or the default state removes it, so what the window sends and what a command sends end the same |
 | `setup_skip_import()` | brief save | Sets `import_skipped` in settings.json (Setup's "Your existing music" step counts as done). Not a job; `busy` while a job writes, `console` while a terminal run does. Answers `Empty` |
 
@@ -1169,20 +1172,20 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   Download again, and a song with no file row and `file_gone` is `waiting`, not `not_found`.
   Every row also says what the table shows of it (V6.1): `in_todo` (the song is on the To-do list, so "Open in To-do"
   lands on it: in the group of its own state, not hidden, or as an open "Is this the same song?" question,
-  `views.in_todo`; a song listed only for a rekordbox check, as a CDJ file or under Other is false; `summary.to_do` and
+  `views.in_todo`; a song listed only for a rekordbox check, in a duplicate group, as a CDJ file or under Other is false; `summary.to_do` and
   Upgrade all count the first kind only, `views.has_state_to_do`), `playable`, `dim` and `dim_text` (`views.row_state`;
   dimmed while the file isn't there or no switched-on playlist holds the song, own files aside; `dim_text` is null
   unless the file is here, and says a switched-off playlist when one holds it), `place_text` (a playlist view's row outside the playlist's folder), `playlists_text` and
   `playlists_more`. The window decides none of them. Nor the view's state: `gone`, `library_empty`, `has_files`, `has_any_file`,
   `never_read`, and which empty state shows (`empty_kind`, `empty_text`, `empty_body_text`; with `also` rows and no
   `rows` the table stays and `empty_text` is its one line), `also_text` beside "Also in this folder" and `also_count_text`, how many rows that part lists.
-  `sort` is the order the rows are in, `-` when descending: the one asked for, else the view's default (`order` in a playlist, `artist` elsewhere; `order` asked outside a playlist is `artist`, `views.applied_sort`). `summary.to_do_text` and `to_do_tip_text` are what the strip says beside "Not lossless yet" ("all / 41 / none in To-do", and why fewer are), null when there is nothing to say (`views.to_do_words`).
+  `sort` is the order the rows are in, `-` when descending: the one asked for, else the view's default (`order` in a playlist, `artist` elsewhere; `order` asked outside a playlist is `artist`, `views.applied_sort`). `summary.not_lossless_in_todo` counts the `not_lossless` files among the `to_do` ones (To-do also lists lossless files: a better version waits, or the file is missing); `to_do_text` and `to_do_tip_text` are what the strip says of it beside "Not lossless yet" ("all / 41 / none in To-do", and why fewer are), null when nothing is not lossless (`views.to_do_words`).
   A row without a file says `wait_mark` (the Quality column: NOT FOUND, Waiting or Switched off, with its tooltip;
   a song whose "Is this the same song?" question is open only waits for the answer: `wait` is `waiting`, `next_try`
   null, `views.row_wait`),
   `next_try_text` and `no_file_text` (the note of its details). The header's second line is `header_subtitle`, the filter
-  strip `filters` (`chips` with their words and dots; Fake only when there are fake files or it is the filter asked
-  for), and a folder view says `has_subfolders` and, past `CRATE_LIMIT` folders, `too_many_text`.
+  strip `filters` (`chips` with their words and dots; Fake only while it counts a row, after the search, or is the
+  filter asked for), and a folder view says `has_subfolders` and, past `CRATE_LIMIT` folders, `too_many_text`.
 - **Reasons**: the seven `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
   them; `away` keeps the row the rekordbox flows have). Offline wins: a missing song whose drive isn't connected is
   skipped by both actions (its drive isn't there to tell), checked right after `not_missing`.
@@ -1455,13 +1458,14 @@ batch of `aiff_stopped`) while a `library:*` batch is stopped, otherwise `make_a
 with the view as `--in`); never `primary`, never `blocked`. Its cases are `library_actions_*` of the Library's case file.
 `TrackDetail.actions` (`actions.track_actions`), each there only when it makes sense for the song, in this order:
 `convert` or `rename` (no `decision`, the file is there, and `aiff` has an action or waits for a reason its card
-explains; `primary` but for a lossy file the CDJs accept, which stands after `todo`; `blocked_text` says why it can't
+explains; a `rename` is always `primary`, and a `convert` is but for a lossy file the CDJs accept, which is not and
+stands after `todo`; `blocked_text` says why it can't
 run, an open rekordbox blocking `rename` alone), `todo` (no `decision`, `in_todo`, and no AIFF step for a file the CDJs
 refuse), `search_candidates` ("Wrong song?", or "Find a version" and `primary` for a song without a file; none while the
 file waits as missing), `add_bought_file` (the song isn't lossless and no lossless version waits; for a missing file
-while Download again is its action; `PATH` stands for the file), `show_in_finder` (To-do's Other, with its file),
+while Download again is its action; `PATH` stands for the file), `show_in_finder` (To-do's Other, with its file; `primary` when no other button is and no `decision` stands),
 `hide` (hidden: "Unhide"; else "Hide" for a song with a To-do group of its own, `views.own_group`, and no open
 rekordbox check). While a `decision`
-stands none is `primary`: its foot is the filled button. A page that draws a `blocked` `convert` or `rename` asks
-`track` again when the window gets focus. Cases: `track_actions_*` and `aiff_blocked_*`.
-The command line's page prints a button's words, block and command, `id` and `primary` only with `--verbose`.
+stands none is `primary`: its foot is the filled button. Cases: `track_actions_*` and `aiff_blocked_*`.
+The command line's page prints a button's words (without a trailing "…"), what it does, why it is blocked and its command
+("Action", "What it does", "Blocked", "Command"); `id` and `primary` only with `--verbose`.

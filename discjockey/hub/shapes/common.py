@@ -22,7 +22,8 @@ FailKind = alias(
             "config_invalid", "qobuz_login_failed", "login_failed", "changed", "refused", "failed", "stopped",
             "protected", "crashed", "no_library", "setting_off", "exists", "rekordbox_open", "bad_args"],
     doc="The `kind` of a failed answer: a `ProblemKind`, or `bad_args` for what only the command line sends (a typed "
-        "id or word that names nothing; the window never sends one and shows it as `crashed`).")
+        "id or word that names nothing). The window sends what makes one in one case, `edit_favourites` with a place "
+        "that went away since the sidebar was read, and shows its `message`; any other it shows as `crashed`.")
 Quality = alias(
     "Quality", Literal["lossless", "good_lossy", "weak", "fake", "missing"], const="QUALITIES",
     doc="A song's colour class: lossless green, good_lossy yellow, weak red (cutoff 17 kHz or less), fake purple, "
@@ -81,7 +82,7 @@ ActionId = alias(
     "ActionId",
     Literal["make_aiff", "batch_resume", "convert", "rename", "todo", "search_candidates", "add_bought_file",
             "show_in_finder", "hide"],
-    doc="The catalogue method a button (`Action.id`) calls. The one list: a later group extends it.")
+    doc="The catalogue method a button (`Action.id`) calls. The one list.")
 
 Tone = alias(
     "Tone",
@@ -89,8 +90,7 @@ Tone = alias(
     const="TONES",
     doc="The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow, "
         "`problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a "
-        "button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this "
-        "list; it never adds a second one.")
+        "button that destroys, `primary` the main button, `quiet` the plain button.")
 MarkTone = alias(
     "MarkTone", Literal["good", "warn", "problem"],
     doc="The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose "
@@ -274,15 +274,15 @@ class FailPersonStep(TypedDict):
 class Fail(TypedDict):
     """A problem answer: `{ok: false, kind, message}`, the window's words for it (`said`) and, from the bridge
     decorator, the command line's view of it (issue 39, `discjockey/hub/outcomes.py`); the window ignores the latter.
-    `said`, `outcome`, `reason`, `next`, `person_steps` and `data` are always present on an answer of the engine,
-    optional here so a failure the window makes itself needs no command line fields. The window never sends what makes
-    a `bad_args`: a failure the command line gets is a `CliFail`, which has no `said`."""
+    `said` (but on a `bad_args`), `outcome`, `reason`, `next`, `person_steps` and `data` are always present on an
+    answer of the engine, optional here so a failure the window makes itself needs no command line fields. A `bad_args`
+    is a `CliFail` without `said`; the window never sends what makes one, except `edit_favourites` with a place that
+    went away since the sidebar was read."""
     ok: Annotated[Literal[False], F("Always false on a problem.", shown=False)]
     kind: Annotated[ProblemKind, F("Why it failed; the window reads this.")]
     message: Annotated[str, F("Plain words for the person.")]
     said: NotRequired[Annotated[ProblemWords, F(
-        "The problem as a page says it; on every answer of the engine but `bad_args`. A command prints `message`.",
-        shown=False)]]
+        "The problem as a page says it; on every answer of the engine but `bad_args`. A command prints `message`.")]]
     service: NotRequired[Annotated[PlaylistService, F(
         "Set when a playlist service caused the problem (a SourceError); absent for every other.")]]
     setting: NotRequired[Annotated[SettingKey, F(
@@ -300,7 +300,7 @@ class Fail(TypedDict):
 class CliFail(Fail):
     """A failed answer as any caller can get it: a `Fail` whose `kind` can also be `bad_args` (a typed id or word that
     names nothing: `BadId`, an unknown `--plan`). Every failure the engine answers is checked against this shape."""
-    kind: Annotated[FailKind, F("Why it failed; `bad_args` only for the command line.")]
+    kind: Annotated[FailKind, F("Why it failed; `bad_args` as `FailKind` says.")]
 
 
 @shape

@@ -1,39 +1,125 @@
-"""The track page (issue 39, design §4.2): `track show` prints the window's details panel as a page: the verdict (the
-payload's `quality_line`, `quality_label` and `quality_text`), the cutoff sentence (`cutoff_text`, the engine's words
-for where the highs end; `cutoff` is the same as the window's card splits it), then the current file's facts under the window's own labels, and, for a song whose file waits as missing,
-the engine's lines about it (`missing.line`, `hint`, `will`, `words`). Nothing is worded here: the page prints what
-the payload carries. `generic.rest` prints every other field under "More". The raw facts that the words above stand
-for (`cutoff_hz`, `quality`, `status`, `source`, `source_how`, `file_state`), the window's shorter forms of what the
-page prints whole (`place_text`, `playlists_text`, `file_name`, `source_url_text`) and the record's `rev` come back with
-`--verbose`. So does what `decision` repeats of the song: its item is a to-do row, with the song's own facts again."""
+"""The track page (issue 39, design §4.2): `track show` prints the window's details panel as a page. In order: the song
+and its verdict, the file (`Current file`; `Song` for one without a file) and what Convert makes of it (`AIFF`), the
+engine's lines for a file that waits as missing, `Waiting for you` (the song's `decision`: a check's steps in rekordbox,
+a duplicate group's files or a parked better version), the buttons with their command lines (`Actions`) and its `Links`.
+Nothing is worded here: the page lays out what the payload carries. `generic.rest` prints whatever else it holds under
+`More`, without its empty fields, and without the facts the words above stand for (`RAW`): those, and every other raw
+field, come back with `--verbose`."""
 from __future__ import annotations
 
 from collections.abc import Mapping
 
 from . import generic
 from .layout import Page, Row, Section
+from .todo import second_button
 
-WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quality_line", "cutoff", "cutoff_text", "format_line",
-          "source_full", "source_format_line", "source_how_text", "playlists", "added", "path", "place",
-          "file_state_text"}
-# facts the words on the page stand for, and the window's cut forms of what the page prints whole: `--verbose`
+# facts the page prints as its own rows
+WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quality_line", "cutoff", "cutoff_text",
+          "format_line", "source_full", "source_format_line", "source_how_text", "playlists", "added", "duration_s",
+          "isrc", "place", "path", "file_state_text", "next_qobuz_check_text", "rejected_sources", "in_todo", "actions"}
+# facts the words on the page stand for, and what only the window draws with: `--verbose`
 RAW = {"cutoff_hz", "quality", "status", "source", "source_name", "source_how", "file_state", "rev", "place_text",
-       "playlists_text", "file_name", "source_url_text"}
+       "playlists_text", "file_name", "source_url", "source_url_text", "folder", "cover_url", "audio_url",
+       "sound_checked", "in_playlists", "in_playlist_count", "own", "hidden", "upgrade_ready", "bought_name",
+       "next_qobuz_check", "upgrade", "decision", "aiff", "missing", "track_link", "buy_links"}
+FILE_COLUMNS = (("path", "Path"), ("quality_label", "Quality"), ("in_playlist", "In playlist"))
 
 
-def _rows(t: Mapping, labels: tuple[tuple[str, str], ...]) -> list[Row]:
-    return [Row(label, generic.cell(t[key])) for key, label in labels if t.get(key) is not None]
+def _rows(source: Mapping, labels: tuple[tuple[str, str], ...]) -> list[Row]:
+    """A row for each of `labels` (field, heading) that has something to say."""
+    return [Row(label, generic.cell(source[key])) for key, label in labels if source.get(key) not in (None, [], "")]
 
 
-def _decision(track: Mapping) -> dict:
-    """`decision` as the page says it: its item's own words (a check's steps, a duplicate group's files), not the facts
-    of the song the page has said, nor an id twice."""
-    decision = track["decision"]
-    said = {k: v for k, v in decision.items() if not (k == "item_id" and v == track["track_id"])}
-    if "item" in said:
-        said["item"] = {k: v for k, v in decision["item"].items()
-                        if not (k in track and track[k] == v) and not (k == "track_id" and v == decision["item_id"])}
-    return said
+def _head(track: Mapping) -> list[Row]:
+    rating = " · ".join(v for v in (track.get("quality_label"), track.get("quality_text")) if v)
+    return [Row("Id", track["track_id"]), *([Row("Rating", rating)] if rating else []),
+            *_rows(track, (("quality_line", "Verdict"), ("cutoff_text", "Cutoff")))]
+
+
+def _current(track: Mapping, verbose: bool) -> Section | None:
+    shown = dict(track)
+    if not verbose:
+        if track.get("missing"):  # the Missing section says why the file isn't there
+            shown.pop("file_state_text", None)
+        if not track.get("duration_s"):  # 0: the length isn't known
+            shown.pop("duration_s", None)
+        if track.get("decision") and not track.get("in_todo"):  # "no" beside what waits for the person would mislead
+            shown.pop("in_todo", None)
+    rows = _rows(shown, (("format_line", "Format"), ("source_full", "Source"), ("source_format_line", "Made from"),
+                         ("source_how_text", "How it was found"), ("playlists", "Playlists"), ("added", "Added"),
+                         ("duration_s", "Length in seconds"), ("isrc", "ISRC"), ("place", "Folder"), ("path", "File"),
+                         ("file_state_text", "File state"), ("next_qobuz_check_text", "Next Qobuz check"),
+                         ("rejected_sources", "Rejected sources"), ("in_todo", "In To-do")))
+    if track.get("hidden"):
+        rows.append(Row("Hidden", generic.scalar(True)))
+    return Section("Current file" if track.get("path") else "Song", rows) if rows else None
+
+
+def _aiff(track: Mapping) -> Section | None:
+    """What Convert or the clean name makes of the file (only beside that button: a decision that stands comes first)
+    and what the CDJs refuse in it."""
+    aiff = track.get("aiff")
+    if not aiff:
+        return None
+    rows = []
+    if any(a["id"] in ("convert", "rename") for a in track.get("actions") or []):
+        rows += _rows(aiff, (("to", "Becomes"),))
+        if aiff.get("new_name") and aiff["new_name"] != aiff.get("name_now"):
+            rows.append(Row("New name", aiff["new_name"]))
+    rows += _rows(aiff.get("cdj") or {}, (("words", "CDJs"),))
+    return Section("AIFF", rows) if rows else None
+
+
+def _missing(track: Mapping) -> Section | None:
+    """A file that waits as missing: the engine's lines and its buttons."""
+    missing = track.get("missing")
+    if not missing:
+        return None
+    rows = _rows(missing, (("line", "Status"), ("hint", "What to do")))
+    if label := missing.get("label"):
+        rows.append(Row("Action", generic.button_words(label)))
+    rows += _rows(missing, (("will", "Will"),))
+    if other := second_button(missing):
+        rows.append(Row("Or don't want it", other))
+    return Section("Missing", rows + _rows(missing, (("words", "Held back"),)))
+
+
+def _better_version(upgrade: Mapping) -> list[Row]:
+    return [Row("Better version", f"{upgrade['what']} · {upgrade['quality_line']}"), Row("Cues", upgrade["cue_text"])]
+
+
+def _waiting(track: Mapping) -> list[Section]:
+    """What the song waits for, the person's to act on: the decision, then a better version parked behind it."""
+    decision = track.get("decision")
+    if not decision:
+        return []
+    kind, item, upgrade = decision["kind"], decision.get("item") or {}, track.get("upgrade")
+    table = None
+    if kind == "check":
+        check = item.get("check") or {}
+        rows = _rows(item, (("detail", "Check in rekordbox"),))
+        for step in check.get("person_steps") or []:
+            rows += _rows(step, (("say", "Do"), ("then", "Then")))
+        if not check.get("person_steps"):
+            rows += _rows(check, (("text", "Do"),))
+    elif kind == "duplicate":
+        rows = _rows(item, (("detail", "Duplicate"),))
+        table = generic.table(item["pair"]["files"], columns=FILE_COLUMNS, limit=0)
+    else:
+        rows = _better_version(upgrade)
+    sections = [Section("Waiting for you", rows, table)]
+    if upgrade and kind != "upgrade":
+        sections.append(Section("Waiting after that", _better_version(upgrade)))
+    return sections
+
+
+def _links(track: Mapping) -> Section | None:
+    rows = []
+    if link := track.get("track_link"):
+        rows.append(Row(link["label"], link["url"]))
+    rows += _rows(track, (("source_url", "Source page"),))
+    rows += _rows(track.get("buy_links") or {}, (("beatport", "Beatport search"), ("bandcamp", "Bandcamp search")))
+    return Section("Links", rows) if rows else None
 
 
 def page(payload: Mapping, *, message: str | None = None, verbose: bool = False, limit: int = generic.DEFAULT_LIMIT,
@@ -41,26 +127,13 @@ def page(payload: Mapping, *, message: str | None = None, verbose: bool = False,
     t = payload.get("track")
     if not isinstance(t, Mapping):
         return generic.page(payload, message=message, verbose=verbose, limit=limit, offset=offset)
-    quality = _rows(t, (("quality_label", "Rating"), ("quality_text", "Meaning"), ("quality_line", "Verdict"),
-                        ("cutoff_text", "Cutoff")))
-    current = _rows(t, (("format_line", "Format"), ("source_full", "Source"), ("source_format_line", "Made from"),
-                        ("source_how_text", "How it was found"), ("playlists", "Playlists"), ("added", "Added"),
-                        ("place", "Folder"), ("path", "File")))
-    if t.get("file_state") is not None:  # the words say why a file isn't there; a file that is says "here"
-        current.append(Row("File state", generic.cell(t.get("file_state_text") or t["file_state"])))
-    sections = [Section(None, [Row("Id", t["track_id"]), *quality])]
-    if current:
-        sections.append(Section("Current file", current))
-    if isinstance(t.get("missing"), Mapping):  # a file that waits as missing: the engine's lines, not the raw keys
-        sections.append(Section("Missing", _rows(t["missing"], (("line", "Status"), ("hint", "What to do"),
-                                                                 ("label", "Button"), ("will", "Will"),
-                                                                 ("words", "Held back"),
-                                                                 ("in_missing_files", "In To-do")))))
-    if verbose:  # everything is printed: a field the page skips as null says "none" under "More"
-        placed = {k for k in WORDED if t.get(k) is not None}
-    else:  # `--verbose` prints the raw keys of the missing file too
-        placed = WORDED | RAW | ({"missing"} if isinstance(t.get("missing"), Mapping) else set())
-    if not verbose and t.get("decision"):
-        t = {**t, "decision": _decision(t)}
-    sections += generic.rest(t, placed, verbose=verbose, limit=limit, offset=offset)
+    actions = t.get("actions")
+    sections = [Section(None, _head(t)), _current(t, verbose), _aiff(t), _missing(t), *_waiting(t),
+                Section("Actions", table=generic.table(actions, verbose=verbose, limit=0)) if actions else None,
+                _links(t)]
+    if verbose:  # everything is printed: what the page has no row of its own for says "none" under "More"
+        rest, placed = t, {k for k in WORDED if t.get(k) is not None}
+    else:
+        rest, placed = {k: v for k, v in t.items() if v not in (None, [], {})}, WORDED | RAW
+    sections = [s for s in sections if s] + generic.rest(rest, placed, verbose=verbose, limit=limit, offset=offset)
     return Page(f"{t['artist']} - {t['title']}", sections)

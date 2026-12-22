@@ -22,13 +22,18 @@ GROUP_KEYS = ("key", "label", "hint", "items")  # a group's own fields besides w
 WINDOW_ALL_KEYS = ("label", "ids")
 
 
+def second_button(missing: Mapping) -> str | None:
+    """What a missing song's second button, Don't want it, does, or why it can't run; None for a song without one."""
+    also = missing.get("also") or {}
+    return also.get("words") if also.get("why_not") else also.get("will")
+
+
 def _item(item: Mapping) -> dict:
     """An item's placed fields: the payload's own words, and for a check what to do in rekordbox. A batch of checks is
     one item whose own key (`batch:<n>`) no command takes: it shows the id `check done --batch` takes and says so."""
-    also = (item.get("missing") or {}).get("also") or {}
     placed = {**{key: item.get(key) for key, _ in ITEM_COLUMNS}, "hidden": item.get("hidden"),
               "what_to_do": (item.get("check") or {}).get("text"), "will": (item.get("missing") or {}).get("will"),
-              "or": also.get("words") if also.get("why_not") else also.get("will"),  # a second button that can't run says why
+              "or": second_button(item.get("missing") or {}),
               "held_back": (item.get("missing") or {}).get("words")}
     batch = item.get("batch")
     if batch and batch.get("aiff_id"):

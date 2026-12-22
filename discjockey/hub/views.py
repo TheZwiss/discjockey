@@ -135,6 +135,11 @@ def quality_counts(entries: list[dict]) -> dict:
     return by
 
 
+def _not_lossless(by: Mapping[str, int]) -> int:
+    """How many of the counted files (`quality_counts`) are not lossless."""
+    return by["good_lossy"] + by["weak"] + by["fake"]
+
+
 # --- formulas (spec 6.9) ---
 
 def lossless_share(state: dict) -> dict:
@@ -1574,6 +1579,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
     has_file = e["status"] != "missing" and e.get("source")
     link = track_link(track_id, e, fetched)
     card = cutoff(e)
+    due = next_check(e, today)
     out = {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
            "file_state": state, "place": place, "cutoff": card, "cutoff_text": cutoff_text(card),
            "playlists": playlists, "in_playlist_count": len(playlists) if playlists is not None else None,
@@ -1587,7 +1593,8 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
                             else SOURCE_NAMES.get(e["source"])) if has_file else None),
            "source_url": own_page_dropped(source_url(e.get("source"), e.get("source_id")), link),
            "track_link": link,
-           "next_qobuz_check": next_check(e, today), "rejected_sources": list(e.get("rejected_sources") or []),
+           "next_qobuz_check": due, "next_qobuz_check_text": next_try_text(due, today.isoformat()),
+           "rejected_sources": list(e.get("rejected_sources") or []),
            "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
            "bought_name": bought_name(e),
            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
@@ -2069,13 +2076,10 @@ def applied_sort(view: str, sort: str | None) -> str:
     return asked.replace("order", "artist") if view != "playlist" else asked
 
 
-def to_do_words(to_do: int, not_lossless: int) -> dict:
+def to_do_words(in_todo: int, not_lossless: int) -> dict:
     """What the strip says beside "Not lossless yet" about To-do: `to_do_text` and the reason as `to_do_tip_text`
-    (None when there is nothing to say). To-do can hold more songs than are not lossless (a better version waits for a
-    lossless file), so the count is at most `not_lossless`."""
-    shown = min(to_do, not_lossless)
-    return {"to_do_text": in_todo_text(shown, not_lossless),
-            "to_do_tip_text": in_todo_tip(shown, not_lossless)}
+    (None when there is nothing to say). `in_todo`: how many of those `not_lossless` files are in To-do."""
+    return {"to_do_text": in_todo_text(in_todo, not_lossless), "to_do_tip_text": in_todo_tip(in_todo, not_lossless)}
 
 
 def library(state: dict, view: str, key: str | None, query: str, filt: str, sort: str | None, cover: Url | None = None,
@@ -2197,11 +2201,13 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     by = quality_counts(entries)
     counted = sum(by.values())
     # the view at a glance (the panel's overview): unaffected by the search and the filter
-    not_lossless = by["good_lossy"] + by["weak"] + by["fake"]  # checked files: the strip's "Not lossless yet" row
-    to_do = sum(1 for r, e in zip(have, entries) if has_state_to_do(r["track_id"], e, held, never))
+    not_lossless = _not_lossless(by)  # checked files: the strip's "Not lossless yet" row
+    listed = [e for r, e in zip(have, entries) if has_state_to_do(r["track_id"], e, held, never)]
+    lossy_listed = _not_lossless(quality_counts(listed))  # To-do also lists lossless files (a better version waits)
     summary = {"tracks": len(have), "lossless_share": round(by["lossless"] / counted, 4) if counted else None,
                "by_quality": by, "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
-               "not_lossless": not_lossless, "to_do": to_do, **to_do_words(to_do, not_lossless)}
+               "not_lossless": not_lossless, "to_do": len(listed), "not_lossless_in_todo": lossy_listed,
+               **to_do_words(lossy_listed, not_lossless)}
     q = search_query(query)
     if q:
         rows = [r for r in rows if matches_search(q, r["artist"], r["title"])]
@@ -2338,7 +2344,7 @@ def sidebar_rows(playlists: Sequence[Mapping], watched: Sequence[Mapping], libra
     path, name, place, files, state, too_many, crate_count and their `crates`; `library_folders`: path, name, files.
     A Favourite says what its row says, but a crate's tooltip leaves out that it is hidden from the sidebar: as a
     Favourite it is on screen. `hidden` still says it: a hidden crate has no switch of its own. A folder that is away is
-    not dim; its fact is `away_text`."""
+    not dim; its fact is `state_text`."""
     targets: dict[str, dict] = {}
     pinned = set(favourites)
 
@@ -2347,7 +2353,7 @@ def sidebar_rows(playlists: Sequence[Mapping], watched: Sequence[Mapping], libra
                   around: Sequence[dict] = (), hidden: bool = False) -> None:
         off = not enabled
         targets[target] = {"kind": kind, "name": name, "service": service, "enabled": enabled, "count": count,
-                           "path": path, "state": state, "tip_text": tip, "away_text": file_state_text(state),
+                           "path": path, "state": state, "tip_text": tip, "state_text": file_state_text(state),
                            "dim": off, "dim_text": SWITCHED_OFF_DIM if off else None, "hidden": hidden,
                            "reveal_path": reveal_path,
                            "around": list(around)}
@@ -2385,11 +2391,11 @@ def sidebar_rows(playlists: Sequence[Mapping], watched: Sequence[Mapping], libra
             shows = c["path"] if here else None
             around = [{"target": target, "name": w["name"]},
                       *({"target": f"folder:{a}", "name": shown[a]} for a in _ancestors(c["path"]) if a in shown)]
-            crates_said.append({**c, "target": key, "tip_text": said(c["hidden"]), "away_text": away,
+            crates_said.append({**c, "target": key, "tip_text": said(c["hidden"]), "state_text": away,
                                 "favourite": key in pinned, "reveal_path": shows, "around": around})
             favourite(key, "folder", c["label"], c["files"], said(False), shows, path=c["path"], state=state,
                       around=around, hidden=c["hidden"])
-        said_watched.append({**w, "crates": crates_said, "target": target, "tip_text": tip, "away_text": away,
+        said_watched.append({**w, "crates": crates_said, "target": target, "tip_text": tip, "state_text": away,
                              "favourite": target in pinned, "reveal_path": w["path"] if here else None})
     return said_playlists, said_watched, said_folders, targets
 

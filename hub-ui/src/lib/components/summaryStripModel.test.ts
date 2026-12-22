@@ -7,9 +7,9 @@ const sum = (o: Partial<Library['summary']> = {}): Library['summary'] => {
   const s = {
     tracks: 472, lossless_share: 290 / 460,
     by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 },
-    upgrades_ready: 6, to_do: 170, not_lossless: 170, ...o,
+    upgrades_ready: 6, to_do: 170, not_lossless: 170, not_lossless_in_todo: 170, ...o,
   };
-  return { ...s, ...toDoWords(s.to_do, s.not_lossless) };
+  return { ...s, ...toDoWords(s.not_lossless_in_todo, s.not_lossless) };
 };
 
 describe('stripView', () => {

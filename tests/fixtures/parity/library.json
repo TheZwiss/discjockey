@@ -212,7 +212,6 @@
   {"id": "to_do_fewer", "fn": "to_do_words", "args": [41, 170], "expect": {"to_do_text": "41 in To-do", "to_do_tip_text": "41 of them in To-do: files of your own in no playlist and hidden tracks aren't"}},
   {"id": "to_do_none_in_it", "fn": "to_do_words", "args": [0, 170], "expect": {"to_do_text": "none in To-do", "to_do_tip_text": "None of them in To-do: files of your own in no playlist and hidden tracks aren't"}},
   {"id": "to_do_nothing_not_lossless", "fn": "to_do_words", "args": [0, 0], "expect": {"to_do_text": null, "to_do_tip_text": null}},
-  {"id": "to_do_more_than_not_lossless", "fn": "to_do_words", "args": [200, 170], "expect": {"to_do_text": "all in To-do", "to_do_tip_text": null}},
   {"id": "to_do_thousands", "fn": "to_do_words", "args": [1530, 1600], "expect": {"to_do_text": "1,530 in To-do", "to_do_tip_text": "1,530 of them in To-do: files of your own in no playlist and hidden tracks aren't"}},
   {"id": "library_header_thousands", "fn": "header_subtitle", "args": [["Spotify playlist", "1,500 tracks", "Library › Hard_Bounce"], {"listed": 1500, "with_file": 1240}, false], "expect": ["Spotify playlist", "1,240 of 1,500 downloaded", "Library › Hard_Bounce"]}
   ]

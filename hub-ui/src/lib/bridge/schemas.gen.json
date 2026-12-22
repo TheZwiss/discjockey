@@ -268,7 +268,7 @@
       "type": "object"
     },
     "ActionId": {
-      "description": "The catalogue method a button (`Action.id`) calls. The one list: a later group extends it.",
+      "description": "The catalogue method a button (`Action.id`) calls. The one list.",
       "enum": [
         "make_aiff",
         "batch_resume",
@@ -4201,7 +4201,7 @@
         },
         "kind": {
           "$ref": "#/$defs/FailKind",
-          "description": "Why it failed; `bad_args` only for the command line.",
+          "description": "Why it failed; `bad_args` as `FailKind` says.",
           "x-shown": true
         },
         "message": {
@@ -4243,7 +4243,7 @@
         "said": {
           "$ref": "#/$defs/ProblemWords",
           "description": "The problem as a page says it; on every answer of the engine but `bad_args`. A command prints `message`.",
-          "x-shown": false
+          "x-shown": true
         },
         "service": {
           "$ref": "#/$defs/PlaylistService",
@@ -4339,7 +4339,7 @@
         "sentence_text": {
           "description": "`text` as a sentence, for a banner that says more after it.",
           "type": "string",
-          "x-shown": false
+          "x-shown": true
         },
         "text": {
           "description": "What the window says while it holds the library: the job, where it runs, how far it is.",
@@ -6442,7 +6442,7 @@
     },
     "Fail": {
       "additionalProperties": false,
-      "description": "A problem answer: `{ok: false, kind, message}`, the window's words for it (`said`) and, from the bridge decorator, the command line's view of it (issue 39, `discjockey/hub/outcomes.py`); the window ignores the latter. `said`, `outcome`, `reason`, `next`, `person_steps` and `data` are always present on an answer of the engine, optional here so a failure the window makes itself needs no command line fields. The window never sends what makes a `bad_args`: a failure the command line gets is a `CliFail`, which has no `said`.",
+      "description": "A problem answer: `{ok: false, kind, message}`, the window's words for it (`said`) and, from the bridge decorator, the command line's view of it (issue 39, `discjockey/hub/outcomes.py`); the window ignores the latter. `said` (but on a `bad_args`), `outcome`, `reason`, `next`, `person_steps` and `data` are always present on an answer of the engine, optional here so a failure the window makes itself needs no command line fields. A `bad_args` is a `CliFail` without `said`; the window never sends what makes one, except `edit_favourites` with a place that went away since the sidebar was read.",
       "properties": {
         "data": {
           "anyOf": [
@@ -6501,7 +6501,7 @@
         "said": {
           "$ref": "#/$defs/ProblemWords",
           "description": "The problem as a page says it; on every answer of the engine but `bad_args`. A command prints `message`.",
-          "x-shown": false
+          "x-shown": true
         },
         "service": {
           "$ref": "#/$defs/PlaylistService",
@@ -6522,7 +6522,7 @@
       "type": "object"
     },
     "FailKind": {
-      "description": "The `kind` of a failed answer: a `ProblemKind`, or `bad_args` for what only the command line sends (a typed id or word that names nothing; the window never sends one and shows it as `crashed`).",
+      "description": "The `kind` of a failed answer: a `ProblemKind`, or `bad_args` for what only the command line sends (a typed id or word that names nothing). The window sends what makes one in one case, `edit_favourites` with a place that went away since the sidebar was read, and shows its `message`; any other it shows as `crashed`.",
       "enum": [
         "busy",
         "console",
@@ -6625,18 +6625,6 @@
           "type": "array",
           "x-shown": false
         },
-        "away_text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
-          "x-shown": true
-        },
         "count": {
           "anyOf": [
             {
@@ -6735,6 +6723,18 @@
           "description": "A playlist is `here`; a crate has its watched folder's.",
           "x-shown": true
         },
+        "state_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
+          "x-shown": true
+        },
         "tip_text": {
           "description": "The row's tooltip, its lines parted by a line break: its row's, but a hidden crate's leaves out that it is hidden.",
           "type": "string",
@@ -6751,7 +6751,7 @@
         "path",
         "state",
         "tip_text",
-        "away_text",
+        "state_text",
         "dim",
         "dim_text",
         "hidden",
@@ -8334,7 +8334,7 @@
       "description": "One view of the library. A playlist or folder that is not there any more is no error: `empty` is `gone`, `rows` and `subtitle` are empty. An empty folder, and a playlist that was read and holds nothing, both have `empty` `no_match` even without search text.",
       "properties": {
         "actions": {
-          "description": "The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while `has_files_or_also` is false.",
+          "description": "The view's buttons (`Action`): `make_aiff`, or `batch_resume` while a `library:*` batch is stopped; empty while `has_any_file` is false, and for a view that is `gone` or an empty library.",
           "items": {
             "$ref": "#/$defs/Action"
           },
@@ -8350,7 +8350,7 @@
               "type": "null"
             }
           ],
-          "description": "The newest stopped `library:*` AIFF batch with items left: the header's \"Resume · {left} left\"; null when none (issue 33 stage D).",
+          "description": "The newest stopped `library:*` AIFF batch with items left: the header's \"Resume · {left} left\"; null when none.",
           "x-shown": true
         },
         "also": {
@@ -8461,7 +8461,7 @@
           "x-shown": true
         },
         "filters": {
-          "description": "The filter strip in its order; Fake only when there are fake files or it is the filter asked for.",
+          "description": "The filter strip in its order; Fake only while it counts a row (after the search) or is the filter asked for.",
           "items": {
             "$ref": "#/$defs/LibraryFilterChip"
           },
@@ -8517,7 +8517,7 @@
           "x-shown": false
         },
         "header_subtitle": {
-          "description": "The page's second line, most important part first: `subtitle`, but a read playlist's count says \"13 of 18 downloaded\" while the view has no file, and leaves the header while it has one (the filter strip says it there); empty when `gone`.",
+          "description": "The page's second line, most important part first (the page drops the last parts first when it is too long and keeps the first whole): `subtitle`, but a read playlist's count says \"13 of 18 downloaded\" while the view has no file, and leaves the header while it has one (the filter strip says it there); empty when `gone`.",
           "items": {
             "type": "string"
           },
@@ -8533,7 +8533,7 @@
               "type": "null"
             }
           ],
-          "description": "The playlist's folder name as playlists.txt spells it, or the folder's stored path (no trailing slash, so it equals the sidebar's `path`); null for All tracks and Not in a playlist.",
+          "description": "The playlist's folder name as playlists.txt spells it (as asked for one that is `gone`), or the folder's stored path (no trailing slash, so it equals the sidebar's `path`); null for All tracks and Not in a playlist.",
           "x-shown": false
         },
         "library_empty": {
@@ -8596,7 +8596,7 @@
           "x-shown": true
         },
         "subtitle": {
-          "description": "The header's second line as parts in order of importance (the page drops the last parts first); empty when `gone`.",
+          "description": "What the view is, as parts in order of importance, every count in it; empty when `gone`. The page's line is `header_subtitle`, made from these.",
           "items": {
             "type": "string"
           },
@@ -8853,7 +8853,7 @@
           "x-shown": true
         },
         "in_todo": {
-          "description": "The song is on the To-do list (the row menu's \"Open in To-do\"): in the group of its own state, not hidden, or as an open \"Is this the same song?\" question. A song listed only for a rekordbox check, as a CDJ file or under \"Other\" doesn't count; `summary.to_do` counts the first kind only.",
+          "description": "The song is on the To-do list (the row menu's \"Open in To-do\"): in the group of its own state, not hidden, or as an open \"Is this the same song?\" question. A song listed only for a rekordbox check, in a duplicate group, as a CDJ file or under \"Other\" doesn't count; `summary.to_do` counts the first kind only.",
           "type": "boolean",
           "x-shown": true
         },
@@ -9223,6 +9223,11 @@
           "type": "integer",
           "x-shown": true
         },
+        "not_lossless_in_todo": {
+          "description": "How many of the `not_lossless` files are among the `to_do` ones (a lossless file with a better version waiting is in `to_do` only).",
+          "type": "integer",
+          "x-shown": true
+        },
         "to_do": {
           "description": "The view's files with something to do for their own state, not hidden (To-do's groups; an open \"same song\" question doesn't count).",
           "type": "integer",
@@ -9237,7 +9242,7 @@
               "type": "null"
             }
           ],
-          "description": "Beside \"Not lossless yet\": how many of those are in To-do (\"all in To-do\", \"41 in To-do\", \"none in To-do\"; To-do's songs beyond the not lossless ones don't count); null when `not_lossless` is 0.",
+          "description": "`not_lossless_in_todo` beside \"Not lossless yet\", in words (\"all in To-do\", \"41 in To-do\", \"none in To-do\"); null when `not_lossless` is 0.",
           "x-shown": true
         },
         "to_do_tip_text": {
@@ -9269,6 +9274,7 @@
         "by_quality",
         "upgrades_ready",
         "to_do",
+        "not_lossless_in_todo",
         "to_do_text",
         "to_do_tip_text",
         "not_lossless"
@@ -12859,7 +12865,7 @@
             }
           ],
           "description": "A playlist service that has to be connected (or connected again) before a read: the banner's words and link; null when none.",
-          "x-shown": false
+          "x-shown": true
         },
         "message": {
           "description": "The problem in words; empty when there is none.",
@@ -12934,7 +12940,7 @@
             }
           ],
           "description": "The last read's problem as a page says it; null when `problem` is.",
-          "x-shown": false
+          "x-shown": true
         },
         "services": {
           "description": "The services the switched-on lines of playlists.txt use, in line order.",
@@ -16703,18 +16709,6 @@
           "type": "array",
           "x-shown": false
         },
-        "away_text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
-          "x-shown": true
-        },
         "favourite": {
           "description": "It is one of the Favourites.",
           "type": "boolean",
@@ -16767,6 +16761,18 @@
           "type": "string",
           "x-shown": false
         },
+        "state_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
+          "x-shown": true
+        },
         "target": {
           "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope` take.",
           "type": "string",
@@ -16794,7 +16800,7 @@
         "search_words",
         "target",
         "tip_text",
-        "away_text",
+        "state_text",
         "favourite",
         "reveal_path",
         "around"
@@ -20078,7 +20084,7 @@
       "type": "object"
     },
     "Tone": {
-      "description": "The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow, `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this list; it never adds a second one.",
+      "description": "The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow, `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a button that destroys, `primary` the main button, `quiet` the plain button.",
       "enum": [
         "good",
         "warn",
@@ -20381,7 +20387,7 @@
       "description": "One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every `file_state` but `here`.",
       "properties": {
         "actions": {
-          "description": "The song's buttons (`Action`), in the order drawn: Convert or its clean name, Open in To-do, Find a version or Wrong song?, a bought file, Show in Finder, Hide.",
+          "description": "The song's buttons (`Action`), in the order drawn: Convert or its clean name and Open in To-do (To-do first when the Convert is not `primary`), then Find a version or Wrong song?, a bought file, Show in Finder, Hide.",
           "items": {
             "$ref": "#/$defs/Action"
           },
@@ -20460,7 +20466,7 @@
               "type": "null"
             }
           ],
-          "description": "The cutoff stat card; null for a lossless or missing file and for a sound not checked yet.",
+          "description": "The cutoff stat card; null for a lossless file, a song without a file and a sound not checked yet.",
           "x-shown": true
         },
         "cutoff_hz": {
@@ -20612,7 +20618,7 @@
               "type": "null"
             }
           ],
-          "description": "The song's file waits as missing (issue 43), or null.",
+          "description": "The song's file waits as missing, or null.",
           "x-shown": true
         },
         "next_qobuz_check": {
@@ -20626,6 +20632,18 @@
           ],
           "description": "An ISO date, `next_sync`, or null.",
           "x-shown": true
+        },
+        "next_qobuz_check_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`next_qobuz_check` in words (\"tried again at the next sync\", \"next try in 3 days\"), as a Library row's `next_try_text` says it; null when it is.",
+          "x-shown": false
         },
         "own": {
           "description": "A file of the user's own that the import found (no playlist holds it): the table never dims it. False for a downloaded or bought one.",
@@ -20924,6 +20942,7 @@
         "source_url",
         "track_link",
         "next_qobuz_check",
+        "next_qobuz_check_text",
         "rejected_sources",
         "buy_links",
         "free_downloads",
@@ -23183,18 +23202,6 @@
       "additionalProperties": false,
       "description": "A watched import folder in the sidebar, by name.",
       "properties": {
-        "away_text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
-          "x-shown": true
-        },
         "crate_count": {
           "description": "How many crates it has.",
           "type": "integer",
@@ -23250,6 +23257,18 @@
           "description": "Where the folder is now, checked live.",
           "x-shown": true
         },
+        "state_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
+          "x-shown": true
+        },
         "target": {
           "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope` take.",
           "type": "string",
@@ -23277,7 +23296,7 @@
         "crates",
         "target",
         "tip_text",
-        "away_text",
+        "state_text",
         "favourite",
         "reveal_path"
       ],

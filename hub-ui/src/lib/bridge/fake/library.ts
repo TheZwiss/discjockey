@@ -305,7 +305,7 @@ export const libraryFolderTip = (name: string, files: number): string =>
   `Library › ${name}\n${tracksCount(files)} · no playlist uses it`;
 
 type BarePlaylist = Omit<Sidebar['playlists'][number], 'target' | 'tip_text' | 'dim' | 'dim_text' | 'favourite' | 'reveal_path'>;
-type BareWatched = Omit<WatchedEntry, 'target' | 'tip_text' | 'away_text' | 'crates' | 'favourite' | 'reveal_path'>
+type BareWatched = Omit<WatchedEntry, 'target' | 'tip_text' | 'state_text' | 'crates' | 'favourite' | 'reveal_path'>
   & { crates: Crate[] };
 type BareLibraryFolder = Omit<Sidebar['library_folders'][number], 'target' | 'tip_text' | 'favourite' | 'reveal_path'>;
 
@@ -335,7 +335,7 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
   const folder = (target: string, name: string, n: number, path: string, state: FolderState, tip: string,
     around: FolderRef[] = [], hidden = false): void => {
     targets.set(target, { kind: 'folder', name, service: null, enabled: true, count: n, path, state, tip_text: tip,
-      away_text: state === 'here' ? null : AWAY_WORDS[state], ...off(true), hidden,
+      state_text: state === 'here' ? null : AWAY_WORDS[state], ...off(true), hidden,
       reveal_path: revealPath({ kind: 'folder', path, state }), around });
   };
   const playlists: Sidebar['playlists'] = bare.map((p) => {
@@ -343,7 +343,7 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
     const tip = playlistTip(p.name, p.service, p.songs, p.enabled);
     const reveal_path = revealPath({ kind: 'playlist', name: p.name, made: !unmade.has(p.name) });
     targets.set(target, { kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
-      path: null, state: 'here', tip_text: tip, away_text: null, ...off(p.enabled), hidden: false, reveal_path, around: [] });
+      path: null, state: 'here', tip_text: tip, state_text: null, ...off(p.enabled), hidden: false, reveal_path, around: [] });
     return { ...p, target, tip_text: tip, ...off(p.enabled), favourite: pinned.has(target), reveal_path };
   });
   const library_folders: Sidebar['library_folders'] = libraryBare.map((f) => {
@@ -354,7 +354,7 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
   });
   const watched: WatchedEntry[] = folders.map((w) => {
     const target = `folder:${w.path}`;
-    const away_text = w.state === 'here' ? null : AWAY_WORDS[w.state];
+    const state_text = w.state === 'here' ? null : AWAY_WORDS[w.state];
     const tip = watchedTip(w.place, w.files, w.crates.filter((c) => !c.hidden).length, w.crate_count, w.too_many, w.state);
     folder(target, w.name, w.files, w.path, w.state, tip);
     const crates = w.crates.map((c) => {
@@ -362,10 +362,10 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
       const key = `folder:${c.path}`;
       const around = foldersAround(folders, c.path);
       folder(key, c.label, c.files, c.path, w.state, said(false), around, c.hidden);
-      return { ...c, target: key, tip_text: said(c.hidden), away_text, favourite: pinned.has(key),
+      return { ...c, target: key, tip_text: said(c.hidden), state_text, favourite: pinned.has(key),
         reveal_path: revealPath({ kind: 'folder', path: c.path, state: w.state }), around };
     });
-    return { ...w, crates, target, tip_text: tip, away_text, favourite: pinned.has(target),
+    return { ...w, crates, target, tip_text: tip, state_text, favourite: pinned.has(target),
       reveal_path: revealPath({ kind: 'folder', path: w.path, state: w.state }) };
   });
   return { playlists, watched, library_folders, targets };
@@ -644,9 +644,11 @@ export function appliedSort(view: LibraryView, sort: LibrarySort | null): Librar
 }
 /** words.folders_with_music: "1 folder with music", "1,240 folders with music". */
 const foldersWithMusic = (n: number): string => (n === 1 ? '1 folder with music' : `${count(n)} folders with music`);
-/** views.to_do_words: what the strip says beside "Not lossless yet" about To-do, and why fewer are in it. */
-export function toDoWords(toDo: number, notLossless: number): Pick<Library['summary'], 'to_do_text' | 'to_do_tip_text'> {
-  const m = Math.min(toDo, notLossless);
+/** views._not_lossless */
+const notLosslessOf = (by: Library['summary']['by_quality']): number => by.good_lossy + by.weak + by.fake;
+/** views.to_do_words: what the strip says beside "Not lossless yet" about To-do, and why fewer are in it (`m`: how many
+ *  of those files are in To-do). */
+export function toDoWords(m: number, notLossless: number): Pick<Library['summary'], 'to_do_text' | 'to_do_tip_text'> {
   // with nothing that isn't lossless there is nothing to say about To-do ("· none in To-do" beside a 0 says nothing)
   const to_do_text = notLossless === 0 ? null : m === notLossless ? 'all in To-do' : m === 0 ? 'none in To-do' : `${count(m)} in To-do`;
   const to_do_tip_text = m < notLossless ? `${m === 0 ? 'None' : count(m)} of them in To-do: files of your own in no playlist and hidden tracks aren't` : null;
@@ -827,11 +829,13 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const hasAnyFile = have.length > 0 || !!also?.length;   // before the search and the filter narrow them
   const by = byQuality(have.map((e) => e.t!));
   const counted = Object.values(by).reduce((n, c) => n + c, 0);
-  const notLossless = by.good_lossy + by.weak + by.fake;
-  const toDo = have.filter((e) => hasStateToDo(e.t, asked, s.never)).length;
+  const notLossless = notLosslessOf(by);
+  const listed = have.filter((e) => hasStateToDo(e.t, asked, s.never));
+  const lossyListed = notLosslessOf(byQuality(listed.map((e) => e.t!)));
   const summary = { tracks: have.length, lossless_share: counted ? Math.round((by.lossless / counted) * 10000) / 10000 : null,
     by_quality: by, upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
-    not_lossless: notLossless, to_do: toDo, ...toDoWords(toDo, notLossless) };
+    not_lossless: notLossless, to_do: listed.length, not_lossless_in_todo: lossyListed,
+    ...toDoWords(lossyListed, notLossless) };
   // the search ignores case and accents (names.search_fold, as the engine's library search and `track find`)
   const q = searchFold(query ?? '').trim();
   const search = (list: Entry[]): Entry[] => (q ? list.filter((e) => searchFold(`${e.row.artist} ${e.row.title}`).includes(q)) : list);

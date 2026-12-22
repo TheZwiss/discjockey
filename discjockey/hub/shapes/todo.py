@@ -459,8 +459,8 @@ class TrackDetail(TrackRow):
                             "waits as missing, by the stored mark (`offline` wins when its drive is away). "
                             "`no_file`: the song has no file (`path` is null, its `status` is `missing`).")]
     place: Annotated[str | None, F("Where the file sits, as the Folder column says it; null without a file.")]
-    cutoff: Annotated[Cutoff | None, F("The cutoff stat card; null for a lossless or missing file and for a sound "
-                                       "not checked yet.")]
+    cutoff: Annotated[Cutoff | None, F("The cutoff stat card; null for a lossless file, a song without a file and a "
+                                       "sound not checked yet.")]
     cutoff_text: Annotated[str | None, F("`cutoff` as one phrase (\"16.0 kHz · where the highs end · lossless reaches "
                                          "about 22 kHz\"); null when it is.")]
     isrc: Annotated[str | None, F("The song's ISRC, or null.")]
@@ -482,6 +482,9 @@ class TrackDetail(TrackRow):
                                         shown=False)]
     track_link: Annotated[TrackLink | None, F("The track's page on the service it was read from, or null.")]
     next_qobuz_check: Annotated[str | None, F("An ISO date, `next_sync`, or null.")]
+    next_qobuz_check_text: Annotated[str | None, F("`next_qobuz_check` in words (\"tried again at the next sync\", "
+                                                   "\"next try in 3 days\"), as a Library row's `next_try_text` says "
+                                                   "it; null when it is.", shown=False)]
     rejected_sources: Annotated[list[str], F("The sources the user rejected for this song.")]
     buy_links: Annotated[TrackBuyLinks, F("Search links to buy the song.")]
     free_downloads: Annotated[list[FreeDownload], F("The artists' free downloads found on SoundCloud while the track "
@@ -495,11 +498,12 @@ class TrackDetail(TrackRow):
                           "a duplicate group with its file, then a better version waiting (none while the song's file "
                           "waits as missing); null when nothing does.")]
     aiff: Annotated[TrackAiff | None, F("What Convert and the clean name can do for this file, or null.")]
-    missing: Annotated[MissingDetail | None, F("The song's file waits as missing (issue 43), or null.")]
+    missing: Annotated[MissingDetail | None, F("The song's file waits as missing, or null.")]
     in_todo: Annotated[bool, F("The song is on the To-do list, so \"Open in To-do\" lands on it: as on a Library row.")]
     actions: Annotated[list[Action], F(
-        "The song's buttons (`Action`), in the order drawn: Convert or its clean name, Open in To-do, Find a version "
-        "or Wrong song?, a bought file, Show in Finder, Hide.")]
+        "The song's buttons (`Action`), in the order drawn: Convert or its clean name and Open in To-do (To-do first "
+        "when the Convert is not `primary`), then Find a version or Wrong song?, a bought file, Show in Finder, "
+        "Hide.")]
     place_text: Annotated[str | None, F("`place` as the head says it: \"in Techno 2019\"; null without a file.")]
     playlists_text: Annotated[str | None, F("The names of `playlists`, joined; null when no playlist holds the song, or "
                                             "while the playlists weren't read (`playlists` tells the two apart).")]

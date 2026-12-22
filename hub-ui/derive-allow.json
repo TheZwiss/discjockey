@@ -2262,7 +2262,7 @@
    "at": "play",
    "count": 1,
    "reason": "player",
-   "why": "§8.2 player: starts the queue of a collection; why nothing plays is the sent away_text"
+   "why": "§8.2 player: starts the queue of a collection; why nothing plays is the sent state_text"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",

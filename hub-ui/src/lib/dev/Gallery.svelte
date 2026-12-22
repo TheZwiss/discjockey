@@ -44,19 +44,19 @@
   const strip = (o: Partial<Library['summary']> = {}): Library['summary'] => {
     const sum = { tracks: 472, lossless_share: 290 / 460,
       by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 }, upgrades_ready: 6, to_do: 41,
-      not_lossless: 170, ...o };
-    return { ...sum, ...toDoWords(sum.to_do, sum.not_lossless) };
+      not_lossless: 170, not_lossless_in_todo: 41, ...o };
+    return { ...sum, ...toDoWords(sum.not_lossless_in_todo, sum.not_lossless) };
   };
   const STRIPS: [string, Library['summary'] | null, number][] = [
     ['fewer in To-do: files of your own in no playlist and hidden tracks aren\'t (tooltip)', strip(), 900],
-    ['all in To-do, a big library', strip({ tracks: 5318, lossless_share: 3776 / 5306, upgrades_ready: 9, to_do: 1530,
+    ['all in To-do, a big library', strip({ tracks: 5318, lossless_share: 3776 / 5306, upgrades_ready: 9, to_do: 1530, not_lossless_in_todo: 1530,
       not_lossless: 1530, by_quality: { lossless: 3776, good_lossy: 900, weak: 500, fake: 130, missing: 0 } }), 900],
     ['the longest words: big counts, some in To-do', strip({ tracks: 5318, lossless_share: 3776 / 5306, upgrades_ready: 1204,
-      to_do: 1234, not_lossless: 1530, by_quality: { lossless: 3776, good_lossy: 900, weak: 500, fake: 130, missing: 0 } }), 900],
-    ['none in To-do, no upgrades: no links, no ›', strip({ upgrades_ready: 0, to_do: 0 }), 900],
-    ['everything lossless', strip({ lossless_share: 1, upgrades_ready: 0, to_do: 0, not_lossless: 0,
+      to_do: 1234, not_lossless_in_todo: 1234, not_lossless: 1530, by_quality: { lossless: 3776, good_lossy: 900, weak: 500, fake: 130, missing: 0 } }), 900],
+    ['none in To-do, no upgrades: no links, no ›', strip({ upgrades_ready: 0, to_do: 0, not_lossless_in_todo: 0 }), 900],
+    ['everything lossless', strip({ lossless_share: 1, upgrades_ready: 0, to_do: 0, not_lossless_in_todo: 0, not_lossless: 0,
       by_quality: { lossless: 460, good_lossy: 0, weak: 0, fake: 0, missing: 0 } }), 900],
-    ['nothing checked yet', strip({ lossless_share: null, upgrades_ready: 0, to_do: 0, not_lossless: 0,
+    ['nothing checked yet', strip({ lossless_share: null, upgrades_ready: 0, to_do: 0, not_lossless_in_todo: 0, not_lossless: 0,
       by_quality: { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 } }), 900],
     ['waiting', null, 900],
     ['586 px: the list beside the inspector at 1280', strip(), 586],

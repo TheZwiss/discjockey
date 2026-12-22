@@ -69,7 +69,7 @@ const ENGINE_ONLY_FNS = new Set([
   // `view` and `key`
   'library_target',
   // what a row of the browser column and of the sidebar's Favourites says (V6.1/V6.2, window W1b2a): the rows carry the
-  // sent `tip_text`, `away_text`, `dim` and `dim_text`
+  // sent `tip_text`, `state_text`, `dim` and `dim_text`
   'playlist_tip', 'watched_tip', 'crate_tip', 'library_folder_tip', 'favourite_row',
   // a link cut short for a line (V6.1): the Library's details read `source_url_text`
   'short_url',
@@ -115,7 +115,7 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   to_do_words: (to_do: number, not_lossless: number) => {
     const by_quality = { lossless: 0, good_lossy: not_lossless, weak: 0, fake: 0, missing: 0 };
     const row = stripView({ tracks: not_lossless, lossless_share: 0, by_quality, upgrades_ready: 0, to_do, to_do_text: null,
-      to_do_tip_text: null, not_lossless }).notLossless;
+      to_do_tip_text: null, not_lossless, not_lossless_in_todo: to_do }).notLossless;
     return { to_do_text: row.todo, to_do_tip_text: row.tip };
   },
   cutoff: (e: { status: TrackDetail['status']; cutoff_hz: number | null; path?: string; import_state?: string }) =>

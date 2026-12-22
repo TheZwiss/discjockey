@@ -57,8 +57,7 @@ class ReadStatus(TypedDict):
     problem: Annotated[ProblemKind | None, F("The last read's problem kind (`offline`: the data shown is older); null "
                                              "when it went well.")]
     message: Annotated[str, F("The problem in words; empty when there is none.")]
-    said: Annotated[ProblemWords | None, F("The last read's problem as a page says it; null when `problem` is.",
-                                           shown=False)]
+    said: Annotated[ProblemWords | None, F("The last read's problem as a page says it; null when `problem` is.")]
     problem_service: Annotated[PlaylistService | None, F("The playlist service `problem` is about; null when no "
                                                          "service's problem. A good read clears it, and so does a "
                                                          "login made for that service (a good Setup or Settings "
@@ -67,8 +66,7 @@ class ReadStatus(TypedDict):
     services: Annotated[list[ReadStatusService], F("The services the switched-on lines of playlists.txt use, in line "
                                                    "order.")]
     login_block: Annotated[ProblemWords | None, F("A playlist service that has to be connected (or connected again) "
-                                                  "before a read: the banner's words and link; null when none.",
-                                                  shown=False)]
+                                                  "before a read: the banner's words and link; null when none.")]
     blocked: Annotated[bool, F("Whether Read playlists can't run.")]
     blocked_text: Annotated[str | None, F("Why Read playlists can't run: a service to connect first, else setup to "
                                           "finish; null when it can. A running sync is no part of it.")]
@@ -339,7 +337,7 @@ class SidebarCrate(Crate):
     target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and "
                               "`set_sync_scope` take.", shown=False)]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
-    away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
+    state_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
                                         "is.")]
     favourite: Annotated[bool, F("It is one of the Favourites.")]
     reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: the crate's path; null while its watched folder is away.", shown=False)]
@@ -362,7 +360,7 @@ class WatchedEntry(TypedDict):
     target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and "
                               "`set_sync_scope` take.", shown=False)]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
-    away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
+    state_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
                                         "is.")]
     favourite: Annotated[bool, F("It is one of the Favourites.")]
     reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: the folder's path; null while it is away.", shown=False)]
@@ -382,7 +380,7 @@ class Favourite(TypedDict):
     state: Annotated[FolderState, F("A playlist is `here`; a crate has its watched folder's.")]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break: its row's, but a hidden crate's "
                                "leaves out that it is hidden.")]
-    away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
+    state_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
                                         "is.")]
     dim: Annotated[bool, F("A playlist that is switched off is dimmed; a folder never is.")]
     dim_text: Annotated[str | None, F("Why the row is dimmed (\"switched off\"); null when it isn't.")]
@@ -647,7 +645,7 @@ class ConsoleHolder(TypedDict):
                                   "entry.")]
     line: Annotated[str | None, F("How far the holder is (\"4 of 60\"); null before it says.")]
     text: Annotated[str, F("What the window says while it holds the library: the job, where it runs, how far it is.")]
-    sentence_text: Annotated[str, F("`text` as a sentence, for a banner that says more after it.", shown=False)]
+    sentence_text: Annotated[str, F("`text` as a sentence, for a banner that says more after it.")]
     where: Annotated[str | None, F(
         "Where it runs as the Sync page's live view says it (\"In the Terminal\", \"In another window\"); null for a "
         "holder with no registry entry.")]
@@ -772,8 +770,8 @@ class LibraryRow(TrackRow):
         "connected, its folder isn't found, or a song without a file the sync plan lacks).")]
     in_todo: Annotated[bool, F(
         "The song is on the To-do list (the row menu's \"Open in To-do\"): in the group of its own state, not hidden, or "
-        "as an open \"Is this the same song?\" question. A song listed only for a rekordbox check, as a CDJ file or "
-        "under \"Other\" doesn't count; `summary.to_do` counts the first kind only.")]
+        "as an open \"Is this the same song?\" question. A song listed only for a rekordbox check, in a duplicate "
+        "group, as a CDJ file or under \"Other\" doesn't count; `summary.to_do` counts the first kind only.")]
     playable: Annotated[bool, F("The file is there to play (`file_state` is `here`).")]
     dim: Annotated[bool, F("The row's cover and title are dimmed: no playlist holds the song any more (never an own "
                            "file), or its file isn't there.")]
@@ -890,9 +888,11 @@ class LibrarySummary(TypedDict):
     upgrades_ready: Annotated[int, F("Better versions waiting.")]
     to_do: Annotated[int, F("The view's files with something to do for their own state, not hidden (To-do's groups; "
                             "an open \"same song\" question doesn't count).")]
+    not_lossless_in_todo: Annotated[int, F("How many of the `not_lossless` files are among the `to_do` ones (a "
+                                           "lossless file with a better version waiting is in `to_do` only).")]
     to_do_text: Annotated[str | None, F(
-        "Beside \"Not lossless yet\": how many of those are in To-do (\"all in To-do\", \"41 in To-do\", \"none in "
-        "To-do\"; To-do's songs beyond the not lossless ones don't count); null when `not_lossless` is 0.")]
+        "`not_lossless_in_todo` beside \"Not lossless yet\", in words (\"all in To-do\", \"41 in To-do\", \"none in "
+        "To-do\"); null when `not_lossless` is 0.")]
     to_do_tip_text: Annotated[str | None, F(
         "Why fewer of them are in To-do than are not lossless (files of your own in no playlist and hidden tracks "
         "aren't); null when all are, or none is not lossless.")]
@@ -932,12 +932,13 @@ class Library(TypedDict):
         "What is answered, which may not be what was asked: a name no playlist has but a Library folder with files "
         "does, asked as a `playlist`, answers as `folder`.")]
     key: Annotated[str | None, F(
-        "The playlist's folder name as playlists.txt spells it, or the folder's stored path (no trailing slash, so it "
-        "equals the sidebar's `path`); null for All tracks and Not in a playlist.", shown=False)]
+        "The playlist's folder name as playlists.txt spells it (as asked for one that is `gone`), or the folder's "
+        "stored path (no trailing slash, so it equals the sidebar's `path`); null for All tracks and Not in a "
+        "playlist.", shown=False)]
     folder_kind: Annotated[Literal["watched", "crate", "library"] | None, F(
         "Folder views: what the folder is (`library`: a Library/ folder); null: none of these (`empty` is `gone`).")]
-    subtitle: Annotated[list[str], F("The header's second line as parts in order of importance (the page drops the "
-                                     "last parts first); empty when `gone`.")]
+    subtitle: Annotated[list[str], F("What the view is, as parts in order of importance, every count in it; empty "
+                                     "when `gone`. The page's line is `header_subtitle`, made from these.")]
     chips: Annotated[dict[str, int], F("The row count of each `LibraryFilter` (`all` counts every row the table "
                                        "lists, a read playlist's songs without a file too, never `also`).")]
     rows: Annotated[list[LibraryRow], F("The rows of the view, searched and filtered.")]
@@ -951,11 +952,13 @@ class Library(TypedDict):
     also_count_text: Annotated[str | None, F("How many rows `also` lists (\"1,240\"), for the section's head; null "
                                              "without `also` rows.")]
     header_subtitle: Annotated[list[str], F(
-        "The page's second line, most important part first: `subtitle`, but a read playlist's count says \"13 of 18 "
-        "downloaded\" while the view has no file, and leaves the header while it has one (the filter strip says it "
-        "there); empty when `gone`.")]
+        "The page's second line, most important part first (the page drops the last parts first when it is too long "
+        "and keeps the first whole): `subtitle`, but a read playlist's count says \"13 of 18 downloaded\" while the "
+        "view has no file, and leaves the header while it has one (the filter strip says it there); empty when "
+        "`gone`.")]
     filters: Annotated[list[LibraryFilterChip], F(
-        "The filter strip in its order; Fake only when there are fake files or it is the filter asked for.")]
+        "The filter strip in its order; Fake only while it counts a row (after the search) or is the filter asked "
+        "for.")]
     has_subfolders: Annotated[bool, F(
         "A watched folder or a crate with a row in a folder inside it (its Subfolder column): a hidden crate or a "
         "watched folder inside it counts.",
@@ -972,10 +975,10 @@ class Library(TypedDict):
     service: Annotated[PlaylistService | None, F("A playlist view: its service; null elsewhere.")]
     aiff_stopped: Annotated[LibraryAiffStopped | None, F(
         "The newest stopped `library:*` AIFF batch with items left: the header's \"Resume · {left} left\"; null "
-        "when none (issue 33 stage D).")]
+        "when none.")]
     actions: Annotated[list[Action], F(
-        "The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while `has_files_or_also` is "
-        "false.")]
+        "The view's buttons (`Action`): `make_aiff`, or `batch_resume` while a `library:*` batch is stopped; empty while "
+        "`has_any_file` is false, and for a view that is `gone` or an empty library.")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show (`gone` adds to the usual words), or "
                                          "null.")]
     empty_text: Annotated[str | None, F(

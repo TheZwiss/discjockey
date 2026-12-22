@@ -3,6 +3,7 @@ golden and T7' harnesses of every built read are in tests/test_cli_golden.py (th
 `rich_library`); this file pins what is particular to these commands: the person steps of a check, the search, the
 cutoff sentence, and the pages' headings."""
 import json
+import re
 
 import pytest
 from hub_helpers import LOSSLESS, LOSSY, choose_music, cmd, entry, make_root, services, write, write_state
@@ -11,7 +12,7 @@ from rekordbox_helpers import make_master
 import discjockey.cli as cli
 from discjockey import library, words
 from discjockey.cli.render import layout, track as track_page
-from discjockey.hub import views
+from discjockey.hub import ids, views
 from discjockey.hub.api import CliApi
 
 
@@ -329,6 +330,30 @@ def test_the_track_page_of_a_song_still_waiting_for_its_file_prints(rich, capsys
     write_state(rich, state)
     code, text, err = run(["track", "show", "local:1"], capsys)
     assert code == 0 and text.splitlines()[0] == "Own - Waiting"
+    assert "\nSong\n" in text and "Current file" not in text and "\nMore" not in text
+    assert "Length" not in text  # under half a second: no length is known
+
+
+def test_the_track_page_of_a_playlist_song_without_a_file_says_when_qobuz_is_asked_again(rich, capsys, monkeypatch):
+    monkeypatch.setattr(ids, "SPOTIFY_ID", re.compile(r"[A-Za-z0-9]{2,22}"))  # t9 passes as a song key
+    from test_cli_golden import with_clock  # imports this module's library: not at the top
+    with_clock(monkeypatch)  # 2026-10-20
+    state = library.load_state(rich)
+    state["tracks"]["t9"] = entry(artist="Some", title="Waiting Song", duration_ms=200000, folder="Hard_Bounce",
+                                  status="missing", last_attempt="2026-10-18")
+    write_state(rich, state)
+    code, text, _ = run(["track", "show", "t9"], capsys)
+    assert code == 0 and re.search(r"Next Qobuz check +next try in 5 days\n", text)
+    assert "next_sync" not in text and "2026-10-25" not in text
+
+
+def test_the_track_page_of_a_check_says_what_to_do_and_the_command_that_ends_it(rich, capsys):
+    code, text, _ = run(["track", "show", LOSSLESS], capsys)
+    assert code == 0
+    waiting = text.split("\nWaiting for you\n")[1].split("\n\n")[0]
+    assert [line.split(None, 1)[0] for line in waiting.splitlines()] == ["Check", "Do", "Then"]
+    assert "relocate your old track" in waiting and waiting.endswith("check done t1")
+    assert "step:" not in text and "added_as_new" not in text and "\nMore" not in text
 
 
 # --- no music folder, and the answers' parity with the bridge ---

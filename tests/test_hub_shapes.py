@@ -162,6 +162,14 @@ def test_the_object_union_validates_a_value_of_one_variant_and_lists_the_first_o
         "$.kind: expected one of ['a'], got 'c'"]
 
 
+def test_the_librarys_actions_name_the_field_that_empties_them():
+    import json
+
+    from discjockey.hub import shapes
+    doc = json.loads(shapes.schemas_text())["$defs"]["Library"]["properties"]["actions"]["description"]
+    assert "`has_any_file`" in doc
+
+
 def test_a_field_with_a_doc_and_shown_carries_them():
     reg = construct(int)
     p = reg.definition("Box")["properties"]["v"]

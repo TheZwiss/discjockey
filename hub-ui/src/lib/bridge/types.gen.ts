@@ -49,7 +49,8 @@ export const PROBLEM_KINDS: readonly ProblemKind[] = [
 ];
 /**
  * The `kind` of a failed answer: a `ProblemKind`, or `bad_args` for what only the command line sends (a typed
- * id or word that names nothing; the window never sends one and shows it as `crashed`).
+ * id or word that names nothing). The window sends what makes one in one case, `edit_favourites` with a place
+ * that went away since the sidebar was read, and shows its `message`; any other it shows as `crashed`.
  */
 export type FailKind =
   | 'busy'
@@ -161,7 +162,7 @@ export type Source = 'qobuz' | 'youtube_music' | 'soundcloud' | 'youtube' | 'man
 export type SourceHow = 'exact' | 'isrc' | 'name' | 'upload' | 'fallback' | 'chosen';
 /** What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found). */
 export type ErrorKind = 'network' | 'qobuz' | 'other' | 'not_found';
-/** The catalogue method a button (`Action.id`) calls. The one list: a later group extends it. */
+/** The catalogue method a button (`Action.id`) calls. The one list. */
 export type ActionId =
   | 'make_aiff'
   | 'batch_resume'
@@ -175,8 +176,7 @@ export type ActionId =
 /**
  * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
  * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
- * button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this list;
- * it never adds a second one.
+ * button that destroys, `primary` the main button, `quiet` the plain button.
  */
 export type Tone =
   | 'good'
@@ -435,9 +435,10 @@ export type FailPersonStep = {
 /**
  * A problem answer: `{ok: false, kind, message}`, the window's words for it (`said`) and, from the bridge
  * decorator, the command line's view of it (issue 39, `discjockey/hub/outcomes.py`); the window ignores the
- * latter. `said`, `outcome`, `reason`, `next`, `person_steps` and `data` are always present on an answer of
- * the engine, optional here so a failure the window makes itself needs no command line fields. The window
- * never sends what makes a `bad_args`: a failure the command line gets is a `CliFail`, which has no `said`.
+ * latter. `said` (but on a `bad_args`), `outcome`, `reason`, `next`, `person_steps` and `data` are always
+ * present on an answer of the engine, optional here so a failure the window makes itself needs no command line
+ * fields. A `bad_args` is a `CliFail` without `said`; the window never sends what makes one, except
+ * `edit_favourites` with a place that went away since the sidebar was read.
  */
 export type Fail = {
   /** Always false on a problem. */
@@ -474,7 +475,7 @@ export type Fail = {
  * shape.
  */
 export type CliFail = Omit<Fail, 'kind'> & {
-  /** Why it failed; `bad_args` only for the command line. */
+  /** Why it failed; `bad_args` as `FailKind` says. */
   kind: FailKind;
 };
 /** An answer or a job result with nothing in it (`{}`). */
@@ -1059,7 +1060,7 @@ export type TrackDetail = TrackRow & {
   file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
   /** Where the file sits, as the Folder column says it; null without a file. */
   place: string | null;
-  /** The cutoff stat card; null for a lossless or missing file and for a sound not checked yet. */
+  /** The cutoff stat card; null for a lossless file, a song without a file and a sound not checked yet. */
   cutoff: Cutoff | null;
   /**
    * `cutoff` as one phrase ("16.0 kHz · where the highs end · lossless reaches about 22 kHz"); null when it
@@ -1094,6 +1095,11 @@ export type TrackDetail = TrackRow & {
   track_link: TrackLink | null;
   /** An ISO date, `next_sync`, or null. */
   next_qobuz_check: string | null;
+  /**
+   * `next_qobuz_check` in words ("tried again at the next sync", "next try in 3 days"), as a Library row's
+   * `next_try_text` says it; null when it is.
+   */
+  next_qobuz_check_text: string | null;
   /** The sources the user rejected for this song. */
   rejected_sources: string[];
   /** Search links to buy the song. */
@@ -1114,13 +1120,14 @@ export type TrackDetail = TrackRow & {
   decision: TrackDecision | null;
   /** What Convert and the clean name can do for this file, or null. */
   aiff: TrackAiff | null;
-  /** The song's file waits as missing (issue 43), or null. */
+  /** The song's file waits as missing, or null. */
   missing: MissingDetail | null;
   /** The song is on the To-do list, so "Open in To-do" lands on it: as on a Library row. */
   in_todo: boolean;
   /**
-   * The song's buttons (`Action`), in the order drawn: Convert or its clean name, Open in To-do, Find a
-   * version or Wrong song?, a bought file, Show in Finder, Hide.
+   * The song's buttons (`Action`), in the order drawn: Convert or its clean name and Open in To-do (To-do
+   * first when the Convert is not `primary`), then Find a version or Wrong song?, a bought file, Show in
+   * Finder, Hide.
    */
   actions: Action[];
   /** `place` as the head says it: "in Techno 2019"; null without a file. */
@@ -2244,7 +2251,7 @@ export type SidebarCrate = Crate & {
   /** The row's tooltip, its lines parted by a line break. */
   tip_text: string;
   /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
-  away_text: string | null;
+  state_text: string | null;
   /** It is one of the Favourites. */
   favourite: boolean;
   /** What `reveal` opens in Finder: the crate's path; null while its watched folder is away. */
@@ -2278,7 +2285,7 @@ export type WatchedEntry = {
   /** The row's tooltip, its lines parted by a line break. */
   tip_text: string;
   /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
-  away_text: string | null;
+  state_text: string | null;
   /** It is one of the Favourites. */
   favourite: boolean;
   /** What `reveal` opens in Finder: the folder's path; null while it is away. */
@@ -2311,7 +2318,7 @@ export type Favourite = {
    */
   tip_text: string;
   /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
-  away_text: string | null;
+  state_text: string | null;
   /** A playlist that is switched off is dimmed; a folder never is. */
   dim: boolean;
   /** Why the row is dimmed ("switched off"); null when it isn't. */
@@ -2852,8 +2859,8 @@ export type LibraryRow = TrackRow & {
   removal: RowRemoval | null;
   /**
    * The song is on the To-do list (the row menu's "Open in To-do"): in the group of its own state, not hidden,
-   * or as an open "Is this the same song?" question. A song listed only for a rekordbox check, as a CDJ file
-   * or under "Other" doesn't count; `summary.to_do` counts the first kind only.
+   * or as an open "Is this the same song?" question. A song listed only for a rekordbox check, in a duplicate
+   * group, as a CDJ file or under "Other" doesn't count; `summary.to_do` counts the first kind only.
    */
   in_todo: boolean;
   /** The file is there to play (`file_state` is `here`). */
@@ -3018,8 +3025,13 @@ export type LibrarySummary = {
    */
   to_do: number;
   /**
-   * Beside "Not lossless yet": how many of those are in To-do ("all in To-do", "41 in To-do", "none in To-do";
-   * To-do's songs beyond the not lossless ones don't count); null when `not_lossless` is 0.
+   * How many of the `not_lossless` files are among the `to_do` ones (a lossless file with a better version
+   * waiting is in `to_do` only).
+   */
+  not_lossless_in_todo: number;
+  /**
+   * `not_lossless_in_todo` beside "Not lossless yet", in words ("all in To-do", "41 in To-do", "none in To-
+   * do"); null when `not_lossless` is 0.
    */
   to_do_text: string | null;
   /**
@@ -3070,8 +3082,9 @@ export type Library = {
    */
   view: LibraryView;
   /**
-   * The playlist's folder name as playlists.txt spells it, or the folder's stored path (no trailing slash, so
-   * it equals the sidebar's `path`); null for All tracks and Not in a playlist.
+   * The playlist's folder name as playlists.txt spells it (as asked for one that is `gone`), or the folder's
+   * stored path (no trailing slash, so it equals the sidebar's `path`); null for All tracks and Not in a
+   * playlist.
    */
   key: string | null;
   /**
@@ -3079,8 +3092,8 @@ export type Library = {
    */
   folder_kind: 'watched' | 'crate' | 'library' | null;
   /**
-   * The header's second line as parts in order of importance (the page drops the last parts first); empty when
-   * `gone`.
+   * What the view is, as parts in order of importance, every count in it; empty when `gone`. The page's line
+   * is `header_subtitle`, made from these.
    */
   subtitle: string[];
   /**
@@ -3105,12 +3118,16 @@ export type Library = {
   /** How many rows `also` lists ("1,240"), for the section's head; null without `also` rows. */
   also_count_text: string | null;
   /**
-   * The page's second line, most important part first: `subtitle`, but a read playlist's count says "13 of 18
-   * downloaded" while the view has no file, and leaves the header while it has one (the filter strip says it
-   * there); empty when `gone`.
+   * The page's second line, most important part first (the page drops the last parts first when it is too long
+   * and keeps the first whole): `subtitle`, but a read playlist's count says "13 of 18 downloaded" while the
+   * view has no file, and leaves the header while it has one (the filter strip says it there); empty when
+   * `gone`.
    */
   header_subtitle: string[];
-  /** The filter strip in its order; Fake only when there are fake files or it is the filter asked for. */
+  /**
+   * The filter strip in its order; Fake only while it counts a row (after the search) or is the filter asked
+   * for.
+   */
   filters: LibraryFilterChip[];
   /**
    * A watched folder or a crate with a row in a folder inside it (its Subfolder column): a hidden crate or a
@@ -3135,12 +3152,12 @@ export type Library = {
   service: PlaylistService | null;
   /**
    * The newest stopped `library:*` AIFF batch with items left: the header's "Resume · {left} left"; null when
-   * none (issue 33 stage D).
+   * none.
    */
   aiff_stopped: LibraryAiffStopped | null;
   /**
-   * The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while
-   * `has_files_or_also` is false.
+   * The view's buttons (`Action`): `make_aiff`, or `batch_resume` while a `library:*` batch is stopped; empty
+   * while `has_any_file` is false, and for a view that is `gone` or an empty library.
    */
   actions: Action[];
   /** Why the page has nothing to show (`gone` adds to the usual words), or null. */

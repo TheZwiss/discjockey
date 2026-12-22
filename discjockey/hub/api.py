@@ -293,8 +293,9 @@ def _answering(fn):
     `said`; the command line reads the rest (`outcomes.problem_fields`: the outcome row of the kind, the reason, the
     commands that move on, the steps only a person can do). A problem with a playlist service (a SourceError) also
     carries "service", a setting_off one "setting". A `BadId` (a typed id the command line cannot use) answers
-    `bad_args`: the command line's methods raise it, and `todo` for a filter that is no group (the window sends only
-    group keys)."""
+    `bad_args`: the command line's methods raise it, `todo` for a filter that is no group (the window sends only
+    group keys) and `edit_favourites` for a place the sidebar does not list (the window's one `bad_args`, when a place
+    went away since it read the sidebar)."""
     signature = inspect.signature(fn)
 
     @functools.wraps(fn)

@@ -37,7 +37,7 @@ export type Place = 'favourites' | 'playlists' | 'folders';
 export type ViewRow = { kind: 'view'; key: string; target: string; name: string; count: number; href: string;
   test: 'browser-all' | 'browser-unlisted' };
 /** What a row says and offers, as the engine sends it with its collection (a Favourite carries the same). */
-type Sent = Pick<Favourite, 'tip_text' | 'away_text' | 'dim' | 'dim_text' | 'reveal_path'>;
+type Sent = Pick<Favourite, 'tip_text' | 'state_text' | 'dim' | 'dim_text' | 'reveal_path'>;
 type RowBase = Sent & {
   /** one of the Favourites, as last read (a favourite's own row always is) */
   favourite: boolean;
@@ -185,16 +185,16 @@ function playlistRow(p: Sent & Pick<SidebarPlaylist, 'target' | 'name' | 'servic
   key: string,
   place: Place): PlaylistRow {
   return { kind: 'playlist', key, target: p.target, name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
-    href: libraryHref({ kind: 'playlist', name: p.name }), tip_text: p.tip_text, away_text: p.away_text, dim: p.dim,
+    href: libraryHref({ kind: 'playlist', name: p.name }), tip_text: p.tip_text, state_text: p.state_text, dim: p.dim,
     dim_text: p.dim_text, favourite: p.favourite, reveal_path: p.reveal_path, match: null,
     lead: p.service ? 'service' : 'none', place, indent: false };
 }
-/** A folder's row, standing on its own: the folder outline, or the "!" while it is away (`away_text`). */
+/** A folder's row, standing on its own: the folder outline, or the "!" while it is away (`state_text`). */
 function folderRow(f: Sent & Pick<FolderRow, 'target' | 'name' | 'count' | 'path' | 'favourite' | 'around'>, key: string,
   place: Place): FolderRow {
   return { kind: 'folder', key, target: f.target, name: f.name, count: f.count, href: folderHref(f.path), path: f.path,
-    tip_text: f.tip_text, away_text: f.away_text, dim: f.dim, dim_text: f.dim_text, favourite: f.favourite,
-    reveal_path: f.reveal_path, around: f.around, match: null, lead: f.away_text ? 'warn' : 'folder', place, indent: false,
+    tip_text: f.tip_text, state_text: f.state_text, dim: f.dim, dim_text: f.dim_text, favourite: f.favourite,
+    reveal_path: f.reveal_path, around: f.around, match: null, lead: f.state_text ? 'warn' : 'folder', place, indent: false,
     fold: null, context: false, crate: null };
 }
 /** A folder is never dimmed: what the sidebar's folder rows leave unsaid (`Favourite` says it). */
@@ -208,7 +208,7 @@ function crateRow(c: SidebarCrate, hidden: boolean): FolderRow {
   return { ...row, lead: 'none', indent: true, crate: { hidden } };
 }
 function libraryFolderRow(f: SidebarLibraryFolder): FolderRow {
-  return folderRow({ ...f, ...NOT_DIMMED, count: f.files, away_text: null, around: [] }, f.target, 'folders');
+  return folderRow({ ...f, ...NOT_DIMMED, count: f.files, state_text: null, around: [] }, f.target, 'folders');
 }
 /** The key `browserClosed` holds for a folded watched folder. */
 export const watchedFoldKey = (path: string): string => `watched:${path}`;
@@ -227,24 +227,24 @@ export function favouriteOf(side: Sidebar, target: string): Favourite | null {
   const p = side.playlists.find((x) => x.target === target);
   if (p) {
     return { key: target, kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
-      path: null, state: 'here', tip_text: p.tip_text, away_text: null, dim: p.dim, dim_text: p.dim_text, hidden: false,
+      path: null, state: 'here', tip_text: p.tip_text, state_text: null, dim: p.dim, dim_text: p.dim_text, hidden: false,
       reveal_path: p.reveal_path, around: [] };
   }
   const folder = { key: target, kind: 'folder' as const, service: null, enabled: true, hidden: false, ...NOT_DIMMED };
   for (const w of side.watched) {
     if (w.target === target) {
       return { ...folder, name: w.name, count: w.files, path: w.path, state: w.state, tip_text: w.tip_text,
-        away_text: w.away_text, reveal_path: w.reveal_path, around: [] };
+        state_text: w.state_text, reveal_path: w.reveal_path, around: [] };
     }
     const c = w.crates.find((x) => x.target === target);
     if (c) {
       return { ...folder, name: c.label, count: c.files, path: c.path, state: w.state, tip_text: c.tip_text,
-        hidden: c.hidden, away_text: c.away_text, reveal_path: c.reveal_path, around: c.around };
+        hidden: c.hidden, state_text: c.state_text, reveal_path: c.reveal_path, around: c.around };
     }
   }
   const lib = side.library_folders.find((x) => x.target === target);
   return lib ? { ...folder, name: lib.name, count: lib.files, path: lib.path, state: 'here', tip_text: lib.tip_text,
-    away_text: null, reveal_path: lib.reveal_path, around: [] } : null;
+    state_text: null, reveal_path: lib.reveal_path, around: [] } : null;
 }
 
 /** The Favourites as `keys` orders them (a save not read back yet): the sidebar's own favourites where it has them,
@@ -290,7 +290,7 @@ export function browserList({ side, query, az, closed: storedClosed, shown = {},
     let key = p.target;
     for (let n = 2; seen.has(key); n++) key = `${p.target}#${n}`;
     seen.add(key);
-    return playlistRow({ ...p, away_text: null }, key, 'playlists');
+    return playlistRow({ ...p, state_text: null }, key, 'playlists');
   });
   if (az) playlists = [...playlists].sort(byName);
   playlists = kept(playlists);

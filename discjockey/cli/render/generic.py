@@ -29,18 +29,22 @@ TEXT = "_text"
 # collection row's addresses for Show in Finder and the switches around it, `reveal_path` and `around`, and the words
 # its crate search adds, `search_words`); and the window's short forms of numbers the page prints (the Library strip's
 # To-do words beside `to_do` and `not_lossless`, the count in the head over a playlist's other files). A raw fact whose
-# words are among these prints itself
+# words are among these prints itself. And a row's dimming (`dim`, `dim_text`): it says again what `enabled`,
+# `in_playlists` and `file_state` say
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
-                          "search_words", "to_do_text", "to_do_tip_text", "also_count_text"})
-# a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command;
-# a tip or a block no button has gets no column, and a button without a tip an empty cell
+                          "search_words", "to_do_text", "to_do_tip_text", "also_count_text", "dim", "dim_text"})
+# a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
+# under headings of their own; a tip or a block no button has gets no column, and a button without one an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
 BUTTON_DRAWING = frozenset({"id", "primary"})
+BUTTON_HEADERS = {"label": "Action", "tip_text": "What it does"}
 # fields that are not printed when they say the `message` of the same object word for word
 REPEATS_MESSAGE = frozenset({"blocked_text"})
 
 
-LABELS = {"dont_want": "Don't want it"}  # a field name whose words an apostrophe makes: Missing files' `all.dont_want`
+# a field name whose words the field name alone does not make (Missing files' `all.dont_want`, the sidebar's `todo` count)
+LABELS = {"dont_want": "Don't want it", "todo": "To-do", "to_do": "To-do", "in_todo": "In To-do",
+          "not_lossless_in_todo": "Not lossless in To-do"}
 
 
 def label(key: str) -> str:
@@ -49,6 +53,11 @@ def label(key: str) -> str:
         return LABELS[key]
     words = key.replace("_", " ").replace(".", " ").strip()  # a "." is a flattened object's key (`removal.action`)
     return words[:1].upper() + words[1:]
+
+
+def button_words(words: str) -> str:
+    """A button's words on a plain page, without the trailing "…" that says in the window that it asks first."""
+    return words.removesuffix("…")
 
 
 def scalar(value: object) -> str:
@@ -133,7 +142,9 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
                                             and k not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
-    return [(k, label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
+    headers = BUTTON_HEADERS if buttons and not verbose else {}
+    return [(k, headers[k] if k in headers else
+             label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
             for k in shown]
 
 
@@ -148,8 +159,11 @@ def _table(rows: Sequence[Mapping], *, verbose: bool, limit: int, offset: int,
 
 def _cell_of(row: Mapping, key: str, verbose: bool) -> str:
     """One cell: the words of a fact when its column stands for the words and this row has some, else the value."""
-    if not verbose and key == "tip_text" and row.get(key) is None and BUTTON_KEYS == frozenset(row):
-        return ""
+    if not verbose and BUTTON_KEYS == frozenset(row):
+        if key == "label":
+            return button_words(row[key])
+        if key in ("tip_text", "blocked_text") and row.get(key) is None:
+            return ""
     if not verbose and key.endswith(TEXT) and row.get(key) is None and key[:-len(TEXT)] in row:
         return cell(row[key[:-len(TEXT)]])
     return cell(row.get(key))
