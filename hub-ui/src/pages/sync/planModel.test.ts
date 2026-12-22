@@ -580,7 +580,7 @@ describe('playlists and folders in and out of the sync (issue 37)', () => {
     expect(switchTip('2019', { enabled: true, on: false, n: 3, running: false, under: 'Techno' }))
       .toBe('2019 · left out with Techno · switch Techno on first');
     expect(switchTip('2019', { enabled: true, on: true, n: 3, running: false, follows: 'Techno' }))
-      .toBe('2019 · not in the sidebar, so it goes with Techno');
+      .toBe('2019 · hidden, so it goes with Techno');
   });
 });
 

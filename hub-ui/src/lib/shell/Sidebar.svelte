@@ -20,6 +20,7 @@
   import { hub } from '../stores/hub';
   import { shownSync } from '../stores/follow';
   import { libraryTarget, link, route } from '../router';
+  import { count } from '../format';
   import { ExternalLink, NavIcon, Ring, tip } from '../components';
   import { player } from '../stores/player';
   import { ACTIVE_PHASES } from '../stores/run';
@@ -160,7 +161,9 @@
             data-test="todo-pill">{pill}</span>{/if}
         </span>
         <span class="t lab">{n.label}</span>
-        {#if n.key === 'todo'}{#if side?.todo_text}<span class="n num lab">{side.todo}</span>{/if}
+        <!-- the dot's words: the glyph is hidden from VoiceOver (in the rail the link's label says them) -->
+        {#if n.key === 'limits' && side?.limits_warning_text}<span class="sr-only">, {side.limits_warning_text}</span>{/if}
+        {#if n.key === 'todo'}{#if side?.todo_text}<span class="n num lab">{count(side.todo)}</span>{/if}
         {:else if n.key === 'sync'}{#if syncing?.total}<span class="n num lab">{syncing.index}/{syncing.total}</span>{/if}{/if}
       </a>
     {/each}
@@ -177,6 +180,7 @@
             <RowLead row={f} />
             <span class="t">{#each nameParts(f.name, null) as p, i (i)}{#if p.sep}<span class="sep">{p.text}</span>{:else}{p.text}{/if}{/each}</span>
             {#if f.dim}<span class="sr-only">, {f.dim_text}</span>{/if}
+            {#if f.state_text}<span class="sr-only">, {f.state_text}</span>{/if}
           </a>
         {/each}
       </div>

@@ -53,7 +53,8 @@ export type FolderRow = RowBase & {
   fold: { key: string; open: boolean } | null;
   /** while filtering: a watched folder listed only for its matching crates (never the highlighted row) */
   context: boolean;
-  /** a crate: out of the sidebar (shown only while filtering) */
+  /** a crate under its watched folder, or a favourite that is a hidden one; `hidden`: out of the sidebar's Folders,
+   *  so it has no switch of its own on Sync */
   crate: { hidden: boolean } | null;
   /** the folders it lies in, outer to inner (a crate only: Sync's switch goes by them) */
   around: Favourite['around'];
@@ -214,11 +215,15 @@ function libraryFolderRow(f: SidebarLibraryFolder): FolderRow {
 export const watchedFoldKey = (path: string): string => `watched:${path}`;
 
 /** A favourite as a row (the browser's Favourites and the full sidebar's shortcuts): a playlist with its logo, a
- *  folder with the folder outline (a pinned crate stands on its own), or the "!" while its drive is away. */
+ *  folder with the folder outline (a pinned crate stands on its own), or the "!" while its drive is away. A hidden
+ *  crate keeps being one, so on Sync it goes with its folder, as its row in the filter does. */
 export function favouriteRow(f: Favourite): CollectionRow {
   const key = `fav:${f.key}`;
-  return f.kind === 'playlist' ? playlistRow({ ...f, target: f.key, songs: f.count, favourite: true }, key, 'favourites')
-    : folderRow({ ...f, target: f.key, path: f.path!, favourite: true }, key, 'favourites');
+  if (f.kind === 'playlist') {
+    return playlistRow({ ...f, target: f.key, songs: f.count, favourite: true }, key, 'favourites');
+  }
+  const row = folderRow({ ...f, target: f.key, path: f.path!, favourite: true }, key, 'favourites');
+  return f.hidden ? { ...row, crate: { hidden: true } } : row;
 }
 
 /** The favourite a target would be, made from the sidebar's own rows (a pin saved a moment ago and not read back
@@ -453,12 +458,15 @@ export type MenuAction = 'open' | 'play' | 'fav-add' | 'fav-remove' | 'hide' | '
 export type MenuEntry = { action: MenuAction; label: string; note?: string };
 export const HIDE_NOTE = 'Settings brings it back';
 
-/** The menu of a row. Add or Remove goes by the row's `favourite`, unless a Favourites order saved a moment ago is
+/** The menu of a row. Sync's column (`switching`) offers no Open: nothing there leads to Library, and its rows are
+ *  switches (issue 37). Add or Remove goes by the row's `favourite`, unless a Favourites order saved a moment ago is
  *  not read back yet (`pending`: that order decides). Hide only on a crate under its watched folder (a favourite stays
  *  a favourite; its row there has no Hide), and on a hidden crate the filter lists, Show in sidebar; Show in Finder
  *  only where the engine sends a folder to show (`reveal_path`). */
-export function menuFor(row: ViewRow | CollectionRow, pending: readonly string[] | null): MenuEntry[] {
-  const out: MenuEntry[] = [{ action: 'open', label: 'Open' }, { action: 'play', label: 'Play' }];
+export function menuFor(row: ViewRow | CollectionRow, pending: readonly string[] | null,
+  switching = false): MenuEntry[] {
+  const out: MenuEntry[] = switching ? [] : [{ action: 'open', label: 'Open' }];
+  out.push({ action: 'play', label: 'Play' });
   if (row.kind === 'view') return out;
   const favourite = pending ? pending.includes(row.target) : row.favourite;
   out.push(favourite ? { action: 'fav-remove', label: 'Remove from favourites' }
@@ -470,6 +478,14 @@ export function menuFor(row: ViewRow | CollectionRow, pending: readonly string[]
   if (row.reveal_path !== null) out.push({ action: 'finder', label: 'Show in Finder' });
   return out;
 }
+/** Where keyboard focus goes after a menu pick, the first of these rows that is listed: the row the menu acted on;
+ *  if the pick removed it (Remove from favourites, Hide from sidebar), the collection's other row, then the folders
+ *  around it from the nearest out. */
+export function focusAfterMenu(row: ViewRow | CollectionRow): string[] {
+  const around = row.kind === 'folder' ? row.around.map((f) => f.target).reverse() : [];
+  return [row.key, row.target, ...around];
+}
+
 /** The library view a row's Play starts from (its own order, every file there). */
 export function playCall(row: ViewRow | CollectionRow): { view: LibraryView; key: string | null } {
   if (row.kind === 'view') return { view: row.target === UNLISTED ? 'unlisted' : 'all', key: null };

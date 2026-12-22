@@ -5,7 +5,7 @@ import { parseHash } from '../router';
 import {
   EDGE_TIP, HANDOFF, browserList, currentTarget, edgeValueText, filterText, fold, highlightOf, matchName, moveHighlight,
   rowByKey, rowId, searchTracksHref, sortTip, toggleClosed,
-  LANDING_TEXT, addFavourite, dropFavourite, removeFavourite, stepFavourite, dropIndex, inDropZone, dropSpring, favouriteOf, favouriteRow, favouritesIn, folderHref, menuFor,
+  LANDING_TEXT, addFavourite, dropFavourite, removeFavourite, stepFavourite, dropIndex, inDropZone, dropSpring, favouriteOf, favouriteRow, favouritesIn, focusAfterMenu, folderHref, menuFor,
   moveKey, nameParts, playCall, watchedFoldKey, type CollectionRow, type FolderRow, noMatch,
 } from './browserModel';
 
@@ -386,6 +386,15 @@ describe('Favourites', () => {
       expect(favouriteOf(full, r.target), r.target).toEqual(hidden ? { ...engine, tip_text: r.tip_text } : engine);
     }
   });
+  it('lets a hidden crate\'s favourite go with its folder, like its row in the filter', () => {
+    const [, filtered] = folders({ query: 'edits' });
+    const fav = favouriteRow(favouriteOf(full, `folder:${RB}/Edits`)!) as FolderRow;
+    expect([fav.crate, fav.around]).toEqual([filtered.crate, filtered.around]);
+    expect(fav.crate).toEqual({ hidden: true });
+    expect(menuFor(fav, null).map((m) => m.action)).toEqual(['open', 'play', 'fav-remove', 'finder']);
+    const shown = favouriteRow(favouriteOf(full, `folder:${RB}/DJ/Hardtechno`)!) as FolderRow;
+    expect(shown.crate).toBeNull();
+  });
   it('makes the full sidebar\'s shortcuts from the same rows', () => {
     const r = favouriteRow(favs.favourites[0]);
     expect(r).toMatchObject({ name: 'Hard_Bounce', href: '#/library/playlist/Hard_Bounce', lead: 'service' });
@@ -482,6 +491,20 @@ describe('the right-click menu', () => {
     expect(words(below)[2]).toBe('Remove from favourites');
     expect(words(below, [])[2]).toBe('Add to favourites');
     expect(words(pl, ['playlist:b'])[2]).toBe('Remove from favourites');
+  });
+  it('offers no Open in Sync\'s column, where nothing leads to Library, and the rest as in Library', () => {
+    for (const r of [pl, byName('Hardtechno'), byName('Old_Sets'), favouriteRow(favouriteOf(full, 'playlist:b')!)]) {
+      expect(menuFor(r, null, true)).toEqual(menuFor(r, null).filter((m) => m.action !== 'open'));
+      expect(menuFor(r, null, true).map((m) => m.action)).not.toContain('open');
+    }
+  });
+  it('sends the focus to the row the menu acted on, else the collection\'s other row, else the folders around it', () => {
+    const fav = favouriteRow(favouriteOf(full, `folder:${RB}/DJ/Hardtechno/2019`)!);
+    const [own, parent, watched] = [`folder:${RB}/DJ/Hardtechno/2019`, `folder:${RB}/DJ/Hardtechno`, `folder:${RB}`];
+    expect(focusAfterMenu(fav)).toEqual([`fav:${own}`, own, parent, watched]);
+    expect(focusAfterMenu(byName('Hardtechno › 2019'))).toEqual([own, own, parent, watched]);
+    expect(focusAfterMenu(favouriteRow(favouriteOf(full, 'playlist:b')!))).toEqual(['fav:playlist:b', 'playlist:b']);
+    expect(focusAfterMenu(l.views[0])).toEqual(['view:all', 'view:all']);
   });
   it('offers no Show in Finder for a playlist without a folder yet', () => {
     expect(words({ ...pl, reveal_path: null })).toEqual(['Open', 'Play', 'Add to favourites']);

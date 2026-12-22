@@ -30,8 +30,9 @@
   //
   // The right-click menu (I7): Open · Play · Add to favourites / Remove from favourites · Hide from sidebar (a crate
   // under its watched folder; "Settings brings it back"; a hidden one the filter found offers Show in sidebar) · Show in
-  // Finder (where the folder is inside the music folder). The row it acts on wears the orange ring while it is open.
-  // Shift-F10 or the menu key opens it from the keyboard.
+  // Finder (where the engine sends a folder to show). The row it acts on wears the orange ring while it is open.
+  // Shift-F10 or the menu key opens it from the keyboard; after a pick there the focus goes back to that row, or, when
+  // the pick removed it, to the next row of the same collection or a folder around it (`focusAfterMenu`).
   //
   // For a screen reader the filter is a combobox over the rows: while filtering the list is a listbox, each row an
   // option with its own id (`bc-…`), and the field's `aria-activedescendant` names the highlighted one, so ↑ ↓ are
@@ -45,8 +46,9 @@
   // has no hand-off. A collection left out dims its lead and name (dim means switched off); a playlist switched off on
   // the Playlists page keeps its half-strength row and a switch that can't turn on. A folder switched off takes the
   // crates in it along (their switches show off and can't turn on, each keeping its own setting); a crate hidden from
-  // the sidebar (listed only by the filter) has no switch of its own and goes with its folder. While a sync runs the
-  // switches hold (its plan is set). The right-click menu and Favourites' drag are Library's.
+  // the sidebar (listed by the filter, or as a favourite) has no switch of its own and goes with its folder. While a
+  // sync runs the switches hold (its plan is set). The right-click menu and Favourites' drag work as in Library, but the
+  // menu has no Open (it leads to Library), and a menu closes when the page changes.
   import { tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
@@ -68,9 +70,9 @@
   import type { MenuItem } from '../components/ContextMenu.svelte';
   import {
     HANDOFF, LANDING_TEXT, addFavourite, browserList, currentTarget, dropFavourite, dropIndex, dropSpring, favouritesIn,
-    inDropZone, foldWatchedTip, highlightOf, menuFor, moveHighlight, nameParts, playCall, removeFavourite, rowByKey, rowId,
-    sortTip, stepFavourite, toggleClosed, type BrowserRow, type CollectionRow, type FavouriteEdit, type MenuAction,
-    type Match, type ViewRow,
+    focusAfterMenu, inDropZone, foldWatchedTip, highlightOf, menuFor, moveHighlight, nameParts, playCall,
+    removeFavourite, rowByKey, rowId, sortTip, stepFavourite, toggleClosed, type BrowserRow, type CollectionRow,
+    type FavouriteEdit, type MenuAction, type Match, type ViewRow,
   } from './browserModel';
   import RowLead from './RowLead.svelte';
 
@@ -146,11 +148,15 @@
     clear();
     if (r.kind !== 'handoff') input?.blur();
   }
-  function enter(r: BrowserRow) {
-    // Sync: Enter flips the highlighted switch; the filter stays, so the next one is a few keys away
-    if (onSync && r.kind !== 'handoff' && r.kind !== 'view') return flipSync(r);
+  function open(r: BrowserRow) {
     opened(r);
     void go(r.href);
+  }
+  /** Enter in the filter. */
+  function enter(r: BrowserRow) {
+    // Sync: it flips the highlighted switch; the filter stays, so the next one is a few keys away
+    if (onSync && r.kind !== 'handoff' && r.kind !== 'view') return flipSync(r);
+    open(r);
   }
 
   function keydown(e: KeyboardEvent) {
@@ -281,16 +287,27 @@
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     showMenu(row, r.left + 24, r.bottom, true);
   }
-  const menuItems = $derived<MenuItem[]>(menu ? menuFor(menu.row, menu.pending).map((m) => ({
+  // a menu belongs to the page it opened on (Sync's offers no Open), and the column stands across them: a page change by
+  // key (⌘2, ⌘6) closes it
+  const page = $derived($route.name);
+  $effect(() => {
+    void page;
+    menu = null;
+  });
+  const menuItems = $derived<MenuItem[]>(menu ? menuFor(menu.row, menu.pending, onSync).map((m) => ({
     label: m.label, note: m.note ?? null, test: `browser-menu-${m.action}`, onpick: () => pick(m.action) })) : []);
-  /** Focus goes back to the row a keyboard-opened menu acted on (Esc, a pick), so the next key starts there. A click
-   *  elsewhere (focus already on something else) is left alone. */
+  /** Focus goes back to the row a keyboard-opened menu acted on (Esc, a pick), so the next key starts there; when the
+   *  pick removed that row, to the nearest one still listed (`focusAfterMenu`), else the filter field. A click elsewhere
+   *  (focus already on something else) is left alone. */
   async function returnFocus(m: NonNullable<typeof menu>) {
     if (!m.keys) return;
     const a = document.activeElement;
     if (a && a !== document.body && !a.closest('[role=menu]')) return;
     await tick();
-    scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(m.row.key)}"]`)?.focus();
+    const next = focusAfterMenu(m.row)
+      .map((key) => scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`))
+      .find((el) => !!el);
+    (next ?? input)?.focus();
   }
   function closeMenu() {
     const m = menu;
@@ -303,7 +320,7 @@
     menu = null;
     if (!m || !row) return;
     void returnFocus(m);
-    if (action === 'open') enter(row);
+    if (action === 'open') open(row);
     else if (action === 'play') void play(row);
     else if (row.kind === 'view') return;
     else if (action === 'fav-add') { showFavourites(); void saveFavs(addFavourite(favKeys, row.target)); }

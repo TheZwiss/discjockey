@@ -2467,6 +2467,13 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
+   "at": "focusAfterMenu",
+   "count": 1,
+   "reason": "focus",
+   "why": "§8.2 focus: the rows keyboard focus may go to after a menu pick (the acted-on row, else one still listed for its collection or around it, by the sent around)"
+  },
+  {
+   "file": "src/lib/shell/browserModel.ts",
    "at": "foldChar",
    "count": 1,
    "reason": "draft",
