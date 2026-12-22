@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -27,7 +27,7 @@ import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
-import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, failed as fail, jobFinished,
+import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, musicMissing, failed as fail, jobFinished,
   notConnected } from './problemWords';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
@@ -1396,13 +1396,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         return fail('refused', BAD_FAVOURITES);
       }
       if (op === 'move' || to !== null) {
-        if (keys.length !== 1) return badArgs(FAVOURITE_MOVE_ONE);
+        if (keys.length !== 1) return badArgs(op === 'move' ? FAVOURITE_MOVE_ONE : FAVOURITE_ONE_PLACE);
         if (to === null || !Number.isInteger(to) || to < 1) return badArgs(FAVOURITE_TO);
       }
       if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
       const resolving = new Set(sidebarOf({ ...s, favourites: [...s.favourites, ...keys] }, 0, false).favourites.map((f) => f.key));
       const edited = editedFavourites(op, s.favourites, [...new Set(keys)], to, resolving,
-        (key) => favouriteName(s.playlists, key), (key) => s.playlists.find((p) => fold(`folder:Library/${p.folder}`) === fold(key))?.folder ?? null);
+        (key) => favouriteName(s.playlists, key));
       if ('refusal' in edited) return edited.refusal === 'refused' ? fail('refused', edited.message) : badArgs(edited.message, 'unknown_id');
       const [next, changed, unchanged, place] = edited;
       s.favourites = next;
@@ -2069,9 +2069,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     (h as any)[k] = (...args: unknown[]) => {
       const music = s.setup.music;
       if (music.state === 'ok') return real(...args);
-      return Promise.resolve(fail('no_library', music.state === 'missing'
-        ? `Your music folder isn't there: ${music.path}. Connect the drive it is on, or choose another folder.`
-        : NOT_CHOSEN));
+      return Promise.resolve(fail('no_library', music.state === 'missing' ? musicMissing(music.path!) : NOT_CHOSEN));
     };
   }
 

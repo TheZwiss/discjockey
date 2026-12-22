@@ -2579,7 +2579,7 @@ def test_a_save_that_fails_for_any_other_reason_than_a_lock_does_not_say_try_aga
         return write
     for error in (sqlite3.DatabaseError("file is not a database"),
                   sqlite3.OperationalError("attempt to write a readonly database")):
-        monkeypatch.setattr(db, "store_favourites", fail(error))
+        monkeypatch.setattr(db, "_write_favourites", fail(error))
         answer = api.edit_favourites("add", [f"folder:{folder}/Hard"])
         assert (answer["ok"], answer["kind"]) == (False, "config_invalid"), error
         assert "Try again" not in answer["message"]

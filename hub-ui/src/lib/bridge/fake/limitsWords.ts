@@ -91,7 +91,7 @@ const SIGNAL_BAD: Record<AnySignalKind, string> = {
   search_failed: 'Search failed',
   download_rejected: 'Download refused',
   preview_only: 'Preview-only file',
-  duration_mismatch: 'Length didn’t match',
+  duration_mismatch: "Length didn't match",
   auto_stop: 'Paused',
   cookies_unreadable: 'Browser login not readable',
   bot_check: '“Not a bot” check',

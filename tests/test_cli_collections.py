@@ -13,7 +13,7 @@ import sqlite3
 
 import pytest
 from hub_helpers import choose_music, fake_import, make_api, music_root
-from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
+from test_cli_upgrade import cmd, inline_workers, run, run_json  # noqa: F401 - fixtures
 
 from discjockey import db
 from discjockey import playlists_file as pf
@@ -76,7 +76,7 @@ def test_add_appends_in_typed_order_and_a_second_add_changes_nothing(lib, api, m
         "add", [techno, house], [], None)
     assert answer["favourites"] == stored(paths) == [rows["Powertrance"], rows["Hard_Bounce"], techno, house]
     assert answer["total"] == 4
-    monkeypatch.setattr(db, "store_favourites", lambda *a, **k: pytest.fail("an unchanged list was written"))
+    monkeypatch.setattr(db, "_write_favourites", lambda *a, **k: pytest.fail("an unchanged list was written"))
     again = edit(api, "add", house, rows["Powertrance"])
     assert (again["ok"], again["changed"], again["unchanged"], again["total"]) == (True, [], [house, rows["Powertrance"]], 4)
     assert stored(paths) == answer["favourites"]
@@ -105,6 +105,28 @@ def test_a_stored_key_whose_place_is_gone_is_unchanged_by_add_and_can_be_removed
     assert stored(paths) == [rows["Powertrance"]] and answer["total"] == 1
 
 
+def test_the_list_is_read_inside_the_write_transaction(lib, api, monkeypatch):
+    """Two writers at once (the window and a Terminal) must not both read the old list: while the list is read, no other
+    connection can start a write."""
+    paths, rows = lib
+    read, seen = db.favourites, []
+
+    def read_while_another_tries(conn):
+        other = sqlite3.connect(str(paths.db_file), timeout=0, isolation_level=None)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            other.execute("ROLLBACK")
+            seen.append("free")
+        except sqlite3.OperationalError as e:
+            seen.append(str(e))
+        finally:
+            other.close()
+        return read(conn)
+
+    monkeypatch.setattr(db, "favourites", read_while_another_tries)
+    assert edit(api, "add", rows["Powertrance"])["ok"] and seen == ["database is locked"]
+
+
 # --- edit_favourites: move ---
 
 def test_move_counts_the_places_among_the_listed_favourites_and_gone_keys_keep_theirs(lib, api):
@@ -126,7 +148,7 @@ def test_a_move_to_the_place_a_favourite_has_already_writes_nothing(lib, api, mo
     paths, rows = lib
     power, bounce = rows["Powertrance"], rows["Hard_Bounce"]
     stored(paths, [power, "folder:/Volumes/Away/Old", bounce])
-    monkeypatch.setattr(db, "store_favourites", lambda *a, **k: pytest.fail("an unchanged list was written"))
+    monkeypatch.setattr(db, "_write_favourites", lambda *a, **k: pytest.fail("an unchanged list was written"))
     for to, key in ((1, power), (2, bounce), (9, bounce)):
         answer = edit(api, "move", key, to=to)
         assert (answer["ok"], answer["changed"], answer["unchanged"], answer["place"], answer["total"]) == (
@@ -154,7 +176,7 @@ def test_add_to_the_place_a_favourite_has_already_writes_nothing(lib, api, monke
     paths, rows = lib
     power, bounce = rows["Powertrance"], rows["Hard_Bounce"]
     stored(paths, [power, bounce])
-    monkeypatch.setattr(db, "store_favourites", lambda *a, **k: pytest.fail("an unchanged list was written"))
+    monkeypatch.setattr(db, "_write_favourites", lambda *a, **k: pytest.fail("an unchanged list was written"))
     answer = edit(api, "add", bounce, to=5)
     assert (answer["ok"], answer["changed"], answer["unchanged"], answer["place"]) == (True, [], [bounce], 2)
     assert said(api, "edit_favourites", answer) == "Hard_Bounce is favourite 2 of 2 already. Nothing was changed."
@@ -175,17 +197,22 @@ def test_every_refusal_of_a_favourites_edit_has_its_words_and_reason(lib, api):
     stored(paths, [power, bounce, "folder:/Volumes/Away/Old"])
     before = stored(paths)
 
-    def refused(answer, outcome, reason, words):
+    def refused(answer, outcome, reason, words, run=None):
         assert (answer["ok"], answer["outcome"], answer["reason"], answer["message"]) == (False, outcome, reason, words)
+        assert [n["run"] for n in answer["next"]] == ([] if run is None else [run])
+        assert "`" not in words  # the window shows these: a command is in `next`
         assert stored(paths) == before
 
     refused(edit(api, "swap", power), "bad_args", "usage", engine_words.FAVOURITE_OP)
-    refused(edit(api, "add", power, bounce, to=1), "bad_args", "usage", engine_words.FAVOURITE_MOVE_ONE)
+    refused(edit(api, "add", power, bounce, to=1), "bad_args", "usage", engine_words.FAVOURITE_ONE_PLACE)
+    refused(edit(api, "add", "folder:Library/Hard_Bounce", to=2), "bad_args", "unknown_id",
+            engine_words.FAVOURITE_NOT_A_PLACE.format(name="Hard_Bounce"),
+            "library favourites add playlist:Hard_Bounce --to 2")
     refused(edit(api, "add", power, to=0), "bad_args", "usage", engine_words.FAVOURITE_TO)
     refused(edit(api, "add", "folder:Library/Nope", to=1), "bad_args", "unknown_id",
             engine_words.FAVOURITE_NOT_A_PLACE.format(name="Nope"))
     refused(edit(api, "add", "folder:/Volumes/Away/Old", to=1), "refused", "refused",
-            engine_words.FAVOURITE_AWAY.format(name="Old"))
+            engine_words.FAVOURITE_AWAY.format(name="Old"), "library favourites remove folder:/Volumes/Away/Old")
     refused(edit(api, "remove", power, to=1), "bad_args", "usage", engine_words.FAVOURITE_OP)
     refused(edit(api, "move", power, bounce, to=1), "bad_args", "usage", engine_words.FAVOURITE_MOVE_ONE)
     refused(edit(api, "move", power), "bad_args", "usage", engine_words.FAVOURITE_TO)
@@ -193,7 +220,7 @@ def test_every_refusal_of_a_favourites_edit_has_its_words_and_reason(lib, api):
     refused(edit(api, "move", f"folder:{paths.root.parent}/Crate/House", to=1), "bad_args", "unknown_id",
             engine_words.FAVOURITE_NOT_STORED.format(name="House"))
     refused(edit(api, "move", "folder:/Volumes/Away/Old", to=1), "refused", "refused",
-            engine_words.FAVOURITE_AWAY.format(name="Old"))
+            engine_words.FAVOURITE_AWAY.format(name="Old"), "library favourites remove folder:/Volumes/Away/Old")
     for bad in (["x:y"], [3], "playlist:x", None):  # no list of keys at all: only `call` can send it
         refused(api.edit_favourites("add", bad), "refused", "refused", BAD_FAVOURITES)
 
@@ -246,9 +273,9 @@ def test_favourites_add_answers_an_absolute_library_folder_as_it_answers_the_rel
         assert answers[0][0] == answers[1][0] == BAD_ARGS
         assert answers[0][1]["reason"] == answers[1][1]["reason"] == "unknown_id"
         assert answers[0][1]["message"] == answers[1][1]["message"], name
-        said = answers[0][1]["message"]
-        assert said.startswith(engine_words.FAVOURITE_NOT_A_PLACE.format(name=name))
-        assert said.endswith(" Say playlist:Hard_Bounce for it.") == (name == "Hard_Bounce")  # only a playlist's own folder
+        assert answers[0][1]["message"] == engine_words.FAVOURITE_NOT_A_PLACE.format(name=name)
+        redo = [] if name == "Empty" else [cmd("library favourites add playlist:Hard_Bounce")]  # only a playlist's own folder
+        assert [n["run"] for n in answers[0][1]["next"]] == redo
     assert stored(paths) == before
 
 
@@ -390,8 +417,8 @@ def test_the_refusals_of_the_favourites_commands_are_bad_args_with_their_words(l
     for argv, reason, words in (
             (["add", "all"], "usage", engine_words.FAVOURITE_WORDS),
             (["add", "folder:Library/Hard_Bounce"], "unknown_id",
-             engine_words.FAVOURITE_NOT_A_PLACE.format(name="Hard_Bounce")
-             + " Say playlist:Hard_Bounce for it."),
+             engine_words.FAVOURITE_NOT_A_PLACE.format(name="Hard_Bounce")),
+            (["add", "playlist:Hard_Bounce", "playlist:Powertrance", "--to", "1"], "usage", engine_words.FAVOURITE_ONE_PLACE),
             (["move", "playlist:Hard_Bounce", "playlist:Powertrance", "--to", "1"], "usage", engine_words.FAVOURITE_MOVE_ONE),
             (["move", "playlist:Hard_Bounce", "--to", "0"], "usage", engine_words.FAVOURITE_TO),
             (["move", house, "--to", "1"], "unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name="House"))):

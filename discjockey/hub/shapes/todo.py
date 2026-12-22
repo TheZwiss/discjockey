@@ -508,9 +508,8 @@ class TrackDetail(TrackRow):
                                              "without one.")]
     source_how_text: Annotated[str | None, F("How the source was found, in words (\"found by ISRC\"); null when "
                                              "`source_how` is.")]
-    quality_text: Annotated[str | None, F("What the quality class means, beside the badge (\"hard to hear\" where the "
-                                          "badge already says LOSSY, \"sound not checked yet\"); null for a class "
-                                          "without words.")]
+    quality_text: Annotated[str, F("What the quality class means, beside the badge (\"hard to hear\" where the "
+                                   "badge already says LOSSY, \"sound not checked yet\").")]
     file_state_text: Annotated[str | None, F("Why the file isn't there (\"Offline: connect the drive\"); null when it "
                                              "is, or without one.")]
 

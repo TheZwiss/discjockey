@@ -2549,12 +2549,26 @@ def favourites(conn: sqlite3.Connection) -> list[str]:
     return [key for (key,) in conn.execute("SELECT key FROM favourites ORDER BY position")]
 
 
-def store_favourites(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
-    """Stores the Favourites list `keys` (no key twice) in its order, in place of the one stored, in one
-    transaction."""
+def change_favourites(conn: sqlite3.Connection, change: Callable[[list[str]], Sequence[str]]) -> list[str]:
+    """Hands the stored Favourites list to `change` and stores what it answers (no key twice) in its place, the read and
+    the write in one transaction: a second writer waits, and reads what this one wrote. A list that comes out as it was
+    is not written; a raise from `change` stores nothing. Answers the list."""
     with transaction(conn):
-        conn.execute("DELETE FROM favourites")
-        conn.executemany("INSERT INTO favourites (position, key) VALUES (?, ?)", list(enumerate(keys)))
+        stored = favourites(conn)
+        new = list(change(stored))
+        if new != stored:
+            _write_favourites(conn, new)
+    return new
+
+
+def store_favourites(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
+    """Stores the Favourites list `keys` (no key twice) in its order, in place of the one stored."""
+    change_favourites(conn, lambda _: keys)
+
+
+def _write_favourites(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
+    conn.execute("DELETE FROM favourites")
+    conn.executemany("INSERT INTO favourites (position, key) VALUES (?, ?)", list(enumerate(keys)))
 
 
 def crate_overrides(conn: sqlite3.Connection) -> dict[str, bool]:

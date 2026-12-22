@@ -245,18 +245,44 @@ LIKED_NEEDS_LOGIN = "Sign in to YouTube first: Discjockey reads your Liked music
 CALL: contextvars.ContextVar[tuple[str, dict] | None] = contextvars.ContextVar("bridge_call", default=None)
 
 
+def _moves_on(kind: str, error: BaseException | None, service: str | None) -> list[dict]:
+    """The command line's `next` of a problem whose raiser named none. Its message names no command, since the window
+    shows it too: what moves on follows from the kind and the playlist `service` with the problem."""
+    steps = []
+    if str(error).endswith(qobuz.UPDATE_TOOLS):
+        steps.append({"run": "tools update", "why": engine_words.TOOLS_UPDATE_WHY})
+        service = "qobuz"
+    if service == "qobuz" or isinstance(error, QobuzNotSetUp):
+        if kind not in ("offline", "playlist_unreadable"):  # a playlist or a network problem needs no new login
+            steps.append(HubApi._qobuz_login_next())
+    elif service == "spotify" and kind in ("not_set_up", "login_expired"):
+        if kind == "not_set_up":
+            steps.append({"run": "login spotify --client-id '<Client ID>'", "why": engine_words.SPOTIFY_APP_WHY})
+        steps.append(HubApi._spotify_sign_in_next())
+    elif kind == "not_set_up" and service is None and isinstance(error, (config.ConfigError, run.SetupProblem)):
+        steps.append({"run": "playlist add <link>", "why": engine_words.FIRST_PLAYLIST_WHY})  # playlists.txt's
+    return steps
+
+
+def _problem_fields(kind: str, error: BaseException | None, service: str | None) -> dict:
+    """`outcomes.problem_fields` with the `next` that `_moves_on` finds where the error carries none."""
+    fields = problem_fields(kind, error)
+    return {**fields, "next": fields["next"] or _moves_on(kind, error, service)}
+
+
 def _failed(kind: str, message: str, error: BaseException | None = None, *, service: str | None = None,
             setting: str | None = None) -> dict:
     """The one maker of a problem's failed answer: what the window reads (`kind`, `message`, `said`, the playlist
     service and the Settings choice when one caused it) and the command line's fields (`outcomes.problem_fields`)."""
     return {"ok": False, "kind": kind, "message": message, "said": engine_words.problem_words(kind, message, service),
             **({"service": service} if service else {}), **({"setting": setting} if setting else {}),
-            **problem_fields(kind, error)}
+            **_problem_fields(kind, error, service)}
 
 
 def _bad_args(message: str, reason: str, next: Iterable[Mapping] = ()) -> dict:
-    """A typed id or word that names nothing: the command line's own answer (the window never sends one, so it has no
-    `said`)."""
+    """A typed id or word that names nothing: the command line's own answer, without `said`. The window sends one only
+    when a place went away between its read of the sidebar and a press (`edit_favourites`), and then shows `message`, so
+    a message names no command: `next` does."""
     return {"ok": False, "kind": "bad_args", "message": message, "outcome": "bad_args", "reason": reason,
             "next": list(next), "person_steps": [], "data": None}
 
@@ -1740,7 +1766,7 @@ class HubApi:
             raise ValueError(BAD_FAVOURITES)
         if op == "move" or to is not None:
             if len(keys) != 1:
-                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE)
+                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE if op == "move" else engine_words.FAVOURITE_ONE_PLACE)
             if isinstance(to, bool) or not isinstance(to, int) or to < 1:
                 raise BadId("usage", engine_words.FAVOURITE_TO)
         if not self._paths.db_file.exists():
@@ -1754,16 +1780,14 @@ class HubApi:
             return next((r.folder for r in rows if fold(key) == fold(f"folder:Library/{r.folder}")), None)
         answer: dict = {}
 
-        def save(conn):
-            stored = db.favourites(conn)
+        def change(stored: list[str]) -> list[str]:
             new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
                                                                     resolving, name, playlist_of)
-            if new != stored:
-                db.store_favourites(conn, new)
             answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
                            "total": sum(1 for k in new if k in resolving)})
+            return new
 
-        self._brief_write(save)
+        self._brief_write(lambda conn: db.change_favourites(conn, change))
         return answer
 
     @staticmethod
@@ -1780,17 +1804,21 @@ class HubApi:
             fresh = [k for k in keys if k not in stored]
             for key in fresh:
                 if key not in resolving:
-                    words = engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key))
-                    if (playlist := playlist_of(key)) is not None:
-                        words += engine_words.FAVOURITE_SAY_PLAYLIST.format(playlist=playlist)
-                    raise BadId("unknown_id", words)
+                    redo = []
+                    if (playlist := playlist_of(key)) is not None:  # the playlist that uses the folder is the favourite
+                        place = [] if to is None else ["--to", str(to)]
+                        redo = [{"run": shlex.join(["library", "favourites", "add", f"playlist:{playlist}", *place]),
+                                 "why": engine_words.FAVOURITE_PLAYLIST_WHY}]
+                    raise BadId("unknown_id", engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key)), redo)
             if to is None:
                 return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
         key = keys[0]
         if op == "move" and key not in stored:
             raise BadId("unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name=name(key)))
         if key not in resolving:
-            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused")
+            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused",
+                            next=[{"run": shlex.join(["library", "favourites", "remove", key]),
+                                   "why": engine_words.FAVOURITE_REMOVE_WHY}])
         new, place = HubApi._favourite_placed(stored, key, to, resolving)
         return new, [key] if new != stored else [], [] if new != stored else [key], place
 
@@ -4691,8 +4719,8 @@ class HubApi:
                                      message=done.get("message") or words.get("message") or None,
                                      data={**result, **(words.get("data") or {})}, next=words.get("next") or (),
                                      person_steps=words.get("person_steps") or (), job=job_id)
-        fields = outcomes.problem_fields(done.get("problem") or "crashed", job.error)
         service = service_of(job.error)  # whoever watches the job from another process heads it by the service too
+        fields = _problem_fields(done.get("problem") or "crashed", job.error, service)
         data = {**result, **(words.get("data") or {}), **(fields["data"] or {}),
                 **({"service": service} if service else {})} or None
         return outcomes.envelope(command, fields["outcome"], reason=fields["reason"], message=done.get("message"),
@@ -5019,6 +5047,8 @@ class HubApi:
             steps = self._phase_steps(data["auto_upgrade"])
             out["data"].update(steps.get("data") or {})
             out.update({key: steps[key] for key in ("next", "person_steps") if steps.get(key)})
+        if "upgrade_ready" in counts:  # the report's heading names no command (the window opens the report)
+            out["next"] = [*out.get("next", ()), {"run": "upgrade list", "why": engine_words.UPGRADES_WAIT_WHY}]
         return out
 
     def _phase_steps(self, block: dict) -> dict:
@@ -5129,15 +5159,21 @@ class HubApi:
         return out
 
     def _undo_words(self, result: dict) -> dict:
-        """`track undo`: how many tracks went back; each track that now has its better version waiting again is
-        `upgrade list`'s."""
+        """`track undo` and `batch undo`: how many tracks went back. What to run next: `upgrade list` when a track has
+        its better version waiting again, and `batch undo` of each later batch that did a track since (`NEWER_BATCH`)."""
         undone = [r["track"] for r in result["results"] if r.get("state") == "undone"]
         total = len(result["results"])
         out: dict = {"message": f"{len(undone)} of {total} {'track' if total == 1 else 'tracks'} undone."}
         tracks = library.load_state(self._paths)["tracks"] if self._paths and undone else {}
+        next_ = []
         if any((tracks.get(t) or {}).get("upgrade") for t in undone):
-            out["next"] = [{"run": "upgrade list", "why": "the better versions wait there again"}]
-        return out
+            next_.append({"run": "upgrade list", "why": "the better versions wait there again"})
+        newer = [r["track"] for r in result["results"] if r.get("reason") == "newer_batch"]
+        if newer and self._paths:
+            with db.connect(self._paths.db_file, read_only=True) as conn:
+                later = dict.fromkeys(found[0] for t in newer if (found := db.aiff_item_of(conn, t)) is not None)
+            next_ += [{"run": f"batch undo aiff:{b}", "why": engine_words.UNDO_LATER_WHY} for b in later]
+        return {**out, **({"next": next_} if next_ else {})}
 
     def _checked_words(self, result: dict) -> dict:
         """`check done`: a row per track (`done`, or `skipped` when it had nothing to check), what the answer says:

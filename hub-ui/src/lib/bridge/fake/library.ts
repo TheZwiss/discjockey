@@ -13,6 +13,7 @@ import { needsSetting } from './liked';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm, tracksCount } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
 import { dayMonth } from './limitsWords';
+import { tooManyText } from './importWords';
 import {
   SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, todoGroup, inMissingGroup, trackRow, todoListed,
   type FakeState, type FakeTrack,
@@ -413,12 +414,13 @@ export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): 
 // words.FAVOURITE_*: the refusals of `edit_favourites`
 export const FAVOURITE_OP = 'Say add, remove or move; remove takes no place (--to N).';
 export const FAVOURITE_MOVE_ONE = 'Move one favourite at a time: name one playlist or folder, and --to N.';
+export const FAVOURITE_ONE_PLACE = 'A place takes one favourite: name one playlist or folder with --to N.';
 export const FAVOURITE_TO = '--to counts from 1, the first favourite.';
 const notAPlace = (name: string): string =>
   `${name} can't be a favourite: a favourite is a playlist, a Library folder that no playlist uses, a watched folder or a folder inside one.`;
 const notStored = (name: string): string => `${name} is not one of your favourites.`;
 const favouriteAway = (name: string): string =>
-  `${name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is away), so it has no place to move to. \`library favourites remove\` takes it out.`;
+  `${name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is away), so it has no place to move to.`;
 
 /** A favourite list operation refused: `unknown_id` (bad_args) or `refused`, with the engine's words. */
 export type FavouriteRefusal = { refusal: 'unknown_id' | 'refused'; message: string };
@@ -443,10 +445,9 @@ function favouritePlaced(stored: readonly string[], key: string, to: number, res
 
 /** api.HubApi._favourites_edited: `add` (with `to`: one key put at that place), `remove` and `move` on the `stored` list,
  *  `keys` without repeats: `[the new list, the keys changed, the keys that were so already, the place]`. `resolving`:
- *  the keys that exist right now; `name` and `playlistOf` (the playlist whose Library folder a key is) word a refusal. */
+ *  the keys that exist right now; `name` words a refusal. */
 export function editedFavourites(op: FavouritesEdited['op'], stored: readonly string[], keys: readonly string[], to: number | null,
   resolving: ReadonlySet<string> | readonly string[], name: (key: string) => string = (k) => k,
-  playlistOf: (key: string) => string | null = () => null,
 ): [string[], string[], string[], number | null] | FavouriteRefusal {
   const there = new Set(resolving);
   if (op === 'remove') {
@@ -456,10 +457,7 @@ export function editedFavourites(op: FavouritesEdited['op'], stored: readonly st
   if (op === 'add') {
     const fresh = keys.filter((k) => !stored.includes(k));
     const bad = fresh.find((k) => !there.has(k));
-    if (bad !== undefined) {
-      const playlist = playlistOf(bad);
-      return { refusal: 'unknown_id', message: notAPlace(name(bad)) + (playlist === null ? '' : ` Say playlist:${playlist} for it.`) };
-    }
+    if (bad !== undefined) return { refusal: 'unknown_id', message: notAPlace(name(bad)) };
     if (to === null) return [[...stored, ...fresh], fresh, keys.filter((k) => stored.includes(k)), null];
   }
   const key = keys[0];
@@ -663,7 +661,7 @@ export function headerSubtitle(subtitle: string[], songs: Library['songs'], stri
 export function folderCrates(kind: Library['folder_kind'], below: number, rows: readonly Pick<LibraryRow, 'subfolder'>[])
   : Pick<Library, 'has_subfolders' | 'too_many_text'> {
   return { has_subfolders: rows.some((r) => !!r.subfolder),
-    too_many_text: kind === 'watched' && below > CRATE_LIMIT ? cratesTooMany(below) : null };
+    too_many_text: kind === 'watched' && below > CRATE_LIMIT ? tooManyText(below) : null };
 }
 export function libraryTarget(view: LibraryView, key: string | null, playlists: readonly string[],
   libraryFolders: readonly string[]): { view: LibraryView; key: string | null } {

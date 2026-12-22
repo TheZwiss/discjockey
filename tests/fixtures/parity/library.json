@@ -100,7 +100,7 @@
     {"id": "library_crates_watched_flat", "fn": "folder_crates", "args": ["watched", 0, [{"subfolder": ""}]], "expect": {"has_subfolders": false, "too_many_text": null}},
     {"id": "library_crates_nested_watched", "fn": "folder_crates", "args": ["watched", 0, [{"subfolder": ""}, {"subfolder": "N"}]], "expect": {"has_subfolders": true, "too_many_text": null}},
     {"id": "library_crates_watched_at_limit", "fn": "folder_crates", "args": ["watched", 25, [{"subfolder": "2019"}, {"subfolder": ""}]], "expect": {"has_subfolders": true, "too_many_text": null}},
-    {"id": "library_crates_watched_too_many", "fn": "folder_crates", "args": ["watched", 57, [{"subfolder": "2019"}, {"subfolder": ""}]], "expect": {"has_subfolders": true, "too_many_text": "57 folders with music, too many for the sidebar: choose which to show in Settings"}},
+    {"id": "library_crates_watched_too_many", "fn": "folder_crates", "args": ["watched", 57, [{"subfolder": "2019"}, {"subfolder": ""}]], "expect": {"has_subfolders": true, "too_many_text": "57 folders with music, too many for the sidebar: switch on the ones you want there."}},
     {"id": "library_crates_crate", "fn": "folder_crates", "args": ["crate", 2, [{"subfolder": "2019"}, {"subfolder": ""}]], "expect": {"has_subfolders": true, "too_many_text": null}},
     {"id": "library_crates_crate_flat", "fn": "folder_crates", "args": ["crate", 0, [{"subfolder": ""}]], "expect": {"has_subfolders": false, "too_many_text": null}},
     {"id": "library_crates_library_folder", "fn": "folder_crates", "args": ["library", 2, [{"subfolder": null}]], "expect": {"has_subfolders": false, "too_many_text": null}},

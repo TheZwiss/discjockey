@@ -30,8 +30,10 @@ class QobuzError(Exception):
     pass
 
 
-SIGN_IN_HERE = "Sign in to Qobuz in Settings, or with `discjockey login qobuz --email <e-mail> --password-stdin`."
+SIGN_IN_HERE = "Sign in to Qobuz in Settings."  # no command: the window shows it too (the command line's is in `next`)
 NOT_SET_UP = f"Qobuz is not set up yet. {SIGN_IN_HERE}"
+# how a failed login ends when the download tools may be out of date (the command line's `next` then names that too)
+UPDATE_TOOLS = "update the download tools in Settings, then sign in to Qobuz again."
 
 
 class QobuzNotSetUp(QobuzError):
@@ -69,10 +71,10 @@ def login_problem(e: BaseException) -> str:
         return "This Qobuz account is not allowed to download tracks."
     if isinstance(e, (InvalidAppIdError, InvalidAppSecretError)):
         return ("Qobuz did not accept Discjockey's app key, even after fetching a new one. Qobuz probably changed "
-                "its web player: update the download tools (`discjockey tools update`), then sign in to Qobuz again.")
+                f"its web player: {UPDATE_TOOLS}")
     # streamrip raises plain exceptions when Qobuz changes its web player
     return (f"Could not log in to Qobuz ({type(e).__name__}). Check the internet connection; if it keeps happening, "
-            "update the download tools (`discjockey tools update`), then sign in to Qobuz again.")
+            f"{UPDATE_TOOLS}")
 
 
 def _clear_app_secrets(paths: SupportPaths, cfg: Config) -> None:

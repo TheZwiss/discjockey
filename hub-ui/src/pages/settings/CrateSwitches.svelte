@@ -27,7 +27,7 @@
 <ToggleGroup label="In the sidebar" {items} grow placeholder="Search folders in {folder.name}…"
   allMax={folder.too_many ? ALL_MAX : undefined} onchange={(key, on) => void save([key], on)}
   onall={(on, keys) => void save(keys, on)} {test} rowTest="{test}-row" />
-{#if folder.too_many_text}<div class="many"><Hint text={folder.too_many_text} wrap data-test="{test}-too-many" /></div>{/if}
+{#if folder.too_many_text}<div class="many"><Hint text="{folder.too_many_text} All works after a search." wrap data-test="{test}-too-many" /></div>{/if}
 
 <style>
   /* the panel body's flex item: keeps its lines (the group above gives way, never the words) */

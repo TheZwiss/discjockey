@@ -85,6 +85,6 @@ def load_playlists(path: Path) -> list[PlaylistLine]:
     try:
         data = path.read_bytes()
     except FileNotFoundError:
-        raise ConfigError(f"{path} does not exist yet. Add a playlist on the Playlists page, or with `discjockey playlist add <link>`.",
+        raise ConfigError(f"{path} does not exist yet. Add a playlist on the Playlists page.",
                           "not_set_up") from None
     return parse_playlists(playlists_text(data))

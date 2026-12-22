@@ -487,12 +487,12 @@ def open_qobuz(prep: Prepared) -> QobuzSource | None:
     try:
         return QobuzSource.open(prep.paths)
     except QobuzNotSetUp as e:  # not a warning sign from Qobuz, so nothing is recorded
-        raise SetupProblem(str(e), "not_set_up") from None
+        raise SetupProblem(str(e), "not_set_up", "qobuz") from None
     except QobuzError as e:
         on_disk = library.open_state(prep.paths)  # record the warning sign, nothing else
         record_signal(on_disk, "login_failed", str(e), datetime.now())
         library.save_state(prep.paths, on_disk)
-        raise SetupProblem(str(e), "qobuz_login_failed") from None
+        raise SetupProblem(str(e), "qobuz_login_failed", "qobuz") from None
 
 
 def fill_kbps(state: dict, fallback: FallbackSource, emit: Emit = no_emit) -> int:

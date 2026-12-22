@@ -1138,9 +1138,9 @@ export type TrackDetail = TrackRow & {
   source_how_text: string | null;
   /**
    * What the quality class means, beside the badge ("hard to hear" where the badge already says LOSSY, "sound
-   * not checked yet"); null for a class without words.
+   * not checked yet").
    */
-  quality_text: string | null;
+  quality_text: string;
   /** Why the file isn't there ("Offline: connect the drive"); null when it is, or without one. */
   file_state_text: string | null;
 };

@@ -281,12 +281,18 @@ def test_the_cdj_group_opens_rekordbox_only_when_something_it_depends_on_changed
     assert len(reads) == 1                                    # three more To-do reads, no library opened again
     api.sidebar()
     assert len(reads) == 1
+    song = lib.paths.root / lib.olds[1]
+    held = song.read_bytes()
+    song.unlink()                                             # a file gone with no rescan is part of the key too
+    assert head_counts(api) == {"n": 1, "k": 1} and len(reads) == 2
+    song.write_bytes(held)                                    # and so is its coming back
+    assert head_counts(api) == {"n": 2, "k": 0} and len(reads) == 3
     box.running = True                                        # rekordbox started: its state is part of the key
-    assert cdj_group(api)["all"]["k"] == 0 and len(reads) == 2
+    assert cdj_group(api)["all"]["k"] == 0 and len(reads) == 4
     (lib.paths.root / lib.olds[1]).unlink()
     wait_job(api, rec, api.rescan_library())                  # a change of the records (their generation)
     assert cdj_group(api) is None or cdj_group(api)["all"]["n"] + cdj_group(api)["all"]["k"] == 1
-    assert len(reads) == 3
+    assert len(reads) == 5
 
 
 def test_a_todo_read_with_the_cdj_group_asks_whether_rekordbox_runs_once(hub):

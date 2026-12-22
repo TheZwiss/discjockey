@@ -948,7 +948,7 @@ def test_library_knows_the_folders_with_music_inside_a_folder_view():
 
     assert facts(flat, "folder", W) == (False, None)
     has, too_many = facts(deep, "folder", W)  # 30 is past the limit, so the sidebar hides them all
-    assert has and too_many == "30 folders with music, too many for the sidebar: choose which to show in Settings"
+    assert has and too_many == "30 folders with music, too many for the sidebar: switch on the ones you want there."
     assert facts(deep, "folder", f"{W}/Crate 00/Sub") == (False, None)  # no folder below it
     assert facts(nested, "folder", f"{W}/Hard") == (True, None)
     # a watched folder inside this one is no crate of it, but its rows say it as their Subfolder

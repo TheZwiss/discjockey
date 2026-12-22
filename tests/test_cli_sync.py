@@ -230,6 +230,16 @@ def test_a_sync_that_failed_songs_is_partial_or_failed_with_what_failed(synced, 
     assert [f["text"] for f in env["data"]["failed"]] == (["went wrong"] if "errors" in sections else [])
 
 
+def test_a_sync_that_found_a_better_version_names_the_command_that_lists_them(synced, monkeypatch, capsys):
+    """The report's own heading names no command: the window opens the report too."""
+    synced(["mp3", "aiff"])
+    assert run_json(["sync", "read"], capsys)[0] == OK
+    monkeypatch.setattr(api_mod, "sync_work", lambda paths, *rest, **kw: (
+        lambda ctx: written_report(paths, "upgrade_ready")))
+    code, env = run_json(["sync", "run"], capsys)
+    assert code == OK and [n["run"] for n in env["next"]] == [cmd("upgrade list")], env
+
+
 def test_a_sync_whose_report_cannot_be_read_and_exit_code_is_1_is_failed(synced, monkeypatch, capsys):
     synced(["mp3", "aiff"])
     assert run_json(["sync", "read"], capsys)[0] == OK
@@ -344,11 +354,13 @@ def test_sync_read_of_a_spotify_playlist_without_a_spotify_login_says_to_set_it_
     from discjockey.sources import spotify
 
     def no_session(paths):
-        raise spotify.SpotifyError("Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify --client-id <ID>`, then `discjockey login sign-in spotify`.")
+        raise spotify.SpotifyError(spotify.NOT_SET_UP, "not_set_up")
     synced(["mp3", "aiff"])
     monkeypatch.setattr(spotify, "load_session", no_session)
     code, env = run_json(["sync", "read"], capsys)
-    assert code != OK and env["outcome"] == "failed" and "Spotify is not set up yet" in env["message"], env
+    assert code != OK and (env["outcome"], env["message"]) == ("refused", "Connect Spotify first."), env
+    assert [n["run"] for n in env["next"]] == [cmd("login spotify --client-id '<Client ID>'"),  # what the message
+                                               cmd("login sign-in spotify")]                    # no longer says
 
 
 def test_sync_read_of_a_qobuz_only_playlists_file_never_asks_for_spotify(synced, monkeypatch, capsys):

@@ -79,9 +79,10 @@ export function phaseShare(phase: ImportPhase, done: number, total: number): num
   if (phase === 'scan' || phase === 'link' || total <= 0) return null;
   return Math.max(0, Math.min(1, done / total));
 }
-/** Over a watched folder's crate switches, when there are more than the sidebar lists (words.crates_too_many_note). */
+/** Under a watched folder's own list of crates (Library, Settings' switches), when the sidebar lists none of the
+ *  (too many) crates (words.crates_too_many_note). */
 export const tooManyText = (crates: number): string =>
-  `${count(crates)} folders with music, too many for the sidebar: switch on some, or search, then use All.`;
+  `${count(crates)} folders with music, too many for the sidebar: switch on the ones you want there.`;
 export const stoppedLine = (left: number): string => `Import stopped with ${filesCount(left)} to go. It carries on where it stopped.`;
 export const doneLine = (files: number): string => `Imported ${filesCount(files)}.`;
 /** Continue import is offered: files wait and no import runs. */

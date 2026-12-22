@@ -23,6 +23,7 @@ from . import convert, ops, playlist_words, rbstep, rename, report
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
+from .library import MUSIC_GONE_TITLE
 from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
 from .rekordbox.preview import REASON_WORDS
 
@@ -485,6 +486,9 @@ SPOTIFY_APP_KEPT = "Spotify Client ID saved. Spotify stays connected."
 SPOTIFY_APP_SAVED = "Spotify Client ID saved."
 SPOTIFY_ID_CHANGED = "The Client ID changed while you signed in, so that sign-in was dropped. Connect Spotify again."
 SPOTIFY_SIGN_IN_WHY = "opens Spotify's sign-in page in your browser and waits until you have signed in"
+SPOTIFY_APP_WHY = "saves the Client ID of your free Spotify app"
+TOOLS_UPDATE_WHY = "gets the newest download tools"  # the next of a Qobuz login that out-of-date tools may have failed
+FIRST_PLAYLIST_WHY = "adds a playlist, by its link"  # the next of a run or read with no playlists.txt, or none switched on
 # `login sign-in spotify`
 SPOTIFY_APP_MISSING = ("Spotify needs a Client ID first: Discjockey reads your playlists through a free Spotify app of your "
                        "own.")
@@ -513,12 +517,14 @@ MUSIC_FOLDER_SET = "Your music folder is {path} now."
 FAVOURITE_WORDS = "Say a playlist (playlist:<name>) or a folder (folder:<path>): favourites hold those."
 FAVOURITE_NOT_A_PLACE = ("{name} can't be a favourite: a favourite is a playlist, a Library folder that no playlist uses, "
                          "a watched folder or a folder inside one.")
-FAVOURITE_SAY_PLAYLIST = " Say playlist:{playlist} for it."  # after FAVOURITE_NOT_A_PLACE, for a playlist's own folder
+FAVOURITE_PLAYLIST_WHY = "adds the playlist that uses this folder"  # the next of FAVOURITE_NOT_A_PLACE for such a folder
 FAVOURITE_MOVE_ONE = "Move one favourite at a time: name one playlist or folder, and --to N."
+FAVOURITE_ONE_PLACE = "A place takes one favourite: name one playlist or folder with --to N."  # `add --to` with more
 FAVOURITE_TO = "--to counts from 1, the first favourite."
 FAVOURITE_NOT_STORED = "{name} is not one of your favourites."
 FAVOURITE_AWAY = ("{name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is "
-                  "away), so it has no place to move to. `library favourites remove` takes it out.")
+                  "away), so it has no place to move to.")
+FAVOURITE_REMOVE_WHY = "takes it out of your favourites"  # the next of FAVOURITE_AWAY
 FAVOURITE_OP = "Say add, remove or move; remove takes no place (--to N)."
 FAVOURITES_ADDED = "Added to your favourites: {names}."
 FAVOURITES_ALREADY = "Already in your favourites: {names}."
@@ -527,6 +533,8 @@ FAVOURITES_NOT_THERE = "Not in your favourites: {names}."
 FAVOURITE_MOVED = "{name} is now favourite {place} of {total}."
 FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
 NOTHING_CHANGED = "Nothing was changed."
+UNDO_LATER_WHY = "undoes the later batch first"  # the next of a track that `batches.NEWER_BATCH` refuses
+UPGRADES_WAIT_WHY = "lists the better versions waiting for you"  # the next of a sync that found one
 # `tools update` and `tools rollback` (yt-dlp in the support folder; `tool_updates` holds the errors' words)
 TOOLS_UPDATING = "Another Discjockey job is already updating the tools."
 TOOLS_JOB_RUNNING = f"{TOOLS_UPDATING} Wait until it has finished."
@@ -729,7 +737,7 @@ def superseded_text(files: int, size: int, held: int | None) -> str:
 
 # The music folder as the window's gate and `doctor` say it (`HubApi._paths` raises them as `no_library`)
 NOT_CHOSEN = "Choose your music folder first. It is the first step of Setup."
-MISSING = "Your music folder isn't there: {path}. Connect the drive it is on, or choose another folder."
+MISSING = f"{MUSIC_GONE_TITLE} Connect the drive it is on, or choose the folder again. It was at {{path}}."
 
 # `doctor`: every check that found something says it in one sentence (a count takes its one-form through `plural`);
 # what to do next is a command (`next`) or a step only the person can do (`outcomes.STEPS`)
@@ -954,7 +962,7 @@ SIGNAL_BAD = {
     "search_failed": "Search failed",
     "download_rejected": "Download refused",
     "preview_only": "Preview-only file",
-    "duration_mismatch": "Length didn’t match",
+    "duration_mismatch": "Length didn't match",
     "auto_stop": "Paused",
     "cookies_unreadable": "Browser login not readable",
     "bot_check": "“Not a bot” check",
@@ -2044,14 +2052,14 @@ def source_how_text(how: str | None) -> str | None:
     return SOURCE_HOW.get(how)
 
 
-def quality_text(quality: str, label: str, checked: bool) -> str | None:
+def quality_text(quality: str, label: str, checked: bool) -> str:
     """What a quality class means, beside its badge (whose label may already say "LOSSY"); `checked` False: the sound
-    isn't judged yet. None for a class without words."""
+    isn't judged yet."""
     if not checked:
         return "sound not checked yet"
     if label == "LOSSY" and quality == "good_lossy":
         return "hard to hear"
-    return QUALITY_TEXT.get(quality)
+    return QUALITY_TEXT[quality]
 
 
 def file_state_text(state: str) -> str | None:
@@ -2115,12 +2123,12 @@ def also_text(folder: str, never_read: bool) -> str:
             else f"files in {folder} that aren't in this playlist")
 
 
+LIBRARY_FILTER_LABELS = {"all": "All", "lossless": "Lossless", "good_lossy": "Good lossy", "weak": "Weak", "fake": "Fake",
+                         "upgrade_ready": "Upgrade ready"}  # the Library's filter strip
+
+
 # A playlist song without a file: its Quality column (`wait`: "waiting" or "not_found"; `off`: its playlist is switched
 # off, so nothing new downloads), the column's tooltip and the note of its details (issue 39 V6.1)
-LIBRARY_FILTER_LABELS = {"all": "All", "lossless": "Lossless", "good_lossy": "Good lossy", "weak": "Weak", "fake": "Fake",
-                  "upgrade_ready": "Upgrade ready"}  # the Library's filter strip
-
-
 def next_try_text(next_try: str | None, today: str) -> str | None:
     """When the sync looks for a song again (`views.next_due`: an ISO day, "next_sync" or None for never) in words,
     against `today` (ISO): a day that has come counts as the next sync."""
@@ -2224,12 +2232,14 @@ def crates_too_many(crates: int) -> str:
 
 
 def crates_too_many_note(crates: int) -> str:
-    """The same, over the crate switches in Settings themselves: how to choose among them."""
-    return f"{_too_many_for_the_sidebar(crates)}: switch on some, or search, then use All."
+    """The same on the pages that show the folder itself (the Library's folder view, Settings' switches), which lead to
+    its switches: what to do there."""
+    return f"{_too_many_for_the_sidebar(crates)}: switch on the ones you want there."
 
 
 # --- Browser and sidebar (phase 6, V6.2) ---
 SWITCHED_OFF_DIM = "switched off"  # why a switched-off playlist's row is dimmed
+NO_PLAYLIST_USES_IT = "no playlist uses it"  # a Library folder no playlist downloads into
 
 
 def todo_signal(todo: int) -> str | None:
@@ -2251,7 +2261,7 @@ def _away_line(state: str) -> str:
 def playlist_tip(name: str, service: str | None, songs: int | None, enabled: bool) -> str:
     """A playlist row's tooltip: its name, its service and songs (None: never read), and that it is switched off."""
     kind = f"{PLAYLIST_NAMES[service]} playlist · " if service else ""
-    held = "not read yet" if songs is None else songs_count(songs)
+    held = PLAYLIST_NOT_READ if songs is None else songs_count(songs)
     off = "" if enabled else f"\n{SWITCHED_OFF_TIP}"
     return f"{name}\n{kind}{held}{off}"
 
@@ -2278,7 +2288,7 @@ def crate_tip(way: str, files: int, state: str, folder: str, hidden: bool, too_m
 
 def library_folder_tip(name: str, files: int) -> str:
     """The tooltip of a Library folder no playlist uses."""
-    return f"Library › {name}\n{tracks_count(files)} · no playlist uses it"
+    return f"Library › {name}\n{tracks_count(files)} · {NO_PLAYLIST_USES_IT}"
 
 
 # --- the buttons an answer offers (phase 6, `Action`, hub/actions.py) ---
@@ -2306,7 +2316,7 @@ UNHIDE = "Unhide"
 # why Convert or Rename cannot be pressed: the engine's refusals cut to what fits under a button, without "Nothing was
 # changed." (the button never tried)
 AIFF_UNREADABLE = "Discjockey can't open rekordbox's library yet, so it can't point your track at the file."
-AIFF_CLOUD = "This track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet."
+AIFF_CLOUD = rbstep.REFUSED["cloud"].removesuffix(" Nothing was changed.")
 AIFF_NO_FREE_NAME = rbstep.NO_FREE_NAME_WORDS.removesuffix(" Nothing was changed.")
 AIFF_NEW_NAME_WAITS = "{why}, so Discjockey can't point your track at the new name."  # why: rename.BLOCKED_WHY
 
@@ -2380,7 +2390,10 @@ OWN_HEADLINES = {
     "changed": (ops.TRACK_CHANGED, playlist_words.PLAYLISTS_CHANGED_ELSEWHERE, PLAN_OUTDATED),
     "busy": (STILL_BUSY, LIBRARY_JOB, TOOLS_UPDATING),
     "exists": (playlist_words.LIKED_LISTED,),
+    "no_library": (MUSIC_GONE_TITLE,),
 }
+# A headline of `OWN_HEADLINES` whose way on differs from its kind's
+OWN_ACTIONS = {MUSIC_GONE_TITLE: ("Choose the folder →", "setup_music")}
 # A kind's headline said in other words, as a message may open
 _RESTATED = {PROBLEM_TITLES["crashed"]: (CRASHED_OPENING,), STOPPED: ("Stopped.",)}
 
@@ -2439,7 +2452,8 @@ def problem_words(kind: str, message: str | None, service: str | None) -> Proble
     """A problem as a page says it: the headline, the message without a repeat of it, the way on. A service's missing
     login has no detail: its message ("Connect Qobuz first.") is the button beside the headline."""
     title = problem_title(kind, message, service)
-    action = problem_action(kind, service)
+    own = OWN_ACTIONS.get(title)
+    action = {"label": own[0], "goto": own[1]} if own else problem_action(kind, service)
     button_says_it = kind == "not_set_up" and bool(service) and action is not None
     return {"title_text": title, "detail_text": None if button_says_it else problem_detail(message, title),
             "action": action}

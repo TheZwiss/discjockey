@@ -18,6 +18,10 @@ const PLAYLISTS_CHANGED_ELSEWHERE = 'playlists.txt was changed elsewhere.';
 export const CHANGED_ELSEWHERE = `${PLAYLISTS_CHANGED_ELSEWHERE} It was edited by hand or in another window or Terminal, so nothing was saved. Reload it, then make your change again.`;
 export const LIKED_LISTED = 'Liked music is in your playlists already.';
 export const NOT_CHOSEN = 'Choose your music folder first. It is the first step of Setup.';
+const MUSIC_GONE_TITLE = "Your music folder isn't there any more.";
+/** `words.MISSING`: the chosen folder isn't there when the window starts */
+export const musicMissing = (path: string): string =>
+  `${MUSIC_GONE_TITLE} Connect the drive it is on, or choose the folder again. It was at ${path}.`;
 const SYNC_CRASHED = 'The sync stopped unexpectedly';
 
 const TITLES: Record<ProblemKind, string> = {
@@ -61,7 +65,10 @@ const OWN_HEADLINES: Partial<Record<ProblemKind, string[]>> = {
   busy: [STILL_BUSY, 'Another Discjockey job is working on your music folder.',
     'Another Discjockey job is already updating the tools.'],
   exists: [LIKED_LISTED],
+  no_library: [MUSIC_GONE_TITLE],
 };
+/** `words.OWN_ACTIONS` */
+const OWN_ACTIONS: Record<string, [string, Goto]> = { [MUSIC_GONE_TITLE]: ['Choose the folder →', 'setup_music'] };
 const RESTATED: Record<string, string[]> = {
   [TITLES.crashed]: ['Something unexpected went wrong'],
   [STOPPED]: ['Stopped.'],
@@ -106,7 +113,8 @@ export function problemDetail(message: string | null, title: string): string | n
 
 export function problemWords(kind: string, message: string | null, service: PlaylistService | null): ProblemWords {
   const title_text = problemTitle(kind, message, service);
-  const action = problemAction(kind, service);
+  const own = OWN_ACTIONS[title_text];
+  const action = own ? { label: own[0], goto: own[1] } : problemAction(kind, service);
   const buttonSaysIt = kind === 'not_set_up' && !!service && !!action;
   return { title_text, detail_text: buttonSaysIt ? null : problemDetail(message, title_text), action };
 }

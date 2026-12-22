@@ -20718,15 +20718,8 @@
           "x-shown": true
         },
         "quality_text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "What the quality class means, beside the badge (\"hard to hear\" where the badge already says LOSSY, \"sound not checked yet\"); null for a class without words.",
+          "description": "What the quality class means, beside the badge (\"hard to hear\" where the badge already says LOSSY, \"sound not checked yet\").",
+          "type": "string",
           "x-shown": true
         },
         "rejected_sources": {

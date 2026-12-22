@@ -32,8 +32,8 @@ from ..settings import MAX_EXTRA, Settings
 from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF,
                      BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
                      CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_LABEL,
-                     CLOSE_TITLE, GAIN_KBPS, LIBRARY_FILTER_LABELS, NO_CHANGE_HEADLINE, NOTHING_TO_UNDO, OTHER_FILES_BODY, OTHER_FILES_LABEL,
-                     OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
+                     CLOSE_TITLE, GAIN_KBPS, LIBRARY_FILTER_LABELS, NO_CHANGE_HEADLINE, NO_PLAYLIST_USES_IT, NOTHING_TO_UNDO, OTHER_FILES_BODY, OTHER_FILES_LABEL,
+                     OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_NOT_READ, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
                      SPOTIFY_STATE_NO_NAME, SWITCHED_OFF_DIM, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
@@ -1753,7 +1753,7 @@ class _Listing(NamedTuple):
 
 def library_target(view: str, key: str | None, playlists: Iterable[str], library_folders: Iterable[str]) -> dict:
     """The view and key a Library request is answered with (`playlists`: the folder names of the playlists.txt lines;
-    `library_folders`: those of Library/ that hold files). A playlist is named ignoring case and Unicode form, and a line
+    `library_folders`: those of Library/ that hold files, repeats and all, read only for a name no line has). A playlist is named ignoring case and Unicode form, and a line
     wins over a folder of the same name; a name no line has but a Library folder does (a link to a folder no playlist
     uses) is that folder; any other name stays a playlist, which is then `gone`. A folder's key is its path as stored
     (NFC, no trailing slash), so it equals the sidebar's `path`; the other views have none."""
@@ -1791,7 +1791,7 @@ def row_wait(row: Mapping, off: bool, today: str, held: bool) -> dict:
 
 
 LIBRARY_FILTER_DOTS = {"all": None, "lossless": "lossless", "good_lossy": "good_lossy", "weak": "weak", "fake": "fake",
-               "upgrade_ready": "lossless"}
+                       "upgrade_ready": "lossless"}
 
 
 def library_filters(chips: Mapping[str, int], chosen: str) -> list[dict]:
@@ -1823,7 +1823,7 @@ def folder_crates(folder_kind: str | None, below: int, rows: Sequence[Mapping]) 
     inside it is no crate of it, but counts); and why a watched folder with more than CRATE_LIMIT folders with music
     (`below`, hidden ones too) shows as one row in the sidebar (None otherwise)."""
     return {"has_subfolders": any(r["subfolder"] for r in rows),
-            "too_many_text": crates_too_many(below) if folder_kind == "watched" and below > CRATE_LIMIT else None}
+            "too_many_text": crates_too_many_note(below) if folder_kind == "watched" and below > CRATE_LIMIT else None}
 
 
 def row_state(row: Mapping, switched_off: Collection[str]) -> dict:
@@ -1879,8 +1879,8 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
     rows: list[dict] = []
     read_at = record.read_at if record else None
     label = f"{PLAYLIST_SERVICES[line.service]} playlist" if line.service else "playlist"
-    subtitle = ((lambda n: [label, "not read yet"]) if record is None else
-                (lambda n: [label, n, *(["switched off"] if not line.enabled else []), f"Library › {line.folder}"]))
+    subtitle = ((lambda n: [label, PLAYLIST_NOT_READ]) if record is None else
+                (lambda n: [label, n, *([SWITCHED_OFF_DIM] if not line.enabled else []), f"Library › {line.folder}"]))
     songs_read = _playlist_songs(record, resolve, state.get("never") or {})
     held = {k for k, _ in songs_read}
     for k, t in songs_read:
@@ -1967,7 +1967,7 @@ def _folder_rows(key: str, with_file: Mapping[str, dict], found: Sites, away: Ma
         subtitle = lambda n: [n, *away_part, tip]
     elif folder_kind == "library":
         used = any(fold(r.folder) == fold(name) for r in lines)
-        subtitle = lambda n: [n, *([] if used else ["no playlist uses it"]), f"Library › {name}"]
+        subtitle = lambda n: [n, *([] if used else [NO_PLAYLIST_USES_IT]), f"Library › {name}"]
     return _Listing(rows, subtitle, title=title, folder_kind=folder_kind, gone=gone, crates_below=below)
 
 
@@ -2129,7 +2129,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     with_file = files_with_file(state)
     found = sites(state, lines, watched)
     answered = library_target(view, key, [r.folder for r in lines],
-                              {n for e in with_file.values() if (n := found.library_folder(e["path"]))})
+                              (n for e in with_file.values() if (n := found.library_folder(e["path"]))))
     view, key = answered["view"], answered["key"]
     line = next((r for r in lines if r.folder == key), None) if view == "playlist" else None
     off = line is not None and not line.enabled
