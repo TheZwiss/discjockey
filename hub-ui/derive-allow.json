@@ -2126,7 +2126,7 @@
    "at": "PicturesFlow.show",
    "count": 2,
    "reason": "loading",
-   "why": "§9.1 loading: the keys of a box's read, made of the sent audio_url and the page's file counter, never shown"
+   "why": "§9.1 loading: the keys of a box's read (the sent audio_url and the page's file counter, never shown), and no read for a missing file"
   },
   {
    "file": "src/lib/musicFolder.ts",

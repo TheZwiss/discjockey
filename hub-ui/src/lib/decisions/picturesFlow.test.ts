@@ -96,6 +96,11 @@ describe('PicturesFlow', () => {
     await show({ ...(await song('t1')), audio_url: null });
     expect(flow.current).toEqual({ spectrum: null, loading: false, error: null });
     expect(asked).toHaveLength(3);
+    // nor has the parked version of a file that waits as missing: it has nothing to swap
+    const t2 = await song('t2');
+    await show({ ...t2, audio_url: null, missing: {} as NonNullable<typeof t2.missing> });
+    expect(flow.upgrade).toEqual({ spectrum: null, loading: false, error: null });
+    expect(asked).toHaveLength(3);
     await show(await song('t1'));
     flow.clear();
     expect(flow.current).toEqual({ spectrum: null, loading: false, error: null });

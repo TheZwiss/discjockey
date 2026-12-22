@@ -46,15 +46,16 @@ export class PicturesFlow {
   get upgrade(): Picture { return this.better.picture; }
 
   /** The song as the panel stands: the engine's `audio_url` (null for a file that isn't there, which has no picture to
-   *  fetch) and `upgrade` say which pictures there are. `files`: the page's count of changes on disk, where a change
+   *  fetch), `upgrade` and `missing` say which pictures there are (a file that waits as missing has nothing to swap, so
+   *  no panel draws its parked version). `files`: the page's count of changes on disk, where a change
    *  reads them again (a replace can keep the file's name, and so its audio_url, but not its sound). Call it outside an
    *  effect's tracking: it reads what the boxes hold. */
-  show(t: Pick<TrackDetail, 'track_id' | 'audio_url' | 'upgrade'>, files = 0): void {
+  show(t: Pick<TrackDetail, 'track_id' | 'audio_url' | 'upgrade' | 'missing'>, files = 0): void {
     const id = t.track_id;
     if (t.audio_url) void this.own.load(id, id, `${t.audio_url}|${files}`);
     else this.own.clear();
     // another parked version is another picture: the one before doesn't stand in for it
-    if (t.upgrade) void this.better.load(id, `${id}|${t.upgrade.audio_url}`, `${files}`);
+    if (t.upgrade && !t.missing) void this.better.load(id, `${id}|${t.upgrade.audio_url}`, `${files}`);
     else this.better.clear();
   }
 
