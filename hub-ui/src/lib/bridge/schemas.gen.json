@@ -8145,6 +8145,18 @@
           "description": "A playlist view: the files in the playlist's own Library folder whose song the playlist does not hold, by artist then title; null elsewhere.",
           "x-shown": true
         },
+        "also_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The hint beside \"Also in this folder\"; null without `also` rows.",
+          "x-shown": true
+        },
         "chips": {
           "additionalProperties": {
             "type": "integer"
@@ -8163,6 +8175,42 @@
             }
           ],
           "description": "Why the page has nothing to show (`gone` adds to the usual words), or null.",
+          "x-shown": true
+        },
+        "empty_body_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The empty state's second line; only `never_read` has one.",
+          "x-shown": true
+        },
+        "empty_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LibraryEmptyKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The empty state shown instead of the table; null when the table shows.",
+          "x-shown": false
+        },
+        "empty_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The headline of the empty state; with `empty_kind` null and `also` rows, the one line that stands for the playlist's own empty part of the table; null when `rows` has any.",
           "x-shown": true
         },
         "enabled": {
@@ -8205,6 +8253,16 @@
           "description": "Folder views: what the folder is (`library`: a Library/ folder); null: none of these (`empty` is `gone`).",
           "x-shown": true
         },
+        "gone": {
+          "description": "The playlist or folder isn't there any more.",
+          "type": "boolean",
+          "x-shown": false
+        },
+        "has_files": {
+          "description": "The view holds at least one file, before any search or filter.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "key": {
           "anyOf": [
             {
@@ -8215,6 +8273,16 @@
             }
           ],
           "description": "The playlist's folder name as playlists.txt spells it, or the folder's path; null for All tracks and Not in a playlist.",
+          "x-shown": false
+        },
+        "library_empty": {
+          "description": "The whole library holds no file yet, also while a playlist lists songs that wait (the first-run state is `empty_kind` `library`).",
+          "type": "boolean",
+          "x-shown": false
+        },
+        "never_read": {
+          "description": "A playlist that is there but was in no read yet.",
+          "type": "boolean",
           "x-shown": false
         },
         "read_at": {
@@ -8296,12 +8364,20 @@
         "chips",
         "rows",
         "also",
+        "also_text",
         "songs",
         "read_at",
         "enabled",
         "service",
         "aiff_stopped",
-        "empty"
+        "empty",
+        "empty_text",
+        "empty_body_text",
+        "empty_kind",
+        "gone",
+        "library_empty",
+        "has_files",
+        "never_read"
       ],
       "type": "object"
     },
@@ -8325,6 +8401,17 @@
         "left"
       ],
       "type": "object"
+    },
+    "LibraryEmptyKind": {
+      "description": "Which empty state the Library shows instead of its table; its one button follows it: `library` Open Sync, `gone` All tracks, `never_read` and `empty` none, `search` Clear search, `filter` Show all.",
+      "enum": [
+        "library",
+        "gone",
+        "never_read",
+        "empty",
+        "search",
+        "filter"
+      ]
     },
     "LibraryFileState": {
       "description": "A row's file as the Library says it: a `FileState`, or `no_file` for a playlist song that has no file yet (only in a playlist view).",

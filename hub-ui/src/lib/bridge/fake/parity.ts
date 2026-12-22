@@ -19,7 +19,7 @@ import {
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
 import type { FakeTrack } from './data';
-import { inTodo, rowPlace, rowPlaylists, rowState } from './library';
+import { alsoHint, inTodo, libraryEmptyWords, libraryState, rowPlace, rowPlaylists, rowState } from './library';
 
 /** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
 type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
@@ -36,6 +36,10 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   row_playlists: rowPlaylists,
   in_todo: (k: string, e: SongRecord | null, held: string[], never: object) =>
     inTodo(k, e && fakeTrackOf(k, e), new Set(held), Object.keys(never)),
+  // the Library's view state and empty words (V6.1, E1a2)
+  library_state: libraryState,
+  library_empty_words: libraryEmptyWords,
+  also_text: alsoHint,
   zone_index: zoneIndex,
   assessment,
   zone_tone: zoneTone,

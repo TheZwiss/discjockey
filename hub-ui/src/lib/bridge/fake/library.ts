@@ -3,7 +3,7 @@
 // engine keeps: files with a path, the playlists' read records (here derived from each song's `playlists`), the
 // Favourites and the user's crate switches. Words and rules are the engine's; a rule that changes there changes here.
 import type {
-  Crate, Favourite, FolderState, Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
+  Crate, Favourite, FolderState, Library, LibraryEmptyKind, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
   PlaylistRow, PreviewAction, Sidebar, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES } from '../types';
@@ -320,6 +320,47 @@ export function inTodo(key: string, t: FakeTrack | null, asked: ReadonlySet<stri
   return asked.has(key) || hasStateToDo(t, asked, never);
 }
 
+// ---------- the view's state and its empty words (views.library_state, library_empty_words; words.also_text) ----------
+const LIBRARY_NO_TRACKS = 'No tracks yet. Run a sync to fill your library.';   // words.LIBRARY_NO_TRACKS
+const NOT_IN_LAST_READ = "This playlist wasn't in the last read.";             // words.NOT_IN_LAST_READ
+const NEVER_READ_BODY = "It was added since, or it couldn't be opened. Read your playlists above to see its songs.";
+const LIBRARY_GONE: Record<string, string> = { playlist: "This playlist isn't in your list any more.",
+  folder: "This folder isn't in your library any more." };
+const LIBRARY_EMPTY_VIEW: Record<string, string> = { all: LIBRARY_NO_TRACKS, unlisted: 'Every track is in a playlist.',
+  playlist: 'This playlist is empty.', folder: 'No music in this folder.' };
+
+export const libraryState = (view: string, gone: boolean, readAt: string | null, libraryFiles: number, viewFiles: number)
+  : Pick<Library, 'gone' | 'library_empty' | 'has_files' | 'never_read'> =>
+  ({ gone, library_empty: !libraryFiles, has_files: viewFiles > 0, never_read: view === 'playlist' && !gone && readAt === null });
+
+type EmptyInput = Pick<Library, 'view' | 'title' | 'empty' | 'gone' | 'never_read'> & { rows: unknown[]; also: unknown[] | null };
+function libraryEmpty(lib: EmptyInput, query: string, filter: string): LibraryEmptyKind | null {
+  if (lib.empty === 'empty_library') return 'library';
+  if (lib.gone) return 'gone';
+  if (lib.rows.length) return null;
+  if (lib.never_read) return 'never_read';
+  if (searchFold(query).trim()) return 'search';
+  return filter === 'all' ? 'empty' : 'filter';
+}
+function libraryEmptyText(kind: LibraryEmptyKind, lib: EmptyInput, query: string, beside: boolean): string {
+  if (kind === 'library') return LIBRARY_NO_TRACKS;
+  if (kind === 'gone') return LIBRARY_GONE[lib.view];
+  if (kind === 'never_read') return NOT_IN_LAST_READ;
+  const found = `“${query.trim()}”`;
+  if (kind === 'search') return beside ? `None of the playlist's songs match ${found}.` : `Nothing in ${lib.title} matches ${found}.`;
+  if (kind === 'filter') return beside ? "None of the playlist's songs have this quality." : 'No tracks with this quality here.';
+  return LIBRARY_EMPTY_VIEW[lib.view];
+}
+export function libraryEmptyWords(lib: EmptyInput, query: string, filter: string)
+  : Pick<Library, 'empty_text' | 'empty_body_text' | 'empty_kind'> {
+  const kind = libraryEmpty(lib, query, filter);
+  const beside = kind !== null && kind !== 'library' && kind !== 'gone' && !!lib.also?.length;
+  return { empty_text: kind && libraryEmptyText(kind, lib, query, beside),
+    empty_body_text: !beside && kind === 'never_read' ? NEVER_READ_BODY : null, empty_kind: beside ? null : kind };
+}
+export const alsoHint = (folder: string, neverRead: boolean): string =>
+  neverRead ? `files in ${folder}, until the playlist is read` : `files in ${folder} that aren't in this playlist`;
+
 // ---------- library() (views.library) ----------
 type Key = string | number | boolean | Key[];
 function compare(a: Key, b: Key): number {
@@ -482,9 +523,13 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   const alsoRows = also && sorted(also);
   const empty = gone ? 'gone' as const : rows.length || alsoRows?.length ? null
     : !files.length ? 'empty_library' as const : 'no_match' as const;
+  const facts = libraryState(view, gone, readAt, files.length, have.length);
+  const emptyWords = libraryEmptyWords({ view: view as LibraryView, title, empty, rows, also: alsoRows, ...facts },
+    query ?? '', filter || 'all');
   return { title, folder, view: view as LibraryView, key: shownKey, folder_kind: folderKind,
     subtitle: gone ? [] : subtitle(plural(have.length, '1 track', '{n} tracks')), summary, chips, rows, also: alsoRows,
-    songs, read_at: readAt, enabled, service, empty };
+    also_text: alsoRows?.length ? alsoHint(title, facts.never_read) : null, songs, read_at: readAt, enabled, service,
+    empty, ...emptyWords, ...facts };
 }
 
 /** Issue 37: the collections of the browser column a preview row's song belongs to, as views._members gives them:

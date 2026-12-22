@@ -2009,3 +2009,43 @@ def in_place(place: str | None) -> str | None:
 def names_text(names: Sequence[str]) -> str | None:
     """The playlists that hold a song, by name; None when none does."""
     return ", ".join(names) or None
+
+
+# The empty states of a Library view (the window keeps its own copy of the first one, copy.ts `EMPTY`, until phase 6)
+LIBRARY_NO_TRACKS = "No tracks yet. Run a sync to fill your library."
+LIBRARY_GONE = {"playlist": "This playlist isn't in your list any more.",
+                "folder": "This folder isn't in your library any more."}
+# a playlist added since the last read, or one that read couldn't open (the header's "read 2 min ago" may stand beside it)
+NOT_IN_LAST_READ = "This playlist wasn't in the last read."
+NEVER_READ_BODY = "It was added since, or it couldn't be opened. Read your playlists above to see its songs."
+LIBRARY_EMPTY_VIEW = {"all": LIBRARY_NO_TRACKS, "unlisted": "Every track is in a playlist.",
+                      "playlist": "This playlist is empty.", "folder": "No music in this folder."}
+
+
+def library_empty_text(kind: str, view: str, title: str, query: str, beside: bool) -> str:
+    """The headline of a view's empty state (`kind`: a `LibraryEmptyKind`). `beside`: the files of the playlist's folder
+    that it doesn't hold are shown under it, so the words speak of the playlist's own songs (one line of the table)."""
+    if kind == "library":
+        return LIBRARY_NO_TRACKS
+    if kind == "gone":
+        return LIBRARY_GONE[view]
+    if kind == "never_read":
+        return NOT_IN_LAST_READ
+    if kind == "search":
+        found = f"“{query.strip()}”"
+        return f"None of the playlist's songs match {found}." if beside else f"Nothing in {title} matches {found}."
+    if kind == "filter":
+        return "None of the playlist's songs have this quality." if beside else "No tracks with this quality here."
+    return LIBRARY_EMPTY_VIEW[view]
+
+
+def library_empty_body(kind: str) -> str | None:
+    """The second line of a view's empty state; only a playlist that was in no read has one."""
+    return NEVER_READ_BODY if kind == "never_read" else None
+
+
+def also_text(folder: str, never_read: bool) -> str:
+    """The hint beside "Also in this folder". Before the playlist was ever read nobody knows which of its folder's files
+    it holds, so it doesn't claim they aren't in it."""
+    return (f"files in {folder}, until the playlist is read" if never_read
+            else f"files in {folder} that aren't in this playlist")

@@ -823,6 +823,12 @@ class LibraryAiffStopped(TypedDict):
     left: Annotated[int, F("How many items are left (\"Resume · {left} left\").")]
 
 
+LibraryEmptyKind = alias(
+    "LibraryEmptyKind", Literal["library", "gone", "never_read", "empty", "search", "filter"],
+    doc="Which empty state the Library shows instead of its table; its one button follows it: `library` Open Sync, "
+        "`gone` All tracks, `never_read` and `empty` none, `search` Clear search, `filter` Show all.")
+
+
 @shape
 class Library(TypedDict):
     """One view of the library. A playlist or folder that is not there any more is no error: `empty` is `gone`, `rows`
@@ -845,6 +851,7 @@ class Library(TypedDict):
     also: Annotated[list[LibraryRow] | None, F("A playlist view: the files in the playlist's own Library folder whose "
                                                "song the playlist does not hold, by artist then title; null "
                                                "elsewhere.")]
+    also_text: Annotated[str | None, F("The hint beside \"Also in this folder\"; null without `also` rows.")]
     songs: Annotated[LibrarySongs | None, F(
         "A read playlist's songs: how many it lists and how many have a file; null elsewhere and while never read. "
         "The page words \"13 of 18 downloaded\".")]
@@ -857,6 +864,18 @@ class Library(TypedDict):
         "when none (issue 33 stage D).")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show (`gone` adds to the usual words), or "
                                          "null.")]
+    empty_text: Annotated[str | None, F(
+        "The headline of the empty state; with `empty_kind` null and `also` rows, the one line that stands for the "
+        "playlist's own empty part of the table; null when `rows` has any.")]
+    empty_body_text: Annotated[str | None, F("The empty state's second line; only `never_read` has one.")]
+    empty_kind: Annotated[LibraryEmptyKind | None, F("The empty state shown instead of the table; null when the table "
+                                                     "shows.", shown=False)]
+    gone: Annotated[bool, F("The playlist or folder isn't there any more.", shown=False)]
+    library_empty: Annotated[bool, F(
+        "The whole library holds no file yet, also while a playlist lists songs that wait (the first-run state is "
+        "`empty_kind` `library`).", shown=False)]
+    has_files: Annotated[bool, F("The view holds at least one file, before any search or filter.", shown=False)]
+    never_read: Annotated[bool, F("A playlist that is there but was in no read yet.", shown=False)]
 
 
 # --- the playlists page ---

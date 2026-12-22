@@ -36,12 +36,13 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
                      SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
-                     account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text,
+                     account_title, add_headline, also_text, backlog_line, backlog_unit, browser_label, card_status_text,
                      check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_check_line,
                      folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
                      import_done, import_phase, import_share, import_stopped, in_place, instead_of, keychain_hint,
-                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_place, liked_music_sub,
+                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_empty_body, library_empty_text,
+                     library_place, liked_music_sub,
                      limit_suggestion, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
                      minutes_estimate, music_close_body, names_text, overlap_hint, overlap_text, overlap_unit, person_steps,
                      playlist_found_line,
@@ -1874,6 +1875,41 @@ def view_known(state: dict, view: str, key: str | None, *, lines: Sequence[pf.Ro
     return True
 
 
+def library_state(view: str, gone: bool, read_at: str | None, library_files: int, view_files: int) -> dict:
+    """What a Library view is about, whatever it lists: `gone` (the playlist or folder isn't there any more),
+    `library_empty` (no file in the whole library), `has_files` (the view holds one, before any search or filter) and
+    `never_read` (a playlist that is there but was in no read)."""
+    return {"gone": gone, "library_empty": not library_files, "has_files": view_files > 0,
+            "never_read": view == "playlist" and not gone and read_at is None}
+
+
+def library_empty(lib: Mapping, query: str, filt: str) -> str | None:
+    """Which empty state a view shows instead of its table (a `LibraryEmptyKind`), None when the table has rows.
+    `lib`: the answer as built (`empty`, `gone`, `never_read`, `rows`)."""
+    if lib["empty"] == "empty_library":
+        return "library"
+    if lib["gone"]:
+        return "gone"
+    if lib["rows"]:
+        return None
+    if lib["never_read"]:
+        return "never_read"
+    if search_query(query):
+        return "search"
+    return "empty" if filt == "all" else "filter"
+
+
+def library_empty_words(lib: Mapping, query: str, filt: str) -> dict:
+    """`empty_text`, `empty_body_text` and `empty_kind` of a view (`lib` as for `library_empty`, with `view`, `title` and
+    `also`). A playlist whose own part is empty beside its folder's other files (`also`) keeps its table: no
+    `empty_kind`, and `empty_text` is the one line that stands for that part."""
+    kind = library_empty(lib, query, filt)
+    beside = kind not in (None, "library", "gone") and bool(lib["also"])
+    return {"empty_text": kind and library_empty_text(kind, lib["view"], lib["title"], query, beside),
+            "empty_body_text": None if beside or kind is None else library_empty_body(kind),
+            "empty_kind": None if beside else kind}
+
+
 def library(state: dict, view: str, key: str | None, query: str, filt: str, sort: str | None, cover: Url | None = None,
             away: Mapping[str, str] | None = None, *, lines: Sequence[pf.Row],
             records: Mapping[str, PlaylistRecord] | None = None, watched: Sequence[WatchedFolder] = (),
@@ -1909,6 +1945,9 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
 
     Every row also says what the table shows of it (`row_state`, `row_place`, `row_playlists`) and `in_todo`, whether
     the song is on the To-do list (`in_todo`; `held`: the songs with an open "same song" question, `held_songs`).
+
+    Beside `empty` (why there is nothing to show, for the commands) the answer says which empty state the page shows and
+    its words (`library_empty_words`), what the view is about (`library_state`) and `also_text`.
 
     Issue 51: every row carries `removal`, what its right-click offers to get rid of the song (`removal_of`). `in_plan`:
     the keys of the songs the sync plan holds (HubApi's prep: the actions' `track_id`s), the only songs without a file
@@ -1993,10 +2032,14 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     for lst in (rows, also or []):
         sort_rows(lst, order, (sort or "").startswith("-"))
     empty = ("gone" if gone else None if rows or also else "empty_library" if not with_file else "no_match")
+    facts = library_state(view, gone, read_at, len(with_file), len(have))
+    empty_words = library_empty_words({"view": view, "title": title, "empty": empty, "rows": rows, "also": also, **facts},
+                                      query, filt or "all")
     return {"title": title, "folder": folder, "view": view, "key": shown_key, "folder_kind": folder_kind,
             "subtitle": [] if gone else subtitle(plural(len(have), "1 track", "{n} tracks")), "summary": summary, "chips": chips,
-            "rows": rows, "also": also, "songs": songs, "read_at": read_at, "enabled": enabled, "service": service,
-            "empty": empty,
+            "rows": rows, "also": also, "also_text": also_text(title, facts["never_read"]) if also else None,
+            "songs": songs, "read_at": read_at, "enabled": enabled, "service": service,
+            "empty": empty, **empty_words, **facts,
             "aiff_stopped": {"batch_id": aiff_stopped[0], "left": aiff_stopped[1]} if aiff_stopped else None}
 
 

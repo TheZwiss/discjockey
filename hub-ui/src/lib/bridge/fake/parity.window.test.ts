@@ -4,7 +4,7 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { playable, playlistCell, rowDim, rowInTodo, rowTitleTip, titleNote } from '../../../pages/library/libraryModel';
+import { alsoHint, pageEmpty, playable, playlistCell, rowDim, rowInTodo, rowTitleTip, titleNote } from '../../../pages/library/libraryModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -36,7 +36,9 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // the import and the watched folders (V6.11/V6.12, window W11e): the import card's state, line and bar, the live phase's
   // text and share, the folder rows, the unreadable list's head and rows, the folders' Settings row and the removal's
   // question are the engine's; ImportCard, WatchedFolderList, UnreadableList, FoldersPanel and the flow read the fields
-  'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm']);
+  'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm',
+  // the Library's view state (V6.1, E1a2): Page.svelte computes the facts itself, no model function
+  'library_state']);
 
 /** Cases where the engine's rule differs from the window's (V6.1, E1a1): the window's `rowInTodo` reads the row's status and
  *  quality only, so it lists a file whose sound isn't checked, a Download again and a Never download song, and misses an
@@ -60,6 +62,12 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   in_todo: (_id: string, e: Obj | null) => rowInTodo({ status: e?.status ?? 'missing', upgrade_ready: !!e?.upgrade,
     in_playlists: e?.in_playlists ?? true, hidden: !!e?.hidden, file_state: e?.path ? 'here' : 'no_file',
     wait: e?.status === 'missing' ? 'not_found' : 'waiting', in_missing_files: !!e?.missing_since && !e?.file_gone }),
+  // the empty states (V6.1, E1a2): the headline or the playlist's one line, and the second line
+  library_empty_words: (lib: Parameters<typeof pageEmpty>[0], query: string, filter: Parameters<typeof pageEmpty>[2]) => {
+    const { page, line } = pageEmpty(lib, query, filter);
+    return { empty_text: page?.title ?? line, empty_body_text: page?.body ?? null, empty_kind: page?.kind ?? null };
+  },
+  also_text: alsoHint,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

@@ -752,6 +752,50 @@ def test_an_open_question_puts_a_file_on_to_do_but_counts_no_work_of_its_own():
     assert lib["rows"][0]["in_todo"] and lib["summary"]["to_do"] == 0
 
 
+def test_a_library_view_says_its_state_and_its_empty_words():
+    """The facts and the words are the answer's own: the file count ignores search and filter, a playlist that isn't in
+    the list is gone and not "not in the last read", and beside the folder's other files the playlist gets one line."""
+    lines = [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+
+    def lib(st, view="playlist", key="Hard_Bounce", query="", filt="all", records=None, lines=lines):
+        return views.library(st, view, key, query, filt, "artist", lines=lines, records=records or {})
+
+    def facts(a):
+        return {k: a[k] for k in ("gone", "library_empty", "has_files", "never_read")}
+
+    def empty_of(a):
+        return a["empty"], a["empty_kind"], a["empty_text"], a["empty_body_text"], a["also_text"]
+
+    read = {lines[0].ref: record("a", "w")}
+    waiting = state(a=e("missing"), w=e("missing"), other=e(folder="Elsewhere"))
+    out = lib(waiting, records=read, query="gimme")  # nothing matches, but the view has no file either way
+    assert facts(out) == {"gone": False, "library_empty": False, "has_files": False, "never_read": False}
+    assert len(lib(waiting, records=read)["rows"]) == 2 and not lib(waiting, records=read)["has_files"]
+    have = state(a=e(), left=e(folder="Hard_Bounce"))
+    out = lib(have, records={lines[0].ref: record("a")}, query="nothing like it")
+    assert out["has_files"] and empty_of(out) == ("no_match", "search", "Nothing in Hard_Bounce matches “nothing like it”.",
+                                                   None, None)
+
+    gone = lib(have, key="Nowhere")
+    assert facts(gone) == {"gone": True, "library_empty": False, "has_files": False, "never_read": False}
+    assert empty_of(gone) == ("gone", "gone", "This playlist isn't in your list any more.", None, None)
+
+    unread = lib(state(a=e(folder="Elsewhere")))
+    assert facts(unread)["never_read"] and empty_of(unread)[1] == "never_read"
+    assert empty_of(unread)[3].startswith("It was added since")
+    beside = lib(have)  # never read: every file of its folder stands beside the empty part
+    assert beside["also"] and empty_of(beside) == (None, None, "This playlist wasn't in the last read.", None,
+                                                   "files in Hard_Bounce, until the playlist is read")
+    read_beside = lib(have, records={lines[0].ref: record()}, filt="weak")
+    assert empty_of(read_beside)[1:3] == ("filter", "No tracks with this quality here.")  # also is filtered away too
+    assert lib(have, records={lines[0].ref: record()})["also_text"] == "files in Hard_Bounce that aren't in this playlist"
+
+    first_run = lib(state(), view="all", key=None)
+    assert first_run["library_empty"] and first_run["empty_kind"] == "library"
+    waits = lib(state(w=e("missing")), records={lines[0].ref: record("w")})  # a first run whose playlist already has songs
+    assert waits["library_empty"] and waits["rows"] and waits["empty_kind"] is None and waits["empty_text"] is None
+
+
 def test_every_library_row_says_what_the_table_shows_of_it():
     """The fields that follow from a row's own ones are on every row, `also` rows too; the place words are a playlist
     view's, for a file outside the playlist's own folder."""

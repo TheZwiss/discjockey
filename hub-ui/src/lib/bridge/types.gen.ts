@@ -2748,6 +2748,11 @@ export type LibraryAiffStopped = {
   left: number;
 };
 /**
+ * Which empty state the Library shows instead of its table; its one button follows it: `library` Open Sync,
+ * `gone` All tracks, `never_read` and `empty` none, `search` Clear search, `filter` Show all.
+ */
+export type LibraryEmptyKind = 'library' | 'gone' | 'never_read' | 'empty' | 'search' | 'filter';
+/**
  * One view of the library. A playlist or folder that is not there any more is no error: `empty` is `gone`,
  * `rows` and `subtitle` are empty. An empty folder, and a playlist that was read and holds nothing, both have
  * `empty` `no_match` even without search text.
@@ -2790,6 +2795,8 @@ export type Library = {
    * artist then title; null elsewhere.
    */
   also: LibraryRow[] | null;
+  /** The hint beside "Also in this folder"; null without `also` rows. */
+  also_text: string | null;
   /**
    * A read playlist's songs: how many it lists and how many have a file; null elsewhere and while never read.
    * The page words "13 of 18 downloaded".
@@ -2808,6 +2815,26 @@ export type Library = {
   aiff_stopped: LibraryAiffStopped | null;
   /** Why the page has nothing to show (`gone` adds to the usual words), or null. */
   empty: EmptyKind | null;
+  /**
+   * The headline of the empty state; with `empty_kind` null and `also` rows, the one line that stands for the
+   * playlist's own empty part of the table; null when `rows` has any.
+   */
+  empty_text: string | null;
+  /** The empty state's second line; only `never_read` has one. */
+  empty_body_text: string | null;
+  /** The empty state shown instead of the table; null when the table shows. */
+  empty_kind: LibraryEmptyKind | null;
+  /** The playlist or folder isn't there any more. */
+  gone: boolean;
+  /**
+   * The whole library holds no file yet, also while a playlist lists songs that wait (the first-run state is
+   * `empty_kind` `library`).
+   */
+  library_empty: boolean;
+  /** The view holds at least one file, before any search or filter. */
+  has_files: boolean;
+  /** A playlist that is there but was in no read yet. */
+  never_read: boolean;
 };
 /** What the service says of a playlist; null on the row until it was read (refresh or add_playlist). */
 export type PlaylistInfo = {

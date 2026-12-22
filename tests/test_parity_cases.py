@@ -139,6 +139,10 @@ REGISTRY = {
     "row_place": views.row_place,
     "row_playlists": views.row_playlists,
     "in_todo": views.in_todo,
+    # the Library's view state and empty words (V6.1, E1a2): the four facts of a view, the empty state's words, the Also hint
+    "library_state": views.library_state,
+    "library_empty_words": views.library_empty_words,
+    "also_text": words.also_text,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},

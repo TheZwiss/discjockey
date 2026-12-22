@@ -1115,7 +1115,9 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   `views.in_todo`; a song listed only for a rekordbox check, as a CDJ file or under Other is false; `summary.to_do` and
   Upgrade all count the first kind only, `views.has_state_to_do`), `playable`, `dim` and `dim_text` (`views.row_state`; `dim_text` is null
   unless the file is here), `place_text` (a playlist view's row outside the playlist's folder), `playlists_text` and
-  `playlists_more`. The window decides none of them.
+  `playlists_more`. The window decides none of them. Nor the view's state: `gone`, `library_empty`, `has_files`,
+  `never_read`, and which empty state shows (`empty_kind`, `empty_text`, `empty_body_text`; with `also` rows and no
+  `rows` the table stays and `empty_text` is its one line) and `also_text` beside "Also in this folder".
 - **Reasons**: the seven `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
   them; `away` keeps the row the rekordbox flows have). Offline wins: a missing song whose drive isn't connected is
   skipped by both actions (its drive isn't there to tell), checked right after `not_missing`.

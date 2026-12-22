@@ -1,16 +1,22 @@
-Title         All tracks
-Folder        none
-View          all
-Key           none
-Folder kind   none
-Subtitle      2 tracks, every folder
-Also          none
-Songs         none
-Read at       none
-Enabled       none
-Service       none
-Empty         none
-Aiff stopped  none
+Title            All tracks
+Folder           none
+View             all
+Key              none
+Folder kind      none
+Subtitle         2 tracks, every folder
+Also             none
+Songs            none
+Read at          none
+Enabled          none
+Service          none
+Empty            none
+Empty body text  none
+Empty kind       none
+Gone             no
+Library empty    no
+Has files        yes
+Never read       no
+Aiff stopped     none
 
 Summary
 Tracks          2
