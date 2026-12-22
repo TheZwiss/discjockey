@@ -25,7 +25,7 @@
   import {
     PREF_HOW_MANY, chosenOf, dayBarEmpty, enginePresets, everyOff, inRunOrder, kindShares, leftOutBody, planCounts, sectionOf, stripLine, weeklyItems, inScope, isDownload, matches, nextSyncSet,
     mayWaitToday, downloadsInScope, choiceFor, presetSelected, readHowMany, runTotals, scopeSet, sections, shouldAutoRead, shownPreset,
-    NOTHING_TODAY, leftOutTitle, readBlockLine, runsNothingToday, sectionCounts, startLabel, startNote, toggleScope,
+    NOTHING_TODAY, leftOutCount, readBlockLine, runsNothingToday, sectionCounts, startLabel, startNote, toggleScope,
     type HowMany, type Section,
   } from './planModel';
   import { keepDetail, lastSyncStats, lastSyncView, needsDetail, type LastSyncDetail } from './endModel';
@@ -312,7 +312,7 @@
           {#if hidden > 0 && !searching}
             <!-- a NoteCard, not a Hint: the controls it explains sit in the other column, and a Hint goes directly
                  under its own control (design language §2 "everything sits in a container", §5 Text; issue 7) -->
-            <NoteCard title={leftOutTitle(hidden, scoped.length)} data-test="sync-hidden">
+            <NoteCard title="{leftOutCount(hidden, scoped.length)} left out" data-test="sync-hidden">
               {leftOutBody(scope)}</NoteCard>
           {/if}
         </div>
