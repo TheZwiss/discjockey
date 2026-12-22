@@ -1564,7 +1564,8 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
                  media: Url | None = None, away: Mapping[str, str] | None = None, exists: bool = True,
                  place: str | None = None, rb: RekordboxStatus | None = None, auto_on: bool = True,
                  stored: Mapping | None = None, where: Callable[[str], str] | None = None,
-                 held: Collection[str] = (), playlists: list[str] | None = None) -> dict:
+                 held: Collection[str] = (), playlists: list[str] | None = None,
+                 switched_off: Collection[str] = ()) -> dict:
     """`rb`: rekordbox's cached state (HubApi._rekordbox_status; None: taken as readable), for the upgrade block's
     Same track answer. `auto_on`: Settings' Auto-upgrade switch (the block's `auto_waits` shows only while it is on).
     `away`, `exists`: see file_state (HubApi._away_roots; whether the file is at its path). Whatever the state but
@@ -1573,34 +1574,46 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
     file sits (Sites.place, D11), the same words
     as the Folder column; None for a track without a file. `held`: the songs with an open "same song" question
     (`held_songs`), for `in_todo`, as on a Library row. `playlists`: the playlists that hold the song
-    (`song_playlists`). `fetched`: the last read's playlists, for `track_link`. The words of the panel come from
-    `track_words`."""
+    (`song_playlists`), `switched_off` the names of the switched-off ones (`switched_off_names`). `fetched`: the last
+    read's playlists, for `track_link`. The words of the panel come from `track_words`.
+
+    A song without a file that has a row (a playlist holds it, and it isn't on Never download) carries that row's
+    `wait_mark`: it heads the panel instead of the quality badge, which says NOT FOUND for every song without a file."""
     state = file_state(e, away, exists) if e.get("path") else "no_file"  # a song without a file is not "here"
-    has_file = e["status"] != "missing" and e.get("source")
+    downloaded = e["status"] != "missing" and e.get("source")
     link = track_link(track_id, e, fetched)
     card = cutoff(e)
-    due = next_check(e, today)
+    today_iso = today.isoformat()
+    never = (stored or {}).get("never") or {}
+    wait = None
+    if not has_file(e) and e.get("in_playlists", True) and track_id not in never:
+        wait = wait_of(track_id, e, held)
+    off = bool(playlists) and all(p in switched_off for p in playlists)  # a song one switched-on playlist holds waits
+    said = row_wait({"wait": wait, "next_try": next_due(e) if wait == "not_found" else None,
+                     "hidden": bool(e.get("hidden"))}, off, today_iso, track_id in held)
+    due = None if wait == "waiting" else next_check(e, today)  # a song that waits is not looked for: the sync gets it
     out = {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
-           "file_state": state, "place": place, "cutoff": card, "cutoff_text": cutoff_text(card),
+           "file_state": state, "wait_mark": said["wait_mark"], "place": place, "cutoff": card,
+           "cutoff_text": cutoff_text(card),
            "playlists": playlists, "in_playlist_count": len(playlists) if playlists is not None else None,
            "quality_line": quality_line(e["source"], e.get("source_format") or "?", e["status"], e.get("cutoff_hz"),
                                         e.get("source_kbps"), own=is_own_file(e),
-                                        checked=sound_checked(e)) if has_file else None,
-           "format_line": file_format_line(e) if has_file else None,
-           "source_format_line": source_format_line(e) if has_file and e["source"] != "manual" else None,
-           "source_how": e.get("source_how") if has_file else None,
+                                        checked=sound_checked(e)) if downloaded else None,
+           "format_line": file_format_line(e) if downloaded else None,
+           "source_format_line": source_format_line(e) if downloaded and e["source"] != "manual" else None,
+           "source_how": e.get("source_how") if downloaded else None,
            "source_full": ((OWN_FILE if is_own_file(e) else "bought" if e["source"] == "manual"
-                            else SOURCE_NAMES.get(e["source"])) if has_file else None),
+                            else SOURCE_NAMES.get(e["source"])) if downloaded else None),
            "source_url": own_page_dropped(source_url(e.get("source"), e.get("source_id")), link),
            "track_link": link,
-           "next_qobuz_check": due, "next_qobuz_check_text": next_try_text(due, today.isoformat()),
+           "next_qobuz_check": due, "next_qobuz_check_text": next_try_text(due, today_iso),
            "rejected_sources": list(e.get("rejected_sources") or []),
            "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
            "bought_name": bought_name(e),
            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
            "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
            "missing": missing_rule.detail_view(track_id, e, stored or {}, where, today)}
-    return {**out, "in_todo": in_todo(track_id, e, held, (stored or {}).get("never") or {}), **track_words(out)}
+    return {**out, "in_todo": in_todo(track_id, e, held, never), **track_words(out)}
 
 
 def track_words(track: Mapping) -> dict:
@@ -1784,6 +1797,18 @@ def wait_mark(wait: str | None, off: bool, next_try: str | None, hidden: bool, t
             "tip_text": wait_tip(wait, off, next_try, hidden, today)}
 
 
+def wait_of(k: str, e: dict | None, held: Collection[str]) -> str:
+    """What a song without a file waits as, the `wait` of its Library row and of its details: "not_found" when nothing
+    usable was found, else "waiting" (never tried, tried again, or held by an open "same song" question, `held`:
+    `held_songs`, so it isn't looked for, whatever the last look found). `e` None: no record of the song yet."""
+    return "not_found" if e is not None and k not in held and _group(e) == "not_found" else "waiting"
+
+
+def switched_off_names(lines: Sequence[pf.Row]) -> set[str]:
+    """The playlists that are switched off (a name used by two lines is on while one of them is)."""
+    return {r.folder for r in lines if not r.enabled} - {r.folder for r in lines if r.enabled}
+
+
 def row_wait(row: Mapping, off: bool, today: str, held: bool) -> dict:
     """What a row without a file says of its wait, from the row's own `wait`, `next_try` and `hidden` (all null on a
     row with a file). `off`: the view's playlist is switched off. `held`: its "Is this the same song?" question is
@@ -1900,13 +1925,12 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
                 # the song's own length, else the one the playlist gives
                 "duration_ms": (e or {}).get("duration_ms") or t.duration_ms,
                 "status": "missing", "path": None, "source": None, "cutoff_hz": None, "upgrade": None}
-        # a held song is not looked for until its answer: it waits, whatever the last look found
-        not_found = e is not None and k not in asked and _group(e) == "not_found"
+        wait = wait_of(k, e, asked)
         rows.append(finish({**track_row(k, base, cover), "rev": None, "sound_checked": True, "file_state": "no_file",
                             "in_missing_files": False, "removal": removal(k, e),
-                            "wait": "not_found" if not_found else "waiting",
+                            "wait": wait,
                             # when a song nothing usable was found for is looked for again (To-do's next-try line)
-                            "next_try": next_due(e) if not_found else None,
+                            "next_try": next_due(e) if wait == "not_found" else None,
                             "next_try_text": None,  # `finish` words it (`row_wait`); it stands after its fact (D4.2)
                             "position": t.position, "place": None, "place_text": None, "subfolder": None,
                             "playlists": holders.get(k, [line.folder]), "playlists_text": None,
@@ -1983,9 +2007,14 @@ def _unlisted(with_file: Mapping[str, dict]) -> list[str]:
     return [k for k, e in with_file.items() if not e.get("in_playlists")]
 
 
+def has_file(e: Mapping) -> bool:
+    """Whether the song has a file now (one that waits as missing still counts: it is known where it was)."""
+    return e["status"] != "missing" and bool(e.get("path"))
+
+
 def files_with_file(state: dict) -> dict[str, dict]:
     """The songs that have a file now, by key, in state order: every view's pool."""
-    return {k: e for k, e in state["tracks"].items() if e["status"] != "missing" and e.get("path")}
+    return {k: e for k, e in state["tracks"].items() if has_file(e)}
 
 
 class LibraryFiles(NamedTuple):
@@ -2140,7 +2169,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     today_iso = today.isoformat()
     resolve = _resolver(state)
     holders = _holders(lines, records, resolve)
-    switched_off = {r.folder for r in lines if not r.enabled} - {r.folder for r in lines if r.enabled}
+    switched_off = switched_off_names(lines)
     find_link = link_finder(list(fetched))
 
     def link_of(k: str, e: dict) -> dict | None:  # the aliases the last read's linking added count too, as in track()

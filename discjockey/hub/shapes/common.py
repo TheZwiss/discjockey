@@ -214,6 +214,16 @@ class TrackRow(TypedDict):
 
 
 @shape
+class WaitMark(TypedDict):
+    """What a song without a file waits for, on its Library row and its details: the red NOT FOUND, or a quiet Waiting or
+    Switched off."""
+    tone: Annotated[Literal["missing", "quiet"], F("`missing`: a red badge (nothing usable was found); `quiet`: a "
+                                                  "muted word.")]
+    text: Annotated[str, F("\"NOT FOUND\", \"Waiting\" or \"Switched off\".")]
+    tip_text: Annotated[str, F("Its tooltip.")]
+
+
+@shape
 class Result(TypedDict):
     """One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
     `events.Result`."""

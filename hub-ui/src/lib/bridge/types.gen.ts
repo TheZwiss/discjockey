@@ -360,6 +360,18 @@ export type TrackRow = {
   rev: string | null;
 };
 /**
+ * What a song without a file waits for, on its Library row and its details: the red NOT FOUND, or a quiet
+ * Waiting or Switched off.
+ */
+export type WaitMark = {
+  /** `missing`: a red badge (nothing usable was found); `quiet`: a muted word. */
+  tone: 'missing' | 'quiet';
+  /** "NOT FOUND", "Waiting" or "Switched off". */
+  text: string;
+  /** Its tooltip. */
+  tip_text: string;
+};
+/**
  * One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
  * `events.Result`.
  */
@@ -1058,6 +1070,12 @@ export type TrackDetail = TrackRow & {
    * its `status` is `missing`).
    */
   file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
+  /**
+   * A song without a file that a playlist holds and that isn't on Never download: what it waits for, the mark
+   * of its Library row (NOT FOUND, Waiting or Switched off, with its tooltip), which heads the song instead of
+   * the quality badge; null otherwise.
+   */
+  wait_mark: WaitMark | null;
   /** Where the file sits, as the Folder column says it; null without a file. */
   place: string | null;
   /** The cutoff stat card; null for a lossless file, a song without a file and a sound not checked yet. */
@@ -2779,17 +2797,6 @@ export type RowRemoval = {
   action: 'dont_want' | 'trash' | 'never';
   /** The menu item's words ("Don't want it…", "Move to Trash…", "Never download"). */
   label: string;
-};
-/**
- * The Quality column of a playlist song without a file: the red NOT FOUND, or a quiet Waiting or Switched off.
- */
-export type WaitMark = {
-  /** `missing`: a red badge (nothing usable was found); `quiet`: a muted word. */
-  tone: 'missing' | 'quiet';
-  /** "NOT FOUND", "Waiting" or "Switched off". */
-  text: string;
-  /** Its tooltip. */
-  tip_text: string;
 };
 /** One segment of the Library's filter strip. */
 export type LibraryFilterChip = {

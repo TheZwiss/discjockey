@@ -484,3 +484,32 @@ describe('the Library search (views.library, names.search_fold)', () => {
     expect(must(await e.library('all', null, 'CAFÉ', 'all', null)).rows.map((r) => r.track_id)).toContain(id);
   });
 });
+
+describe('the songs without a file of a playlist (views.wait_of; issue 55)', () => {
+  type Prepare = (s: import('./data').FakeState) => void;
+  const at = (prepare: Prepare = () => {}) => createFakeBridge('normal', { speed: 200, prepare });
+  const view = async (f: ReturnType<typeof at>, key = 'Hard_Bounce') => must(await f.library('playlist', key, '', 'all', null));
+  const rowOf = async (f: ReturnType<typeof at>, id: string) => (await view(f)).rows.find((r) => r.track_id === id)!;
+  const question = createFakeBridge('todo_same_song')._ctx.s.imp.questions[0];
+  const ask = (s: import('./data').FakeState, song_key: string) => { s.imp.questions.push({ ...question, song_key }); };
+  const offLine: Prepare = (s) => { s.playlists.find((p) => p.folder === 'Hard_Bounce')!.enabled = false; };
+
+  it('heads the details of a song without a file with the wait of its row (issue 55)', async () => {
+    const detail = async (f: ReturnType<typeof at>, id: string) => must(await f.track(id)).track;
+    for (const [prepare, id, text] of [
+      [() => {}, 't3', 'NOT FOUND'],
+      [(s) => { s.tracks.find((t) => t.track_id === 't3')!.fileGone = true; }, 't3', 'Waiting'],
+      [(s) => { s.tracks.find((t) => t.track_id === 't3')!.fileGone = true; offLine(s); }, 't3', 'Switched off'],
+      [(s) => ask(s, 't3'), 't3', 'Waiting'],
+    ] as [Prepare, string, string][]) {
+      const f = at(prepare);
+      const d = await detail(f, id);
+      expect(d.wait_mark, text).toEqual((await rowOf(f, id)).wait_mark);
+      expect(d.wait_mark!.text).toBe(text);
+      if (text === 'NOT FOUND') expect(d.next_qobuz_check).not.toBeNull();
+      else expect(d.next_qobuz_check).toBeNull();
+    }
+    expect((await detail(at(), 't1')).wait_mark).toBeNull();
+    expect((await detail(at((s) => { s.never = ['t3']; }), 't3')).wait_mark).toBeNull();
+  });
+});

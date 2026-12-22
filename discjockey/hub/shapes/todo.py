@@ -8,7 +8,8 @@ and batches", "Auto-upgrade", "Missing files").
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from .common import Action, EmptyKind, FailNext, FailPersonStep, PlaylistService, Quality, Result, SourceHow, TrackRow
+from .common import (Action, EmptyKind, FailNext, FailPersonStep, PlaylistService, Quality, Result, SourceHow, TrackRow,
+                     WaitMark)
 from .kernel import F, alias, shape
 
 TodoGroupKey = alias(
@@ -458,6 +459,10 @@ class TrackDetail(TrackRow):
                           F("Whether the file is there now, decided per watched folder and, for a song whose file "
                             "waits as missing, by the stored mark (`offline` wins when its drive is away). "
                             "`no_file`: the song has no file (`path` is null, its `status` is `missing`).")]
+    wait_mark: Annotated[WaitMark | None, F(
+        "A song without a file that a playlist holds and that isn't on Never download: what it waits for, the mark of "
+        "its Library row (NOT FOUND, Waiting or Switched off, with its tooltip), which heads the song instead of the "
+        "quality badge; null otherwise.")]
     place: Annotated[str | None, F("Where the file sits, as the Folder column says it; null without a file.")]
     cutoff: Annotated[Cutoff | None, F("The cutoff stat card; null for a lossless file, a song without a file and a "
                                        "sound not checked yet.")]

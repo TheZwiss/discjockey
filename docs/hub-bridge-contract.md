@@ -327,7 +327,12 @@ Beside the facts it says the panel's words (V6.1, `views.track_words`): `place_t
 for no playlist and while none were read: `playlists` tells which; it names the playlists as the song's Library row
 does, from their read records, switched-off ones too), `file_name`, `source_url_text`, `source_how_text`,
 `quality_text`, `file_state_text`, `next_qobuz_check_text` (`next_qobuz_check` as a Library row's `next_try_text`
-says it); and `in_todo`, by the same rule as a Library row's. The command line prints the
+says it); and `in_todo`, by the same rule as a Library row's.
+A song without a file that a playlist holds and that isn't on Never download says `wait_mark`, the wait of its Library
+row (`views.wait_of`; Switched off only when no switched-on playlist holds it): it heads the panel and `track show` in
+place of the quality badge, which says NOT FOUND for every song without a file; null otherwise. A song that waits
+(`waiting`) is not looked for, so its `next_qobuz_check` is null.
+The command line prints the
 whole value where the words only cut it short (path, link, place), and those cut forms with `--verbose`.
 
 `decision` (V6.1, `views.track_decision`): what stands before anything else can be done with the song, else null: its

@@ -384,14 +384,16 @@ export function todoSub(chips: Record<string, number>, checkTracks: number): str
  *  without a file. */
 export const todoListed = (t: FakeTrack, asked: ReadonlySet<string>, never: readonly string[]): boolean => !asked.has(t.track_id)
   && (t.in_playlists || (!!t.own && !!t.upgrade) || !!t.missing) && !(t.status === 'missing' && never.includes(t.track_id));
-export function todoGroup(t: FakeTrack): TodoGroupKey | null {
-  // views._group: a file that waits as missing wins over every other group; once Download again is asked
+/** views._listed_group past `todoListed`: the group of the song's own state, else "other" when something blocks it */
+export const todoGroup = (t: FakeTrack): TodoGroupKey | null => stateGroup(t) ?? (t.other ? 'other' : null);
+/** views._group: the group of the song's own state */
+export function stateGroup(t: FakeTrack): TodoGroupKey | null {
+  // a file that waits as missing wins over every other group; once Download again is asked
   // (`fileGone`) the song is in none (a song with no file and `fileGone` is no Not found either)
   // unless the sync's phase refused the placement and the refusal holds (the drive is full, Cloud Library Sync)
   if (t.missing) return inMissingGroup(t) ? 'missing_file' : null;
   if (t.status === 'missing' && t.fileGone) return null;
-  if (t.unchecked) return null;  // as views._group: its quality is only the codec's guess
-  if (t.other) return 'other';
+  if (t.unchecked) return null;  // its quality is only the codec's guess
   if (t.upgrade) return 'upgrade_ready';
   const q = qualityOf(t);
   return q === 'missing' ? 'not_found' : q === 'lossless' ? null : q === 'good_lossy' ? 'good_lossy' : q;

@@ -21,7 +21,7 @@ WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quali
 RAW = {"cutoff_hz", "quality", "status", "source", "source_name", "source_how", "file_state", "rev", "place_text",
        "playlists_text", "file_name", "source_url", "source_url_text", "folder", "cover_url", "audio_url",
        "sound_checked", "in_playlists", "in_playlist_count", "own", "hidden", "upgrade_ready", "bought_name",
-       "next_qobuz_check", "upgrade", "decision", "aiff", "missing", "track_link", "buy_links"}
+       "next_qobuz_check", "upgrade", "decision", "aiff", "missing", "track_link", "buy_links", "wait_mark"}
 FILE_COLUMNS = (("path", "Path"), ("quality_label", "Quality"), ("in_playlist", "In playlist"))
 
 
@@ -31,8 +31,10 @@ def _rows(source: Mapping, labels: tuple[tuple[str, str], ...]) -> list[Row]:
 
 
 def _head(track: Mapping) -> list[Row]:
-    rating = " · ".join(v for v in (track.get("quality_label"), track.get("quality_text")) if v)
+    mark = track.get("wait_mark") or {}  # a song without a file is headed by what it waits for, as the window heads it
+    rating = " · ".join(v for v in (mark.get("text") or track.get("quality_label"), track.get("quality_text")) if v)
     return [Row("Id", track["track_id"]), *([Row("Rating", rating)] if rating else []),
+            *_rows(mark, (("tip_text", "Status"),)),
             *_rows(track, (("quality_line", "Verdict"), ("cutoff_text", "Cutoff")))]
 
 

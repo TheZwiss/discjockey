@@ -1581,7 +1581,8 @@ class HubApi:
         held = self._held(state, prep)
         detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(), cover, self._audio, away,
                                     exists, where, rb, self._auto_upgrade_on(), state, place_of, held,
-                                    views.song_playlists(track_id, state, lines, records))
+                                    views.song_playlists(track_id, state, lines, records),
+                                    views.switched_off_names(lines))
         detail["decision"] = views.track_decision(
             track_id, e, views.open_check_item(state, track_id, cover, away, self._paths.root),
             views.duplicate_items(groups, files, state, cover, self._audio, away), detail["upgrade"])

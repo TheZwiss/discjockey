@@ -744,6 +744,17 @@ def test_the_track_page_shows_what_convert_makes_only_beside_its_button_and_what
     assert "AIFF" not in _track_page({**SONG, "aiff": {**aiff, "cdj": None}})
 
 
+def test_the_track_page_heads_a_song_that_waits_as_the_window_does():
+    from discjockey.cli.render import layout, track
+    song = {**SONG, "path": None, "quality_label": "NOT FOUND", "quality_text": "no file yet",
+            "wait_mark": {"tone": "quiet", "text": "Waiting", "tip_text": "Downloads at the next sync"}}
+    page = _track_page(song)
+    assert [line.split(None, 1) for line in page["Head"][:2]] == [["Rating", "Waiting · no file yet"],
+                                                                 ["Status", "Downloads at the next sync"]]
+    assert "NOT FOUND" not in "\n".join(line for block in page.values() for line in block)
+    assert "quiet" in layout.render(track.page({"track": song}, verbose=True))  # `--verbose` keeps every fact
+
+
 def test_the_track_page_leaves_empty_fields_to_verbose_and_prints_a_field_it_has_no_row_for():
     page = _track_page({**SONG, "isrc": None, "free_downloads": [], "duration_s": 0.0, "brand_new": "a fact"})
     assert page["More"] == ["Brand new  a fact"]

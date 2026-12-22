@@ -8,7 +8,8 @@ maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from .common import (Action, ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, LibrarySort, MarkTone,
-                     PlaylistService, ProblemKind, ProblemWords, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, Which)
+                     PlaylistService, ProblemKind, ProblemWords, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, WaitMark,
+                     Which)
 from .kernel import F, alias, shape
 from .todo import AutoUpgradeBlock, FileState, TrackLink
 
@@ -711,15 +712,6 @@ class RowRemoval(TypedDict):
         "Trash, `move_to_trash`); `never`: a playlist song without a file the sync plan holds (`never_download`, "
         "asks nothing).")]
     label: Annotated[str, F("The menu item's words (\"Don't want it…\", \"Move to Trash…\", \"Never download\").")]
-
-
-@shape
-class WaitMark(TypedDict):
-    """The Quality column of a playlist song without a file: the red NOT FOUND, or a quiet Waiting or Switched off."""
-    tone: Annotated[Literal["missing", "quiet"], F("`missing`: a red badge (nothing usable was found); `quiet`: a "
-                                                  "muted word.")]
-    text: Annotated[str, F("\"NOT FOUND\", \"Waiting\" or \"Switched off\".")]
-    tip_text: Annotated[str, F("Its tooltip.")]
 
 
 @shape

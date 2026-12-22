@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -966,10 +966,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           : t.source === 'soundcloud' ? null   // as the engine: a SoundCloud id is a number, no page link
             : t.source === 'qobuz' ? 'https://open.qobuz.com/track/112233' : null;
       const playlists = songPlaylists(s, t.track_id);
-      const next = nextDue(t, q, s.now);
+      const asked = new Set(s.imp.questions.map((x) => x.song_key));
+      const { wait, wait_mark } = detailWait(s, t, asked);
+      const next = wait === 'waiting' ? null : nextDue(t, q, s.now);   // a song that waits isn't looked for
       const cutoff = cutoffOf({ status: t.status, cutoff_hz: t.cutoff_hz, unchecked: t.unchecked, path: pathOf(t) });
       const detail = {
-        ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), place: trackPlace(s, t), isrc: t.isrc,
+        ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), wait_mark, place: trackPlace(s, t), isrc: t.isrc,
         playlists, in_playlist_count: playlists?.length ?? null, quality_line: qualityLine(t), format_line: fileFormatLine(t),
         source_format_line: sourceFormatLine(t), source_how: sourceHowOf(t),
         source_full: q === 'missing' ? null : sourceFull(t),
@@ -984,7 +986,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         upgrade: t.upgrade ? { ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t) } : null,
         aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
       };
-      const asked = new Set(s.imp.questions.map((x) => x.song_key));
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
       const full = { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) };
       // views.own_group: the CDJ group for an own file the CDJs play badly (cdjMembers leaves out what a question or a

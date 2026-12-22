@@ -20904,6 +20904,18 @@
           "description": "Whether a better version is waiting.",
           "type": "boolean",
           "x-shown": true
+        },
+        "wait_mark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A song without a file that a playlist holds and that isn't on Never download: what it waits for, the mark of its Library row (NOT FOUND, Waiting or Switched off, with its tooltip), which heads the song instead of the quality badge; null otherwise.",
+          "x-shown": true
         }
       },
       "required": [
@@ -20928,6 +20940,7 @@
         "rev",
         "sound_checked",
         "file_state",
+        "wait_mark",
         "place",
         "cutoff",
         "cutoff_text",
@@ -23149,7 +23162,7 @@
     },
     "WaitMark": {
       "additionalProperties": false,
-      "description": "The Quality column of a playlist song without a file: the red NOT FOUND, or a quiet Waiting or Switched off.",
+      "description": "What a song without a file waits for, on its Library row and its details: the red NOT FOUND, or a quiet Waiting or Switched off.",
       "properties": {
         "text": {
           "description": "\"NOT FOUND\", \"Waiting\" or \"Switched off\".",

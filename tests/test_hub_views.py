@@ -929,6 +929,41 @@ def test_a_library_song_without_a_file_says_what_it_waits_for():
     assert off["looked"]["wait_mark"]["text"] == "NOT FOUND"
 
 
+def test_the_details_of_a_song_without_a_file_say_the_wait_of_its_library_row():
+    """One rule (issue 55): the details head a song that waits as its row does, and only a song nothing usable was found
+    for reads NOT FOUND."""
+    on = Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")
+    off = Row("B", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQe", enabled=False)
+    st = state(looked=e("missing", last_attempt=TODAY.isoformat()), again=e("missing", file_gone=TODAY.isoformat()),
+               asked=e("missing"), only_off=e("missing", folder="B", file_gone=TODAY.isoformat()),
+               both=e("missing", file_gone=TODAY.isoformat()))
+    records = {on.ref: record("looked", "again", "asked", "both"), off.ref: record("only_off", "both")}
+    held = {"asked"}
+
+    def detail(k):
+        lines = [on, off]
+        return views.track_detail(k, st["tracks"][k], [], TODAY, stored=st, held=held,
+                                  playlists=views.song_playlists(k, st, lines, records),
+                                  switched_off=views.switched_off_names(lines))
+
+    def row(k, key):
+        rows = views.library(st, "playlist", key, "", "all", None, today=TODAY, lines=[on, off], records=records,
+                             watched=(), held=held)["rows"]
+        return next(r for r in rows if r["track_id"] == k)
+
+    for k, key in [("looked", "A"), ("again", "A"), ("asked", "A"), ("only_off", "B"), ("both", "A")]:
+        assert detail(k)["wait_mark"] == row(k, key)["wait_mark"], k
+    assert [detail(k)["wait_mark"]["text"] for k in ("looked", "again", "asked", "only_off", "both")] == [
+        "NOT FOUND", "Waiting", "Waiting", "Switched off", "Waiting"]
+    # a song that waits isn't looked for, so it has no next Qobuz check; a song nothing was found for keeps it
+    assert detail("looked")["next_qobuz_check_text"] == "next try in 7 days"
+    assert all(detail(k)["next_qobuz_check"] is None for k in ("again", "asked", "only_off"))
+    assert views.track_detail("t1", e(), [], TODAY)["wait_mark"] is None  # it has a file
+    # no row, no wait: Never download, and a song no playlist holds any more
+    assert views.track_detail("t1", e("missing"), [], TODAY, stored={"never": {"t1": {}}})["wait_mark"] is None
+    assert views.track_detail("t1", e("missing", in_playlists=False), [], TODAY)["wait_mark"] is None
+
+
 @pytest.mark.parametrize("days_ago", [None, 0, 1, 6, 7, 30])
 def test_a_rows_next_try_words_as_the_track_details_next_qobuz_check(days_ago):
     """The note of a song without a file words the row's `next_try`; the details' `next_qobuz_check` differs from it

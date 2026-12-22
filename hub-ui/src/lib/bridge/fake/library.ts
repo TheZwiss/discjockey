@@ -15,7 +15,7 @@ import { removalOfFile, removalOfWaiting } from './trash';
 import { dayMonth } from './limitsWords';
 import { tooManyText } from './importWords';
 import {
-  SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, todoGroup, inMissingGroup, trackRow, todoListed,
+  SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, stateGroup, qualityOf, inMissingGroup, trackRow, todoListed,
   type FakeState, type FakeTrack,
 } from './data';
 
@@ -488,7 +488,26 @@ export const rowPlaylists = (names: readonly string[]): Pick<LibraryRow, 'playli
  *  no record yet. */
 function hasStateToDo(t: FakeTrack | null, asked: ReadonlySet<string>, never: readonly string[]): boolean {
   // the group of the song's own state: "Other" is another reason
-  return !!t && !t.hidden && todoListed(t, asked, never) && todoGroup({ ...t, other: null }) !== null;
+  return !!t && !t.hidden && todoListed(t, asked, never) && stateGroup(t) !== null;
+}
+/** views.wait_of: what a song without a file waits as. `t` null: a playlist song with no record yet. */
+export const waitOf = (key: string, t: FakeTrack | null, asked: ReadonlySet<string>): NonNullable<LibraryRow['wait']> =>
+  (t && !asked.has(key) && stateGroup(t) === 'not_found' ? 'not_found' : 'waiting');
+/** views.switched_off_names */
+export function switchedOffNames(s: FakeState): string[] {
+  const on = new Set(s.playlists.filter((p) => p.enabled).map((p) => p.folder));
+  return s.playlists.map((p) => p.folder).filter((n) => !on.has(n));
+}
+/** views.track_detail's `wait_mark`: the wait of the song's Library row, for a song without a file that has one (a
+ *  playlist holds it and it isn't on Never download); Switched off only when no switched-on playlist holds it. */
+export function detailWait(s: FakeState, t: FakeTrack, asked: ReadonlySet<string>)
+  : { wait: LibraryRow['wait']; wait_mark: LibraryRow['wait_mark'] } {
+  const wait = qualityOf(t) === 'missing' && t.in_playlists && !s.never.includes(t.track_id)
+    ? waitOf(t.track_id, t, asked) : null;
+  const names = songPlaylists(s, t.track_id) ?? [];
+  const off = names.length > 0 && names.every((n) => switchedOffNames(s).includes(n));
+  const next_try = wait === 'not_found' ? nextTry(t.next_try_days, s.now) : null;
+  return { wait, wait_mark: rowWait({ wait, next_try, hidden: t.hidden }, off, dateOnly(s.now), asked.has(t.track_id)).wait_mark };
 }
 /** views.in_todo: the song `key` is on the To-do list, for its own state or as an open question. */
 export function inTodo(key: string, t: FakeTrack | null, asked: ReadonlySet<string>, never: readonly string[]): boolean {
@@ -725,8 +744,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const viewLine = view === 'playlist' ? s.playlists.find((p) => p.folder === key) : undefined;
   const off = viewLine !== undefined && !viewLine.enabled;
   const today = dateOnly(s.now);
-  const enabledNames = new Set(s.playlists.filter((p) => p.enabled).map((p) => p.folder));
-  const switchedOff = s.playlists.map((p) => p.folder).filter((n) => !enabledNames.has(n));
+  const switchedOff = switchedOffNames(s);
   type Bare = Omit<LibraryRow, 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'
     | 'wait_mark' | 'next_try_text' | 'no_file_text'>;
   /** the fields that follow from a row's own ones (`t` null: a song with no record yet) */
@@ -782,11 +800,11 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
           isrc: null, playlists: [line.folder], upgrade: null, rekordbox_check: null, other: null, next_try_days: null,
           rejected_sources: [] };
         const missing: FakeTrack = { ...name, status: 'missing', source: null, cutoff_hz: null, upgrade: null, away: undefined };
-        const notFound = h.t !== null && !asked.has(h.key) && todoGroup(h.t) === 'not_found';
+        const wait = waitOf(h.key, h.t, asked);
         entries.push({ t: null, row: finish({ ...trackRow(missing), rev: null, sound_checked: true, file_state: 'no_file',
-          wait: notFound ? 'not_found' : 'waiting', next_try: notFound ? nextTry(h.t!.next_try_days, s.now) : null, position, place: null,
+          wait, next_try: wait === 'not_found' ? nextTry(h.t!.next_try_days, s.now) : null, position, place: null,
           subfolder: null, playlists: held.get(h.key) ?? [line.folder], track_link: fakeLink(missing), in_missing_files: false,
-          removal: removalOfWaiting(notFound ? h.t : null) }, h.t) });
+          removal: removalOfWaiting(wait === 'not_found' ? h.t : null) }, h.t) });
       }
       also = files.filter((t) => !heldKeys.has(t.track_id) && fold(libraryFolder(pathOf(t)!) ?? '') === fold(line.folder))
         .map((t) => mk(t, { place: null }));
