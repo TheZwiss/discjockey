@@ -4,10 +4,6 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { shortPath } from '../../musicFolder';
-import { canContinue, filesText, folderLabel, folderLine, folderMark, importView, phaseLine, phaseShare, removeWords, settingsLine,
-  unreadableLabel, unreadableWhere } from '../../components/watchedFoldersModel';
-import type { JobSnap, WatchedFolders } from '../types';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -30,7 +26,11 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'tidy_rows', 'tidy_count', 'save_count', 'save_outcome', 'undo_rows', 'skip_tone',
   // Setup (V6.11/V6.12, window W11d): the strip, Continue's gate and fill, the music folder's ready mark, path words and
   // question, and the Spotify line are the engine's; Page, StepMusic, StepSpotify, FolderField and useFolder read the fields
-  'setup_steps', 'music_check', 'music_status', 'setup_spotify']);
+  'setup_steps', 'music_check', 'music_status', 'setup_spotify',
+  // the import and the watched folders (V6.11/V6.12, window W11e): the import card's state, line and bar, the live phase's
+  // text and share, the folder rows, the unreadable list's head and rows, the folders' Settings row and the removal's
+  // question are the engine's; ImportCard, WatchedFolderList, UnreadableList, FoldersPanel and the flow read the fields
+  'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
@@ -38,35 +38,6 @@ type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  // the import card: the window's `importView` on a job snapshot made of the case's facts; its tone is ImportCard's
-  import_status(job: { running: boolean; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link' | null; done: number; total: number;
-    finished: { ok: boolean; problem: string | null; message: string; files: number } | null }, folders: WatchedFolders) {
-    const snap = { id: 'job:00000007', kind: 'import', track_id: null, started: '', running: job.running, stopping: false, results: [],
-      actions: [], last: job.phase ? { ImportProgress: { type: 'ImportProgress', phase: job.phase, done: job.done, total: job.total,
-        unreadable: 0, text: '', share: null } } : {},
-      finished: job.finished && { ok: job.finished.ok, problem: job.finished.problem, message: job.finished.message,
-        result: { files: job.finished.files } } } as unknown as JobSnap;
-    const view = importView(snap, folders);
-    return { state: view?.kind ?? 'idle', state_text: view?.line ?? null, share: view?.kind === 'running' ? view.share : null,
-      can_continue: canContinue(snap, folders), tone: view?.kind === 'done' ? 'good' : view?.kind === 'failed' ? 'problem' : 'default' };
-  },
-  import_phase: (phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link', done: number, total: number) => ({
-    text: phaseLine({ phase, done, total }), share: phaseShare({ phase, done, total }) }),
-  // the watched folders: the window's folder functions on the case's rows. `crate_switches` is WatchedFolderList's `pickable` (it also
-  // wants an `onpick`), so no function says it; the window shortens a path under /Users/<name> (the cases' home is one)
-  folder_rows: (answer: WatchedFolders) => ({
-    rows: answer.folders.map((f) => ({ state_text: folderLine(f), tone: folderMark(f) === 'working' ? null : folderMark(f),
-      files_text: filesText(f.files), label_text: folderLabel(f, answer.folders), path_text: shortPath(f.path) })),
-    watching: answer.folders.some((f) => f.kind === 'import'),
-    unreadable_text: answer.unreadable.length ? unreadableLabel(answer.unreadable.length) : null,
-    row: (({ tone, text }) => ({ id: 'folders', tone, line_text: text }))(settingsLine(answer, null)) }),
-  // the file's own `name` is UnreadableList's `fileName`, a function of the component
-  unreadable_files: (answer: WatchedFolders) => answer.unreadable.map((u) => ({ where_text: unreadableWhere(u, answer.folders) })),
-  // the title and body; the button's words and tone are the flow's literals
-  removal_confirm: (preview: { name: string; files: number; redownload: number }, where: string | null) => {
-    const { title, body } = removeWords(preview, where);
-    return { title, body };
-  },
 };
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not

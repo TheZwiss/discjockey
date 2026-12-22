@@ -1,14 +1,7 @@
-// The music folder, pure (spec public-release §4): how a path is shown, what the shell does about the folder's
+// The music folder, pure (spec public-release §4): what the shell does about the folder's
 // state, and the one line that says what a checked folder holds. Used by FolderField, the shell gate, the missing
 // screen, Setup's first step and Settings.
 import type { FolderCheck, SetupStatus } from './bridge/types';
-
-/** `/Users/<name>/…` → `~/…` (the Mac's own short form); any other path is shown as it is. */
-export function shortPath(path: string): string {
-  const m = /^\/Users\/[^/]+(\/.*)?$/.exec(path);
-  if (!m) return path;
-  return m[1] && m[1] !== '/' ? `~${m[1]}` : '~';
-}
 
 /** What the shell does: `setup` = no folder chosen yet (only Setup is open), `missing` = the chosen folder isn't
  *  there (the missing screen instead of every page), null = the app as usual (also before the first answer). */

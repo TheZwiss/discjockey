@@ -1,7 +1,7 @@
 <script lang="ts">
   // The watched folders as one list (plan library stage 4, W3), shared by Settings → Watched folders and Setup's
-  // "Your existing music". Each row: its state as colour plus shape (✓ readable, ! offline, a spinner while it is
-  // worked on) · the folder's name over its state line and, for an import folder, where it is (one line, whole while it
+  // "Your existing music". Each row, as the engine sends it (state line, mark `tone`, files, label, path): its state as colour plus shape (✓ readable, ! offline, a spinner while it is
+  // worked on, the tone null) · the folder's name over its state line and, for an import folder, where it is (one line, whole while it
   // fits; else its parents give way in whole folders from the front, the drive's name last (fitPath), and the folder's
   // own name stays; the full path is the tooltip; the × and the dialog
   // add the short path when two folders share a name) · its files, right-aligned · × Remove (the Library is always watched, so its slot stays
@@ -17,7 +17,7 @@
   import Spinner from './Spinner.svelte';
   import StatusMark from './StatusMark.svelte';
   import Surface from './Surface.svelte';
-  import { count, folderLabel, folderLine, folderMark } from './watchedFoldersModel';
+  import { count } from '$lib/format';
   import { fitPathAction } from './fitPathAction';
 
   let { folders, label = 'Watched folders', onremove, removeOff = null, removing = null, grow = false, onpick,
@@ -39,7 +39,7 @@
     cap?: number;
     test?: string;
   } = $props();
-  const pickable = (f: WatchedFolderRow) => !!onpick && f.kind === 'import' && f.crates.length > 0;
+  const pickable = (f: WatchedFolderRow) => !!onpick && f.crate_switches;
 
   const rows = $derived(folders ?? []);
 </script>
@@ -50,20 +50,18 @@
     <div class="wait"><Skeleton lines={2} /></div>
   {:else}
     {#each rows as f (f.id)}
-      {@const mark = folderMark(f)}
-      {@const line = folderLine(f)}
       <ListRow item={f.id} height={52} wrap title={f.path} test="{test}-row-{f.kind === 'library' ? 'library' : f.id}"
         data-state={f.state} selected={pickable(f) && f.id === picked}
         onclick={pickable(f) ? () => onpick?.(f) : undefined}>
-        {#snippet lead()}{#if mark === 'working'}<span class="spin"><Spinner size={12} label={line} /></span>
-          {:else}<StatusMark tone={mark} quiet={mark === 'good'} />{/if}{/snippet}
+        {#snippet lead()}{#if f.tone === null}<span class="spin"><Spinner size={12} label={f.state_text} /></span>
+          {:else}<StatusMark tone={f.tone} quiet={f.tone === 'good'} />{/if}{/snippet}
         {#snippet name()}{f.name}{/snippet}
-        {#snippet sub()}<span class="line">{line}</span>{#if f.kind === 'import'}<span class="path" use:fitPathAction={f.path}><span class="head"></span><span class="tail"></span></span>{/if}{/snippet}
+        {#snippet sub()}<span class="line">{f.state_text}</span>{#if f.kind === 'import'}<span class="path" use:fitPathAction={f.path_text}><span class="head"></span><span class="tail"></span></span>{/if}{/snippet}
         {#snippet trailing()}
-          <span class="files" title="{count(f.files)} {f.files === 1 ? 'file' : 'files'}">{count(f.files)}</span>
+          <span class="files" title={f.files_text}>{count(f.files)}</span>
           <span class="act">{#if f.kind === 'import' && onremove}
-            <Button variant="icon" size="sm" destructive aria-label="Remove {folderLabel(f, rows)}"
-              title={removeOff ?? `Remove ${folderLabel(f, rows)}`}
+            <Button variant="icon" size="sm" destructive aria-label="Remove {f.label_text}"
+              title={removeOff ?? `Remove ${f.label_text}`}
               disabled={!!removeOff || removing === f.id} onclick={() => onremove?.(f)} data-test="{test}-remove-{f.id}">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
             </Button>

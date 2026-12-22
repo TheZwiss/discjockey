@@ -7,17 +7,17 @@
   // Watched folders, so the two can't drift.
   import { untrack } from 'svelte';
   import type { SetupStatus } from '$lib/bridge/types';
-  import { Hint, ImportCard, ProblemCard, Surface, UnreadableList, WatchedFolderList, WriteButton, importView,
+  import { Hint, ImportCard, ProblemCard, Surface, UnreadableList, WatchedFolderList, WriteButton,
     type WatchedFoldersFlow } from '$lib/components';
   import { hub, writeBlockedReason } from '$lib/stores/hub';
 
   /** the page owns the flow: Continue reads its folders to decide whether it skips the step */
-  let { status, flow }: { status: SetupStatus; flow: WatchedFoldersFlow } = $props();
+  let { status: setup, flow }: { status: SetupStatus; flow: WatchedFoldersFlow } = $props();
 
   $effect(() => untrack(() => flow.mount()));
 
-  const view = $derived(importView($hub.job, flow.data));
-  const watched = $derived(!!flow.data?.folders.some((f) => f.kind === 'import'));
+  const status = $derived(flow.status);
+  const watched = $derived(flow.data?.watching ?? false);
   const blocked = $derived($writeBlockedReason);
 </script>
 
@@ -25,7 +25,7 @@
   <Hint text="Add folders with music you already have. Discjockey indexes it where it is: nothing is copied, moved or renamed."
     wrap data-test="existing-hint" />
   <div class="actions">
-    <WriteButton variant={status.existing || watched ? 'secondary' : 'filled'} busy={flow.adding}
+    <WriteButton variant={setup.existing || watched ? 'secondary' : 'filled'} busy={flow.adding}
       onclick={() => void flow.add()} data-test="existing-add">Add folder…</WriteButton>
     {#if blocked && !flow.adding}<Hint text={blocked} data-test="existing-why" />{/if}
   </div>
@@ -35,8 +35,8 @@
     </div>
   {/if}
 </Surface>
-{#if view}
-  <ImportCard {view} onstop={() => void flow.stop()} oncontinue={() => void flow.continueImport()}
+{#if status && status.state !== 'idle'}
+  <ImportCard {status} job={$hub.job} onstop={() => void flow.stop()} oncontinue={() => void flow.continueImport()}
     starting={flow.starting} test="existing-import" />
 {/if}
 {#if flow.error}
@@ -46,7 +46,7 @@
   <WatchedFolderList folders={flow.data?.folders ?? null} onremove={(f) => void flow.remove(f)} removeOff={blocked}
     removing={flow.removing} test="existing-list" />
 {/if}
-<UnreadableList files={flow.data?.unreadable ?? []} folders={flow.data?.folders ?? []} test="existing-unreadable" />
+<UnreadableList files={flow.data?.unreadable ?? []} label={flow.data?.unreadable_text ?? null} test="existing-unreadable" />
 
 <style>
   .actions { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }

@@ -245,11 +245,17 @@
   },
   {
    "file": "src/lib/components/ImportCard.svelte",
-   "at": "tone",
+   "at": "live",
    "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: while the window's own import runs, its newest ImportProgress event is fresher than the last import_status read"
+  },
+  {
+   "file": "src/lib/components/ImportCard.svelte",
+   "at": "stopping",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.3 the window's own job state: Stop was pressed and the import has not ended yet; the engine learns of it when the job finishes"
   },
   {
    "file": "src/lib/components/LinkGuide.svelte",
@@ -695,35 +701,24 @@
   },
   {
    "file": "src/lib/components/UnreadableList.svelte",
-   "at": "fileName",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/UnreadableList.svelte",
    "at": "template",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: the list starts open while it is short and folded when long (the fold's first state)"
   },
   {
    "file": "src/lib/components/WatchedFolderList.svelte",
    "at": "pickable",
    "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: a row picks when the page offers a pick and the engine says its folder has crate switches"
   },
   {
    "file": "src/lib/components/WatchedFolderList.svelte",
    "at": "template",
-   "count": 6,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "count": 5,
+   "reason": "layout",
+   "why": "§9.1 layout: grow rows, picked-row wash, quiet good mark, tooltip (the blocked reason or Remove + the sent label), button off while blocked or removing"
   },
   {
    "file": "src/lib/components/WriteButton.svelte",
@@ -1028,113 +1023,8 @@
    "file": "src/lib/components/watchedFoldersFlow.svelte.ts",
    "at": "WatchedFoldersFlow.mount",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "canContinue",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "count",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "filesText",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "folderLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "folderLine",
-   "count": 2,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "importView",
-   "count": 9,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "pathParts",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "phaseShare",
-   "count": 2,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "removeWords",
-   "count": 3,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "settingsLine",
-   "count": 6,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "sharesName",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "unreadableSub",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "unreadableWhere",
-   "count": 3,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.3 refresh wiring (D37/U38): folders and import status are read again as an import starts and when its phase changes"
   },
   {
    "file": "src/lib/copy.ts",
@@ -2335,14 +2225,6 @@
    "count": 1,
    "reason": "draft",
    "why": "§9.1 draft: the folder dialog starts in the suggested folder's parent; the choice is the person's draft until checked"
-  },
-  {
-   "file": "src/lib/musicFolder.ts",
-   "at": "shortPath",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
   },
   {
    "file": "src/lib/musicFolderFlow.ts",
@@ -4492,10 +4374,9 @@
   {
    "file": "src/pages/settings/FoldersPanel.svelte",
    "at": "template",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 3,
+   "reason": "layout",
+   "why": "§9.1 layout: a picked folder caps the list at 4 and opens its switches; the note's hint tone follows the flow's own note"
   },
   {
    "file": "src/pages/settings/Page.svelte",
@@ -4627,17 +4508,8 @@
    "file": "src/pages/setup/StepExisting.svelte",
    "at": "template",
    "count": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepExisting.svelte",
-   "at": "watched",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the card's tone reads the sent `watching`; the note's hint tone follows the flow's own note"
   },
   {
    "file": "src/pages/setup/StepFooter.svelte",

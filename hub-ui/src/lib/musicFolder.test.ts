@@ -1,26 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkLine, musicGate, newFolderPath, parentOf, shortPath } from './musicFolder';
+import { checkLine, musicGate, newFolderPath, parentOf } from './musicFolder';
 import type { FolderCheck, MusicState, SetupStatus } from './bridge/types';
 
 const chk = (o: Partial<FolderCheck>): FolderCheck =>
   ({ path: '/Users/you/Music/Discjockey', exists: true, usable: true, problem: null, kind: 'empty', message: null, path_text: '~/Music/Discjockey', needs_yes: false, confirm: null, ...o });
 const setup = (state: MusicState) =>
   ({ music: { state, path: state === 'not_chosen' ? null : '/Volumes/DJ SSD/Discjockey', suggested: '/Users/you/Music/Discjockey' } }) as unknown as SetupStatus;
-
-describe('shortPath', () => {
-  it('shortens the home folder to ~', () => {
-    expect(shortPath('/Users/you/Music/Discjockey')).toBe('~/Music/Discjockey');
-    expect(shortPath('/Users/you')).toBe('~');
-    expect(shortPath('/Users/you/')).toBe('~');
-  });
-  it('leaves other paths as they are', () => {
-    expect(shortPath('/Volumes/DJ SSD/Discjockey')).toBe('/Volumes/DJ SSD/Discjockey');
-    expect(shortPath('/Users')).toBe('/Users');
-  });
-  it('keeps spaces', () => {
-    expect(shortPath('/Users/dj name/My Music/DJ Sets')).toBe('~/My Music/DJ Sets');
-  });
-});
 
 describe('musicGate', () => {
   it('waits for the first answer', () => expect(musicGate(null)).toBeNull());

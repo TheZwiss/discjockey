@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
-import type { WatchedFolderRow } from '../bridge/types';
+import type { ImportStatus, WatchedFolderRow } from '../bridge/types';
 import { _resetJobs } from '../stores/jobs';
 import { answerConfirm, confirmRequest } from './confirm';
 import { WatchedFoldersFlow } from './watchedFoldersFlow.svelte';
@@ -10,20 +10,28 @@ const row = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2
   name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false,
   state_text: '', tone: null, files_text: '', label_text: '', path_text: '', crate_switches: false, ...over });
 const LIB = row({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', files: 412 });
-const list = (...folders: WatchedFolderRow[]) => ({ ok: true, folders, unreadable: [], waiting: 0, stopped: false });
+const list = (...folders: WatchedFolderRow[]) => ({ ok: true, folders, unreadable: [], waiting: 0, stopped: false, watching: true,
+  unreadable_text: null, row: { id: 'folders', tone: 'good', line_text: '', card_tone: 'default' } });
+const IDLE: ImportStatus = { state: 'idle', phase: null, state_text: null, share: null, waiting: 0, can_continue: false, tone: 'default' };
 
 let calls: [string, unknown[]][] = [];
+/** how often each read was asked */
+let reads = { folders: 0, status: 0 };
 let folders: ReturnType<typeof list> | { ok: false; kind: string; message: string } = list(LIB);
+let status: (ImportStatus & { ok: true }) | { ok: false; kind: string; message: string } = { ok: true, ...IDLE };
 function fakeWindow(over: Record<string, (...a: any[]) => any> = {}) {
   const rec = (name: string, answer: unknown) => async (...a: unknown[]) => { calls.push([name, a]); return answer; };
   const w = new EventTarget() as any;
   w.pywebview = { api: {
-    watched_folders: async () => folders,
+    watched_folders: async () => { reads.folders++; return folders; },
+    import_status: async () => { reads.status++; return status; },
     pick_folder: rec('pick_folder', { ok: true, path: '/Volumes/Example Drive/Music' }),
     check_import_folder: async (path: string) => ({ ok: true, path, exists: true, usable: true, problem: null, kind: 'import',
       message: null, merges: [], merge_hints: [] }),
     add_watched_folder: rec('add_watched_folder', { ok: true, job_id: 'job:00000005' }),
-    removal_preview: rec('removal_preview', { ok: true, name: 'Music', files: 1240, redownload: 4 }),
+    removal_preview: rec('removal_preview', { ok: true, name: 'Music', files: 1240, redownload: 4,
+      confirm: { title: 'Remove Music?', confirm_label: 'Remove folder', tone: 'danger',
+        body: "Discjockey forgets its 1,240 files. The files stay where they are." } }),
     remove_watched_folder: rec('remove_watched_folder', { ok: true, job_id: 'job:00000006' }),
     start_import: rec('start_import', { ok: true, job_id: 'job:00000007' }),
     stop: rec('stop', { ok: true, stopped: true }),
@@ -43,7 +51,8 @@ function answerNext(ok: boolean): Promise<{ title: string; body?: string; confir
   });
 }
 
-beforeEach(() => { _resetBridge(); _resetJobs(); calls = []; folders = list(LIB);
+beforeEach(() => { _resetBridge(); _resetJobs(); calls = []; reads = { folders: 0, status: 0 }; folders = list(LIB);
+  status = { ok: true, ...IDLE };
   vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 afterEach(() => { vi.restoreAllMocks(); answerConfirm(false); delete (globalThis as any).window; });
 
@@ -84,7 +93,7 @@ describe('WatchedFoldersFlow', () => {
     expect(names()).not.toContain('add_watched_folder');
   });
 
-  it("Remove asks with removal_preview's numbers (W4), then removes and reads again; Cancel removes nothing", async () => {
+  it("Remove asks the question removal_preview sent (W4), then removes and reads again; Cancel removes nothing", async () => {
     fakeWindow();
     folders = list(LIB, row());
     const f = new WatchedFoldersFlow();
@@ -92,8 +101,7 @@ describe('WatchedFoldersFlow', () => {
     const asked = answerNext(true);
     const p = f.remove(f.data!.folders[1]);
     expect(await asked).toEqual({ title: 'Remove Music?', confirmLabel: 'Remove folder',
-      body: 'Discjockey forgets its 1,240 files. The files stay where they are. 4 songs from your playlists had their '
-        + 'only copy there. They will be downloaded again at the next sync.' });
+      body: 'Discjockey forgets its 1,240 files. The files stay where they are.' });
     await flush();
     dispatch({ type: 'JobFinished', job_id: 'job:00000006', kind: 'remove_watched_folder', ok: true, problem: null, message: '', result: null } as any);
     await p;
@@ -109,17 +117,6 @@ describe('WatchedFoldersFlow', () => {
     // the Library is never removed
     await f.remove(f.data!.folders[0]);
     expect(names()).toEqual(['removal_preview']);
-  });
-
-  it('two folders with one name: the dialog keeps the title and says which one by its short path', async () => {
-    fakeWindow({ removal_preview: async () => ({ ok: true, name: 'Music', files: 10, redownload: 0 }) });
-    folders = list(LIB, row({ id: 3, name: 'Music', path: '/Users/you/Music' }), row());
-    const f = new WatchedFoldersFlow();
-    await f.load();
-    const asked = answerNext(false);
-    await f.remove(f.data!.folders[1]);
-    expect(await asked).toMatchObject({ title: 'Remove Music?',
-      body: 'This is the folder at ~/Music. Discjockey forgets its 10 files. The files stay where they are.' });
   });
 
   it('Stop and Continue import call the bridge; a refusal shows its words', async () => {
@@ -151,5 +148,45 @@ describe('WatchedFoldersFlow', () => {
     folders = list(LIB, row());
     await f.load();
     expect(f.error).toBeNull();
+  });
+  it('reads the import status with the folders and keeps what the engine says', async () => {
+    fakeWindow();
+    status = { ok: true, ...IDLE, state: 'stopped', waiting: 12, can_continue: true,
+      state_text: 'Import stopped with 12 files to go. It carries on where it stopped.' };
+    const f = new WatchedFoldersFlow();
+    await f.load();
+    expect(f.status).toMatchObject({ state: 'stopped', can_continue: true });
+    expect(reads).toEqual({ folders: 1, status: 1 });
+    // a failed status read is the page's error too, the folders it has stay
+    status = { ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' };
+    await f.load();
+    expect(f.error).toEqual({ kind: 'crashed', message: 'Something went wrong. Try again.' });
+    expect(f.data?.folders).toHaveLength(1);
+    expect(f.status?.state).toBe('stopped');
+  });
+
+  it('reads both again as an import starts and at each phase change, and only once a second within a phase', async () => {
+    vi.useFakeTimers();
+    try {
+      fakeWindow();
+      const f = new WatchedFoldersFlow();
+      const off = f.mount();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads).toEqual({ folders: 1, status: 1 });   // filesVersion's first call is the first read
+      dispatch({ type: 'JobStarted', job_id: 'job:00000007', kind: 'import' } as any);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads).toEqual({ folders: 2, status: 2 });
+      const tags = (done: number) => dispatch({ type: 'ImportProgress', phase: 'tags', done, total: 1500, unreadable: 0,
+        text: `Reading tags · ${done} of 1,500`, share: done / 1500 } as any);
+      tags(10);                                           // a new phase: at once
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads).toEqual({ folders: 3, status: 3 });
+      tags(20); tags(30);                                 // the same phase: one read when the second is over
+      await vi.advanceTimersByTimeAsync(500);
+      expect(reads.status).toBe(3);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(reads).toEqual({ folders: 4, status: 4 });
+      off();
+    } finally { vi.useRealTimers(); }
   });
 });

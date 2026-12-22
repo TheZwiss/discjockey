@@ -7,10 +7,10 @@
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
-  import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
+  import { PROBLEM_KINDS, type JobSnap, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
   import { signInOffer, withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
-  import { folderTexts, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
+  import { folderTexts, importView, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -379,6 +379,17 @@
   ];
   const gWords = (folders: FolderFacts[], unreadable: UnreadableFacts[] = []) => folderTexts({ folders, unreadable, waiting: 0, stopped: false }, gHome);
   const gFolders: WatchedFolderRow[] = gWords(gFacts).folders;
+  // the import card as the engine says it (import_status): running in the tags phase, looking for files (its Stop pressed), stopped, done
+  const gIdle = { waiting: 0, stopped: false };
+  const gRunning = importView({ running: true, phase: 'tags', done: 340, total: 1500, finished: null }, gIdle);
+  const gScanning = importView({ running: true, phase: null, done: 0, total: 0, finished: null }, gIdle);
+  const gStopped = importView({ running: false, phase: null, done: 0, total: 0, finished: null }, { waiting: 1160, stopped: true });
+  const gDone = importView({ running: false, phase: null, done: 0, total: 0, finished: { ok: true, problem: null, message: '', files: 1240 } }, gIdle);
+  const gUnreadable = gWords(gFacts, [{ folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Untitled 3.mp3', reason: "Discjockey can't find sound it can read in it" },
+        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT).wav', reason: 'The file is empty' },
+        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]);
+  const gStopping = { id: 'job:00000007', kind: 'import', track_id: null, started: '', running: true, stopping: true, last: {}, results: [],
+    finished: null, actions: [] } as JobSnap;
   // Settings: import folders with crates are rows to pick (`onpick`), the picked one washed; `cap` keeps the list to 4 rows and a peek
   const gCrate = (name: string) => ({ path: `/Users/you/Music/Rekordbox Library/${name}`, label: name, name, tip: `Rekordbox Library › ${name}`, files: 4, hidden: false, has_crates: false });
   const gPickable: WatchedFolderRow[] = gWords([
@@ -1392,13 +1403,11 @@
       <div class="w372"><WatchedFolderList folders={gFolders} onremove={() => {}} test="g-wf-list" /></div>
       <div class="w372"><WatchedFolderList folders={null} test="g-wf-loading" /></div>
       <div class="w372"><WatchedFolderList folders={gPickable} picked={5} cap={4} onpick={() => {}} onremove={() => {}} test="g-wf-picked" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'running', line: 'Reading tags · 340 of 1,500', share: 340 / 1500, stopping: false }} onstop={() => {}} test="g-wf-running" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'running', line: 'Looking for music files', share: null, stopping: true }} onstop={() => {}} test="g-wf-stopping" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'stopped', line: 'Import stopped with 1,160 files to go. It carries on where it stopped.' }} oncontinue={() => {}} test="g-wf-stopped" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'done', line: 'Imported 1,240 files.' }} test="g-wf-done" /></div>
-      <div class="w372"><UnreadableList folders={gFolders} files={gWords(gFacts, [{ folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Untitled 3.mp3', reason: "Discjockey can't find sound it can read in it" },
-        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT).wav', reason: 'The file is empty' },
-        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]).unreadable} test="g-wf-unreadable" /></div>
+      <div class="w372"><ImportCard status={gRunning} onstop={() => {}} test="g-wf-running" /></div>
+      <div class="w372"><ImportCard status={gScanning} job={gStopping} onstop={() => {}} test="g-wf-stopping" /></div>
+      <div class="w372"><ImportCard status={gStopped} oncontinue={() => {}} test="g-wf-stopped" /></div>
+      <div class="w372"><ImportCard status={gDone} test="g-wf-done" /></div>
+      <div class="w372"><UnreadableList files={gUnreadable.unreadable} label={gUnreadable.unreadable_text} test="g-wf-unreadable" /></div>
     </div>
   </section>
 
