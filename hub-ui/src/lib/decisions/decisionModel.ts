@@ -127,10 +127,6 @@ export function upgradeWays(up: Upgrade, swap: boolean): UpgradeWays {
     : 'Same track needs an AIFF file');
   return { choice: false, options: [added], fixed: added.outcomes, reason, way: 'add_new', tip: null };
 }
-/** The way the foot runs before the user picks: Same track where it can run, else upgradeWays' fixed way. */
-export function defaultWay(up: Upgrade | null | undefined, swap: boolean): Way {
-  return up ? upgradeWays(up, swap).way : 'add_new';
-}
 
 /** The "Edit" row under the comparison: a fact about the audio (the "In rekordbox" card says what it means). */
 export function editLine(a: Alignment | null | undefined): { tone: 'lossless' | 'good_lossy' | 'other'; text: string } {
@@ -353,11 +349,6 @@ export function keepWords(files: FileSide[], pick: DuplicatePick): { label: stri
   // which file leaves is already in its row ("→ Goes to Superseded/"); the line says only that it isn't deleted
   return { label: cap(label), hint: SUPERSEDED_NOT_DELETED, ready: true };
 }
-
-// ---------- the decision the AIFF card gives way to ----------
-/** A track's decision as the AIFF card asks for it (aiffModel.aiffShown, To-do's details). */
-export type Decision = { kind: 'check'; item: TodoItem } | { kind: 'duplicate'; item: DuplicateItem }
-  | { kind: 'upgrade' } | null;
 
 // ---------- several upgrades selected (plan stage B §6.2) ----------
 /** Why Same track can't run for a row of the selection (TodoItem `same_track`), in a few words for its sub-line. */

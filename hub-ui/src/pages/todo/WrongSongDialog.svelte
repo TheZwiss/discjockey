@@ -12,7 +12,6 @@
     NONE_CONFIRM, NOTHING_FOUND, SEARCHING, SEARCH_BLOCKED, canUse, dialogTitle, lengthText, lengthTone, matchText,
     matchTone, previewOffer, progressText, progressValue, secondLine, subLine,
   } from './candidates';
-  import { actionsFor } from './todoModel';
 
   let { track, onclose }: { track: TrackDetail; onclose: () => void } = $props();
 
@@ -30,7 +29,6 @@
   let playingKey = $state<string | null>(null);     // preview playing now
 
   const blocked = $derived(!$networkReadsAllowed || problem?.kind === 'sync_running');
-  const noneOfThese = $derived(actionsFor(track).noneOfThese);
   const mine = $derived(job === 'use' || job === 'link'
     ? $run.job_track_id === track.track_id && ($run.job_kind === 'use_candidate' || $run.job_kind === 'use_link')
     : false);
@@ -175,7 +173,8 @@
           onenter={useLink} label="Link to another version" />
         <WriteButton size="sm" busy={job === 'link'} disabled={!link.trim() || (job !== null && job !== 'link')}
           onclick={useLink} data-test="use-link">Use link</WriteButton>
-        {#if noneOfThese}
+        <!-- only a song with a file has one to say "none of these" to -->
+        {#if track.path}
           <WriteButton size="sm" variant="secondary" busy={job === 'none'} disabled={job !== null && job !== 'none'}
             onclick={none} data-test="none-of-these">None of these</WriteButton>
         {/if}

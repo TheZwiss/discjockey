@@ -1,17 +1,15 @@
-// What the AIFF card says for one track (issue 33 stage D, plan §6.1, §3), shared by the Library's details and, in U3,
-// To-do's CDJ item: when the card shows, its rows, the notes above and under it, the outcome rows, the button (its
+// What the AIFF card says for one track (issue 33 stage D, plan §6.1, §3), shared by the Library's details and
+// To-do's CDJ item: its rows, the notes above and under it, the outcome rows, the button (its
 // words and whether it is the screen's filled one) and why it may be off. Pure: the card and its foot only draw this.
 import type { AiffBatchResult, RekordboxStatus, TrackAiff } from '$lib/bridge/types';
 import type { JobOutcome } from '$lib/bridge/client';
 import type { Outcome } from '$lib/components/choiceModel';
 import { formatWords, sizeWords } from '$lib/format';
 import { QUIT_FIRST } from './aiffBatchModel';
-import { BECOMES_AIFF, type Decision } from './decisionModel';
+import { BECOMES_AIFF } from './decisionModel';
 
 /** What a Convert makes, as `track().aiff.to` says it. */
 export const AIFF_LINE = 'AIFF · 16-bit · 44.1 kHz';
-/** The reasons that show the card without an action: it says why the button is off. */
-export const BLOCKING = ['rekordbox_unreadable', 'cloud', 'rename_blocked'] as const;
 
 export const CONVERT_LABEL = 'Convert to AIFF';
 export const RENAME_LABEL = 'Give it its clean name';
@@ -33,14 +31,6 @@ export const NO_FREE_NAME_HINT = 'Every name this file could take is in use, so 
 const UNREADABLE_WHY = "Discjockey can't open rekordbox's library yet, so it can't point your track at the file.";
 const CLOUD_WHY = "This track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet.";
 const renameWhy = (why: string): string => `${why}, so Discjockey can't point your track at the new name.`;
-
-/** Whether the AIFF card shows: the engine has an answer for a file that is there (`aiff` null: no file, a download, a
- *  parked upgrade), it can run or says why it can't for one of the reasons the card explains, and no decision stands
- *  (an upgrade, the check a step left and a duplicate group win: their foot holds the screen's one filled button). */
-export function aiffShown(aiff: TrackAiff | null | undefined, decision: Decision, away: boolean): aiff is TrackAiff {
-  if (!aiff || decision || away) return false;
-  return aiff.action !== null || (BLOCKING as readonly (string | null)[]).includes(aiff.why_not);
-}
 
 /** Whether the step is a Rename (a clean AIFF whose name is left). A blocked card (`why_not` set) carries the step it
  *  would run, so it says it itself; a card with no step at all (`action` null) never shows a button. */

@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  DuplicateItem, FileSide, QuestionItem, QuestionPair, Todo, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
+  DuplicateItem, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
 } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import {
   canRetryAdd,
   dropDecision,
-  FILTER_ORDER, isFilter, actionsFor, segOptions, filterFrom, flatten, itemKey, keepSelection, moveSelection, rowDim, rowOff,
+  FILTER_ORDER, isFilter, segOptions, filterFrom, flatten, itemKey, keepSelection, moveSelection, rowDim, rowOff,
   cutoffStat, freeHint, qobuzText, selectAfterHide, selectFromTrack,
   NO_VALUE, compareLines, fileFolder, filePlace, fileName, fileQueue, fileState, keepLabel, linkService, queueRows, rowBadge,
   checkCard, editLine, fileFormat, fileWords, keepWords, lastFolder, localDay, replaceLabel, replacedCard,
   sinceText, upgradeWays, findHeld, ghostOf, holdApplies, openCount, withHeldItem, type TodoHold,
-  batchListStep, checksPanelShows, coalesce, keepPinned, upgradeAllKeys, wholeUpgradeGroup,
-  MULTI_GROUPS, cdjAllKeys, cdjGroup, multiCdj, wholeCdjGroup,
+  batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, multiCdj, wholeGroup,
 } from './todoModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
 import { stepChoice } from '$lib/components/choiceModel';
@@ -29,18 +28,18 @@ function todo(groups: [TodoGroupKey, string[]][]): Todo {
   return { chips, check_tracks: 0, sub: ['Nothing to do'], hidden_count: 0, show_hidden: false, empty: null, empty_text: null,
     groups: groups.map(([key, ids]) => ({ key, label: key, hint: '', multi: false, items: ids.map((id) => item(id, key)) })) };
 }
+/** The items as the sections of an answer list them, each with the engine's `multi`. */
+function groupsOf(items: TodoItem[]): TodoGroup[] {
+  const keys = [...new Set(items.map((i) => i.group))];
+  return keys.map((key) => ({ key: key as 'weak', label: key, hint: '',
+    multi: ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'].includes(key), items: items.filter((i) => i.group === key) }));
+}
 function upgrade(extra: Partial<Upgrade> = {}): Upgrade {
   return { file: 'Upgrades ready/Hard_Bounce/A - x.aiff', source: 'qobuz', source_name: 'Qobuz', source_id: 'q1',
     found: '2026-10-16', what: 'lossless version', quality_line: 'Qobuz FLAC · verified lossless', format_line: 'FLAC · lossless',
     alignment: { drift_ms: 0, offset_ms: 0, offset_samples: 0, result: 'exact', text: 'matches exactly' },
     cue_text: 'matches exactly, cues stay', swap_safe: true, swap_possible: true, why_not: null, swap_how: 'in_place',
     rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: 'u2', ...extra };
-}
-function detail(extra: Partial<TrackDetail> = {}): TrackDetail {
-  return { ...item('t2', 'weak'), file_state: 'here' as const, isrc: null, playlists: ['Hard_Bounce'], in_playlist_count: 1,
-    quality_line: 'YouTube OPUS · cutoff 16.0 kHz', source_url: null, track_link: null, next_qobuz_check: null,
-    rejected_sources: [], buy_links: { beatport: 'https://b', bandcamp: 'https://c' }, free_downloads: [],
-    bought_name: 'Library/Hard_Bounce/A - t2.wav', audio_url: 'u1', upgrade: null, ...extra } as TrackDetail;
 }
 
 describe('flatten', () => {
@@ -134,73 +133,6 @@ describe('freeHint', () => {
   it('says what a gate asks for and what it usually gives', () => {
     expect(freeHint([f])).toBe('For a follow, a like or an e-mail · usually WAV or 320 kbps MP3');
     expect(freeHint([{ ...f, direct: true }])).toBe('The artist\'s own file · usually WAV or 320 kbps MP3');
-  });
-});
-
-describe('actionsFor', () => {
-  it('offers Swap only when the swap is safe and possible', () => {
-    expect(actionsFor(detail({ upgrade: upgrade() })).upgrade).toEqual({ swap: true, primary: 'swap' });
-    expect(actionsFor(detail({ upgrade: upgrade({ swap_safe: false }) })).upgrade).toEqual({ swap: false, primary: 'add_new' });
-    expect(actionsFor(detail({ upgrade: upgrade({ swap_possible: false }) })).upgrade).toEqual({ swap: false, primary: 'add_new' });
-    expect(actionsFor(detail()).upgrade).toBeNull();
-  });
-  it('picks the primary action from the match and the file format together', () => {
-    // [swap_safe, swap_possible] -> what leads: only an AIFF file that lines up swaps; an MP3 is added as a new file
-    // however well it matches
-    const cases: [boolean, boolean, 'swap' | 'add_new'][] = [
-      [true, true, 'swap'], [true, false, 'add_new'], [false, true, 'add_new'], [false, false, 'add_new'],
-    ];
-    for (const [swap_safe, swap_possible, primary] of cases) {
-      const d = detail({ upgrade: upgrade({ swap_safe, swap_possible }) });
-      expect(actionsFor(d).upgrade).toEqual({ swap: primary === 'swap', primary });
-      expect(actionsFor(d, 'upgrade_ready').main).toBe(primary);
-    }
-  });
-  it('offers Find a version for missing tracks, Wrong song? otherwise; None of these not for missing', () => {
-    const missing = actionsFor(detail({ status: 'missing', quality: 'missing', audio_url: null, path: null }));
-    expect(missing.versions).toBe('find');
-    expect(missing.noneOfThese).toBe(false);
-    expect(missing.listen).toBe(false);
-    const lossy = actionsFor(detail());
-    expect(lossy.versions).toBe('wrong_song');
-    expect(lossy.noneOfThese).toBe(true);
-    expect(lossy.listen).toBe(true);
-  });
-  it('shows the drop zone and buy links only for missing, not lossless and fake lossless', () => {
-    for (const status of ['missing', 'not_lossless', 'fake_lossless'] as const) {
-      expect(actionsFor(detail({ status })).dropZone).toBe(true);
-      expect(actionsFor(detail({ status })).buy).toBe(true);
-    }
-    expect(actionsFor(detail({ status: 'lossless', quality: 'lossless' })).dropZone).toBe(false);
-  });
-  it('offers no buy links or drop zone under a lossless version that is ready, but does under a better lossy one', () => {
-    const ready = actionsFor(detail({ upgrade: upgrade({ what: 'lossless version' }) }));
-    expect([ready.buy, ready.dropZone]).toEqual([false, false]);
-    const better = actionsFor(detail({ upgrade: upgrade({ what: 'better version' }) }));
-    expect([better.buy, better.dropZone]).toEqual([true, true]);
-  });
-  it('hides or unhides', () => {
-    expect(actionsFor(detail()).hide).toBe('hide');
-    expect(actionsFor(detail({ hidden: true })).hide).toBe('unhide');
-  });
-  it('puts the to-do\'s own action in the panel foot, none for a lossy file', () => {
-    expect(actionsFor(detail({ upgrade: upgrade() }), 'upgrade_ready').main).toBe('swap');
-    expect(actionsFor(detail({ upgrade: upgrade({ swap_safe: false }) }), 'upgrade_ready').main).toBe('add_new');
-    expect(actionsFor(detail(), 'rekordbox_check').main).toBe('rekordbox');
-    expect(actionsFor(detail({ status: 'missing', quality: 'missing', audio_url: null, path: null }), 'not_found').main)
-      .toBe('find');
-    expect(actionsFor(detail({ status: 'lossless', quality: 'lossless' }), 'other').main).toBe('finder');
-    expect(actionsFor(detail({ status: 'lossless', quality: 'lossless', file_state: 'offline' }), 'other').listen).toBe(true);   // switched off, no address
-    expect(actionsFor(detail({ audio_url: null, file_state: 'file_missing' }), 'weak').listen).toBe(true);
-    expect(actionsFor(detail({ audio_url: null }), 'weak').listen).toBe(false);
-    expect(actionsFor(detail({ status: 'lossless', quality: 'lossless', file_state: 'folder_missing' }), 'other').main).toBeNull();   // the file isn't there: nothing to show
-    expect(actionsFor(detail(), 'weak').main).toBeNull();
-    expect(actionsFor(detail({ status: 'fake_lossless' }), 'fake').main).toBeNull();
-  });
-  it('Other items get Show in Finder, Check in rekordbox items get Done', () => {
-    const lossless = detail({ status: 'lossless', quality: 'lossless' });
-    expect(actionsFor(lossless, 'other')).toMatchObject({ showInFinder: true, hide: 'hide', rekordboxDone: false });
-    expect(actionsFor(lossless, 'rekordbox_check')).toMatchObject({ showInFinder: false, hide: null, rekordboxDone: true });
   });
 });
 
@@ -737,7 +669,7 @@ describe('multi-select in To-do', () => {
   const list = [item('t1', 'rekordbox_check'), item('t2', 'upgrade_ready'), item('t3', 'upgrade_ready'),
     item('t4', 'weak'), item('t5', 'upgrade_ready')];
   const order = list.map(itemKey);
-  const scopeOf = multiScope(list);
+  const scopeOf = multiScope(groupsOf(list));
   it('only Upgrade ready and the rekordbox checks take several; other groups stay one item', () => {
     expect(scopeOf('upgrade_ready/t2')).toBe('upgrade_ready');
     expect(scopeOf('weak/t4')).toBeNull();
@@ -760,11 +692,6 @@ describe('multi-select in To-do', () => {
       items: [], all: { n: 1, m: 0, k: 0 }, stopped: null }] } as unknown as Todo;
     expect(upgradeGroup(t)?.all).toEqual({ n: 1, m: 0, k: 0 });
     expect(upgradeGroup(null)).toBeNull();
-  });
-  it('a single upgrade with no rekordbox on this Mac runs Same track from its foot', () => {
-    const up = upgrade({ swap_how: 'new_aiff', rekordbox: { state: 'none', running: false } });
-    const t = { ...item('t2', 'upgrade_ready'), upgrade: up } as unknown as TrackDetail;
-    expect(actionsFor(t, 'upgrade_ready').upgrade).toEqual({ swap: true, primary: 'swap' });
   });
 });
 
@@ -851,7 +778,7 @@ describe('multi-select of the rekordbox checks', () => {
       row_name: '2 tracks upgraded', row_sub: 'today · Same track', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')] } };
   const list = [batch, check('c1'), check('c2'), check('c3'), item('u1', 'upgrade_ready'), item('w1', 'weak')];
   const order = list.map(itemKey);
-  const scopeOf = multiScope(list);
+  const scopeOf = multiScope(groupsOf(list));
   const keys = (...ids: string[]) => ids.map((id) => `rekordbox_check/${id}`);
   const of = (sel: { keys: string[] }) => list.filter((i) => sel.keys.includes(itemKey(i)));
 
@@ -994,16 +921,16 @@ describe('the U2 states in fake mode', () => {
 
 describe('Upgrade all and the batch panel (issue 33 stage B)', () => {
   const group = { items: [item('a', 'upgrade_ready'), item('h', 'upgrade_ready', { hidden: true }), item('b', 'upgrade_ready')] };
-  it('Upgrade all leaves a hidden item out, also with Show hidden on', () => {
-    expect(upgradeAllKeys(group)).toEqual(['upgrade_ready/a', 'upgrade_ready/b']);
-    expect(upgradeAllKeys(null)).toEqual([]);
-  });
-  it('the whole group is every reachable item with no hidden one; else the selection goes as a list', () => {
-    const [a, h, b] = group.items;
-    expect(wholeUpgradeGroup(group, [a, b])).toBe(true);
-    expect(wholeUpgradeGroup(group, [a, h, b])).toBe(false);
-    expect(wholeUpgradeGroup(group, [a])).toBe(false);
-    expect(wholeUpgradeGroup(null, [a])).toBe(false);
+  it('the whole group is exactly the songs the engine names, in any order; else the selection goes as a list', () => {
+    const [a, h, b] = group.items;   // the engine's ids leave the hidden song out
+    const ids = ['a', 'b'];
+    expect(wholeGroup(ids, [a, b])).toBe(true);
+    expect(wholeGroup(ids, [b, a])).toBe(true);
+    expect(wholeGroup(ids, [a, h, b])).toBe(false);
+    expect(wholeGroup(ids, [a, h])).toBe(false);
+    expect(wholeGroup(ids, [a])).toBe(false);
+    expect(wholeGroup([], [])).toBe(false);
+    expect(wholeGroup(undefined, [a])).toBe(false);   // a group without `all`
   });
   it('a pinned batch keeps only the rows still listed selected and never moves to a neighbour', () => {
     const sel = { keys: ['a', 'b', 'c'], anchor: 'a' };
@@ -1040,28 +967,13 @@ describe('Upgrade all and the batch panel (issue 33 stage B)', () => {
 });
 
 describe('the CDJ group (issue 33 stage D §6.3)', () => {
-  const cdj = (id: string, extra: Partial<TodoItem> = {}) => item(id, 'cdj', { aiff: null, ...extra });
-  const group = { items: [cdj('a'), cdj('h', { hidden: true }), cdj('b'), cdj('c'), cdj('w', { aiff: 'cloud' })] };
   it('its items select several at once, within the group only', () => {
-    expect(MULTI_GROUPS).toContain('cdj');
     const a = item('a', 'cdj');
     const b = item('b', 'cdj');
     const u = item('u', 'upgrade_ready');
-    const scope = multiScope([a, b, u]);
+    const scope = multiScope(groupsOf([a, b, u]));
     expect([scope(itemKey(a)), scope(itemKey(b)), scope(itemKey(u))]).toEqual(['cdj', 'cdj', 'upgrade_ready']);
     expect([multiCdj([a, b]), multiCdj([a]), multiCdj([a, u]), multiCdj([])]).toEqual([true, false, false, false]);
-  });
-  it('Convert all reaches the items with no reason to wait and no hidden one, also with Show hidden on: exactly the head\'s n', () => {
-    expect(cdjAllKeys(group)).toEqual(['cdj/a', 'cdj/b', 'cdj/c']);
-    expect(cdjAllKeys(null)).toEqual([]);
-  });
-  it('the whole group is every reachable item with no hidden one; else the selection goes as a list of tracks', () => {
-    const [a, h, b, c, w] = group.items;
-    expect(wholeCdjGroup(group, [a, b, c])).toBe(true);
-    expect(wholeCdjGroup(group, [a, h, b, c])).toBe(false);
-    expect(wholeCdjGroup(group, [a, b, c, w])).toBe(false);   // a file that waits is a choice of its own
-    expect(wholeCdjGroup(group, [a, b])).toBe(false);
-    expect(wholeCdjGroup(null, [a])).toBe(false);
   });
   it('the group is found in the answer by its key, null without one', () => {
     const t = todo([['upgrade_ready', ['x']], ['cdj', ['a', 'b']]]);
@@ -1082,10 +994,5 @@ describe('the CDJ group (issue 33 stage D §6.3)', () => {
   it('the strip says CDJs, the section its whole name', () => {
     expect(segOptions({ all: 6, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 6, upgrade_ready: 0, not_found: 0, weak: 0,
       good_lossy: 0, fake: 0, other: 0 }, 'all').find((o) => o.key === 'cdj')).toMatchObject({ label: 'CDJs', count: 6 });
-  });
-  it('a CDJ item can be hidden (a lossless file the user wants no to-do for)', () => {
-    expect(actionsFor(detail({ status: 'lossless' }), 'cdj')).toMatchObject({ hide: 'hide', main: null });
-    expect(actionsFor(detail({ status: 'lossless', hidden: true }), 'cdj').hide).toBe('unhide');
-    expect(actionsFor(detail({ status: 'lossless' }), null).hide).toBeNull();
   });
 });

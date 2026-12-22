@@ -4,7 +4,6 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
   watchedTip } from '../../shell/browserModel';
 import { crateItems, tooManyText } from '../../../pages/settings/cratesModel';
@@ -60,9 +59,10 @@ const ENGINE_ONLY_FNS = new Set([
   'library_state', 'library_empty_words', 'also_text', 'header_subtitle', 'library_filters', 'folder_crates',
   // what a song without a file says in its details (V6.1, E1a3): the row's `no_file_text`
   'no_file_text',
-  // the buttons of one song (V6.1, E1b2b): the Library draws them from `actions`; To-do's panel (actionsFor) still
-  // decides its own and puts a CDJ file's Convert beside its open check
+  // the buttons of one song (V6.1, E1b2b): the Library's and To-do's panels draw them from `actions`
   'track_actions',
+  // what a To-do group's "all" button selects (V6.2, window W1b1b): the page selects the sent `all.ids`
+  'group_all_ids',
   // what a song waits for and the Library header's one button (V6.1, window W1b1a): the Library reads `decision` and
   // `actions`
   'track_decision', 'library_actions',
@@ -91,9 +91,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const block = readBlockIn({ problem, problem_service, services } as ReadStatus);
     return { login_block: block ? problemWords(block.kind, null, block.service) : null };
   },
-  // what a To-do group's "all" button selects (V6.2, E1b1b): the window says item keys (`<group>/<song>`)
-  group_all_ids: (group: string, items: Obj[]) =>
-    (group === 'cdj' ? cdjAllKeys : upgradeAllKeys)({ items } as never).map((k) => k.slice(group.length + 1)),
   // why the AIFF button is off (V6.1, E1b2b)
   aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
     aiffBlocked({ why_not, action } as TrackAiff, { state, running }),

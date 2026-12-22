@@ -1446,14 +1446,6 @@
   },
   {
    "file": "src/lib/decisions/aiffModel.ts",
-   "at": "aiffShown",
-   "count": 1,
-   "reason": "debt",
-   "row": 4,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/decisions/aiffModel.ts",
    "at": "isRename",
    "count": 1,
    "reason": "debt",
@@ -5241,15 +5233,7 @@
   {
    "file": "src/pages/todo/Details.svelte",
    "at": "template",
-   "count": 8,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Details.svelte",
-   "at": "way",
-   "count": 1,
+   "count": 5,
    "reason": "debt",
    "row": 24,
    "group": "V6.5/V6.6"
@@ -5387,6 +5371,13 @@
   },
   {
    "file": "src/pages/todo/Page.svelte",
+   "at": "pickAll",
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: the engine's `all.ids` as the list's row keys, picked by the group's all button"
+  },
+  {
+   "file": "src/pages/todo/Page.svelte",
    "at": "picked",
    "count": 1,
    "reason": "debt",
@@ -5434,7 +5425,7 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "template",
-   "count": 17,
+   "count": 16,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -5569,14 +5560,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "actionsFor",
-   "count": 9,
-   "reason": "debt",
-   "row": 4,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "batchListStep",
    "count": 1,
    "reason": "debt",
@@ -5585,27 +5568,11 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "cdjAllKeys",
-   "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "cdjGroup",
    "count": 1,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "cdjReachable",
-   "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5777,10 +5744,9 @@
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "multiScope",
-   "count": 2,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: which section lists a row, so a pick of several stays inside one the engine marks `multi`"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5878,14 +5844,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "upgradeAllKeys",
-   "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "upgradeGroup",
    "count": 1,
    "reason": "debt",
@@ -5894,19 +5852,10 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "wholeCdjGroup",
+   "at": "wholeGroup",
    "count": 2,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "wholeUpgradeGroup",
-   "count": 2,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: whether the picked rows are exactly the songs the engine names in `all.ids`"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
