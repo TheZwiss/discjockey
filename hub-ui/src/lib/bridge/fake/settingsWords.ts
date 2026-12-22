@@ -122,6 +122,12 @@ export function toolsChangeLines(before: Record<string, string | null>, after: R
   });
 }
 
+/** The result of `update_tools` / `rollback_tools` (`ToolsChange`): the versions before and after, whether a restart is needed, and
+ *  their lines. */
+export function toolsChanged(before: Record<string, string | null>, after: Record<string, string | null>, restart: boolean) {
+  return { before, after, restart, lines_text: toolsChangeLines(before, after) };
+}
+
 const reopenText = (waiting: string, quitting: boolean): string => (quitting
   ? `Open Discjockey again to start using yt-dlp ${waiting}.`
   : `Quit Discjockey and open it again to start using yt-dlp ${waiting}.`);

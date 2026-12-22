@@ -10,7 +10,7 @@ import pytest
 from mutagen.id3 import TALB, TIT2, TPE1, TSRC
 
 from audio_helpers import music, needs_ffmpeg, write_aiff
-from discjockey import db, importer, library, run
+from discjockey import db, importer, library, run, words
 from discjockey.events import CancelToken, ImportProgress
 from discjockey.library import Paths, empty_state, load_state, save_state
 from discjockey.quality import AudioInfo
@@ -390,14 +390,17 @@ def test_link_playlists_leaves_linking_to_the_next_sync_when_the_playlists_cant_
         raise run.SetupProblem("No connection.", "offline")
     monkeypatch.setattr(run, "prepare", offline)
     monkeypatch.setattr(run, "link_only", lambda *a: pytest.fail("nothing is linked"))
-    assert importer.link_playlists(paths) == importer.LINK_LATER
+    assert importer.link_playlists(paths) == (
+        "Your playlists couldn't be read, so the imported files are linked to them at the next sync.")
+    assert words.import_link_failed("Line 3 of playlists.txt isn't a playlist link") == (
+        "Your playlists couldn't be linked yet: Line 3 of playlists.txt isn't a playlist link.")
 
 
 def test_the_link_note_reaches_the_result(paths, tmp_path):
     songs_folder(paths, tmp_path, n=1)
     fakes = Fakes()
-    fakes.link = lambda: importer.LINK_LATER
-    assert go(paths, fakes).link_note == importer.LINK_LATER
+    fakes.link = lambda: words.import_link_later()
+    assert go(paths, fakes).link_note == words.import_link_later()
 
 
 def test_the_words_at_the_end_take_a_singular_form():

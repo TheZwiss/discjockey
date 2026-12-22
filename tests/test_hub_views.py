@@ -2234,6 +2234,23 @@ def facts(rows):
     return [{k: r[k] for k in FOLDER_FACTS} for r in rows]
 
 
+def test_a_folder_is_named_apart_when_another_watched_folder_has_its_name_case_aside():
+    lib = WatchedFolder(1, Path("/m/Library"), "library")
+    mine = WatchedFolder(2, Path("/Users/you/Music/Crates"), "import")
+    drive = WatchedFolder(3, Path("/Volumes/Drive/crates"), "import")
+    other = WatchedFolder(4, Path("/Volumes/Drive/Other"), "import")
+    rows = [lib, mine, drive, other]
+    assert [views.folder_named_apart(rows, f) for f in rows] == [False, True, True, False]
+    assert [views.folder_name(f) for f in rows] == ["Library", "Crates", "crates", "Other"]
+    # the Library's own name counts: an import folder called Library is told from it
+    clash = WatchedFolder(5, Path("/Volumes/Drive/library"), "import")
+    assert views.folder_named_apart([lib, clash], clash) and views.folder_named_apart([lib, clash], lib)
+    # the same rule gives `label_text`
+    out = views.watched_folders(rows, {}, {}, {}, [], 0, False, None, HOME)
+    assert [r["label_text"] for r in out["folders"]] == [
+        "Library", "Crates (~/Music/Crates)", "crates (/Volumes/Drive/crates)", "Other"]
+
+
 def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
     lib = WatchedFolder(1, Path("/m/Library"), "library")
     one = WatchedFolder(2, Path("/Volumes/Example/Music"), "import")

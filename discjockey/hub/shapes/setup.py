@@ -1201,6 +1201,10 @@ class ImportStatus(TypedDict):
         "`running` while an import job runs (in any process); else `stopped` (the user stopped one and files wait); "
         "else `done` or `failed` (this process's own last import ended well / with a message, not stopped: a command "
         "line process has none); else `idle`.")]
+    job_id: Annotated[str | None, F("The running import's job id (this window's or another process's: `stop` with it ends "
+                                    "it); null while none runs.", shown=False)]
+    stopping: Annotated[bool, F("A stop was asked and the running import has not ended yet (its current step finishes "
+                                "first); false while none runs.")]
     phase: Annotated[ImportPhase | None, F("The running import's phase; null while none runs.")]
     state_text: Annotated[str | None, F("The card's line for its state (\"Reading tags · 340 of 1,500\", \"Import stopped "
                                         "with 12 files to go. It carries on where it stopped.\", \"Imported 1,240 "
@@ -1210,6 +1214,8 @@ class ImportStatus(TypedDict):
     waiting: Annotated[int, F("The files an import would work through now.")]
     can_continue: Annotated[bool, F("\"Continue import\" is offered: files wait and no import runs.")]
     tone: Annotated[CardTone, F("`good` when done, `problem` when failed, else `default`.")]
+    mark_tone: Annotated[MarkTone, F("The colour of the card's mark: `good` when done, `problem` when failed, else "
+                                     "`warn` (running, stopped; idle has no mark).")]
 
 
 @shape

@@ -382,11 +382,10 @@
   const gWords = (folders: FolderFacts[], unreadable: UnreadableFacts[] = []) => folderTexts({ folders, unreadable, waiting: 0, stopped: false }, gHome);
   const gFolders: WatchedFolderRow[] = gWords(gFacts).folders;
   // the import card as the engine says it (import_status): running in the tags phase, looking for files (its Stop pressed), stopped, done
-  const gIdle = { waiting: 0, stopped: false };
-  const gRunning = importView({ running: true, phase: 'tags', done: 340, total: 1500, finished: null }, gIdle);
-  const gScanning = importView({ running: true, phase: null, done: 0, total: 0, finished: null }, gIdle);
-  const gStopped = importView({ running: false, phase: null, done: 0, total: 0, finished: null }, { waiting: 1160, stopped: true });
-  const gDone = importView({ running: false, phase: null, done: 0, total: 0, finished: { ok: true, problem: null, message: '', files: 1240 } }, gIdle);
+  const gRunning = importView({ running: true, job_id: 'job:00000001', stopping: false, phase: 'tags', done: 340, total: 1500, finished: null }, 0, false);
+  const gScanning = importView({ running: true, job_id: 'job:00000001', stopping: false, phase: null, done: 0, total: 0, finished: null }, 0, false);
+  const gStopped = importView({ running: false, job_id: null, stopping: false, phase: null, done: 0, total: 0, finished: null }, 1160, true);
+  const gDone = importView({ running: false, job_id: null, stopping: false, phase: null, done: 0, total: 0, finished: { ok: true, problem: null, message: '', files: 1240 } }, 0, false);
   const gUnreadable = gWords(gFacts, [{ folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Untitled 3.mp3', reason: "Discjockey can't find sound it can read in it" },
         { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT).wav', reason: 'The file is empty' },
         { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]);

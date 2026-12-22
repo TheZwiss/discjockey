@@ -1598,38 +1598,46 @@ class HubApi:
 
     @bridge
     def import_status(self) -> dict:
-        """The import card as data: `state` (`running` while an import job runs, in this process or another; `stopped`
-        when files wait after a Stop; `done` / `failed` for this process's own last import that was not stopped;
-        else `idle`), the running `phase`, its line `state_text` and the bar's `share`, how many files `waiting`, and
-        whether Continue import is offered (`can_continue`). Read only."""
-        return views.import_status(self._import_job_facts(), self._watched_folders())
+        """The import card as data: `state` (`running` while an import job runs, in this process or another, with its
+        `job_id` and whether a stop was asked, `stopping`; `stopped` when files wait after a Stop; `done` / `failed`
+        for this process's own last import that was not stopped, however many jobs ran since; else `idle`), the
+        running `phase`, its line `state_text` and the bar's `share`, how many files `waiting`, whether Continue import
+        is offered (`can_continue`) and the mark's tone (`mark_tone`). Read only; it reads the job and two counts, not
+        the watched folders' answer."""
+        waiting, stopped = self._import_counts()
+        return views.import_status(self._import_job_facts(), waiting, stopped)
+
+    def _import_counts(self) -> tuple[int, bool]:
+        """(the files an import would work through now, whether the user stopped the import): the two numbers the import
+        card needs, read from library.db alone (0 and False before there is one)."""
+        with self._move_log() as conn:
+            return (db.import_left(conn), db.import_stopped_at(conn) is not None) if conn is not None else (0, False)
 
     def _import_job_facts(self) -> dict:
         """The import job's facts for `views.import_status`: whether one runs (this process's own job, or another's in the
-        registry: a Terminal `import run`) with its newest phase and counts, and this process's own last import's end."""
-        own = self._jobs.current
-        own = own if own is not None and own.kind == "import" else None
-        facts = {"running": False, "phase": None, "done": 0, "total": 0, "finished": None}
-        if own is not None and not own.done.is_set():
+        registry: a Terminal `import run`) with its id, whether it is stopping, its newest phase and counts, and this
+        process's own last import's end (`Jobs.last_ended`: later jobs of other kinds do not replace it)."""
+        facts = {"running": False, "job_id": None, "stopping": False, "phase": None, "done": 0, "total": 0,
+                 "finished": None}
+        own = self._jobs.running()
+        if own is not None and own.kind == "import":
             progress = own.last.get("ImportProgress") or {}
-            return {**facts, "running": True, "phase": progress.get("phase"), "done": progress.get("done", 0),
-                    "total": progress.get("total", 0)}
-        registry_ = self._jobs.registry
-        if registry_ is not None and self._bound is not None:
-            for state in registry_.list(self._bound.root):
-                if state.get("kind") == "import" and state.get("status") in ("running", "stopping"):
-                    step = state.get("progress") or {}
-                    return {**facts, "running": True, "phase": step.get("step"), "done": step.get("done") or 0,
-                            "total": step.get("total") or 0}
-        if own is not None and own.finished is not None:
-            fin = own.finished
+            return {**facts, "running": True, "job_id": own.id, "stopping": own.token.cancelled,
+                    "phase": progress.get("phase"), "done": progress.get("done", 0), "total": progress.get("total", 0)}
+        for state in self._jobs.foreign_states():
+            if state.get("kind") == "import" and state.get("status") in ("running", "stopping"):
+                step = state.get("progress") or {}
+                return {**facts, "running": True, "job_id": state.get("id"), "stopping": state.get("status") == "stopping",
+                        "phase": step.get("step"), "done": step.get("done") or 0, "total": step.get("total") or 0}
+        fin = self._jobs.last_ended.get("import")
+        if fin is not None:
             files = (fin.get("result") or {}).get("files", 0)
             return {**facts, "finished": {"ok": fin["ok"], "problem": fin["problem"], "message": fin["message"],
                                           "files": files}}
         return facts
 
     def _watched_folders(self) -> dict:
-        """`watched_folders`' answer, for it and for `import_status`."""
+        """`watched_folders`' answer."""
         paths = self._paths
         state = self._state()
         job = self._jobs.running()
@@ -1766,9 +1774,10 @@ class HubApi:
         question the window asks before it (`confirm`; its short path leads when another watched folder has the name)."""
         folder = self._import_folder(folder_id)
         counts = folders_mod.removal(self._paths, folder.id)
-        preview = {"name": folder.path.name or str(folder.path), "files": counts.files, "redownload": counts.redownload}
-        row = next(r for r in self._watched_folders()["folders"] if r["id"] == folder.id)
-        where = row["path_text"] if row["label_text"] != row["name"] else None  # another folder has its name
+        preview = {"name": views.folder_name(folder), "files": counts.files, "redownload": counts.redownload}
+        with self._move_log() as conn:
+            rows = db.watched_folders(conn) if conn is not None else []
+        where = engine_words.short_path(str(folder.path), str(self._svc.home)) if views.folder_named_apart(rows, folder) else None
         return {**preview, "confirm": views.removal_confirm(preview, where)}
 
     def _service(self, service: str, set_up: bool = False) -> str:
@@ -2872,7 +2881,8 @@ class HubApi:
         """Stop safely: the running write job (a sync, a download, a Spotify login) ends after its current step. With a
         `job_id` (any job of this support folder, the Terminal's too): writes that job's stop file, what `job stop` does,
         when it is queued, running or stopping; `stopped` is false for one that has ended."""
-        if job_id is None:
+        own = self._jobs.running()
+        if job_id is None or (own is not None and job_id == own.id):  # the window's own job stops through its token
             return {"stopped": self._jobs.stop()}
         files = registry.Registry(self._support.support).get(job_id)
         if files.state().get("status") not in registry.ACTIVE:

@@ -185,7 +185,7 @@ export function seedTidy(s: FakeState): void {
 function skipOf(s: FakeState, t: FakeTrack, to: string): TidyRow['skip'] {
   const reason = s.tidy.skips[t.track_id];
   if (!reason) return null;
-  return { reason, text: reason === 'name_taken' ? `A file with this name is already in ${to || 'Library'}`
+  return { reason, text: reason === 'name_taken' ? `A file with this name is already in ${libraryPlace(to)}`
     : SKIPPED_TEXT[reason] };
 }
 

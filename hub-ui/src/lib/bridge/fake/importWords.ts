@@ -3,15 +3,17 @@
 // used to work out; tests/fixtures/parity/settings.json holds the cases both sides run.
 import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, RemovalPreview, SettingsRowLine, UnreadableFile, WatchedFolderRow,
   WatchedFolders } from '../types';
-import { FOLDER_NOT_FOUND_LINE, OFFLINE_WORDS } from '../../format';
+import { OFFLINE_WORDS } from '../../format';
 import { shortPath } from './settingsWords';
 
-export const CLOSE_TITLE = 'Discjockey closes to use the new folder';
-export const CLOSE_BODY = 'Your music stays where it is. To move it, move the folder in Finder first, then choose it here.';
-export const CLOSE_LABEL = 'Close and use it';
-export const OTHER_FILES_TITLE = 'Use a folder with other files in it?';
-export const OTHER_FILES_BODY = 'Other files are in it. Discjockey adds its folders next to them.';
-export const OTHER_FILES_LABEL = 'Use this folder';
+/** A watched folder's row when the folder isn't found (moved, renamed or deleted; the row keeps its ×). */
+const FOLDER_NOT_FOUND_LINE = 'Folder not found: moved, renamed or deleted? Put it back or remove it here.';
+const CLOSE_TITLE = 'Discjockey closes to use the new folder';
+const CLOSE_BODY = 'Your music stays where it is. To move it, move the folder in Finder first, then choose it here.';
+const CLOSE_LABEL = 'Close and use it';
+const OTHER_FILES_TITLE = 'Use a folder with other files in it?';
+const OTHER_FILES_BODY = 'Other files are in it. Discjockey adds its folders next to them.';
+const OTHER_FILES_LABEL = 'Use this folder';
 
 /** `MusicStatus` from the facts the fake keeps: `ready` (chosen and there) and `path_text` (views.music_status). */
 export type MusicFacts = Omit<MusicStatus, 'ready' | 'path_text'>;
@@ -37,11 +39,11 @@ export function folderCheckLine(check: CheckFacts): Pick<FolderCheck, 'line_text
 }
 
 /** Whether using `path` closes the window: another music folder is open (views.closes_window). */
-export const closesWindow = (path: string, openPath: string | null): boolean => openPath !== null && path !== openPath;
+const closesWindow = (path: string, openPath: string | null): boolean => openPath !== null && path !== openPath;
 
 /** `needs_yes` and `confirm` of a folder check (views.music_confirm): a usable folder with other files asks, and so does
  *  a folder that is not the one open (`openPath`) while one is open: the window closes. One question for both. */
-export function musicConfirm(check: CheckFacts, openPath: string | null): { needs_yes: boolean; confirm: Confirm | null } {
+function musicConfirm(check: CheckFacts, openPath: string | null): { needs_yes: boolean; confirm: Confirm | null } {
   const usable = check.usable && !check.problem;
   const other = usable && check.kind === 'other_files';
   const confirm: Confirm | null = usable && closesWindow(check.path, openPath)
@@ -58,9 +60,9 @@ export function musicCheck(check: CheckFacts, music: Pick<MusicStatus, 'state' |
 
 // ---------- the import card (words.py `import_phase`, `import_stopped`, `import_done`; views.import_status) ----------
 /** A count as people read it: 1,240 (words.count). */
-export const count = (n: number): string => n.toLocaleString('en-US');
+const count = (n: number): string => n.toLocaleString('en-US');
 /** "1 file" · "1,240 files" (words.files_count). */
-export const filesCount = (n: number): string => (n === 1 ? '1 file' : `${count(n)} files`);
+const filesCount = (n: number): string => (n === 1 ? '1 file' : `${count(n)} files`);
 
 const PHASE_LINES: Record<ImportPhase, (done: string, total: string) => string> = {
   scan: () => 'Looking for music files',
@@ -79,37 +81,38 @@ export function phaseShare(phase: ImportPhase, done: number, total: number): num
 export const stoppedLine = (left: number): string => `Import stopped with ${filesCount(left)} to go. It carries on where it stopped.`;
 export const doneLine = (files: number): string => `Imported ${filesCount(files)}.`;
 /** Continue import is offered: files wait and no import runs. */
-export const canContinue = (running: boolean, waiting: number): boolean => waiting > 0 && !running;
+const canContinue = (running: boolean, waiting: number): boolean => waiting > 0 && !running;
 
-/** The import job's facts `views.import_status` reads: an import runs (`phase`, `done`, `total` its newest progress, null
- *  before the first) and this process's own last import's end (`files` the result's). */
+/** The import job's facts `views.import_status` reads: an import runs (`job_id`, `stopping` a stop was asked, `phase`,
+ *  `done`, `total` its newest progress, null before the first) and this process's own last import's end (`files` the result's). */
 export type ImportJobFacts = {
-  running: boolean; phase: ImportPhase | null; done: number; total: number;
+  running: boolean; job_id: string | null; stopping: boolean; phase: ImportPhase | null; done: number; total: number;
   finished: { ok: boolean; problem: string | null; message: string; files: number } | null;
 };
-/** `ImportStatus` from the job's facts and the folders' answer (views.import_status). */
-export function importView(job: ImportJobFacts, folders: Pick<WatchedFolders, 'waiting' | 'stopped'>): ImportStatus {
-  const { waiting } = folders, fin = job.finished;
-  const idle: ImportStatus = { state: 'idle', phase: null, state_text: null, share: null, waiting,
-    can_continue: canContinue(job.running, waiting), tone: 'default' };
+/** `ImportStatus` from the job's facts and the two counts (views.import_status). */
+export function importView(job: ImportJobFacts, waiting: number, stopped: boolean): ImportStatus {
+  const fin = job.finished;
+  const idle: ImportStatus = { state: 'idle', job_id: null, stopping: false, phase: null, state_text: null, share: null, waiting,
+    can_continue: canContinue(job.running, waiting), tone: 'default', mark_tone: 'warn' };
   if (job.running) {
     const phase = job.phase ?? 'scan';
-    return { ...idle, state: 'running', phase, state_text: phaseLine(phase, job.done, job.total), share: phaseShare(phase, job.done, job.total) };
+    return { ...idle, state: 'running', job_id: job.job_id, stopping: job.stopping, phase,
+      state_text: phaseLine(phase, job.done, job.total), share: phaseShare(phase, job.done, job.total) };
   }
-  if (folders.stopped && waiting > 0) return { ...idle, state: 'stopped', state_text: stoppedLine(waiting) };
+  if (stopped && waiting > 0) return { ...idle, state: 'stopped', state_text: stoppedLine(waiting) };
   if (fin && fin.problem !== 'stopped') {
-    if (fin.ok) return { ...idle, state: 'done', state_text: fin.message || doneLine(fin.files), tone: 'good' };
-    if (fin.message) return { ...idle, state: 'failed', state_text: fin.message, tone: 'problem' };
+    if (fin.ok) return { ...idle, state: 'done', state_text: fin.message || doneLine(fin.files), tone: 'good', mark_tone: 'good' };
+    if (fin.message) return { ...idle, state: 'failed', state_text: fin.message, tone: 'problem', mark_tone: 'problem' };
   }
   return idle;
 }
 
 // ---------- the watched folders (words.py `folder_state` and the lines after it; views.folder_texts, removal_confirm) ----------
 /** "1 folder" · "2 folders" (words.folders_count). */
-export const foldersCount = (n: number): string => (n === 1 ? '1 folder' : `${count(n)} folders`);
+const foldersCount = (n: number): string => (n === 1 ? '1 folder' : `${count(n)} folders`);
 
 /** A folder's state line (words.folder_state): the Library is always watched; an import says how many of its own files wait. */
-export function folderLine(kind: WatchedFolderRow['kind'], state: WatchedFolderRow['state'], waiting: number): string {
+function folderLine(kind: WatchedFolderRow['kind'], state: WatchedFolderRow['state'], waiting: number): string {
   if (kind === 'library') return 'Always watched';
   switch (state) {
     case 'online': return 'Online';
@@ -122,18 +125,18 @@ export function folderLine(kind: WatchedFolderRow['kind'], state: WatchedFolderR
   }
 }
 /** A row's mark (`WatchedFolderRow.tone`): good readable, warn away, null while an import works on it. */
-export function folderMark(state: WatchedFolderRow['state']): WatchedFolderRow['tone'] {
+function folderMark(state: WatchedFolderRow['state']): WatchedFolderRow['tone'] {
   if (state === 'offline' || state === 'missing') return 'warn';
   return state === 'scanning' || state === 'importing' ? null : 'good';
 }
 /** Two watched folders may share a name (case apart); then the short path tells them apart. */
-export const sharesName = (f: Pick<WatchedFolderRow, 'id' | 'name'>, all: Pick<WatchedFolderRow, 'id' | 'name'>[]): boolean =>
+const sharesName = (f: Pick<WatchedFolderRow, 'id' | 'name'>, all: Pick<WatchedFolderRow, 'id' | 'name'>[]): boolean =>
   all.some((o) => o.id !== f.id && o.name.toLowerCase() === f.name.toLowerCase());
 /** The folder as a sentence names it (words.folder_label). */
-export const folderLabel = (name: string, path: string, shared: boolean, home: string): string =>
+const folderLabel = (name: string, path: string, shared: boolean, home: string): string =>
   (shared ? `${name} (${shortPath(path, home)})` : name);
 /** Settings' `folders` row (words.folders_row_line): the first folder away, else how many folders and files. */
-export function foldersRowLine(away: { state: string; name: string; path: string; shared: boolean } | null, imports: number,
+function foldersRowLine(away: { state: string; name: string; path: string; shared: boolean } | null, imports: number,
   files: number, home: string): string {
   if (away) {
     const label = folderLabel(away.name, away.path, away.shared, home);
@@ -141,10 +144,10 @@ export function foldersRowLine(away: { state: string; name: string; path: string
   }
   return imports ? `${foldersCount(imports)} · ${filesCount(files)}` : 'Library only';
 }
-export const unreadableLabel = (n: number): string => `Couldn't read (${count(n)})`;
+const unreadableLabel = (n: number): string => `Couldn't read (${count(n)})`;
 /** Where an unreadable file is, not its name again (words.unreadable_where). */
-export function unreadableWhere(path: string, rootPath: string | null, rootName: string | null, home: string): string {
-  const dir = path.replace(/\/[^/]*$/, '');
+function unreadableWhere(path: string, rootPath: string | null, rootName: string | null, home: string): string {
+  const dir = path.includes('/') ? path.replace(/\/[^/]*$/, '') : '';
   if (rootPath === null || rootName === null) return shortPath(dir, home);
   const base = rootPath.replace(/\/+$/, '');
   if (dir === base || !dir.startsWith(`${base}/`)) return rootName;

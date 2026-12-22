@@ -1339,6 +1339,37 @@ def test_the_import_card_says_idle_running_done_and_stopped_with_the_engines_wor
     assert (finished["phase"], finished["share"], finished["waiting"], finished["can_continue"]) == (None, None, 0, False)
 
 
+def test_the_import_card_names_the_running_job_and_says_when_it_is_stopping(lib):
+    paths, folder, fakes = lib
+    api, rec = make_api(paths)
+    gate, reading = threading.Event(), threading.Event()
+    fakes.on_probe = lambda n: reading.set() or gate.wait(10) if n == 2 else None
+    job = api.add_watched_folder(str(folder))
+    try:
+        assert job["ok"] and reading.wait(5)
+        running = api.import_status()
+        assert (running["job_id"], running["stopping"], running["mark_tone"]) == (job["job_id"], False, "warn")
+        assert api.stop(job["job_id"])["stopped"] is True  # the window's own job, by its id
+        assert api.import_status()["stopping"] is True
+    finally:
+        gate.set()
+    assert not wait_job(api, rec, job).ok
+    stopped = api.import_status()
+    assert (stopped["state"], stopped["job_id"], stopped["stopping"], stopped["mark_tone"]) == ("stopped", None, False, "warn")
+
+
+def test_the_import_card_keeps_the_end_of_the_import_after_another_job_ran(lib, monkeypatch):
+    paths, folder, fakes = lib
+    api, rec = make_api(paths)
+    assert wait_job(api, rec, api.add_watched_folder(str(folder))).ok
+    monkeypatch.setattr(api, "_watched_folders", lambda: pytest.fail("the card reads two counts, not the folders' answer"))
+    done = api.import_status()
+    assert (done["state"], done["state_text"], done["mark_tone"]) == ("done", "Imported 3 files.", "good")
+    assert wait_job(api, rec, api.hide(["t2"], True)).ok  # another write job replaces `Jobs.current`
+    assert api._jobs.current.kind != "import"
+    assert api.import_status() == done
+
+
 def test_a_stopped_import_says_so_offers_continue_and_ends_done_after_it(lib):
     paths, folder, fakes = lib
     api, rec = make_api(paths)
@@ -1365,9 +1396,15 @@ def test_an_import_another_process_runs_shows_as_running_with_its_progress(lib):
         seen = api.import_status()
         assert (seen["state"], seen["phase"], seen["state_text"]) == ("running", "tags", "Reading tags · 340 of 1,500")
         assert round(seen["share"], 3) == 0.227 and seen["can_continue"] is False
+        assert (seen["job_id"], seen["stopping"]) == (files.id, False)
         files.update(progress={"step": None, "done": None, "total": None, "line": None})  # no progress yet: it looks for files
         files.flush()
         assert api.import_status()["state_text"] == "Looking for music files"
+        assert api.stop(files.id)["stopped"] is True  # its stop file: the import ends after its current step
+        files.update(status="stopping")
+        files.flush()
+        again = api.import_status()
+        assert (again["state"], again["job_id"], again["stopping"]) == ("running", files.id, True)
     finally:
         files.release_claim()
 

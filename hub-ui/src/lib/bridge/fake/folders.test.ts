@@ -120,18 +120,23 @@ describe('fake watched folders', () => {
       Extract<HubEvent, { type: 'ImportProgress' }>;
     expect(live.text).toMatch(/^Reading tags · \d+ of \d+$/);
     const running = must(await f.import_status());
-    expect(running).toMatchObject({ state: 'running', phase: 'tags', can_continue: false });
+    expect(running).toMatchObject({ state: 'running', job_id: start.job_id, stopping: false, mark_tone: 'warn', phase: 'tags', can_continue: false });
     expect(running.state_text).toMatch(/^Reading tags · /);
     expect(running.share).toBeGreaterThan(0);
-    must(await f.stop());
+    expect(must(await f.stop(start.job_id)).stopped).toBe(true);   // the card's Stop sends the job's id: the window's own job stops
+    expect(must(await f.import_status())).toMatchObject({ state: 'running', stopping: true });
     await finished(evs, start.job_id);
     const stopped = must(await f.import_status());
     expect(stopped).toMatchObject({ state: 'stopped', can_continue: true, tone: 'default' });
     expect(stopped.state_text).toBe(`Import stopped with ${stopped.waiting} files to go. It carries on where it stopped.`);
     const again = must(await f.start_import());
     await finished(evs, again.job_id);
-    expect(must(await f.import_status())).toMatchObject({ state: 'done', tone: 'good', waiting: 0, can_continue: false,
-      state_text: expect.stringMatching(/^Imported [\d,]+ files?\.$/) });
+    const done = must(await f.import_status());
+    expect(done).toMatchObject({ state: 'done', job_id: null, stopping: false, tone: 'good', mark_tone: 'good', waiting: 0,
+      can_continue: false, state_text: expect.stringMatching(/^Imported [\d,]+ files?\.$/) });
+    must(await f.hide(['t1'], true));   // another write job replaces the newest job; the import's end stays
+    await new Promise((r) => setTimeout(r, 50));
+    expect(must(await f.import_status())).toEqual(done);
   });
 
   it('says each row and the list in the engine words: states, marks, files, short paths, the unreadable files and the Settings row', async () => {

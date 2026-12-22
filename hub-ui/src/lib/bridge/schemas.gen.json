@@ -7381,6 +7381,23 @@
           "type": "boolean",
           "x-shown": true
         },
+        "job_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The running import's job id (this window's or another process's: `stop` with it ends it); null while none runs.",
+          "x-shown": false
+        },
+        "mark_tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The colour of the card's mark: `good` when done, `problem` when failed, else `warn` (running, stopped; idle has no mark).",
+          "x-shown": true
+        },
         "phase": {
           "anyOf": [
             {
@@ -7428,6 +7445,11 @@
           "description": "The card's line for its state (\"Reading tags · 340 of 1,500\", \"Import stopped with 12 files to go. It carries on where it stopped.\", \"Imported 1,240 files.\", a failure's message); null when idle.",
           "x-shown": true
         },
+        "stopping": {
+          "description": "A stop was asked and the running import has not ended yet (its current step finishes first); false while none runs.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "tone": {
           "$ref": "#/$defs/CardTone",
           "description": "`good` when done, `problem` when failed, else `default`.",
@@ -7441,12 +7463,15 @@
       },
       "required": [
         "state",
+        "job_id",
+        "stopping",
         "phase",
         "state_text",
         "share",
         "waiting",
         "can_continue",
-        "tone"
+        "tone",
+        "mark_tone"
       ],
       "type": "object"
     },

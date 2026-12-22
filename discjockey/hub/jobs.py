@@ -398,6 +398,7 @@ class Jobs:
             self.adopt(inline)
         self._mutex = threading.Lock()
         self.current: Job | None = None  # the running (or last) write job
+        self.last_ended: dict[str, dict] = {}  # job kind -> the newest `JobFinished` (as data) of this process's jobs of it
         self.refresh: Job | None = None
         self.sign_in: Job | None = None  # a sign-in waiting for the browser (its own slot: it changes no library)
         self._watch: threading.Thread | None = None
@@ -443,7 +444,7 @@ class Jobs:
         """The music folder of the bound library (its lock is `<music>/.discjockey/.lock`)."""
         return self.lock.parent.parent if self.lock is not None else None
 
-    def _foreign_states(self) -> list[dict]:
+    def foreign_states(self) -> list[dict]:
         """The registry's jobs of this music folder (and those with none) that are not this process's, newest first."""
         if self.registry is None or self.lock is None:
             return []
@@ -466,7 +467,7 @@ class Jobs:
         so a job that has just ended no longer counts), before its first look a direct read of the registry."""
         try:
             if not self._looked:
-                return self._holder_of(self._foreign_states())
+                return self._holder_of(self.foreign_states())
             seen = self._holder_seen
             if seen is None:
                 return None
@@ -853,6 +854,7 @@ class Jobs:
             if job.files is not None:
                 self._end_files(job, finished)  # before `done`: whoever sees the job ended finds its files complete
             shapes.note_result(job.kind, finished.result)  # test mode only (also a not-ok end's result must fit); before `done`, so it is never late
+            self.last_ended[job.kind] = job.finished  # before `done`, so a read that sees the job ended also finds its end
             job.done.set()
         self.emit(finished)
         return True
@@ -899,7 +901,7 @@ class Jobs:
     def _look(self) -> None:
         """One look at the registry: the foreign holder of the library lock (`ConsoleBusy` when what it says changed)
         and the foreign jobs that ended since the last look (`JobFinished`, as for the window's own jobs)."""
-        states = self._foreign_states()
+        states = self.foreign_states()
         holder = self._holder_of(states)
         shown = holder or (self._unnamed_holder() if self._console_probe() else {})  # {}: nothing holds the library
         tell = (bool(shown), shown.get("job"), shown.get("kind"), shown.get("line"))  # `text` follows from these

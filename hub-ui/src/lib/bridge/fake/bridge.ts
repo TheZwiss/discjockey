@@ -30,7 +30,7 @@ import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
 import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
-import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChangeLines, toolsTone, toolsWaiting, updateWords }
+import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsTone, toolsWaiting, updateWords }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
@@ -170,6 +170,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const readId = (): string | null => (s.previewRead ? `read:${lastRead}` : null);
   const newJobId = (): string => `job:${(nextJob++).toString(16).padStart(8, '0')}`; // the same form the engine's ids have
   let job: JobRecord | null = null;
+  let lastImport: JobRecord | null = null;   // the newest import job: its end stays after other jobs run (the engine's Jobs.last_ended)
   /** The plan the last `sync_preview` showed (its id and its action ids): the only one `start_sync` knows, as the engine's stored plan */
   let shownPlan: { id: string; ids: Set<string> } | null = null;
   /** What the last `start_sync` was given, as the registry's record of the job (`job_status().last_sync`); `ended` once seen over */
@@ -280,6 +281,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const id = newJobId();
     job = new JobRecord(id, kind, track_id, isoLocal(new Date()), batch_kind);
     const me = job;
+    if (kind === 'import') lastImport = me;
     let finished = false;
     const finish: Finish = (good, res = null, problem = null, message = '', service = null) => {
       if (finished) return;
@@ -313,13 +315,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     });
   }
 
-  /** The import job's facts for `import_status` (HubApi._import_job_facts): the window's own job, which is the only process here. */
+  /** The import job's facts for `import_status` (HubApi._import_job_facts): the window's own job, which is the only
+   *  process here; its end is the newest import's, whatever job ran since (`lastImport`, as the engine's `Jobs.last_ended`). */
   function importJobFacts(): ImportJobFacts {
-    const own = job?.kind === 'import' ? job : null;
+    const own = lastImport;
     const progress = own?.last.ImportProgress as { phase: ImportJobFacts['phase']; done: number; total: number } | undefined;
     const fin = own?.finished as { ok: boolean; problem: string | null; message: string; result: { files?: number } | null } | null | undefined;
-    return { running: !!own?.running, phase: progress?.phase ?? null, done: progress?.done ?? 0, total: progress?.total ?? 0,
-      finished: !own?.running && fin ? { ok: fin.ok, problem: fin.problem, message: fin.message, files: fin.result?.files ?? 0 } : null };
+    const running = !!own?.running;
+    return { running, job_id: running ? own!.id : null, stopping: running && own!.stopping, phase: progress?.phase ?? null,
+      done: progress?.done ?? 0, total: progress?.total ?? 0,
+      finished: !running && fin ? { ok: fin.ok, problem: fin.problem, message: fin.message, files: fin.result?.files ?? 0 } : null };
   }
 
   /** Runs move batches as the body of a write job: ends `stopped` (with the batches so far) when Stop came. */
@@ -1192,7 +1197,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return started;
     },
     async stop(job_id?: string) {
-      if (job_id !== undefined) {   // Stop safely for the Terminal's job (the fake has only that one)
+      if (job_id !== undefined && job_id !== job?.id) {   // Stop safely for the Terminal's job (the fake has only that one besides the window's own)
         if (job_id !== TERMINAL_JOB) return noSuchJob(job_id);
         return ok({ stopped: terminalJob().stop() });
       }
@@ -1326,7 +1331,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }, 300 / speed));
     },
     async watched_folders() { return ok(watchedFolders(s)); },
-    async import_status() { return ok(importView(importJobFacts(), watchedFolders(s))); },
+    async import_status() { const f = watchedFolders(s); return ok(importView(importJobFacts(), f.waiting, f.stopped)); },
     async check_import_folder(path: string) { return ok(checkImportFolder(s, path)); },
     async removal_preview(folder_id: number) {
       const r = removalPreview(s, folder_id);
@@ -1769,23 +1774,19 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }, 300 / speed));
     },
     async update_tools() {
-      const changed = (before: Record<string, string | null>, after: Record<string, string | null>, restart: boolean) =>
-        ({ before, after, restart, lines_text: toolsChangeLines(before, after) });
       return startJob('update_tools', null, (finish) => setTimeout(() => {
         const yt = s.downloadTools['yt-dlp'];
         const next = yt.waiting ?? yt.version;
         if (next === FAKE_NEWEST_YT_DLP) {
-          finish(true, changed({ 'yt-dlp': next }, { 'yt-dlp': next }, yt.waiting !== null));
+          finish(true, toolsChanged({ 'yt-dlp': next }, { 'yt-dlp': next }, yt.waiting !== null));
           return;
         }
         s.downloadTools = { ...s.downloadTools,
           'yt-dlp': { ...yt, waiting: FAKE_NEWEST_YT_DLP, previous: next } };
-        finish(true, changed({ 'yt-dlp': next }, { 'yt-dlp': FAKE_NEWEST_YT_DLP }, true));
+        finish(true, toolsChanged({ 'yt-dlp': next }, { 'yt-dlp': FAKE_NEWEST_YT_DLP }, true));
       }, 3000 / speed));
     },
     async rollback_tools() {
-      const changed = (before: Record<string, string | null>, after: Record<string, string | null>, restart: boolean) =>
-        ({ before, after, restart, lines_text: toolsChangeLines(before, after) });
       return startJob('rollback_tools', null, (finish) => setTimeout(() => {
         const yt = s.downloadTools['yt-dlp'];
         if (!yt.previous) { finish(false, null, 'refused', 'There is no earlier version to go back to.'); return; }
@@ -1795,7 +1796,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         // version, so after stepping back (to the built-in) there is nothing earlier: previous null, as the engine says.
         s.downloadTools = { ...s.downloadTools,
           'yt-dlp': { ...yt, waiting: after === yt.version ? null : after, previous: null } };
-        finish(true, changed({ 'yt-dlp': before }, { 'yt-dlp': after }, after !== yt.version));
+        finish(true, toolsChanged({ 'yt-dlp': before }, { 'yt-dlp': after }, after !== yt.version));
       }, 600 / speed));
     },
   };

@@ -3004,6 +3004,23 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
 AWAY_STATE = {"unmounted": "offline", "missing": "missing"}  # scanner.away_reason -> a watched folder row's state
 
 
+def folder_name(folder: WatchedFolder) -> str:
+    """A watched folder's name as the lists and sentences say it: the Library's own, else the last part of its path."""
+    return "Library" if folder.kind == "library" else PurePosixPath(str(folder.path)).name or str(folder.path)
+
+
+def named_apart(names: Iterable[str], name: str) -> bool:
+    """Another folder in `names` (every watched folder's name, `name`'s own among them) has the same name, case aside:
+    then its short path is said with it. The one rule behind `label_text`, the row of the folders and the removal
+    question."""
+    return sum(n.lower() == name.lower() for n in names) > 1
+
+
+def folder_named_apart(folders: Iterable[WatchedFolder], folder: WatchedFolder) -> bool:
+    """`named_apart` for `folder` among `folders` (db.watched_folders), without building the folders' answer."""
+    return named_apart((folder_name(f) for f in folders), folder_name(folder))
+
+
 def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, ImportCounts], away: Mapping[int, str],
                     listed: Mapping[int, int], unreadable: Sequence[tuple[PurePosixPath, str]], waiting: int, stopped: bool,
                     phase: str | None, home: str, crates: Mapping[str, dict] | None = None) -> dict:
@@ -3030,14 +3047,14 @@ def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, Impor
         c = counts.get(f.id) or ImportCounts(0, 0, 0, 0)
         left = c.waiting + c.identified
         if f.kind == "library":
-            rows.append({"id": f.id, "path": str(f.path), "name": "Library", "kind": "library",
+            rows.append({"id": f.id, "path": str(f.path), "name": folder_name(f), "kind": "library",
                          "state": "scanning" if phase == "scan" else "online", "files": listed.get(f.id, 0),
                          "waiting": left, "unreadable": c.unreadable, "crates": [], "too_many": False})
             continue
         state = (AWAY_STATE[away[f.id]] if f.id in away else "scanning" if phase == "scan"
                  else "importing" if phase is not None and left else "online")
         found = (crates or {}).get(str(f.path)) or {}
-        rows.append({"id": f.id, "path": str(f.path), "name": roots[f.id].name or str(f.path), "kind": "import",
+        rows.append({"id": f.id, "path": str(f.path), "name": folder_name(f), "kind": "import",
                      "state": state, "files": listed.get(f.id, 0), "waiting": left, "unreadable": c.unreadable,
                      "crates": found.get("crates", []), "too_many": found.get("too_many", False)})
 
@@ -3067,10 +3084,10 @@ def folder_texts(answer: Mapping, home: str) -> dict:
     `unreadable_text` and Settings' `row`. `answer`: the rows and files as the facts give them (`folders`, `unreadable`,
     `waiting`, `stopped`); `home`: the home folder."""
     rows = answer["folders"]
-    by_name = Counter(r["name"].lower() for r in rows)  # a name two folders have: their short paths tell them apart
+    names = [r["name"] for r in rows]  # a name two folders have: their short paths tell them apart
 
     def label(r: Mapping) -> str:
-        return folder_label(r["name"], r["path"], by_name[r["name"].lower()] > 1, home)
+        return folder_label(r["name"], r["path"], named_apart(names, r["name"]), home)
 
     def tone(r: Mapping) -> str | None:
         if r["state"] in ("offline", "missing"):
@@ -3084,7 +3101,7 @@ def folder_texts(answer: Mapping, home: str) -> dict:
     imports = [r for r in rows if r["kind"] == "import"]
     first_away = next((r for r in imports if r["state"] in ("offline", "missing")), None)
     away = None if first_away is None else {"state": first_away["state"], "name": first_away["name"],
-                                            "path": first_away["path"], "shared": by_name[first_away["name"].lower()] > 1}
+                                            "path": first_away["path"], "shared": named_apart(names, first_away["name"])}
     line = folders_row_line(away, len(imports), sum(r["files"] for r in imports), home)
     by_id = {r["id"]: r for r in rows}
     files = []
@@ -3107,33 +3124,34 @@ def removal_confirm(preview: Mapping, where: str | None) -> dict:
             "confirm_label": REMOVAL_LABEL, "tone": "danger"}
 
 
-def import_status(job: Mapping, folders: Mapping) -> dict:
-    """The import card (`ImportStatus`) from the import job's facts and the watched folders' answer. `job`: `running` (an
-    import job runs, in any process), `phase`, `done`, `total` (its newest progress: None before its first), and
-    `finished`, this process's own last import as `{ok, problem, message, files}` or None. `folders`: `watched_folders`'
-    answer (`waiting`, `stopped`).
+def import_status(job: Mapping, waiting: int, stopped: bool) -> dict:
+    """The import card (`ImportStatus`) from the import job's facts and two counts. `job`: `running` (an import job
+    runs, in any process), `job_id` (that job's id, None when none runs), `stopping` (a stop was asked and it has not
+    ended), `phase`, `done`, `total` (its newest progress: None before its first), and `finished`, this process's own
+    last import as `{ok, problem, message, files}` or None. `waiting`: db.import_left, the files an import would work
+    through now; `stopped`: the user stopped an import (db.import_stopped_at).
 
     A running import shows its phase. Else files left by a stop show the stopped line. Else this process's own last import
     that was not stopped: done (its message, or the files it brought in) or, with a message and not ok, failed. Else idle.
     Continue import is offered whenever files wait and no import runs, whether or not one was stopped (a drive that
-    came back leaves files waiting without a stop)."""
-    waiting, running, fin = folders["waiting"], job["running"], job["finished"]
-    can_continue = waiting > 0 and not running
-    status = {"state": "idle", "phase": None, "state_text": None, "share": None, "waiting": waiting,
-              "can_continue": can_continue, "tone": "default"}
+    came back leaves files waiting without a stop). `mark_tone` is the card's mark: good when done, problem when failed,
+    else warn."""
+    running, fin = job["running"], job["finished"]
+    status = {"state": "idle", "job_id": None, "stopping": False, "phase": None, "state_text": None, "share": None,
+              "waiting": waiting, "can_continue": waiting > 0 and not running, "tone": "default", "mark_tone": "warn"}
     if running:
         phase = job["phase"] or "scan"
         done, total = job["done"] or 0, job["total"] or 0
-        return {**status, "state": "running", "phase": phase, "state_text": import_phase(phase, done, total),
-                "share": import_share(phase, done, total)}
-    if folders["stopped"] and waiting > 0:
+        return {**status, "state": "running", "job_id": job["job_id"], "stopping": job["stopping"], "phase": phase,
+                "state_text": import_phase(phase, done, total), "share": import_share(phase, done, total)}
+    if stopped and waiting > 0:
         return {**status, "state": "stopped", "state_text": import_stopped(waiting)}
     if fin and fin["problem"] != "stopped":
         if fin["ok"]:
             return {**status, "state": "done", "state_text": fin["message"] or import_done(fin["files"]),
-                    "tone": "good"}
+                    "tone": "good", "mark_tone": "good"}
         if fin["message"]:
-            return {**status, "state": "failed", "state_text": fin["message"], "tone": "problem"}
+            return {**status, "state": "failed", "state_text": fin["message"], "tone": "problem", "mark_tone": "problem"}
     return status
 
 

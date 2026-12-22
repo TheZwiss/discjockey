@@ -5034,6 +5034,16 @@ export type ImportStatus = {
    * command line process has none); else `idle`.
    */
   state: 'idle' | 'running' | 'stopped' | 'done' | 'failed';
+  /**
+   * The running import's job id (this window's or another process's: `stop` with it ends it); null while none
+   * runs.
+   */
+  job_id: string | null;
+  /**
+   * A stop was asked and the running import has not ended yet (its current step finishes first); false while
+   * none runs.
+   */
+  stopping: boolean;
   /** The running import's phase; null while none runs. */
   phase: ImportPhase | null;
   /**
@@ -5052,6 +5062,11 @@ export type ImportStatus = {
   can_continue: boolean;
   /** `good` when done, `problem` when failed, else `default`. */
   tone: CardTone;
+  /**
+   * The colour of the card's mark: `good` when done, `problem` when failed, else `warn` (running, stopped;
+   * idle has no mark).
+   */
+  mark_tone: MarkTone;
 };
 /** What `check_import_folder(path)` found; it changes nothing. */
 export type ImportFolderCheck = {

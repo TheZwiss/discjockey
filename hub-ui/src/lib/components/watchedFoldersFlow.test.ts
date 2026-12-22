@@ -12,7 +12,7 @@ const row = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2
 const LIB = row({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', files: 412 });
 const list = (...folders: WatchedFolderRow[]) => ({ ok: true, folders, unreadable: [], waiting: 0, stopped: false, watching: true,
   unreadable_text: null, row: { id: 'folders', tone: 'good', line_text: '', card_tone: 'default' } });
-const IDLE: ImportStatus = { state: 'idle', phase: null, state_text: null, share: null, waiting: 0, can_continue: false, tone: 'default' };
+const IDLE: ImportStatus = { state: 'idle', job_id: null, stopping: false, phase: null, state_text: null, share: null, waiting: 0, can_continue: false, tone: 'default', mark_tone: 'warn' };
 
 let calls: [string, unknown[]][] = [];
 /** how often each read was asked */

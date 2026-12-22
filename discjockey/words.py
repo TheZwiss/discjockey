@@ -1885,6 +1885,20 @@ def import_done(files: int) -> str:
     """What a finished import says: the files it brought in."""
     return IMPORT_DONE.format(files=files_count(files))
 
+IMPORT_LINK_LATER = "Your playlists couldn't be read, so the imported files are linked to them at the next sync."
+IMPORT_LINK_FAILED = "Your playlists couldn't be linked yet: {reason}."  # playlists.txt or the settings need fixing
+
+
+def import_link_later() -> str:
+    """The end of an import whose playlists couldn't be read: its files are linked at the next sync."""
+    return IMPORT_LINK_LATER
+
+
+def import_link_failed(reason: str) -> str:
+    """The end of an import whose playlists couldn't be linked (playlists.txt or the settings stand in the way); `reason`
+    is the problem's own words, with no closing full stop."""
+    return IMPORT_LINK_FAILED.format(reason=reason)
+
 
 # the watched folders' rows and lists (`WatchedFolderRow`, `WatchedFolders`, `UnreadableFile`, `RemovalPreview`)
 OFFLINE_WORDS = "Offline: connect the drive"  # a folder whose drive is away; also the state line of a file's picture

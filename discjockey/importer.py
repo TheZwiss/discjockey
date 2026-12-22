@@ -45,8 +45,6 @@ ID3_FRAMES = {"artist": "TPE1", "title": "TIT2", "album": "TALB", "isrc": "TSRC"
 PROGRESS_EVERY = 25  # files
 PROGRESS_SECONDS = 0.5
 
-LINK_LATER = "Your playlists couldn't be read, so the imported files are linked to them at the next sync."
-LINK_FAILED = "Your playlists couldn't be linked yet: {reason}."  # playlists.txt or the settings need fixing
 # why a file couldn't be read: "{path}: {reason}"
 NO_ACCESS = "macOS doesn't let Discjockey read it"
 NO_SOUND = "Discjockey can't find sound it can read in it"
@@ -58,8 +56,8 @@ class ImportResult:
     """What one import did. `files`: the files it imported (read in either pass, and not unreadable now);
     `own_songs`: songs of the user's own it made; `sound_checked`: files whose sound it judged; `unreadable`: files
     it couldn't read; `left`: the files the next import still works through (db.import_left: waiting or not judged
-    yet, on drives that are there); `link_note`: LINK_LATER or LINK_FAILED's words when the playlists weren't
-    linked, else None."""
+    yet, on drives that are there); `link_note`: `words.import_link_later`'s or `words.import_link_failed`'s words when
+    the playlists weren't linked, else None."""
     files: int
     own_songs: int
     sound_checked: int
@@ -124,9 +122,9 @@ def files_waiting(paths: Paths) -> int:
 
 def link_playlists(paths: Paths, prep: Prepared | None = None, *, emit: Emit = no_emit, token: CancelToken | None = None) -> str | None:
     """The import's last phase (D6), as `run_import`'s `link`: plans from `prep` (the window's last read of the
-    playlists, run.Prepared) or else reads them, then run.link_only. LINK_LATER when they couldn't be read (W11),
-    LINK_FAILED with the reason when playlists.txt or the settings stand in the way: either way the files are
-    imported, and the next sync links them. The caller holds the library lock."""
+    playlists, run.Prepared) or else reads them, then run.link_only. `words.import_link_later` when they couldn't be
+    read (W11), `words.import_link_failed` with the reason when playlists.txt or the settings stand in the way: either
+    way the files are imported, and the next sync links them. The caller holds the library lock."""
     from . import run
     from .settings import SettingsError
     try:
@@ -134,14 +132,14 @@ def link_playlists(paths: Paths, prep: Prepared | None = None, *, emit: Emit = n
             prep = run.prepare(paths, emit=emit, token=token)
         run.link_only(paths, prep, emit)
     except run.SetupProblem as e:
-        return _link_failed(e) if e.kind == "config_invalid" else LINK_LATER
+        return _link_failed(e) if e.kind == "config_invalid" else words.import_link_later()
     except (StateError, SettingsError) as e:
         return _link_failed(e)
     return None
 
 
 def _link_failed(e: Exception) -> str:
-    return LINK_FAILED.format(reason=(str(e).strip().rstrip(".") or type(e).__name__))
+    return words.import_link_failed(str(e).strip().rstrip(".") or type(e).__name__)
 
 
 def progress(phase: ImportPhase, done: int, total: int, unreadable: int) -> ImportProgress:

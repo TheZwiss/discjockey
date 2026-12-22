@@ -111,7 +111,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   setup_steps: (status: Parameters<typeof setupDone>[0] & Parameters<typeof setupSetUp>[0]) => setupSteps(setupDone(status), setupSetUp(status)),
   setup_spotify: setupSpotifyParts,
   setup_spotify_card: setupSpotifyCard,
-  // the import card (V6.11, E11d2a): the card from the job's facts and the folders' answer; a running phase's line and fill
+  // the import card (V6.11, E11d2a): the card from the job's facts and the two counts; a running phase's line and fill
   import_status: importView,
   import_phase: (phase: Parameters<typeof phaseLine>[0], done: number, total: number) => ({ text: phaseLine(phase, done, total),
     share: phaseShare(phase, done, total) }),
