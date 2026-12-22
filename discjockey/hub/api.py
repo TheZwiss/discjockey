@@ -1285,9 +1285,11 @@ class HubApi:
             records, favs, overrides, folders = ((db.playlist_records(conn), db.favourites(conn),
                                                   db.crate_overrides(conn), db.watched_folders(conn))
                                                  if conn is not None else ({}, [], {}, []))
-        return views.sidebar(state, pf.load(self._paths.playlists_file).rows, count, warnings, records=records,
+        lines = pf.load(self._paths.playlists_file).rows
+        return views.sidebar(state, lines, count, warnings, records=records,
                              favourites=[*favs, *also], overrides=overrides, watched=folders,
-                             away=self._away_folders(folders))
+                             away=self._away_folders(folders),
+                             unmade={r.folder for r in lines if not (self._paths.library / r.folder).is_dir()})
 
     @bridge
     def sync_preview(self, search: str = "") -> dict:

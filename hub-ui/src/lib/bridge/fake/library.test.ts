@@ -91,6 +91,23 @@ describe('library:crates', () => {
       ['Library', 'online', 0, false], ['Rekordbox Library', 'online', 6, false], ['Albums', 'online', 312, true],
       ['Vinyl Rips', 'offline', 2, false]]);
   });
+  it('each row says what it offers: the favourite mark, Show in Finder, the folders around a crate', async () => {
+    const side = must(await f.sidebar());
+    const rows = [...side.playlists, ...side.library_folders, ...side.watched, ...side.watched.flatMap((w) => w.crates)];
+    expect(rows.filter((r) => r.favourite).map((r) => r.target).sort()).toEqual(side.favourites.map((x) => x.key).sort());
+    const [albums, rb, vinyl] = side.watched;
+    const deep = rb.crates.find((c) => c.name === '2019')!;
+    expect(deep.around).toEqual([{ target: `folder:${rb.path}`, name: 'Rekordbox Library' },
+      { target: `folder:${rb.path}/Hardtechno`, name: 'Hardtechno' }]);
+    expect([rb.reveal_path, deep.reveal_path]).toEqual([rb.path, deep.path]);
+    expect([vinyl.reveal_path, ...vinyl.crates.map((c) => c.reveal_path)]).toEqual([null, null, null]);
+    expect([deep.search_words, albums.crates[0].search_words]).toEqual(['Hardtechno', '']);
+  });
+  it('a playlist with no file in Library/ has no folder to show yet', async () => {
+    // Hard_Techno was never read, Qobuz_Picks' one song sits in another folder
+    expect(must(await f.sidebar()).playlists.filter((p) => p.reveal_path === null).map((p) => p.name))
+      .toEqual(['Hard_Techno', 'Qobuz_Picks']);
+  });
   it('the Library folder no playlist uses is listed beside Old_Sets', async () => {
     expect(must(await f.sidebar()).library_folders).toMatchObject([
       { path: 'Library/Elsewhere', name: 'Elsewhere', files: 3 },   // files moved there by hand: counted where they sit

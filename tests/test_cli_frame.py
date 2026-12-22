@@ -752,6 +752,19 @@ def test_a_collections_tooltip_prints_only_with_verbose_and_a_buttons_stays():
     assert all(leaf in verbose for leaf in generic.leaves(payload))
 
 
+def test_what_a_collections_row_offers_the_window_prints_only_with_verbose():
+    from discjockey.cli.render import generic, layout
+    row = {"name": "Hard", "target": "folder:/m/Sets/Hard", "favourite": False, "reveal_path": "/m/Sets/Hard",
+           "around": [{"target": "folder:/m/Sets", "name": "Sets"}], "search_words": "Albums Aphex"}
+    plain = layout.render(generic.page({"crates": [row]}))
+    for words in ("Favourite", "Reveal path", "Around", "Search words", "Albums Aphex"):
+        assert words not in plain
+    # the key says the folder's path again where the row has it, and is the address where it does not
+    assert "Target" in plain and "Target" not in layout.render(generic.page({"crates": [{**row, "path": "/m/Sets/Hard"}]}))
+    verbose = layout.render(generic.page({"crates": [row]}, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(row))
+
+
 def test_the_generic_page_lists_page_by_limit_and_offset_and_a_text_twin_is_never_the_headline():
     from discjockey.cli.render import generic, layout
     rows = [{"n": i} for i in range(5)]

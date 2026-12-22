@@ -170,6 +170,13 @@ REGISTRY = {
     "library_folder_tip": words.library_folder_tip,
     "favourite_row": lambda key, playlists, watched, folders: {
         "key": key, **views.sidebar_rows(playlists, watched, folders)[3][key]},
+    # what a collection's row offers (E1c2a): Show in Finder, the folders around a crate, what the crate search adds
+    "reveal_path": lambda key, playlists, watched, folders:
+        views.sidebar_rows(playlists, watched, folders)[3][key]["reveal_path"],
+    "folders_around": lambda key, playlists, watched, folders:
+        views.sidebar_rows(playlists, watched, folders)[3][key]["around"],
+    "crate_search_words": lambda watched, path:
+        views.crates([f"{path}/x.mp3"], [watched], {})[watched]["crates"][0]["search_words"],
     # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
     "problem_words": words.problem_words,
     "problem_detail": words.problem_detail,

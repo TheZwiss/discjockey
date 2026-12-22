@@ -9,7 +9,10 @@ import {
   playable, playlistCell, playlistsLine, rowDim, rowInTodo, rowTitleTip, segOptions, shortUrl, subtitleParts, titleNote, waitWords,
 } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
-import { crateTip, favouriteOf, favouriteRow, libraryFolderTip, playlistTip, watchedTip } from '../../shell/browserModel';
+import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
+  watchedTip } from '../../shell/browserModel';
+import { crateItems } from '../../../pages/settings/cratesModel';
+import { cratesOf } from './library';
 import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP, detailLine, problemCopy, sentence, sourceHowWords } from '../../copy';
 import { readBlockIn, readNeedsSetupIn, type ReadBlock } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, SetupStatus, Sidebar, SidebarCrate, TrackAiff, TrackDetail, WatchedEntry } from '../types';
@@ -185,6 +188,16 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { key: f.key, kind: f.kind, name: f.name, service: f.service, enabled: f.enabled, count: f.count, path: f.path,
       state: f.state, tip_text: row.tip, dim: f.kind === 'playlist' && !f.enabled };
   },
+  // what a collection's row offers (V6.1/V6.2, E1c2a)
+  reveal_path: (key: string, playlists: Sidebar['playlists'], watched: WatchedEntry[],
+    library_folders: Sidebar['library_folders']) => {
+    const side = { playlists, watched, library_folders } as unknown as Sidebar;
+    return revealPath(favouriteRow(favouriteOf(side, key)!, side));
+  },
+  folders_around: (key: string, _playlists: Sidebar['playlists'], watched: WatchedEntry[]) =>
+    foldersAround({ watched } as unknown as Sidebar, key.slice('folder:'.length)),
+  crate_search_words: (watched: string, path: string) =>
+    crateItems({ crates: cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates } as never)[0].find,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

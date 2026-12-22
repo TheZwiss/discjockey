@@ -20,7 +20,7 @@ import {
 } from './playlists';
 import type { FakeTrack } from './data';
 import {
-  alsoHint, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
@@ -77,6 +77,13 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   library_folder_tip: libraryFolderTip,
   favourite_row: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
     folders: Parameters<typeof sidebarRows>[2]) => ({ key, ...sidebarRows(playlists, watched, folders).targets.get(key)! }),
+  // what a collection's row offers (V6.1/V6.2, E1c2a)
+  reveal_path: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
+    folders: Parameters<typeof sidebarRows>[2]) => sidebarRows(playlists, watched, folders).targets.get(key)!.reveal_path,
+  folders_around: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
+    folders: Parameters<typeof sidebarRows>[2]) => sidebarRows(playlists, watched, folders).targets.get(key)!.around,
+  crate_search_words: (watched: string, path: string) =>
+    cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates[0].search_words,
   // a problem's words (V6.2): the headline, the message under it, the way on
   problem_words: problemWords,
   problem_detail: problemDetail,

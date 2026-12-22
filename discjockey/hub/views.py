@@ -9,7 +9,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -2243,12 +2243,13 @@ def crates(files: Iterable[str], watched: Iterable[str], overrides: Mapping[str,
         parents = {anc for anc in found.values() if anc is not None}  # a crate has crates when one has it nearest
         rows = []
         for d, anc in found.items():
+            way = d.relative_to(root).parts
             label = (f"{anc.name} › {d.name}" if anc is not None
                      else f"{d.name} · {d.parent.name}" if same_name[fold(d.name)] > 1 else d.name)
             rows.append({"path": str(d), "label": label, "name": d.name,
-                         "tip": " › ".join([root.name or w, *d.relative_to(root).parts]), "files": below[d],
+                         "tip": " › ".join([root.name or w, *way]), "files": below[d],
                          "hidden": not overrides.get(str(d), not too_many),
-                         "has_crates": d in parents})
+                         "has_crates": d in parents, "search_words": " ".join(way[:-1])})
         rows.sort(key=lambda r: (_natural(r["label"]), r["path"]))
         out[w] = {"too_many": too_many, "crate_count": len(rows), "crates": rows}
     return out
@@ -2267,57 +2268,82 @@ def place(path: str) -> str:
     return path
 
 
-def sidebar_rows(playlists: Sequence[Mapping], watched: Sequence[Mapping],
-                 library_folders: Sequence[Mapping]) -> tuple[list[dict], list[dict], list[dict], dict[str, dict]]:
-    """The sidebar's rows with what each says (its collection key, its tooltip, why it is away or dimmed), and the
-    Favourites they answer, by key. `playlists`: rows of name, ref, service, enabled, songs; `watched`: entries of
+def _ancestors(path: str) -> Iterator[str]:
+    """The folders that hold the absolute `path`, outer to inner (string work: asked once per crate of the sidebar)."""
+    end = path.find("/", 1)
+    while end != -1:
+        yield path[:end]
+        end = path.find("/", end + 1)
+
+
+def sidebar_rows(playlists: Sequence[Mapping], watched: Sequence[Mapping], library_folders: Sequence[Mapping],
+                 favourites: Collection[str] = (), unmade: Collection[str] = ()
+                 ) -> tuple[list[dict], list[dict], list[dict], dict[str, dict]]:
+    """The sidebar's rows with what each says and offers (its collection key, its tooltip, why it is away or dimmed,
+    whether it is a Favourite, what Show in Finder opens, the folders around a crate), and the Favourites they answer,
+    by key. `favourites`: the pinned keys. `unmade`: the playlists (by name) with no folder in Library/ yet, which
+    have nothing to show in Finder; a folder that is away has nothing to show either. `playlists`: rows of name, ref, service, enabled, songs; `watched`: entries of
     path, name, place, files, state, too_many, crate_count and their `crates`; `library_folders`: path, name, files.
     A Favourite says what its row says, but a crate's leaves out that it is hidden from the sidebar: as a Favourite
     it is on screen. A folder that is away is not dim; its fact is `away_text`."""
     targets: dict[str, dict] = {}
+    pinned = set(favourites)
 
-    def favourite(target: str, kind: str, name: str, count: int | None, tip: str, *, service: str | None = None,
-                  enabled: bool = True, path: str | None = None, state: str = "here") -> None:
+    def favourite(target: str, kind: str, name: str, count: int | None, tip: str, reveal_path: str | None, *,
+                  service: str | None = None, enabled: bool = True, path: str | None = None, state: str = "here",
+                  around: Sequence[dict] = ()) -> None:
         off = not enabled
         targets[target] = {"kind": kind, "name": name, "service": service, "enabled": enabled, "count": count,
                            "path": path, "state": state, "tip_text": tip, "away_text": file_state_text(state),
-                           "dim": off, "dim_text": SWITCHED_OFF_DIM if off else None}
+                           "dim": off, "dim_text": SWITCHED_OFF_DIM if off else None, "reveal_path": reveal_path,
+                           "around": list(around)}
 
     said_playlists = []
     for p in playlists:
         target = f"playlist:{p['ref']}"
         tip = playlist_tip(p["name"], p["service"], p["songs"], p["enabled"])
         off = not p["enabled"]
+        shows = None if p["name"] in unmade else f"Library/{p['name']}"
         said_playlists.append({**p, "target": target, "tip_text": tip, "dim": off,
-                               "dim_text": SWITCHED_OFF_DIM if off else None})
-        favourite(target, "playlist", p["name"], p["songs"], tip, service=p["service"], enabled=p["enabled"])
+                               "dim_text": SWITCHED_OFF_DIM if off else None, "favourite": target in pinned,
+                               "reveal_path": shows})
+        favourite(target, "playlist", p["name"], p["songs"], tip, shows, service=p["service"], enabled=p["enabled"])
     said_folders = []
     for f in library_folders:
         target, tip = f"folder:{f['path']}", library_folder_tip(f["name"], f["files"])
-        said_folders.append({**f, "target": target, "tip_text": tip})
-        favourite(target, "folder", f["name"], f["files"], tip, path=f["path"])
+        said_folders.append({**f, "target": target, "tip_text": tip, "favourite": target in pinned,
+                             "reveal_path": f["path"]})
+        favourite(target, "folder", f["name"], f["files"], tip, f["path"], path=f["path"])
     said_watched = []
     for w in watched:
         state, away = w["state"], file_state_text(w["state"])
         target = f"folder:{w['path']}"
         tip = watched_tip(w["place"], w["files"], sum(1 for c in w["crates"] if not c["hidden"]),
                                 w["crate_count"], w["too_many"], state)
-        favourite(target, "folder", w["name"], w["files"], tip, path=w["path"], state=state)
+        here = state == "here"
+        favourite(target, "folder", w["name"], w["files"], tip, w["path"] if here else None, path=w["path"], state=state)
+        shown = {c["path"]: c["label"] for c in w["crates"] if not c["hidden"]}
         crates_said = []
         for c in w["crates"]:
             def said(hidden: bool, c: Mapping = c) -> str:
                 return crate_tip(c["tip"], c["files"], state, w["name"], hidden, w["too_many"], w["crate_count"])
             key = f"folder:{c['path']}"
-            crates_said.append({**c, "target": key, "tip_text": said(c["hidden"]), "away_text": away})
-            favourite(key, "folder", c["label"], c["files"], said(False), path=c["path"], state=state)
-        said_watched.append({**w, "crates": crates_said, "target": target, "tip_text": tip, "away_text": away})
+            shows = c["path"] if here else None
+            around = [{"target": target, "name": w["name"]},
+                      *({"target": f"folder:{a}", "name": shown[a]} for a in _ancestors(c["path"]) if a in shown)]
+            crates_said.append({**c, "target": key, "tip_text": said(c["hidden"]), "away_text": away,
+                                "favourite": key in pinned, "reveal_path": shows, "around": around})
+            favourite(key, "folder", c["label"], c["files"], said(False), shows, path=c["path"], state=state,
+                      around=around)
+        said_watched.append({**w, "crates": crates_said, "target": target, "tip_text": tip, "away_text": away,
+                             "favourite": target in pinned, "reveal_path": w["path"] if here else None})
     return said_playlists, said_watched, said_folders, targets
 
 
 def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: bool = False, *,
             records: Mapping[str, PlaylistRecord] | None = None, favourites: Sequence[str] = (),
             overrides: Mapping[str, bool] | None = None, watched: Sequence[WatchedFolder] = (),
-            away: Mapping[int, str] | None = None) -> dict:
+            away: Mapping[int, str] | None = None, unmade: Collection[str] = ()) -> dict:
     """The sidebar's numbers (plan library stage 5, I4). `lines`: every playlist line of playlists.txt in file order,
     switched-off ones too (playlists_file.load(...).rows). A playlist's `songs` are the distinct songs of its read
     record (D5: a token resolves through a song's key or alias; one never read has None); `records`:
@@ -2325,7 +2351,8 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
     and the files at or below, found by the file's place (`Sites.library_folder`), as the folder view lists them. `watched`: db.watched_folders (the Library among them is left out), `away`: folder id
     -> why it isn't there (scanner.away_reason); `watched` entries come by name, each with its crates (`crates`,
     `overrides` = db.crate_overrides). `favourites`: db.favourites; a key whose playlist or folder is gone is left
-    out (stored as it is), the rest come resolved in the stored order."""
+    out (stored as it is), the rest come resolved in the stored order. `unmade`: the lines' folders that are not in
+    Library/ (`sidebar_rows`)."""
     records = records or {}
     with_file = tracks_with_file(state)
     # the Library folders by the place of the file, as the folder view lists it (`Sites.library_folder`; D5)
@@ -2354,7 +2381,8 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
         entries.append({"path": str(f.path), "name": root.name or str(f.path), "place": place(str(f.path)),
                         "files": listed[f.id],
                         "state": FOLDER_STATE.get((away or {}).get(f.id), "here"), **found[str(f.path)]})
-    playlists, entries, library_folders, targets = sidebar_rows(playlists, entries, library_folders)
+    playlists, entries, library_folders, targets = sidebar_rows(playlists, entries, library_folders, favourites,
+                                                               unmade)
     return {"todo": todo_count, "all_tracks": len(with_file),
             "not_in_playlist": sum(1 for e in with_file if not e.get("in_playlists")), "limits_warning": warnings,
             "favourites": [{"key": k, **targets[k]} for k in dict.fromkeys(favourites) if k in targets],

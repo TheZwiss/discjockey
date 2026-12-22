@@ -4524,6 +4524,11 @@
           "type": "string",
           "x-shown": false
         },
+        "search_words": {
+          "description": "The folders between the watched folder and the crate, parted by blanks: more words to find it by (an album by its artist's folder).",
+          "type": "string",
+          "x-shown": false
+        },
         "tip": {
           "description": "The whole way from the watched folder (\"Rekordbox Library › Hardtechno › 2019\").",
           "type": "string",
@@ -4537,7 +4542,8 @@
         "tip",
         "files",
         "hidden",
-        "has_crates"
+        "has_crates",
+        "search_words"
       ],
       "type": "object"
     },
@@ -6583,6 +6589,14 @@
       "additionalProperties": false,
       "description": "A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps them stored, also through a `set_favourites` that does not name them).",
       "properties": {
+        "around": {
+          "description": "The folders it lies in, outer to inner: its watched folder, then the shown crates that hold it. Empty for all but a crate.",
+          "items": {
+            "$ref": "#/$defs/FolderRef"
+          },
+          "type": "array",
+          "x-shown": false
+        },
         "away_text": {
           "anyOf": [
             {
@@ -6659,6 +6673,18 @@
           "description": "The folder's path; null for a playlist.",
           "x-shown": false
         },
+        "reveal_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What `reveal` opens in Finder: a playlist's and a Library folder's place in the music folder, an import folder's or crate's path; null while there is nothing to show (the folder is away, or a playlist has none yet).",
+          "x-shown": false
+        },
         "service": {
           "anyOf": [
             {
@@ -6694,7 +6720,9 @@
         "tip_text",
         "away_text",
         "dim",
-        "dim_text"
+        "dim_text",
+        "reveal_path",
+        "around"
       ],
       "type": "object"
     },
@@ -7073,6 +7101,27 @@
         "is_support_dir",
         "not_writable"
       ]
+    },
+    "FolderRef": {
+      "additionalProperties": false,
+      "description": "A folder of the sidebar, by its key and its name.",
+      "properties": {
+        "name": {
+          "description": "Its name: a watched folder's own, a crate's `label`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "target": {
+          "description": "The folder's key, `folder:<path>`.",
+          "type": "string",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "target",
+        "name"
+      ],
+      "type": "object"
     },
     "FolderState": {
       "description": "Where a folder is now: `here`, `offline` (its drive is not connected) or `folder_missing` (not found: moved, renamed, deleted); the innermost watched folder that is away decides, for its crates too.",
@@ -16553,6 +16602,14 @@
       "additionalProperties": false,
       "description": "A crate as the sidebar lists it.",
       "properties": {
+        "around": {
+          "description": "The folders it lies in, outer to inner: its watched folder, then the shown crates that hold it.",
+          "items": {
+            "$ref": "#/$defs/FolderRef"
+          },
+          "type": "array",
+          "x-shown": false
+        },
         "away_text": {
           "anyOf": [
             {
@@ -16563,6 +16620,11 @@
             }
           ],
           "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
+          "x-shown": true
+        },
+        "favourite": {
+          "description": "It is one of the Favourites.",
+          "type": "boolean",
           "x-shown": true
         },
         "files": {
@@ -16595,6 +16657,23 @@
           "type": "string",
           "x-shown": false
         },
+        "reveal_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What `reveal` opens in Finder: the crate's path; null while its watched folder is away.",
+          "x-shown": false
+        },
+        "search_words": {
+          "description": "The folders between the watched folder and the crate, parted by blanks: more words to find it by (an album by its artist's folder).",
+          "type": "string",
+          "x-shown": false
+        },
         "target": {
           "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
           "type": "string",
@@ -16619,9 +16698,13 @@
         "files",
         "hidden",
         "has_crates",
+        "search_words",
         "target",
         "tip_text",
-        "away_text"
+        "away_text",
+        "favourite",
+        "reveal_path",
+        "around"
       ],
       "type": "object"
     },
@@ -16629,6 +16712,11 @@
       "additionalProperties": false,
       "description": "A `Library/` folder with files that no playlist line uses.",
       "properties": {
+        "favourite": {
+          "description": "It is one of the Favourites.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "files": {
           "description": "The files at or below it.",
           "type": "integer",
@@ -16642,6 +16730,18 @@
         "path": {
           "description": "`Library/<name>`, what `library(\"folder\", …)` takes.",
           "type": "string",
+          "x-shown": false
+        },
+        "reveal_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What `reveal` opens in Finder: `path`.",
           "x-shown": false
         },
         "target": {
@@ -16660,7 +16760,9 @@
         "name",
         "files",
         "target",
-        "tip_text"
+        "tip_text",
+        "favourite",
+        "reveal_path"
       ],
       "type": "object"
     },
@@ -16690,6 +16792,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "favourite": {
+          "description": "It is one of the Favourites.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "name": {
           "description": "The playlist's folder name.",
           "type": "string",
@@ -16698,6 +16805,18 @@
         "ref": {
           "description": "The playlist's token: a Spotify id stays bare, any other service is `service:id`.",
           "type": "string",
+          "x-shown": false
+        },
+        "reveal_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What `reveal` opens in Finder: its folder in the music folder (`Library/<name>`); null until it has one.",
           "x-shown": false
         },
         "service": {
@@ -16744,7 +16863,9 @@
         "target",
         "tip_text",
         "dim",
-        "dim_text"
+        "dim_text",
+        "favourite",
+        "reveal_path"
       ],
       "type": "object"
     },
@@ -22988,6 +23109,11 @@
           "type": "array",
           "x-shown": true
         },
+        "favourite": {
+          "description": "It is one of the Favourites.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "files": {
           "description": "The imported files at or below it, leaving out those an import still has to work through.",
           "type": "integer",
@@ -23007,6 +23133,18 @@
           "description": "Its path in words (\"~/Music/Old\", \"Example Drive › Music\").",
           "type": "string",
           "x-shown": true
+        },
+        "reveal_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What `reveal` opens in Finder: the folder's path; null while it is away.",
+          "x-shown": false
         },
         "state": {
           "$ref": "#/$defs/FolderState",
@@ -23040,7 +23178,9 @@
         "crates",
         "target",
         "tip_text",
-        "away_text"
+        "away_text",
+        "favourite",
+        "reveal_path"
       ],
       "type": "object"
     },

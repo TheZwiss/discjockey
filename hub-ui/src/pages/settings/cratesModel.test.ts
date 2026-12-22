@@ -6,7 +6,7 @@ import { crateChanges, crateItems, crateSaves, pickedFolder, tooManyText, type C
 const W = '/Users/you/Music/Rekordbox Library';
 const crate = (rel: string, over: Partial<Crate> = {}): Crate => ({ path: `${W}/${rel}`, label: rel.split('/').join(' › '),
   name: rel.split('/').pop()!, tip: ['Rekordbox Library', ...rel.split('/')].join(' › '), files: 4, hidden: false,
-  has_crates: false, ...over });
+  has_crates: false, search_words: rel.split('/').slice(0, -1).join(' '), ...over });
 const folder = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2, path: W, name: 'Rekordbox Library',
   kind: 'import', state: 'online', files: 30, waiting: 0, unreadable: 0,
   crates: [crate('Bounce'), crate('Edits', { hidden: true }), crate('Hardtechno/2019')], too_many: false,

@@ -276,18 +276,21 @@ export function favouriteOf(side: Sidebar, target: string, crates = cratesByPath
     const ref = target.slice('playlist:'.length);
     const p = side.playlists.find((x) => x.ref === ref);
     return p ? { key: target, kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
-      path: null, state: 'here', tip_text: p.tip_text, away_text: null, dim: p.dim, dim_text: p.dim_text } : null;
+      path: null, state: 'here', tip_text: p.tip_text, away_text: null, dim: p.dim, dim_text: p.dim_text,
+      reveal_path: p.reveal_path, around: [] } : null;
   }
   if (!target.startsWith('folder:')) return null;
   const path = target.slice('folder:'.length);
   const base = { key: target, kind: 'folder' as const, service: null, enabled: true, path, dim: false, dim_text: null };
   const w = side.watched.find((x) => x.path === path);
-  if (w) return { ...base, name: w.name, count: w.files, state: w.state, tip_text: w.tip_text, away_text: w.away_text };
+  if (w) return { ...base, name: w.name, count: w.files, state: w.state, tip_text: w.tip_text, away_text: w.away_text,
+    reveal_path: w.reveal_path, around: [] };
   const cr = crates.get(path);
   if (cr) return { ...base, name: cr.c.label, count: cr.c.files, state: cr.w.state, tip_text: cr.c.tip_text,
-    away_text: cr.c.away_text };
+    away_text: cr.c.away_text, reveal_path: cr.c.reveal_path, around: cr.c.around };
   const lib = side.library_folders.find((x) => x.path === path);
-  return lib ? { ...base, name: lib.name, count: lib.files, state: 'here', tip_text: lib.tip_text, away_text: null } : null;
+  return lib ? { ...base, name: lib.name, count: lib.files, state: 'here', tip_text: lib.tip_text, away_text: null,
+    reveal_path: lib.reveal_path, around: [] } : null;
 }
 
 /** The Favourites as `keys` orders them (a save not read back yet): the sidebar's own favourites where it has them,

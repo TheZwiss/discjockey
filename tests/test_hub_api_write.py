@@ -2280,7 +2280,7 @@ def test_the_sidebar_and_the_settings_rows_list_the_crates_of_a_watched_folder(t
     assert [(c["label"], c["files"], c["has_crates"], c["hidden"]) for c in w["crates"]] == [
         ("Hard", 3, True, False), ("Hard › 2019", 1, False, False), ("House", 1, False, False)]
     row = api.watched_folders()["folders"][1]
-    listed = ("target", "tip_text", "away_text")  # what the sidebar says of a crate beside the plain facts
+    listed = ("target", "tip_text", "away_text", "favourite", "reveal_path", "around")  # the sidebar's, beside the facts
     assert (row["crates"], row["too_many"]) == ([{k: v for k, v in c.items() if k not in listed} for c in w["crates"]],
                                                False)
     assert api.watched_folders()["folders"][0]["crates"] == []  # the Library has none
@@ -2353,6 +2353,9 @@ def test_a_crate_switch_stores_a_shown_state_under_a_folder_with_more_crates_tha
     assert api.set_crate_shown(crate, True)["shown"] is True and stored() == {crate: True}
     assert [c["hidden"] for c in api.sidebar()["watched"][0]["crates"]].count(False) == 1
     assert api.set_crates_shown([crate], None)["shown"] is None and stored() == {}
+    two = [crate, str(folder / "Crate 01")]
+    assert api.set_crates_shown(two, False)["shown"] is False and stored() == {}
+    assert api.set_crates_shown(two, True)["shown"] is True and stored() == dict.fromkeys(two, True)
 
 
 def test_set_crate_shown_refuses_a_path_that_is_no_crate_of_a_watched_folder(tmp_path, monkeypatch):
@@ -2378,6 +2381,20 @@ def test_set_crates_shown_saves_all_of_them_at_once_or_none(tmp_path, monkeypatc
     for bad in ([], "x", [3], [""]):
         assert api.set_crates_shown(bad, True)["kind"] == "refused", bad
     assert api.set_crates_shown([deep], "yes")["kind"] == "refused"
+
+
+def test_the_sidebar_offers_show_in_finder_only_where_reveal_has_a_folder(tmp_path, monkeypatch):
+    """A playlist gets its folder with its first download; until then reveal would refuse."""
+    api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
+    playlists = lambda: api.sidebar()["playlists"]  # noqa: E731
+    unmade = [p for p in playlists() if not (paths.library / p["name"]).is_dir()]
+    assert unmade and all(p["reveal_path"] is None for p in unmade)
+    for p in unmade:
+        assert api.reveal(f"Library/{p['name']}")["kind"] == "refused"
+        (paths.library / p["name"]).mkdir()
+    assert [p["reveal_path"] for p in playlists()] == [f"Library/{p['name']}" for p in playlists()]
+    for p in playlists():
+        assert api.reveal(p["reveal_path"])["ok"]
 
 
 def test_set_favourites_does_not_build_the_sidebar(tmp_path, monkeypatch):

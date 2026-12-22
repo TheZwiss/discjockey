@@ -23,10 +23,13 @@ from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
 TEXT = "_text"
-# fields only `--verbose` prints: a record's revision, and words for the window only that repeat what a command prints
-# already (a problem's `said` and `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence),
-# or say how the window selects (a To-do group's `multi`)
-VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"})
+# fields only `--verbose` prints: a record's revision; what a command prints already (a problem's `said` and
+# `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence, a collection row's `favourite`
+# beside the Favourites list); and what only the window works with (how it selects: a To-do group's `multi`; a
+# collection row's addresses for Show in Finder and the switches around it, `reveal_path` and `around`, and the words
+# its crate search adds, `search_words`)
+VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
+                          "search_words"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command;
 # a tip or a block no button has gets no column, and a button without a tip an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
@@ -114,8 +117,11 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
         keys += [k for k in row if k not in keys]
     buttons = BUTTON_KEYS == frozenset(keys)
     drawing = BUTTON_DRAWING if buttons else frozenset()
-    # a collection's row (the browser column's, a Favourite) has its tooltip's facts in its columns already
+    # a collection's row (the browser column's, a Favourite) has its tooltip's facts in its columns already; and where
+    # it names its playlist (`ref`) or folder (`path`), its key `target` only says that again
     repeated = frozenset({"tip_text"}) if "target" in keys or "key" in keys else frozenset()
+    if "target" in keys and ("ref" in keys or "path" in keys):
+        repeated |= {"target"}
     shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose) and k not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]

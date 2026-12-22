@@ -2180,6 +2180,13 @@ export type Dashboard = {
   /** Why the page has nothing to show, or null. */
   empty: EmptyKind | null;
 };
+/** A folder of the sidebar, by its key and its name. */
+export type FolderRef = {
+  /** The folder's key, `folder:<path>`. */
+  target: string;
+  /** Its name: a watched folder's own, a crate's `label`. */
+  name: string;
+};
 /** A crate: a folder below a watched import folder that holds music itself (wrapper folders get no row). */
 export type Crate = {
   /** The folder's path. */
@@ -2201,6 +2208,11 @@ export type Crate = {
   hidden: boolean;
   /** Another crate lies below it. */
   has_crates: boolean;
+  /**
+   * The folders between the watched folder and the crate, parted by blanks: more words to find it by (an album
+   * by its artist's folder).
+   */
+  search_words: string;
 };
 /** A crate as the sidebar lists it. */
 export type SidebarCrate = Crate & {
@@ -2213,6 +2225,12 @@ export type SidebarCrate = Crate & {
   tip_text: string;
   /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
   away_text: string | null;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /** What `reveal` opens in Finder: the crate's path; null while its watched folder is away. */
+  reveal_path: string | null;
+  /** The folders it lies in, outer to inner: its watched folder, then the shown crates that hold it. */
+  around: FolderRef[];
 };
 /** A watched import folder in the sidebar, by name. */
 export type WatchedEntry = {
@@ -2241,6 +2259,10 @@ export type WatchedEntry = {
   tip_text: string;
   /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
   away_text: string | null;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /** What `reveal` opens in Finder: the folder's path; null while it is away. */
+  reveal_path: string | null;
 };
 /**
  * A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps
@@ -2274,6 +2296,17 @@ export type Favourite = {
   dim: boolean;
   /** Why the row is dimmed ("switched off"); null when it isn't. */
   dim_text: string | null;
+  /**
+   * What `reveal` opens in Finder: a playlist's and a Library folder's place in the music folder, an import
+   * folder's or crate's path; null while there is nothing to show (the folder is away, or a playlist has none
+   * yet).
+   */
+  reveal_path: string | null;
+  /**
+   * The folders it lies in, outer to inner: its watched folder, then the shown crates that hold it. Empty for
+   * all but a crate.
+   */
+  around: FolderRef[];
 };
 /** One line of playlists.txt in the sidebar. */
 export type SidebarPlaylist = {
@@ -2298,6 +2331,12 @@ export type SidebarPlaylist = {
   dim: boolean;
   /** Why the row is dimmed ("switched off"); null when it isn't. */
   dim_text: string | null;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /**
+   * What `reveal` opens in Finder: its folder in the music folder (`Library/<name>`); null until it has one.
+   */
+  reveal_path: string | null;
 };
 /** A `Library/` folder with files that no playlist line uses. */
 export type SidebarLibraryFolder = {
@@ -2314,6 +2353,10 @@ export type SidebarLibraryFolder = {
   target: string;
   /** The row's tooltip, its lines parted by a line break. */
   tip_text: string;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /** What `reveal` opens in Finder: `path`. */
+  reveal_path: string | null;
 };
 /**
  * Counts and lists for the sidebar. Every `files` count is the length of the `rows` of the view it opens, as

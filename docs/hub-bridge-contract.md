@@ -141,6 +141,11 @@ left out of the answer, and stays stored.
 Every row says its collection key (`target`; a Favourite's `key`) and its tooltip (`tip_text`, lines parted by a line
 break); a folder that isn't there says why in `away_text`, and a switched-off playlist is `dim` with `dim_text` (a folder
 never is). A Favourite says what its row says, except that a hidden crate's leaves out that it is hidden.
+What a row offers: `favourite` (its key is among `favourites`; a Favourite needs no mark); `reveal_path`, what `reveal`
+opens (`Library/<name>` of a playlist, null until its first download makes the folder; a Library folder; an import
+folder or crate, null while the folder is away); on a crate and its Favourite `around`, the folders it lies in as
+`{target, name}`, outer to inner: its watched folder, then the shown crates that hold it (`[]` for every other
+Favourite). A crate's `search_words` are the folders between the watched folder and it, more words to find it by.
 `set_crate_shown(path, shown)` refuses a path that is no crate of a watched folder; `set_crates_shown(paths, shown)` is the same
 for several crates in one write (all or none, a path given twice counts once). `shown` is the state asked for; the engine stores a
 switch only where it differs from the folder's default (`views.crate_defaults`), so asking for the default state stores nothing. Both and `set_favourites` are brief saves

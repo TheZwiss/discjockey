@@ -310,6 +310,13 @@ class Dashboard(TypedDict):
 # --- the sidebar ---
 
 @shape
+class FolderRef(TypedDict):
+    """A folder of the sidebar, by its key and its name."""
+    target: Annotated[str, F("The folder's key, `folder:<path>`.", shown=False)]
+    name: Annotated[str, F("Its name: a watched folder's own, a crate's `label`.")]
+
+
+@shape
 class Crate(TypedDict):
     """A crate: a folder below a watched import folder that holds music itself (wrapper folders get no row)."""
     path: Annotated[str, F("The folder's path.", shown=False)]
@@ -321,6 +328,8 @@ class Crate(TypedDict):
     hidden: Annotated[bool, F("Out of the sidebar: the user's switch, else the default (shown, but hidden under a "
                               "folder with `too_many` crates).")]
     has_crates: Annotated[bool, F("Another crate lies below it.")]
+    search_words: Annotated[str, F("The folders between the watched folder and the crate, parted by blanks: more words "
+                                   "to find it by (an album by its artist's folder).", shown=False)]
 
 
 @shape
@@ -331,6 +340,10 @@ class SidebarCrate(Crate):
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
     away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
                                         "is.")]
+    favourite: Annotated[bool, F("It is one of the Favourites.")]
+    reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: the crate's path; null while its watched folder is away.", shown=False)]
+    around: Annotated[list[FolderRef], F("The folders it lies in, outer to inner: its watched folder, then the shown "
+                                         "crates that hold it.", shown=False)]
 
 
 @shape
@@ -350,6 +363,8 @@ class WatchedEntry(TypedDict):
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
     away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
                                         "is.")]
+    favourite: Annotated[bool, F("It is one of the Favourites.")]
+    reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: the folder's path; null while it is away.", shown=False)]
 
 
 @shape
@@ -370,6 +385,9 @@ class Favourite(TypedDict):
                                         "is.")]
     dim: Annotated[bool, F("A playlist that is switched off is dimmed; a folder never is.")]
     dim_text: Annotated[str | None, F("Why the row is dimmed (\"switched off\"); null when it isn't.")]
+    reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: a playlist's and a Library folder's place in the music folder, an import folder's or crate's path; null while there is nothing to show (the folder is away, or a playlist has none yet).", shown=False)]
+    around: Annotated[list[FolderRef], F("The folders it lies in, outer to inner: its watched folder, then the shown "
+                                         "crates that hold it. Empty for all but a crate.", shown=False)]
 
 
 @shape
@@ -387,6 +405,8 @@ class SidebarPlaylist(TypedDict):
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
     dim: Annotated[bool, F("The playlist is switched off: its row is dimmed.")]
     dim_text: Annotated[str | None, F("Why the row is dimmed (\"switched off\"); null when it isn't.")]
+    favourite: Annotated[bool, F("It is one of the Favourites.")]
+    reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: its folder in the music folder (`Library/<name>`); null until it has one.", shown=False)]
 
 
 @shape
@@ -398,6 +418,8 @@ class SidebarLibraryFolder(TypedDict):
     target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
                               "`set_sync_scope` take.", shown=False)]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
+    favourite: Annotated[bool, F("It is one of the Favourites.")]
+    reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: `path`.", shown=False)]
 
 
 @shape

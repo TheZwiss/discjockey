@@ -961,7 +961,7 @@ def test_sidebar():
     lines = [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
              Row("Powertrance", "https://open.qobuz.com/playlist/900000001", enabled=False)]
     sb = views.sidebar(LIB, lines, 3)
-    words_ = ("target", "tip_text", "dim", "dim_text")  # what each row says: its own tests
+    words_ = ("target", "tip_text", "dim", "dim_text", "favourite", "reveal_path")  # what each row says and offers: its own tests
     sb["playlists"] = [{k: v for k, v in p.items() if k not in words_} for p in sb["playlists"]]
     sb["library_folders"] = [{k: v for k, v in f.items() if k not in words_} for f in sb["library_folders"]]
     assert sb == {"todo": 3, "all_tracks": 5, "not_in_playlist": 1, "limits_warning": False, "favourites": [],
@@ -2818,7 +2818,8 @@ def test_the_watched_folders_come_by_name_with_place_files_state_and_crates():
     assert out[0]["crates"] == [{"path": f"{W}/Hard", "label": "Hard", "name": "Hard", "tip": "Crates › Hard",
                                  "files": 1, "hidden": False, "has_crates": False, "target": f"folder:{W}/Hard",
                                  "tip_text": "Crates › Hard\n1 track\nOffline: connect the drive",
-                                 "away_text": "Offline: connect the drive"}]
+                                 "away_text": "Offline: connect the drive", "search_words": "", "favourite": False,
+                                 "reveal_path": None, "around": [{"target": f"folder:{W}", "name": "Crates"}]}]
     assert [w["away_text"] for w in out] == ["Offline: connect the drive", None]
     assert views.sidebar(st, [], 0, watched=[sets], away={3: "missing"})["watched"][0]["state"] == "folder_missing"
     assert views.sidebar(st, [], 0)["watched"] == []  # no library.db: nothing watched
@@ -2877,6 +2878,51 @@ def test_a_switched_off_playlist_is_dimmed_and_an_away_folder_is_not():
     assert (sb["playlists"][0]["dim"], sb["playlists"][0]["dim_text"]) == (True, "switched off")
     assert [(f["dim"], f["dim_text"], f["away_text"]) for f in sb["favourites"]] == [
         (True, "switched off", None), (False, None, "Offline: connect the drive")]
+
+
+def test_every_row_says_whether_it_is_a_favourite():
+    folder = WatchedFolder(2, Path(W), "import")
+    st = state(a=e(folder="A"), b=e(folder="Zeta"), **{"local:1": own(path=f"{W}/Hard/Example Artist - Song.aiff"),
+                                                        "local:2": own(path=f"{W}/House/Example Artist - Song.aiff")})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+    pinned = [f"playlist:{lines[0].ref}", f"folder:{W}/House", "folder:Library/Zeta", "folder:Library/Gone"]
+    sb = views.sidebar(st, lines, 0, watched=[folder], favourites=pinned)
+    rows = [*sb["playlists"], *sb["library_folders"], *sb["watched"], *(c for w in sb["watched"] for c in w["crates"])]
+    assert {r["target"] for r in rows if r["favourite"]} == {f["key"] for f in sb["favourites"]} == set(pinned[:3])
+    assert [r["favourite"] for r in views.sidebar(st, lines, 0, watched=[folder])["playlists"]] == [False]
+
+
+def test_a_playlist_with_no_folder_yet_has_nothing_to_show_in_finder():
+    st = state(a=e(folder="Zeta"))
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
+             Row("B", "https://open.spotify.com/playlist/3DiscjockeyExampleList")]
+    keys = [f"playlist:{r.ref}" for r in lines] + ["folder:Library/Zeta"]
+    sb = views.sidebar(st, lines, 0, favourites=keys, unmade={"B"})
+    assert [p["reveal_path"] for p in sb["playlists"]] == ["Library/A", None]
+    assert [f["reveal_path"] for f in sb["favourites"]] == ["Library/A", None, "Library/Zeta"]
+
+
+def test_a_crates_search_words_are_the_folders_between_it_and_its_watched_folder():
+    found = views.crates([f"{W}/Albums/Aphex/Night Tapes/x.mp3", f"{W}/Bounce/y.mp3"], [W], {})[W]["crates"]
+    assert [(c["label"], c["search_words"]) for c in found] == [("Bounce", ""), ("Night Tapes", "Albums Aphex")]
+
+
+def test_a_watched_folders_path_is_the_same_text_in_the_sidebar_and_in_settings(tmp_path):
+    """Added with a decomposed name (as some drives spell it): stored NFC, and both answers send what is stored."""
+    from discjockey import db
+    music = tmp_path / "Music" / "Discjockey"
+    (music / "Library").mkdir(parents=True)
+    folder = tmp_path / "Cafe\u0301 Sets"
+    folder.mkdir()
+    db_file = tmp_path / "library.db"
+    db.create(db_file, {"tracks": {}}, library=music / "Library", facts=lambda path: None, now=datetime(2026, 1, 1))
+    with db.connect(db_file) as conn:
+        db.add_watched_folder(conn, Path(f"{folder}/"), datetime(2026, 1, 1))
+        rows = db.watched_folders(conn)
+    [side] = views.sidebar(state(), [], 0, watched=rows)["watched"]
+    settings = views.watched_folders(rows, {}, {}, {}, [], 0, False, None, str(tmp_path))["folders"][1]
+    assert side["path"] == settings["path"] == str(rows[1].path)
+    assert side["path"].endswith("/Caf\u00e9 Sets")
 
 
 def test_a_favourite_says_its_rows_tooltip_but_a_hidden_crates_leaves_out_that_it_is_hidden():
