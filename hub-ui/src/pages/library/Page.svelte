@@ -37,7 +37,7 @@
   import type {
     Fail, Library, LibraryFilter, LibrarySort, LibraryView, ProblemKind, TodoItem, TrackDetail,
   } from '$lib/bridge/types';
-  import { filesVersion, hub, hubNow } from '$lib/stores/hub';
+  import { filesVersion, hub } from '$lib/stores/hub';
   import {
     batchSubject, detailsHidden, detailsShown, detailsSubject, pickTrack, showDetails, toggleInspector, trackOffTable,
   } from '$lib/stores/chrome';
@@ -48,15 +48,15 @@
   import { toasts } from '$lib/stores/toasts';
   import { problemCopy } from '$lib/copy';
   import { getPref, setPref } from '$lib/prefs';
-  import { go, keyTarget, libraryHref, libraryTarget, settingsFolderHref, targetKey } from '$lib/router';
+  import { go, keyTarget, libraryHref, libraryTarget, respellLibrary, settingsFolderHref, targetKey } from '$lib/router';
   import { markReady } from '$lib/ready';
   import LibraryTable from './LibraryTable.svelte';
   import TrackDetails from './TrackDetails.svelte';
   import {
-    LEGACY_SORT_KEY, LIBRARY_FILTERS, aiffHeader, allRows, inspectorSubject, isBatchSubject, keepTableSelection, filterKey, heldRow, holdApplies, libraryCalls,
+    LEGACY_SORT_KEY, LIBRARY_FILTERS, aiffHeader, allRows, inspectorSubject, isBatchSubject, keepTableSelection, filterKey, heldRow, holdApplies, answeredPlace, askPlace,
     nextSort, offTable, withHeld, type Hold,
     playQueue, playlistColumnFor, artistColumnFor, shownSort, rowOf, sortKey, tableKind, targetTitle, todoHref,
-    viewSort, type LibraryCall,
+    viewSort,
     type SortColumn,
   } from './libraryModel';
 
@@ -74,8 +74,13 @@
   let search = $state('');
   let q = $state('');
   let lib = $state<Library | null>(null);
-  /** the route's folder param `lib` was asked for (its own `key` is the engine's spelling of it) */
+  /** the collection (`folder`) `lib` is the answer for */
   let libFor = $state<string | null>(null);
+  // an answer can be of another place than the address (`answeredPlace`): the address then takes it and nothing starts
+  // over. `respelled`: the collection the address is changing to; `askedWith`: what the answer on screen was asked with
+  // (the respelled address asks nothing)
+  let respelled: string | null = null;
+  let askedWith = '';
   let libError: { kind: ProblemKind; message: string } | null = $state(null);
   let loading = $state(true);
   // the selection: its keys (track ids) and the anchor, which `?track=` in the route names; `selected` is the one track
@@ -112,6 +117,8 @@
   // folder change → its remembered filter, a fresh search
   $effect(() => {
     const f = folder;
+    // the same collection under the engine's spelling: its filter, search and selection stay
+    if (f !== null && f === respelled) { respelled = null; return; }
     untrack(() => {
       const saved = getPref<string>(filterKey(keyTarget(f)), 'all');
       filter = ((LIBRARY_FILTERS as string[]).includes(saved) ? saved : 'all') as LibraryFilter;
@@ -153,49 +160,43 @@
     return () => clearTimeout(h);
   });
 
-  /** The first call that doesn't come back gone (a name asked as a playlist may be a Library folder); when every one
-   *  does, the first one's answer (a name is a playlist's first: the words say so). Each call goes with its own view's
-   *  sort, so a name asked before the sidebar is there (as a playlist, then as a folder) is answered in the right order
-   *  at once. */
-  async function askLibrary(calls: LibraryCall[], query: string, filt: LibraryFilter,
-    order: (v: LibraryView) => LibrarySort) {
-    const ask = (c: LibraryCall) => api.library(c.view, c.key, query, filt, order(c.view));
-    const first = await ask(calls[0]);
-    let r = first;
-    for (const next of calls.slice(1)) {
-      if (!r.ok || r.empty !== 'gone') break;
-      r = await ask(next);
-    }
-    return r.ok && r.empty === 'gone' ? first : r;
-  }
-  // the view the page shows (before an answer: the route's first call; then the answer's own, which a name asked as
-  // a playlist may turn into a folder) and so its sort. The fetch doesn't follow it: the view settles when the sidebar
-  // comes (a name it lists as a Library folder flips playlist → folder), and a fetch on that flip would ask again in
-  // the other sort. Each call takes its own view's sort instead (askLibrary), and a sort chosen by the user (`sorts`)
-  // asks again.
-  const view = $derived<LibraryView>(lib && libFor === folder ? lib.view : libraryCalls(target, $hub.sidebar)[0].view);
+  // the view the page shows and so its sort: the answer's, before one the address's. The fetch doesn't follow it:
+  // each call takes its own view's sort (askPlace), and a sort chosen by the user (`sorts`) asks again.
+  const view = $derived<LibraryView>(lib && libFor === folder ? lib.view : target.kind);
   const sort = $derived(sortOf(view));
   // whether the Playlist column can say anything (libraryModel.playlistColumnFor): the collection's last answer without
   // search or filter, held while one is on so the columns don't jump; before one, the answer at hand
   let playlistHeld = $state<{ for: string | null; value: boolean; artist: boolean } | null>(null);
   let libTurn = 0;
   $effect(() => {
-    const args = [folder, q, filter] as const;
+    const f = folder;
+    const text = q;
+    const filt = filter;
     const chosen = { ...sorts };
-    void $filesVersion;
-    void retry;
+    const rest = JSON.stringify([text, filt, chosen, $filesVersion, retry]);
+    if (`${f}\n${rest}` === askedWith) return; // the address was only respelled
+    askedWith = `${f}\n${rest}`;
     const turn = ++libTurn;
     untrack(() => { loading = true; });
     const order = (v: LibraryView) => chosen[v] ?? sortOf(v);
-    void askLibrary(libraryCalls(keyTarget(args[0]), hubNow().sidebar), args[1], args[2], order).then(async (r) => {
+    const asked = keyTarget(f);
+    const ask = (v: LibraryView, key: string | null, s: LibrarySort) => api.library(v, key, text, filt, s);
+    void askPlace(asked, ask, order).then(async (r) => {
       if (turn !== libTurn) return;
-      if (r.ok) r = await keepHeld(r, order);
+      // an answer of another place: a row held in the collection asked for doesn't follow into it
+      const there = r.ok ? answeredPlace(asked, r) : null;
+      if (r.ok && !there) r = await keepHeld(r, order);
       if (turn !== libTurn) return;
       loading = false;
       if (r.ok) {
+        let answered = f;
+        if (there && respellLibrary(asked, there)) {
+          answered = respelled = targetKey(there);
+          askedWith = `${answered}\n${rest}`;
+        }
         lib = r;
-        libFor = args[0];
-        if (!args[1] && args[2] === 'all') playlistHeld = { for: args[0], value: playlistColumnFor(r), artist: artistColumnFor(r) };
+        libFor = answered;
+        if (!text && filt === 'all') playlistHeld = { for: answered, value: playlistColumnFor(r), artist: artistColumnFor(r) };
         libError = null;
         if (filter !== 'all' && r.chips[filter] === 0 && !q) setFilter('all');
       } else {

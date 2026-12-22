@@ -190,7 +190,9 @@ describe('the current row', () => {
     expect(currentTarget(side, { kind: 'unlisted' })).toBe('view:unlisted');
     expect(currentTarget(side, pl('Hard_Bounce'))).toBe('playlist:b');
     expect(currentTarget(side, { kind: 'folder', path: 'Library/Old_Sets' })).toBe('folder:Library/Old_Sets');
-    expect(currentTarget(side, pl('Old_Sets'))).toBe('folder:Library/Old_Sets'); // an old link's name
+    // an old link's name is no row: the page respells the address as the folder (router.respellLibrary), which is
+    expect(currentTarget(side, pl('Old_Sets'))).toBeNull();
+    expect(currentTarget(side, pl('hard_bounce'))).toBeNull(); // likewise a name spelled otherwise
     expect(currentTarget(side, { kind: 'folder', path: '/Volumes/Drive/Sets' })).toBe('folder:/Volumes/Drive/Sets');
     expect(currentTarget(side, pl('Gone'))).toBeNull();
     expect(currentTarget(null, pl('Hard_Bounce'))).toBeNull();

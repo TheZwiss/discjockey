@@ -2270,9 +2270,8 @@
    "file": "src/lib/prefs.ts",
    "at": "setPref",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "view_pref",
+   "why": "§8.2 view pref: stores a view preference of this window (sort, filter, folded sections)"
   },
   {
    "file": "src/lib/previewRequests.ts",
@@ -2285,57 +2284,43 @@
    "file": "src/lib/router.ts",
    "at": "buildHash",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: writes its address from the route and ids"
   },
   {
    "file": "src/lib/router.ts",
    "at": "go",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: opens one, with history and the unsaved-changes guard"
   },
   {
    "file": "src/lib/router.ts",
    "at": "href",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/router.ts",
-   "at": "keyTarget",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: a path as a page's address"
   },
   {
    "file": "src/lib/router.ts",
    "at": "onHashChange",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: follows the address when Back or Forward changes it"
   },
   {
    "file": "src/lib/router.ts",
-   "at": "resolveTarget",
-   "count": 2,
-   "reason": "debt",
-   "row": 1,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/router.ts",
-   "at": "same",
+   "at": "respellLibrary",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: the address takes the engine's spelling of the Library place it shows"
+  },
+  {
+   "file": "src/lib/router.ts",
+   "at": "targetKey",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: the Library collection an address names, as one string to compare"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2655,9 +2640,8 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "currentTarget",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the browser row of the open collection, by the name or path its address carries"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -3307,21 +3291,6 @@
   },
   {
    "file": "src/pages/library/Page.svelte",
-   "at": "artistColumn",
-   "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "askLibrary",
-   "count": 1,
-   "reason": "debt",
-   "row": 1,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
    "at": "choose",
    "count": 1,
    "reason": "selection",
@@ -3330,14 +3299,14 @@
   {
    "file": "src/pages/library/Page.svelte",
    "at": "effect",
-   "count": 9,
+   "count": 10,
    "reason": "selection",
-   "why": "L D2/D3/D16: sort and filter prefs, held row, inspector follow the selection; plus the reload counter per batch file (loading)"
+   "why": "L D2/D3/D16: sort and filter prefs, held row, inspector follow the selection; reload per batch file and whether a respelled address asks (loading)"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "keepHeld",
-   "count": 2,
+   "count": 1,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
   },
@@ -3378,13 +3347,6 @@
   },
   {
    "file": "src/pages/library/Page.svelte",
-   "at": "playlistColumn",
-   "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
    "at": "running",
    "count": 1,
    "reason": "loading",
@@ -3417,14 +3379,6 @@
    "count": 1,
    "reason": "debt",
    "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "view",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
    "group": "V6.1/V6.2"
   },
   {
@@ -3535,14 +3489,6 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "libraryCalls",
-   "count": 1,
-   "reason": "debt",
-   "row": 1,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "menuKeys",
    "count": 1,
    "reason": "selection",
@@ -3569,13 +3515,6 @@
    "count": 1,
    "reason": "view_pref",
    "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "offTable",
-   "count": 1,
-   "reason": "selection",
-   "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/libraryModel.ts",

@@ -2,9 +2,9 @@
 // of the header, the filter strip, the empty states and a song without a file come with the engine's answer. Tested
 // in libraryModel.test.ts.
 import type { Decision } from '$lib/decisions/decisionModel';
-import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, RowRemoval, Sidebar, TrackDetail,
+import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Res, RowRemoval, TrackDetail,
   TrackRow } from '$lib/bridge/types';
-import { resolveTarget, type LibraryTarget } from '$lib/router';
+import { targetKey, type LibraryTarget } from '$lib/router';
 import { heldRow, putAt } from '$lib/decisions/hold';
 import {
   keep as keepSelected, only, selectAll, single, type ScopeOf, type Selection,
@@ -343,20 +343,28 @@ export function playlistsLine(t: Pick<TrackDetail, 'in_playlists' | 'playlists'>
   return t.playlists?.length ? t.playlists.join(', ') : null;
 }
 
-// ---------- the calls ----------
-/** One `library(view, key, …)` call (the engine answers one view of the library per call). */
-export type LibraryCall = { view: LibraryView; key: string | null };
-/** The calls that answer the page's target (`router.libraryTarget`). A playlist name the sidebar doesn't list but names
- *  a Library folder of (an old link) is that folder (`resolveTarget`); a name nothing lists is asked as a playlist,
- *  which the engine answers with `empty: 'gone'`. Without the sidebar yet (the window just opened) an old link's name
- *  is tried both ways, in that order: the second only when the first came back gone. */
-export function libraryCalls(target: LibraryTarget, side: Pick<Sidebar, 'playlists' | 'library_folders'> | null): LibraryCall[] {
-  const t = resolveTarget(target, side);
-  if (t.kind === 'all') return [{ view: 'all', key: null }];
-  if (t.kind === 'unlisted') return [{ view: 'unlisted', key: null }];
-  if (t.kind === 'folder') return [{ view: 'folder', key: t.path }];
-  const asPlaylist: LibraryCall = { view: 'playlist', key: t.name };
-  return side ? [asPlaylist] : [asPlaylist, { view: 'folder', key: `Library/${t.name}` }];
+// ---------- the place asked and the place answered ----------
+/** What `api.library` is asked for a target: the view is the target's kind, the key its name or path. */
+const callOf = (t: LibraryTarget): { view: LibraryView; key: string | null } =>
+  ({ view: t.kind, key: t.kind === 'playlist' ? t.name : t.kind === 'folder' ? t.path : null });
+/** The `library` call of a target, in its view kind's sort. The answer may be of another view (an old playlist link
+ *  that is a Library folder is answered as that folder): when that view is sorted otherwise, it is asked once more, in
+ *  its own sort. Once, whatever the second answer says. */
+export async function askPlace(asked: LibraryTarget,
+  ask: (view: LibraryView, key: string | null, sort: LibrarySort) => Promise<Res<Library>>,
+  order: (view: LibraryView) => LibrarySort): Promise<Res<Library>> {
+  const { view, key } = callOf(asked);
+  const r = await ask(view, key, order(view));
+  if (!r.ok || order(r.view) === order(view)) return r;
+  return ask(r.view, r.key, order(r.view));
+}
+/** The place an answer is of (`Library.view` / `key`) when the address doesn't name it: another view, or the engine's
+ *  spelling of the name or path. The address then takes it (`router.respellLibrary`). null: the address is right. */
+export function answeredPlace(asked: LibraryTarget, a: Pick<Library, 'view' | 'key'>): LibraryTarget | null {
+  // a playlist's and a folder's answer always has its key
+  const there: LibraryTarget = a.view === 'playlist' ? { kind: 'playlist', name: a.key! }
+    : a.view === 'folder' ? { kind: 'folder', path: a.key! } : { kind: a.view };
+  return targetKey(there) === targetKey(asked) ? null : there;
 }
 /** The header's title before the engine's answer names the collection. */
 export function targetTitle(t: LibraryTarget): string {

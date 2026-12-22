@@ -4,14 +4,14 @@ import { NOT_IN_PLAYLIST } from '$lib/bridge/types';
 import {
   centerLine, columnThresholds, columnsAt, defaultSort, fileName, folderCell, footAction, gridColumns, inTodo,
   isSort, keepLine, lineTop, moveSelection, placeLine, playQueue,
-  playlistsLine, libraryCalls, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, tableKind, tableLines,
+  playlistsLine, answeredPlace, askPlace, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, tableKind, tableLines,
   viewSort, windowSlice, playlistColumnFor, artistColumnFor, shownSort,
   heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, MAKE_AIFF, aiffHeader, inspectorSubject, isBatchSubject,
   keepTableSelection, selectAllRows, tableScope, missingNote, missingTodoHref,
 } from './libraryModel';
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
 import { decisionFor } from '$lib/decisions/decisionModel';
-import type { LibraryRow, TrackDetail } from '$lib/bridge/types';
+import type { LibraryRow, LibrarySort, LibraryView, TrackDetail } from '$lib/bridge/types';
 import { rowPlace, rowPlaylists, rowState } from '$lib/bridge/fake/library';
 
 const row = (id: string, extra: Partial<TrackRow> = {}): TrackRow => ({
@@ -331,28 +331,62 @@ describe('offTable: the selected track known to be off the table (the details th
   });
 });
 
-describe('which library(view, key, …) call answers the route', () => {
-  const side = { playlists: [{ name: 'Hard_Bounce' }, { name: 'Peak_Time' }], library_folders: [{ name: 'Old_Sets', path: 'Library/Old_Sets' }] } as never;
+describe('the library call of a target (askPlace), and the place its answer is of (answeredPlace)', () => {
   const pl = (name: string) => ({ kind: 'playlist' as const, name });
-  it('All tracks and Not in a playlist are views of their own; a folder asks by its path', () => {
-    expect(libraryCalls({ kind: 'all' }, side)).toEqual([{ view: 'all', key: null }]);
-    expect(libraryCalls({ kind: 'unlisted' }, side)).toEqual([{ view: 'unlisted', key: null }]);
-    // an import folder or a crate by its path (the browser column's rows), a Library folder by its own
-    expect(libraryCalls({ kind: 'folder', path: '/Users/you/Music/Rekordbox Library/Hardtechno' }, side))
-      .toEqual([{ view: 'folder', key: '/Users/you/Music/Rekordbox Library/Hardtechno' }]);
-    expect(libraryCalls({ kind: 'folder', path: 'Library/Hard_Bounce' }, null)).toEqual([{ view: 'folder', key: 'Library/Hard_Bounce' }]);
+  /** asks `target` of an engine that answers each call with the next of `answers`; the calls made come back */
+  async function ask(target: Parameters<typeof askPlace>[0], answers: Array<{ view: LibraryView; key: string | null } | null>,
+    sorts: Partial<Record<LibraryView, LibrarySort>> = {}) {
+    const calls: unknown[][] = [];
+    const r = await askPlace(target, async (view, key, sort) => {
+      calls.push([view, key, sort]);
+      const a = answers[calls.length - 1];
+      return (a ? { ok: true, ...a } : { ok: false, kind: 'refused', message: 'no' }) as Awaited<ReturnType<Parameters<typeof askPlace>[1]>>;
+    }, (v) => sorts[v] ?? defaultSort(v));
+    return { calls, r };
+  }
+  it('one call from the target: its view and key, in that view\u2019s sort', async () => {
+    for (const [target, view, key, sort] of [
+      [{ kind: 'all' }, 'all', null, 'artist'], [{ kind: 'unlisted' }, 'unlisted', null, 'artist'],
+      [pl('Techno'), 'playlist', 'Techno', 'order'], [{ kind: 'folder', path: '/Volumes/X/Hard' }, 'folder', '/Volumes/X/Hard', 'artist'],
+    ] as const) {
+      expect((await ask(target, [{ view, key }])).calls).toEqual([[view, key, sort]]);
+    }
   });
-  it('a playlist is a playlist; an old link naming a Library folder no playlist uses asks by its path', () => {
-    expect(libraryCalls(pl('hard_bounce'), side)).toEqual([{ view: 'playlist', key: 'hard_bounce' }]);
-    expect(libraryCalls(pl('Old_Sets'), side)).toEqual([{ view: 'folder', key: 'Library/Old_Sets' }]);
+  it('an old link to a Library folder asks once when the two views sort alike', async () => {
+    const { calls, r } = await ask(pl('old_sets'), [{ view: 'folder', key: 'Library/Old_Sets' }], { playlist: 'title', folder: 'title' });
+    expect(calls).toEqual([['playlist', 'old_sets', 'title']]);
+    expect(r).toMatchObject({ view: 'folder', key: 'Library/Old_Sets' });
   });
-  it('a name nothing lists is asked as a playlist, which the engine answers as gone', () => {
-    expect(libraryCalls(pl('Nowhere'), side)).toEqual([{ view: 'playlist', key: 'Nowhere' }]);
+  it('and once more, in the folder\u2019s own sort, when they differ; never a third time', async () => {
+    const there = { view: 'folder' as const, key: 'Library/Old_Sets' };
+    expect((await ask(pl('Old_Sets'), [there, there])).calls).toEqual(
+      [['playlist', 'Old_Sets', 'order'], ['folder', 'Library/Old_Sets', 'artist']]);
+    // whatever the second answer says (the playlist was added meanwhile)
+    expect((await ask(pl('Old_Sets'), [there, { view: 'playlist', key: 'Old_Sets' }])).calls).toHaveLength(2);
   });
-  it('without the sidebar yet the playlist is tried first, then the Library folder', () => {
-    expect(libraryCalls(pl('Old_Sets'), null)).toEqual([{ view: 'playlist', key: 'Old_Sets' }, { view: 'folder', key: 'Library/Old_Sets' }]);
+  it('a refused call is the answer', async () => {
+    const { calls, r } = await ask(pl('Old_Sets'), [null]);
+    expect(calls).toHaveLength(1);
+    expect(r.ok).toBe(false);
   });
-  it('remembers a filter per collection, a playlist and a Library folder under their names as before', () => {
+  it('the address is right when the answer names what was asked', () => {
+    expect(answeredPlace({ kind: 'all' }, { view: 'all', key: null })).toBeNull();
+    expect(answeredPlace(pl('Techno'), { view: 'playlist', key: 'Techno' })).toBeNull();
+    // gone: a name nothing lists stays the playlist asked
+    expect(answeredPlace(pl('Nowhere'), { view: 'playlist', key: 'Nowhere' })).toBeNull();
+    expect(answeredPlace({ kind: 'folder', path: 'Library/Old_Sets' }, { view: 'folder', key: 'Library/Old_Sets' })).toBeNull();
+  });
+  it('else it is the answered place: a Library folder, or the engine\u2019s spelling', () => {
+    expect(answeredPlace(pl('old_sets'), { view: 'folder', key: 'Library/Old_Sets' })).toEqual({ kind: 'folder', path: 'Library/Old_Sets' });
+    expect(answeredPlace(pl('hard_bounce'), { view: 'playlist', key: 'Hard_Bounce' })).toEqual(pl('Hard_Bounce'));
+    expect(answeredPlace({ kind: 'folder', path: 'Library/Old_Sets/' }, { view: 'folder', key: 'Library/Old_Sets' }))
+      .toEqual({ kind: 'folder', path: 'Library/Old_Sets' });
+  });
+});
+
+describe('the remembered filter', () => {
+  const pl = (name: string) => ({ kind: 'playlist' as const, name });
+  it('is kept per collection, a playlist and a Library folder under their names as before: one key for both spellings of an old link', () => {
     expect([filterKey({ kind: 'all' }), filterKey({ kind: 'unlisted' }), filterKey(pl('Techno')),
       filterKey({ kind: 'folder', path: 'Library/Old_Sets' }), filterKey({ kind: 'folder', path: '/Volumes/X/Hard' })]).toEqual([
       'library.filter.__all__', 'library.filter.__not_in_playlist__', 'library.filter.Techno', 'library.filter.Old_Sets',

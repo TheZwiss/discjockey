@@ -146,7 +146,7 @@
      { "wait": "[data-test=browser-column][style*='320px'] [data-test=browser-row]" },
      { "wait": "[data-test=library-table] [data-test^=row-]" }] },
  { "name": "library-browser-1100", "route": "#/library/folder/Old_Sets", "scenario": "library:browser", "reads": ["app_update", "job_status", "library", "setup_status", "sidebar"], "width": 1100, "height": 700,
-   "steps": [{ "wait": "[data-test=browser-row]" }, { "wait": "[data-test=library-table] [data-test^=row-]" }] },
+   "steps": [{ "wait": "[data-test=browser-row][data-key='folder:Library/Old_Sets'][aria-current=page]" }, { "wait": "[data-test=library-table] [data-test^=row-]" }] },
  { "name": "library-inspector", "route": "#/library/playlist/Hard_Bounce", "scenario": "normal", "reads": ["app_update", "job_status", "library", "setup_status", "sidebar", "spectrum", "todo", "track"], "mockup": "design-system/library-layout.html", "mockupState": "inspector", "mockupScale": 1, "width": 1280, "height": 800,
    "steps": [{ "wait": "[data-test=badge-t2]" }, { "click": "[data-test=badge-t2]" }, { "wait": "[data-test=upgrade-box]" }, { "sleep": 1000 }] },
  { "name": "library-inspector-1100", "route": "#/library/playlist/Hard_Bounce", "scenario": "normal", "reads": ["app_update", "job_status", "library", "setup_status", "sidebar", "spectrum", "todo", "track"], "mockup": "design-system/library-layout.html", "mockupState": "inspector-1100", "mockupScale": 1, "width": 1100, "height": 700,

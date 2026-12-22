@@ -18,7 +18,7 @@
 import type { Crate, Favourite, FolderState, LibraryView, PlaylistService, Sidebar, SidebarCrate, WatchedEntry } from '../bridge/types';
 import { PLAYLIST_SERVICE_NAMES } from '../copy';
 import { count } from '../format';
-import { buildHash, libraryHref, resolveTarget, type LibraryTarget } from '../router';
+import { buildHash, libraryHref, type LibraryTarget } from '../router';
 
 export const HANDOFF = 'handoff';
 export const ALL = 'view:all';
@@ -436,17 +436,14 @@ export function rowByKey(list: BrowserList, key: string): BrowserRow | null {
 }
 
 /** The collection on screen as a browser target: `t` is the library route's (`router.libraryTarget`; undefined: not
- *  on Library). An old link's playlist name the sidebar lists as a Library folder is that folder (`resolveTarget`); a
- *  playlist the sidebar doesn't list is no row. */
+ *  on Library). The address names a playlist as the engine does (`router.respellLibrary`), so it is found by that name;
+ *  a playlist the sidebar doesn't list is no row. */
 export function currentTarget(side: Sidebar | null, t: LibraryTarget | undefined): string | null {
   if (t === undefined) return null;
   if (t.kind === 'all') return ALL;
   if (t.kind === 'unlisted') return UNLISTED;
   if (t.kind === 'folder') return folderTarget(t.path);
-  if (!side) return null;
-  const r = resolveTarget(t, side);
-  if (r.kind === 'folder') return folderTarget(r.path);
-  const p = side.playlists.find((x) => x.name.normalize('NFC').toLowerCase() === t.name.normalize('NFC').toLowerCase());
+  const p = side?.playlists.find((x) => x.name === t.name);
   return p ? playlistTarget(p.ref) : null;
 }
 

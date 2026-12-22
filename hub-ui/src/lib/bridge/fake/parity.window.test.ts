@@ -5,7 +5,7 @@
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
 import {
-  aiffHeader, fileName, libraryCalls, placeLine, playlistsLine, shortUrl,
+  aiffHeader, fileName, placeLine, playlistsLine, shortUrl,
 } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
@@ -63,13 +63,13 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'no_file_text',
   // the buttons of one song (V6.1, E1b2b): the window has no one list; the details' foot (footAction, aiffShown) and
   // To-do's panel (actionsFor) each decide a part, and put a CDJ file's Convert beside its open check
-  'track_actions']);
+  'track_actions',
+  // which place a Library call is answered as (V6.1, window W1a): the page asks by its route and takes the answer's
+  // `view` and `key`
+  'library_target']);
 
 /** Cases where the engine's rule differs from the window's. */
 const ENGINE_ONLY_IDS = new Set([
-  // the engine answers with the stored spelling (the playlists.txt line's, a folder's without the trailing slash); the
-  // window asks by the route's text
-  'library_target_playlist', 'library_target_trailing_slash',
   // V6.2: the window's detail line leaves a crashed sync's opening under "Something went wrong"; the engine drops it, as
   // it does under the Sync card's own "The sync stopped unexpectedly"
   'problem_detail_restated_sync',
@@ -107,9 +107,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { login_block: block ? windowWords(block.kind, block.service) : null,
       blocked_text: block ? `Connect ${PLAYLIST_SERVICE_NAMES[block.service]} first.` : needsSetup ? READ_NEEDS_SETUP : null };
   },
-  library_target: (view: 'all' | 'playlist' | 'folder', key: string | null, playlists: string[], folders: string[]) =>
-    libraryCalls(view === 'all' ? { kind: 'all' } : view === 'playlist' ? { kind: 'playlist', name: key! } : { kind: 'folder', path: key! },
-      { playlists: playlists.map((name) => ({ name })), library_folders: folders.map((name) => ({ name, path: `Library/${name}` })) } as never)[0],
   // what a song waits for (V6.1, E1b1a): the window reads the whole to-do list and says no item id
   track_decision: (id: string, e: Obj, check: Obj | null, duplicates: Obj[], upgrade: Obj | null) =>
     decisionFor([...(check ? [check] : []), ...duplicates] as Parameters<typeof decisionFor>[0],

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildHash, go, href, keyTarget, libraryHref, limitsRoute, libraryTarget, onRouteChange, parseHash, resolveTarget, setLeaveGuard,
+import { buildHash, go, href, keyTarget, libraryHref, limitsRoute, libraryTarget, onRouteChange, parseHash, respellLibrary, setLeaveGuard,
   settingsFolderHref, targetKey, type LibraryTarget } from './router';
 import { NOT_IN_PLAYLIST } from './bridge/types';
 
@@ -86,13 +86,8 @@ describe('buildHash and href', () => {
     expect(libraryTarget(parseHash(libraryHref({ kind: 'playlist', name: 'Cafe\u0301' })).params)).toEqual(
       { kind: 'playlist', name: 'Cafe\u0301' });
   });
-  it('reads an old folder link that names no path as a playlist, and the sidebar turns it into its Library folder', () => {
+  it('reads an old folder link that names no path as a playlist', () => {
     expect(libraryTarget(parseHash('#/library/folder/Hard_Bounce').params)).toEqual({ kind: 'playlist', name: 'Hard_Bounce' });
-    const side = { playlists: [{ name: 'Techno' }], library_folders: [{ name: 'Old Sets', path: 'Library/Old Sets' }] } as never;
-    expect(resolveTarget({ kind: 'playlist', name: 'old sets' }, side)).toEqual({ kind: 'folder', path: 'Library/Old Sets' });
-    expect(resolveTarget({ kind: 'playlist', name: 'techno' }, side)).toEqual({ kind: 'playlist', name: 'techno' });
-    expect(resolveTarget({ kind: 'playlist', name: 'Gone' }, side)).toEqual({ kind: 'playlist', name: 'Gone' });
-    expect(resolveTarget({ kind: 'playlist', name: 'Old Sets' }, null)).toEqual({ kind: 'playlist', name: 'Old Sets' });
   });
   it('round-trips a watched folder for Settings, whatever its path holds', () => {
     for (const path of ['/Volumes/Example Drive/Albums', '/Users/you/Music/100% Vinyl', '/Users/you/Music/Caf\u0065\u0301 › Sets']) {
@@ -114,6 +109,36 @@ describe('go and the leave guard', () => {
     };
   });
   afterEach(() => { setLeaveGuard(null); delete (globalThis as any).window; });
+
+  it('respells a Library address in place: no history entry, the query kept, the guard not asked', async () => {
+    const pushed: string[] = [];
+    const replaced: string[] = [];
+    const { history, location } = (globalThis as any).window;
+    history.pushState = (_: unknown, __: string, h: string) => { pushed.push(h); location.hash = h; };
+    history.replaceState = (_: unknown, __: string, h: string) => { replaced.push(h); location.hash = h; };
+    await go('/library/folder/old_sets?track=t2');
+    let asked = 0;
+    setLeaveGuard(() => { asked++; return false; });
+    const seen: string[] = [];
+    const off = onRouteChange((r) => seen.push(r.path));
+    const there = { kind: 'folder' as const, path: 'Library/Old_Sets' };
+    expect(respellLibrary({ kind: 'playlist', name: 'old_sets' }, there)).toBe(true);
+    // Back goes to what was before the old link: its own entry was overwritten
+    expect(replaced).toEqual(['#/library/folder/Library%2FOld_Sets?track=t2']);
+    expect(pushed).toEqual(['#/library/folder/old_sets?track=t2']);
+    expect(seen).toEqual(['/library/folder/Library%2FOld_Sets']);
+    expect(asked).toBe(0);
+    off();
+  });
+  it('leaves an address that has moved on', async () => {
+    const old = { kind: 'playlist' as const, name: 'Old_Sets' };
+    const there = { kind: 'folder' as const, path: 'Library/Old_Sets' };
+    for (const elsewhere of ['/library/playlist/Techno', '/library', '/sync']) {
+      await go(elsewhere);
+      expect(respellLibrary(old, there)).toBe(false);
+      expect(window.location.hash).toBe(`#${elsewhere}`);
+    }
+  });
 
   it('navigates and tells the listeners', async () => {
     const seen: string[] = [];
