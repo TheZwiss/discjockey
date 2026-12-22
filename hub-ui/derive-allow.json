@@ -921,7 +921,7 @@
   {
    "file": "src/lib/components/summaryStripModel.ts",
    "at": "stripView",
-   "count": 10,
+   "count": 8,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"
@@ -2949,10 +2949,17 @@
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
-   "at": "effect",
+   "at": "active",
    "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: the anchor's row the grid names for VoiceOver, while it is rendered"
+  },
+  {
+   "file": "src/pages/library/LibraryTable.svelte",
+   "at": "effect",
+   "count": 2,
    "reason": "scroll",
-   "why": "§8.2 scroll: keeps the selected row in view"
+   "why": "§8.2 scroll: keeps the selected row in view, except the one a right-click just selected"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
@@ -2981,6 +2988,13 @@
    "count": 1,
    "reason": "layout",
    "why": "§9.3 L D16: whether the # column is drawn, a column set per view"
+  },
+  {
+   "file": "src/pages/library/LibraryTable.svelte",
+   "at": "rowId",
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: a row's element id, what aria-activedescendant names"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
@@ -3086,6 +3100,13 @@
    "count": 1,
    "reason": "layout",
    "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/library/libraryModel.ts",
+   "at": "enterPlays",
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: whether Enter plays the anchor or is the click of the focused button"
   },
   {
    "file": "src/pages/library/libraryModel.ts",

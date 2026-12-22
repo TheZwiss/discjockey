@@ -3,7 +3,7 @@ import type { TrackRow } from '$lib/bridge/types';
 import { NOT_IN_PLAYLIST } from '$lib/bridge/types';
 import {
   centerLine, columnThresholds, columnsAt, folderCell, gridColumns,
-  isSort, keepLine, lineTop, moveSelection, playQueue,
+  isSort, keepLine, followSelection, enterPlays, lineTop, moveSelection, playQueue,
   answeredPlace, askPlace, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, sortKey, sortState, subfolderCell, tableKind, tableLines,
   viewSort, windowSlice, playlistColumnFor, artistColumnFor, shownSort,
   heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, inspectorSubject, isBatchSubject,
@@ -58,6 +58,20 @@ describe('windowing slice', () => {
     expect(keepLine(500, 360, 540, 36, 32)).toBe(500);
     expect(centerLine(360, 20 * 36, 36)).toBe(20 * 36 - 162);
     expect(centerLine(360, 36, 36)).toBe(0);
+  });
+  it('leaves the list where it is for a row a right-click just selected: it is under the pointer', () => {
+    // half below the edge: a key or a click brings it in, the right-click's menu must not be scrolled shut
+    expect(followSelection(0, 360, 350, 36, 0, false)).toBe(26);
+    expect(followSelection(0, 360, 350, 36, 0, true)).toBe(0);
+    // and half under a stuck section head
+    expect(followSelection(500, 360, 510, 36, 32, false)).toBe(478);
+    expect(followSelection(500, 360, 510, 36, 32, true)).toBe(500);
+  });
+  it('plays on Enter only a playable row, and never from a button inside the table', () => {
+    expect(enterPlays({ playable: true }, false)).toBe(true);
+    expect(enterPlays({ playable: true }, true)).toBe(false);
+    expect(enterPlays({ playable: false }, false)).toBe(false);
+    expect(enterPlays(undefined, false)).toBe(false);
   });
 });
 

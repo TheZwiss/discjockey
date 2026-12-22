@@ -12,9 +12,9 @@ export type StripView = {
   line: string;
   upgrades: StripRow;
   notLossless: StripRow & {
-    /** after "Not lossless yet ·", muted: "all in To-do" / "41 in To-do" / "none in To-do"; null with none at all */
+    /** after "Not lossless yet ·", muted: the engine's `to_do_text` ("41 in To-do") */
     todo: string | null;
-    /** the row's tooltip when fewer of them are in To-do than not lossless */
+    /** the row's tooltip: the engine's `to_do_tip_text`, why fewer are in To-do than not lossless */
     tip: string | null;
   };
   /** What "Not lossless yet" holds, in the bar's order (good lossy, weak, fake), only the qualities it has: its mark
@@ -39,15 +39,10 @@ export function stripView(s: Library['summary'] | null, songs: Library['songs'] 
   const checkedPart = !s.tracks ? 'lossless · no tracks yet' : s.lossless_share === null ? 'lossless · none checked yet'
     : `${count(s.by_quality.lossless)} of ${count(checked)} checked${songs ? '' : ' tracks'}`;
   const line = songs ? `${checkedPart} · ${count(songs.with_file)} of ${count(songs.listed)} downloaded` : checkedPart;
-  const n = s.not_lossless;
-  const m = Math.min(s.to_do, n);
-  // with nothing that isn't lossless there is nothing to say about To-do ("· none in To-do" beside a 0 says nothing)
-  const todo = n === 0 ? null : m === n ? 'all in To-do' : m === 0 ? 'none in To-do' : `${count(m)} in To-do`;
-  const tip = n > 0 && m < n ? `${m === 0 ? 'None' : count(m)} of them in To-do: files of your own in no playlist and hidden tracks aren't` : null;
   return {
     share, line,
     upgrades: { count: count(s.upgrades_ready), link: s.upgrades_ready > 0 },
-    notLossless: { count: count(n), link: m > 0, todo, tip },
+    notLossless: { count: count(s.not_lossless), link: s.not_lossless_in_todo > 0, todo: s.to_do_text, tip: s.to_do_tip_text },
     mix: MIX.filter((q) => s.by_quality[q] > 0).map((quality) => ({ quality, n: s.by_quality[quality] })),
   };
 }

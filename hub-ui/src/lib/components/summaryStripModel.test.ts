@@ -35,24 +35,21 @@ describe('stripView', () => {
     expect(v.notLossless.count).toBe('1,530');
   });
   it('says how many are in To-do when fewer, with the reason as the tooltip', () => {
-    const v = stripView(sum({ to_do: 41 }));
+    const v = stripView(sum({ to_do: 41, not_lossless_in_todo: 41 }));
     expect(v.notLossless).toEqual({ count: '170', link: true, todo: '41 in To-do',
       tip: "41 of them in To-do: files of your own in no playlist and hidden tracks aren't" });
   });
-  it('has no link and no › when none is in To-do', () => {
-    const v = stripView(sum({ to_do: 0 }));
+  it('has no link and no › when none of them is in To-do, whatever else is there (a lossless to-do)', () => {
+    const v = stripView(sum({ to_do: 3, not_lossless_in_todo: 0 }));
     expect(v.notLossless).toMatchObject({ link: false, todo: 'none in To-do',
       tip: "None of them in To-do: files of your own in no playlist and hidden tracks aren't" });
   });
   it('says nothing about To-do when every checked track is lossless', () => {
     const v = stripView(sum({ lossless_share: 1, by_quality: { lossless: 460, good_lossy: 0, weak: 0, fake: 0, missing: 0 },
-      not_lossless: 0, to_do: 0, upgrades_ready: 0 }));
+      not_lossless: 0, not_lossless_in_todo: 0, to_do: 0, upgrades_ready: 0 }));
     expect(v.share).toBe('100');
     expect(v.upgrades).toEqual({ count: '0', link: false });
     expect(v.notLossless).toEqual({ count: '0', link: false, todo: null, tip: null });
-  });
-  it('to_do above not_lossless (missing songs) still reads all', () => {
-    expect(stripView(sum({ to_do: 200 })).notLossless.todo).toBe('all in To-do');
   });
   it('waits with dashes, and says why a share is missing', () => {
     expect(stripView(null)).toMatchObject({ share: null, line: 'lossless', upgrades: { count: '—', link: false } });

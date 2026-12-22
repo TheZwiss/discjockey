@@ -9,7 +9,6 @@ import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
-import { stripView } from '../../components/summaryStripModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import { CASES, type ParityCase } from './parityCases';
@@ -83,7 +82,9 @@ const ENGINE_ONLY_FNS = new Set([
   // how names and searches compare (names.py): the window compares none, it sends the query
   'fold', 'search_fold',
   // the order a view's rows are in (V6.1): with nothing saved the page asks without one and reads `sort`
-  'applied_sort']);
+  'applied_sort',
+  // the strip's words about To-do (V6.1): it reads `to_do_text` and `to_do_tip_text`
+  'to_do_words']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
@@ -108,13 +109,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  // the strip's To-do words (window W3 reads `to_do_text`, `to_do_tip_text`)
-  to_do_words: (to_do: number, not_lossless: number) => {
-    const by_quality = { lossless: 0, good_lossy: not_lossless, weak: 0, fake: 0, missing: 0 };
-    const row = stripView({ tracks: not_lossless, lossless_share: 0, by_quality, upgrades_ready: 0, to_do, to_do_text: null,
-      to_do_tip_text: null, not_lossless, not_lossless_in_todo: to_do }).notLossless;
-    return { to_do_text: row.todo, to_do_tip_text: row.tip };
-  },
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

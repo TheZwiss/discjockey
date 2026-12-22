@@ -10,8 +10,9 @@
   // then, under the `Also in this folder` section head, the other files of its folder (`also`, D9): one table, one
   // grid. Above 300 lines only the visible ones are rendered (windowSlice). A click or ↑ / ↓ picks a row (`onselect`;
   // the page opens the details unless the user hid them by hand); a click on a row's quality badge opens the details
-  // even then ("why is this weak?", N5). Enter plays, right-click selects without picking (`onselect(…, false)`) and
-  // opens the shared menu; the cover is the row's play button (▶ while the row is hovered, ❚❚ while it plays).
+  // even then ("why is this weak?", N5). Enter plays (on a focused head button it is that button's click). Right-click
+  // selects without picking (`onselect(…, false)`), leaves the list where it is and opens the shared menu. The cover is
+  // the row's play button (▶ while the row is hovered, ❚❚ while it plays).
   // Several rows can be selected (issue 33 stage D, lib/components/selectionModel, scope libraryModel.tableScope: the
   // rows with a file, `also` rows included): ⌘-click toggles, ⇧-click ranges from the anchor, ⌘A the rows on screen
   // (filter and search apply), Esc back to the anchor, ↑ ↓ one row from the anchor. Every selected row wears the
@@ -39,9 +40,9 @@
   import { api } from '$lib/bridge/client';
   import { RemovalFlow } from '$lib/decisions';
   import {
-    columnsAt, folderCell, gridColumns, lineTop, moveSelection, centerLine, keepLine, selectedIndex, selectAllRows,
-    tableScope, sortColumns, sortState, subfolderCell, tableLines, windowSlice, type OptionalColumn, type SortColumn,
-    type TableKind, menuKeys, rowMenu, type RowMenuItem,
+    columnsAt, folderCell, gridColumns, lineTop, moveSelection, centerLine, followSelection, enterPlays, selectedIndex,
+    selectAllRows, tableScope, sortColumns, sortState, subfolderCell, tableLines, windowSlice, type OptionalColumn,
+    type SortColumn, type TableKind, menuKeys, rowMenu, type RowMenuItem,
   } from './libraryModel';
 
   let { rows, also = null, alsoHint = '', alsoCount = null, emptyLine = null, loading = false, kind = 'library', subfolders = false,
@@ -92,6 +93,8 @@
   let menu: { id: string; x: number; y: number; todo: boolean; finder: boolean; link: LibraryRow['track_link'];
     removal: LibraryRow['removal'] } | null = $state(null);
   const removal = new RemovalFlow();
+  // the row a right-click just selected: the one selection the list doesn't follow (followSelection)
+  let pointed: string | null = null;
   // the rows' own width (the `list` container's): what the optional columns follow
   let width = $state(0);
 
@@ -112,6 +115,11 @@
   const visible = $derived(lines.slice(slice.start, slice.end).map((l, i) => ({ l, i: slice.start + i })));
   const above = $derived(lineTop(lines, slice.start, rowH, otherH));
   const below = $derived(lineTop(lines, lines.length, rowH, otherH) - lineTop(lines, slice.end, rowH, otherH));
+  // ↑ ↓ move the selection while the focus stays on the grid, so the grid names the anchor's row for VoiceOver, while
+  // that row is rendered. The engine lists a song once in a view (the rows' `each` is keyed on it too), so its id is one
+  const uid = $props.id();
+  const rowId = (id: string) => `${uid}-row-${id}`;
+  const active = $derived(visible.some(({ l }) => l.kind === 'row' && l.row.track_id === selected) ? rowId(selected!) : undefined);
   const sorted = (c: SortColumn) => (st.column === c ? (st.desc ? 'desc' : 'asc') : null);
 
   $effect(() => {
@@ -141,8 +149,10 @@
     const line = lines[i];
     const top = lineTop(lines, i, rowH, otherH);
     const clear = line.kind === 'row' && line.also ? otherH : 0;
-    const next = centred ? keepLine(el.scrollTop, el.clientHeight, top, rowH, clear) : centerLine(el.clientHeight, top, rowH);
+    const next = centred ? followSelection(el.scrollTop, el.clientHeight, top, rowH, clear, selected === pointed)
+      : centerLine(el.clientHeight, top, rowH);
     centred = true;
+    pointed = null;
     if (next !== el.scrollTop) { el.scrollTop = next; scrollTop = next; }
   });
 
@@ -158,10 +168,9 @@
     } else if (e.key === 'Escape' && !menu && sel.keys.length > 1) {
       e.preventDefault();
       onselect(escapeSelection(sel), false);
-    } else if (e.key === 'Enter' && selected) {
-      e.preventDefault();
+    } else if (e.key === 'Enter') {
       const r = walk[selectedIndex(walk, selected)];
-      if (r?.playable) onplay(selected);   // an away row's file isn't there, a waiting song has none: nothing to try
+      if (enterPlays(r, !!(e.target as HTMLElement).closest('button'))) { e.preventDefault(); onplay(r.track_id); }
     } else if (e.key === 'Escape' && menu) {
       menu = null;
     }
@@ -172,7 +181,7 @@
   function context(e: MouseEvent, r: LibraryRow) {
     e.preventDefault();
     // a row inside the selection keeps it (the menu acts on this row); outside it, the row alone
-    if (!isSelected(sel, r.track_id)) onselect(single(r.track_id), false);
+    if (!isSelected(sel, r.track_id)) { pointed = r.track_id; onselect(single(r.track_id), false); }
     // a file that isn't there can't be shown in Finder (the panel offers it only for a file that is there)
     menu = { id: r.track_id, x: e.clientX, y: e.clientY, todo: r.in_todo, finder: r.playable, link: r.track_link,
       removal: r.removal };
@@ -223,18 +232,20 @@
     {@render head('quality')}
     <span class="tip"><InfoTip label="Keys and clicks" data-test="library-keys">Click a header to sort, again to turn it
       round. A click or ↑ ↓ selects a row and shows its details, unless you hid them. ⌘-click and ⇧-click select
-      several rows, ⌘A all of them, Esc goes back to one. Double-click, Enter or the cover plays. ⌘I shows or hides the details; a quality badge shows them. Right-click: Show details, Show in Finder, Open
-      in To-do, and the last item (the row's way out) acts on every selected row.</InfoTip></span>
+      several rows, ⌘A all of them, Esc goes back to one. Double-click, Enter or the cover plays. ⌘I shows or hides the
+      details; a quality badge shows them. Right-click: Show details, Show in Finder, open on its service, Open in To-do;
+      Move to Trash, Don't want it or Never download act on every selected row.</InfoTip></span>
   </div>
 {/snippet}
 
 {#snippet place(text: string | null)}
-  {#if text}<span class="td sub"><MiddleText {text} sep="›" /></span>{:else}<span class="td sub quiet">–</span>{/if}
+  {#if text}<span class="td sub" role="gridcell"><MiddleText {text} sep="›" /></span>
+  {:else}<span class="td sub quiet" role="gridcell">–</span>{/if}
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <Surface kind="table" grow={{ rows: Math.max(1, lines.length) }} {columns} bind:scroller role="grid" aria-label="Tracks"
-  tabindex={0} onkeydown={key} aria-multiselectable="true" data-test="library-table">
+  tabindex={0} onkeydown={key} aria-multiselectable="true" aria-activedescendant={active} data-test="library-table">
   {#if loading && !lines.length}
     <div class="sk"><Skeleton lines={8} height={14} gap={24} /></div>
   {:else}
@@ -248,7 +259,7 @@
         {@const r = l.row}
         {@const note = r.place_text}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <div class="tr" style:grid-template-columns={grid} class:sel={isSelected(sel, r.track_id)} class:off={r.dim} role="row"
+        <div id={rowId(r.track_id)} class="tr" style:grid-template-columns={grid} class:sel={isSelected(sel, r.track_id)} class:off={r.dim} role="row"
           tabindex="-1"  aria-selected={isSelected(sel, r.track_id)} data-test="row-{r.track_id}"
           data-away={r.playable || r.wait_mark ? undefined : r.file_state}
           data-wait={r.wait ?? undefined}
@@ -256,8 +267,8 @@
           onclick={(e) => choose(e, r)} ondblclick={() => { if (r.playable) onplay(r.track_id); }}
           oncontextmenu={(e) => context(e, r)}
           onpointerenter={() => (hovered = r.track_id)} onpointerleave={() => { if (hovered === r.track_id) hovered = null; }}>
-          {#if playlist}<span class="td num pos">{r.position ?? ''}</span>{/if}
-          <span class="td title" title={titleLines(artistTitle(r.artist, r.title), r.dim_text, note)}>
+          {#if playlist}<span class="td num pos" role="gridcell">{r.position ?? ''}</span>{/if}
+          <span class="td title" role="gridcell" title={titleLines(artistTitle(r.artist, r.title), r.dim_text, note)}>
             {#if r.wait_mark}<span class="cov nofile"><Cover url={r.cover_url} seed={r.track_id} size={22} empty /></span>
             {:else}<span class="cov"><Cover url={r.cover_url} seed={r.track_id} size={22} playing={playing === r.track_id}
               hint={hovered === r.track_id} name={artistTitle(r.artist, r.title)}
@@ -265,27 +276,31 @@
             {#if note}<span class="nm"><span class="cut name">{r.title}</span><span class="cut note"
               data-test="note-{r.track_id}">{note}</span></span>
             {:else}<span class="cut name">{r.title}</span>{/if}
+            <!-- why the row is dimmed is otherwise only a colour and the tooltip -->
+            {#if r.dim_text}<span class="sr-only">, {r.dim_text}</span>{/if}
           </span>
-          {#if artistColumn}<span class="td cut sub">{r.artist}</span>{/if}
+          {#if artistColumn}<span class="td cut sub" role="gridcell">{r.artist}</span>{/if}
           {#each extra as c (c)}
-            {#if c === 'length'}<span class="td num">{lengthText(r.duration_s, r.wait_mark)}</span>
+            {#if c === 'length'}<span class="td num" role="gridcell">{lengthText(r.duration_s, r.wait_mark)}</span>
             {:else if c === 'folder'}{@render place(folderCell(r))}
             {:else if c === 'subfolder'}{@render place(subfolderCell(r))}
             {:else}
-              {#if r.playlists_text}<span class="td"><Badge tone="muted" text={r.playlists[0]} more={r.playlists_more}
+              {#if r.playlists_text}<span class="td" role="gridcell"><Badge tone="muted" text={r.playlists[0]} more={r.playlists_more}
                 tip="In {r.playlists_text}" /></span>
-              {:else}<span class="td sub quiet">–</span>{/if}
+              {:else}<span class="td sub quiet" role="gridcell">–</span>{/if}
             {/if}
           {/each}
-          <span class="td">{#if r.wait_mark}<Badge tone={r.wait_mark.tone} text={r.wait_mark.text} tip={r.wait_mark.tip_text}
+          <span class="td" role="gridcell">{#if r.wait_mark}<Badge tone={r.wait_mark.tone} text={r.wait_mark.text} tip={r.wait_mark.tip_text}
               test="wait-{r.track_id}" />
+            <!-- one branch per state on purpose: AwayTag picks its words by the state, so each branch hands it a fixed
+                 one; handing it `r.file_state` would make those words the window's own lookup (the derive check) -->
             {:else if r.file_state === 'offline'}<AwayTag state="offline" test="away-{r.track_id}" />
             {:else if r.file_state === 'folder_missing'}<AwayTag state="folder_missing" test="away-{r.track_id}" />
             {:else if r.file_state === 'file_missing'}<AwayTag state="file_missing" test="away-{r.track_id}" />{:else}<button type="button"
             class="qbtn" tabindex="-1" use:tip={'Show details'} onclick={(e) => badge(e, r.track_id)}
             ondblclick={(e) => e.stopPropagation()} data-test="badge-{r.track_id}"><QualityBadge quality={r.quality}
             label={r.quality_label} checked={r.sound_checked} /></button>{/if}</span>
-          <span class="td slot">{#if r.upgrade_ready}<Badge tone="lossless" text="UPGRADE" />{/if}</span>
+          <span class="td slot" role="gridcell">{#if r.upgrade_ready}<Badge tone="lossless" text="UPGRADE" />{/if}</span>
         </div>
       {/if}
     {/each}
@@ -318,7 +333,9 @@
   .td { min-width: 0; }
   /* the title, and after it a playlist row's "in …" note, which gives way first and whole: the title keeps its
      width (up to all of it) and the note takes what is left, so the title is cut only once the note is gone */
-  .title { display: flex; align-items: center; gap: var(--s-2); }
+  /* `relative`: the cell holds its `.sr-only` line, which would otherwise be placed against the page and stretch it
+     for a row far down the list */
+  .title { position: relative; display: flex; align-items: center; gap: var(--s-2); }
   .nm { display: flex; align-items: baseline; gap: var(--s-2); flex: 1; min-width: 0; }
   .nm .name { flex: none; max-width: 100%; }
   .note { flex: 0 1 auto; min-width: 0; color: var(--text-label); font-size: var(--fs-small); }

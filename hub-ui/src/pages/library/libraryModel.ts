@@ -82,6 +82,20 @@ export function keepLine(scrollTop: number, viewport: number, top: number, heigh
   return scrollTop;
 }
 
+/** The scrollTop after the selection's anchor moved: `keepLine`, except for the row a right-click just selected
+ *  (`underPointer`). That row is where the pointer is, and a scroll would close the menu that opened on it. */
+export function followSelection(scrollTop: number, viewport: number, top: number, height: number, clear: number,
+  underPointer: boolean): number {
+  return underPointer ? scrollTop : keepLine(scrollTop, viewport, top, height, clear);
+}
+
+/** Whether Enter plays the selected row: only one whose file is here (an away row's file isn't there, a waiting song
+ *  has none), and not while a button inside the table has the focus (a column head, the ⓘ, a cover): there Enter is
+ *  that button's click. */
+export function enterPlays(row: Pick<LibraryRow, 'playable'> | undefined, onButton: boolean): boolean {
+  return !onButton && !!row?.playable;
+}
+
 /** The scrollTop that puts a line in the middle of the view (first load with ?track=). */
 export function centerLine(viewport: number, top: number, height: number): number {
   return Math.max(0, top - (viewport - height) / 2);
