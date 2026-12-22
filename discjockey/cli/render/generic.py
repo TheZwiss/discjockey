@@ -47,12 +47,13 @@ def label(key: str) -> str:
 
 
 def scalar(value: object) -> str:
-    """A scalar as the printer writes it: yes / no, none, the number or the text as it is."""
+    """A scalar as the printer writes it: yes / no, none, the number or the text, its lines joined by " · " (a
+    tooltip's lines: a line break would break the table)."""
     if value is None:
         return "none"
     if isinstance(value, bool):
         return "yes" if value else "no"
-    return str(value)
+    return str(value).replace("\n", " · ")
 
 
 def cell(value: object) -> str:
@@ -113,7 +114,9 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
         keys += [k for k in row if k not in keys]
     buttons = BUTTON_KEYS == frozenset(keys)
     drawing = BUTTON_DRAWING if buttons else frozenset()
-    shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose) and k not in drawing)]
+    # a collection's row (the browser column's, a Favourite) has its tooltip's facts in its columns already
+    repeated = frozenset({"tip_text"}) if "target" in keys or "key" in keys else frozenset()
+    shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose) and k not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
     return [(k, label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))

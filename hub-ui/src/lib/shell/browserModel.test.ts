@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Sidebar } from '../bridge/types';
+import type { Favourite, Sidebar, SidebarCrate } from '../bridge/types';
 import { NOT_IN_PLAYLIST } from '../bridge/types';
 import { parseHash } from '../router';
 import {
@@ -10,7 +10,7 @@ import {
 } from './browserModel';
 import type { Crate, WatchedEntry } from '../bridge/types';
 
-const side: Sidebar = {
+const side = {
   todo: 3, all_tracks: 120, not_in_playlist: 4, limits_warning: false, favourites: [], watched: [],
   playlists: [
     { name: 'Peak_Time', ref: 'a', service: 'spotify', enabled: true, songs: 10 },
@@ -20,7 +20,7 @@ const side: Sidebar = {
   ],
   library_folders: [{ path: 'Library/Old_Sets', name: 'Old_Sets', files: 5 },
     { path: 'Library/Bounce_Dumps', name: 'Bounce_Dumps', files: 3 }],
-};
+} as unknown as Sidebar;
 const list = (o: Partial<{ query: string; az: boolean; closed: string[] }> = {}) =>
   browserList({ side, query: '', az: false, closed: [], ...o });
 
@@ -196,7 +196,7 @@ describe('the current row', () => {
     expect(currentTarget(null, pl('Hard_Bounce'))).toBeNull();
   });
   it('picks the playlist when a Library folder has the same name', () => {
-    const both = { ...side, library_folders: [{ path: 'Library/Hard_Bounce', name: 'Hard_Bounce', files: 1 }] };
+    const both = { ...side, library_folders: [{ path: 'Library/Hard_Bounce', name: 'Hard_Bounce', files: 1 }] } as Sidebar;
     expect(currentTarget(both, pl('Hard_Bounce'))).toBe('playlist:b');
     expect(currentTarget(both, { kind: 'folder', path: 'Library/Hard_Bounce' })).toBe('folder:Library/Hard_Bounce');
   });
@@ -209,7 +209,7 @@ describe('the current row', () => {
   });
   it('puts the pill on the topmost shown row: the favourite, else its own row below', () => {
     const fav = { ...side, favourites: [{ key: 'playlist:b', kind: 'playlist' as const, name: 'Hard_Bounce',
-      service: 'qobuz' as const, enabled: true, count: 7, path: null, state: 'here' as const }] };
+      service: 'qobuz' as const, enabled: true, count: 7, path: null, state: 'here' as const }] } as Sidebar;
     const at = (closed: string[]) => browserList({ side: fav, query: '', az: false, closed, current: 'playlist:b' }).on;
     expect(at([])).toBe('fav:playlist:b');
     expect(at(['favourites'])).toBe('playlist:b');
@@ -242,19 +242,19 @@ describe('ids and words', () => {
 
 // ---------- step B: watched folders with crates, Favourites, the menu, the drag ----------
 const RB = '/Users/you/Music/Rekordbox Library';
-const crate = (path: string, label: string, files: number, o: Partial<Crate> = {}): Crate => ({
+const crate = (path: string, label: string, files: number, o: Partial<Crate> = {}) => ({
   path: `${RB}/${path}`, label, name: path.split('/').pop()!, tip: `Rekordbox Library › ${path.split('/').join(' › ')}`,
-  files, hidden: false, has_crates: false, ...o });
-const rekordbox: WatchedEntry = { path: RB, name: 'Rekordbox Library', place: '~/Music/Rekordbox Library', files: 1240,
+  files, hidden: false, has_crates: false, ...o }) as SidebarCrate;
+const rekordbox = { path: RB, name: 'Rekordbox Library', place: '~/Music/Rekordbox Library', files: 1240,
   state: 'here', too_many: false, crate_count: 4, crates: [
     crate('Old Sets/Bounce', 'Bounce · Old Sets', 4), crate('Edits', 'Edits', 3, { hidden: true }),
-    crate('DJ/Hardtechno', 'Hardtechno', 9, { has_crates: true }), crate('DJ/Hardtechno/2019', 'Hardtechno › 2019', 4)] };
-const albums: WatchedEntry = { path: '/Volumes/Example Drive/Albums', name: 'Albums', place: 'Example Drive › Albums',
+    crate('DJ/Hardtechno', 'Hardtechno', 9, { has_crates: true }), crate('DJ/Hardtechno/2019', 'Hardtechno › 2019', 4)] } as WatchedEntry;
+const albums = { path: '/Volumes/Example Drive/Albums', name: 'Albums', place: 'Example Drive › Albums',
   files: 312, state: 'here', too_many: true, crate_count: 30, crates: Array.from({ length: 30 }, (_, i) => ({
     path: `/Volumes/Example Drive/Albums/A/Album ${i + 1}`, label: `Album ${i + 1}`, name: `Album ${i + 1}`,
-    tip: `Albums › A › Album ${i + 1}`, files: 1, hidden: true, has_crates: false })) };
-const vinyl: WatchedEntry = { path: '/Volumes/Vinyl Drive/Vinyl Rips', name: 'Vinyl Rips', place: 'Vinyl Drive › Vinyl Rips',
-  files: 6, state: 'offline', too_many: false, crate_count: 0, crates: [] };
+    tip: `Albums › A › Album ${i + 1}`, files: 1, hidden: true, has_crates: false })) } as WatchedEntry;
+const vinyl = { path: '/Volumes/Vinyl Drive/Vinyl Rips', name: 'Vinyl Rips', place: 'Vinyl Drive › Vinyl Rips',
+  files: 6, state: 'offline', too_many: false, crate_count: 0, crates: [] } as unknown as WatchedEntry;
 const full = { ...side, watched: [albums, rekordbox, vinyl] };
 const folders = (o: Partial<{ query: string; closed: string[]; shown: Record<string, boolean> }> = {}) => {
   const l = browserList({ side: full, query: '', az: false, closed: [], ...o });
@@ -351,7 +351,7 @@ describe('Favourites', () => {
     { key: `folder:${RB}/DJ/Hardtechno`, kind: 'folder' as const, name: 'Hardtechno', service: null, enabled: true,
       count: 9, path: `${RB}/DJ/Hardtechno`, state: 'here' as const },
     { key: 'folder:/Volumes/Vinyl Drive/Vinyl Rips', kind: 'folder' as const, name: 'Vinyl Rips', service: null,
-      enabled: true, count: 6, path: '/Volumes/Vinyl Drive/Vinyl Rips', state: 'offline' as const }] };
+      enabled: true, count: 6, path: '/Volumes/Vinyl Drive/Vinyl Rips', state: 'offline' as const }] } as Sidebar;
   it('lists them in the stored order, a pinned crate with the folder outline, an away one with the "!"', () => {
     const rows = browserList({ side: favs, query: '', az: false, closed: [] }).sections[0].rows;
     expect(rows.map((r) => [r.key, r.target, r.lead, r.indent, r.count])).toEqual([
@@ -434,10 +434,10 @@ describe('the right-click menu', () => {
     const edits = folders({ query: 'edits' })[1];
     expect(words(edits)).toEqual(['Open', 'Play', 'Add to favourites', 'Show in sidebar', 'Show in Finder']);
     const fav = favouriteRow({ key: `folder:${RB}/DJ/Hardtechno`, kind: 'folder', name: 'Hardtechno', service: null,
-      enabled: true, count: 9, path: `${RB}/DJ/Hardtechno`, state: 'here' }, full);
+      enabled: true, count: 9, path: `${RB}/DJ/Hardtechno`, state: 'here' } as Favourite, full);
     expect(words(fav, [fav.target])).toEqual(['Open', 'Play', 'Remove from favourites', 'Show in Finder']);
     const away = favouriteRow({ key: 'folder:/Volumes/Vinyl Drive/Vinyl Rips', kind: 'folder', name: 'Vinyl Rips', service: null,
-      enabled: true, count: 6, path: '/Volumes/Vinyl Drive/Vinyl Rips', state: 'offline' }, full);
+      enabled: true, count: 6, path: '/Volumes/Vinyl Drive/Vinyl Rips', state: 'offline' } as Favourite, full);
     expect(words(away, [away.target])).toEqual(['Open', 'Play', 'Remove from favourites']); // nothing to show while away
   });
   it('saves only an override that differs from the default', () => {
@@ -458,7 +458,7 @@ describe('the right-click menu', () => {
 });
 
 describe('browserList with a folder twice in the sidebar', () => {
-  const twice: Sidebar = {
+  const twice = {
     ...side,
     library_folders: [{ path: 'Library/Powertrance', name: 'Powertrance', files: 4 },
       { path: 'Library/Powertrance', name: 'Powertrance', files: 4 }],
@@ -467,7 +467,7 @@ describe('browserList with a folder twice in the sidebar', () => {
       count: 4, path: 'Library/Powertrance', state: 'here' },
     { key: 'folder:Library/Powertrance', kind: 'folder', name: 'Powertrance', service: null, enabled: true,
       count: 4, path: 'Library/Powertrance', state: 'here' }],
-  };
+  } as unknown as Sidebar;
   it('draws each key once in every section (a keyed list would crash on it)', () => {
     for (const query of ['', 'power']) {
       const l = browserList({ side: twice, query, az: false, closed: [] });

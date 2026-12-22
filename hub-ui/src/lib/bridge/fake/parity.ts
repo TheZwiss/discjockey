@@ -20,7 +20,7 @@ import {
 } from './playlists';
 import type { FakeTrack } from './data';
 import {
-  alsoHint, folderCrates, groupAllIds, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
@@ -70,6 +70,13 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   track_words: trackWords,
   source_how_text: sourceHowWords,
   short_url: shortUrl,
+  // the sidebar's rows (V6.1/V6.2, E1c1): the tooltips and what a Favourite says of its row
+  playlist_tip: playlistTip,
+  watched_tip: watchedTip,
+  crate_tip: crateTip,
+  library_folder_tip: libraryFolderTip,
+  favourite_row: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
+    folders: Parameters<typeof sidebarRows>[2]) => ({ key, ...sidebarRows(playlists, watched, folders).targets.get(key)! }),
   // a problem's words (V6.2): the headline, the message under it, the way on
   problem_words: problemWords,
   problem_detail: problemDetail,

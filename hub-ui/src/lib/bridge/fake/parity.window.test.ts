@@ -9,9 +9,10 @@ import {
   playable, playlistCell, playlistsLine, rowDim, rowInTodo, rowTitleTip, segOptions, shortUrl, subtitleParts, titleNote, waitWords,
 } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
+import { crateTip, favouriteOf, favouriteRow, libraryFolderTip, playlistTip, watchedTip } from '../../shell/browserModel';
 import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP, detailLine, problemCopy, sentence, sourceHowWords } from '../../copy';
 import { readBlockIn, readNeedsSetupIn, type ReadBlock } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, SetupStatus, TrackAiff, TrackDetail } from '../types';
+import type { PlaylistService, ReadStatus, SetupStatus, Sidebar, SidebarCrate, TrackAiff, TrackDetail, WatchedEntry } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { decisionFor } from '../../decisions/decisionModel';
@@ -69,7 +70,10 @@ const ENGINE_ONLY_IDS = new Set(['in_todo_own_file_upgrade', 'in_todo_sound_not_
   'problem_detail_restated_sync',
   // V6.1, E1b2a: a resume count has its thousands; where the view has no button, Page.svelte's template says it, no
   // function
-  'library_actions_resume_many', 'library_actions_no_files', 'library_actions_gone', 'library_actions_library_empty']);
+  'library_actions_resume_many', 'library_actions_no_files', 'library_actions_gone', 'library_actions_library_empty',
+  // V6.1/V6.2, E1c1: the window's watched row says "Settings → Watched folders" for too many; the engine says the
+  // Library header's sentence
+  'watched_tip_too_many']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -164,6 +168,23 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   }),
   source_how_text: sourceHowWords,
   short_url: (url: string | null) => shortUrl(url) || null,
+  // the sidebar's tooltips and a Favourite's row (V6.1/V6.2, E1c1)
+  playlist_tip: (name: string, service: PlaylistService | null, songs: number | null, enabled: boolean) =>
+    playlistTip({ name, service, songs, enabled }),
+  watched_tip: (place: string, files: number, shown: number, crates: number, too_many: boolean, state: WatchedEntry['state']) =>
+    watchedTip({ place, files, too_many, state, crate_count: crates,
+      crates: Array.from({ length: crates }, (_, i) => ({ hidden: i >= shown })) } as unknown as WatchedEntry),
+  crate_tip: (tip: string, files: number, state: WatchedEntry['state'], name: string, hidden: boolean, too_many: boolean,
+    crate_count: number) => crateTip({ tip, files, hidden } as SidebarCrate, { name, state, too_many, crate_count } as WatchedEntry),
+  library_folder_tip: (name: string, files: number) => libraryFolderTip({ name, files }),
+  favourite_row: (key: string, playlists: Sidebar['playlists'], watched: WatchedEntry[],
+    library_folders: Sidebar['library_folders']) => {
+    const side = { playlists, watched, library_folders } as unknown as Sidebar;
+    const f = favouriteOf(side, key)!;
+    const row = favouriteRow(f, side);
+    return { key: f.key, kind: f.kind, name: f.name, service: f.service, enabled: f.enabled, count: f.count, path: f.path,
+      state: f.state, tip_text: row.tip, dim: f.kind === 'playlist' && !f.enabled };
+  },
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

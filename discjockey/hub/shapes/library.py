@@ -324,6 +324,16 @@ class Crate(TypedDict):
 
 
 @shape
+class SidebarCrate(Crate):
+    """A crate as the sidebar lists it."""
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+                              "`set_sync_scope` take.", shown=False)]
+    tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
+    away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
+                                        "is.")]
+
+
+@shape
 class WatchedEntry(TypedDict):
     """A watched import folder in the sidebar, by name."""
     path: Annotated[str, F("The folder as the snapshot spells it.", shown=False)]
@@ -334,7 +344,12 @@ class WatchedEntry(TypedDict):
     state: Annotated[FolderState, F("Where the folder is now, checked live.")]
     too_many: Annotated[bool, F("It has more than 25 crates: the folder is then one row.")]
     crate_count: Annotated[int, F("How many crates it has.")]
-    crates: Annotated[list[Crate], F("All its crates in label order, hidden ones too.")]
+    crates: Annotated[list[SidebarCrate], F("All its crates in label order, hidden ones too.")]
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+                              "`set_sync_scope` take.", shown=False)]
+    tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
+    away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
+                                        "is.")]
 
 
 @shape
@@ -349,6 +364,12 @@ class Favourite(TypedDict):
     count: Annotated[int | None, F("A playlist's songs (null: never read) or a folder's files.")]
     path: Annotated[str | None, F("The folder's path; null for a playlist.", shown=False)]
     state: Annotated[FolderState, F("A playlist is `here`; a crate has its watched folder's.")]
+    tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break: its row's, but a hidden crate's "
+                               "leaves out that it is hidden.")]
+    away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
+                                        "is.")]
+    dim: Annotated[bool, F("A playlist that is switched off is dimmed; a folder never is.")]
+    dim_text: Annotated[str | None, F("Why the row is dimmed (\"switched off\"); null when it isn't.")]
 
 
 @shape
@@ -361,6 +382,11 @@ class SidebarPlaylist(TypedDict):
     enabled: Annotated[bool, F("Whether the line is switched on.")]
     songs: Annotated[int | None, F("The distinct songs of its read record; null: never read. A read that found no "
                                    "song is 0.")]
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+                              "`set_sync_scope` take.", shown=False)]
+    tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
+    dim: Annotated[bool, F("The playlist is switched off: its row is dimmed.")]
+    dim_text: Annotated[str | None, F("Why the row is dimmed (\"switched off\"); null when it isn't.")]
 
 
 @shape
@@ -369,6 +395,9 @@ class SidebarLibraryFolder(TypedDict):
     path: Annotated[str, F("`Library/<name>`, what `library(\"folder\", …)` takes.", shown=False)]
     name: Annotated[str, F("The folder's name.")]
     files: Annotated[int, F("The files at or below it.")]
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+                              "`set_sync_scope` take.", shown=False)]
+    tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
 
 
 @shape

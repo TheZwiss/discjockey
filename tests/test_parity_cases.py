@@ -163,6 +163,13 @@ REGISTRY = {
     # the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
     "track_actions": actions.track_actions,
     "aiff_blocked_text": words.aiff_blocked_text,
+    # the sidebar's rows (V6.1/V6.2, E1c1): the tooltips and what a Favourite says of its row
+    "playlist_tip": words.playlist_tip,
+    "watched_tip": words.watched_tip,
+    "crate_tip": words.crate_tip,
+    "library_folder_tip": words.library_folder_tip,
+    "favourite_row": lambda key, playlists, watched, folders: {
+        "key": key, **views.sidebar_rows(playlists, watched, folders)[3][key]},
     # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
     "problem_words": words.problem_words,
     "problem_detail": words.problem_detail,

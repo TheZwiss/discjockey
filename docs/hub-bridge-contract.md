@@ -130,12 +130,17 @@ playlist's `songs`.
 `watched` has the watched import folders (not the Library) ordered by name; `place` writes the path in words (the home
 folder as `~`, a folder on another drive with the drive's name first and a no-break blank before the `›`), `state` is
 checked live. `crates` are the folders below it that hold a file themselves (wrapper folders get no row; files directly
-in the watched folder belong to no crate; a file under two watched folders belongs to the deeper one), all of them in
+in the watched folder belong to no crate; a file under two watched folders belongs to the deeper one, also when it lies
+directly in it, so that folder is its own row and no crate of the outer one; a crate's `files` are all at or below it),
+all of them in
 label order (numbers read as numbers, case ignored), hidden ones too. A crate is `hidden` by the user's switch
 (`set_crate_shown`) or, without one, by the default: shown, but hidden when the watched folder has more than 25 crates
 (`too_many`; the folder is then one row, and Settings switches single crates on). A label never depends on what is hidden.
 `favourites` are the keys of `set_favourites` in their stored order, resolved; a key whose playlist or folder is gone is
 left out of the answer, and stays stored.
+Every row says its collection key (`target`; a Favourite's `key`) and its tooltip (`tip_text`, lines parted by a line
+break); a folder that isn't there says why in `away_text`, and a switched-off playlist is `dim` with `dim_text` (a folder
+never is). A Favourite says what its row says, except that a hidden crate's leaves out that it is hidden.
 `set_crate_shown(path, shown)` refuses a path that is no crate of a watched folder; `set_crates_shown(paths, shown)` is the same
 for several crates in one write (all or none, a path given twice counts once). `shown` is the state asked for; the engine stores a
 switch only where it differs from the folder's default (`views.crate_defaults`), so asking for the default state stores nothing. Both and `set_favourites` are brief saves

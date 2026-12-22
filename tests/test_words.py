@@ -365,3 +365,10 @@ def test_the_librarys_row_words():
     assert words.row_dim_text(off=True, here=False) is None and words.row_dim_text(off=False, here=True) is None
     assert words.in_place("Techno 2019") == "in Techno 2019" and words.in_place(None) is None
     assert words.names_text(["Hard_Bounce", "Bouncy"]) == "Hard_Bounce, Bouncy" and words.names_text([]) is None
+
+
+def test_the_sidebars_tooltips_count_with_thousands():
+    assert words.songs_count(1) == "1 song" and words.songs_count(1240) == "1,240 songs"
+    assert words.tracks_count(1) == "1 track" and words.tracks_count(1240) == "1,240 tracks"
+    assert "1,240 folders with music" in words.watched_tip("~/Sets", 5, 0, 1240, True, "here")
+    assert "has 1,240 folders with music" in words.crate_tip("Sets › A", 1, "here", "Sets", True, True, 1240)

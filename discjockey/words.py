@@ -56,6 +56,16 @@ def files_count(n: int) -> str:
     return "1 file" if n == 1 else f"{count(n)} files"
 
 
+def songs_count(n: int) -> str:
+    """"1 song", "1,240 songs"."""
+    return "1 song" if n == 1 else f"{count(n)} songs"
+
+
+def tracks_count(n: int) -> str:
+    """"1 track", "1,240 tracks"."""
+    return "1 track" if n == 1 else f"{count(n)} tracks"
+
+
 def days_count(n: int) -> str:
     """"1 day", "3 days"."""
     return plural(n, "1 day", "{n} days")
@@ -2119,6 +2129,9 @@ def next_try_text(next_try: str | None, today: str) -> str | None:
     return f"next try in {plural(days, '1 day', '{n} days')}"
 
 
+SWITCHED_OFF_TIP = "Switched off: its files stay, nothing new downloads"  # why a switched-off playlist waits
+
+
 def wait_text(wait: str, off: bool) -> str:
     """The Quality column of a song without a file: a song nothing usable was found for stays "NOT FOUND" in a switched
     off playlist too, only a waiting one says "Switched off"."""
@@ -2134,7 +2147,7 @@ def wait_tip(wait: str, off: bool, next_try: str | None, hidden: bool, today: st
         line = next_try_text(next_try, today)
         where = "You hid it from To-do." if hidden else "To-do has other ways to get it."
         return f"Nothing usable found yet{f', {line}' if line else ''}. {where}"
-    return "Switched off: its files stay, nothing new downloads" if off else "Downloads at the next sync"
+    return SWITCHED_OFF_TIP if off else "Downloads at the next sync"
 
 
 def no_file_text(wait: str, next_try: str | None, off: bool, hidden: bool, today: str) -> str:
@@ -2157,9 +2170,52 @@ def downloaded_of(with_file: int, listed: int) -> str:
     return f"{with_file} of {listed} downloaded"
 
 
-def crates_too_many(count: int) -> str:
+def crates_too_many(crates: int) -> str:
     """Why a watched folder with more folders with music than the sidebar lists shows as one row, and where to choose."""
-    return f"{count} folders with music, too many for the sidebar: choose which to show in Settings"
+    return f"{count(crates)} folders with music, too many for the sidebar: choose which to show in Settings"
+
+
+# --- Browser and sidebar (phase 6, V6.2) ---
+SWITCHED_OFF_DIM = "switched off"  # why a switched-off playlist's row is dimmed
+
+
+def _away_line(state: str) -> str:
+    """The tooltip line of a folder that isn't there, with its line break; empty when it is."""
+    text = file_state_text(state)
+    return f"\n{text}" if text else ""
+
+
+def playlist_tip(name: str, service: str | None, songs: int | None, enabled: bool) -> str:
+    """A playlist row's tooltip: its name, its service and songs (None: never read), and that it is switched off."""
+    kind = f"{PLAYLIST_NAMES[service]} playlist · " if service else ""
+    held = "not read yet" if songs is None else songs_count(songs)
+    off = "" if enabled else f"\n{SWITCHED_OFF_TIP}"
+    return f"{name}\n{kind}{held}{off}"
+
+
+def watched_tip(place: str, files: int, shown: int, crates: int, too_many: bool, state: str) -> str:
+    """A watched folder's tooltip: where it is, its tracks, how many of its `crates` are `shown` (when some are not),
+    that it is away, and why it is one row when it has `too_many`."""
+    line = tracks_count(files)
+    if not too_many and shown < crates:
+        line += f" · {count(shown)} of {count(crates)} folders shown"
+    many = f"\n{crates_too_many(crates)}" if too_many else ""
+    return f"{place}\n{line}{_away_line(state)}{many}"
+
+
+def crate_tip(way: str, files: int, state: str, folder: str, hidden: bool, too_many: bool, crates: int) -> str:
+    """A crate's tooltip: the `way` to it from its watched folder `folder`, its tracks, that the folder is away, and
+    for a `hidden` one why it is not in the sidebar."""
+    out = ""
+    if hidden:
+        out = (f"\nNot in the sidebar: {folder} has {count(crates)} folders with music" if too_many
+               else "\nHidden from the sidebar: Settings brings it back")
+    return f"{way}\n{tracks_count(files)}{_away_line(state)}{out}"
+
+
+def library_folder_tip(name: str, files: int) -> str:
+    """The tooltip of a Library folder no playlist uses."""
+    return f"Library › {name}\n{tracks_count(files)} · no playlist uses it"
 
 
 # --- the buttons an answer offers (phase 6, `Action`, hub/actions.py) ---

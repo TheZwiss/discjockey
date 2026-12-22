@@ -2202,6 +2202,18 @@ export type Crate = {
   /** Another crate lies below it. */
   has_crates: boolean;
 };
+/** A crate as the sidebar lists it. */
+export type SidebarCrate = Crate & {
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
+  /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
+  away_text: string | null;
+};
 /** A watched import folder in the sidebar, by name. */
 export type WatchedEntry = {
   /** The folder as the snapshot spells it. */
@@ -2219,7 +2231,16 @@ export type WatchedEntry = {
   /** How many crates it has. */
   crate_count: number;
   /** All its crates in label order, hidden ones too. */
-  crates: Crate[];
+  crates: SidebarCrate[];
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
+  /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
+  away_text: string | null;
 };
 /**
  * A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps
@@ -2242,6 +2263,17 @@ export type Favourite = {
   path: string | null;
   /** A playlist is `here`; a crate has its watched folder's. */
   state: FolderState;
+  /**
+   * The row's tooltip, its lines parted by a line break: its row's, but a hidden crate's leaves out that it is
+   * hidden.
+   */
+  tip_text: string;
+  /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
+  away_text: string | null;
+  /** A playlist that is switched off is dimmed; a folder never is. */
+  dim: boolean;
+  /** Why the row is dimmed ("switched off"); null when it isn't. */
+  dim_text: string | null;
 };
 /** One line of playlists.txt in the sidebar. */
 export type SidebarPlaylist = {
@@ -2255,6 +2287,17 @@ export type SidebarPlaylist = {
   enabled: boolean;
   /** The distinct songs of its read record; null: never read. A read that found no song is 0. */
   songs: number | null;
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
+  /** The playlist is switched off: its row is dimmed. */
+  dim: boolean;
+  /** Why the row is dimmed ("switched off"); null when it isn't. */
+  dim_text: string | null;
 };
 /** A `Library/` folder with files that no playlist line uses. */
 export type SidebarLibraryFolder = {
@@ -2264,6 +2307,13 @@ export type SidebarLibraryFolder = {
   name: string;
   /** The files at or below it. */
   files: number;
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
 };
 /**
  * Counts and lists for the sidebar. Every `files` count is the length of the `rows` of the view it opens, as

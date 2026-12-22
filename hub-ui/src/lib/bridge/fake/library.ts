@@ -7,7 +7,7 @@ import type {
   PlaylistRow, PreviewAction, Quality, Sidebar, TodoGroupKey, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
-import { fileAwayWords, foldText, qualityWords } from '../../format';
+import { count, fileAwayWords, foldText, qualityWords } from '../../format';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm } from './playlists';
@@ -34,6 +34,7 @@ export const LIBRARY_VIEWS: readonly LibraryView[] = ['all', 'unlisted', 'playli
 export const LIBRARY_FILTERS: readonly LibraryFilter[] = ['all', 'lossless', 'good_lossy', 'weak', 'fake', 'upgrade_ready'];
 /** more crates than this under one watched folder: the folder is one row and its crates start hidden (D8) */
 export const CRATE_LIMIT = 25;
+const SWITCHED_OFF_TIP = 'Switched off: its files stay, nothing new downloads';   // words.SWITCHED_OFF_TIP
 const AWAY_WORDS: Record<Exclude<FolderState, 'here'>, string> = {
   offline: 'Offline: connect the drive', folder_missing: 'Folder not found' };
 
@@ -136,7 +137,8 @@ function compareNatural(a: (string | number)[], b: (string | number)[]): number 
 /** The crates under each watched import folder (D8). `files`: the snapshot paths of the files that are there;
  *  `watched`: the import folders' paths; `overrides`: crate path -> shown. A crate is any folder below a watched
  *  folder that holds a file itself; wrapper folders get no row, files directly in the watched folder belong to no
- *  crate, a file under two watched folders belongs to the deeper one. Crates come in label order; `hidden` is the
+ *  crate, a file under two watched folders belongs to the deeper one (also when it lies directly in it). A crate's
+ *  `files` are all at or below it. Crates come in label order; `hidden` is the
  *  user's switch or, without one, the default (shown; hidden under a folder with more than CRATE_LIMIT crates). A
  *  label never depends on what is hidden. */
 export function cratesOf(files: string[], watched: string[], overrides: Record<string, boolean>): Record<string, CrateGroup> {
@@ -144,11 +146,12 @@ export function cratesOf(files: string[], watched: string[], overrides: Record<s
   const below = new Map<string, number>();
   for (const f of files) {
     const folder = parent(f);
-    const inside = watched.filter((w) => folder !== w && within(folder, w));
+    const inside = watched.filter((w) => within(folder, w));
     if (!inside.length) continue;
     const w = inside.reduce((a, b) => (depth(b) > depth(a) ? b : a));
-    holding.get(w)!.add(folder);
-    for (let d = folder; d !== w; d = parent(d)) below.set(d, (below.get(d) ?? 0) + 1);
+    if (folder !== w) holding.get(w)!.add(folder);
+    const outermost = Math.min(...inside.map(depth));   // count up to the outermost watched folder
+    for (let d = folder; depth(d) > outermost; d = parent(d)) below.set(d, (below.get(d) ?? 0) + 1);
   }
   const nearest = (d: string, dirs: Set<string>): string | null => {
     for (let a = parent(d); a !== d; d = a, a = parent(a)) if (dirs.has(a)) return a;
@@ -238,7 +241,74 @@ function pathState(s: FakeState, t: FakeTrack): LibraryRow['file_state'] {
   return away === 'here' && t.missing ? 'file_missing' : away;
 }
 
-// ---------- the sidebar (views.sidebar) ----------
+// ---------- the sidebar (views.sidebar_rows, views.sidebar) ----------
+const SWITCHED_OFF_DIM = 'switched off';   // words.SWITCHED_OFF_DIM
+const tracksCount = (n: number): string => (n === 1 ? '1 track' : `${count(n)} tracks`);
+const songsCount = (n: number): string => (n === 1 ? '1 song' : `${count(n)} songs`);
+const awayLine = (state: FolderState): string => (state === 'here' ? '' : `\n${AWAY_WORDS[state]}`);
+const cratesTooMany = (crates: number): string =>
+  `${count(crates)} folders with music, too many for the sidebar: choose which to show in Settings`;
+export function playlistTip(name: string, service: PlaylistService | null, songs: number | null, enabled: boolean): string {
+  const kind = service ? `${SERVICE_NAME[service]} playlist · ` : '';
+  const held = songs === null ? 'not read yet' : songsCount(songs);
+  return `${name}\n${kind}${held}${enabled ? '' : `\n${SWITCHED_OFF_TIP}`}`;
+}
+export function watchedTip(place: string, files: number, shown: number, crates: number, tooMany: boolean,
+  state: FolderState): string {
+  const line = !tooMany && shown < crates ? `${tracksCount(files)} · ${count(shown)} of ${count(crates)} folders shown`
+    : tracksCount(files);
+  return `${place}\n${line}${awayLine(state)}${tooMany ? `\n${cratesTooMany(crates)}` : ''}`;
+}
+export function crateTip(way: string, files: number, state: FolderState, folder: string, hidden: boolean, tooMany: boolean,
+  crates: number): string {
+  const out = !hidden ? '' : tooMany ? `\nNot in the sidebar: ${folder} has ${count(crates)} folders with music`
+    : '\nHidden from the sidebar: Settings brings it back';
+  return `${way}\n${tracksCount(files)}${awayLine(state)}${out}`;
+}
+export const libraryFolderTip = (name: string, files: number): string =>
+  `Library › ${name}\n${tracksCount(files)} · no playlist uses it`;
+
+type BarePlaylist = Omit<Sidebar['playlists'][number], 'target' | 'tip_text' | 'dim' | 'dim_text'>;
+type BareWatched = Omit<WatchedEntry, 'target' | 'tip_text' | 'away_text' | 'crates'> & { crates: Crate[] };
+type BareLibraryFolder = Omit<Sidebar['library_folders'][number], 'target' | 'tip_text'>;
+/** views.sidebar_rows: the rows with their words, and the Favourites they answer, by key */
+export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly BareWatched[],
+  libraryBare: readonly BareLibraryFolder[]) {
+  const targets = new Map<string, Omit<Favourite, 'key'>>();
+  const off = (enabled: boolean) => ({ dim: !enabled, dim_text: enabled ? null : SWITCHED_OFF_DIM });
+  const folder = (target: string, name: string, n: number, path: string, state: FolderState, tip: string): void => {
+    targets.set(target, { kind: 'folder', name, service: null, enabled: true, count: n, path, state, tip_text: tip,
+      away_text: state === 'here' ? null : AWAY_WORDS[state], ...off(true) });
+  };
+  const playlists: Sidebar['playlists'] = bare.map((p) => {
+    const target = `playlist:${p.ref}`;
+    const tip = playlistTip(p.name, p.service, p.songs, p.enabled);
+    targets.set(target, { kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
+      path: null, state: 'here', tip_text: tip, away_text: null, ...off(p.enabled) });
+    return { ...p, target, tip_text: tip, ...off(p.enabled) };
+  });
+  const library_folders: Sidebar['library_folders'] = libraryBare.map((f) => {
+    const target = `folder:${f.path}`;
+    const tip = libraryFolderTip(f.name, f.files);
+    folder(target, f.name, f.files, f.path, 'here', tip);
+    return { ...f, target, tip_text: tip };
+  });
+  const watched: WatchedEntry[] = folders.map((w) => {
+    const target = `folder:${w.path}`;
+    const away_text = w.state === 'here' ? null : AWAY_WORDS[w.state];
+    const tip = watchedTip(w.place, w.files, w.crates.filter((c) => !c.hidden).length, w.crate_count, w.too_many, w.state);
+    folder(target, w.name, w.files, w.path, w.state, tip);
+    const crates = w.crates.map((c) => {
+      const said = (hidden: boolean) => crateTip(c.tip, c.files, w.state, w.name, hidden, w.too_many, w.crate_count);
+      const key = `folder:${c.path}`;
+      folder(key, c.label, c.files, c.path, w.state, said(false));
+      return { ...c, target: key, tip_text: said(c.hidden), away_text };
+    });
+    return { ...w, crates, target, tip_text: tip, away_text };
+  });
+  return { playlists, watched, library_folders, targets };
+}
+
 export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): Sidebar {
   const files = filesOf(s);
   const used = new Set(s.playlists.map((p) => fold(p.folder)));
@@ -248,35 +318,23 @@ export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): 
     const dir = libraryFolder(pathOf(t)!);
     if (dir !== null) lib.set(dir, (lib.get(dir) ?? 0) + 1);
   }
-  const library_folders = [...lib].filter(([n]) => !used.has(fold(n)))
+  const libraryBare = [...lib].filter(([n]) => !used.has(fold(n)))
     .sort(([a], [b]) => (fold(a) < fold(b) ? -1 : fold(a) > fold(b) ? 1 : a < b ? -1 : a > b ? 1 : 0))
     .map(([name, n]) => ({ path: `Library/${name}`, name, files: n }));
-  const playlists = s.playlists.map((p) => {
+  const barePlaylists = s.playlists.map((p) => {
     const read = readOf(s, p.folder);
     return { name: p.folder, ref: playlistRef(p.link) ?? '', service: serviceOfLink(p.link) as PlaylistService | null,
       enabled: p.enabled, songs: read ? new Set(read.held.map((h) => h.key)).size : null };
   });
   const found = cratesIn(s);
   const listed = listedCounts(s);
-  const watched: WatchedEntry[] = s.imp.folders.filter((f) => f.kind === 'import')
+  const bareWatched: BareWatched[] = s.imp.folders.filter((f) => f.kind === 'import')
     .sort((a, b) => (fold(base(a.path) || a.path) < fold(base(b.path) || b.path) ? -1
       : fold(base(a.path) || a.path) > fold(base(b.path) || b.path) ? 1 : a.path < b.path ? -1 : 1))
     .map((f) => ({ path: f.path, name: base(f.path) || f.path, place: placeWords(f.path),
       files: listed.get(f.id) ?? 0,
       state: f.offline ? 'offline' : f.missing ? 'folder_missing' : 'here', ...found[f.path] }));
-  const targets = new Map<string, Omit<Favourite, 'key'>>();
-  for (const p of playlists) {
-    targets.set(`playlist:${p.ref}`, { kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled,
-      count: p.songs, path: null, state: 'here' });
-  }
-  const folder = (path: string, name: string, count: number, state: FolderState): void => {
-    targets.set(`folder:${path}`, { kind: 'folder', name, service: null, enabled: true, count, path, state });
-  };
-  for (const lf of library_folders) folder(lf.path, lf.name, lf.files, 'here');
-  for (const w of watched) {
-    folder(w.path, w.name, w.files, w.state);
-    for (const c of w.crates) folder(c.path, c.label, c.files, w.state);
-  }
+  const { playlists, watched, library_folders, targets } = sidebarRows(barePlaylists, bareWatched, libraryBare);
   return { todo, all_tracks: files.length, not_in_playlist: files.filter((t) => !t.in_playlists).length, limits_warning,
     favourites: [...new Set(s.favourites)].filter((k) => targets.has(k)).map((key) => ({ key, ...targets.get(key)! })),
     playlists, watched, library_folders };
@@ -429,7 +487,7 @@ export function waitMark(wait: LibraryRow['wait'], off: boolean, next_try: strin
     return { tone: 'missing', text: 'NOT FOUND', tip_text: `Nothing usable found yet${line ? `, ${line}` : ''}. ${
       hidden ? 'You hid it from To-do.' : 'To-do has other ways to get it.'}` };
   }
-  return off ? { tone: 'quiet', text: 'Switched off', tip_text: 'Switched off: its files stay, nothing new downloads' }
+  return off ? { tone: 'quiet', text: 'Switched off', tip_text: SWITCHED_OFF_TIP }
     : { tone: 'quiet', text: 'Waiting', tip_text: 'Downloads at the next sync' };
 }
 export function noFileText(wait: 'waiting' | 'not_found', next_try: string | null, off: boolean, hidden: boolean,
@@ -467,8 +525,7 @@ export function headerSubtitle(subtitle: string[], songs: Library['songs'], stri
 }
 export function folderCrates(kind: Library['folder_kind'], below: number): Pick<Library, 'has_subfolders' | 'too_many_text'> {
   return { has_subfolders: (kind === 'watched' || kind === 'crate') && below > 0,
-    too_many_text: kind === 'watched' && below > CRATE_LIMIT
-      ? `${below} folders with music, too many for the sidebar: choose which to show in Settings` : null };
+    too_many_text: kind === 'watched' && below > CRATE_LIMIT ? cratesTooMany(below) : null };
 }
 export function libraryTarget(view: LibraryView, key: string | null, playlists: readonly string[],
   libraryFolders: readonly string[]): { view: LibraryView; key: string | null } {

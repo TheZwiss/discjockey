@@ -15,7 +15,7 @@
 // stands there as context when its own name doesn't match: never a target), and exactly one row carries the highlight
 // (the first match; ↑ ↓ move it, down to the hand-off row). The hand-off row ("Search tracks for “…”") is the last
 // row whenever there is text, and the only one, with the highlight, when no name matches (N3).
-import type { Crate, Favourite, FolderState, LibraryView, PlaylistService, Sidebar, WatchedEntry } from '../bridge/types';
+import type { Crate, Favourite, FolderState, LibraryView, PlaylistService, Sidebar, SidebarCrate, WatchedEntry } from '../bridge/types';
 import { PLAYLIST_SERVICE_NAMES } from '../copy';
 import { count } from '../format';
 import { buildHash, libraryHref, resolveTarget, type LibraryTarget } from '../router';
@@ -219,13 +219,14 @@ export function revealPath(row: CollectionRow): string | null {
 }
 
 /** Every crate of the sidebar with its watched folder, by path. */
-function cratesByPath(side: Sidebar): Map<string, { c: Crate; w: WatchedEntry }> {
-  const m = new Map<string, { c: Crate; w: WatchedEntry }>();
+function cratesByPath(side: Sidebar): Map<string, { c: SidebarCrate; w: WatchedEntry }> {
+  const m = new Map<string, { c: SidebarCrate; w: WatchedEntry }>();
   for (const w of side.watched) for (const c of w.crates) m.set(c.path, { c, w });
   return m;
 }
 
-function playlistRow(p: Sidebar['playlists'][number], key: string, place: Place): PlaylistRow {
+function playlistRow(p: Pick<Sidebar['playlists'][number], 'name' | 'ref' | 'service' | 'enabled' | 'songs'>, key: string,
+  place: Place): PlaylistRow {
   return { kind: 'playlist', key, target: playlistTarget(p.ref), name: p.name, service: p.service, enabled: p.enabled,
     count: p.songs, href: libraryHref({ kind: 'playlist', name: p.name }), tip: playlistTip(p), match: null, lead: p.service ? 'service' : 'none',
     place, indent: false };
@@ -275,17 +276,18 @@ export function favouriteOf(side: Sidebar, target: string, crates = cratesByPath
     const ref = target.slice('playlist:'.length);
     const p = side.playlists.find((x) => x.ref === ref);
     return p ? { key: target, kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
-      path: null, state: 'here' } : null;
+      path: null, state: 'here', tip_text: p.tip_text, away_text: null, dim: p.dim, dim_text: p.dim_text } : null;
   }
   if (!target.startsWith('folder:')) return null;
   const path = target.slice('folder:'.length);
-  const base = { key: target, kind: 'folder' as const, service: null, enabled: true, path };
+  const base = { key: target, kind: 'folder' as const, service: null, enabled: true, path, dim: false, dim_text: null };
   const w = side.watched.find((x) => x.path === path);
-  if (w) return { ...base, name: w.name, count: w.files, state: w.state };
+  if (w) return { ...base, name: w.name, count: w.files, state: w.state, tip_text: w.tip_text, away_text: w.away_text };
   const cr = crates.get(path);
-  if (cr) return { ...base, name: cr.c.label, count: cr.c.files, state: cr.w.state };
+  if (cr) return { ...base, name: cr.c.label, count: cr.c.files, state: cr.w.state, tip_text: cr.c.tip_text,
+    away_text: cr.c.away_text };
   const lib = side.library_folders.find((x) => x.path === path);
-  return lib ? { ...base, name: lib.name, count: lib.files, state: 'here' } : null;
+  return lib ? { ...base, name: lib.name, count: lib.files, state: 'here', tip_text: lib.tip_text, away_text: null } : null;
 }
 
 /** The Favourites as `keys` orders them (a save not read back yet): the sidebar's own favourites where it has them,

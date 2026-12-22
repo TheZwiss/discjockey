@@ -2280,7 +2280,9 @@ def test_the_sidebar_and_the_settings_rows_list_the_crates_of_a_watched_folder(t
     assert [(c["label"], c["files"], c["has_crates"], c["hidden"]) for c in w["crates"]] == [
         ("Hard", 3, True, False), ("Hard › 2019", 1, False, False), ("House", 1, False, False)]
     row = api.watched_folders()["folders"][1]
-    assert (row["crates"], row["too_many"]) == (w["crates"], False)
+    listed = ("target", "tip_text", "away_text")  # what the sidebar says of a crate beside the plain facts
+    assert (row["crates"], row["too_many"]) == ([{k: v for k, v in c.items() if k not in listed} for c in w["crates"]],
+                                               False)
     assert api.watched_folders()["folders"][0]["crates"] == []  # the Library has none
 
 

@@ -961,6 +961,9 @@ def test_sidebar():
     lines = [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
              Row("Powertrance", "https://open.qobuz.com/playlist/900000001", enabled=False)]
     sb = views.sidebar(LIB, lines, 3)
+    words_ = ("target", "tip_text", "dim", "dim_text")  # what each row says: its own tests
+    sb["playlists"] = [{k: v for k, v in p.items() if k not in words_} for p in sb["playlists"]]
+    sb["library_folders"] = [{k: v for k, v in f.items() if k not in words_} for f in sb["library_folders"]]
     assert sb == {"todo": 3, "all_tracks": 5, "not_in_playlist": 1, "limits_warning": False, "favourites": [],
                   "playlists": [{"name": "Hard_Bounce", "ref": "37i9dQZF1DX0XUsuxWHRQd", "service": "spotify",
                                  "enabled": True, "songs": None},
@@ -972,8 +975,8 @@ def test_sidebar():
 def test_sidebar_matches_folders_by_folded_name_and_sorts_the_unused_ones():
     st = state(a=e(folder="Zeta"), b=e(folder="alpha"), c=e(folder="Hard_bounce"), d=e("missing", folder="Gone"))
     sb = views.sidebar(st, [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")], 0)
-    assert sb["library_folders"] == [{"path": "Library/alpha", "name": "alpha", "files": 1},
-                                     {"path": "Library/Zeta", "name": "Zeta", "files": 1}]  # the disk ignores case
+    assert [(f["path"], f["name"], f["files"]) for f in sb["library_folders"]] == [
+        ("Library/alpha", "alpha", 1), ("Library/Zeta", "Zeta", 1)]  # the disk ignores case
     assert [f["name"] for f in views.sidebar(st, [], 0)["library_folders"]] == ["alpha", "Hard_bounce", "Zeta"]
     assert views.sidebar(st, [], 0)["playlists"] == []
 
@@ -2813,7 +2816,10 @@ def test_the_watched_folders_come_by_name_with_place_files_state_and_crates():
     assert [(w["name"], w["place"], w["files"], w["state"], w["too_many"], w["crate_count"]) for w in out] == [
         ("Crates", "Example Drive › Crates", 2, "offline", False, 1), ("Sets", "~/Music/Sets", 1, "here", False, 1)]
     assert out[0]["crates"] == [{"path": f"{W}/Hard", "label": "Hard", "name": "Hard", "tip": "Crates › Hard",
-                                 "files": 1, "hidden": False, "has_crates": False}]
+                                 "files": 1, "hidden": False, "has_crates": False, "target": f"folder:{W}/Hard",
+                                 "tip_text": "Crates › Hard\n1 track\nOffline: connect the drive",
+                                 "away_text": "Offline: connect the drive"}]
+    assert [w["away_text"] for w in out] == ["Offline: connect the drive", None]
     assert views.sidebar(st, [], 0, watched=[sets], away={3: "missing"})["watched"][0]["state"] == "folder_missing"
     assert views.sidebar(st, [], 0)["watched"] == []  # no library.db: nothing watched
 
@@ -2844,6 +2850,44 @@ def test_favourites_resolve_in_their_stored_order_and_a_gone_key_is_left_out():
         (f"folder:{W}", "folder", "Crates", 2, W, "offline")]  # a hidden crate and a folder in use stay as they are
     assert out[2]["service"] == "spotify" and out[2]["enabled"] is False
     assert views.sidebar(st, lines, 0, favourites=[f"playlist:{ref}"])["favourites"][0]["count"] is None  # never read
+
+
+def test_every_row_has_its_own_key_and_they_are_the_keys_a_save_checks():
+    outer, inner = WatchedFolder(2, Path(W), "import"), WatchedFolder(3, Path(f"{W}/Mix/Deep"), "import")
+    st = state(a=e(folder="A"), b=e(folder="Zeta"), **{
+        "local:1": own(path=f"{W}/Mix/Example Artist - A.aiff"), "local:2": own(path=f"{W}/Mix/Deep/Example Artist - B.aiff"),
+        "local:3": own(path=f"{W}/Mix/Deep/Sets/Example Artist - C.aiff")})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+    sb = views.sidebar(st, lines, 0, watched=[outer, inner])
+    rows = [*sb["playlists"], *sb["library_folders"], *sb["watched"], *(c for w in sb["watched"] for c in w["crates"])]
+    targets = [r["target"] for r in rows]
+    assert len(targets) == len(set(targets))
+    assert set(targets) == views.sidebar_targets(st, lines, [outer, inner])[0]
+    # the inner watched folder is its own row, no crate of the outer one, whose counts still hold its files
+    assert [(w["name"], [(c["label"], c["files"]) for c in w["crates"]]) for w in sb["watched"]] == [
+        ("Crates", [("Mix", 3)]), ("Deep", [("Sets", 1)])]
+
+
+def test_a_switched_off_playlist_is_dimmed_and_an_away_folder_is_not():
+    folder = WatchedFolder(2, Path(W), "import")
+    st = state(**{"local:1": own(path=f"{W}/Hard/Example Artist - Song.aiff")})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd", enabled=False)]
+    keys = [f"playlist:{lines[0].ref}", f"folder:{W}"]
+    sb = views.sidebar(st, lines, 0, watched=[folder], away={2: "unmounted"}, favourites=keys)
+    assert (sb["playlists"][0]["dim"], sb["playlists"][0]["dim_text"]) == (True, "switched off")
+    assert [(f["dim"], f["dim_text"], f["away_text"]) for f in sb["favourites"]] == [
+        (True, "switched off", None), (False, None, "Offline: connect the drive")]
+
+
+def test_a_favourite_says_its_rows_tooltip_but_a_hidden_crates_leaves_out_that_it_is_hidden():
+    folder = WatchedFolder(2, Path(W), "import")
+    st = state(**{"local:1": own(path=f"{W}/Hard/Example Artist - Song.aiff")})
+    sb = views.sidebar(st, [], 0, watched=[folder], favourites=[f"folder:{W}/Hard", f"folder:{W}"],
+                       overrides={f"{W}/Hard": False})
+    crate, watched = sb["watched"][0]["crates"][0], sb["watched"][0]
+    assert crate["tip_text"] == "Crates › Hard\n1 track\nHidden from the sidebar: Settings brings it back"
+    assert [f["tip_text"] for f in sb["favourites"]] == ["Crates › Hard\n1 track", watched["tip_text"]]
+    assert watched["tip_text"] == f"{views.place(W)}\n1 track · 0 of 1 folders shown"
 
 
 # --- the playlist and folder views (plan library stage 5, B3: D6, D9-D12, I4) ---
@@ -3132,8 +3176,8 @@ def test_a_folder_that_holds_only_own_files_has_a_sidebar_row_and_a_file_outside
                far=song("Techno", "Far", "Library/Loose/Example Artist - Far.aiff"),
                **{"local:1": mine("Library/Extra/not_lossless/Example Artist - Own.mp3", "not_lossless", cutoff=20000)})
     side = views.sidebar(st, [TECHNO], 0)
-    assert side["library_folders"] == [{"path": "Library/Extra", "name": "Extra", "files": 1},
-                                       {"path": "Library/Loose", "name": "Loose", "files": 1}]
+    assert [(f["path"], f["name"], f["files"]) for f in side["library_folders"]] == [
+        ("Library/Extra", "Extra", 1), ("Library/Loose", "Loose", 1)]
     assert [r["track_id"] for r in views.library(st, "folder", "Library/Extra", "", "all", None, today=TODAY, lines=[TECHNO])["rows"]] == [
         "local:1"]
 

@@ -47,6 +47,11 @@ describe('crates (views.crates, D8)', () => {
     expect(r[W].crate_count).toBe(0);
     expect(r[`${W}/Deep`].crates.map((c) => c.label)).toEqual(['Crate']);
   });
+  it('a file lying directly in the deeper one makes it no crate of the outer one, which still counts it', () => {
+    const r = cratesOf([`${W}/Mix/a.wav`, `${W}/Mix/Deep/b.wav`], [W, `${W}/Mix/Deep`], {});
+    expect(r[W].crates.map((c) => [c.label, c.files])).toEqual([['Mix', 2]]);
+    expect(r[`${W}/Mix/Deep`].crate_count).toBe(0);
+  });
 });
 
 describe('placeWords (views.place)', () => {
@@ -87,7 +92,7 @@ describe('library:crates', () => {
       ['Vinyl Rips', 'offline', 2, false]]);
   });
   it('the Library folder no playlist uses is listed beside Old_Sets', async () => {
-    expect(must(await f.sidebar()).library_folders).toEqual([
+    expect(must(await f.sidebar()).library_folders).toMatchObject([
       { path: 'Library/Elsewhere', name: 'Elsewhere', files: 3 },   // files moved there by hand: counted where they sit
       { path: 'Library/Old_Hardstyle', name: 'Old_Hardstyle', files: 4 }, { path: 'Library/Old_Sets', name: 'Old_Sets', files: 2 }]);
   });

@@ -739,6 +739,19 @@ def test_a_read_status_says_why_reading_is_off_once():
     assert all(leaf in verbose for leaf in generic.leaves(stored))
 
 
+def test_a_collections_tooltip_prints_only_with_verbose_and_a_buttons_stays():
+    from discjockey.cli.render import generic, layout
+    button = {"id": "make_aiff", "label": "Make AIFF…", "tip_text": "Make all lossless files AIFF", "primary": False,
+              "blocked": False, "blocked_text": None, "command": "discjockey aiff plan"}
+    payload = {"playlists": [{"name": "A", "target": "playlist:x", "tip_text": "A\nQobuz playlist · 2 songs"}],
+               "favourites": [{"key": "playlist:x", "tip_text": "A\nQobuz playlist · 2 songs"}], "actions": [button]}
+    plain = layout.render(generic.page(payload))
+    assert "Qobuz playlist" not in plain and "Make all lossless files AIFF" in plain
+    verbose = layout.render(generic.page(payload, verbose=True))
+    assert "A · Qobuz playlist · 2 songs" in verbose  # a tooltip's lines stay one line of the table
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+
+
 def test_the_generic_page_lists_page_by_limit_and_offset_and_a_text_twin_is_never_the_headline():
     from discjockey.cli.render import generic, layout
     rows = [{"n": i} for i in range(5)]

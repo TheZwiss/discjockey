@@ -7,7 +7,7 @@ Watched          none
 Library folders  none
 
 Playlists
-Name         Ref                     Service  Enabled  Songs
-Hard_Bounce  0DiscjockeyExampleList  spotify  yes      none
-Powertrance  3DiscjockeyExampleList  spotify  yes      none
+Name         Ref                     Service  Enabled  Songs  Target                           Dim
+Hard_Bounce  0DiscjockeyExampleList  spotify  yes      none   playlist:0DiscjockeyExampleList  no
+Powertrance  3DiscjockeyExampleList  spotify  yes      none   playlist:3DiscjockeyExampleList  no
 2 of 2 shown

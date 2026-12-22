@@ -6583,6 +6583,18 @@
       "additionalProperties": false,
       "description": "A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps them stored, also through a `set_favourites` that does not name them).",
       "properties": {
+        "away_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
+          "x-shown": true
+        },
         "count": {
           "anyOf": [
             {
@@ -6593,6 +6605,23 @@
             }
           ],
           "description": "A playlist's songs (null: never read) or a folder's files.",
+          "x-shown": true
+        },
+        "dim": {
+          "description": "A playlist that is switched off is dimmed; a folder never is.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed (\"switched off\"); null when it isn't.",
           "x-shown": true
         },
         "enabled": {
@@ -6646,6 +6675,11 @@
           "$ref": "#/$defs/FolderState",
           "description": "A playlist is `here`; a crate has its watched folder's.",
           "x-shown": true
+        },
+        "tip_text": {
+          "description": "The row's tooltip, its lines parted by a line break: its row's, but a hidden crate's leaves out that it is hidden.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
@@ -6656,7 +6690,11 @@
         "enabled",
         "count",
         "path",
-        "state"
+        "state",
+        "tip_text",
+        "away_text",
+        "dim",
+        "dim_text"
       ],
       "type": "object"
     },
@@ -16511,6 +16549,82 @@
       ],
       "type": "object"
     },
+    "SidebarCrate": {
+      "additionalProperties": false,
+      "description": "A crate as the sidebar lists it.",
+      "properties": {
+        "away_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
+          "x-shown": true
+        },
+        "files": {
+          "description": "The files at or below it.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "has_crates": {
+          "description": "Another crate lies below it.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "hidden": {
+          "description": "Out of the sidebar: the user's switch, else the default (shown, but hidden under a folder with `too_many` crates).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "label": {
+          "description": "Its short name in the browser (\"Hardtechno › 2019\", \"Bounce · Old Sets\" when another crate has the name).",
+          "type": "string",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The folder's own name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "path": {
+          "description": "The folder's path.",
+          "type": "string",
+          "x-shown": false
+        },
+        "target": {
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "type": "string",
+          "x-shown": false
+        },
+        "tip": {
+          "description": "The whole way from the watched folder (\"Rekordbox Library › Hardtechno › 2019\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "tip_text": {
+          "description": "The row's tooltip, its lines parted by a line break.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "path",
+        "label",
+        "name",
+        "tip",
+        "files",
+        "hidden",
+        "has_crates",
+        "target",
+        "tip_text",
+        "away_text"
+      ],
+      "type": "object"
+    },
     "SidebarLibraryFolder": {
       "additionalProperties": false,
       "description": "A `Library/` folder with files that no playlist line uses.",
@@ -16529,12 +16643,24 @@
           "description": "`Library/<name>`, what `library(\"folder\", …)` takes.",
           "type": "string",
           "x-shown": false
+        },
+        "target": {
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "type": "string",
+          "x-shown": false
+        },
+        "tip_text": {
+          "description": "The row's tooltip, its lines parted by a line break.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "path",
         "name",
-        "files"
+        "files",
+        "target",
+        "tip_text"
       ],
       "type": "object"
     },
@@ -16542,6 +16668,23 @@
       "additionalProperties": false,
       "description": "One line of playlists.txt in the sidebar.",
       "properties": {
+        "dim": {
+          "description": "The playlist is switched off: its row is dimmed.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed (\"switched off\"); null when it isn't.",
+          "x-shown": true
+        },
         "enabled": {
           "description": "Whether the line is switched on.",
           "type": "boolean",
@@ -16580,6 +16723,16 @@
           ],
           "description": "The distinct songs of its read record; null: never read. A read that found no song is 0.",
           "x-shown": true
+        },
+        "target": {
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "type": "string",
+          "x-shown": false
+        },
+        "tip_text": {
+          "description": "The row's tooltip, its lines parted by a line break.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
@@ -16587,7 +16740,11 @@
         "ref",
         "service",
         "enabled",
-        "songs"
+        "songs",
+        "target",
+        "tip_text",
+        "dim",
+        "dim_text"
       ],
       "type": "object"
     },
@@ -22806,6 +22963,18 @@
       "additionalProperties": false,
       "description": "A watched import folder in the sidebar, by name.",
       "properties": {
+        "away_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the folder isn't there (\"Offline: connect the drive\"); null when it is.",
+          "x-shown": true
+        },
         "crate_count": {
           "description": "How many crates it has.",
           "type": "integer",
@@ -22814,7 +22983,7 @@
         "crates": {
           "description": "All its crates in label order, hidden ones too.",
           "items": {
-            "$ref": "#/$defs/Crate"
+            "$ref": "#/$defs/SidebarCrate"
           },
           "type": "array",
           "x-shown": true
@@ -22844,6 +23013,16 @@
           "description": "Where the folder is now, checked live.",
           "x-shown": true
         },
+        "target": {
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "type": "string",
+          "x-shown": false
+        },
+        "tip_text": {
+          "description": "The row's tooltip, its lines parted by a line break.",
+          "type": "string",
+          "x-shown": true
+        },
         "too_many": {
           "description": "It has more than 25 crates: the folder is then one row.",
           "type": "boolean",
@@ -22858,7 +23037,10 @@
         "state",
         "too_many",
         "crate_count",
-        "crates"
+        "crates",
+        "target",
+        "tip_text",
+        "away_text"
       ],
       "type": "object"
     },
