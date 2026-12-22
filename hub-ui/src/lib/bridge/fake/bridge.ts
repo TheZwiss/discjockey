@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, mergedFavourites, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -1389,15 +1389,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return ok({});
     },
     // brief saves (D15): no job and no engine lock; they answer at once, or `busy` when library.db is held (a hook)
-    async set_favourites(keys: string[]) {
-      if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string' && /^(playlist|folder):/.test(k))) {
-        return fail('refused', BAD_FAVOURITES);
-      }
-      if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
-      const resolving = new Set(sidebarOf({ ...s, favourites: [...s.favourites, ...keys] }, 0, false).favourites.map((f) => f.key));
-      s.favourites = mergedFavourites(s.favourites, keys, resolving);
-      return ok({ favourites: [...s.favourites] });
-    },
     async edit_favourites(op: FavouritesEdited['op'], keys: string[], to: number | null = null) {
       if (!['add', 'remove', 'move'].includes(op) || (to !== null && op === 'remove')) return badArgs(FAVOURITE_OP);
       if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string' && /^(playlist|folder):/.test(k))) {

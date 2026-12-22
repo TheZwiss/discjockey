@@ -260,7 +260,7 @@ export type FakeState = {
   unread: string[];
   /** playlists that were read and held no song */
   emptyRead: string[];
-  /** hook: the brief saves (`set_favourites`, `set_crate_shown`) answer `busy`, as when a running job's write holds library.db */
+  /** hook: the brief saves (`edit_favourites`, `set_crate_shown`) answer `busy`, as when a running job's write holds library.db */
   briefBusy: boolean;
   /** settings.json's `sync_scope` (issue 39 V2.5b): the collection targets left out and the weekly kinds switched off */
   scope: { off: string[]; weekly_off: ('retry' | 'weekly')[] };

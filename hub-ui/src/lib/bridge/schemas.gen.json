@@ -6587,7 +6587,7 @@
     },
     "Favourite": {
       "additionalProperties": false,
-      "description": "A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps them stored, also through a `set_favourites` that does not name them).",
+      "description": "A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps them stored, and an edit leaves them their places).",
       "properties": {
         "around": {
           "description": "The folders it lies in, outer to inner: its watched folder, then the shown crates that hold it. Empty for all but a crate.",
@@ -6644,7 +6644,7 @@
           "x-shown": true
         },
         "key": {
-          "description": "`playlist:<ref>` or `folder:<path>`: what `set_favourites` takes.",
+          "description": "`playlist:<ref>` or `folder:<path>`: what `edit_favourites` takes.",
           "type": "string",
           "x-shown": false
         },
@@ -6788,24 +6788,6 @@
         "unchanged",
         "place",
         "total"
-      ],
-      "type": "object"
-    },
-    "FavouritesSaved": {
-      "additionalProperties": false,
-      "description": "What `set_favourites` answers: a brief save that starts no job.",
-      "properties": {
-        "favourites": {
-          "description": "The keys now stored, in order.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "x-shown": true
-        }
-      },
-      "required": [
-        "favourites"
       ],
       "type": "object"
     },
@@ -16701,7 +16683,7 @@
           "x-shown": false
         },
         "target": {
-          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope` take.",
           "type": "string",
           "x-shown": false
         },
@@ -16771,7 +16753,7 @@
           "x-shown": false
         },
         "target": {
-          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope` take.",
           "type": "string",
           "x-shown": false
         },
@@ -16870,7 +16852,7 @@
           "x-shown": true
         },
         "target": {
-          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope` take.",
           "type": "string",
           "x-shown": false
         },
@@ -23178,7 +23160,7 @@
           "x-shown": true
         },
         "target": {
-          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope` take.",
+          "description": "The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope` take.",
           "type": "string",
           "x-shown": false
         },
@@ -23605,7 +23587,6 @@
     "set_auto_upgrade": "AutoUpgradeSet",
     "set_crate_shown": "CrateSaved",
     "set_crates_shown": "CratesSaved",
-    "set_favourites": "FavouritesSaved",
     "set_music_folder": "MusicFolderSet",
     "set_read_liked_music": "LikedMusicSet",
     "set_sync_scope": "SyncScope",

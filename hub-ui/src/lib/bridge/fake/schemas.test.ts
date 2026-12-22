@@ -65,7 +65,6 @@ async function startSyncArgs(b: Bridge): Promise<unknown[]> {
 const SAMPLE_ARGS: Record<string, Args> = {
   dashboard: [], sidebar: [], library: ['all', null, '', 'all', null], sync_preview: [], job_status: [], job_events: ['job:00000c0d', 0], playlists: [],
   limits: ['qobuz'], limits_what_if: ['qobuz', 60, 0], runs: [], run: ['last'], spectrum: ['t1', 'current'],
-  set_favourites: [['playlist:0DiscjockeyExampleList']],
   edit_favourites: ['add', ['playlist:0DiscjockeyExampleList'], 1],
   set_crate_shown: ['/Users/you/Music/Rekordbox Library/Hardtechno', true],
   set_crates_shown: [['/Users/you/Music/Rekordbox Library/Hardtechno'], null],

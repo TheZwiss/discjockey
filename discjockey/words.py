@@ -526,8 +526,6 @@ FAVOURITES_REMOVED = "Removed from your favourites: {names}."
 FAVOURITES_NOT_THERE = "Not in your favourites: {names}."
 FAVOURITE_MOVED = "{name} is now favourite {place} of {total}."
 FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
-FAVOURITES_SAVED = "Your favourites, in order: {names}."  # `call set_favourites`: the window's whole-list save
-FAVOURITES_NONE = "You have no favourites now."
 NOTHING_CHANGED = "Nothing was changed."
 # `tools update` and `tools rollback` (yt-dlp in the support folder; `tool_updates` holds the errors' words)
 TOOLS_JOB_RUNNING = "Another Discjockey job is already updating the tools. Wait until it has finished."

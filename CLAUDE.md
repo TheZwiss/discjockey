@@ -171,7 +171,7 @@ their Qobuz daily limit. Long commands run in the background with a status line.
   Qobuz or yt-dlp calls.
 - **One writer at a time:** the library lock (`.lock`) is shared by console runs and hub jobs; hub write methods
   answer `busy`/`console` instead of waiting. The exceptions are brief saves that answer at once and start no job.
-  `set_favourites`, `set_crate_shown` and `set_crates_shown` take no library lock: they wait up to 1.5 s on
+  `edit_favourites`, `set_crate_shown` and `set_crates_shown` take no library lock: they wait up to 1.5 s on
   `library.db`, then answer `busy`; that is safe because no job writes those records. `setup_skip_import` and every
   other settings save outside a job take the library lock only for the moment of the save (`lock_briefly`: `busy` while
   a job writes, `console` while a terminal run does). Every read-change-write of a support-folder file (settings,

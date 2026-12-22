@@ -73,7 +73,7 @@ describe('writeMethodsOf', () => {
   it('reads the fixture app\'s three and the real tree\'s 55, first refresh, last set_music_folder', () => {
     expect(writeMethodsOf(logic)).toEqual(['save', 'start', 'stop']);
     const all = writeMethodsOf(real);
-    expect(all).toHaveLength(56);
+    expect(all).toHaveLength(55);
     expect([all[0], all[all.length - 1]]).toEqual(['refresh', 'set_music_folder']);
     expect(real.file(CONTRACT_FILE)).toBeTruthy();
   });

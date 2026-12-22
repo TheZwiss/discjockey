@@ -335,7 +335,7 @@ class Crate(TypedDict):
 @shape
 class SidebarCrate(Crate):
     """A crate as the sidebar lists it."""
-    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and "
                               "`set_sync_scope` take.", shown=False)]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
     away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
@@ -358,7 +358,7 @@ class WatchedEntry(TypedDict):
     too_many: Annotated[bool, F("It has more than 25 crates: the folder is then one row.")]
     crate_count: Annotated[int, F("How many crates it has.")]
     crates: Annotated[list[SidebarCrate], F("All its crates in label order, hidden ones too.")]
-    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and "
                               "`set_sync_scope` take.", shown=False)]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
     away_text: Annotated[str | None, F("Why the folder isn't there (\"Offline: connect the drive\"); null when it "
@@ -370,8 +370,8 @@ class WatchedEntry(TypedDict):
 @shape
 class Favourite(TypedDict):
     """A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps them
-    stored, also through a `set_favourites` that does not name them)."""
-    key: Annotated[str, F("`playlist:<ref>` or `folder:<path>`: what `set_favourites` takes.", shown=False)]
+    stored, and an edit leaves them their places)."""
+    key: Annotated[str, F("`playlist:<ref>` or `folder:<path>`: what `edit_favourites` takes.", shown=False)]
     kind: Annotated[Literal["playlist", "folder"], F("A playlist or a folder.")]
     name: Annotated[str, F("The playlist's folder name, or a crate's `label`.")]
     service: Annotated[PlaylistService | None, F("A playlist's service; null for a folder.")]
@@ -400,7 +400,7 @@ class SidebarPlaylist(TypedDict):
     enabled: Annotated[bool, F("Whether the line is switched on.")]
     songs: Annotated[int | None, F("The distinct songs of its read record; null: never read. A read that found no "
                                    "song is 0.")]
-    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and "
                               "`set_sync_scope` take.", shown=False)]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
     dim: Annotated[bool, F("The playlist is switched off: its row is dimmed.")]
@@ -415,7 +415,7 @@ class SidebarLibraryFolder(TypedDict):
     path: Annotated[str, F("`Library/<name>`, what `library(\"folder\", …)` takes.", shown=False)]
     name: Annotated[str, F("The folder's name.")]
     files: Annotated[int, F("The files at or below it.")]
-    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and "
+    target: Annotated[str, F("The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and "
                               "`set_sync_scope` take.", shown=False)]
     tip_text: Annotated[str, F("The row's tooltip, its lines parted by a line break.")]
     favourite: Annotated[bool, F("It is one of the Favourites.")]
@@ -441,12 +441,6 @@ class Sidebar(TypedDict):
     watched: Annotated[list[WatchedEntry], F("The watched import folders (not the Library) by name.")]
     library_folders: Annotated[list[SidebarLibraryFolder], F("The Library folders with files that no playlist line "
                                                              "uses, by name (case and accents ignored).")]
-
-
-@shape
-class FavouritesSaved(TypedDict):
-    """What `set_favourites` answers: a brief save that starts no job."""
-    favourites: Annotated[list[str], F("The keys now stored, in order.")]
 
 
 @shape
@@ -1428,7 +1422,7 @@ ANSWERS: dict[str, str] = {
     "dashboard": "Dashboard", "sidebar": "Sidebar", "library": "Library", "sync_preview": "SyncPreview",
     "job_status": "JobStatus", "job_events": "JobEvents", "playlists": "Playlists", "limits": "Limits", "limits_what_if": "WhatIf",
     "runs": "Runs", "run": "RunAnswer", "spectrum": "SpectrumAnswer", "stop_refresh": "Stopped", "stop": "Stopped",
-    "stop_sign_in": "Stopped", "set_favourites": "FavouritesSaved", "set_crate_shown": "CrateSaved",
+    "stop_sign_in": "Stopped", "set_crate_shown": "CrateSaved",
     "set_crates_shown": "CratesSaved", "refresh": "RefreshResult", "start_sync": "SyncResult",
     "save_limits": "SaveLimitsResult", "mark_warnings_seen": "WarningsSeenResult", "rescan_library": "ScanResult",
 }

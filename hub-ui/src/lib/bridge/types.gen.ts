@@ -2217,7 +2217,7 @@ export type Crate = {
 /** A crate as the sidebar lists it. */
 export type SidebarCrate = Crate & {
   /**
-   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
    * take.
    */
   target: string;
@@ -2251,7 +2251,7 @@ export type WatchedEntry = {
   /** All its crates in label order, hidden ones too. */
   crates: SidebarCrate[];
   /**
-   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
    * take.
    */
   target: string;
@@ -2266,10 +2266,10 @@ export type WatchedEntry = {
 };
 /**
  * A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps
- * them stored, also through a `set_favourites` that does not name them).
+ * them stored, and an edit leaves them their places).
  */
 export type Favourite = {
-  /** `playlist:<ref>` or `folder:<path>`: what `set_favourites` takes. */
+  /** `playlist:<ref>` or `folder:<path>`: what `edit_favourites` takes. */
   key: string;
   /** A playlist or a folder. */
   kind: 'playlist' | 'folder';
@@ -2321,7 +2321,7 @@ export type SidebarPlaylist = {
   /** The distinct songs of its read record; null: never read. A read that found no song is 0. */
   songs: number | null;
   /**
-   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
    * take.
    */
   target: string;
@@ -2347,7 +2347,7 @@ export type SidebarLibraryFolder = {
   /** The files at or below it. */
   files: number;
   /**
-   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `set_favourites` and `set_sync_scope`
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
    * take.
    */
   target: string;
@@ -2386,11 +2386,6 @@ export type Sidebar = {
   watched: WatchedEntry[];
   /** The Library folders with files that no playlist line uses, by name (case and accents ignored). */
   library_folders: SidebarLibraryFolder[];
-};
-/** What `set_favourites` answers: a brief save that starts no job. */
-export type FavouritesSaved = {
-  /** The keys now stored, in order. */
-  favourites: string[];
 };
 /** What `set_crate_shown` answers: a brief save that starts no job. */
 export type CrateSaved = {

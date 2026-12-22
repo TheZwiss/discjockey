@@ -444,23 +444,6 @@ export function editedFavourites(op: FavouritesEdited['op'], stored: readonly st
   return [next, same ? [] : [key], same ? [key] : [], place];
 }
 
-/** db.set_favourites: the request replaces the list, but a stored key that is absent from it and whose target is
- *  gone right now (`resolving` lacks it) stays, right after the nearest stored key before it that is in the new list
- *  (or first): the UI never saw it, so it can't have meant to remove it. */
-export function mergedFavourites(stored: readonly string[], keys: readonly string[], resolving: ReadonlySet<string>): string[] {
-  const out = [...new Set(keys)];
-  const wanted = new Set(out);
-  let previous: string | null = null;
-  for (const key of new Set(stored)) {
-    if (wanted.has(key)) previous = key;
-    else if (!resolving.has(key)) {
-      out.splice(previous === null ? 0 : out.indexOf(previous) + 1, 0, key);
-      previous = key;
-    }
-  }
-  return out;
-}
-
 // ---------- what a row says of its file, its playlists and To-do (views.row_state, row_place, row_playlists, in_todo) ----------
 export const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
 export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own'>): Pick<LibraryRow, 'playable' | 'dim' | 'dim_text'> {

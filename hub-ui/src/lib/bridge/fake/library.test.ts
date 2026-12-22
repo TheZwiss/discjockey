@@ -192,31 +192,24 @@ describe('library:crates', () => {
 });
 
 describe('Favourites and crate switches are brief saves (D15)', () => {
-  it('set_favourites answers the stored list, once per key, in order; the sidebar follows', async () => {
+  it('edit_favourites answers the stored list, a key named twice once; the sidebar follows', async () => {
     const f = fake('library:crates');
-    const keys = must(await f.sidebar()).favourites.map((x) => x.key);
-    const r = must(await f.set_favourites([keys[2], keys[0], keys[2]]));
-    expect(r.favourites).toEqual([keys[2], keys[0]]);
-    expect(must(await f.sidebar()).favourites.map((x) => x.key)).toEqual([keys[2], keys[0]]);
-    expect(must(await f.set_favourites([])).favourites).toEqual([]);
+    const shown = () => f.sidebar().then((r) => must(r).favourites.map((x) => x.key));
+    const keys = await shown();
+    must(await f.edit_favourites('remove', keys));
+    expect(await shown()).toEqual([]);
+    expect(must(await f.edit_favourites('add', [keys[2], keys[0], keys[2]])).favourites).toEqual([keys[2], keys[0]]);
+    expect(await shown()).toEqual([keys[2], keys[0]]);
   });
-  it('a key whose target is gone is left out of the sidebar, but stays stored', async () => {
+  it('a key whose target is gone is left out of the sidebar, but stays stored in its place', async () => {
     const f = fake('library:crates');
-    const ghost = 'folder:/Volumes/Gone/Nothing';
-    const keys = must(await f.sidebar()).favourites.map((x) => x.key);
-    await f.set_favourites([ghost, ...keys]);
-    expect(must(await f.sidebar()).favourites.map((x) => x.key)).toEqual(keys);
-    expect(must(await f.set_favourites([ghost])).favourites).toEqual([ghost]);
-  });
-  it('a save keeps a stored key that is absent and gone right now, in its place (as db.set_favourites)', async () => {
-    const f = fake('library:crates');
-    const [a, b, c] = must(await f.sidebar()).favourites.map((x) => x.key);
+    const [a, b, c, ...rest] = must(await f.sidebar()).favourites.map((x) => x.key);
     const g0 = 'folder:/Volumes/Gone/Zero';
     const g1 = 'playlist:gone-one';
-    await f.set_favourites([g0, a, g1, b, c]);
-    expect(must(await f.set_favourites([c, b])).favourites).toEqual([g0, g1, c, b]);  // a resolves: the user took it out
-    expect(must(await f.set_favourites([])).favourites).toEqual([g0, g1]);  // an empty sidebar wipes none of them
-    expect(must(await f.set_favourites([g1])).favourites).toEqual([g0, g1]);
+    f._ctx.s.favourites = [g0, a, g1, b, c, ...rest];
+    expect(must(await f.sidebar()).favourites.map((x) => x.key)).toEqual([a, b, c, ...rest]);
+    expect(must(await f.edit_favourites('move', [c], 1)).favourites).toEqual([g0, c, a, g1, b, ...rest]);
+    expect(must(await f.edit_favourites('remove', [a, b, c, ...rest])).favourites).toEqual([g0, g1]);
   });
   it('edit_favourites adds at a place, moves and removes, and a refusal stores nothing', async () => {
     const f = fake('library:crates');
@@ -239,8 +232,8 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
   });
   it('refuses what is no list of keys', async () => {
     const f = fake('normal');
-    expect(await f.set_favourites(['nonsense'])).toMatchObject({ ok: false, kind: 'refused' });
-    expect(await f.set_favourites('playlist:x' as never)).toMatchObject({ ok: false, kind: 'refused' });
+    expect(await f.edit_favourites('add', ['nonsense'])).toMatchObject({ ok: false, kind: 'refused' });
+    expect(await f.edit_favourites('add', 'playlist:x' as never)).toMatchObject({ ok: false, kind: 'refused' });
     expect(await f.set_crate_shown('', true)).toMatchObject({ ok: false, kind: 'refused' });
     expect(await f.set_crate_shown(`${REKORDBOX}/Edits`, 'yes' as never)).toMatchObject({ ok: false, kind: 'refused' });
   });
@@ -248,7 +241,7 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
     const f = fake('library:crates');
     const before = must(await f.sidebar()).favourites.map((x) => x.key);
     f._ctx.s.briefBusy = true;
-    expect(await f.set_favourites([])).toMatchObject({ ok: false, kind: 'busy' });
+    expect(await f.edit_favourites('remove', before)).toMatchObject({ ok: false, kind: 'busy' });
     expect(await f.set_crate_shown(`${REKORDBOX}/Peak Time`, false)).toMatchObject({ ok: false, kind: 'busy' });
     f._ctx.s.briefBusy = false;
     const side = must(await f.sidebar());
@@ -257,8 +250,9 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
   });
   it('the scenario library:crates_busy starts with the file held, for the page that shoots the busy state', async () => {
     const f = fake('library:crates_busy');
-    expect(must(await f.sidebar()).favourites).toHaveLength(4);
-    expect(await f.set_favourites([])).toMatchObject({ ok: false, kind: 'busy' });
+    const [first, ...others] = must(await f.sidebar()).favourites;
+    expect(others).toHaveLength(3);
+    expect(await f.edit_favourites('remove', [first.key])).toMatchObject({ ok: false, kind: 'busy' });
   });
   it('set_crates_shown switches several crates in one save', async () => {
     const f = fake('library:crates');
@@ -300,7 +294,7 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
   });
   it('the brief saves answer no_library while no music folder is bound, like every library method', async () => {
     const f = fake('no_music');
-    expect(await f.set_favourites([])).toMatchObject({ ok: false, kind: 'no_library' });
+    expect(await f.edit_favourites('remove', [])).toMatchObject({ ok: false, kind: 'no_library' });
     expect(await f.set_crate_shown(REKORDBOX, true)).toMatchObject({ ok: false, kind: 'no_library' });
   });
 });

@@ -136,7 +136,7 @@ LIBRARY_METHODS = frozenset((
     "rekordbox_checked", "upgrade", "upgrade_all", "undo_upgrade", "batch_resume", "batch_undo", "aiff_plan", "convert",
     "rename", "make_aiff", "rescan_library", "show_in_finder", "reveal", "open_report",
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
-    "watched_folders", "import_status", "set_favourites", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
+    "watched_folders", "import_status", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash",
 ))
@@ -1273,9 +1273,8 @@ class HubApi:
                 "size": stat[1] if stat else None,
                 **({"writing": True, "as_of": as_of} if writing else {})}
 
-    def _sidebar_view(self, also: Sequence[str] = ()) -> dict:
-        """The sidebar's numbers; `also`: Favourites keys to resolve besides the stored ones (set_favourites asks
-        which of the keys it is given exist right now)."""
+    def _sidebar_view(self) -> dict:
+        """The sidebar's numbers."""
         state = self._shown_state()
         count = self._todo(state, None, False, count_only=True)["chips"]["all"]
         # the dot on "Download limits": a warning sign the user hasn't marked as seen, or a service paused today
@@ -1286,7 +1285,7 @@ class HubApi:
                                                  if conn is not None else ({}, [], {}, []))
         lines = pf.load(self._paths.playlists_file).rows
         return views.sidebar(state, lines, count, warnings, records=records,
-                             favourites=[*favs, *also], overrides=overrides, watched=folders,
+                             favourites=favs, overrides=overrides, watched=folders,
                              away=self._away_folders(folders),
                              unmade={r.folder for r in lines if not (self._paths.library / r.folder).is_dir()})
 
@@ -1721,34 +1720,15 @@ class HubApi:
             raise OpProblem(BRIEF_WRITE_FAILED, "busy") from None
 
     @bridge
-    def set_favourites(self, keys: list[str]) -> dict:
-        """Replaces the Favourites with `keys` (`playlist:<ref>` / `folder:<path>`, D3) in their order: a brief save,
-        not a job. A stored key that isn't in `keys` and whose playlist or folder isn't there right now stays, in its
-        place (the UI never saw it, so it can't have meant to remove it). Answers the stored list."""
-        if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
-            raise ValueError(BAD_FAVOURITES)
-        if not self._paths.db_file.exists():
-            raise OpProblem(NO_RECORDS, "refused")
-        resolving, _ = self._sidebar_targets()
-        stored: list[str] = []
-
-        def save(conn):
-            db.set_favourites(conn, keys, resolving)
-            stored.extend(db.favourites(conn))
-
-        self._brief_write(save)
-        return {"favourites": stored}
-
-    @bridge
     def edit_favourites(self, op: str, keys: list[str], to: int | None = None) -> dict:
-        """Edits the Favourites list itself (the engine's list operations, D26; `library favourites add|remove|move`, and
-        the window's `set_favourites` replaces the whole list). A brief save, not a job: the list is read and written in
-        one save. `add` appends the keys not stored yet (one that is stored already, even one whose place is gone right
-        now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args` and nothing is saved), and
-        with `to` puts one key at that place instead, stored already or not; `remove` takes the stored ones out (a gone
-        one too); `move` puts one stored key at place `to`. A place counts among the favourites the Library lists (stored
-        and there right now), from 1, past the end being the last; the keys that are gone keep their places. A list that
-        comes out as it was is not written. Answers `FavouritesEdited`."""
+        """Edits the Favourites list (`playlist:<ref>` / `folder:<path>`, D3) by the engine's list operations (D26):
+        `library favourites add|remove|move` and every Favourites change of the window. A brief save, not a job: the list
+        is read and written in one save. `add` appends the keys not stored yet (one that is stored already, even one
+        whose place is gone right now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args`
+        and nothing is saved), and with `to` puts one key at that place instead, stored already or not; `remove` takes the
+        stored ones out (a gone one too); `move` puts one stored key at place `to`. A place counts among the favourites
+        the Library lists (stored and there right now), from 1, past the end being the last; the keys that are gone keep
+        their places. A list that comes out as it was is not written. Answers `FavouritesEdited`."""
         if op not in FAVOURITE_OPS or (to is not None and op == "remove"):
             raise BadId("usage", engine_words.FAVOURITE_OP)
         if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
@@ -1774,7 +1754,7 @@ class HubApi:
             new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
                                                                     resolving, name, playlist_of)
             if new != stored:
-                db.set_favourites(conn, new)
+                db.store_favourites(conn, new)
             answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
                            "total": sum(1 for k in new if k in resolving)})
 
@@ -4886,10 +4866,6 @@ class HubApi:
             return {"message": engine_words.AUTO_UPGRADE_SET[result["auto_upgrade"]]}
         if method == "edit_favourites" and "op" in result:
             return {"message": self._favourites_words(result)}
-        if method == "set_favourites" and isinstance(result.get("favourites"), list):
-            name = self._scope_namer()
-            names = ", ".join(name(k) for k in result["favourites"])
-            return {"message": engine_words.FAVOURITES_SAVED.format(names=names) if names else engine_words.FAVOURITES_NONE}
         if method in ("set_crate_shown", "set_crates_shown") and "shown" in result:
             paths = result["paths"] if method == "set_crates_shown" else [result["path"]]
             return {"message": self._crates_words(paths, result["shown"], self._crate_defaults())}
