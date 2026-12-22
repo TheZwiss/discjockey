@@ -2363,6 +2363,8 @@ TODO_GROUPS = [("rekordbox_check", "Check in rekordbox", "the file changed; reko
 
 
 TODO_GROUP_KEYS = tuple(g for g, _, _ in TODO_GROUPS)
+# the groups where several items can be selected at once (`groups[].multi`): each has an action on a selection
+MULTI_GROUPS = ("upgrade_ready", "rekordbox_check", "cdj", "missing_file")
 FREE_GROUPS = ("not_found", "weak", "good_lossy", "fake")  # where an artist's free download is worth a tag
 
 
@@ -2731,6 +2733,13 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
                       "card_summary": _card_summary(tracks), "placed_summary": PLACED_CARD_SUMMARY if placed else None}}
 
 
+def group_all_ids(group: str, items: Sequence[Mapping]) -> list[str]:
+    """The songs the "all" button of a counted group (`upgrade_ready`, `cdj`) selects (`all.ids`), in list order: its
+    items that are not hidden, in `cdj` only those with no reason to wait (`aiff` null: the head's `n`). Upgrade ready
+    keeps an item that needs a choice or waits: what runs of the selection is Upgrade all's to say."""
+    return [i["track_id"] for i in items if not i["hidden"] and (group != "cdj" or i["aiff"] is None)]
+
+
 def _upgrade_all(rows: list[dict], stopped: tuple[int, int] | None) -> dict:
     """`all` and `stopped` of the Upgrade ready group (see `todo`)."""
     n = m = k = 0
@@ -2743,7 +2752,7 @@ def _upgrade_all(rows: list[dict], stopped: tuple[int, int] | None) -> dict:
             m += 1
         else:
             k += 1
-    return {"all": {"n": n, "m": m, "k": k},
+    return {"all": {"n": n, "m": m, "k": k, "ids": group_all_ids("upgrade_ready", rows)},
             "stopped": {"batch_id": stopped[0], "left": stopped[1]} if stopped else None}
 
 
@@ -2878,7 +2887,9 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
          cdj_waits: Mapping[str, str] | None = None, decided: Collection[str] = (), root: Path | None = None,
          place: Callable[[str], str] | None = None) -> dict:
     """`filt`: the groups to list (a collection of keys), None for every one (never a bare string: `"all" in "all"`
-    reads a group key as part of a word). Groups in this order: Check in rekordbox, Missing files, Is this the same song?, Duplicates, Upgrade ready, Won't play well on
+    reads a group key as part of a word). Each group says whether several of its items can be selected at once
+    (`multi`, `MULTI_GROUPS`); `upgrade_ready` and `cdj` also list in `all.ids` the songs their "all" button selects
+    (`group_all_ids`). Groups in this order: Check in rekordbox, Missing files, Is this the same song?, Duplicates, Upgrade ready, Won't play well on
     CDJs, Not found, Weak, Good lossy, Fake lossless, Other. `others`: track id -> what blocks it (a move blocked by another file, several
     files that could be it). Hidden tracks are left out unless show_hidden. "Check in rekordbox" lists every track
     with a `rekordbox_check`, hidden or not, so a track can be in two groups; chips["all"] counts each track once.
@@ -3013,9 +3024,9 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
                                          for a in missing_rule.ACTIONS},
                                       "label": missing_rule.select_all_label(len(shown))}},
              "upgrade_ready": _upgrade_all(items["upgrade_ready"], stopped),
-             "cdj": {"all": {"n": cdj_all[0], "k": cdj_all[1]},
+             "cdj": {"all": {"n": cdj_all[0], "k": cdj_all[1], "ids": group_all_ids("cdj", items["cdj"])},
                      "stopped": {"batch_id": cdj_stopped[0], "left": cdj_stopped[1]} if cdj_stopped else None}}
-    groups = [{"key": g, "label": label, "hint": hint, "items": items[g], **extra.get(g, {})}
+    groups = [{"key": g, "label": label, "hint": hint, "multi": g in MULTI_GROUPS, "items": items[g], **extra.get(g, {})}
               for g, label, hint in TODO_GROUPS if items[g] and (filt is None or g in filt)]
     empty = None
     if not chips["all"]:

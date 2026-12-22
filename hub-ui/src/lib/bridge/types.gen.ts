@@ -1124,6 +1124,8 @@ export type TodoGroupHead = {
   label: string;
   /** The group's one line. */
   hint: string;
+  /** Whether several items of the group can be selected at once. */
+  multi: boolean;
   /** The items of the group. */
   items: TodoItem[];
   /** The newest stopped batch with items left (`upgrade_ready`, `cdj`). */
@@ -1148,6 +1150,11 @@ export type CountedGroupAll = {
   m?: number;
   /** What waits for something else. */
   k: number;
+  /**
+   * The songs the group's "all" button selects, in list order: the items that are not hidden, in `cdj` only
+   * those that can run now (`n` of them).
+   */
+  ids: string[];
 };
 /** Every group but `missing_file`. `upgrade_ready` and `cdj` carry `all` and `stopped`. */
 export type CountedGroup = TodoGroupHead & {

@@ -20,7 +20,7 @@ import {
 } from './playlists';
 import type { FakeTrack } from './data';
 import {
-  alsoHint, folderCrates, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, folderCrates, groupAllIds, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { sourceHowWords } from '../../copy';
@@ -58,6 +58,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   track_decision: (id: string, e: { path: string | null; missing_since?: string }, check: TodoItem | null,
     duplicates: TodoItem[], upgrade: Upgrade | null) => trackDecision([...(check ? [check] : []), ...duplicates],
     { track_id: id, path: e.path, upgrade, missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
+  // what a To-do group's "all" button selects (V6.2, E1b1b)
+  group_all_ids: groupAllIds,
   // the words of one song's details (V6.1, E1a4)
   track_words: trackWords,
   source_how_text: sourceHowWords,

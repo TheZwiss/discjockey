@@ -4,7 +4,7 @@
 // Favourites and the user's crate switches. Words and rules are the engine's; a rule that changes there changes here.
 import type {
   Crate, Favourite, FolderState, Library, LibraryEmptyKind, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
-  PlaylistRow, PreviewAction, Quality, Sidebar, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
+  PlaylistRow, PreviewAction, Quality, Sidebar, TodoGroupKey, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
 import { fileAwayWords, foldText, qualityWords } from '../../format';
@@ -364,6 +364,13 @@ export function trackDecision(items: TodoItem[], track: Pick<TrackDetail, 'track
     }
   }
   return track.upgrade && !track.missing ? { kind: 'upgrade', item_id: track.track_id } : null;
+}
+
+/** views.MULTI_GROUPS: the groups where several items can be selected at once. */
+export const MULTI_GROUPS: TodoGroupKey[] = ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'];
+/** views.group_all_ids: the songs a counted group's "all" button selects: not hidden, in `cdj` also with no reason to wait. */
+export function groupAllIds(group: TodoGroupKey, items: TodoItem[]): string[] {
+  return items.filter((i) => !i.hidden && (group !== 'cdj' || i.aiff === null)).map((i) => i.track_id);
 }
 
 // ---------- the view's state and its empty words (views.library_state, library_empty_words; words.also_text) ----------

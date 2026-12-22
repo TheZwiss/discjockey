@@ -163,7 +163,7 @@ describe('the fake bridge: the CDJ group in To-do', () => {
     expect(shown.chips.cdj).toBe(2);
     const g = (await group('cdj'))!;
     expect(g).toMatchObject({ label: "Won't play well on CDJs", hint: 'CDJs refuse or stutter on these files', stopped: null });
-    expect(g.all).toEqual({ n: 1, k: 1 });                                  // the away file waits
+    expect(g.all).toEqual({ n: 1, k: 1, ids: ['d7-mp3'] });                  // the away file waits
     expect(g.items.map((i) => i.track_id)).toEqual(['d7-mp3', 'd7-flac']);
     expect(g.items.map((i) => [i.detail === i.cdj!.short, i.aiff, i.file_state])).toEqual([[true, null, 'here'], [true, 'away', 'offline']]);
   });
@@ -226,7 +226,7 @@ describe('the fake bridge: a file a question or a duplicate group asks about', (
     s.imp.duplicates = [{ group_id: 'dup:2-3', why: 'same_audio', files: [side(2, 'd7-dup'), side(3, null)] } as any];
     const cdj = (await group('cdj'))!;
     expect(cdj.items.map((i) => i.track_id)).toEqual(['d7-alone']);
-    expect(cdj.all).toEqual({ n: 1, k: 0 });
+    expect(cdj.all).toEqual({ n: 1, k: 0, ids: ['d7-alone'] });
     expect((await plan({ kind: 'cdj' })).total).toBe(1);
     s.imp.duplicates[0].files[1].online = false;                      // a copy is away: the group is not listed, the file is back
     expect((await group('cdj'))!.items.map((i) => i.track_id).sort()).toEqual(['d7-alone', 'd7-dup']);

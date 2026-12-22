@@ -18,6 +18,8 @@ HIDDEN_COLUMN = ("hidden", "Hidden")
 CHECK_COLUMN = ("what_to_do", "What to do")
 WILL_COLUMN, OR_COLUMN, HELD_BACK_COLUMN = ("will", "Will"), ("or", "Or don't want it"), ("held_back", "Held back")  # a missing file's `missing.will`, `missing.also.will` and `missing.words`
 GROUP_KEYS = ("key", "label", "hint", "items")  # a group's own fields besides what its items carry
+# of a group's `all`, the window's link text ("Select all · 5") and the songs that link selects (the table's own ids)
+WINDOW_ALL_KEYS = ("label", "ids")
 
 
 def _item(item: Mapping) -> dict:
@@ -56,10 +58,10 @@ def _group(group: Mapping, *, verbose: bool, show_hidden: bool, limit: int, offs
             sections.append(Section(batch["aiff_id"], table=generic.table([_item(t) for t in batch.get("tracks") or []],
                                                                          columns=columns)))
     # the group's own facts (Upgrade all's counts, the stopped batch that waits for Resume), under the group's name;
-    # `all.label` is the window's link text ("Select all · 5"), not a fact: `--verbose` and `--json` keep it
+    # the window's `all.label` and `all.ids` are no facts to read: `--verbose` and `--json` keep them
     own = {k: v for k, v in group.items() if k not in GROUP_KEYS and v is not None}
     if isinstance(own.get("all"), Mapping):
-        own["all"] = {k: v for k, v in own["all"].items() if k != "label"}
+        own["all"] = {k: v for k, v in own["all"].items() if k not in WINDOW_ALL_KEYS}
     sections += generic.rest(own, (), heading=group.get("label"), verbose=False, limit=limit, offset=offset)
     return sections
 

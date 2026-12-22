@@ -27,7 +27,7 @@ function item(id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): T
 function todo(groups: [TodoGroupKey, string[]][]): Todo {
   const chips = { all: 0, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 0, upgrade_ready: 0, not_found: 0, weak: 0, good_lossy: 0, fake: 0, other: 0 };
   return { chips, check_tracks: 0, sub: ['Nothing to do'], hidden_count: 0, show_hidden: false, empty: null, empty_text: null,
-    groups: groups.map(([key, ids]) => ({ key, label: key, hint: '', items: ids.map((id) => item(id, key)) })) };
+    groups: groups.map(([key, ids]) => ({ key, label: key, hint: '', multi: false, items: ids.map((id) => item(id, key)) })) };
 }
 function upgrade(extra: Partial<Upgrade> = {}): Upgrade {
   return { file: 'Upgrades ready/Hard_Bounce/A - x.aiff', source: 'qobuz', source_name: 'Qobuz', source_id: 'q1',
@@ -1077,7 +1077,7 @@ describe('the CDJ group (issue 33 stage D §6.3)', () => {
     expect(g.stopped).toEqual({ batch_id: 1, left: 3 });
     expect(resumeLabel(g.stopped!.left)).toBe('Resume · 3 left');
     const fresh = cdjGroup((await createFakeBridge('todo:cdj', { speed: 1000 }).todo('cdj', true)) as unknown as Todo)!;
-    expect([fresh.all, fresh.stopped]).toEqual([{ n: 5, k: 1 }, null]);
+    expect([fresh.all!.n, fresh.all!.k, fresh.stopped]).toEqual([5, 1, null]);
   });
   it('the strip says CDJs, the section its whole name', () => {
     expect(segOptions({ all: 6, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 6, upgrade_ready: 0, not_found: 0, weak: 0,

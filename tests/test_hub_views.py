@@ -1001,6 +1001,18 @@ def test_todo_groups_in_order_with_details():
     assert shown["groups"][0]["items"][0]["hidden"] is True
 
 
+def test_group_multi_says_which_groups_allow_a_selection_of_several_items():
+    """`groups[].multi`: ⇧ and ⌘ pick several items of these groups; every other group takes one pick at a time."""
+    s = state(**{**LIB["tracks"], "m": e("missing", artist="Z", title="Gone", missing_since="2026-10-01T10:00:00"),
+                 "n": e(artist="Z", title="Checked", rekordbox_check={"reason": "replaced", "since": "2026-10-01"})})
+    s["tracks"]["m"]["path"] = "Library/alpha/Z - Gone.aiff"
+    groups = views.todo(s, None, False, {"c": "blocked"}, TODAY)["groups"]
+    multi = {g["key"]: g["multi"] for g in groups}
+    assert {"rekordbox_check", "missing_file", "upgrade_ready", "not_found"} <= set(multi)
+    assert multi == {key: key in ("upgrade_ready", "rekordbox_check", "cdj", "missing_file") for key in multi}
+    assert set(views.MULTI_GROUPS) <= set(views.TODO_GROUP_KEYS)
+
+
 def test_todo_takes_a_collection_of_group_keys_never_a_bare_string():
     """`"all" in "all"` is true for a key that is only part of a word: a string must fail loudly."""
     with pytest.raises(TypeError, match="not a string"):
@@ -3310,9 +3322,9 @@ def test_a_hidden_cdj_item_is_left_out_unless_shown_and_a_filter_keeps_only_its_
 def test_the_cdj_group_carries_the_plans_counts_and_the_stopped_todo_batch():
     st = cdj_state()
     bare = cdj_group(views.todo(st, None, False, {}, TODAY))
-    assert bare["all"] == {"n": 0, "k": 0} and bare["stopped"] is None
+    assert (bare["all"]["n"], bare["all"]["k"]) == (0, 0) and bare["stopped"] is None
     out = cdj_group(views.todo(st, None, False, {}, TODAY, cdj_all=(2, 3), cdj_stopped=(9, 4)))
-    assert out["all"] == {"n": 2, "k": 3} and out["stopped"] == {"batch_id": 9, "left": 4}
+    assert (out["all"]["n"], out["all"]["k"]) == (2, 3) and out["stopped"] == {"batch_id": 9, "left": 4}
     up = next(g for g in views.todo(st, None, False, {}, TODAY, stopped=(5, 2), cdj_stopped=(9, 4))["groups"]
               if g["key"] == "upgrade_ready")
     assert up["stopped"] == {"batch_id": 5, "left": 2}  # Upgrade ready keeps its own

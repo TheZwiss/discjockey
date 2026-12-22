@@ -13,7 +13,7 @@ import {
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -1815,16 +1815,17 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   /** views.same_track_reason for a fake track: null when Same track can run now. */
   function sameTrackReason(t: FakeTrack): string | null { return sameTrackReasonOf(s, t); }
   /** the CDJ group's `all` (Convert all can do n now, k wait: the `cdj` plan's total and waiting) and its stopped batch */
-  function cdjAll() {
+  function cdjAll(rows: TodoItem[]) {
     const r = planOf(s, { kind: 'cdj' });
     const plan = 'plan' in r ? r.plan : null;
-    return { all: { n: plan?.total ?? 0, k: plan?.waiting.reduce((n, w) => n + w.n, 0) ?? 0 }, stopped: stoppedBatch('todo:') };
+    return { all: { n: plan?.total ?? 0, k: plan?.waiting.reduce((n, w) => n + w.n, 0) ?? 0, ids: groupAllIds('cdj', rows) },
+      stopped: stoppedBatch('todo:') };
   }
   function upgradeAll(rows: TodoItem[]) {
     const mine = rows.filter((r) => !r.hidden);
     const stopped = stoppedBatch(undefined, ['upgrade']);
     return { all: { n: mine.filter((r) => r.same_track === null).length, m: mine.filter((r) => r.same_track === 'needs_choice').length,
-      k: mine.filter((r) => r.same_track && r.same_track !== 'needs_choice').length },
+      k: mine.filter((r) => r.same_track && r.same_track !== 'needs_choice').length, ids: groupAllIds('upgrade_ready', rows) },
       stopped };
   }
 
@@ -1911,8 +1912,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     for (const d of duplicateItems(s)) { items.duplicate.push(d); chips.duplicate++; counted.add(d.track_id); }
     chips.all = counted.size;
     const groups = order.filter((k) => items[k].length && (everything || wanted.includes(k)))
-      .map((k) => ({ key: k, label: LABELS[k][0], hint: LABELS[k][1], items: items[k],
-        ...(k === 'upgrade_ready' ? upgradeAll(items[k]) : {}), ...(k === 'cdj' ? cdjAll() : {}),
+      .map((k) => ({ key: k, label: LABELS[k][0], hint: LABELS[k][1], multi: MULTI_GROUPS.includes(k), items: items[k],
+        ...(k === 'upgrade_ready' ? upgradeAll(items[k]) : {}), ...(k === 'cdj' ? cdjAll(items[k]) : {}),
         ...(k === 'missing_file' ? missingAll(items[k]) : {}) })) as Todo['groups'];
     const TODO_EMPTY: Record<string, string | undefined> = { all_lossless: 'Everything is lossless.',
       all_hidden: 'Only hidden tracks are left.', nothing_here: 'Nothing here.' };  // words.TODO_EMPTY

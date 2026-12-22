@@ -23,8 +23,9 @@ from .layout import Page, Row, Section, Table
 DEFAULT_LIMIT = 200
 TEXT = "_text"
 # fields only `--verbose` prints: a record's revision, and words for the window only that repeat what a command prints
-# already (a problem's `said` and `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence)
-VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text"})
+# already (a problem's `said` and `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence),
+# or say how the window selects (a To-do group's `multi`)
+VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"})
 # fields that are not printed when they say the `message` of the same object word for word
 REPEATS_MESSAGE = frozenset({"blocked_text"})
 

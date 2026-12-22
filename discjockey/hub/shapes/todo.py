@@ -532,6 +532,7 @@ class TodoGroupHead(TypedDict):
     """What every To-do group has."""
     label: Annotated[str, F("The group's name.")]
     hint: Annotated[str, F("The group's one line.")]
+    multi: Annotated[bool, F("Whether several items of the group can be selected at once.", shown=False)]
     items: Annotated[list[TodoItem], F("The items of the group.")]
     stopped: NotRequired[Annotated[TodoGroupStopped | None, F("The newest stopped batch with items left "
                                                               "(`upgrade_ready`, `cdj`).")]]
@@ -552,6 +553,8 @@ class CountedGroupAll(TypedDict):
     n: Annotated[int, F("What can run now.")]
     m: NotRequired[Annotated[int, F("`upgrade_ready` only: what needs a choice.")]]
     k: Annotated[int, F("What waits for something else.")]
+    ids: Annotated[list[str], F("The songs the group's \"all\" button selects, in list order: the items that are not "
+                                "hidden, in `cdj` only those that can run now (`n` of them).", shown=False)]
 
 
 @shape

@@ -1039,7 +1039,10 @@ class HubApi:
         rows = [] if count_only else self._aiff_batches()
         checked = {} if count_only else self._checked_batches(state)
         # Convert all's counts: what the CDJ plan can run now and what waits (only a page that shows the group asks)
-        cdj_plan = self._cdj_plan(state, away, decided, running) if members and (filt is None or "cdj" in filt) else None
+        cdj_plan = None
+        if members and (filt is None or "cdj" in filt):
+            gone = {k: present[k] for k in members if present[k] != "here"}
+            cdj_plan = self._cdj_plan(state, away, decided, gone, running)
         # where a missing file was (the Missing files group's words); the sidebar's count needs none
         where = None
         if not count_only and any(file_missing(e) for e in state["tracks"].values()):
@@ -1058,18 +1061,20 @@ class HubApi:
         return views.sites(state, pf.load(self._paths.playlists_file).rows, self._records_and_folders()[1]).place
 
     def _cdj_plan(self, state: dict, away: Mapping[str, str], decided: frozenset[str] | set[str],
-                  running: bool | None = None) -> plans.AiffPlan:
+                  gone: Mapping[str, str], running: bool | None = None) -> plans.AiffPlan:
         """The `cdj` scope's plan for To-do, remembered on the records' generation (every write of songs, files or
-        decisions bumps it), rekordbox's cache key (`_rekordbox_status`: master.db's change, whether it runs) and the
-        folders away now: a To-do read that changed none of them opens no library of rekordbox's again. A state that
-        carries no generation is planned every time. `decided`: `views.decided_songs`, which the plan leaves out.
+        decisions bumps it), rekordbox's cache key (`_rekordbox_status`: master.db's change, whether it runs), the
+        folders away now and the group's files that are not there now (`gone`: song key -> `batches.present`'s answer;
+        a file can go or come back before any scan notices, and the head's `n` must count what the rows say): a To-do
+        read that changed none of them opens no library of rekordbox's again. A state that carries no generation is
+        planned every time. `decided`: `views.decided_songs`, which the plan leaves out.
         `running`: whether rekordbox runs, when the caller (`_todo`) has asked already: the plan reuses it."""
         self._rekordbox_status(running)  # first: it refreshes the key below
         with self._lock:
             rb_key = self._rb_cache[0] if self._rb_cache else None
             last = self._cdj_cache
         generation = state.get("generation")
-        key = ((generation, rb_key, tuple(sorted(away.items())), tuple(sorted(decided)))
+        key = ((generation, rb_key, tuple(sorted(away.items())), tuple(sorted(decided)), tuple(sorted(gone.items())))
                if generation is not None else None)
         if key is not None and last is not None and last[0] == key:
             return last[1]

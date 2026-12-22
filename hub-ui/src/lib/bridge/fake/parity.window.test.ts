@@ -8,6 +8,7 @@ import {
   NOT_FOUND_WORD, alsoHint, fileName, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, placeLine,
   playable, playlistCell, playlistsLine, rowDim, rowInTodo, rowTitleTip, segOptions, shortUrl, subtitleParts, titleNote, waitWords,
 } from '../../../pages/library/libraryModel';
+import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP, detailLine, problemCopy, sentence, sourceHowWords } from '../../copy';
 import { readBlockIn, readNeedsSetupIn, type ReadBlock } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, SetupStatus, TrackDetail } from '../types';
@@ -132,6 +133,9 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     decisionFor([...(check ? [check] : []), ...duplicates] as Parameters<typeof decisionFor>[0],
       { track_id: id, path: e.path, upgrade: upgrade as TrackDetail['upgrade'],
         missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
+  // what a To-do group's "all" button selects (V6.2, E1b1b): the window says item keys (`<group>/<song>`)
+  group_all_ids: (group: string, items: Obj[]) =>
+    (group === 'cdj' ? cdjAllKeys : upgradeAllKeys)({ items } as never).map((k) => k.slice(group.length + 1)),
   // the words of one song's details (V6.1, E1a4): the window says "" for a fact that isn't there, the engine null; the
   // window's "–" for a song in no playlist is its own (the engine says null and `in_playlists` tells)
   track_words: (t: Obj) => ({

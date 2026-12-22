@@ -716,7 +716,7 @@ def test_the_todo_group_counts_are_the_cdj_plans_and_its_items_are_the_plans_ite
     group = next(g for g in views.todo(state, None, False, {}, date(2026, 11, 13), away={"/Volumes/Nowhere Drive": "unmounted"},
                                     cdj_all=views.cdj_counts(plan.to_dict()))["groups"] if g["key"] == "cdj")
     assert views.cdj_counts(plan.to_dict()) == (plan.total, sum(w["n"] for w in plan.waiting)) == (1, 2)
-    assert group["all"] == {"n": plan.total, "k": 2}
+    assert group["all"] == {"n": plan.total, "k": 2, "ids": [i.track for i in plan.items]}
     assert {i["track_id"] for i in group["items"]} == set(cdj.group_members(state)) == {"wavpack", "aac", "hidden"}
     assert {i["track_id"] for i in group["items"] if i["aiff"] is None} == {i.track for i in plan.items} == {"hidden"}
 

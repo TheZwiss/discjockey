@@ -4401,6 +4401,11 @@
           "type": "string",
           "x-shown": true
         },
+        "multi": {
+          "description": "Whether several items of the group can be selected at once.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "stopped": {
           "anyOf": [
             {
@@ -4417,6 +4422,7 @@
       "required": [
         "label",
         "hint",
+        "multi",
         "items",
         "key"
       ],
@@ -4426,6 +4432,14 @@
       "additionalProperties": false,
       "description": "`all` of a counted group. `upgrade_ready`: Upgrade all's counts (Same track can run `n` / the edit needs a choice `m` / waits for something else `k`). `cdj`: what Convert all can do now `n` and what waits `k`, no `m`.",
       "properties": {
+        "ids": {
+          "description": "The songs the group's \"all\" button selects, in list order: the items that are not hidden, in `cdj` only those that can run now (`n` of them).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
         "k": {
           "description": "What waits for something else.",
           "type": "integer",
@@ -4444,7 +4458,8 @@
       },
       "required": [
         "n",
-        "k"
+        "k",
+        "ids"
       ],
       "type": "object"
     },
@@ -10204,6 +10219,11 @@
           "type": "string",
           "x-shown": true
         },
+        "multi": {
+          "description": "Whether several items of the group can be selected at once.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "stopped": {
           "anyOf": [
             {
@@ -10220,6 +10240,7 @@
       "required": [
         "label",
         "hint",
+        "multi",
         "items",
         "key"
       ],
@@ -18809,6 +18830,11 @@
           "type": "string",
           "x-shown": true
         },
+        "multi": {
+          "description": "Whether several items of the group can be selected at once.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "stopped": {
           "anyOf": [
             {
@@ -18825,6 +18851,7 @@
       "required": [
         "label",
         "hint",
+        "multi",
         "items"
       ],
       "type": "object"

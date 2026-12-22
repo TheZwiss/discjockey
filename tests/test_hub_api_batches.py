@@ -125,13 +125,13 @@ def test_busy_rekordbox_lock_is_a_busy_problem_with_the_batch(hub):
 def test_upgrade_all_takes_what_the_list_counts_and_starts_as_upgrade_all(hub):
     lib, rb, api, rec = hub(["mp3", "aiff", "stale"])
     ready = group(api, "upgrade_ready")
-    assert ready["all"] == {"n": 2, "m": 1, "k": 0} and ready["stopped"] is None
+    assert ready["all"] == {"n": 2, "m": 1, "k": 0, "ids": lib.tracks} and ready["stopped"] is None
     assert [i["same_track"] for i in ready["items"]] == [None, None, "needs_choice"]
     f = wait_job(api, rec, api.upgrade_all())
     assert f.ok and f.kind == "upgrade_batch" and (f.result["total"], f.result["done"]) == (2, 2)
     with db.connect(lib.paths.db_file) as conn:
         assert db.aiff_batch(conn, f.result["batch"]).started_by == "upgrade_all"
-    assert group(api, "upgrade_ready")["all"] == {"n": 0, "m": 1, "k": 0}
+    assert group(api, "upgrade_ready")["all"] == {"n": 0, "m": 1, "k": 0, "ids": [lib.tracks[2]]}
     assert window(api.upgrade_all()) == {"ok": False, "kind": "refused", "message": "None of these can be upgraded right now."}
 
 
@@ -223,7 +223,7 @@ def test_an_unreadable_library_blocks_same_track_for_other_formats_only(tmp_path
     ups = [api.track(t)["track"]["upgrade"] for t in lib.tracks]
     assert [(u["swap_possible"], u["why_not"]) for u in ups] == [(False, "rekordbox_unreadable"), (True, None)]
     assert ups[0]["rekordbox"]["state"] == "unreadable"
-    assert group(api, "upgrade_ready")["all"] == {"n": 1, "m": 0, "k": 1}
+    assert group(api, "upgrade_ready")["all"] == {"n": 1, "m": 0, "k": 1, "ids": lib.tracks}
 
 
 def test_the_rekordbox_state_is_read_once_per_change_of_master_db(hub, monkeypatch):

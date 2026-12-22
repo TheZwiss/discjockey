@@ -73,6 +73,11 @@ def cdj_group(api):
     return group(api, "cdj")
 
 
+def head_counts(api):
+    """The head's numbers (`all` without its `ids`, which `cdj_all_is_what_convert_all_converts` pins)."""
+    return {k: v for k, v in cdj_group(api)["all"].items() if k != "ids"}
+
+
 def set_rate(lib, i, rate):
     """File i's stored rate: 192 kHz is a file the club players refuse (the CDJ group)."""
     with db.connect(lib.paths.db_file) as conn:
@@ -256,7 +261,7 @@ def test_the_cdj_group_counts_and_convert_all_runs_it(hub):
     set_kbps(lib, 1, 400)
     group = cdj_group(api)
     assert [i["track_id"] for i in group["items"]] == [lib.tracks[0], lib.tracks[1]]
-    assert group["all"] == {"n": 2, "k": 0} and group["stopped"] is None
+    assert group["all"] == {"n": 2, "k": 0, "ids": lib.tracks[:2]} and group["stopped"] is None
     f = wait_job(api, rec, api.make_aiff({"kind": "cdj"}))
     assert f.ok
     row = batch_row(lib, f.result["batch"])
@@ -270,8 +275,8 @@ def test_the_cdj_group_opens_rekordbox_only_when_something_it_depends_on_changed
     reads = []
     real = aiff_plan.read_plan
     monkeypatch.setattr(aiff_plan, "read_plan", lambda *a, **kw: reads.append(1) or real(*a, **kw))
-    assert cdj_group(api)["all"] == {"n": 2, "k": 0} and len(reads) == 1
-    assert cdj_group(api)["all"] == {"n": 2, "k": 0} and api.todo("cdj")["chips"]["cdj"] == 2
+    assert head_counts(api) == {"n": 2, "k": 0} and len(reads) == 1
+    assert head_counts(api) == {"n": 2, "k": 0} and api.todo("cdj")["chips"]["cdj"] == 2
     api.todo("all", True)
     assert len(reads) == 1                                    # three more To-do reads, no library opened again
     api.sidebar()
@@ -291,7 +296,7 @@ def test_a_todo_read_with_the_cdj_group_asks_whether_rekordbox_runs_once(hub):
     set_kbps(lib, 1, 400)
     calls = []
     api._svc.rekordbox_running = lambda: calls.append(1) or box.running
-    assert cdj_group(api)["all"] == {"n": 2, "k": 0}          # the plan is made now: the library is looked up
+    assert head_counts(api) == {"n": 2, "k": 0}          # the plan is made now: the library is looked up
     assert len(calls) == 1
 
 
@@ -304,7 +309,7 @@ def test_a_cdj_file_in_a_duplicate_group_is_in_the_duplicate_group_only_until_it
     dup = group(api, "duplicate")
     assert [g["key"] for g in out["groups"]] == ["duplicate", "cdj"]
     assert [i["track_id"] for i in cdj_group(api)["items"]] == [lib.tracks[2]]        # not the two copies
-    assert cdj_group(api)["all"] == {"n": 1, "k": 0}          # the head counts what the rows hold
+    assert head_counts(api) == {"n": 1, "k": 0}          # the head counts what the rows hold
     assert api.aiff_plan({"kind": "cdj"})["plan"]["total"] == 1
     assert out["chips"]["all"] == 2 and api.sidebar()["todo"] == 2          # the group and the lone file, each once
     f = wait_job(api, rec, api.make_aiff({"kind": "cdj"}))
@@ -314,7 +319,7 @@ def test_a_cdj_file_in_a_duplicate_group_is_in_the_duplicate_group_only_until_it
                                                     [s["path"] for s in dup["items"][0]["pair"]["files"]]))
     assert answer.ok
     assert [i["track_id"] for i in cdj_group(api)["items"]] == [lib.tracks[0], lib.tracks[1]]   # decided: they are in
-    assert cdj_group(api)["all"] == {"n": 2, "k": 0}
+    assert head_counts(api) == {"n": 2, "k": 0}
 
 
 def test_the_cdj_groups_rows_and_head_agree_on_what_can_run_now(hub):
@@ -325,14 +330,37 @@ def test_the_cdj_groups_rows_and_head_agree_on_what_can_run_now(hub):
     group = cdj_group(api)
     rows = {i["track_id"]: i["aiff"] for i in group["items"]}
     assert rows == {lib.tracks[0]: None, lib.tracks[1]: "file_missing"}
-    assert group["all"] == {"n": sum(why is None for why in rows.values()), "k": sum(why is not None for why in rows.values())}
+    assert group["all"] == {"n": 1, "k": 1, "ids": [lib.tracks[0]]}
+
+
+def cdj_all_is_what_convert_all_converts(api) -> list[str]:
+    """The group's `all.ids`, checked against the `cdj` plan (what `aiff convert --cdj` runs) and the head's `n`."""
+    head = cdj_group(api)["all"]
+    assert head["ids"] == [i["track"] for i in api.aiff_plan({"kind": "cdj"})["plan"]["items"]]
+    assert len(head["ids"]) == head["n"]
+    return head["ids"]
+
+
+def test_convert_alls_songs_are_the_cdj_plans_also_when_a_file_goes_or_comes_back_unscanned(hub):
+    lib, box, api, rec = hub(["mp3", "mp3_free", "chain"])
+    for i in (0, 1, 2):
+        set_kbps(lib, i, 400)
+    wait_job(api, rec, api.hide([lib.tracks[2]], True))
+    assert cdj_all_is_what_convert_all_converts(api) == lib.tracks[:2]        # a hidden song is not Convert all's
+    gone = lib.paths.root / lib.olds[1]
+    kept = gone.read_bytes()
+    gone.unlink()                                                             # no scan has seen it go
+    assert cdj_all_is_what_convert_all_converts(api) == [lib.tracks[0]]
+    assert cdj_group(api)["all"]["k"] == 1
+    gone.write_bytes(kept)                                                    # and it is back, unscanned
+    assert cdj_all_is_what_convert_all_converts(api) == lib.tracks[:2]
 
 
 def test_a_stopped_convert_all_is_the_cdj_groups_resume(hub):
     lib, box, api, rec = hub(["mp3", "mp3_free"], running=True)
     set_kbps(lib, 0, 400)
     set_kbps(lib, 1, 400)
-    assert cdj_group(api)["all"] == {"n": 2, "k": 0}
+    assert head_counts(api) == {"n": 2, "k": 0}
     f = wait_job(api, rec, api.make_aiff({"kind": "cdj"}))
     assert (f.ok, f.problem) == (False, "rekordbox_open")
     assert cdj_group(api)["stopped"] == {"batch_id": f.result["batch"], "left": 2}
