@@ -711,8 +711,8 @@ def settings_rows(status: Mapping, downloads: Mapping, spotify: Mapping, update:
         "music": {"ok": ("good", "good"), "missing": ("problem", "default")}.get(music["state"], ("none", "default")),
         "upgrades": ("good" if status["auto_upgrade"] else "none", "default"),
         "programs": (tools_tone(status["tools"]), "default"),
-        "about": ("none", "default"),
-        "reports": ("none", "default"),
+        "about": (None, "default"),  # no state to mark, unlike `none`, which draws the ring of "not set up"
+        "reports": (None, "default"),
     }
     rows = []
     for row in SETTINGS_ROW_ORDER:

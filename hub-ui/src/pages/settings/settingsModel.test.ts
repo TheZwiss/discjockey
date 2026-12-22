@@ -87,14 +87,14 @@ describe('the Watched folders row', () => {
 
   it("says this window's own import by the newest event's text", () => {
     expect(foldersRowLine(own('Reading tags · 340 of 1,500'), status('running', 'Reading tags · 300 of 1,500'), sent))
-      .toEqual({ tone: 'none', text: 'Reading tags · 340 of 1,500' });
+      .toEqual({ tone: null, text: 'Reading tags · 340 of 1,500' });
   });
   it("says the engine's line between the import's start and its first event, not a skeleton", () => {
-    expect(foldersRowLine(own(), status('running', 'Looking for files…'), sent)).toEqual({ tone: 'none', text: 'Looking for files…' });
+    expect(foldersRowLine(own(), status('running', 'Looking for files…'), sent)).toEqual({ tone: null, text: 'Looking for files…' });
   });
   it("says another process's import too (this window holds no job for it)", () => {
     expect(foldersRowLine(null, status('running', 'Reading tags · 12 of 90'), sent))
-      .toEqual({ tone: 'none', text: 'Reading tags · 12 of 90' });
+      .toEqual({ tone: null, text: 'Reading tags · 12 of 90' });
     expect(foldersRowLine(snap('sync', true), status('running', 'Reading tags · 12 of 90'), sent).text).toBe('Reading tags · 12 of 90');
   });
   it('is the sent row when no import runs, whatever an old job holds', () => {

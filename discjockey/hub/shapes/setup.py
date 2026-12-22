@@ -193,7 +193,8 @@ SettingsRowId = alias(
 class SettingsRowLine(TypedDict):
     """One row of the Settings list: its mark, its line and the colour of its panel's card."""
     id: Annotated[SettingsRowId, F("The row.")]
-    tone: Annotated[StateTone, F("The row's mark; `none` for no mark (About, Reports).")]
+    tone: Annotated[StateTone | None, F("The row's mark; `none` is the dashed ring of something not set up; null: the row "
+                                        "has no mark (About, Reports, a running import).")]
     line_text: Annotated[str, F("The one line the row says about its state (words.settings_row_line).")]
     card_tone: Annotated[CardTone, F("The colour of the row's panel card; `default` where the panel has no state card.",
                                      shown=False)]

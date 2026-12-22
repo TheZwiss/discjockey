@@ -233,8 +233,8 @@ export function settingsRows(
       : music.state === 'missing' ? { tone: 'problem', card_tone: 'default' } : { tone: 'none', card_tone: 'default' },
     upgrades: { tone: status.auto_upgrade ? 'good' : 'none', card_tone: 'default' },
     programs: { tone: toolsTone(status.tools), card_tone: 'default' },
-    about: { tone: 'none', card_tone: 'default' },
-    reports: { tone: 'none', card_tone: 'default' },
+    about: { tone: null, card_tone: 'default' },
+    reports: { tone: null, card_tone: 'default' },
   };
   const rows: SettingsRowLine[] = [];
   for (const id of ROW_ORDER) {

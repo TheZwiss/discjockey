@@ -15214,8 +15214,15 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/StateTone",
-          "description": "The row's mark; `none` for no mark (About, Reports).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateTone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The row's mark; `none` is the dashed ring of something not set up; null: the row has no mark (About, Reports, a running import).",
           "x-shown": true
         }
       },

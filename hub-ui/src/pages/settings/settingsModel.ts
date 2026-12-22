@@ -49,7 +49,8 @@ export function cardJob(job: JobSnap | null, kind: 'setup_spotify_login' | 'upda
   return job.running ? { id: job.id, running: true } : { id: job.id, running: false, finished: job.finished };
 }
 
-/** A row of the list as it draws: its mark and line. `null` mark and an empty line: not read yet (the row shows a skeleton). */
+/** A row of the list as it draws: its mark and line. A `null` mark draws none (`none` is the dashed ring of "not set up");
+ *  an empty line: not read yet (the row shows a skeleton). */
 export type RowLine = { tone: StateTone | null; text: string };
 /** A row as the engine sent it (`setup_status`' `rows`). */
 export function rowLine(sent: SettingsRowLine | null | undefined): RowLine {
@@ -61,7 +62,7 @@ export function rowLine(sent: SettingsRowLine | null | undefined): RowLine {
 export function foldersRowLine(job: JobSnap | null, status: ImportStatus | null, sent: SettingsRowLine | null | undefined): RowLine {
   if (status?.state !== 'running') return rowLine(sent);
   const live = job?.kind === 'import' && job.running ? job.last?.ImportProgress?.text : null;
-  return { tone: 'none', text: live || status.state_text || '' };
+  return { tone: null, text: live || status.state_text || '' };
 }
 
 /** How Update download tools or Go back ended, as the card shows it: the engine's lines (`lines_text`) or the problem's

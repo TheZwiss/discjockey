@@ -1329,7 +1329,7 @@ The cases of the area are `tests/fixtures/parity/settings.json` (`account_view`,
 
 The Settings list (V6.11, second half; `setup_status()` / `setup status`): `rows` is one `SettingsRowLine` for every row
 of `SettingsRowId` but `folders` (its line counts a running import live, so the window reads it from
-`watched_folders().row`, or the live import line while one runs), in order: its `tone` (the mark, `StateTone`: `none` for no mark, as About and Reports), `line_text` and `card_tone` (the colour of
+`watched_folders().row`, or the live import line while one runs), in order: its `tone` (the mark, `StateTone`: `none` is the dashed ring of something not set up; null where the row has no mark: About, Reports, and the live import line), `line_text` and `card_tone` (the colour of
 its panel's card, `default` where the panel has no state card). The download rows say what `downloads_view()` says of the
 same sources, Spotify's row `spotify.row_text`. `attention` is the row `#/settings` opens: the first row (never `folders`)
 whose mark is `problem` or `warn`, else `qobuz`. The status reads the library's records for the rows, and falls back to

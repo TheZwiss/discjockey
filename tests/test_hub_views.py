@@ -3467,7 +3467,9 @@ def test_the_settings_list_leaves_out_the_watched_folders_and_opens_at_the_first
     assert got["attention"] == "soundcloud"  # before Programs, which is missing too
     assert {r["id"]: r["line_text"] for r in got["rows"]}["programs"] == "deno missing"
     assert {r["id"]: r["tone"] for r in got["rows"]}["programs"] == views.tools_tone(status["tools"]) == "problem"
-    assert got["rows"][-1] == {"id": "reports", "tone": "none", "line_text": "3 sync reports", "card_tone": "default"}
+    marks = {r["id"]: r["tone"] for r in got["rows"]}
+    assert (marks["qobuz"], marks["about"], marks["reports"]) == ("none", None, None)  # a ring for "not set up", no mark else
+    assert got["rows"][-1] == {"id": "reports", "tone": None, "line_text": "3 sync reports", "card_tone": "default"}
     quiet = views.settings_rows({**status, "tools": {**status["tools"], "deno": True}}, {**downloads, "soundcloud": source},
                                 spotify, update, 0, "/Users/you")
     assert quiet["attention"] == "qobuz"

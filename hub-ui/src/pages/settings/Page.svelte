@@ -112,7 +112,7 @@
             label={ROW_NAMES[r]} />{:else}<span class="glyph" class:heavy={'heavy' in l && l.heavy}>{l.glyph}</span>{/if}{/snippet}
           {#snippet name()}{ROW_NAMES[r]}{/snippet}
           {#snippet sub()}{#if line.text}{line.text}{:else}<Skeleton height={10} width="140px" />{/if}{/snippet}
-          {#snippet trailing()}{#if line.tone && line.tone !== 'none'}<StatusMark tone={line.tone} />{/if}{/snippet}
+          {#snippet trailing()}{#if line.tone}<StatusMark tone={line.tone} />{/if}{/snippet}
         </ListRow>
       {/each}
     {/each}

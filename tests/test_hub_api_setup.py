@@ -203,7 +203,7 @@ def test_setup_status_without_a_music_folder_says_the_settings_rows(tmp_path):
     assert [r["id"] for r in status["rows"]] == ["qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music",
                                                   "upgrades", "programs", "about", "reports"]  # no `folders`: its line is live
     assert (rows["music"]["line_text"], rows["music"]["tone"]) == ("not chosen", "none")
-    assert rows["reports"]["line_text"] == "no reports yet" and rows["reports"]["tone"] == "none"
+    assert rows["reports"]["line_text"] == "no reports yet" and rows["reports"]["tone"] is None
     assert status["reports_text"] == "No reports yet"
     assert rows["about"]["line_text"].startswith(discjockey.__version__)
     assert status["attention"] == "spotify"  # a Spotify that is not set up needs the user first

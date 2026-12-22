@@ -1352,7 +1352,7 @@ describe('setup_status: the Settings list', () => {
       'programs', 'about', 'reports']);
     expect(r.rows.find((x) => x.id === 'spotify')).toEqual({ id: 'spotify', tone: 'good', line_text: 'connected as DJ One', card_tone: 'good' });
     expect(r.rows.find((x) => x.id === 'music')).toMatchObject({ tone: 'good', line_text: '~/Music/Discjockey', card_tone: 'good' });
-    expect(r.rows.find((x) => x.id === 'about')).toMatchObject({ tone: 'none', line_text: '1.0.0 · up to date' });
+    expect(r.rows.find((x) => x.id === 'about')).toMatchObject({ tone: null, line_text: '1.0.0 · up to date' });
     expect(r.attention).toBe('qobuz');
   });
   it('opens at the first row that needs the user', async () => {

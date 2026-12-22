@@ -3611,8 +3611,11 @@ export const SETTINGS_ROWS: readonly SettingsRowId[] = [
 export type SettingsRowLine = {
   /** The row. */
   id: SettingsRowId;
-  /** The row's mark; `none` for no mark (About, Reports). */
-  tone: StateTone;
+  /**
+   * The row's mark; `none` is the dashed ring of something not set up; null: the row has no mark (About,
+   * Reports, a running import).
+   */
+  tone: StateTone | null;
   /** The one line the row says about its state (words.settings_row_line). */
   line_text: string;
   /** The colour of the row's panel card; `default` where the panel has no state card. */
