@@ -7,6 +7,7 @@
   import { markReady } from '../ready';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
+  import { toDoWords } from '../bridge/fake/library';
   import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
@@ -40,9 +41,12 @@
   const NAV_NAMES = { dashboard: 'Dashboard', sync: 'Sync', todo: 'To-do', playlists: 'Playlists', limits: 'Download limits',
     library: 'Library', settings: 'Settings' } as const;
   // SummaryStrip: a collection's summary in each state (the counts add up like the mockup's Rekordbox Library)
-  const strip = (o: Partial<Library['summary']> = {}): Library['summary'] => ({ tracks: 472, lossless_share: 290 / 460,
-    by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 }, upgrades_ready: 6, to_do: 41,
-    not_lossless: 170, ...o });
+  const strip = (o: Partial<Library['summary']> = {}): Library['summary'] => {
+    const sum = { tracks: 472, lossless_share: 290 / 460,
+      by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 }, upgrades_ready: 6, to_do: 41,
+      not_lossless: 170, ...o };
+    return { ...sum, ...toDoWords(sum.to_do, sum.not_lossless) };
+  };
   const STRIPS: [string, Library['summary'] | null, number][] = [
     ['fewer in To-do: files of your own in no playlist and hidden tracks aren\'t (tooltip)', strip(), 900],
     ['all in To-do, a big library', strip({ tracks: 5318, lossless_share: 3776 / 5306, upgrades_ready: 9, to_do: 1530,

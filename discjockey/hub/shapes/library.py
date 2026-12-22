@@ -7,8 +7,8 @@ read the playlists, start a sync, save a limit or scan the library. The meanings
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import (Action, ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, MarkTone, PlaylistService,
-                     ProblemKind, ProblemWords, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, Which)
+from .common import (Action, ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, LibrarySort, MarkTone,
+                     PlaylistService, ProblemKind, ProblemWords, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, Which)
 from .kernel import F, alias, shape
 from .todo import AutoUpgradeBlock, FileState, TrackLink
 
@@ -385,6 +385,8 @@ class Favourite(TypedDict):
                                         "is.")]
     dim: Annotated[bool, F("A playlist that is switched off is dimmed; a folder never is.")]
     dim_text: Annotated[str | None, F("Why the row is dimmed (\"switched off\"); null when it isn't.")]
+    hidden: Annotated[bool, F("A crate that is hidden from the sidebar: it has no Sync switch of its own and goes with "
+                              "its folder. False for everything else.", shown=False)]
     reveal_path: Annotated[str | None, F("What `reveal` opens in Finder: a playlist's and a Library folder's place in the music folder, an import folder's or crate's path; null while there is nothing to show (the folder is away, or a playlist has none yet).", shown=False)]
     around: Annotated[list[FolderRef], F("The folders it lies in, outer to inner: its watched folder, then the shown "
                                          "crates that hold it. Empty for all but a crate.", shown=False)]
@@ -887,6 +889,12 @@ class LibrarySummary(TypedDict):
     upgrades_ready: Annotated[int, F("Better versions waiting.")]
     to_do: Annotated[int, F("The view's files with something to do for their own state, not hidden (To-do's groups; "
                             "an open \"same song\" question doesn't count).")]
+    to_do_text: Annotated[str | None, F(
+        "Beside \"Not lossless yet\": how many of those are in To-do (\"all in To-do\", \"41 in To-do\", \"none in "
+        "To-do\"; To-do's songs beyond the not lossless ones don't count); null when `not_lossless` is 0.")]
+    to_do_tip_text: Annotated[str | None, F(
+        "Why fewer of them are in To-do than are not lossless (files of your own in no playlist and hidden tracks "
+        "aren't); null when all are, or none is not lossless.")]
     not_lossless: Annotated[int, F("The checked files that are not lossless (good lossy + weak + fake).")]
 
 
@@ -932,10 +940,15 @@ class Library(TypedDict):
     chips: Annotated[dict[str, int], F("The row count of each `LibraryFilter` (`all` counts every row the table "
                                        "lists, a read playlist's songs without a file too, never `also`).")]
     rows: Annotated[list[LibraryRow], F("The rows of the view, searched and filtered.")]
+    sort: Annotated[LibrarySort, F(
+        "The order of `rows` and `also`, `-` in front for descending: the one asked for, else the view's default "
+        "(`order` in a playlist, `artist` elsewhere; `order` never outside a playlist).")]
     also: Annotated[list[LibraryRow] | None, F("A playlist view: the files in the playlist's own Library folder whose "
                                                "song the playlist does not hold, by artist then title; null "
                                                "elsewhere.")]
     also_text: Annotated[str | None, F("The hint beside \"Also in this folder\"; null without `also` rows.")]
+    also_count_text: Annotated[str | None, F("How many rows `also` lists (\"1,240\"), for the section's head; null "
+                                             "without `also` rows.")]
     header_subtitle: Annotated[list[str], F(
         "The page's second line, most important part first: `subtitle`, but a read playlist's count says \"13 of 18 "
         "downloaded\" while the view has no file, and leaves the header while it has one (the filter strip says it "

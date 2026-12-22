@@ -4,11 +4,11 @@ import type {
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
   DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
   PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy,
-  RekordboxCheckView,
+  RekordboxCheckView, Cutoff,
 } from '../types';
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
-import { cutoffStat } from '../../format';
+import { fileFormat } from '../../format';
 import { notConnected, readWords } from './problemWords';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
@@ -296,12 +296,19 @@ export function qualityLabel(t: FakeTrack): string {
   if (q === 'fake') return `FAKE · ${khz(t.cutoff_hz ?? 16000)}`;
   return t.cutoff_hz ? khz(t.cutoff_hz) : 'LOSSY';
 }
-/** views.cutoff_text: the cutoff in words, as the stat card says it (null for a lossless or missing file and for a sound
- *  not checked yet). */
-export function cutoffText(t: FakeTrack): string | null {
-  const c = cutoffStat({ status: t.status, cutoff_hz: t.cutoff_hz, sound_checked: !t.unchecked, path: pathOf(t) });
-  return c ? (c.value ? `${c.value} kHz · ${c.label}` : c.label) : null;
+/** views.cutoff: the current file's cutoff as its stat card shows it, the number of kHz over where the highs end and
+ *  what that means (null for a lossless or missing file and for a sound not checked yet). */
+export function cutoffOf(t: { status: Status; cutoff_hz: number | null; unchecked?: boolean; path?: string | null }): Cutoff | null {
+  if (t.status === 'lossless' || t.status === 'missing' || t.unchecked) return null;
+  const value = t.cutoff_hz ? (t.cutoff_hz / 1000).toFixed(1) : null;
+  if (t.status === 'fake_lossless') {
+    const format = fileFormat(t.path);
+    return { value, label: `where the highs end · a lossy file inside ${format ? `the ${format}` : 'a lossless file'}` };
+  }
+  return { value, label: value ? 'where the highs end · lossless reaches about 22 kHz' : 'no clear edge in the highs' };
 }
+/** views.cutoff_text: `cutoffOf` as one phrase. */
+export const cutoffText = (c: Cutoff | null): string | null => (c ? (c.value ? `${c.value} kHz · ${c.label}` : c.label) : null);
 export function pathOf(t: FakeTrack): string | null {
   if (t.status === 'missing') return null;
   if (t.file) return t.file;

@@ -4606,6 +4606,34 @@
       ],
       "type": "object"
     },
+    "Cutoff": {
+      "additionalProperties": false,
+      "description": "The current file's cutoff as its stat card shows it: where the highs end.",
+      "properties": {
+        "label": {
+          "description": "What it means (\"where the highs end · lossless reaches about 22 kHz\"); a fake lossless file names the format it really is.",
+          "type": "string",
+          "x-shown": true
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The measured cutoff in kHz with one decimal (\"16.0\"; the card adds the unit); null when the analysis found no edge.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "type": "object"
+    },
     "Dashboard": {
       "additionalProperties": false,
       "description": "The start page. `ready` is null until the playlists were read; `empty` says why the page has nothing to show.",
@@ -6643,6 +6671,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "hidden": {
+          "description": "A crate that is hidden from the sidebar: it has no Sync switch of its own and goes with its folder. False for everything else.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "key": {
           "description": "`playlist:<ref>` or `folder:<path>`: what `edit_favourites` takes.",
           "type": "string",
@@ -6721,6 +6754,7 @@
         "away_text",
         "dim",
         "dim_text",
+        "hidden",
         "reveal_path",
         "around"
       ],
@@ -8334,6 +8368,18 @@
           "description": "A playlist view: the files in the playlist's own Library folder whose song the playlist does not hold, by artist then title; null elsewhere.",
           "x-shown": true
         },
+        "also_count_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many rows `also` lists (\"1,240\"), for the section's head; null without `also` rows.",
+          "x-shown": true
+        },
         "also_text": {
           "anyOf": [
             {
@@ -8544,6 +8590,11 @@
           "description": "A read playlist's songs: how many it lists and how many have a file; null elsewhere and while never read. The page words \"13 of 18 downloaded\".",
           "x-shown": true
         },
+        "sort": {
+          "$ref": "#/$defs/LibrarySort",
+          "description": "The order of `rows` and `also`, `-` in front for descending: the one asked for, else the view's default (`order` in a playlist, `artist` elsewhere; `order` never outside a playlist).",
+          "x-shown": true
+        },
         "subtitle": {
           "description": "The header's second line as parts in order of importance (the page drops the last parts first); empty when `gone`.",
           "items": {
@@ -8590,8 +8641,10 @@
         "subtitle",
         "chips",
         "rows",
+        "sort",
         "also",
         "also_text",
+        "also_count_text",
         "header_subtitle",
         "filters",
         "has_subfolders",
@@ -9175,6 +9228,30 @@
           "type": "integer",
           "x-shown": true
         },
+        "to_do_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Beside \"Not lossless yet\": how many of those are in To-do (\"all in To-do\", \"41 in To-do\", \"none in To-do\"; To-do's songs beyond the not lossless ones don't count); null when `not_lossless` is 0.",
+          "x-shown": true
+        },
+        "to_do_tip_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why fewer of them are in To-do than are not lossless (files of your own in no playlist and hidden tracks aren't); null when all are, or none is not lossless.",
+          "x-shown": true
+        },
         "tracks": {
           "description": "The songs with a file.",
           "type": "integer",
@@ -9192,6 +9269,8 @@
         "by_quality",
         "upgrades_ready",
         "to_do",
+        "to_do_text",
+        "to_do_tip_text",
         "not_lossless"
       ],
       "type": "object"
@@ -20366,6 +20445,18 @@
           "description": "The media URL of the embedded cover, else the Spotify image URL, else null (show a placeholder).",
           "x-shown": false
         },
+        "cutoff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cutoff"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The cutoff stat card; null for a lossless or missing file and for a sound not checked yet.",
+          "x-shown": true
+        },
         "cutoff_hz": {
           "anyOf": [
             {
@@ -20387,7 +20478,7 @@
               "type": "null"
             }
           ],
-          "description": "The cutoff in words, as the stat card says it (\"16.0 kHz · where the highs end · lossless reaches about 22 kHz\"); null for a lossless or missing file and for a sound not checked yet.",
+          "description": "`cutoff` as one phrase (\"16.0 kHz · where the highs end · lossless reaches about 22 kHz\"); null when it is.",
           "x-shown": true
         },
         "decision": {
@@ -20821,6 +20912,7 @@
         "sound_checked",
         "file_state",
         "place",
+        "cutoff",
         "cutoff_text",
         "isrc",
         "playlists",

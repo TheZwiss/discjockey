@@ -10,7 +10,7 @@ import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
 import { count, fileAwayWords, foldText, qualityWords } from '../../format';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
-import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm } from './playlists';
+import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm, tracksCount } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
 import { dayMonth } from './limitsWords';
 import {
@@ -279,7 +279,6 @@ function pathState(s: FakeState, t: FakeTrack): LibraryRow['file_state'] {
 
 // ---------- the sidebar (views.sidebar_rows, views.sidebar) ----------
 const SWITCHED_OFF_DIM = 'switched off';   // words.SWITCHED_OFF_DIM
-const tracksCount = (n: number): string => (n === 1 ? '1 track' : `${count(n)} tracks`);
 const songsCount = (n: number): string => (n === 1 ? '1 song' : `${count(n)} songs`);
 const awayLine = (state: FolderState): string => (state === 'here' ? '' : `\n${AWAY_WORDS[state]}`);
 const cratesTooMany = (crates: number): string =>
@@ -333,9 +332,9 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
   const pinned = new Set(favourites);
   const off = (enabled: boolean) => ({ dim: !enabled, dim_text: enabled ? null : SWITCHED_OFF_DIM });
   const folder = (target: string, name: string, n: number, path: string, state: FolderState, tip: string,
-    around: FolderRef[] = []): void => {
+    around: FolderRef[] = [], hidden = false): void => {
     targets.set(target, { kind: 'folder', name, service: null, enabled: true, count: n, path, state, tip_text: tip,
-      away_text: state === 'here' ? null : AWAY_WORDS[state], ...off(true),
+      away_text: state === 'here' ? null : AWAY_WORDS[state], ...off(true), hidden,
       reveal_path: revealPath({ kind: 'folder', path, state }), around });
   };
   const playlists: Sidebar['playlists'] = bare.map((p) => {
@@ -343,7 +342,7 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
     const tip = playlistTip(p.name, p.service, p.songs, p.enabled);
     const reveal_path = revealPath({ kind: 'playlist', name: p.name, made: !unmade.has(p.name) });
     targets.set(target, { kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
-      path: null, state: 'here', tip_text: tip, away_text: null, ...off(p.enabled), reveal_path, around: [] });
+      path: null, state: 'here', tip_text: tip, away_text: null, ...off(p.enabled), hidden: false, reveal_path, around: [] });
     return { ...p, target, tip_text: tip, ...off(p.enabled), favourite: pinned.has(target), reveal_path };
   });
   const library_folders: Sidebar['library_folders'] = libraryBare.map((f) => {
@@ -361,7 +360,7 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
       const said = (hidden: boolean) => crateTip(c.tip, c.files, w.state, w.name, hidden, w.too_many, w.crate_count);
       const key = `folder:${c.path}`;
       const around = foldersAround(folders, c.path);
-      folder(key, c.label, c.files, c.path, w.state, said(false), around);
+      folder(key, c.label, c.files, c.path, w.state, said(false), around, c.hidden);
       return { ...c, target: key, tip_text: said(c.hidden), away_text, favourite: pinned.has(key),
         reveal_path: revealPath({ kind: 'folder', path: c.path, state: w.state }), around };
     });
@@ -640,11 +639,26 @@ export function libraryFilters(chips: Library['chips'], chosen: string): Library
   return LIBRARY_FILTERS.filter((f) => f !== 'fake' || chips.fake > 0 || chosen === 'fake')
     .map((key) => ({ key, label: FILTER_STRIP[key][0], count: chips[key], dot: FILTER_STRIP[key][1] }));
 }
+/** views.applied_sort: the order a view's rows are in, the one asked for or the view's own. */
+export function appliedSort(view: LibraryView, sort: LibrarySort | null): LibrarySort {
+  const asked = sort ?? (view === 'playlist' ? 'order' : 'artist');
+  return view !== 'playlist' ? asked.replace('order', 'artist') as LibrarySort : asked;
+}
+/** words.folders_with_music: "1 folder with music", "1,240 folders with music". */
+const foldersWithMusic = (n: number): string => (n === 1 ? '1 folder with music' : `${count(n)} folders with music`);
+/** views.to_do_words: what the strip says beside "Not lossless yet" about To-do, and why fewer are in it. */
+export function toDoWords(toDo: number, notLossless: number): Pick<Library['summary'], 'to_do_text' | 'to_do_tip_text'> {
+  const m = Math.min(toDo, notLossless);
+  // with nothing that isn't lossless there is nothing to say about To-do ("· none in To-do" beside a 0 says nothing)
+  const to_do_text = notLossless === 0 ? null : m === notLossless ? 'all in To-do' : m === 0 ? 'none in To-do' : `${count(m)} in To-do`;
+  const to_do_tip_text = m < notLossless ? `${m === 0 ? 'None' : count(m)} of them in To-do: files of your own in no playlist and hidden tracks aren't` : null;
+  return { to_do_text, to_do_tip_text };
+}
 export function headerSubtitle(subtitle: string[], songs: Library['songs'], strip: boolean): string[] {
   if (!songs || subtitle.length < 2) return [...subtitle];
   if (strip) return subtitle.filter((_, i) => i !== 1);
   if (songs.listed <= songs.with_file) return [...subtitle];
-  return subtitle.map((p, i) => (i === 1 ? `${songs.with_file} of ${songs.listed} downloaded` : p));
+  return subtitle.map((p, i) => (i === 1 ? `${count(songs.with_file)} of ${count(songs.listed)} downloaded` : p));
 }
 export function folderCrates(kind: Library['folder_kind'], below: number, rows: readonly Pick<LibraryRow, 'subfolder'>[])
   : Pick<Library, 'has_subfolders' | 'too_many_text'> {
@@ -799,8 +813,8 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
       entries.push(mk(t, { subfolder: sub }));
     }
     if (folderKind === 'watched') {
-      const count = sites.crateCounts.get(nkey) ?? 0;
-      subtitle = (n) => [n, ...away, ...(count ? [plural(count, '1 folder with music', '{n} folders with music')] : []), placeWords(nkey)];
+      const crates = sites.crateCounts.get(nkey) ?? 0;
+      subtitle = (n) => [n, ...away, ...(crates ? [foldersWithMusic(crates)] : []), placeWords(nkey)];
     } else if (folderKind === 'crate') {
       const tip = [sites.roots.get(root!)!, ...nkey.slice(root!.length + 1).split('/')].join(' › ');
       subtitle = (n) => [n, ...away, tip];
@@ -815,10 +829,11 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const hasAnyFile = have.length > 0 || !!also?.length;   // before the search and the filter narrow them
   const by = byQuality(have.map((e) => e.t!));
   const counted = Object.values(by).reduce((n, c) => n + c, 0);
+  const notLossless = by.good_lossy + by.weak + by.fake;
+  const toDo = have.filter((e) => hasStateToDo(e.t, asked, s.never)).length;
   const summary = { tracks: have.length, lossless_share: counted ? Math.round((by.lossless / counted) * 10000) / 10000 : null,
     by_quality: by, upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
-    not_lossless: by.good_lossy + by.weak + by.fake,
-    to_do: have.filter((e) => hasStateToDo(e.t, asked, s.never)).length };
+    not_lossless: notLossless, to_do: toDo, ...toDoWords(toDo, notLossless) };
   // the search ignores case and accents (names.search_fold, as the engine's library search and `track find`)
   const q = searchFold(query ?? '').trim();
   const search = (list: Entry[]): Entry[] => (q ? list.filter((e) => searchFold(`${e.row.artist} ${e.row.title}`).includes(q)) : list);
@@ -829,10 +844,9 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const narrow = (list: Entry[]): Entry[] => list.filter((e) => matches(e, filter || 'all'));
   entries = narrow(entries);
   also = also && narrow(also);
-  const wanted = (sort ?? (view === 'playlist' ? 'order' : 'artist')).replace(/^-/, '');
-  const order = wanted === 'order' && view !== 'playlist' ? 'artist' : wanted;
-  const byOrder = SORTS[order] ?? SORTS.artist;
-  const sign = (sort ?? '').startsWith('-') ? -1 : 1;
+  const applied = appliedSort(view, sort);
+  const byOrder = SORTS[applied.replace(/^-/, '')] ?? SORTS.artist;
+  const sign = applied.startsWith('-') ? -1 : 1;
   const sorted = (list: Entry[]): LibraryRow[] => [...list].sort((a, b) => sign * compare(byOrder(a.row), byOrder(b.row))).map((e) => e.row);
   const rows = sorted(entries);
   const alsoRows = also && sorted(also);
@@ -841,11 +855,12 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const facts = libraryState(view, gone, readAt, files.length, have.length);
   const emptyWords = libraryEmptyWords({ view, title, empty, rows, also: alsoRows, ...facts },
     query ?? '', filter || 'all');
-  const parts = gone ? [] : subtitle(plural(have.length, '1 track', '{n} tracks'));
+  const parts = gone ? [] : subtitle(tracksCount(have.length));
   return { title, folder, view, key: shownKey, folder_kind: folderKind,
     subtitle: parts, header_subtitle: headerSubtitle(parts, songs, summary.tracks > 0), summary, chips,
-    filters: libraryFilters(chips, filter || 'all'), ...inner, rows, also: alsoRows,
-    also_text: alsoRows?.length ? alsoHint(title, facts.never_read) : null, songs, read_at: readAt, enabled, service,
+    filters: libraryFilters(chips, filter || 'all'), ...inner, rows, sort: applied, also: alsoRows,
+    also_text: alsoRows?.length ? alsoHint(title, facts.never_read) : null,
+    also_count_text: alsoRows?.length ? count(alsoRows.length) : null, songs, read_at: readAt, enabled, service,
     empty, ...emptyWords, ...facts, has_any_file: hasAnyFile };
 }
 

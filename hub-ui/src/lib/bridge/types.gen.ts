@@ -1031,6 +1031,19 @@ export type UpgradeDecision = {
 };
 /** The decision a song waits for, told apart by `kind`. */
 export type TrackDecision = CheckDecision | DuplicateDecision | UpgradeDecision;
+/** The current file's cutoff as its stat card shows it: where the highs end. */
+export type Cutoff = {
+  /**
+   * The measured cutoff in kHz with one decimal ("16.0"; the card adds the unit); null when the analysis found
+   * no edge.
+   */
+  value: string | null;
+  /**
+   * What it means ("where the highs end · lossless reaches about 22 kHz"); a fake lossless file names the
+   * format it really is.
+   */
+  label: string;
+};
 /**
  * One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
  * `file_state` but `here`.
@@ -1046,9 +1059,11 @@ export type TrackDetail = TrackRow & {
   file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
   /** Where the file sits, as the Folder column says it; null without a file. */
   place: string | null;
+  /** The cutoff stat card; null for a lossless or missing file and for a sound not checked yet. */
+  cutoff: Cutoff | null;
   /**
-   * The cutoff in words, as the stat card says it ("16.0 kHz · where the highs end · lossless reaches about 22
-   * kHz"); null for a lossless or missing file and for a sound not checked yet.
+   * `cutoff` as one phrase ("16.0 kHz · where the highs end · lossless reaches about 22 kHz"); null when it
+   * is.
    */
   cutoff_text: string | null;
   /** The song's ISRC, or null. */
@@ -2300,6 +2315,11 @@ export type Favourite = {
   /** Why the row is dimmed ("switched off"); null when it isn't. */
   dim_text: string | null;
   /**
+   * A crate that is hidden from the sidebar: it has no Sync switch of its own and goes with its folder. False
+   * for everything else.
+   */
+  hidden: boolean;
+  /**
    * What `reveal` opens in Finder: a playlist's and a Library folder's place in the music folder, an import
    * folder's or crate's path; null while there is nothing to show (the folder is away, or a playlist has none
    * yet).
@@ -2995,6 +3015,16 @@ export type LibrarySummary = {
    * question doesn't count).
    */
   to_do: number;
+  /**
+   * Beside "Not lossless yet": how many of those are in To-do ("all in To-do", "41 in To-do", "none in To-do";
+   * To-do's songs beyond the not lossless ones don't count); null when `not_lossless` is 0.
+   */
+  to_do_text: string | null;
+  /**
+   * Why fewer of them are in To-do than are not lossless (files of your own in no playlist and hidden tracks
+   * aren't); null when all are, or none is not lossless.
+   */
+  to_do_tip_text: string | null;
   /** The checked files that are not lossless (good lossy + weak + fake). */
   not_lossless: number;
 };
@@ -3059,12 +3089,19 @@ export type Library = {
   /** The rows of the view, searched and filtered. */
   rows: LibraryRow[];
   /**
+   * The order of `rows` and `also`, `-` in front for descending: the one asked for, else the view's default
+   * (`order` in a playlist, `artist` elsewhere; `order` never outside a playlist).
+   */
+  sort: LibrarySort;
+  /**
    * A playlist view: the files in the playlist's own Library folder whose song the playlist does not hold, by
    * artist then title; null elsewhere.
    */
   also: LibraryRow[] | null;
   /** The hint beside "Also in this folder"; null without `also` rows. */
   also_text: string | null;
+  /** How many rows `also` lists ("1,240"), for the section's head; null without `also` rows. */
+  also_count_text: string | null;
   /**
    * The page's second line, most important part first: `subtitle`, but a read playlist's count says "13 of 18
    * downloaded" while the view has no file, and leaves the header while it has one (the filter strip says it

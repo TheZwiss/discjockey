@@ -27,9 +27,11 @@ TEXT = "_text"
 # `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence, a collection row's `favourite`
 # beside the Favourites list); and what only the window works with (how it selects: a To-do group's `multi`; a
 # collection row's addresses for Show in Finder and the switches around it, `reveal_path` and `around`, and the words
-# its crate search adds, `search_words`)
+# its crate search adds, `search_words`); and the window's short forms of numbers the page prints (the Library strip's
+# To-do words beside `to_do` and `not_lossless`, the count in the head over a playlist's other files). A raw fact whose
+# words are among these prints itself
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
-                          "search_words"})
+                          "search_words", "to_do_text", "to_do_tip_text", "also_count_text"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command;
 # a tip or a block no button has gets no column, and a button without a tip an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
@@ -92,6 +94,11 @@ def _hidden(key: str, verbose: bool) -> bool:
     return not verbose and key.split(".")[0] in VERBOSE_ONLY
 
 
+def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:
+    """The words of `key` (`<key>_text`) are among `keys` and are printed, so they stand for it."""
+    return key + TEXT in keys and not _hidden(key + TEXT, verbose)
+
+
 def _headline(payload: Mapping, message: str | None, declared: str | None = None) -> tuple[str | None, str | None]:
     """The headline and the payload key it came from (None when it is the message). `declared`: the field the payload's
     shape marks as its headline (`F(..., headline=True)`)."""
@@ -122,7 +129,8 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     repeated = frozenset({"tip_text"}) if "target" in keys or "key" in keys else frozenset()
     if "target" in keys and ("ref" in keys or "path" in keys):
         repeated |= {"target"}
-    shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose) and k not in drawing | repeated)]
+    shown = [k for k in keys if verbose or (not _worded(k, keys, verbose) and not _hidden(k, verbose)
+                                            and k not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
     return [(k, label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
@@ -166,7 +174,7 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
     for key, value in payload.items():
         if key in skip or isinstance(value, Mapping) or _is_object_list(value) or _hidden(key, verbose):
             continue
-        if not verbose and not key.endswith(TEXT) and key + TEXT in payload:
+        if not verbose and not key.endswith(TEXT) and _worded(key, payload, verbose):
             continue  # its words stand for it
         if not verbose and key in REPEATS_MESSAGE and value and value == payload.get("message"):
             continue

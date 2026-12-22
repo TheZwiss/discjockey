@@ -353,6 +353,15 @@ describe('library:first_look and library:never_read', () => {
 });
 
 describe('library views of a playlist (D9)', () => {
+  it('says the order its rows are in and, over the files it does not hold, how many they are', async () => {
+    const f = fake('library:never_read');
+    const list = must(await f.library('playlist', 'Hard_Bounce', '', 'all', null));
+    expect([list.sort, list.also_count_text]).toEqual(['order', String(list.also!.length)]);
+    const all = must(await f.library('all', null, '', 'all', null));
+    expect([all.sort, all.also_count_text]).toEqual(['artist', null]);
+    expect(must(await f.library('all', null, '', 'all', '-order')).sort).toBe('-artist');
+    expect(must(await f.library('all', null, '', 'all', '-added')).sort).toBe('-added');
+  });
   it('lists the read record in its order, the waiting songs among it, and the folder files it does not hold as also', async () => {
     const f = fake('normal');
     const v = must(await f.library('playlist', 'hard_bounce', '', 'all', null));   // any case

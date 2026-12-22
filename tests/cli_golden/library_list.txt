@@ -7,6 +7,7 @@ Subtitle         2 tracks, every folder
 Header subtitle  2 tracks, every folder
 Has subfolders   no
 Too many text    none
+Sort             artist
 Also             none
 Songs            none
 Read at          none

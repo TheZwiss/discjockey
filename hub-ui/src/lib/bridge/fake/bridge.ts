@@ -7,7 +7,7 @@ import type {
 import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
-  cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
+  cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
 } from './data';
@@ -965,6 +965,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           : t.source === 'soundcloud' ? null   // as the engine: a SoundCloud id is a number, no page link
             : t.source === 'qobuz' ? 'https://open.qobuz.com/track/112233' : null;
       const playlists = songPlaylists(s, t.track_id);
+      const cutoff = cutoffOf({ status: t.status, cutoff_hz: t.cutoff_hz, unchecked: t.unchecked, path: pathOf(t) });
       const detail = {
         ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), place: trackPlace(s, t), isrc: t.isrc,
         playlists, in_playlist_count: playlists?.length ?? null, quality_line: qualityLine(t), format_line: fileFormatLine(t),
@@ -979,7 +980,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         bought_name: boughtName({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         audio_url: q === 'missing' || !fileThere(t) ? null : media(t, 'current'),
         upgrade: t.upgrade ? { ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t) } : null,
-        aiff: fileAnswer(s, t), cutoff_text: cutoffText(t), missing: missingDetail(s, t),
+        aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
       };
       const asked = new Set(s.imp.questions.map((x) => x.song_key));
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);

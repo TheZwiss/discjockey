@@ -227,10 +227,10 @@ export function favouriteOf(side: Sidebar, target: string): Favourite | null {
   const p = side.playlists.find((x) => x.target === target);
   if (p) {
     return { key: target, kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
-      path: null, state: 'here', tip_text: p.tip_text, away_text: null, dim: p.dim, dim_text: p.dim_text,
+      path: null, state: 'here', tip_text: p.tip_text, away_text: null, dim: p.dim, dim_text: p.dim_text, hidden: false,
       reveal_path: p.reveal_path, around: [] };
   }
-  const folder = { key: target, kind: 'folder' as const, service: null, enabled: true, ...NOT_DIMMED };
+  const folder = { key: target, kind: 'folder' as const, service: null, enabled: true, hidden: false, ...NOT_DIMMED };
   for (const w of side.watched) {
     if (w.target === target) {
       return { ...folder, name: w.name, count: w.files, path: w.path, state: w.state, tip_text: w.tip_text,
@@ -239,7 +239,7 @@ export function favouriteOf(side: Sidebar, target: string): Favourite | null {
     const c = w.crates.find((x) => x.target === target);
     if (c) {
       return { ...folder, name: c.label, count: c.files, path: c.path, state: w.state, tip_text: c.tip_text,
-        away_text: c.away_text, reveal_path: c.reveal_path, around: c.around };
+        hidden: c.hidden, away_text: c.away_text, reveal_path: c.reveal_path, around: c.around };
     }
   }
   const lib = side.library_folders.find((x) => x.target === target);

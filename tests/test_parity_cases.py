@@ -150,6 +150,11 @@ REGISTRY = {
     # the header's second line, the filter strip, a folder's folders inside and what a request is answered as
     "header_subtitle": views.header_subtitle,
     "library_filters": views.library_filters,
+    # the order the rows are in, the strip's To-do words and the cutoff card (V6.1, FX1-E1b)
+    "applied_sort": views.applied_sort,
+    "to_do_words": views.to_do_words,
+    "cutoff": views.cutoff,
+    "cutoff_text": lambda e: views.cutoff_text(views.cutoff(e)),
     "folder_crates": views.folder_crates,
     "row_wait": views.row_wait,
     "bought_name": views.bought_name,

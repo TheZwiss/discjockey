@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Library } from '../bridge/types';
+import { toDoWords } from '../bridge/fake/library';
 import { stripView } from './summaryStripModel';
 
-const sum = (o: Partial<Library['summary']> = {}): Library['summary'] => ({
-  tracks: 472, lossless_share: 290 / 460,
-  by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 },
-  upgrades_ready: 6, to_do: 170, not_lossless: 170, ...o,
-});
+const sum = (o: Partial<Library['summary']> = {}): Library['summary'] => {
+  const s = {
+    tracks: 472, lossless_share: 290 / 460,
+    by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 },
+    upgrades_ready: 6, to_do: 170, not_lossless: 170, ...o,
+  };
+  return { ...s, ...toDoWords(s.to_do, s.not_lossless) };
+};
 
 describe('stripView', () => {
   it('says the share, its checked tracks, and both rows as links', () => {

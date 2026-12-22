@@ -18,15 +18,18 @@ import {
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
-import type { FakeTrack } from './data';
+import { cutoffOf, cutoffText, type FakeTrack } from './data';
 import {
-  alsoHint, editedFavourites, limitsSignal, todoSignal, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
 import { sourceHowWords } from '../../copy';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
+/** What the cutoff card reads of a song's record, as the fake's track has it. */
+type CutoffRecord = { status: FakeTrack['status']; cutoff_hz: number | null; path?: string | null; import_state?: string };
+const cutoffTrack = (e: CutoffRecord) => ({ status: e.status, cutoff_hz: e.cutoff_hz, unchecked: e.import_state === 'identified', path: e.path });
 /** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
 type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
   import_state?: string; missing_since?: string; file_gone?: boolean };
@@ -51,6 +54,10 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   wait_mark: waitMark,
   no_file_text: noFileText,
   header_subtitle: headerSubtitle,
+  applied_sort: appliedSort,
+  to_do_words: toDoWords,
+  cutoff: (e: CutoffRecord) => cutoffOf(cutoffTrack(e)),
+  cutoff_text: (e: CutoffRecord) => cutoffText(cutoffOf(cutoffTrack(e))),
   library_filters: libraryFilters,
   folder_crates: folderCrates,
   row_wait: rowWait,

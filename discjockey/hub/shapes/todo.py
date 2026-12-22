@@ -440,6 +440,15 @@ TrackDecision = alias("TrackDecision", CheckDecision | DuplicateDecision | Upgra
 # --- a song's details: `track` ---
 
 @shape
+class Cutoff(TypedDict):
+    """The current file's cutoff as its stat card shows it: where the highs end."""
+    value: Annotated[str | None, F("The measured cutoff in kHz with one decimal (\"16.0\"; the card adds the unit); null "
+                                   "when the analysis found no edge.")]
+    label: Annotated[str, F("What it means (\"where the highs end · lossless reaches about 22 kHz\"); a fake lossless "
+                            "file names the format it really is.")]
+
+
+@shape
 class TrackDetail(TrackRow):
     """One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
     `file_state` but `here`."""
@@ -450,9 +459,10 @@ class TrackDetail(TrackRow):
                             "waits as missing, by the stored mark (`offline` wins when its drive is away). "
                             "`no_file`: the song has no file (`path` is null, its `status` is `missing`).")]
     place: Annotated[str | None, F("Where the file sits, as the Folder column says it; null without a file.")]
-    cutoff_text: Annotated[str | None, F("The cutoff in words, as the stat card says it (\"16.0 kHz · where the highs "
-                                         "end · lossless reaches about 22 kHz\"); null for a lossless or missing file "
-                                         "and for a sound not checked yet.")]
+    cutoff: Annotated[Cutoff | None, F("The cutoff stat card; null for a lossless or missing file and for a sound "
+                                       "not checked yet.")]
+    cutoff_text: Annotated[str | None, F("`cutoff` as one phrase (\"16.0 kHz · where the highs end · lossless reaches "
+                                         "about 22 kHz\"); null when it is.")]
     isrc: Annotated[str | None, F("The song's ISRC, or null.")]
     playlists: Annotated[list[str] | None, F("The playlists whose read holds the song, switched-off ones too, as "
                                              "its Library row names them; null while none was read.")]

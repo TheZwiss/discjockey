@@ -1134,7 +1134,7 @@ def playlist_setup_line(row: Mapping) -> str:
     info, tracks = row.get("info"), row.get("tracks")
     if row.get("needs_setting") or not info or not info["readable"] or tracks is None:
         return line
-    return f"{line} · {plural(tracks, '1 track', '{n} tracks')}"
+    return f"{line} · {tracks_count(tracks)}"
 
 
 def playlist_lossless(quality: Mapping) -> str | None:
@@ -1187,10 +1187,10 @@ def playlist_remove_body(folder: str) -> str:
     return f"Its files stay in Library/{folder}."
 
 
-def playlist_found_line(service_name: str, owner: str, count: int | None) -> str:
+def playlist_found_line(service_name: str, owner: str, tracks: int | None) -> str:
     """The found card's line for an added playlist: "Qobuz · Example Curator · 18 tracks" (the service, the owner and
-    the track count; a part that is not known, an empty `owner` or no `count`, is left out)."""
-    parts = (service_name, owner, "" if count is None else plural(count, "1 track", "{n} tracks"))
+    the track count; a part that is not known, an empty `owner` or no `tracks`, is left out)."""
+    parts = (service_name, owner, "" if tracks is None else tracks_count(tracks))
     return " · ".join(part for part in parts if part)
 
 
@@ -2174,7 +2174,43 @@ def no_file_text(wait: str, next_try: str | None, off: bool, hidden: bool, today
 
 def downloaded_of(with_file: int, listed: int) -> str:
     """A read playlist's count, "13 of 18 downloaded": its songs with a file of all it lists."""
-    return f"{with_file} of {listed} downloaded"
+    return f"{count(with_file)} of {count(listed)} downloaded"
+
+
+def folders_with_music(n: int) -> str:
+    """"1 folder with music", "1,240 folders with music"."""
+    return "1 folder with music" if n == 1 else f"{count(n)} folders with music"
+
+
+def cutoff_label(value: str | None, fake: bool, inside: str | None) -> str:
+    """What the cutoff stat card says under its number: where the highs end and what that means. A fake lossless file
+    names the format it really is (`inside`, None: a format with no name)."""
+    if fake:
+        return f"where the highs end · a lossy file inside {f'the {inside}' if inside else 'a lossless file'}"
+    return "where the highs end · lossless reaches about 22 kHz" if value else "no clear edge in the highs"
+
+
+def cutoff_text(value: str | None, label: str) -> str:
+    """The cutoff card as one phrase: "16.0 kHz · where the highs end · …"."""
+    return f"{value} kHz · {label}" if value else label
+
+
+def in_todo_text(in_todo: int, not_lossless: int) -> str | None:
+    """Beside the strip's "Not lossless yet": how many of them are in To-do. None with none at all ("· none in To-do"
+    beside a 0 says nothing)."""
+    if not not_lossless:
+        return None
+    if in_todo == not_lossless:
+        return "all in To-do"
+    return f"{count(in_todo)} in To-do" if in_todo else "none in To-do"
+
+
+def in_todo_tip(in_todo: int, not_lossless: int) -> str | None:
+    """Why fewer of them are in To-do than are not lossless; None when all of them are."""
+    if in_todo >= not_lossless:
+        return None
+    return (f"{count(in_todo) if in_todo else 'None'} of them in To-do: files of your own in no playlist and hidden "
+            f"tracks aren't")
 
 
 def _too_many_for_the_sidebar(crates: int) -> str:

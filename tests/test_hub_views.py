@@ -688,6 +688,7 @@ def test_library_folder_chips_and_sort():
     assert [r["title"] for r in lib["rows"]] == ["Balling (LÄUFF Remix)", "Get Naughty", "Gimme Gimme", "Old Favourite"]
     assert lib["chips"] == {"all": 4, "lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "upgrade_ready": 1}
     assert lib["summary"] == {"tracks": 4, "lossless_share": 0.5, "upgrades_ready": 1, "to_do": 2, "not_lossless": 2,
+                              "to_do_text": "all in To-do", "to_do_tip_text": None,
                               "by_quality": {"lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "missing": 0}}
     assert lib["empty"] is None
     assert [r["title"] for r in views.library(LIB, "folder", "Library/Hard_Bounce", "", "weak", "title", today=TODAY, lines=[])["rows"]] == ["Get Naughty"]
@@ -842,6 +843,31 @@ def test_every_library_row_says_what_the_table_shows_of_it():
 def lib_of(st, view="playlist", key="A", *, lines=LINES, records=None, watched=(), filt="all", query=""):
     return views.library(st, view, key, query, filt, None, today=TODAY, lines=lines, records=records or {},
                          watched=watched)
+
+
+def test_library_says_the_order_its_rows_are_in():
+    """`sort` is the order applied: the one asked for, else the view's own default; only a playlist has `order`."""
+    st = state(a=e(folder="Old_Sets"), b=e(folder="Hard_Bounce"))
+
+    def said(view, key, sort):
+        return views.library(st, view, key, "", "all", sort, today=TODAY, lines=LINES, records={})["sort"]
+
+    assert [said(v, k, None) for v, k in (("all", None), ("unlisted", None), ("folder", "Library/Old_Sets"),
+                                          ("playlist", "Hard_Bounce"), ("playlist", "Nowhere"))] == [
+        "artist", "artist", "artist", "order", "order"]
+    assert said("all", None, "-added") == "-added"
+    assert said("all", None, "-order") == "-artist"
+    assert said("playlist", "Hard_Bounce", "-order") == "-order"
+
+
+def test_library_words_its_counts_with_thousands():
+    """A header of 1,500 tracks, and the count over a playlist's other files."""
+    st = state(**{f"t{i}": e(folder="Hard_Bounce", title=f"T{i}") for i in range(1500)})
+    assert views.library(st, "all", None, "", "all", None, today=TODAY, lines=[])["subtitle"][0] == "1,500 tracks"
+    lib = views.library(st, "playlist", "Hard_Bounce", "", "all", None, today=TODAY, lines=LINES, records={})
+    assert (len(lib["also"]), lib["also_count_text"]) == (1500, "1,500")
+    none = views.library(st, "all", None, "", "all", None, today=TODAY, lines=[])
+    assert (none["also"], none["also_count_text"]) == (None, None)
 
 
 def test_library_resolves_what_is_asked_to_what_is_answered():
@@ -2985,6 +3011,7 @@ def test_a_favourite_says_its_rows_tooltip_but_a_hidden_crates_leaves_out_that_i
     crate, watched = sb["watched"][0]["crates"][0], sb["watched"][0]
     assert crate["tip_text"] == "Crates › Hard\n1 track\nHidden from the sidebar: Settings brings it back"
     assert [f["tip_text"] for f in sb["favourites"]] == ["Crates › Hard\n1 track", watched["tip_text"]]
+    assert [f["hidden"] for f in sb["favourites"]] == [True, False]  # a hidden crate has no switch of its own
     assert watched["tip_text"] == f"{views.place(W)}\n1 track · 0 of 1 folders shown"
 
 

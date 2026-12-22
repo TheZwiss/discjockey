@@ -5,7 +5,7 @@ import type {
   AddedPlaylist, ByQuality, ChangePreviewFolder, ChangeReroute, Confirm, MoveRoute, PlaylistInfo, PlaylistLine, PlaylistOp,
   PlaylistOverlap, PlaylistRow, SettingKey, Tone, UndoRow,
 } from '../types';
-import { plural } from '../../format';
+import { count } from '../../format';
 import { canonicalLink, recognise } from './recognise';
 
 export const PLAYLIST_OFF_LINE = 'switched off · files stay';
@@ -27,6 +27,9 @@ export function playlistInfo(r: Line): { info_text: string; info_tone: Tone } {
   return { info_text: [`"${r.info.name}"`, owner(r.info)].filter(Boolean).join(' · '), info_tone: 'muted' };
 }
 
+/** words.tracks_count: "1 track", "1,240 tracks". */
+export const tracksCount = (n: number): string => (n === 1 ? '1 track' : `${count(n)} tracks`);
+
 /** views.playlist_setup (words.playlist_setup_line): Setup's line for a saved row. */
 export function playlistSetup(r: Line & { enabled: boolean; tracks: number | null }): { setup_text: string; setup_tone: Tone } {
   if (!r.enabled) return { setup_text: PLAYLIST_OFF_LINE, setup_tone: 'muted' };
@@ -34,7 +37,7 @@ export function playlistSetup(r: Line & { enabled: boolean; tracks: number | nul
   if (l.info_tone === 'problem' || r.needs_setting || !r.info || r.tracks == null) {
     return { setup_text: l.info_text, setup_tone: l.info_tone };
   }
-  return { setup_text: `${l.info_text} · ${plural(r.tracks, 'track')}`, setup_tone: l.info_tone };
+  return { setup_text: `${l.info_text} · ${tracksCount(r.tracks)}`, setup_tone: l.info_tone };
 }
 
 /** words.playlist_lossless */
@@ -91,7 +94,7 @@ const nameOf = (s: string) => s.normalize('NFC').trim();
 /** views.found_line (words.playlist_found_line): "Qobuz · Example Curator · 18 tracks", a part not known left out. */
 export function playlistFoundLine(a: Pick<AddedPlaylist, 'service_name' | 'info' | 'tracks'>): string {
   const n = a.info?.track_count ?? a.tracks;
-  return [a.service_name, a.info ? owner(a.info) : '', n == null ? '' : plural(n, 'track')].filter(Boolean).join(' · ');
+  return [a.service_name, a.info ? owner(a.info) : '', n == null ? '' : tracksCount(n)].filter(Boolean).join(' · ');
 }
 
 /** views.read_line (words.playlist_read_line) */

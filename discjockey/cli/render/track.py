@@ -1,6 +1,6 @@
 """The track page (issue 39, design §4.2): `track show` prints the window's details panel as a page: the verdict (the
 payload's `quality_line`, `quality_label` and `quality_text`), the cutoff sentence (`cutoff_text`, the engine's words
-for where the highs end), then the current file's facts under the window's own labels, and, for a song whose file waits as missing,
+for where the highs end; `cutoff` is the same as the window's card splits it), then the current file's facts under the window's own labels, and, for a song whose file waits as missing,
 the engine's lines about it (`missing.line`, `hint`, `will`, `words`). Nothing is worded here: the page prints what
 the payload carries. `generic.rest` prints every other field under "More". The raw facts that the words above stand
 for (`cutoff_hz`, `quality`, `status`, `source`, `source_how`, `file_state`), the window's shorter forms of what the
@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from . import generic
 from .layout import Page, Row, Section
 
-WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quality_line", "cutoff_text", "format_line",
+WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quality_line", "cutoff", "cutoff_text", "format_line",
           "source_full", "source_format_line", "source_how_text", "playlists", "added", "path", "place",
           "file_state_text"}
 # facts the words on the page stand for, and the window's cut forms of what the page prints whole: `--verbose`

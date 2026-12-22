@@ -195,7 +195,7 @@ def test_track_page_says_an_away_file_in_words_and_keeps_what_the_window_cuts_sh
     ({"status": "missing", "cutoff_hz": None}, None),
     ({"status": "not_lossless", "cutoff_hz": 16000, "import_state": "identified"}, None)])
 def test_cutoff_text_words_each_case_like_the_window(e, expected):
-    assert views.cutoff_text(e) == expected
+    assert views.cutoff_text(views.cutoff(e)) == expected
 
 
 # --- the pages ---
