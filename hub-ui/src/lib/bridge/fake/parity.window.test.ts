@@ -56,7 +56,10 @@ const ENGINE_ONLY_IDS = new Set(['in_todo_own_file_upgrade', 'in_todo_sound_not_
   'no_file_not_found_due', 'no_file_not_found_next_year',
   // the engine answers with the stored spelling (the playlists.txt line's, a folder's without the trailing slash); the
   // window asks by the route's text
-  'library_target_playlist', 'library_target_trailing_slash']);
+  'library_target_playlist', 'library_target_trailing_slash',
+  // V6.2: the window's detail line leaves a crashed sync's opening under "Something went wrong"; the engine drops it, as
+  // it does under the Sync card's own "The sync stopped unexpectedly"
+  'problem_detail_restated_sync']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 

@@ -2200,8 +2200,9 @@ PROBLEM_ACTIONS = {
 # Where each playlist service's login lives in Settings. YouTube Music is read without a login, so it has no place
 SERVICE_SETTINGS = {"spotify": "settings_spotify", "qobuz": "settings_qobuz", "soundcloud": "settings_soundcloud"}
 CRASHED_OPENING = "Something unexpected went wrong"  # how the crash message (`jobs.UNEXPECTED`) opens
-# A headline said in other words, as a message may open: the crash message has to stand alone on the command line
-_RESTATED = {PROBLEM_TITLES["crashed"]: CRASHED_OPENING}
+# A headline said in other words, as a message may open: each crash message (a sync's is `report.CRASH_MESSAGE`) has to
+# stand alone on the command line
+_RESTATED = {PROBLEM_TITLES["crashed"]: (CRASHED_OPENING, report.CRASHED)}
 
 
 def problem_title(kind: str, service: str | None) -> str:
@@ -2233,8 +2234,8 @@ def problem_detail(message: str | None, title: str) -> str | None:
     headline = re.sub(r"[.…]+$", "", title.strip())
     if not text or not headline:
         return text or None
-    for said in (headline, _RESTATED.get(headline)):
-        if said and text.lower().startswith(said.lower()):
+    for said in (headline, *_RESTATED.get(headline, ())):
+        if text.lower().startswith(said.lower()):
             return re.sub(r"^[.…:;,\s–-]+", "", text[len(said):]).strip() or None
     return text
 

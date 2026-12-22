@@ -40,7 +40,9 @@ const ACTIONS: Partial<Record<ProblemKind, [string, Goto]>> = {
 const SERVICE_SETTINGS: Partial<Record<PlaylistService, Goto>> = {
   spotify: 'settings_spotify', qobuz: 'settings_qobuz', soundcloud: 'settings_soundcloud',
 };
-const RESTATED: Record<string, string> = { [TITLES.crashed]: 'Something unexpected went wrong' };
+const RESTATED: Record<string, string[]> = {
+  [TITLES.crashed]: ['Something unexpected went wrong', 'The sync stopped unexpectedly'],
+};
 
 export function problemTitle(kind: string, service: PlaylistService | null): string {
   if (service && kind === 'not_set_up') return `${PLAYLIST_SERVICE_NAMES[service]} isn't connected.`;
@@ -62,7 +64,7 @@ export function problemDetail(message: string | null, title: string): string | n
   const text = (message ?? '').trim();
   const headline = title.trim().replace(/[.…]+$/, '');
   if (!text || !headline) return text || null;
-  const said = [headline, RESTATED[headline]].find((s) => s && text.toLowerCase().startsWith(s.toLowerCase()));
+  const said = [headline, ...(RESTATED[headline] ?? [])].find((s) => text.toLowerCase().startsWith(s.toLowerCase()));
   return said ? text.slice(said.length).replace(/^[.…:;,\s–-]+/, '').trim() || null : text;
 }
 

@@ -32,6 +32,7 @@
   {"id": "problem_detail_same", "fn": "problem_detail", "args": ["Your Spotify login has expired.", "Your Spotify login has expired."], "expect": null},
   {"id": "problem_detail_opens_with_title", "fn": "problem_detail", "args": ["Something went wrong. Try again.", "Something went wrong"], "expect": "Try again."},
   {"id": "problem_detail_restated_crash", "fn": "problem_detail", "args": ["Something unexpected went wrong. Try again, and if it keeps happening, restart Discjockey.", "Something went wrong"], "expect": "Try again, and if it keeps happening, restart Discjockey."},
+  {"id": "problem_detail_restated_sync", "fn": "problem_detail", "args": ["The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.", "Something went wrong"], "expect": "Everything done up to then is saved, and the next sync carries on from there."},
   {"id": "problem_detail_other", "fn": "problem_detail", "args": ["The playlist changed on Spotify.", "Something went wrong"], "expect": "The playlist changed on Spotify."},
   {"id": "problem_detail_empty", "fn": "problem_detail", "args": [null, "Something went wrong"], "expect": null}
 ]}
