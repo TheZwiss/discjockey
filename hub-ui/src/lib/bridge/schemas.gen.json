@@ -12827,6 +12827,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "blocked": {
+          "description": "Whether Read playlists can't run.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "blocked_text": {
           "anyOf": [
             {
@@ -12949,6 +12954,7 @@
         "problem_service",
         "services",
         "login_block",
+        "blocked",
         "blocked_text",
         "lines_changed",
         "reading",

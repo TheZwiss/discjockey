@@ -148,7 +148,10 @@ def finished_of(job_id: str, kind: str, files: registry.JobFiles | None) -> JobF
     ok = envelope.get("outcome") in ("ok", "partial")
     reason = outcomes.REASONS.get(envelope.get("reason") or "")
     message = envelope.get("message") or (reason.text if reason is not None else "")
-    return JobFinished(job_id, kind, ok, outcomes.finished_problem(envelope), message, envelope.get("data"))
+    data = envelope.get("data")
+    service = None if ok else (data or {}).get("service")  # `_job_envelope` adds it to a failed job's data
+    return JobFinished(job_id, kind, ok, outcomes.finished_problem(envelope), message, data,
+                       service if service in SERVICE_NAMES else None)
 
 
 def _same_slot(a: object, b: object) -> bool:
@@ -219,7 +222,7 @@ class HubEvents:
 # --- jobs: one file-changing job at a time, each holding the engine lock for its duration only (spec 6.2) ---
 
 CONSOLE_TEXT = "A sync is running in the terminal. Wait until it has finished."
-BUSY_TEXT = "Discjockey is still busy with the last change. Wait until it has finished."
+BUSY_TEXT = f"{words.STILL_BUSY} Wait until it has finished."
 SCANNING_TEXT = "Discjockey is checking your Library. Try again in a moment."
 # W7 (plan library stage 4 I12): every other write answers busy with these words while the import runs
 IMPORTING_TEXT = ("Discjockey is importing your music. Stop the import in Settings → Watched folders to do this now; "
@@ -300,7 +303,7 @@ def problem_of(e: BaseException) -> tuple[str, str]:
     if isinstance(e, batches.UndoStopped):
         return "stopped", "Stopped. The tracks undone so far stay undone."
     if isinstance(e, (Cancelled, KeyboardInterrupt)):
-        return "stopped", "Stopped. Nothing was left half-done."
+        return "stopped", words.STOPPED
     if isinstance(e, rbsession.RekordboxOpen):  # a batch or an undo that needs rekordbox closed (design §8's words)
         return "rekordbox_open", str(e)
     if isinstance(e, (rbsession.Busy, library.SupportBusy)):  # another process changes rekordbox's library, or saves settings
@@ -314,6 +317,8 @@ def problem_of(e: BaseException) -> tuple[str, str]:
     if isinstance(e, (run.SetupProblem, sources.SourceError)):
         return e.kind, hub_message(e.kind, str(e), e.service)
     if isinstance(e, OpProblem):
+        return e.kind, str(e)
+    if isinstance(e, config.NotText):  # a file to fix, not a change that is refused
         return e.kind, str(e)
     if isinstance(e, config.ConfigError):
         return ("not_set_up" if e.kind == "not_set_up" else "refused"), str(e)

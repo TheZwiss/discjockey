@@ -42,6 +42,12 @@ PLAYLIST_CHECK_COUNT_WHY = "reads the playlist once, so this preview counts its 
 SAVE_LINES_OR_OP = "Send the playlist rows or one change, not both."
 SAVE_NOTHING = "Send the playlist rows or one change to save."
 PLAYLISTS_VERSION_CHANGED = "playlists.txt changed since that version, so nothing was done."
+# the file is not the one the window (or a save's first look at it) read; the first sentence heads it
+PLAYLISTS_CHANGED_ELSEWHERE = "playlists.txt was changed elsewhere."
+CHANGED_ELSEWHERE = (f"{PLAYLISTS_CHANGED_ELSEWHERE} It was edited by hand or in another window or Terminal, so "
+                     "nothing was saved. Reload it, then make your change again.")
+PLAYLISTS_NOT_TEXT = "playlists.txt isn't readable as text. Save it as UTF-8, then try again."
+LIKED_LISTED = "Liked music is in your playlists already."
 PLAYLISTS_LIST_WHY = "your playlists as they are now, with their version"
 SAVE_NEEDS_CHOICE_ONE = ("This change puts 1 file in another folder: say whether to move it or leave it where it is. "
                          "Nothing was done.")

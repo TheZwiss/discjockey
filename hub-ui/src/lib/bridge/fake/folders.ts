@@ -9,7 +9,7 @@ import { FAKE_HOME, FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type Fake
 import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
-import { failed as fail } from './problemWords';
+import { CHANGED, failed as fail } from './problemWords';
 import { cratesIn, listedCounts } from './library';
 import { doneLine, folderTexts, type FolderFacts, phaseLine, phaseShare, removeWords, stoppedLine } from './importWords';
 
@@ -19,7 +19,6 @@ export const IMPORTING_BUSY = 'Discjockey is importing your music. Stop the impo
 export const NO_FOLDER = "That folder isn't one of the watched folders.";
 export const NOT_ANSWERABLE = 'Each answer needs the song or group it is about.';
 const NOT_A_PLAYLIST_SONG = "That song isn't in your playlists any more, so there is nothing to answer.";
-const CHANGED = 'This track changed in the meantime, so nothing was done. The page shows it as it is now.';
 const NOT_ABSOLUTE = 'Choose the folder with Choose…, or type its full path (starting with / or ~).';
 const PROBLEM_WORDS = (other: string): Record<ImportFolderProblem, string> => ({
   not_absolute: NOT_ABSOLUTE,

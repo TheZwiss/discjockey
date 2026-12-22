@@ -21,7 +21,6 @@ from .names import fold
 from .planner import desired_folders
 
 OFF = "#off#"
-CHANGED_ELSEWHERE = "playlists.txt was changed elsewhere (by hand or by the console). Reload the page and try again."
 
 
 class PlaylistsChanged(Exception):
@@ -100,7 +99,7 @@ def _problem(text: str) -> str | None:
 
 def load(path: Path) -> Loaded:
     data = path.read_bytes() if path.exists() else b""
-    text = data.decode("utf-8-sig")
+    text = config.playlists_text(data)
     rows = [r for r in map(_row, text.splitlines()) if r is not None]
     return Loaded(rows, version_of(data), _problem(text) if data else None)
 
@@ -137,9 +136,9 @@ def save(path: Path, rows: list[Row], loaded_version: str) -> str:
     The caller holds the run lock (a running sync reads this file)."""
     data = path.read_bytes() if path.exists() else b""
     if version_of(data) != loaded_version:
-        raise PlaylistsChanged(CHANGED_ELSEWHERE)
+        raise PlaylistsChanged(playlist_words.CHANGED_ELSEWHERE)
     validate(rows)
-    new = render(data.decode("utf-8-sig"), rows).encode("utf-8")
+    new = render(config.playlists_text(data), rows).encode("utf-8")
     tmp = path.with_name(path.name + ".tmp")
     try:
         with open(tmp, "wb") as f:

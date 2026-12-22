@@ -2,6 +2,7 @@
 // in all of them (an incomplete one sends the window to Setup once per session).
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import { account, at, check, chrome, safari, signedQobuz } from '$lib/bridge/fake/logins';
+import { STILL_BUSY } from '$lib/bridge/fake/problemWords';
 import type { FakeState } from '$lib/bridge/fake/data';
 import { scenarios as library } from '../library/fake';
 
@@ -145,7 +146,7 @@ const fake: PageFake = {
   },
   overrides: {
     quit: (ctx, base) => async () => quitBusy.has(ctx.s)
-      ? ctx.fail('busy', 'Discjockey is still busy with a change. Wait until it has finished, then quit.')
+      ? ctx.fail('busy', `${STILL_BUSY} Wait until it has finished, then quit.`)
       : base(),
     downloads_view: (ctx, base) => () => pageReadsHeld.has(ctx.s) ? held() : base(),
     watched_folders: (ctx, base) => () => pageReadsHeld.has(ctx.s) ? held() : base(),

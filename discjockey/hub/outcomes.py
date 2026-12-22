@@ -23,6 +23,10 @@ EXIT = {"ok": 0, "failed": 1, "bad_args": 2, "busy": 3, "needs_person": 4, "stop
 DONE_STATES = ("done", "undone")  # an item's states that mean it went through (an undo's is `undone`)
 PRECEDENCE = ("bad_args", "busy", "refused", "needs_person", "stopped", "failed", "partial", "ok")
 
+# The first sentences of two reasons, which head them in the window (`words.OWN_HEADLINES`)
+LIBRARY_JOB = "Another Discjockey job is working on your music folder."
+PLAN_OUTDATED = "Things changed since the plan was made."
+
 
 @dataclass(frozen=True)
 class Reason:
@@ -54,7 +58,7 @@ REASONS: dict[str, Reason] = {
         "conflicting_flags": "Two of the options say opposite things.",
     }),
     **_group("busy", {
-        "library_lock": "Another Discjockey job is working on your music folder. Wait until it has finished.",
+        "library_lock": f"{LIBRARY_JOB} Wait until it has finished.",
         "rekordbox_lock": "Another Discjockey window or terminal is changing your rekordbox library.",
         "support_lock": "Another Discjockey process is saving its own settings. Try again in a moment.",
         "sync_running": "A sync is running. Wait until it has finished.",
@@ -78,7 +82,7 @@ REASONS: dict[str, Reason] = {
         "no_library": "There is no music folder to work in yet, or it is not there.",
         "not_set_up": "This needs a setup step that is not done yet.",
         "needs_yes": "This changes things, so it needs --yes. Nothing was done.",
-        "changed": "Things changed since the plan was made, so nothing was done.",
+        "changed": f"{PLAN_OUTDATED} Nothing was done.",
         "rev_changed": "This song changed since it was read, so nothing was done. Read it again for its new rev.",
         "version_changed": "Your playlists changed since that version was read, so nothing was done. List them again "
                            "for the new version.",

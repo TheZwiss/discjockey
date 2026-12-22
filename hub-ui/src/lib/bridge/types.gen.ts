@@ -1879,6 +1879,8 @@ export type ReadStatus = {
    * link; null when none.
    */
   login_block: ProblemWords | null;
+  /** Whether Read playlists can't run. */
+  blocked: boolean;
   /**
    * Why Read playlists can't run: a service to connect first, else setup to finish; null when it can. A
    * running sync is no part of it.

@@ -19,7 +19,7 @@ import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, 
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { numberPlan } from './plan';
-import { LIKED_FOLDER, LIKED_LINK, LIKED_LISTED, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
+import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
 import { daysToLoad } from '../../days';
@@ -27,7 +27,8 @@ import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
-import { failed as fail, jobFinished, notConnected } from './problemWords';
+import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, failed as fail, jobFinished,
+  notConnected } from './problemWords';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
@@ -40,7 +41,7 @@ import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
 import { previewTrash, runTrash, trashScenarios } from './trash';
-import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
+import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
@@ -116,7 +117,7 @@ const MSG = {
   console: 'A Discjockey run in the terminal holds the library. Changes wait until it has finished.',
   sync_running: "Not while a sync runs. Try again when it's finished.",
   offline: "Spotify did not answer. Check your internet connection.",
-  quit_busy: 'Discjockey is still busy with a change. Wait until it has finished, then quit.',
+  quit_busy: `${STILL_BUSY} Wait until it has finished, then quit.`,
 };
 const ERROR_TURNS: [ProblemKind, string][] = [
   ['changed', 'This track changed in the meantime. Look at it again, then try once more.'],
@@ -336,7 +337,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     work(run).then((done) => {
       moveRun = null;
       const out = wrap(done.map((d) => d.result));
-      if (done.some((d) => d.stopped)) finish(false, out, 'stopped', 'Stopped. Nothing was left half-done.');
+      if (done.some((d) => d.stopped)) finish(false, out, 'stopped', STOPPED);
       else finish(true, out);
     }, () => { moveRun = null; finish(false, null, 'crashed', CRASHED_MESSAGE); });
   }
@@ -1239,8 +1240,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         setTimeout(() => {
           if (savePending === wait) savePending = null;
           if (loaded_version !== null && loaded_version !== versionHash()) {
-            // the engine's sentence (playlists_file.CHANGED_ELSEWHERE)
-            return finish(false, null, 'changed', 'playlists.txt was changed elsewhere (by hand or by the console). Reload the page and try again.');
+            return finish(false, null, 'changed', CHANGED_ELSEWHERE);
           }
           // as the engine: a key of `files` left out is every one the question offers (asked on the list as it is now)
           const choice = asked && filledFiles(asked, () => changePreview(lines));
@@ -1268,7 +1268,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           }
           if (choice.choice === 'leave') return finish(true, saveResult(versionHash(), []));
           // as the real backend: a Stop before the moves start leaves the file saved and no batch run
-          if (wait.stopped) return finish(false, saveResult(versionHash(), []), 'stopped', 'Stopped. Nothing was left half-done.');
+          if (wait.stopped) return finish(false, saveResult(versionHash(), []), 'stopped', STOPPED);
           const job = counted(emit, choice.renames.length + choice.moves.length);  // the moves asked: the job's total from its first event
           moveJob(finish, async (run) => {
             const out: { result: BatchResult; stopped: boolean }[] = [];
@@ -2071,7 +2071,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (music.state === 'ok') return real(...args);
       return Promise.resolve(fail('no_library', music.state === 'missing'
         ? `Your music folder isn't there: ${music.path}. Connect the drive it is on, or choose another folder.`
-        : 'Choose your music folder first: it is the first step of Setup.'));
+        : NOT_CHOSEN));
     };
   }
 

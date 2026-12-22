@@ -71,7 +71,7 @@ Pinned by tests: `tests/test_hub_api*.py` (the page sees exactly these methods: 
 | `changed` | the track changed since it was read (an `expect` that is not the record's `rev` now; reason `rev_changed`, `data.rev` the current one) → re-fetch, show message. `save_playlists` with `op` and a `loaded_version` that is not the file's now: reason `version_changed` |
 | `refused` | not possible (bad input, rule) → show message. `save_playlists` with `op` that puts files elsewhere and no `files`: reason `needs_choice` |
 | `failed` | a download / login / tool step failed → show message |
-| `stopped` | ended by Stop (nothing half done) |
+| `stopped` | ended by Stop (nothing half-done) |
 | `protected` | the version is DRM-protected (yt-dlp refuses it; Discjockey never works around DRM) → the plain message; "Wrong song?" takes the version off its list, and later searches leave it out (`.cache/protected_sources.json`) |
 | `no_library` | no music folder is bound (not chosen yet, or the chosen one isn't there) → Setup's music step or the missing-folder screen; every method in `LIBRARY_METHODS` answers it while unbound |
 | `crashed` | unexpected error → "Something went wrong" + message (a sync: "The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there."; any other bridge call: "Something unexpected went wrong. Try again, and if it keeps happening, restart Discjockey."); for a sync: + Open report. A crashed sync is filed like any run: its report (`reports/<run_id>.md`, exit code 1) starts with a plain crash note (when, the step it was on, that what was done is saved; no error type in it; the error and traceback only at the very end), its .json has `crashed` (that note); `RunFinished` (exit code 1, that report) comes first, and the `JobFinished` carries the same `result` as a finished sync. A crash in another job files nothing (`result` null) |
@@ -80,8 +80,13 @@ Pinned by tests: `tests/test_hub_api*.py` (the page sees exactly these methods: 
 What a page says of a problem is `said` (`ProblemWords {title_text, detail_text, action}`, `words.problem_words`):
 on every ok:false answer but `bad_args`, and on `JobFinished` when the job did not go well (null when it did). The
 headline follows from the kind (an unknown one says the `crashed` words); a playlist service's `not_set_up`,
-`login_expired` and `offline` name the service. `detail_text` is `message` without a repeat of the headline, null when
-nothing is left or when the button already says it (a service's `not_set_up`, "Connect Qobuz first."). `action` is
+`login_expired`, `login_failed` and `offline` name the service. Some messages carry their own headline instead
+(`words.OWN_HEADLINES`, by kind): the message's first sentence heads it (a crashed sync's "The sync stopped
+unexpectedly", "This track changed in the meantime.", "playlists.txt was changed elsewhere.", "Discjockey is still busy
+with the last change.", "Liked music is in your playlists already.", …). `detail_text` is `message` without a repeat of
+the headline, null when nothing is left or when the button already says it (a service's `not_set_up`, "Connect Qobuz
+first."); a headline is cut off only where its sentence ends (`.`, `…`, `:`), so a detail never starts mid-sentence.
+`action` is
 `{label, goto}` or null; `goto` is one of `retry`, `report`, `setup`, `setup_music`, `playlists`, `settings_spotify`,
 `settings_qobuz`, `settings_soundcloud`, which the window maps to an address or to its own Retry / Open report.
 YouTube Music has no login, so no button. A command prints `message`; `said` shows with `--verbose` only.
@@ -222,8 +227,8 @@ or connected again, before a read: the banner's headline and link. It is, in thi
 (Spotify when the read names no service), the first service in `services` that isn't connected, or a login the read
 found missing for a service `services` doesn't list. `blocked_text` says why Read playlists can't run: "Connect Qobuz
 first." for the `login_block`'s service, else "Finish setup first." while a read's `not_set_up` without a service stands
-and there is no playlists.txt; null when it can. A running sync is no part of it (no answer comes when one starts): the
-page adds that itself. A command prints `blocked_text` unless it only repeats `message`.
+and playlists.txt has no playlist switched on (or there is no file); null when it can, and `blocked` is that there is a
+reason. A running sync is no part of it (no answer comes when one starts): the page adds that itself. A command prints `blocked_text` unless it only repeats `message`.
 A refresh is also refused (`sync_running`) while a sync of another process runs; the command line's `sync read` is this method run in its own process (as the `refresh` job, not a write job; its scan marks the job's registry record `library_lock` while it holds the library). A job's registry record says `library_lock: true` only while it holds the library for its run (a write job that takes the library lock); a settings job, a sign-in and a refresh outside its scan say `false`, and a queued job holds nothing, so no other process (the window's banner, `tools update`) sees the music folder as busy for them.
 `stop_refresh()` → `Stopped` (`{"stopped": bool}`; `stop()` and `stop_sign_in()` answer it too). The read's `JobFinished` (`stopped`) comes at once, also while one slow
 Spotify request is still under way; that request's late answer is dropped (the last preview stays).
@@ -232,7 +237,7 @@ Spotify request is still under way; that request's late answer is dropped (the l
 on: what `job follow --jsonl` reads (`events.jsonl`, then the rolling tail; the `Truncated` marker never shows). Positions count the lines of the
 files, so `next` (`after` plus the lines delivered, at most 500 an answer) is the next `after`; a line that does not parse is left out of `events`
 but has its place. `status` is the job's `state.json` status read before the lines; `done` is true when it was `done` or `lost` and fewer than 500
-lines came, so the last events are never cut off. Once `done`, `finished` is the job's end as a `JobFinished` event object, made from its `result.json` by the engine (`jobs.finished_of`, the same words a foreign job's end has: `worker_lost` when it left no result), so a follower ends on it and never works the end out from the lines (the file has no `JobFinished` line when the worker died, and may hold an earlier retry's); null until `done`. A long job's file keeps the first 2 000 and the last 10 000 lines plus, beyond them, every `JobStarted`, `RunStarted`, `ActionStarted`, `ActionFinished`, `RunFinished` and `JobFinished` line, so a late reader still counts every finished action. The hub keeps one reader per followed job (at most 4): an `after` equal to what it delivered
+lines came, so the last events are never cut off. Once `done`, `finished` is the job's end as a `JobFinished` event object, made from its `result.json` by the engine (`jobs.finished_of`, the same words a foreign job's end has: `worker_lost` when it left no result; its `service` is the one a failed job's `data.service` names), so a follower ends on it and never works the end out from the lines (the file has no `JobFinished` line when the worker died, and may hold an earlier retry's); null until `done`. A long job's file keeps the first 2 000 and the last 10 000 lines plus, beyond them, every `JobStarted`, `RunStarted`, `ActionStarted`, `ActionFinished`, `RunFinished` and `JobFinished` line, so a late reader still counts every finished action. The hub keeps one reader per followed job (at most 4): an `after` equal to what it delivered
 reads on, any other (0, a reload, another window) starts a fresh reader that drops the first `after` lines. The window sends only 0 or the `next` it
 was given. An id the registry has no folder for answers `bad_args` `unknown_id`. Shape: `JobEvents`.
 
@@ -671,7 +676,7 @@ panel's word), made by `views.update_words`.
 Shape: `AppUpdate` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 `quit()` (immediate) — closes the hub window (after `update_tools` or `rollback_tools` with `restart`: the page says
-"Open Discjockey again" first, then calls it). Refused with `busy` ("Discjockey is still busy with a change. Wait until
+"Open Discjockey again" first, then calls it). Refused with `busy` ("Discjockey is still busy with the last change. Wait until
 it has finished, then quit.") while a write job runs; otherwise `{}` and the window closes about 0.3 s later.
 
 ### Setup wizard
@@ -761,7 +766,7 @@ Where the library lives (spec public-release §4). The hub opens without one: Se
 | `retry_music_folder()` | immediate | The missing-folder screen's Try again; binds the library when the folder is back; `music.state` becomes `not_chosen` when `config.json` no longer names a folder. With a library bound already (see "bound but missing" below) there is nothing to bind: it answers the status, `ok` once the folder is back. Shape: `MusicFolderAnswer` |
 
 While no music folder is bound, every method in `LIBRARY_METHODS` answers `no_library` before anything runs, with
-"Choose your music folder first: it is the first step of Setup." (not chosen) or "Your music folder isn't there:
+"Choose your music folder first. It is the first step of Setup." (not chosen) or "Your music folder isn't there:
 {path}. Connect the drive it is on, or choose another folder." (missing). `LIBRARY_METHODS` (api.py, `contract.ts`;
 a test compares them): `dashboard`, `sidebar`, `sync_preview`, `refresh`, `library`, `track`, `todo`, `playlists`,
 `limits`, `limits_what_if`, `save_limits`, `mark_warnings_seen`, `runs`, `run`, `spectrum`,

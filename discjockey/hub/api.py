@@ -107,7 +107,7 @@ NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "re
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
-SYNC_RUNNING = "Not while a sync runs: Discjockey keeps its requests to Qobuz and YouTube paced."
+SYNC_RUNNING = "Discjockey keeps its requests to Qobuz and YouTube paced, so this waits for the sync to finish."
 AUTO_READ_DONE = "Your playlists were read by themselves once this session already. Use ↻ Read playlists to read them again."
 NO_FILE = "There is no file at {path}."
 NEEDS_FULL_PATH = "Give the full path of the file: it starts with /. {path} is not one."
@@ -238,7 +238,6 @@ def _open_in(browser: str, url: str, profile: str | None = None) -> None:
 
 
 LIKED_NEEDS_LOGIN = "Sign in to YouTube first: Discjockey reads your Liked music through that login."
-LIKED_LISTED = "Liked music is in your playlists already."
 
 
 # The bridge call being answered, `(method name, its arguments without self)`, for as long as `_answering` runs it. A job
@@ -870,21 +869,25 @@ class HubApi:
         if error is not None:
             problem, message = (problem_of(error) if isinstance(error, SettingsError) else ("failed", str(error)))
             return views.ReadView(None, head.read_at, problem, None, message, label, self._store.auto_read, False)
+        lines = self._active_lines()
         return views.ReadView(prep, head.read_at, head.problem, head.problem_service, head.message, label,
-                              self._store.auto_read, self._lines_changed(head.lines),
-                              not self._paths.playlists_file.exists())
+                              self._store.auto_read, self._lines_changed(head.lines, lines), lines == ())
 
-    def _lines_changed(self, stored: tuple[tuple[str, str], ...] | None) -> bool:
-        """playlists.txt's switched-on lines (folder, ref; `line_no` shifts with a comment) are not those the stored read
-        was made for, `stored` (a line added, removed, switched or retargeted since). With no line on at all (or no
-        file) they changed if the read had any; a file that can't be read otherwise: unchanged. No good read: False."""
-        if stored is None:
-            return False
+    def _active_lines(self) -> tuple[tuple[str, str], ...] | None:
+        """playlists.txt's switched-on lines as (folder, ref) (`line_no` shifts with a comment): () with none on or no
+        file, None when the file can't be read (not text, or a line to fix)."""
         try:
-            now = tuple((ln.folder, ln.ref) for ln in config.load_playlists(self._paths.playlists_file))
+            return tuple((ln.folder, ln.ref) for ln in config.load_playlists(self._paths.playlists_file))
         except config.ConfigError as e:
-            return e.kind == "not_set_up" and bool(stored)
-        return now != stored
+            return () if e.kind == "not_set_up" else None
+        except OSError:
+            return None
+
+    @staticmethod
+    def _lines_changed(stored: tuple[tuple[str, str], ...] | None, now: tuple[tuple[str, str], ...] | None) -> bool:
+        """The switched-on lines (`now`, `_active_lines`) are not those the stored read was made for, `stored` (a line
+        added, removed, switched or retargeted since). A file that can't be read: unchanged. No good read: False."""
+        return stored is not None and now is not None and now != stored
 
     def _logins(self) -> list[tuple[str, bool]]:
         """(service, logged in) for each playlist service the switched-on playlists.txt lines use, in line order.
@@ -2487,7 +2490,7 @@ class HubApi:
         if loaded_version is None or current == loaded_version:
             return
         if not is_change:
-            raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)
+            raise pf.PlaylistsChanged(playlist_words.CHANGED_ELSEWHERE)
         raise OpProblem(playlist_words.PLAYLISTS_VERSION_CHANGED, "changed", reason="version_changed",
                         next=redo or [{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}])
 
@@ -4172,12 +4175,12 @@ class HubApi:
 
     def _listed_rows(self) -> list[pf.Row]:
         """The lines of playlists.txt, none when no library is bound or the file can't be read (not readable, or not
-        text: UnicodeDecodeError)."""
+        text)."""
         if self._bound is None:
             return []
         try:
             return pf.load(self._bound.playlists_file).rows
-        except (OSError, ValueError):
+        except (OSError, ValueError, config.ConfigError):
             return []
 
     def _scope_namer(self) -> Callable[[str], str]:
@@ -4253,7 +4256,7 @@ class HubApi:
         self._need_liked_music()
         loaded = pf.load(self._paths.playlists_file)
         if pf.lists_liked_music(loaded.rows):
-            raise OpProblem(LIKED_LISTED, "exists")
+            raise OpProblem(playlist_words.LIKED_LISTED, "exists")
         return loaded
 
     @bridge
@@ -4689,7 +4692,9 @@ class HubApi:
                                      data={**result, **(words.get("data") or {})}, next=words.get("next") or (),
                                      person_steps=words.get("person_steps") or (), job=job_id)
         fields = outcomes.problem_fields(done.get("problem") or "crashed", job.error)
-        data = {**result, **(words.get("data") or {}), **(fields["data"] or {})} or None
+        service = service_of(job.error)  # whoever watches the job from another process heads it by the service too
+        data = {**result, **(words.get("data") or {}), **(fields["data"] or {}),
+                **({"service": service} if service else {})} or None
         return outcomes.envelope(command, fields["outcome"], reason=fields["reason"], message=done.get("message"),
                                  data=data, next=[*fields["next"], *(words.get("next") or ())],
                                  person_steps=[*fields["person_steps"], *(words.get("person_steps") or ())], job=job_id)
@@ -4721,7 +4726,7 @@ class HubApi:
         stop a second one from downloading too)."""
         holder = self._library_job_elsewhere()
         if holder is not None:
-            raise Busy("Another Discjockey job is working on your music folder. Wait until it has finished.", "busy",
+            raise Busy(OUTCOME_REASONS["library_lock"].text, "busy",
                        reason="library_lock", data={"holder": holder})
         holder = self._tools_job_elsewhere()
         if holder is not None:
@@ -5192,7 +5197,7 @@ class HubApi:
         """Closes the hub (after update_tools or rollback_tools with restart: the page then asks to open Discjockey
         again). Refused while a change runs."""
         if self._jobs.running() is not None:
-            raise Busy("Discjockey is still busy with a change. Wait until it has finished, then quit.", "busy")
+            raise Busy(f"{engine_words.STILL_BUSY} Wait until it has finished, then quit.", "busy")
         if self._quit is not None:
             self._quit()
         return {}

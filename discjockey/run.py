@@ -155,7 +155,7 @@ def _listed_refs(paths: Paths) -> list[str] | None:
     read now (nothing is dropped then)."""
     try:
         return [r.ref for r in playlists_file.load(paths.playlists_file).rows if r.ref is not None]
-    except (OSError, UnicodeError):
+    except (OSError, config.ConfigError):
         return None
 
 
@@ -630,7 +630,7 @@ def auto_upgrade_only(paths: Paths, settings: Settings, *, emit: Emit = no_emit,
     library.clear_tmp(paths, state)
     try:
         lines = config.load_playlists(paths.playlists_file)
-    except config.ConfigError:  # no playlists.txt: an own song is then filed under its folder's name or "your music"
+    except config.ConfigError:  # no playlists.txt, or one that can't be used: an own song is then filed under its folder's name or "your music"
         lines = []
     where = folder_places(paths, state, lines)
     code, crash, outcome = 0, None, None

@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createFakeBridge } from './bridge';
 import type { HubEvent } from '../events';
 import type { Fail, SwitchResult } from '../types';
-import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
+import { CHANGED } from './problemWords';
+import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 
 const words = readFileSync(fileURLToPath(new URL('../../../../../discjockey/words.py', import.meta.url)), 'utf8');
 const ops = readFileSync(fileURLToPath(new URL('../../../../../discjockey/ops.py', import.meta.url)), 'utf8');
@@ -38,7 +39,7 @@ describe('the switches\' words are the engine\'s', () => {
     expect(NONE_IN_LIBRARY).toBe(one(words, 'NONE_IN_LIBRARY'));
     expect(NOT_IN_PLAN).toBe(one(words, 'NOT_IN_PLAN'));
     expect(NONE_IN_PLAN).toBe(one(words, 'NONE_IN_PLAN'));
-    expect(CHANGED).toBe(one(ops, 'CHANGED'));
+    expect(CHANGED).toBe(one(ops, 'CHANGED').replace('{TRACK_CHANGED}', one(ops, 'TRACK_CHANGED')));
   });
   it('the one line counts the done songs, then the skipped ones', () => {
     const row = (id: string, state: 'done' | 'skipped') => ({ track_id: id, artist: null, title: null, state, words: '' });

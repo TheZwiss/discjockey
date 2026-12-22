@@ -9,12 +9,12 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, entry, fake_qobuz, fake_spotify, make_api,
+from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, TRACKS, entry, fake_qobuz, fake_spotify, make_api,
                          make_root, refreshed, wait_job, write, window, write_state)
 
-from discjockey import db, words
+from discjockey import db, playlist_words, words
 from discjockey.cli import parser
-from discjockey.hub import api as api_module, jobs
+from discjockey.hub import api as api_module, jobs, registry
 from discjockey.hub.api import HubApi
 from discjockey.library import load_state, save_state
 from discjockey.models import DuplicateGroup, FileAudio, Question, SourceTrack
@@ -264,6 +264,9 @@ def test_a_qobuz_playlist_without_a_qobuz_login_blocks_the_read_under_qobuz(root
     api, rec = make_api(root)
     done = wait_job(api, rec, api.refresh())
     assert (done.ok, done.problem) == (False, "not_set_up")
+    result = registry.Registry(root.support).get(done.job_id).result()  # what another process watching the job reads
+    assert jobs.finished_of(done.job_id, done.kind, registry.Registry(root.support).get(done.job_id)).service == "qobuz"
+    assert result["data"]["service"] == "qobuz"
     expected = [{"service": "spotify", "name": "Spotify", "connected": True},
                 {"service": "qobuz", "name": "Qobuz", "connected": False}]
     for status in (api.job_status()["read_status"], api.sync_preview()["read_status"], api.dashboard()["read_status"]):
@@ -287,6 +290,21 @@ def test_a_playlists_file_that_cannot_be_read_never_fails_the_poll(root):
     assert status["ok"] and status["read_status"]["services"] == []
 
 
+def test_a_playlists_file_saved_in_another_encoding_is_refused_in_words(root, monkeypatch):
+    fake_spotify(monkeypatch, TRACKS)
+    api, rec = make_api(root)
+    assert wait_job(api, rec, api.refresh()).ok
+    root.playlists_file.write_bytes(b"\xff\xfe")
+    status = api.job_status()
+    assert status["ok"] and status["read_status"]["lines_changed"] is False  # the poll holds
+    assert api.dashboard()["ok"]  # it reads none of the lines
+    for answer in (api.sidebar(), api.library(), api.playlists()):
+        assert (answer["ok"], answer["kind"], answer["message"]) == (
+            False, "config_invalid", playlist_words.PLAYLISTS_NOT_TEXT)
+    done = wait_job(api, rec, api.refresh())
+    assert (done.ok, done.problem, done.message) == (False, "config_invalid", playlist_words.PLAYLISTS_NOT_TEXT)
+
+
 def test_reading_stays_off_for_a_missing_playlists_file_until_it_is_there(root):
     root.playlists_file.unlink()
     api, rec = make_api(root)
@@ -294,9 +312,12 @@ def test_reading_stays_off_for_a_missing_playlists_file_until_it_is_there(root):
     status = api.job_status()["read_status"]
     assert status["blocked_text"] == "Finish setup first." and status["login_block"] is None
     assert status["said"]["title_text"] == "Discjockey isn't set up yet."
+    root.playlists_file.write_text("".join(f"#off# {line}\n" for line in PLAYLISTS.splitlines()))  # none switched on
+    status = api.job_status()["read_status"]
+    assert (status["blocked"], status["blocked_text"]) == (True, "Finish setup first.")
     root.playlists_file.write_text(PLAYLISTS)  # the stored problem is still there; the file says the read may run
     status = api.job_status()["read_status"]
-    assert status["problem"] == "not_set_up" and status["blocked_text"] is None
+    assert status["problem"] == "not_set_up" and (status["blocked"], status["blocked_text"]) == (False, None)
 
 
 def test_a_login_file_that_makes_no_sense_never_fails_the_poll(root, monkeypatch):

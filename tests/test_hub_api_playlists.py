@@ -930,7 +930,7 @@ def test_the_windows_save_with_a_stale_version_keeps_its_own_words(root):
     stale = api.playlists()["version"]
     root.playlists_file.write_text(PLAYLISTS + "# edited by hand\n")
     f = wait_job(api, rec, api.save_playlists(lines(HARD), stale))
-    assert (f.problem, f.message) == ("changed", pf.CHANGED_ELSEWHERE)
+    assert (f.problem, f.message) == ("changed", playlist_words.CHANGED_ELSEWHERE)
     assert api._jobs.registry.get(f.job_id).result()["reason"] == "changed"
 
 
@@ -980,7 +980,7 @@ def test_a_save_the_rules_refuse_keeps_no_copy(root, monkeypatch):
     real = pf.save
 
     def refuse(*args):
-        raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)  # the file changed between the check and the write
+        raise pf.PlaylistsChanged(playlist_words.CHANGED_ELSEWHERE)  # the file changed between the check and the write
     monkeypatch.setattr(pf, "save", refuse)
     f = wait_job(api, rec, api.save_playlists(lines(POWER, HARD), version))
     assert (f.ok, f.problem) == (False, "changed") and copies(root) == [] and oplog(root) == []
@@ -1028,7 +1028,7 @@ def test_a_save_that_changes_nothing_or_is_refused_keeps_every_copy(root, monkey
     real = pf.save
 
     def refuse(*args):
-        raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)  # the file changed between the check and the write
+        raise pf.PlaylistsChanged(playlist_words.CHANGED_ELSEWHERE)  # the file changed between the check and the write
     monkeypatch.setattr(pf, "save", refuse)
     f = wait_job(api, rec, api.save_playlists(lines(POWER, HARD), current["version"]))
     assert (f.ok, f.problem) == (False, "changed") and set(copies(root)) == before

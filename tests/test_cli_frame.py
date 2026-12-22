@@ -734,7 +734,9 @@ def test_a_read_status_says_why_reading_is_off_once():
     plain = layout.render(generic.page(stored))
     assert plain.count("Connect Qobuz first.") == 1 and "Login block" not in plain and "Said" not in plain
     fresh = {"problem": None, "message": "", **views.read_words(None, None, "", off, False)}
-    assert "Blocked text  Connect Qobuz first." in layout.render(generic.page(fresh))
+    assert "Blocked  Connect Qobuz first." in layout.render(generic.page(fresh))
+    free = {"problem": None, "message": "", **views.read_words(None, None, "", [], False)}
+    assert "Blocked  no" in layout.render(generic.page(free))
     verbose = layout.render(generic.page(stored, verbose=True))
     assert all(leaf in verbose for leaf in generic.leaves(stored))
 

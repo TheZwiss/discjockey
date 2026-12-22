@@ -772,7 +772,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     const { ids } = env();
     vi.spyOn(api, 'missing_files_preview').mockRejectedValueOnce(new Error('boom'));
     await new MissingFlow().dontWant([ids.own]);
-    expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', title: problemTitle('crashed', null) });
+    expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', title: problemTitle('crashed', null, null) });
     expect(get(confirmRequest)).toBeNull();
   });
 
@@ -888,11 +888,11 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     const asked = vi.spyOn(api, 'move_to_trash_preview');
     asked.mockResolvedValueOnce(failed('busy', 'Wait.'));
     await flow.run([here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null), body: 'Wait.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Wait.' }]);
     toasts.clear();
     asked.mockRejectedValueOnce(new Error('boom'));
     await flow.run([here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('crashed', null) }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('crashed', null, null) }]);
     expect(flow.busy).toBe(false);
     toasts.clear();
     yes();
@@ -908,7 +908,7 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     vi.spyOn(api, 'move_to_trash').mockResolvedValueOnce(failed('busy', 'Another change is running.'));
     yes();
     await new TrashFlow().run([here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null), body: 'Another change is running.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Another change is running.' }]);
     expect(s.tracks.some((t: any) => t.track_id === here[0])).toBe(true);
   });
 
@@ -956,7 +956,7 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     toasts.clear();
     never.mockResolvedValueOnce(failed('busy', 'Wait.'));
     await flow.run('never', [here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null), body: 'Wait.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Wait.' }]);
     expect(flow.busy).toBe(false);
   });
 });

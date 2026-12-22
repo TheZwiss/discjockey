@@ -24,8 +24,6 @@ export const SWITCH_GONE = 'This song is not in your library any more.';
 export const NONE_IN_LIBRARY = 'None of these songs is in your library any more.';
 export const NOT_IN_PLAN = 'This track is not in the sync plan any more.';
 export const NONE_IN_PLAN = 'None of these songs is in the sync plan any more.';
-/** ops.CHANGED: what a lone song that is gone answers (the engine's `prejob_hide`) */
-export const CHANGED = 'This track changed in the meantime, so nothing was done. The page shows it as it is now.';
 
 const plural = (n: number, [one, many]: [string, string]) => (n === 1 ? one : many.replace('{n}', String(n)));
 

@@ -908,6 +908,16 @@ def test_a_foreign_end_is_the_windows_job_finished(watched, outcome, reason, mes
     assert len(rec.of(jobs.JobFinished)) == 1  # once
 
 
+def test_a_foreign_jobs_missing_login_still_names_its_service(watched):
+    paths, js, rec, reg = watched
+    other = Foreign(paths, reg)
+    js._look()
+    other.end("refused", "not_set_up", "Connect Qobuz first.", {"service": "qobuz"})
+    js._look()
+    [finished] = rec.of(jobs.JobFinished)
+    assert (finished.service, finished.said["title_text"]) == ("qobuz", "Qobuz isn't connected.")
+
+
 def test_a_lost_foreign_job_and_a_gone_one_finish_as_failed_with_the_worker_lost_words(watched):
     paths, js, rec, reg = watched
     lost, gone = Foreign(paths, reg), Foreign(paths, reg, library_lock=False)

@@ -69,6 +69,7 @@ class ReadStatus(TypedDict):
     login_block: Annotated[ProblemWords | None, F("A playlist service that has to be connected (or connected again) "
                                                   "before a read: the banner's words and link; null when none.",
                                                   shown=False)]
+    blocked: Annotated[bool, F("Whether Read playlists can't run.")]
     blocked_text: Annotated[str | None, F("Why Read playlists can't run: a service to connect first, else setup to "
                                           "finish; null when it can. A running sync is no part of it.")]
     lines_changed: Annotated[bool, F("playlists.txt changed since this read: the plan below is from the old lines.")]

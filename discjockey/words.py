@@ -19,9 +19,9 @@ from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from . import convert, rbstep, rename, report
+from . import convert, ops, playlist_words, rbstep, rename, report
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
-from .hub.outcomes import person_step
+from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
 from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
 from .rekordbox.preview import REASON_WORDS
@@ -528,7 +528,8 @@ FAVOURITE_MOVED = "{name} is now favourite {place} of {total}."
 FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
 NOTHING_CHANGED = "Nothing was changed."
 # `tools update` and `tools rollback` (yt-dlp in the support folder; `tool_updates` holds the errors' words)
-TOOLS_JOB_RUNNING = "Another Discjockey job is already updating the tools. Wait until it has finished."
+TOOLS_UPDATING = "Another Discjockey job is already updating the tools."
+TOOLS_JOB_RUNNING = f"{TOOLS_UPDATING} Wait until it has finished."
 TOOLS_NEWEST = "yt-dlp {now} is already the newest. Nothing was changed."
 TOOLS_UPDATED = "Updated yt-dlp from {was} to {now}. Discjockey's next command uses it."
 TOOLS_GOT = "Got yt-dlp {now}. Discjockey's next command uses it."
@@ -727,7 +728,7 @@ def superseded_text(files: int, size: int, held: int | None) -> str:
 
 
 # The music folder as the window's gate and `doctor` say it (`HubApi._paths` raises them as `no_library`)
-NOT_CHOSEN = "Choose your music folder first: it is the first step of Setup."
+NOT_CHOSEN = "Choose your music folder first. It is the first step of Setup."
 MISSING = "Your music folder isn't there: {path}. Connect the drive it is on, or choose another folder."
 
 # `doctor`: every check that found something says it in one sentence (a count takes its one-form through `plural`);
@@ -2331,6 +2332,9 @@ def aiff_blocked_text(why_not: str | None, action: str | None, rb_state: str, ru
 
 # --- problems (phase 6, V6.2): a failed answer's and a failed job's words as a page says them ---
 
+STOPPED = "Stopped. Nothing was left half-done."  # a stopped job's message and headline
+STILL_BUSY = "Discjockey is still busy with the last change."  # opens `jobs.BUSY_TEXT` and the refused quit
+
 # The headline of every problem kind; an unknown kind says the `crashed` words
 PROBLEM_TITLES = {
     "busy": "Wait until the current change is finished.",
@@ -2343,11 +2347,11 @@ PROBLEM_TITLES = {
     "config_invalid": "Something in your settings needs fixing.",
     "qobuz_login_failed": "Qobuz didn't accept the login.",
     "login_failed": "The Spotify login didn't work.",
-    "changed": "This track changed in the meantime.",
+    "changed": "Something changed in the meantime.",
     "refused": "That isn't possible.",
     "failed": "That didn't work.",
     "protected": "This version is DRM-protected.",
-    "stopped": "Stopped. Nothing was left half done.",
+    "stopped": STOPPED,
     "rekordbox_open": "rekordbox is open.",
     "no_library": "Choose your music folder first.",
     "crashed": "Something went wrong",
@@ -2369,18 +2373,40 @@ SERVICE_SETTINGS = {"spotify": "settings_spotify", "qobuz": "settings_qobuz", "s
 NOT_CONNECTED = "Connect {name} first."  # a playlist service that isn't logged in
 FINISH_SETUP_FIRST = "Finish setup first."
 CRASHED_OPENING = "Something unexpected went wrong"  # how the crash message (`jobs.UNEXPECTED`) opens
-# A headline said in other words, as a message may open: each crash message (a sync's is `report.CRASH_MESSAGE`) has to
-# stand alone on the command line
-_RESTATED = {PROBLEM_TITLES["crashed"]: (CRASHED_OPENING, report.CRASHED)}
+# Messages that carry their own headline, by problem kind: one that opens with a sentence listed here is headed by it
+# instead of by its kind's words, and the rest of it is the line under it
+OWN_HEADLINES = {
+    "crashed": (report.CRASHED,),
+    "changed": (ops.TRACK_CHANGED, playlist_words.PLAYLISTS_CHANGED_ELSEWHERE, PLAN_OUTDATED),
+    "busy": (STILL_BUSY, LIBRARY_JOB, TOOLS_UPDATING),
+    "exists": (playlist_words.LIKED_LISTED,),
+}
+# A kind's headline said in other words, as a message may open
+_RESTATED = {PROBLEM_TITLES["crashed"]: (CRASHED_OPENING,), STOPPED: ("Stopped.",)}
 
 
-def problem_title(kind: str, service: str | None) -> str:
-    """The headline of a problem; `service`, the playlist service that caused it, names it where the service's login
-    or server is what failed."""
+def _after(opening: str, text: str) -> str | None:
+    """What `text` says after the sentence `opening` ("" when nothing follows); None when it doesn't open with that
+    sentence, or goes on inside it ("..., so nothing was done."): a line never starts mid-sentence."""
+    said = re.sub(r"[.…]+$", "", opening.strip())
+    if not said or not text.lower().startswith(said.lower()):
+        return None
+    rest = text[len(said):]
+    return None if rest and rest[0] not in ".…:" else rest.lstrip(".…: \t\n")
+
+
+def problem_title(kind: str, message: str | None, service: str | None) -> str:
+    """The headline of a problem: the message's own (`OWN_HEADLINES`), else its kind's. `service`, the playlist service
+    that caused it, names it where the service's login or server is what failed."""
+    own = next((h for h in OWN_HEADLINES.get(kind, ()) if _after(h, (message or "").strip()) is not None), None)
+    if own:
+        return own
     if service and kind == "not_set_up":
         return f"{PLAYLIST_NAMES[service]} isn't connected."
     if service and kind == "login_expired":
         return f"Your {PLAYLIST_NAMES[service]} login has expired."
+    if service and kind == "login_failed":
+        return f"The {PLAYLIST_NAMES[service]} login didn't work."
     if service and kind == "offline":
         return f"{PLAYLIST_NAMES[service]} isn't answering."
     return PROBLEM_TITLES.get(kind, PROBLEM_TITLES["crashed"])
@@ -2400,19 +2426,19 @@ def problem_detail(message: str | None, title: str) -> str | None:
     """The message as the line under `title`, without a repeat of the headline ("Your Spotify login has expired."
     twice: nothing; "Something went wrong. Try again.": "Try again."); None when nothing is left."""
     text = (message or "").strip()
-    headline = re.sub(r"[.…]+$", "", title.strip())
-    if not text or not headline:
+    if not text or not title.strip():
         return text or None
-    for said in (headline, *_RESTATED.get(headline, ())):
-        if text.lower().startswith(said.lower()):
-            return re.sub(r"^[.…:;,\s–-]+", "", text[len(said):]).strip() or None
+    for said in (title, *_RESTATED.get(title, ())):
+        rest = _after(said, text)
+        if rest is not None:
+            return rest or None
     return text
 
 
 def problem_words(kind: str, message: str | None, service: str | None) -> ProblemWords:
     """A problem as a page says it: the headline, the message without a repeat of it, the way on. A service's missing
     login has no detail: its message ("Connect Qobuz first.") is the button beside the headline."""
-    title = problem_title(kind, service)
+    title = problem_title(kind, message, service)
     action = problem_action(kind, service)
     button_says_it = kind == "not_set_up" and bool(service) and action is not None
     return {"title_text": title, "detail_text": None if button_says_it else problem_detail(message, title),

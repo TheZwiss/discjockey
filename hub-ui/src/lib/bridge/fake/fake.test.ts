@@ -584,7 +584,7 @@ describe('music folder', () => {
     for (const name of LIBRARY_METHODS) {
       const r = await (f as any)[name]();
       expect(r, name).toMatchObject({ ok: false, kind: 'no_library',
-        message: 'Choose your music folder first: it is the first step of Setup.' });
+        message: 'Choose your music folder first. It is the first step of Setup.' });
     }
   });
   it('binds another folder while the chosen one is missing, and counts nothing until then', async () => {
@@ -1058,7 +1058,7 @@ describe('fake backend: Qobuz playlists (stage 3)', () => {
     await f.refresh();
     await f.stop_refresh();
     expect(events.find((e) => e.type === 'JobFinished')).toMatchObject({ problem: 'stopped', said: {
-      title_text: 'Stopped. Nothing was left half done.', detail_text: 'Stopped. The last read stays.', action: null } });
+      title_text: 'Stopped. Nothing was left half-done.', detail_text: 'The last read stays.', action: null } });
     // the recorded streams predate `said`: replayed, their lines carry it too
     for (const e of [...STREAMS.sync, ...STREAMS.stopped]) if (e.type === 'JobFinished') expect(e).toHaveProperty('said', null);
   });

@@ -913,7 +913,7 @@ export function setupComplete(): FakeSetup {
 export const readServices = (qobuzConnected = true): ReadStatus['services'] => [
   { service: 'spotify', name: 'Spotify', connected: true }, { service: 'qobuz', name: 'Qobuz', connected: qobuzConnected }];
 /** The read status without the words worked out from it */
-export type StoredRead = Omit<ReadStatus, 'said' | 'login_block' | 'blocked_text'>;
+export type StoredRead = Omit<ReadStatus, 'said' | 'login_block' | 'blocked' | 'blocked_text'>;
 /** The read status as the bridge answers it: `services` worked out now, like `api._logins` — the services the
  *  switched-on lines use, in line order, Spotify connected when its login is there, Qobuz unless the scenario took
  *  its login away. So a Spotify left out in Setup is no problem while no line uses it (plan stage 3, D1). Then the
