@@ -8,7 +8,7 @@ import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
   cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
-  readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
+  readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
@@ -1856,6 +1856,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const checkItem = (t: FakeTrack, size = 1): TodoItem => ({ ...trackRow(t), group: 'rekordbox_check',
       detail: checkStatus(t.rekordbox_check), check: checkView(t.rekordbox_check!, size), free: false,
       file_state: todoFileState(t), can_undo: !!t.rekordbox_check!.undo && !t.upgrade });
+    const asked = new Set(s.imp.questions.map((q) => q.song_key));
     for (const t of s.tracks) {
       if (t.rekordbox_check) {
         const id = t.rekordbox_check.batch;
@@ -1884,7 +1885,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           if (!t.hidden) counted.add(t.track_id);
         }
       }
-      const g = t.in_playlists || t.missing ? todoGroup(t) : null;
+      const g = todoListed(t, asked, s.never) ? todoGroup(t) : null;
       if (!g) continue;
       if (t.hidden) { hidden_count++; hiddenIn[g] = (hiddenIn[g] ?? 0) + 1; }
       else { chips[g]++; counted.add(t.track_id); }

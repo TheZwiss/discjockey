@@ -13,6 +13,7 @@ import {
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
 import { decisionFor } from '$lib/decisions/decisionModel';
 import type { LibraryRow, TrackDetail } from '$lib/bridge/types';
+import { rowPlace, rowPlaylists, rowState } from '$lib/bridge/fake/library';
 
 const row = (id: string, extra: Partial<TrackRow> = {}): TrackRow => ({
   track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'lossless', quality: 'lossless',
@@ -303,7 +304,8 @@ describe('the cells', () => {
 });
 
 const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): LibraryRow => ({ ...r, sound_checked: true, file_state,
-  wait: null, next_try: null, position: null, place: null, subfolder: null, playlists: [], in_missing_files: false, track_link: null, removal: null });
+  wait: null, next_try: null, position: null, place: null, subfolder: null, playlists: [], in_missing_files: false, track_link: null, removal: null,
+  in_todo: false, ...rowState({ ...r, file_state }), ...rowPlace(null, false), ...rowPlaylists([]) });
 
 describe('a dimmed row', () => {
   it('is a downloaded song that left every playlist', () => {

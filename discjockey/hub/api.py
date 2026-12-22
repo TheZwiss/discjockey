@@ -1507,7 +1507,8 @@ class HubApi:
                              planned={k: t["aliases"] for k, t in (prep.state["tracks"] if prep else {}).items()
                                       if t.get("aliases")},
                              aiff_stopped=views.stopped_batch(self._aiff_batches(), scope="library:"),
-                             in_plan=frozenset(a.track_id for a in prep.plan.actions) if prep else frozenset())
+                             in_plan=frozenset(a.track_id for a in prep.plan.actions) if prep else frozenset(),
+                             held=views.held_songs(state, prep.plan.questions) if prep else ())
 
     @bridge
     def track(self, track_id: str) -> dict:

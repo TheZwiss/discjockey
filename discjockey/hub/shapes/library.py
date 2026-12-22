@@ -690,6 +690,20 @@ class LibraryRow(TrackRow):
     removal: Annotated[RowRemoval | None, F(
         "What the row's right-click offers to get rid of the song, last in the menu; null: nothing (its drive isn't "
         "connected, its folder isn't found, or a song without a file the sync plan lacks).")]
+    in_todo: Annotated[bool, F(
+        "To-do shows the song in the group of its own state, not hidden (the row menu's \"Open in To-do\"): a song "
+        "listed only for an open question, a rekordbox check, as a CDJ file or under \"Other\" doesn't count.")]
+    playable: Annotated[bool, F("The file is there to play (`file_state` is `here`).")]
+    dim: Annotated[bool, F("The row's cover and title are dimmed: no playlist holds the song any more (never an own "
+                           "file), or its file isn't there.")]
+    dim_text: Annotated[str | None, F(
+        "Why a row whose file is here is dimmed, for its title's tooltip; null on every other row (an away row and a "
+        "song without a file say why in the Quality column).")]
+    place_text: Annotated[str | None, F(
+        "A playlist view's row whose file sits outside the playlist's own folder: \"in Techno 2019\", after the title; "
+        "null elsewhere (the other views have the Folder column).")]
+    playlists_text: Annotated[str | None, F("The names of `playlists`, joined by \", \"; null when none holds the song.")]
+    playlists_more: Annotated[int, F("How many playlists beyond the first hold the song (0 for none or one).")]
 
 
 # --- Move to Trash (issue 51) ---

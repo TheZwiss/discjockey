@@ -1110,6 +1110,11 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   that To-do's Missing files group lists, by `missing.in_group`: false for every other row and for a song whose Download
   again was asked; the window decides nothing about whether To-do lists a song); `summary.to_do` counts a missing song (own ones too). A `not_found` row's `next_try` is `"next_sync"` after
   Download again, and a song with no file row and `file_gone` is `waiting`, not `not_found`.
+  Every row also says what the table shows of it (V6.1): `in_todo` (To-do shows the song in the group of its own state,
+  not hidden: `views.in_todo`, the one rule of `summary.to_do` too; a song listed only for an open question, a rekordbox
+  check, as a CDJ file or under Other is false), `playable`, `dim` and `dim_text` (`views.row_state`; `dim_text` is null
+  unless the file is here), `place_text` (a playlist view's row outside the playlist's folder), `playlists_text` and
+  `playlists_more`. The window decides none of them.
 - **Reasons**: the seven `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
   them; `away` keeps the row the rekordbox flows have). Offline wins: a missing song whose drive isn't connected is
   skipped by both actions (its drive isn't there to tell), checked right after `not_missing`.

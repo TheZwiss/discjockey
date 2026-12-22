@@ -4,6 +4,7 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
+import { playable, playlistCell, rowDim, rowInTodo, rowTitleTip, titleNote } from '../../../pages/library/libraryModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -37,12 +38,28 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // question are the engine's; ImportCard, WatchedFolderList, UnreadableList, FoldersPanel and the flow read the fields
   'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm']);
 
-const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
+/** Cases where the engine's rule differs from the window's (V6.1, E1a1): the window's `rowInTodo` reads the row's status and
+ *  quality only, so it lists a file whose sound isn't checked, a Download again, a Never download song and a song with an
+ *  open question, and misses an own file with a better version waiting. */
+const ENGINE_ONLY_IDS = new Set(['in_todo_own_file_upgrade', 'in_todo_sound_not_checked', 'in_todo_download_again_asked',
+  'in_todo_never_without_file', 'in_todo_open_question']);
+
+const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the Library's row fields (V6.1): the table's dimming, play, note and playlist cell; To-do membership
+  row_state: (r: Parameters<typeof rowDim>[0]) => ({ playable: playable(r), dim: rowDim(r), dim_text: rowTitleTip(r, '').split('\n')[1] ?? null }),
+  row_place: (place: string | null, playlist: boolean) => ({ place_text: titleNote({ place, file_state: 'here' }, playlist ? 'playlist' : 'all') }),
+  row_playlists: (playlists: string[]) => {
+    const cell = playlistCell({ playlists });
+    return { playlists_text: cell ? cell.tip.slice(3) : null, playlists_more: cell?.more ?? 0 };
+  },
+  in_todo: (_id: string, e: Obj | null) => rowInTodo({ status: e?.status ?? 'missing', upgrade_ready: !!e?.upgrade,
+    in_playlists: e?.in_playlists ?? true, hidden: !!e?.hidden, file_state: e?.path ? 'here' : 'no_file',
+    wait: e?.status === 'missing' ? 'not_found' : 'waiting', in_missing_files: !!e?.missing_since && !e?.file_gone }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };
@@ -60,6 +77,7 @@ function subset(actual: unknown, expected: unknown): unknown {
 describe('parity cases on the window functions', () => {
   it('skips only functions that have cases, and every other case has an adapter', () => {
     expect([...ENGINE_ONLY_FNS].filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
+    expect([...ENGINE_ONLY_IDS].filter((id) => !CASES.some((c) => c.id === id))).toEqual([]);
     expect(CASES.filter((c) => !isEngineOnly(c) && !(c.fn in ADAPTERS)).map((c) => c.id)).toEqual([]);
     expect(Object.keys(ADAPTERS).filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
   });

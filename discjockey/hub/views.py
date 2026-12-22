@@ -40,13 +40,15 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_check_line,
                      folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
-                     import_done, import_phase, import_share, import_stopped, instead_of, keychain_hint,
+                     import_done, import_phase, import_share, import_stopped, in_place, instead_of, keychain_hint,
                      ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_place, liked_music_sub,
                      limit_suggestion, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
-                     minutes_estimate, music_close_body, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
+                     minutes_estimate, music_close_body, names_text, overlap_hint, overlap_text, overlap_unit, person_steps,
+                     playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
-                     remove_row_text, rename_headline, reopen_text, reroute_headline, rows_text, run_when, save_headline, settings_row_line,
+                     remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
+                     save_headline, settings_row_line,
                      setup_step_blocked, short_day, short_path, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
                      tidy_only_yours, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
@@ -1680,6 +1682,26 @@ class _Listing(NamedTuple):
     gone: bool = False
 
 
+def row_state(row: Mapping) -> dict:
+    """What a Library row's file and playlists mean for the table: whether it plays (its file is there), whether cover
+    and title are dimmed (no playlist holds the song any more, never an own file; or the file isn't there) and why, for
+    a dimmed row whose file is here."""
+    here = row["file_state"] == "here"
+    off = not row["in_playlists"] and not row["own"]
+    return {"playable": here, "dim": off or not here, "dim_text": row_dim_text(off, here)}
+
+
+def row_place(place: str | None, playlist: bool) -> dict:
+    """A playlist's row says where its file sits when that is not the playlist's own folder (`place` is None there);
+    the other views have the Folder column."""
+    return {"place_text": in_place(place) if playlist else None}
+
+
+def row_playlists(names: Sequence[str]) -> dict:
+    """The playlists that hold the song, by name, and how many of them follow the first."""
+    return {"playlists_text": names_text(names), "playlists_more": max(len(names) - 1, 0)}
+
+
 def _playlist_songs(record: PlaylistRecord | None, resolve: Callable[[str], str],
                     never: Collection[str] = ()) -> list[tuple[str, object]]:
     """A playlist's read songs in order, each once, as (the song's key or the token no song has, its read track), leaving
@@ -1704,7 +1726,7 @@ def _also_keys(line: pf.Row, held: Collection[str], with_file: Mapping[str, dict
 def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, with_file: Mapping[str, dict], found: Sites,
                    resolve: Callable[[str], str], holders: Mapping[str, list], row: Callable[..., dict],
                    link_of: Callable[[str, dict], dict | None], removal: Callable[[str, dict | None], dict | None],
-                   cover: Url | None) -> _Listing:
+                   finish: Callable[[dict, str, dict | None], dict], cover: Url | None) -> _Listing:
     """A playlist's view (D9): its read record's songs in order, each once, one without a file a row too, then `also`:
     the files in its own Library folder whose song it doesn't hold. `record` None: not read yet."""
     rows: list[dict] = []
@@ -1724,13 +1746,14 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
                 # the song's own length, else the one the playlist gives
                 "duration_ms": (e or {}).get("duration_ms") or t.duration_ms,
                 "status": "missing", "path": None, "source": None, "cutoff_hz": None, "upgrade": None}
-        rows.append({**track_row(k, base, cover), "rev": None, "sound_checked": True, "file_state": "no_file",
-                     "in_missing_files": False, "removal": removal(k, e),
-                     "wait": "not_found" if e is not None and _group(e) == "not_found" else "waiting",
-                     # when a song nothing usable was found for is looked for again (To-do's next-try line)
-                     "next_try": next_due(e) if e is not None and _group(e) == "not_found" else None,
-                     "position": t.position, "place": None, "subfolder": None,
-                     "playlists": holders.get(k, [line.folder]), "track_link": link_of(k, e or {})})
+        rows.append(finish({**track_row(k, base, cover), "rev": None, "sound_checked": True, "file_state": "no_file",
+                            "in_missing_files": False, "removal": removal(k, e),
+                            "wait": "not_found" if e is not None and _group(e) == "not_found" else "waiting",
+                            # when a song nothing usable was found for is looked for again (To-do's next-try line)
+                            "next_try": next_due(e) if e is not None and _group(e) == "not_found" else None,
+                            "position": t.position, "place": None, "place_text": None, "subfolder": None,
+                            "playlists": holders.get(k, [line.folder]), "playlists_text": None,
+                            "track_link": link_of(k, e or {})}, k, e))
     also = [row(k, with_file[k], place=None) for k in _also_keys(line, held, with_file, found)]
     # the playlist's songs (D5: what the sidebar counts) and how many have a file
     songs = ({"listed": len(held), "with_file": sum(1 for r in rows if r["file_state"] != "no_file")}
@@ -1855,7 +1878,8 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
             away: Mapping[str, str] | None = None, *, lines: Sequence[pf.Row],
             records: Mapping[str, PlaylistRecord] | None = None, watched: Sequence[WatchedFolder] = (),
             fetched: list = (), planned: Mapping[str, Sequence[str]] | None = None,
-            aiff_stopped: tuple[int, int] | None = None, in_plan: Collection[str] = ()) -> dict:
+            aiff_stopped: tuple[int, int] | None = None, in_plan: Collection[str] = (),
+            held: Collection[str] = ()) -> dict:
     """One view of the library (plan library stage 5, I4, D9-D12). `view`: LIBRARY_VIEWS; `key`: the playlist's folder
     name (as playlists.txt spells it, any case) for "playlist", a folder's snapshot path (`Library/<name>`, or the
     absolute path in an import folder) for "folder", else ignored. filt: LIBRARY_FILTERS. sort: a SORTS key, "-" in
@@ -1883,6 +1907,9 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     Issue 43 FC: every row carries `in_missing_files`, whether To-do's Missing files group lists the song
     (`missing.in_group`; true only for a row whose file waits as missing, false for every other row).
 
+    Every row also says what the table shows of it (`row_state`, `row_place`, `row_playlists`) and `in_todo`, whether
+    To-do shows the song (`in_todo`; `held`: the songs with an open "same song" question, `held_songs`).
+
     Issue 51: every row carries `removal`, what its right-click offers to get rid of the song (`removal_of`). `in_plan`:
     the keys of the songs the sync plan holds (HubApi's prep: the actions' `track_id`s), the only songs without a file
     that offer Never download."""
@@ -1899,11 +1926,20 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     def removal(k: str, e: dict | None) -> dict | None:
         return removal_of(k, e, away, in_plan)
 
+    never = state.get("never") or {}
+
+    def finish(out: dict, k: str, e: dict | None) -> dict:
+        """Add to a row the fields that follow from its own (`e` None: no record of the song yet). `place_text` and
+        `playlists_text` stand beside their facts already: the command line prints a fact's words in its column."""
+        return {**out, "in_todo": in_todo(k, e, held, never), **row_state(out),
+                **row_place(out["place"], view == "playlist"), **row_playlists(out["playlists"])}
+
     def row(k: str, e: dict, **extra) -> dict:
-        return {**track_row(k, e, cover), "sound_checked": sound_checked(e), "file_state": file_state(e, away),
-                "in_missing_files": file_missing(e) and missing_rule.in_group(e), "removal": removal(k, e),
-                "wait": None, "next_try": None, "position": None, "place": found.place(e["path"]), "subfolder": None,
-                "playlists": holders.get(k, []), "track_link": link_of(k, e), **extra}
+        return finish({**track_row(k, e, cover), "sound_checked": sound_checked(e), "file_state": file_state(e, away),
+                       "in_missing_files": file_missing(e) and missing_rule.in_group(e), "removal": removal(k, e),
+                       "wait": None, "next_try": None, "position": None, "place": found.place(e["path"]),
+                       "place_text": None, "subfolder": None, "playlists": holders.get(k, []), "playlists_text": None,
+                       "track_link": link_of(k, e), **extra}, k, e)
 
     rows: list[dict] = []
     also = folder_kind = read_at = enabled = service = songs = None
@@ -1922,7 +1958,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
         gone = line is None
         if line is not None:
             listing = _playlist_rows(line, records.get(line.ref), state, with_file, found, resolve, holders, row,
-                                     link_of, removal, cover)
+                                     link_of, removal, finish, cover)
             rows, also, songs, subtitle = listing.rows, listing.also, listing.songs, listing.subtitle
             read_at, enabled, service = listing.read_at, line.enabled, line.service
     else:  # a folder
@@ -1941,8 +1977,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
                "by_quality": by, "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
                # checked files that aren't lossless: the strip's "Not lossless yet" row
                "not_lossless": by["good_lossy"] + by["weak"] + by["fake"],
-               "to_do": sum(1 for e in entries if (e.get("in_playlists") or file_missing(e)) and not e.get("hidden")
-                            and _group(e) is not None)}
+               "to_do": sum(1 for r in have if r["in_todo"])}
     q = search_query(query)
     if q:
         rows = [r for r in rows if matches_search(q, r["artist"], r["title"])]
@@ -2208,13 +2243,24 @@ def todo_listed(k: str, e: dict, held: Collection[str], never: Mapping[str, obje
     return not (e["status"] == "missing" and k in never)
 
 
+def in_todo(k: str, e: dict | None, held: Collection[str], never: Mapping[str, object]) -> bool:
+    """Whether To-do shows the song in the group of its own state, not hidden: the one rule of a Library row's
+    `in_todo`, its view's `summary.to_do` and `upgrade_ready_keys`. A song listed only for another reason (an open
+    question, a rekordbox check, a CDJ file, "Other") doesn't count. `e` None: a playlist song with no record yet."""
+    return e is not None and todo_listed(k, e, held, never) and _group(e) is not None and not e.get("hidden")
+
+
+def held_songs(state: dict, questions: Sequence[Question]) -> set[str]:
+    """The playlist songs an open "Is this the same song?" question waits on: not to do anything else with meanwhile."""
+    return {q.song_key for q in questions if question_open(q, state)}
+
+
 def upgrade_ready_keys(state: dict, held: Collection[str] = ()) -> list[str]:
     """The songs of To-do's Upgrade ready list that are not hidden, in state order: the one answer the window's
     Upgrade all and the console's `upgrade list` / `apply --all` share. The console has no plan, so `held` stays
     empty there (a song with a question has no file to upgrade)."""
     never = state.get("never") or {}
-    return [k for k, e in state["tracks"].items()
-            if todo_listed(k, e, held, never) and _group(e) == "upgrade_ready" and not e.get("hidden")]
+    return [k for k, e in state["tracks"].items() if in_todo(k, e, held, never) and _group(e) == "upgrade_ready"]
 
 
 def _detail(group: str, e: dict, today: date, other: str | None, rb: RekordboxStatus | None = None,
@@ -2657,12 +2703,11 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     hidden = 0
     hidden_in: dict[str, int] = {}  # group -> how many hidden items it holds (a one-group listing's empty words)
     listed: set[str] = set()
-    held: set[str] = set()  # playlist songs waiting for an answer: not Not found meanwhile
+    held = held_songs(state, questions)  # playlist songs waiting for an answer: not Not found meanwhile
     for q in questions:
         if (item := _question_item(q, state, cover, audio, away)) is not None:  # none: the question went stale, no wait
             items["same_song"].append(item)
             listed.add(q.song_key)
-            held.add(q.song_key)
     groups_by_id: dict[str, DuplicateGroup] = {}
     for g in duplicates:
         if g.id not in groups_by_id or g.why == "same_audio":

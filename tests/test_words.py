@@ -342,3 +342,10 @@ def test_the_removal_question_names_the_folder_and_leads_with_its_place_when_two
     assert words.removal_body(10, 0, "~/Music").startswith("This is the folder at ~/Music. Discjockey forgets its 10 files.")
     assert words.removal_body(10, 1200, None).endswith("1,200 songs from your playlists had their only copy there. "
                                                        "They will be downloaded again at the next sync.")
+
+
+def test_the_librarys_row_words():
+    assert words.row_dim_text(off=True, here=True) == "Not in any playlist any more"
+    assert words.row_dim_text(off=True, here=False) is None and words.row_dim_text(off=False, here=True) is None
+    assert words.in_place("Techno 2019") == "in Techno 2019" and words.in_place(None) is None
+    assert words.names_text(["Hard_Bounce", "Bouncy"]) == "Hard_Bounce, Bouncy" and words.names_text([]) is None

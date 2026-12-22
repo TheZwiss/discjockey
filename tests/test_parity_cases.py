@@ -134,6 +134,11 @@ REGISTRY = {
     "unreadable_files": lambda answer, home: [{k: u[k] for k in ("name", "where_text")}
                                                for u in views.folder_texts(answer, home)["unreadable"]],
     "removal_confirm": views.removal_confirm,
+    # the Library's row fields (V6.1, E1a1): playable and dimmed, the place and playlist words, whether To-do shows the song
+    "row_state": views.row_state,
+    "row_place": views.row_place,
+    "row_playlists": views.row_playlists,
+    "in_todo": views.in_todo,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},

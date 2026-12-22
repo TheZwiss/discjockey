@@ -2570,6 +2570,32 @@ export type LibraryRow = TrackRow & {
    * connected, its folder isn't found, or a song without a file the sync plan lacks).
    */
   removal: RowRemoval | null;
+  /**
+   * To-do shows the song in the group of its own state, not hidden (the row menu's "Open in To-do"): a song
+   * listed only for an open question, a rekordbox check, as a CDJ file or under "Other" doesn't count.
+   */
+  in_todo: boolean;
+  /** The file is there to play (`file_state` is `here`). */
+  playable: boolean;
+  /**
+   * The row's cover and title are dimmed: no playlist holds the song any more (never an own file), or its file
+   * isn't there.
+   */
+  dim: boolean;
+  /**
+   * Why a row whose file is here is dimmed, for its title's tooltip; null on every other row (an away row and
+   * a song without a file say why in the Quality column).
+   */
+  dim_text: string | null;
+  /**
+   * A playlist view's row whose file sits outside the playlist's own folder: "in Techno 2019", after the
+   * title; null elsewhere (the other views have the Folder column).
+   */
+  place_text: string | null;
+  /** The names of `playlists`, joined by ", "; null when none holds the song. */
+  playlists_text: string | null;
+  /** How many playlists beyond the first hold the song (0 for none or one). */
+  playlists_more: number;
 };
 /** One file the Move to Trash question lists. */
 export type TrashFile = {

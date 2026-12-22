@@ -1988,3 +1988,24 @@ def removal_body(files: int, redownload: int, where: str | None) -> str:
     goes and what stays (`removal_words`)."""
     lead = REMOVAL_WHERE.format(where=where) if where else ""
     return lead + removal_words(files, redownload)
+
+
+# --- Library (phase 6, V6.1) ---
+
+ROW_DIM_TEXT = "Not in any playlist any more"
+
+
+def row_dim_text(off: bool, here: bool) -> str | None:
+    """Why a Library row whose file is here is dimmed: no playlist holds its song any more (`off`). None otherwise: an
+    away row and a song without a file say why in the Quality column."""
+    return ROW_DIM_TEXT if off and here else None
+
+
+def in_place(place: str | None) -> str | None:
+    """After the title of a playlist's row whose file sits outside the playlist's own folder: "in Techno 2019"."""
+    return f"in {place}" if place else None
+
+
+def names_text(names: Sequence[str]) -> str | None:
+    """The playlists that hold a song, by name; None when none does."""
+    return ", ".join(names) or None

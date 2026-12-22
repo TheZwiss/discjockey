@@ -716,6 +716,56 @@ def test_library_to_do_counts_only_what_the_to_do_list_shows():
     assert views.library(s, "folder", "Library/Hard_Bounce", "", "all", "artist", lines=[])["summary"]["to_do"] == 2
 
 
+def test_library_to_do_counts_an_own_file_with_a_better_version_waiting():
+    s = state(**{"local:1": own("not_lossless", cutoff=16000, upgrade=UPGRADE)})
+    lib = views.library(s, "unlisted", None, "", "all", "artist", lines=[])
+    assert lib["summary"]["to_do"] == 1 and lib["rows"][0]["in_todo"]
+    assert [i["track_id"] for g in views.todo(s, None, False, {}, TODAY)["groups"] for i in g["items"]] == ["local:1"]
+
+
+def test_a_library_rows_in_todo_is_the_to_do_lists_rule_for_every_kind_of_song():
+    missed = "2026-11-12T10:00:00"
+    weak = {"status": "not_lossless", "cutoff": 16000}
+    st = state(lossless=e(), weak=e(**weak), ready=e(**weak, upgrade=UPGRADE), unchecked=e(**weak, import_state="identified"),
+               hidden=e(**weak, hidden=True), left=e(**weak, in_playlists=False), gone=e(missing_since=missed),
+               again=e(**weak, missing_since=missed, file_gone=True), asked=e("missing"), found=e("missing"),
+               **{"local:1": own(**weak, upgrade=UPGRADE)})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+    records = {lines[0].ref: record(*[k for k in st["tracks"] if k != "local:1"], "sp-fresh")}
+    rows = {r["track_id"]: r for view, key in (("all", None), ("playlist", "A"))
+            for r in views.library(st, view, key, "", "all", "artist", lines=lines, records=records,
+                                   held={"asked"})["rows"]}
+    assert {k: r["in_todo"] for k, r in rows.items()} == {
+        "lossless": False, "weak": True, "ready": True, "unchecked": False, "hidden": False, "left": False, "gone": True,
+        "again": False, "asked": False, "found": True, "sp-fresh": False, "local:1": True}
+    listed = views.todo(st, None, False, {}, TODAY)["groups"]
+    assert {i["track_id"] for g in listed for i in g["items"]} - {"asked"} == {k for k, r in rows.items() if r["in_todo"]}
+    never = state(a=e("missing"))  # a song on Never download without a file: no playlist view lists it, To-do neither
+    never["never"] = {"a": {}}
+    assert not views.in_todo("a", never["tracks"]["a"], (), never["never"])
+
+
+def test_every_library_row_says_what_the_table_shows_of_it():
+    """The fields that follow from a row's own ones are on every row, `also` rows too; the place words are a playlist
+    view's, for a file outside the playlist's own folder."""
+    st = state(own_folder=e(folder="A", title="1"), elsewhere=e(folder="B", title="2"), left=e(folder="A", in_playlists=False),
+               waiting=e("missing", folder="A", title="4"))
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
+             Row("B", "https://open.qobuz.com/playlist/900000001")]
+    records = {lines[0].ref: record("own_folder", "elsewhere", "waiting"), lines[1].ref: record("elsewhere")}
+    lib = views.library(st, "playlist", "A", "", "all", None, lines=lines, records=records)
+    rows = {r["track_id"]: r for r in lib["rows"] + lib["also"]}
+    fields = ("playable", "dim", "dim_text", "place_text", "playlists_text", "playlists_more")
+    assert {k: tuple(r[f] for f in fields) for k, r in rows.items()} == {
+        "own_folder": (True, False, None, None, "A", 0),
+        "elsewhere": (True, False, None, "in B", "A, B", 1),
+        "waiting": (False, True, None, None, "A", 0),
+        "left": (True, True, "Not in any playlist any more", None, None, 0)}
+    assert [r["track_id"] for r in lib["also"]] == ["left"]
+    assert all(r["place_text"] is None for r in views.library(st, "all", None, "", "all", None, lines=lines,
+                                                                records=records)["rows"])
+
+
 def test_library_sorts_by_folder_with_unlisted_tracks_last():
     rows = views.library(LIB, "all", None, "", "all", "folder", lines=[])["rows"]
     assert [r["folder"] for r in rows] == ["Bouncy", "Hard_Bounce", "Hard_Bounce", "Hard_Bounce", "Hard_Bounce"]

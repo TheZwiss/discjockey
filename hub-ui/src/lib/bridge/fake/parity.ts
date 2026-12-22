@@ -18,9 +18,24 @@ import {
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
+import type { FakeTrack } from './data';
+import { inTodo, rowPlace, rowPlaylists, rowState } from './library';
+
+/** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
+type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
+  import_state?: string; missing_since?: string; file_gone?: boolean };
+const fakeTrackOf = (id: string, e: SongRecord) => ({ track_id: id, status: e.status, cutoff_hz: e.cutoff_hz, in_playlists: e.in_playlists,
+  hidden: !!e.hidden, upgrade: e.upgrade ?? null, other: null, own: id.startsWith('local:'), unchecked: e.import_state === 'identified',
+  missing: e.missing_since ? { since: e.missing_since } : undefined, fileGone: !!e.file_gone }) as unknown as FakeTrack;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const PARITY: Record<string, (...args: any[]) => unknown> = {
+  // the Library's row fields (V6.1, E1a1)
+  row_state: rowState,
+  row_place: rowPlace,
+  row_playlists: rowPlaylists,
+  in_todo: (k: string, e: SongRecord | null, held: string[], never: object) =>
+    inTodo(e && fakeTrackOf(k, e), new Set(held), Object.keys(never)),
   zone_index: zoneIndex,
   assessment,
   zone_tone: zoneTone,

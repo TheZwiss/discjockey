@@ -12,8 +12,8 @@ import { needsSetting } from './liked';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
 import {
-  SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, todoGroup, inMissingGroup, trackRow, type FakeState,
-  type FakeTrack,
+  SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, todoGroup, inMissingGroup, trackRow, todoListed,
+  type FakeState, type FakeTrack,
 } from './data';
 
 /** A not-found row's `next_try` (views.next_due): the day it is looked for again, `next_try_days` from the fake's
@@ -297,6 +297,24 @@ export function mergedFavourites(stored: readonly string[], keys: readonly strin
   return out;
 }
 
+// ---------- what a row says of its file, its playlists and To-do (views.row_state, row_place, row_playlists, in_todo) ----------
+export const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
+export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own'>): Pick<LibraryRow, 'playable' | 'dim' | 'dim_text'> {
+  const playable = r.file_state === 'here';
+  const off = !r.in_playlists && !r.own;
+  return { playable, dim: off || !playable, dim_text: off && playable ? ROW_DIM_TEXT : null };
+}
+export const rowPlace = (place: string | null, playlist: boolean): Pick<LibraryRow, 'place_text'> =>
+  ({ place_text: playlist && place ? `in ${place}` : null });
+export const rowPlaylists = (names: readonly string[]): Pick<LibraryRow, 'playlists_text' | 'playlists_more'> =>
+  ({ playlists_text: names.length ? names.join(', ') : null, playlists_more: Math.max(names.length - 1, 0) });
+/** views.in_todo: To-do shows the song in the group of its own state, not hidden. `asked`: the songs with an open "same
+ *  song" question; `never`: the Never download keys; `t` null: a playlist song with no record yet. */
+export function inTodo(t: FakeTrack | null, asked: ReadonlySet<string>, never: readonly string[]): boolean {
+  // the group of the song's own state: "Other" is another reason
+  return !!t && !t.hidden && todoListed(t, asked, never) && todoGroup({ ...t, other: null }) !== null;
+}
+
 // ---------- library() (views.library) ----------
 type Key = string | number | boolean | Key[];
 function compare(a: Key, b: Key): number {
@@ -340,10 +358,15 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   const files = filesOf(s);
   const sites = sitesOf(s);
   const held = holders(s);
-  const mk = (t: FakeTrack, over: Partial<LibraryRow> = {}): Entry => ({ t, row: {
+  const asked = new Set(s.imp.questions.map((q) => q.song_key));
+  type Bare = Omit<LibraryRow, 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'>;
+  /** the fields that follow from a row's own ones (`t` null: a song with no record yet) */
+  const finish = (row: Bare, t: FakeTrack | null): LibraryRow => ({ ...row, in_todo: inTodo(t, asked, s.never),
+    ...rowState(row), ...rowPlace(row.place, view === 'playlist'), ...rowPlaylists(row.playlists) });
+  const mk = (t: FakeTrack, over: Partial<Bare> = {}): Entry => ({ t, row: finish({
     ...trackRow(t), sound_checked: !t.unchecked, file_state: pathState(s, t), wait: null, next_try: null, position: null,
     place: placeOf(sites, pathOf(t)!), subfolder: null, playlists: held.get(t.track_id) ?? [], track_link: fakeLink(t),
-    in_missing_files: !!t.missing && inMissingGroup(t), removal: removalOfFile(t), ...over } });
+    in_missing_files: !!t.missing && inMissingGroup(t), removal: removalOfFile(t), ...over }, t) });
 
   let entries: Entry[] = [];
   let also: Entry[] | null = null;
@@ -389,10 +412,10 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
           rejected_sources: [] };
         const missing: FakeTrack = { ...name, status: 'missing', source: null, cutoff_hz: null, upgrade: null, away: undefined };
         const notFound = h.t !== null && todoGroup(h.t) === 'not_found';
-        entries.push({ t: null, row: { ...trackRow(missing), rev: null, sound_checked: true, file_state: 'no_file',
+        entries.push({ t: null, row: finish({ ...trackRow(missing), rev: null, sound_checked: true, file_state: 'no_file',
           wait: notFound ? 'not_found' : 'waiting', next_try: notFound ? nextTry(h.t!.next_try_days) : null, position, place: null,
           subfolder: null, playlists: held.get(h.key) ?? [line.folder], track_link: fakeLink(missing), in_missing_files: false,
-          removal: removalOfWaiting(notFound ? h.t : null) } });
+          removal: removalOfWaiting(notFound ? h.t : null) }, h.t) });
       }
       also = files.filter((t) => !heldKeys.has(t.track_id) && fold(libraryFolder(pathOf(t)!) ?? '') === fold(line.folder))
         .map((t) => mk(t, { place: null }));
@@ -434,7 +457,7 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   const summary = { tracks: have.length, lossless_share: counted ? Math.round((by.lossless / counted) * 10000) / 10000 : null,
     by_quality: by, upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
     not_lossless: by.good_lossy + by.weak + by.fake,
-    to_do: have.filter((e) => (e.t!.in_playlists || e.t!.missing) && !e.t!.hidden && todoGroup(e.t!)).length };
+    to_do: have.filter((e) => e.row.in_todo).length };
   // the search ignores case and accents (names.search_fold, as the engine's library search and `track find`)
   const q = searchFold(query ?? '').trim();
   const search = (list: Entry[]): Entry[] => (q ? list.filter((e) => searchFold(`${e.row.artist} ${e.row.title}`).includes(q)) : list);

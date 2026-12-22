@@ -370,6 +370,11 @@ export function todoSub(chips: Record<string, number>, checkTracks: number): str
     .filter(([n]) => n).map(([n, [one, many]]) => (n === 1 ? one : many.replace('{n}', String(n))));
   return parts.length ? parts : [TODO_SUB_WORDS.nothing];
 }
+/** views.todo_listed: whether To-do lists the song at all: it is in a playlist (or is the user's own file with a better
+ *  version waiting, or waits as missing), has no open "same song" question (`asked`) and isn't a Never download song
+ *  without a file. */
+export const todoListed = (t: FakeTrack, asked: ReadonlySet<string>, never: readonly string[]): boolean => !asked.has(t.track_id)
+  && (t.in_playlists || (!!t.own && !!t.upgrade) || !!t.missing) && !(t.status === 'missing' && never.includes(t.track_id));
 export function todoGroup(t: FakeTrack): TodoGroupKey | null {
   // views._group: a file that waits as missing wins over every other group; once Download again is asked
   // (`fileGone`) the song is in none (a song with no file and `fileGone` is no Not found either)

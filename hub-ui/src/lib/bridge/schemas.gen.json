@@ -8392,6 +8392,23 @@
           "description": "The measured cutoff in Hz, if measured; `quality_label` is its words.",
           "x-shown": false
         },
+        "dim": {
+          "description": "The row's cover and title are dimmed: no playlist holds the song any more (never an own file), or its file isn't there.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why a row whose file is here is dimmed, for its title's tooltip; null on every other row (an away row and a song without a file say why in the Quality column).",
+          "x-shown": true
+        },
         "duration_s": {
           "description": "The length in seconds.",
           "type": "number",
@@ -8419,6 +8436,11 @@
         },
         "in_playlists": {
           "description": "Whether a playlist still holds the song.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "in_todo": {
+          "description": "To-do shows the song in the group of its own state, not hidden (the row menu's \"Open in To-do\"): a song listed only for an open question, a rekordbox check, as a CDJ file or under \"Other\" doesn't count.",
           "type": "boolean",
           "x-shown": true
         },
@@ -8463,12 +8485,46 @@
           "description": "The folder the file sits in, in the Folder column's words (a Library file says its playlist line or folder, a watched folder's file the folder and its crate); null: no file, or a playlist view's rows inside the playlist's own Library folder.",
           "x-shown": true
         },
+        "place_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A playlist view's row whose file sits outside the playlist's own folder: \"in Techno 2019\", after the title; null elsewhere (the other views have the Folder column).",
+          "x-shown": true
+        },
+        "playable": {
+          "description": "The file is there to play (`file_state` is `here`).",
+          "type": "boolean",
+          "x-shown": true
+        },
         "playlists": {
           "description": "The playlists whose read holds the song, in playlists.txt order; empty for a song only a file holds.",
           "items": {
             "type": "string"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "playlists_more": {
+          "description": "How many playlists beyond the first hold the song (0 for none or one).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "playlists_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The names of `playlists`, joined by \", \"; null when none holds the song.",
           "x-shown": true
         },
         "position": {
@@ -8636,7 +8692,14 @@
         "playlists",
         "in_missing_files",
         "track_link",
-        "removal"
+        "removal",
+        "in_todo",
+        "playable",
+        "dim",
+        "dim_text",
+        "place_text",
+        "playlists_text",
+        "playlists_more"
       ],
       "type": "object"
     },
