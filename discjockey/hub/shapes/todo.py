@@ -32,7 +32,7 @@ MissingReason = alias(
     doc="Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies.")
 
 
-# --- a song's details: `track` ---
+# --- the parts of a song's details (`track`, its answer below: its decision is made of To-do's items) ---
 
 @shape
 class Alignment(TypedDict):
@@ -203,71 +203,6 @@ class MissingDetail(MissingView):
                            "buttons.")]
     hint_library: Annotated[str, F("The same for the Library, whose foot only opens To-do; the same text when the song "
                                    "was found in several places or was asked for already.")]
-
-
-@shape
-class TrackDetail(TrackRow):
-    """One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
-    `file_state` but `here`."""
-    sound_checked: Annotated[bool, F("False: an imported file whose sound isn't judged yet; `quality_line` then ends "
-                                     "\"sound not checked yet\".")]
-    file_state: Annotated[Literal["here", "offline", "folder_missing", "file_missing", "no_file"],
-                          F("Whether the file is there now, decided per watched folder and, for a song whose file "
-                            "waits as missing, by the stored mark (`offline` wins when its drive is away). "
-                            "`no_file`: the song has no file (`path` is null, its `status` is `missing`).")]
-    place: Annotated[str | None, F("Where the file sits, as the Folder column says it; null without a file.")]
-    cutoff_text: Annotated[str | None, F("The cutoff in words, as the stat card says it (\"16.0 kHz · where the highs "
-                                         "end · lossless reaches about 22 kHz\"); null for a lossless or missing file "
-                                         "and for a sound not checked yet.")]
-    isrc: Annotated[str | None, F("The song's ISRC, or null.")]
-    playlists: Annotated[list[str] | None, F("The playlist folders holding the song, null until the playlists were "
-                                             "read.")]
-    in_playlist_count: Annotated[int | None, F("How many playlists hold the song; null until the playlists were "
-                                               "read.")]
-    quality_line: Annotated[str | None, F("The file's source and quality (\"YouTube OPUS · cutoff 16.0 kHz\"); null "
-                                           "without a file.")]
-    format_line: Annotated[str | None, F("The file itself (\"AIFF · 16-bit\", \"WAV · 24-bit\", \"FLAC\"); null "
-                                         "without a file.")]
-    source_full: Annotated[str | None, F("The source in full words (\"YouTube Music\", \"bought\", \"your own "
-                                         "file\"); null without a file.")]
-    source_format_line: Annotated[str | None, F("What the download was made from (\"Opus · 135 kbps\", \"FLAC\"); "
-                                                "null without a file and for an own or bought file.")]
-    source_how: Annotated[SourceHow | None, F("How the source was found; null for an own or bought file and for a "
-                                              "file from before this was stored.")]
-    source_url: Annotated[str | None, F("The source's page; null when it is the song's own page (`track_link`).",
-                                        shown=False)]
-    track_link: Annotated[TrackLink | None, F("The track's page on the service it was read from, or null.")]
-    next_qobuz_check: Annotated[str | None, F("An ISO date, `next_sync`, or null.")]
-    rejected_sources: Annotated[list[str], F("The sources the user rejected for this song.")]
-    buy_links: Annotated[TrackBuyLinks, F("Search links to buy the song.")]
-    free_downloads: Annotated[list[FreeDownload], F("The artists' free downloads found on SoundCloud while the track "
-                                                    "is not lossless.")]
-    bought_name: Annotated[str, F("The path a bought file would be dropped at.", shown=False)]
-    audio_url: Annotated[str | None, F("The media URL of the file; null for every `file_state` but `here`.",
-                                       shown=False)]
-    upgrade: Annotated[Upgrade | None, F("The parked better version, or null.")]
-    aiff: Annotated[TrackAiff | None, F("What Convert and the clean name can do for this file, or null.")]
-    missing: Annotated[MissingDetail | None, F("The song's file waits as missing (issue 43), or null.")]
-    in_todo: Annotated[bool, F("The song is on the To-do list, so \"Open in To-do\" lands on it: as on a Library row.")]
-    place_text: Annotated[str | None, F("`place` as the head says it: \"in Techno 2019\"; null without a file.")]
-    playlists_text: Annotated[str | None, F("The names of `playlists`, joined; null when no playlist holds the song, or "
-                                            "while the playlists weren't read (`playlists` tells the two apart).")]
-    file_name: Annotated[str | None, F("The file's name without its folders; null without a file.")]
-    source_url_text: Annotated[str | None, F("`source_url` cut short for a line (\"youtube.com/watch?v=…\"); null "
-                                             "without one.")]
-    source_how_text: Annotated[str | None, F("How the source was found, in words (\"found by ISRC\"); null when "
-                                             "`source_how` is.")]
-    quality_text: Annotated[str | None, F("What the quality class means, beside the badge (\"hard to hear\" where the "
-                                          "badge already says LOSSY, \"sound not checked yet\"); null for a class "
-                                          "without words.")]
-    file_state_text: Annotated[str | None, F("Why the file isn't there (\"Offline: connect the drive\"); null when it "
-                                             "is, or without one.")]
-
-
-@shape
-class TrackAnswer(TypedDict):
-    """The answer of `track`."""
-    track: Annotated[TrackDetail, F("The song's details.")]
 
 
 # --- To-do ---
@@ -470,6 +405,107 @@ class BatchCheckItem(TodoItemBase):
     track's row fields)."""
     key: Annotated[str, F("`batch:<id>`, also the item's `track_id`.", shown=False)]
     batch: Annotated[BatchCheck, F("The batch.")]
+
+
+# --- what a song waits for: `track().decision` ---
+
+@shape
+class CheckDecision(TypedDict):
+    """The song has an open check in rekordbox."""
+    kind: Annotated[Literal["check"], F("`check`.")]
+    item_id: Annotated[str, F("The to-do item's id: the song's key.", shown=False)]
+    item: Annotated[TodoItem, F("The check as To-do lists it for this song (never a batch's item): the panel draws its "
+                                "steps.")]
+
+
+@shape
+class DuplicateDecision(TypedDict):
+    """A duplicate group holds one of the song's files."""
+    kind: Annotated[Literal["duplicate"], F("`duplicate`.")]
+    item_id: Annotated[str, F("The to-do item's id: the group's id.", shown=False)]
+    item: Annotated[DuplicateItem, F("The group as To-do lists it: the panel draws its files.")]
+
+
+@shape
+class UpgradeDecision(TypedDict):
+    """A better version waits for the song; its facts are `TrackDetail.upgrade`."""
+    kind: Annotated[Literal["upgrade"], F("`upgrade`.")]
+    item_id: Annotated[str, F("The to-do item's id: the song's key.", shown=False)]
+
+
+TrackDecision = alias("TrackDecision", CheckDecision | DuplicateDecision | UpgradeDecision,
+                      doc="The decision a song waits for, told apart by `kind`.")
+
+
+# --- a song's details: `track` ---
+
+@shape
+class TrackDetail(TrackRow):
+    """One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
+    `file_state` but `here`."""
+    sound_checked: Annotated[bool, F("False: an imported file whose sound isn't judged yet; `quality_line` then ends "
+                                     "\"sound not checked yet\".")]
+    file_state: Annotated[Literal["here", "offline", "folder_missing", "file_missing", "no_file"],
+                          F("Whether the file is there now, decided per watched folder and, for a song whose file "
+                            "waits as missing, by the stored mark (`offline` wins when its drive is away). "
+                            "`no_file`: the song has no file (`path` is null, its `status` is `missing`).")]
+    place: Annotated[str | None, F("Where the file sits, as the Folder column says it; null without a file.")]
+    cutoff_text: Annotated[str | None, F("The cutoff in words, as the stat card says it (\"16.0 kHz · where the highs "
+                                         "end · lossless reaches about 22 kHz\"); null for a lossless or missing file "
+                                         "and for a sound not checked yet.")]
+    isrc: Annotated[str | None, F("The song's ISRC, or null.")]
+    playlists: Annotated[list[str] | None, F("The playlist folders holding the song, null until the playlists were "
+                                             "read.")]
+    in_playlist_count: Annotated[int | None, F("How many playlists hold the song; null until the playlists were "
+                                               "read.")]
+    quality_line: Annotated[str | None, F("The file's source and quality (\"YouTube OPUS · cutoff 16.0 kHz\"); null "
+                                           "without a file.")]
+    format_line: Annotated[str | None, F("The file itself (\"AIFF · 16-bit\", \"WAV · 24-bit\", \"FLAC\"); null "
+                                         "without a file.")]
+    source_full: Annotated[str | None, F("The source in full words (\"YouTube Music\", \"bought\", \"your own "
+                                         "file\"); null without a file.")]
+    source_format_line: Annotated[str | None, F("What the download was made from (\"Opus · 135 kbps\", \"FLAC\"); "
+                                                "null without a file and for an own or bought file.")]
+    source_how: Annotated[SourceHow | None, F("How the source was found; null for an own or bought file and for a "
+                                              "file from before this was stored.")]
+    source_url: Annotated[str | None, F("The source's page; null when it is the song's own page (`track_link`).",
+                                        shown=False)]
+    track_link: Annotated[TrackLink | None, F("The track's page on the service it was read from, or null.")]
+    next_qobuz_check: Annotated[str | None, F("An ISO date, `next_sync`, or null.")]
+    rejected_sources: Annotated[list[str], F("The sources the user rejected for this song.")]
+    buy_links: Annotated[TrackBuyLinks, F("Search links to buy the song.")]
+    free_downloads: Annotated[list[FreeDownload], F("The artists' free downloads found on SoundCloud while the track "
+                                                    "is not lossless.")]
+    bought_name: Annotated[str, F("The path a bought file would be dropped at.", shown=False)]
+    audio_url: Annotated[str | None, F("The media URL of the file; null for every `file_state` but `here`.",
+                                       shown=False)]
+    upgrade: Annotated[Upgrade | None, F("The parked better version, or null.")]
+    decision: Annotated[TrackDecision | None,
+                        F("What stands before anything else can be done with the song: its open rekordbox check, then "
+                          "a duplicate group with its file, then a better version waiting (none while the song's file "
+                          "waits as missing); null when nothing does.")]
+    aiff: Annotated[TrackAiff | None, F("What Convert and the clean name can do for this file, or null.")]
+    missing: Annotated[MissingDetail | None, F("The song's file waits as missing (issue 43), or null.")]
+    in_todo: Annotated[bool, F("The song is on the To-do list, so \"Open in To-do\" lands on it: as on a Library row.")]
+    place_text: Annotated[str | None, F("`place` as the head says it: \"in Techno 2019\"; null without a file.")]
+    playlists_text: Annotated[str | None, F("The names of `playlists`, joined; null when no playlist holds the song, or "
+                                            "while the playlists weren't read (`playlists` tells the two apart).")]
+    file_name: Annotated[str | None, F("The file's name without its folders; null without a file.")]
+    source_url_text: Annotated[str | None, F("`source_url` cut short for a line (\"youtube.com/watch?v=…\"); null "
+                                             "without one.")]
+    source_how_text: Annotated[str | None, F("How the source was found, in words (\"found by ISRC\"); null when "
+                                             "`source_how` is.")]
+    quality_text: Annotated[str | None, F("What the quality class means, beside the badge (\"hard to hear\" where the "
+                                          "badge already says LOSSY, \"sound not checked yet\"); null for a class "
+                                          "without words.")]
+    file_state_text: Annotated[str | None, F("Why the file isn't there (\"Offline: connect the drive\"); null when it "
+                                             "is, or without one.")]
+
+
+@shape
+class TrackAnswer(TypedDict):
+    """The answer of `track`."""
+    track: Annotated[TrackDetail, F("The song's details.")]
 
 
 # --- the groups and the page ---

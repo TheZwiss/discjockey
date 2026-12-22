@@ -304,6 +304,12 @@ for no playlist and while none were read: `playlists` tells which), `file_name`,
 `quality_text`, `file_state_text`; and `in_todo`, by the same rule as a Library row's. The command line prints the
 whole value where the words only cut it short (path, link, place), and those cut forms with `--verbose`.
 
+`decision` (V6.1, `views.track_decision`): what stands before anything else can be done with the song, else null: its
+open rekordbox check (`{kind: "check", item_id, item}`, `item` as `todo` lists it for this song, never a batch's), then
+the first duplicate group in To-do's order holding the song or a file at its path (`{kind: "duplicate", item_id, item}`;
+none while a file of the group is away), then a parked upgrade (`{kind: "upgrade", item_id}`; none while the song's file
+waits as missing). `item_id` is the to-do item's id (the song's key, a group's `dup:` id).
+
 `track_link`: `url` is the track's page on the service it was read from: the link of the first fetched track (playlist order) that is this song, else the link its key gives (all four services; null for a key with none: SoundCloud's is its player page `https://w.soundcloud.com/player/?url=…/tracks/{id}`, YouTube Music's `https://music.youtube.com/watch?v={id}`; a fetched SoundCloud track carries its real `permalink_url`). The hub shows the service's logo beside "Open in …" from `service`, never from the label's words.
 `playlists` matches a song by its key and aliases (tokens), so a Qobuz song lists its folders too.
 `upgrade`: Swap only when `swap_safe && swap_possible`. `cue_text` combines the measurement with `swap_possible`: exact/shifted on a file that can be swapped says the cues stay; on one that can't (MP3, WAV: "Add as new file" is the only way in, which rekordbox sees as a new entry) it says it is the same edit but a new rekordbox entry, and that relocating the old entry to the new file keeps its cues; a mismatch or unknown keeps its own line (the Library's card shows it). `format_line` of the upgrade is the parked version's quality in the words of the current file's `source_format_line` ("FLAC · lossless", "AAC · 256 kbps"): the To-do panel's New beside Now. The To-do row's `detail` for `upgrade_ready` is a short line (`views.upgrade_status`): "Lossless ready · cues can stay" (swap possible), "· new rekordbox track" (same edit, no swap), "· different edit", "· not compared" ("256 kbps ready · …" for a better lossy stream); the To-do panel words the rest from `alignment` and `swap_possible` (todoModel.upgradeWays).

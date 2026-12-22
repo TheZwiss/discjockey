@@ -728,95 +728,6 @@ export type MissingDetail = MissingView & {
    */
   hint_library: string;
 };
-/**
- * One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
- * `file_state` but `here`.
- */
-export type TrackDetail = TrackRow & {
-  /** False: an imported file whose sound isn't judged yet; `quality_line` then ends "sound not checked yet". */
-  sound_checked: boolean;
-  /**
-   * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
-   * the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null,
-   * its `status` is `missing`).
-   */
-  file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
-  /** Where the file sits, as the Folder column says it; null without a file. */
-  place: string | null;
-  /**
-   * The cutoff in words, as the stat card says it ("16.0 kHz · where the highs end · lossless reaches about 22
-   * kHz"); null for a lossless or missing file and for a sound not checked yet.
-   */
-  cutoff_text: string | null;
-  /** The song's ISRC, or null. */
-  isrc: string | null;
-  /** The playlist folders holding the song, null until the playlists were read. */
-  playlists: string[] | null;
-  /** How many playlists hold the song; null until the playlists were read. */
-  in_playlist_count: number | null;
-  /** The file's source and quality ("YouTube OPUS · cutoff 16.0 kHz"); null without a file. */
-  quality_line: string | null;
-  /** The file itself ("AIFF · 16-bit", "WAV · 24-bit", "FLAC"); null without a file. */
-  format_line: string | null;
-  /** The source in full words ("YouTube Music", "bought", "your own file"); null without a file. */
-  source_full: string | null;
-  /**
-   * What the download was made from ("Opus · 135 kbps", "FLAC"); null without a file and for an own or bought
-   * file.
-   */
-  source_format_line: string | null;
-  /** How the source was found; null for an own or bought file and for a file from before this was stored. */
-  source_how: SourceHow | null;
-  /** The source's page; null when it is the song's own page (`track_link`). */
-  source_url: string | null;
-  /** The track's page on the service it was read from, or null. */
-  track_link: TrackLink | null;
-  /** An ISO date, `next_sync`, or null. */
-  next_qobuz_check: string | null;
-  /** The sources the user rejected for this song. */
-  rejected_sources: string[];
-  /** Search links to buy the song. */
-  buy_links: TrackBuyLinks;
-  /** The artists' free downloads found on SoundCloud while the track is not lossless. */
-  free_downloads: FreeDownload[];
-  /** The path a bought file would be dropped at. */
-  bought_name: string;
-  /** The media URL of the file; null for every `file_state` but `here`. */
-  audio_url: string | null;
-  /** The parked better version, or null. */
-  upgrade: Upgrade | null;
-  /** What Convert and the clean name can do for this file, or null. */
-  aiff: TrackAiff | null;
-  /** The song's file waits as missing (issue 43), or null. */
-  missing: MissingDetail | null;
-  /** The song is on the To-do list, so "Open in To-do" lands on it: as on a Library row. */
-  in_todo: boolean;
-  /** `place` as the head says it: "in Techno 2019"; null without a file. */
-  place_text: string | null;
-  /**
-   * The names of `playlists`, joined; null when no playlist holds the song, or while the playlists weren't
-   * read (`playlists` tells the two apart).
-   */
-  playlists_text: string | null;
-  /** The file's name without its folders; null without a file. */
-  file_name: string | null;
-  /** `source_url` cut short for a line ("youtube.com/watch?v=…"); null without one. */
-  source_url_text: string | null;
-  /** How the source was found, in words ("found by ISRC"); null when `source_how` is. */
-  source_how_text: string | null;
-  /**
-   * What the quality class means, beside the badge ("hard to hear" where the badge already says LOSSY, "sound
-   * not checked yet"); null for a class without words.
-   */
-  quality_text: string | null;
-  /** Why the file isn't there ("Offline: connect the drive"); null when it is, or without one. */
-  file_state_text: string | null;
-};
-/** The answer of `track`. */
-export type TrackAnswer = {
-  /** The song's details. */
-  track: TrackDetail;
-};
 /** Why the CDJ-3000 or the CDJ-2000NXS2 refuses or stutters on a file (`cdj.cdj_problem`). */
 export type CdjWhy = CdjWords & {
   /** The problem's key. */
@@ -1068,6 +979,128 @@ export type BatchCheckItem = TodoItemBase & {
   key: string;
   /** The batch. */
   batch: BatchCheck;
+};
+/** The song has an open check in rekordbox. */
+export type CheckDecision = {
+  /** `check`. */
+  kind: 'check';
+  /** The to-do item's id: the song's key. */
+  item_id: string;
+  /** The check as To-do lists it for this song (never a batch's item): the panel draws its steps. */
+  item: TodoItem;
+};
+/** A duplicate group holds one of the song's files. */
+export type DuplicateDecision = {
+  /** `duplicate`. */
+  kind: 'duplicate';
+  /** The to-do item's id: the group's id. */
+  item_id: string;
+  /** The group as To-do lists it: the panel draws its files. */
+  item: DuplicateItem;
+};
+/** A better version waits for the song; its facts are `TrackDetail.upgrade`. */
+export type UpgradeDecision = {
+  /** `upgrade`. */
+  kind: 'upgrade';
+  /** The to-do item's id: the song's key. */
+  item_id: string;
+};
+/** The decision a song waits for, told apart by `kind`. */
+export type TrackDecision = CheckDecision | DuplicateDecision | UpgradeDecision;
+/**
+ * One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
+ * `file_state` but `here`.
+ */
+export type TrackDetail = TrackRow & {
+  /** False: an imported file whose sound isn't judged yet; `quality_line` then ends "sound not checked yet". */
+  sound_checked: boolean;
+  /**
+   * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
+   * the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null,
+   * its `status` is `missing`).
+   */
+  file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
+  /** Where the file sits, as the Folder column says it; null without a file. */
+  place: string | null;
+  /**
+   * The cutoff in words, as the stat card says it ("16.0 kHz · where the highs end · lossless reaches about 22
+   * kHz"); null for a lossless or missing file and for a sound not checked yet.
+   */
+  cutoff_text: string | null;
+  /** The song's ISRC, or null. */
+  isrc: string | null;
+  /** The playlist folders holding the song, null until the playlists were read. */
+  playlists: string[] | null;
+  /** How many playlists hold the song; null until the playlists were read. */
+  in_playlist_count: number | null;
+  /** The file's source and quality ("YouTube OPUS · cutoff 16.0 kHz"); null without a file. */
+  quality_line: string | null;
+  /** The file itself ("AIFF · 16-bit", "WAV · 24-bit", "FLAC"); null without a file. */
+  format_line: string | null;
+  /** The source in full words ("YouTube Music", "bought", "your own file"); null without a file. */
+  source_full: string | null;
+  /**
+   * What the download was made from ("Opus · 135 kbps", "FLAC"); null without a file and for an own or bought
+   * file.
+   */
+  source_format_line: string | null;
+  /** How the source was found; null for an own or bought file and for a file from before this was stored. */
+  source_how: SourceHow | null;
+  /** The source's page; null when it is the song's own page (`track_link`). */
+  source_url: string | null;
+  /** The track's page on the service it was read from, or null. */
+  track_link: TrackLink | null;
+  /** An ISO date, `next_sync`, or null. */
+  next_qobuz_check: string | null;
+  /** The sources the user rejected for this song. */
+  rejected_sources: string[];
+  /** Search links to buy the song. */
+  buy_links: TrackBuyLinks;
+  /** The artists' free downloads found on SoundCloud while the track is not lossless. */
+  free_downloads: FreeDownload[];
+  /** The path a bought file would be dropped at. */
+  bought_name: string;
+  /** The media URL of the file; null for every `file_state` but `here`. */
+  audio_url: string | null;
+  /** The parked better version, or null. */
+  upgrade: Upgrade | null;
+  /**
+   * What stands before anything else can be done with the song: its open rekordbox check, then a duplicate
+   * group with its file, then a better version waiting (none while the song's file waits as missing); null
+   * when nothing does.
+   */
+  decision: TrackDecision | null;
+  /** What Convert and the clean name can do for this file, or null. */
+  aiff: TrackAiff | null;
+  /** The song's file waits as missing (issue 43), or null. */
+  missing: MissingDetail | null;
+  /** The song is on the To-do list, so "Open in To-do" lands on it: as on a Library row. */
+  in_todo: boolean;
+  /** `place` as the head says it: "in Techno 2019"; null without a file. */
+  place_text: string | null;
+  /**
+   * The names of `playlists`, joined; null when no playlist holds the song, or while the playlists weren't
+   * read (`playlists` tells the two apart).
+   */
+  playlists_text: string | null;
+  /** The file's name without its folders; null without a file. */
+  file_name: string | null;
+  /** `source_url` cut short for a line ("youtube.com/watch?v=…"); null without one. */
+  source_url_text: string | null;
+  /** How the source was found, in words ("found by ISRC"); null when `source_how` is. */
+  source_how_text: string | null;
+  /**
+   * What the quality class means, beside the badge ("hard to hear" where the badge already says LOSSY, "sound
+   * not checked yet"); null for a class without words.
+   */
+  quality_text: string | null;
+  /** Why the file isn't there ("Offline: connect the drive"); null when it is, or without one. */
+  file_state_text: string | null;
+};
+/** The answer of `track`. */
+export type TrackAnswer = {
+  /** The song's details. */
+  track: TrackDetail;
 };
 /** The `missing_file` group's `all`: what the head link and the commands' `--all` act on. */
 export type MissingAll = {

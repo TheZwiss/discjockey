@@ -10,9 +10,10 @@ import {
 } from '../../../pages/library/libraryModel';
 import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP, detailLine, problemCopy, sentence, sourceHowWords } from '../../copy';
 import { readBlockIn, readNeedsSetupIn, type ReadBlock } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, SetupStatus } from '../types';
+import type { PlaylistService, ReadStatus, SetupStatus, TrackDetail } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
+import { decisionFor } from '../../decisions/decisionModel';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -126,6 +127,11 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   library_target: (view: 'all' | 'playlist' | 'folder', key: string | null, playlists: string[], folders: string[]) =>
     libraryCalls(view === 'all' ? { kind: 'all' } : view === 'playlist' ? { kind: 'playlist', name: key! } : { kind: 'folder', path: key! },
       { playlists: playlists.map((name) => ({ name })), library_folders: folders.map((name) => ({ name, path: `Library/${name}` })) } as never)[0],
+  // what a song waits for (V6.1, E1b1a): the window reads the whole to-do list and says no item id
+  track_decision: (id: string, e: Obj, check: Obj | null, duplicates: Obj[], upgrade: Obj | null) =>
+    decisionFor([...(check ? [check] : []), ...duplicates] as Parameters<typeof decisionFor>[0],
+      { track_id: id, path: e.path, upgrade: upgrade as TrackDetail['upgrade'],
+        missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
   // the words of one song's details (V6.1, E1a4): the window says "" for a fact that isn't there, the engine null; the
   // window's "–" for a song in no playlist is its own (the engine says null and `in_playlists` tells)
   track_words: (t: Obj) => ({

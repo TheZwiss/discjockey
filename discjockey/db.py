@@ -1963,6 +1963,14 @@ def file_songs(conn: sqlite3.Connection, ids: Collection[int]) -> dict[int, str]
     return out
 
 
+def files_of_song(conn: sqlite3.Connection, key: str, path: str | None) -> set[int]:
+    """The ids of the files that are the song `key`'s or sit at `path` (a snapshot path; None: the song has no file)."""
+    ids = {i for (i,) in conn.execute("SELECT f.id FROM files f JOIN songs s ON s.id = f.song WHERE s.key = ?", (key,))}
+    if path and (at := _Folders(conn).find(path)) is not None:
+        ids.update(i for (i,) in conn.execute("SELECT id FROM files WHERE folder = ? AND path = ?", at))
+    return ids
+
+
 def group_files(conn: sqlite3.Connection, gid: str) -> list[DupFile]:
     """The files of a duplicate group as the question shows them, by id; ids whose row is gone are left out. A
     malformed id is ValueError."""

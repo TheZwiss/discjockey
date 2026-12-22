@@ -3897,6 +3897,33 @@
       ],
       "type": "object"
     },
+    "CheckDecision": {
+      "additionalProperties": false,
+      "description": "The song has an open check in rekordbox.",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/TodoItem",
+          "description": "The check as To-do lists it for this song (never a batch's item): the panel draws its steps.",
+          "x-shown": true
+        },
+        "item_id": {
+          "description": "The to-do item's id: the song's key.",
+          "type": "string",
+          "x-shown": false
+        },
+        "kind": {
+          "const": "check",
+          "description": "`check`.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "kind",
+        "item_id",
+        "item"
+      ],
+      "type": "object"
+    },
     "CheckDoneData": {
       "additionalProperties": false,
       "description": "The `data` of `check done`: the result with one row per track named, and how many tracks it counted.",
@@ -5703,6 +5730,33 @@
         "title_text",
         "note_text",
         "row_text"
+      ],
+      "type": "object"
+    },
+    "DuplicateDecision": {
+      "additionalProperties": false,
+      "description": "A duplicate group holds one of the song's files.",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/DuplicateItem",
+          "description": "The group as To-do lists it: the panel draws its files.",
+          "x-shown": true
+        },
+        "item_id": {
+          "description": "The to-do item's id: the group's id.",
+          "type": "string",
+          "x-shown": false
+        },
+        "kind": {
+          "const": "duplicate",
+          "description": "`duplicate`.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "kind",
+        "item_id",
+        "item"
       ],
       "type": "object"
     },
@@ -19868,6 +19922,20 @@
       ],
       "type": "object"
     },
+    "TrackDecision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CheckDecision"
+        },
+        {
+          "$ref": "#/$defs/DuplicateDecision"
+        },
+        {
+          "$ref": "#/$defs/UpgradeDecision"
+        }
+      ],
+      "description": "The decision a song waits for, told apart by `kind`."
+    },
     "TrackDetail": {
       "additionalProperties": false,
       "description": "One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every `file_state` but `here`.",
@@ -19957,6 +20025,18 @@
             }
           ],
           "description": "The cutoff in words, as the stat card says it (\"16.0 kHz · where the highs end · lossless reaches about 22 kHz\"); null for a lossless or missing file and for a sound not checked yet.",
+          "x-shown": true
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrackDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What stands before anything else can be done with the song: its open rekordbox check, then a duplicate group with its file, then a better version waiting (none while the song's file waits as missing); null when nothing does.",
           "x-shown": true
         },
         "duration_s": {
@@ -20396,6 +20476,7 @@
         "bought_name",
         "audio_url",
         "upgrade",
+        "decision",
         "aiff",
         "missing",
         "in_todo",
@@ -21668,6 +21749,27 @@
         "auto_refused",
         "auto_waits",
         "audio_url"
+      ],
+      "type": "object"
+    },
+    "UpgradeDecision": {
+      "additionalProperties": false,
+      "description": "A better version waits for the song; its facts are `TrackDetail.upgrade`.",
+      "properties": {
+        "item_id": {
+          "description": "The to-do item's id: the song's key.",
+          "type": "string",
+          "x-shown": false
+        },
+        "kind": {
+          "const": "upgrade",
+          "description": "`upgrade`.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "kind",
+        "item_id"
       ],
       "type": "object"
     },

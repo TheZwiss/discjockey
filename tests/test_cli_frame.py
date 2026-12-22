@@ -690,6 +690,18 @@ def test_the_generic_page_prints_words_for_facts_and_every_field_with_verbose():
     assert "16000" in verbose
 
 
+def test_track_show_says_a_decisions_item_without_saying_the_songs_facts_again():
+    from discjockey.cli.render import generic, layout, track
+    song = {"track_id": "t1", "artist": "Example Artist", "title": "Example Song", "folder": "Example_Folder"}
+    item = {**song, "group": "rekordbox_check", "detail": "Reload Tag"}
+    payload = {"track": {**song, "decision": {"kind": "check", "item_id": "t1", "item": item}}}
+    plain = layout.render(track.page(payload))
+    assert "rekordbox_check" in plain and "Reload Tag" in plain
+    assert [plain.count(v) for v in (song["artist"], song["title"], song["folder"])] == [1, 1, 1]
+    verbose = layout.render(track.page(payload, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+
+
 def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     from discjockey.cli.render import generic, layout
     payload = {"rev": "0123456789", "artist": "A",

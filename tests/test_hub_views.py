@@ -2395,6 +2395,19 @@ def test_the_same_audio_pair_in_both_sources_shows_once_as_the_same_audio():
         assert out["chips"]["duplicate"] == 1
 
 
+def test_a_song_two_duplicate_groups_hold_waits_for_the_first_in_to_dos_order():
+    st = state(**{"local:1": own(file_id=4)})
+    zed, abe = DuplicateGroup("dup:1-4", "same_song", (1, 4)), DuplicateGroup("dup:2-4", "same_audio", (2, 4))
+    mine = dup_file(4, "local:1")
+    files = {zed.id: [dup_file(1, path="/Volumes/Example/Music/Zed - Song.aiff"), mine],
+             abe.id: [dup_file(2, path="/Volumes/Example/Music/Abe - Song.aiff"), mine]}
+    items = views.duplicate_items([zed, abe], files, st)
+    listed = next(g for g in views.todo(st, None, False, {}, TODAY, None, [], [zed, abe], files)["groups"])
+    assert [i["track_id"] for i in items] == [i["track_id"] for i in listed["items"]] == [abe.id, zed.id]
+    decision = views.track_decision("local:1", st["tracks"]["local:1"], None, items, None)
+    assert decision == {"kind": "duplicate", "item_id": abe.id, "item": items[0]}
+
+
 def test_a_duplicate_group_with_a_file_offline_held_or_gone_is_not_shown():
     st = state(**{"local:1": own(file_id=4), "local:2": own(file_id=5)})
     g = DuplicateGroup("dup:4-5", "same_audio", (4, 5))

@@ -5,7 +5,7 @@ the engine's lines about it (`missing.line`, `hint`, `will`, `words`). Nothing i
 the payload carries. `generic.rest` prints every other field under "More". The raw facts that the words above stand
 for (`cutoff_hz`, `quality`, `status`, `source`, `source_how`, `file_state`), the window's shorter forms of what the
 page prints whole (`place_text`, `playlists_text`, `file_name`, `source_url_text`) and the record's `rev` come back with
-`--verbose`."""
+`--verbose`. So does what `decision` repeats of the song: its item is a to-do row, with the song's own facts again."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -23,6 +23,17 @@ RAW = {"cutoff_hz", "quality", "status", "source", "source_name", "source_how", 
 
 def _rows(t: Mapping, labels: tuple[tuple[str, str], ...]) -> list[Row]:
     return [Row(label, generic.cell(t[key])) for key, label in labels if t.get(key) is not None]
+
+
+def _decision(track: Mapping) -> dict:
+    """`decision` as the page says it: its item's own words (a check's steps, a duplicate group's files), not the facts
+    of the song the page has said, nor an id twice."""
+    decision = track["decision"]
+    said = {k: v for k, v in decision.items() if not (k == "item_id" and v == track["track_id"])}
+    if "item" in said:
+        said["item"] = {k: v for k, v in decision["item"].items()
+                        if not (k in track and track[k] == v) and not (k == "track_id" and v == decision["item_id"])}
+    return said
 
 
 def page(payload: Mapping, *, message: str | None = None, verbose: bool = False, limit: int = generic.DEFAULT_LIMIT,
@@ -49,5 +60,7 @@ def page(payload: Mapping, *, message: str | None = None, verbose: bool = False,
         placed = {k for k in WORDED if t.get(k) is not None}
     else:  # `--verbose` prints the raw keys of the missing file too
         placed = WORDED | RAW | ({"missing"} if isinstance(t.get("missing"), Mapping) else set())
+    if not verbose and t.get("decision"):
+        t = {**t, "decision": _decision(t)}
     sections += generic.rest(t, placed, verbose=verbose, limit=limit, offset=offset)
     return Page(f"{t['artist']} - {t['title']}", sections)

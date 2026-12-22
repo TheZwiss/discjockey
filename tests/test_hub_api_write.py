@@ -2103,6 +2103,22 @@ def test_the_sidebar_counts_duplicate_groups_without_loading_their_files(lib, mo
     assert api.sidebar()["todo"] == total["all"] and loaded == []
 
 
+def test_track_waits_for_the_duplicate_group_to_do_lists_and_for_none_while_its_drive_is_away(lib):
+    import shutil
+    paths, folder, fakes = lib
+    shutil.copy(folder / "Example Artist - Song 1.aiff", folder / "Example Artist - Song 1 copy.aiff")
+    api, rec = make_api(paths)
+    assert wait_job(api, rec, api.add_watched_folder(str(folder))).ok
+    listed = next(g for g in api.todo("all", True)["groups"] if g["key"] == "duplicate")["items"]
+    assert len(listed) == 1
+    for side in listed[0]["pair"]["files"]:
+        assert api.track(side["song_key"])["track"]["decision"] == {
+            "kind": "duplicate", "item_id": listed[0]["track_id"], "item": listed[0]}
+    assert api.track("t1")["track"]["decision"] is None  # in no group
+    folder.rename(folder.with_name("Music (ejected)"))  # no scan has run: the rows still say online
+    assert api.track(side["song_key"])["track"]["decision"] is None
+
+
 def test_a_duplicate_group_in_a_folder_that_just_went_away_leaves_the_list_and_every_count(lib):
     import shutil
     paths, folder, fakes = lib

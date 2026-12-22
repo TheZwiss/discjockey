@@ -12,7 +12,7 @@ import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
-import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
+import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -21,7 +21,7 @@ import {
 import type { FakeTrack } from './data';
 import {
   alsoHint, folderCrates, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
-  noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackWords, waitMark,
+  noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { sourceHowWords } from '../../copy';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
@@ -53,6 +53,11 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   library_filters: libraryFilters,
   folder_crates: folderCrates,
   library_target: libraryTarget,
+  // what a song waits for (V6.1, E1b1a): views.track_decision's arguments, handed to the fake's function as the items
+  // `todo` lists
+  track_decision: (id: string, e: { path: string | null; missing_since?: string }, check: TodoItem | null,
+    duplicates: TodoItem[], upgrade: Upgrade | null) => trackDecision([...(check ? [check] : []), ...duplicates],
+    { track_id: id, path: e.path, upgrade, missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
   // the words of one song's details (V6.1, E1a4)
   track_words: trackWords,
   source_how_text: sourceHowWords,

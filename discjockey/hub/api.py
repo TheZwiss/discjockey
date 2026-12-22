@@ -1527,16 +1527,32 @@ class HubApi:
         exists = not e.get("path") or (self._paths.root / e["path"]).exists()
         with self._move_log() as conn:
             folders = db.watched_folders(conn) if conn is not None else []
+            groups, files = self._duplicates_of(conn, prep, track_id, e.get("path"))
         lines = pf.load(self._paths.playlists_file).rows
         place_of = views.sites(state, lines, folders).place
         where = place_of(e["path"]) if e.get("path") else None
         rb = self._rekordbox_status()
-        detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(),
-                                    self._cover(self._images(prep)), self._audio, self._away_by_root(folders), exists, where,
-                                    rb, self._auto_upgrade_on(), state, place_of, self._held(state, prep))
+        cover, away = self._cover(self._images(prep)), self._away_by_root(folders)
+        detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(), cover, self._audio, away,
+                                    exists, where, rb, self._auto_upgrade_on(), state, place_of,
+                                    self._held(state, prep))
+        detail["decision"] = views.track_decision(
+            track_id, e, views.open_check_item(state, track_id, cover, away, self._paths.root),
+            views.duplicate_items(groups, files, state, cover, self._audio, away), detail["upgrade"])
         # what Convert and Rename would do for this file (null: no file, a download, a better version waiting)
         detail["aiff"] = plans.file_answer(self._paths, state, track_id, rb=rb, tags=self._tags) if exists else None
         return {"track": detail}
+
+    def _duplicates_of(self, conn, prep: run.Prepared | None, track_id: str, path: str | None
+                       ) -> tuple[list, dict[str, list]]:
+        """To-do's duplicate groups (the plan's and the records') that hold the song or a file at its path, with their
+        files: only the files of those groups are read. ([], {}) before there is a library.db (`conn` None)."""
+        wanted = db.files_of_song(conn, track_id, path) if conn is not None else set()
+        if not wanted:
+            return [], {}
+        groups = (list(prep.plan.duplicates) if prep else []) + db.duplicate_groups(conn)
+        groups = [g for g in groups if wanted.intersection(g.file_ids)]
+        return groups, {g.id: db.group_files(conn, g.id) for g in groups}
 
     @bridge
     def aiff_plan(self, scope: dict, only: str | None = None) -> dict:

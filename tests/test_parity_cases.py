@@ -156,6 +156,8 @@ REGISTRY = {
     "track_words": views.track_words,
     "source_how_text": words.source_how_text,
     "short_url": words.short_url,
+    # what a song waits for (E1b1a): its check, a duplicate group or a parked upgrade
+    "track_decision": views.track_decision,
     # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
     "problem_words": words.problem_words,
     "problem_detail": words.problem_detail,

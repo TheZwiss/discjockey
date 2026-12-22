@@ -4,9 +4,9 @@
 // Favourites and the user's crate switches. Words and rules are the engine's; a rule that changes there changes here.
 import type {
   Crate, Favourite, FolderState, Library, LibraryEmptyKind, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
-  PlaylistRow, PreviewAction, Quality, Sidebar, TrackDetail, TrackLink, WatchedEntry,
+  PlaylistRow, PreviewAction, Quality, Sidebar, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
-import { NOT_IN_PLAYLIST, QUALITIES } from '../types';
+import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
 import { fileAwayWords, foldText, qualityWords } from '../../format';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
@@ -348,6 +348,22 @@ export function trackWords(t: TrackWordsFacts) {
     quality_text: qualityWords(t.quality, t.quality_label, t.sound_checked),
     file_state_text: fileAwayWords(t),
   };
+}
+
+/** views.track_decision over the items `todo` lists (in To-do's order): the song's check (also one inside a batch), then a
+ *  duplicate group with its file, then the parked upgrade (not while the file waits as missing). */
+export function trackDecision(items: TodoItem[], track: Pick<TrackDetail, 'track_id' | 'path' | 'upgrade'>
+  & Partial<Pick<TrackDetail, 'missing'>>): TrackDecision | null {
+  for (const i of items) {
+    const own = isBatch(i) ? i.batch.tracks.find((t) => t.track_id === track.track_id) : i;
+    if (own && own.group === 'rekordbox_check' && !own.pair && own.track_id === track.track_id) {
+      return { kind: 'check', item_id: own.track_id, item: own };
+    }
+    if (isDuplicate(i) && i.pair.files.some((f) => f.song_key === track.track_id || (!!track.path && f.path === track.path))) {
+      return { kind: 'duplicate', item_id: i.track_id, item: i };
+    }
+  }
+  return track.upgrade && !track.missing ? { kind: 'upgrade', item_id: track.track_id } : null;
 }
 
 // ---------- the view's state and its empty words (views.library_state, library_empty_words; words.also_text) ----------

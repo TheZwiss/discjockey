@@ -13,7 +13,7 @@ import {
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackPlace, trackWords } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -981,7 +981,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         aiff: fileAnswer(s, t), cutoff_text: cutoffText(t), missing: missingDetail(s, t),
       };
       const asked = new Set(s.imp.questions.map((x) => x.song_key));
-      return ok({ track: { ...detail, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) } });
+      const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
+      return ok({ track: { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) } });
     },
     // the engine answers bad_args for a filter that is no group; the window sends only TodoFilter keys
     async todo(filter: TodoFilter | TodoFilter[], show_hidden: boolean) { return ok(todoView(filter, show_hidden)); },

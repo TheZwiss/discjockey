@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, fake_qobuz, fake_spotify, make_api, make_root,
-                         refreshed, wait_job, write, window)
+                         refreshed, wait_job, write, window, write_state)
 
 from discjockey import words
 from discjockey.hub import api as api_module, jobs
@@ -356,6 +356,28 @@ def test_library_track_and_todo(root):
     todo = api.todo()
     assert [g["key"] for g in todo["groups"]] == ["upgrade_ready", "not_found"]
     assert api.track("nope")["kind"] == "changed"
+
+
+def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
+    """`track().decision`: the song's check as `todo` lists it, a song of a batch its own check (never the batch's),
+    else the parked upgrade."""
+    state = load_state(root)
+    state["tracks"]["t1"]["rekordbox_check"] = {"reason": "swapped", "since": "2026-10-19", "batch": 7}
+    state["tracks"]["t2"]["rekordbox_check"] = {"reason": "swapped", "since": "2026-10-19", "batch": 7}
+    state["tracks"]["t3"]["rekordbox_check"] = {"reason": "converted", "since": "2026-10-20"}
+    write_state(root, state)
+    api, _ = make_api(root)
+    listed = {i["track_id"]: i for i in next(g for g in api.todo("all", True)["groups"]
+                                             if g["key"] == "rekordbox_check")["items"]}
+    singles = {**listed, **{t["track_id"]: t for t in listed["batch:7"]["batch"]["tracks"]}}
+    for key in ("t1", "t2", "t3"):
+        assert api.track(key)["track"]["decision"] == {"kind": "check", "item_id": key, "item": singles[key]}
+    state = load_state(root)
+    for e in state["tracks"].values():
+        e.pop("rekordbox_check", None)
+    write_state(root, state)
+    assert api.track("t2")["track"]["decision"] == {"kind": "upgrade", "item_id": "t2"}
+    assert api.track("t1")["track"]["decision"] is None
 
 
 def test_a_todo_filter_that_is_no_group_is_the_command_lines_bad_args_and_cdj_is_a_group(root):

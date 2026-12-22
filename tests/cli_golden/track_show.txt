@@ -73,3 +73,6 @@ Text            matches exactly
 More › Upgrade › Rekordbox
 State    ready
 Running  no
+
+More › Decision
+Kind  upgrade

@@ -2804,6 +2804,69 @@ def not_a_string(filt: Collection[str] | None) -> None:
         raise TypeError("filt is a collection of group keys or None, not a string")
 
 
+def _check_item(k: str, e: dict, size: int, cover: Url | None, away: Mapping[str, str] | None,
+                root: Path | None) -> dict:
+    """A song's open rekordbox check as a To-do item (`size`: how many open checks its batch has, 1 without one)."""
+    check = e["rekordbox_check"]
+    return {**track_row(k, e, cover), "group": "rekordbox_check", "detail": check_status(check),
+            "check": check_view(check, size, k, _absolute(root, e.get("path"))), "can_undo": can_undo(e),
+            "file_state": row_file_state(e, away)}
+
+
+def open_check_item(state: dict, key: str, cover: Url | None = None, away: Mapping[str, str] | None = None,
+                    root: Path | None = None) -> dict | None:
+    """`_check_item` for one song, None without an open check. A song of a batch gets its own check item, sized as the
+    batch's open checks are."""
+    e = state["tracks"][key]
+    check = e.get("rekordbox_check")
+    if not check:
+        return None
+    batch = check.get("batch")
+    size = sum(1 for o in state["tracks"].values()
+               if (o.get("rekordbox_check") or {}).get("batch") == batch) if batch else 1
+    return _check_item(key, e, size, cover, away, root)
+
+
+def _one_per_group(duplicates: Sequence[DuplicateGroup]) -> list[DuplicateGroup]:
+    """The plan's same-song groups and the records' same-audio ones, one per id: the same audio wins."""
+    found: dict[str, DuplicateGroup] = {}
+    for g in duplicates:
+        if g.id not in found or g.why == "same_audio":
+            found[g.id] = g
+    return list(found.values())
+
+
+def _item_order(item: Mapping) -> tuple:
+    """The order of a To-do group's items: a batch first, then by folder, artist and title."""
+    return "batch" not in item, fold(item["folder"]), fold(item["artist"]), fold(item["title"])
+
+
+def duplicate_items(duplicates: Sequence[DuplicateGroup], dup_files: Mapping[str, Sequence[DupFile]], state: dict,
+                    cover: Url | None = None, audio: Url | None = None,
+                    away: Mapping[str, str] | None = None) -> list[dict]:
+    """The To-do items of the duplicate groups that are there to act on, in To-do's order."""
+    items = (_duplicate_item(g, dup_files.get(g.id, ()), state, cover, audio, away)
+             for g in _one_per_group(duplicates))
+    return sorted((i for i in items if i is not None), key=_item_order)
+
+
+def track_decision(track_id: str, e: Mapping, check_item: dict | None, duplicates: Sequence[dict],
+                   upgrade: dict | None) -> dict | None:
+    """What stands before anything else can be done with the song (`track().decision`), None when nothing does: its open
+    rekordbox check (`check_item`), then the first duplicate group one of its files is in, by its song or its path
+    (`duplicates`: `duplicate_items`), then a better version waiting (`upgrade`: the panel's block; not while the song's
+    file waits as missing, which has nothing to swap: Download again puts the parked version in)."""
+    if check_item is not None:
+        return {"kind": "check", "item_id": check_item["track_id"], "item": check_item}
+    path = e.get("path")
+    for item in duplicates:
+        if any(f["song_key"] == track_id or (path and f["path"] == path) for f in item["pair"]["files"]):
+            return {"kind": "duplicate", "item_id": item["track_id"], "item": item}
+    if upgrade is not None and not file_missing(e):
+        return {"kind": "upgrade", "item_id": track_id}
+    return None
+
+
 def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: dict[str, str], today: date,
          cover: Url | None = None, questions: Sequence[Question] = (), duplicates: Sequence[DuplicateGroup] = (),
          dup_files: Mapping[str, Sequence[DupFile]] | None = None, audio: Url | None = None,
@@ -2892,11 +2955,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         if (item := _question_item(q, state, cover, audio, away)) is not None:  # none: the question went stale, no wait
             items["same_song"].append(item)
             listed.add(q.song_key)
-    groups_by_id: dict[str, DuplicateGroup] = {}
-    for g in duplicates:
-        if g.id not in groups_by_id or g.why == "same_audio":
-            groups_by_id[g.id] = g
-    for g in groups_by_id.values():
+    for g in _one_per_group(duplicates):
         if g.id in counted:
             listed.add(g.id)
         elif (item := _duplicate_item(g, (dup_files or {}).get(g.id, ()), state, cover, audio, away)) is not None:
@@ -2905,24 +2964,14 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     for k, e in state["tracks"].items():
         if e.get("rekordbox_check"):
             bid = e["rekordbox_check"].get("batch")
-            check_item = {**track_row(k, e, cover), "group": "rekordbox_check",
-                          "detail": check_status(e["rekordbox_check"]),
-                          "check": check_view(e["rekordbox_check"], len(batch_checks.get(bid, ())) or 1, k,
-                                              _absolute(root, e.get("path"))),
-                          "can_undo": can_undo(e), "file_state": row_file_state(e, away)}
             if bid in batched:
                 if k == batched[bid][0]:  # the batch's one item stands where its first track is
                     items["rekordbox_check"].append(_batch_item(bid, [
-                        {**track_row(t, state["tracks"][t], cover), "group": "rekordbox_check",
-                         "detail": check_status(state["tracks"][t]["rekordbox_check"]),
-                         "check": check_view(state["tracks"][t]["rekordbox_check"], len(batched[bid]), t,
-                                             _absolute(root, state["tracks"][t].get("path"))),
-                         "can_undo": can_undo(state["tracks"][t]),
-                         "file_state": row_file_state(state["tracks"][t], away)} for t in batched[bid]],
+                        _check_item(t, state["tracks"][t], len(batched[bid]), cover, away, root) for t in batched[bid]],
                         (started_by or {}).get(bid), (batch_kinds or {}).get(bid), today))
                     listed.add(f"batch:{bid}")
             else:
-                items["rekordbox_check"].append(check_item)
+                items["rekordbox_check"].append(_check_item(k, e, 1, cover, away, root))
                 listed.add(k)
         if k in members:  # an own file CDJs play badly: this group only (hidden as any item)
             if e.get("hidden"):
@@ -2956,7 +3005,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         items[group].append(item)
         listed.add(k)
     for rows in items.values():
-        rows.sort(key=lambda r: ("batch" not in r, fold(r["folder"]), fold(r["artist"]), fold(r["title"])))
+        rows.sort(key=_item_order)
     chips = {"all": len(listed), **{g: len(v) for g, v in items.items()}}
     shown = [r for r in items["missing_file"] if not r["hidden"]]  # what the head link selects (a song that can't act too)
     extra = {"missing_file": {"all": {**{a: sum(1 for r in shown for b in (r["missing"], r["missing"]["also"])
