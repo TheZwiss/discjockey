@@ -193,6 +193,21 @@ export function cratesOf(files: string[], watched: string[], overrides: Record<s
 export const cratesIn = (s: FakeState): Record<string, CrateGroup> =>
   cratesOf(filesOf(s).map((t) => pathOf(t)!), importRoots(s), s.crateShown);
 
+/** The write of a crate save, or null when a path is no crate of a watched folder right now (nothing is stored then).
+ *  A switch is stored only where it differs from the folder's default (api._crate_switch, views.crate_defaults): null
+ *  or the default state removes it. */
+export function crateWrite(s: FakeState, paths: readonly string[], shown: boolean | null): (() => void) | null {
+  const defaults = new Map(Object.values(cratesOf(filesOf(s).map((t) => pathOf(t)!), importRoots(s), {}))
+    .flatMap((w) => w.crates.map((c) => [c.path, !w.too_many] as const)));
+  if (!paths.every((p) => defaults.has(p))) return null;
+  return () => {
+    for (const p of paths) {
+      if (shown === null || shown === defaults.get(p)) delete s.crateShown[p];
+      else s.crateShown[p] = shown;
+    }
+  };
+}
+
 // ---------- where a file sits (views.Sites) ----------
 type Sites = { names: Map<string, string>; roots: Map<string, string>; crates: Map<string, [string, string]>;
   crateCounts: Map<string, number> };

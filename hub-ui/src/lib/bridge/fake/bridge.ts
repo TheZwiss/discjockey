@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -1410,15 +1410,19 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async set_crates_shown(paths: string[], shown: boolean | null) {
       if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === 'string' && p)
         || !(shown === null || typeof shown === 'boolean')) return fail('refused', BAD_CRATE);
-      if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
       const wanted = [...new Set(paths)];
-      for (const p of wanted) { if (shown === null) delete s.crateShown[p]; else s.crateShown[p] = shown; }
+      const write = crateWrite(s, wanted, shown);
+      if (!write) return fail('refused', BAD_CRATE);
+      if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
+      write();
       return ok({ paths: wanted, shown });
     },
     async set_crate_shown(path: string, shown: boolean | null) {
       if (typeof path !== 'string' || !path || !(shown === null || typeof shown === 'boolean')) return fail('refused', BAD_CRATE);
+      const write = crateWrite(s, [path], shown);
+      if (!write) return fail('refused', BAD_CRATE);
       if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
-      if (shown === null) delete s.crateShown[path]; else s.crateShown[path] = shown;
+      write();
       return ok({ path, shown });
     },
     async save_limits(service: Service, limit: number, extra_today: number) {

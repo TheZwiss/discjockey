@@ -292,6 +292,36 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
     const row = must(await f.watched_folders()).folders.find((r) => r.name === 'Albums')!;
     expect(row.crates.filter((c) => !c.hidden).map((c) => c.name)).toEqual(['Neon Nights']);
   });
+  it('stores a crate switch only where it differs from the folder default (api._crate_switch)', async () => {
+    const f = fake('library:crates');
+    const peak = `${REKORDBOX}/Peak Time`;       // a folder with few crates: shown by default
+    const neon = `${ALBUMS}/Neon Nights`;        // a folder with too many: hidden by default
+    const stored = (path: string) => f._ctx.s.crateShown[path];
+    must(await f.set_crate_shown(peak, true));
+    expect(stored(peak)).toBeUndefined();
+    must(await f.set_crate_shown(peak, false));
+    expect(stored(peak)).toBe(false);
+    must(await f.set_crate_shown(peak, true));
+    expect(stored(peak)).toBeUndefined();
+    must(await f.set_crate_shown(neon, false));
+    expect(stored(neon)).toBeUndefined();
+    must(await f.set_crates_shown([peak, neon], true));
+    expect([stored(peak), stored(neon)]).toEqual([undefined, true]);
+    must(await f.set_crate_shown(neon, false));
+    expect(stored(neon)).toBeUndefined();
+  });
+  it('refuses a path that is no crate of a watched folder, and then stores nothing', async () => {
+    const f = fake('library:crates');
+    const peak = `${REKORDBOX}/Peak Time`, nope = `${REKORDBOX}/Nope`;
+    const before = { ...f._ctx.s.crateShown };
+    for (const path of [nope, REKORDBOX]) {
+      expect(await f.set_crate_shown(path, false)).toMatchObject({ ok: false, kind: 'refused' });
+    }
+    expect(await f.set_crates_shown([peak, nope], false)).toMatchObject({ ok: false, kind: 'refused' });
+    expect(f._ctx.s.crateShown).toEqual(before);
+    f._ctx.s.briefBusy = true;   // the engine checks the path before it writes
+    expect(await f.set_crate_shown(nope, false)).toMatchObject({ ok: false, kind: 'refused' });
+  });
   it('the brief saves answer no_library while no music folder is bound, like every library method', async () => {
     const f = fake('no_music');
     expect(await f.edit_favourites('remove', [])).toMatchObject({ ok: false, kind: 'no_library' });
