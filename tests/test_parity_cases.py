@@ -160,6 +160,9 @@ REGISTRY = {
     "track_decision": views.track_decision,
     "group_all_ids": views.group_all_ids,
     "library_actions": actions.library_actions,
+    # the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
+    "track_actions": actions.track_actions,
+    "aiff_blocked_text": words.aiff_blocked_text,
     # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
     "problem_words": words.problem_words,
     "problem_detail": words.problem_detail,

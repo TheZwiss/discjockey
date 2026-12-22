@@ -8231,7 +8231,7 @@
       "description": "One view of the library. A playlist or folder that is not there any more is no error: `empty` is `gone`, `rows` and `subtitle` are empty. An empty folder, and a playlist that was read and holds nothing, both have `empty` `no_match` even without search text.",
       "properties": {
         "actions": {
-          "description": "The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while the view holds no file.",
+          "description": "The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while `has_files_or_also` is false.",
           "items": {
             "$ref": "#/$defs/Action"
           },
@@ -20009,6 +20009,14 @@
       "additionalProperties": false,
       "description": "One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every `file_state` but `here`.",
       "properties": {
+        "actions": {
+          "description": "The song's buttons (`Action`), in the order drawn: Convert or its clean name, Open in To-do, Find a version or Wrong song?, a bought file, Show in Finder, Hide.",
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "added": {
           "anyOf": [
             {
@@ -20549,6 +20557,7 @@
         "aiff",
         "missing",
         "in_todo",
+        "actions",
         "place_text",
         "playlists_text",
         "file_name",

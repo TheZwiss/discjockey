@@ -910,7 +910,8 @@ class Library(TypedDict):
         "The newest stopped `library:*` AIFF batch with items left: the header's \"Resume · {left} left\"; null "
         "when none (issue 33 stage D).")]
     actions: Annotated[list[Action], F(
-        "The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while the view holds no file.")]
+        "The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while `has_files_or_also` is "
+        "false.")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show (`gone` adds to the usual words), or "
                                          "null.")]
     empty_text: Annotated[str | None, F(

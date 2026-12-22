@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from . import convert, rbstep, report
+from . import convert, rbstep, rename, report
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
@@ -2171,6 +2171,44 @@ RESUME_TIP = "Carry on with the files this batch left"
 def resume_label(left: int) -> str:
     """The button that goes on with a stopped batch: "Resume · 3 left"."""
     return f"Resume · {count(left)} left"
+
+
+# a song's buttons (`track().actions`)
+CONVERT_LABEL = "Convert to AIFF"
+RENAME_LABEL = "Give it its clean name"
+OPEN_IN_TODO = "Open in To-do"
+FIND_A_VERSION = "Find a version"  # a song without a file
+WRONG_SONG = "Wrong song?"         # a song with one: the same search
+GET_LOSSLESS_FILE = "Get a lossless file"
+PUT_FILE_BACK = "Put its file back"  # the same button for a song whose file is missing
+SHOW_IN_FINDER = "Show in Finder"
+HIDE = "Hide"
+UNHIDE = "Unhide"
+# why Convert or Rename cannot be pressed: the engine's refusals cut to what fits under a button, without "Nothing was
+# changed." (the button never tried)
+AIFF_UNREADABLE = "Discjockey can't open rekordbox's library yet, so it can't point your track at the file."
+AIFF_CLOUD = "This track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet."
+AIFF_NO_FREE_NAME = rbstep.NO_FREE_NAME_WORDS.removesuffix(" Nothing was changed.")
+AIFF_NEW_NAME_WAITS = "{why}, so Discjockey can't point your track at the new name."  # why: rename.BLOCKED_WHY
+
+
+def aiff_label(action: str | None) -> str:
+    """The AIFF button's words for `TrackAiff.action`: a Rename, else a Convert (also with no step to name)."""
+    return RENAME_LABEL if action == "rename" else CONVERT_LABEL
+
+
+def aiff_blocked_text(why_not: str | None, action: str | None, rb_state: str, running: bool) -> str | None:
+    """Why the AIFF button is off (None: it can run). `why_not` / `action`: `TrackAiff`'s; `rb_state` / `running`:
+    rekordbox's cached state. A Rename also waits while rekordbox is open or can't be read, since it points
+    rekordbox's track at the new name (not on a Mac without rekordbox); an open rekordbox never holds a Convert
+    back here: its run says so."""
+    blocked = {"rekordbox_unreadable": AIFF_UNREADABLE, "cloud": AIFF_CLOUD, "rename_blocked": AIFF_NO_FREE_NAME}
+    if why_not in blocked:
+        return blocked[why_not]
+    if action != "rename" or rb_state == "none":
+        return None
+    why = "unreadable" if rb_state == "unreadable" else "open" if running else None
+    return why and AIFF_NEW_NAME_WAITS.format(why=rename.BLOCKED_WHY[why])
 
 
 # --- problems (phase 6, V6.2): a failed answer's and a failed job's words as a page says them ---

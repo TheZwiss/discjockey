@@ -23,7 +23,7 @@ import {
   alsoHint, folderCrates, groupAllIds, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
-import { libraryActions } from './actions';
+import { aiffBlockedText, libraryActions, trackActions } from './actions';
 import { sourceHowWords } from '../../copy';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
@@ -63,6 +63,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   group_all_ids: groupAllIds,
   // the buttons of a Library view (V6.1, E1b2a)
   library_actions: libraryActions,
+  // the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
+  track_actions: trackActions,
+  aiff_blocked_text: aiffBlockedText,
   // the words of one song's details (V6.1, E1a4)
   track_words: trackWords,
   source_how_text: sourceHowWords,

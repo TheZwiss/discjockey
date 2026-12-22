@@ -1424,4 +1424,14 @@ nor its "Also in this folder" hold a file (`has_any_file`, the files `--all --in
 of the rows alone), and for a view that is `gone` or an empty library; else it is one button: `batch_resume` ("Resume · 3 left", the
 batch of `aiff_stopped`) while a `library:*` batch is stopped, otherwise `make_aiff` ("Make AIFF…", `aiff convert --all`
 with the view as `--in`); never `primary`, never `blocked`. Its cases are `library_actions_*` of the Library's case file.
+`TrackDetail.actions` (`actions.track_actions`), each there only when it makes sense for the song, in this order:
+`convert` or `rename` (no `decision`, the file is there, and `aiff` has an action or waits for a reason its card
+explains; `primary` but for a lossy file the CDJs accept, which stands after `todo`; `blocked_text` says why it can't
+run, an open rekordbox blocking `rename` alone), `todo` (no `decision`, `in_todo`, and no AIFF step for a file the CDJs
+refuse), `search_candidates` ("Wrong song?", or "Find a version" and `primary` for a song without a file; none while the
+file waits as missing), `add_bought_file` (the song isn't lossless and no lossless version waits; for a missing file
+while Download again is its action; `PATH` stands for the file), `show_in_finder` (To-do's Other, with its file),
+`hide` (hidden: "Unhide"; else "Hide" for a song with a To-do group of its own, `views.own_group`). While a `decision`
+stands none is `primary`: its foot is the filled button. A page that draws a `blocked` `convert` or `rename` asks
+`track` again when the window gets focus. Cases: `track_actions_*` and `aiff_blocked_*`.
 The command line's page prints a button's words, block and command, `id` and `primary` only with `--verbose`.

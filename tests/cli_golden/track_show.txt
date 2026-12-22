@@ -76,3 +76,9 @@ Running  no
 
 More › Decision
 Kind  upgrade
+
+More › Actions
+Label        Command
+Wrong song?  version search t2
+Hide         track hide t2
+2 of 2 shown

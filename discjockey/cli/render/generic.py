@@ -27,7 +27,8 @@ TEXT = "_text"
 # already (a problem's `said` and `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence),
 # or say how the window selects (a To-do group's `multi`)
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"})
-# a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
+# a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command;
+# a tip or a block no button has gets no column, and a button without a tip an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
 BUTTON_DRAWING = frozenset({"id", "primary"})
 # fields that are not printed when they say the `message` of the same object word for word
@@ -110,8 +111,11 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     keys: list[str] = []
     for row in rows:
         keys += [k for k in row if k not in keys]
-    drawing = BUTTON_DRAWING if BUTTON_KEYS == frozenset(keys) else frozenset()
+    buttons = BUTTON_KEYS == frozenset(keys)
+    drawing = BUTTON_DRAWING if buttons else frozenset()
     shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose) and k not in drawing)]
+    if buttons and not verbose:
+        shown = [k for k in shown if any(row.get(k) for row in rows)]
     return [(k, label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
             for k in shown]
 
@@ -127,6 +131,8 @@ def _table(rows: Sequence[Mapping], *, verbose: bool, limit: int, offset: int,
 
 def _cell_of(row: Mapping, key: str, verbose: bool) -> str:
     """One cell: the words of a fact when its column stands for the words and this row has some, else the value."""
+    if not verbose and key == "tip_text" and row.get(key) is None and BUTTON_KEYS == frozenset(row):
+        return ""
     if not verbose and key.endswith(TEXT) and row.get(key) is None and key[:-len(TEXT)] in row:
         return cell(row[key[:-len(TEXT)]])
     return cell(row.get(key))

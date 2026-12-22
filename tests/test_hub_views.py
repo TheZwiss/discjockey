@@ -3320,6 +3320,27 @@ def test_the_cdj_group_lists_the_members_of_cdj_group_members_after_upgrade_read
     assert cdj_group(views.todo(st, ("cdj",), False, {}, TODAY))["key"] == "cdj"
 
 
+def test_a_songs_own_group_is_the_one_todo_lists_it_in():
+    """`own_group` (the buttons of `track().actions`) says of each song what `todo` does."""
+    mixed = cdj_state()
+    mixed["tracks"].update({"w": e("not_lossless", cutoff=12000.0), "n": e("missing"), "m": e("lossless"),
+                            "loose": e("not_lossless", cutoff=12000.0, in_playlists=False),
+                            "nv": e("missing"), "q": e("missing")})
+    mixed["never"] = {"nv": {}}
+    others, held = {"m": "MOVE BLOCKED · a file is in the way"}, {"q"}
+    groups = views.todo(mixed, None, True, others, TODAY)["groups"]
+    listed = {i["track_id"]: g["key"] for g in groups for i in g["items"]}
+    listed.pop("q", None)  # a question's own group is not the song's
+    never = mixed["never"]
+    got = {k: views.own_group(k, entry, held, held, never, others) for k, entry in mixed["tracks"].items()}
+    assert got == {k: listed.get(k) for k in mixed["tracks"]}
+    assert {got["local:1"], got["w"], got["n"], got["m"], got["local:6"]} == {
+        "cdj", "weak", "not_found", "other", "upgrade_ready"}
+    assert (got["q"], got["nv"], got["loose"]) == (None, None, None)
+    # while a duplicate group holds an own file its CDJ group waits, and nothing else lists it
+    assert views.own_group("local:1", mixed["tracks"]["local:1"], set(), {"local:1"}, {}, {}) is None
+
+
 def test_a_hidden_cdj_item_is_left_out_unless_shown_and_a_filter_keeps_only_its_group():
     st = cdj_state()
     shown = cdj_group(views.todo(st, None, True, {}, TODAY))

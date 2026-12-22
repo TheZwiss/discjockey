@@ -1,14 +1,16 @@
 // Fake mode only: the buttons an answer offers (`Action`), as discjockey/hub/actions.py builds them: the window's own
 // decision functions, moved here and joined into the one list.
-import type { Action, ActionId, Library } from '../types';
+import type { Action, ActionId, Library, TodoGroupKey, TrackDetail } from '../types';
 
 /** `shlex.quote`: a word the shell takes as typed. */
 const quote = (w: string): string => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'"'"'`)}'`);
 /** The command line a person types for a button (`catalog.typed`). */
 const typed = (command: string, ...words: string[]): string => [command, ...words.map(quote)].join(' ');
 
-const action = (id: ActionId, label: string, command: string, more: Partial<Pick<Action, 'tip_text'>> = {}): Action =>
-  ({ id, label, tip_text: null, primary: false, blocked: false, blocked_text: null, command, ...more });
+const action = (id: ActionId, label: string, command: string,
+  more: Partial<Pick<Action, 'tip_text' | 'primary' | 'blocked_text'>> = {}): Action =>
+  ({ id, label, tip_text: null, primary: false, command, ...more, blocked: !!more.blocked_text,
+    blocked_text: more.blocked_text ?? null });
 
 /** The buttons of a Library view's header (`actions.library_actions`): Make AIFF, or Resume while a batch is stopped. */
 export function libraryActions(lib: Pick<Library, 'view' | 'key' | 'has_any_file' | 'gone' | 'library_empty' | 'aiff_stopped'>): Action[] {
@@ -20,4 +22,69 @@ export function libraryActions(lib: Pick<Library, 'view' | 'key' | 'has_any_file
   }
   const where = lib.view === 'all' ? [] : ['--in', lib.key === null ? lib.view : `${lib.view}:${lib.key}`];
   return [action('make_aiff', 'Make AIFF…', typed('aiff convert', '--all', ...where), { tip_text: 'Make all lossless files AIFF' })];
+}
+
+/** `words.aiff_label` */
+export const aiffLabel = (act: string | null): string => (act === 'rename' ? 'Give it its clean name' : 'Convert to AIFF');
+
+/** The reasons that stop a step the AIFF card still explains (`aiff_plan.BLOCKED`). */
+const AIFF_WHY: Record<string, string> = {
+  rekordbox_unreadable: "Discjockey can't open rekordbox's library yet, so it can't point your track at the file.",
+  cloud: "This track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet.",
+  rename_blocked: 'Every name this file could take is in use, so it keeps its name for now.',
+};
+
+/** `words.aiff_blocked_text`: why the AIFF button is off (null: it can run). */
+export function aiffBlockedText(why_not: string | null, act: string | null, rb_state: string, running: boolean): string | null {
+  if (why_not && why_not in AIFF_WHY) return AIFF_WHY[why_not];
+  if (act !== 'rename' || rb_state === 'none') return null;
+  const why = rb_state === 'unreadable' ? "rekordbox's library can't be opened" : running ? 'rekordbox is open' : null;
+  return why && `${why}, so Discjockey can't point your track at the new name.`;
+}
+
+export type ActionsDetail = Pick<TrackDetail, 'track_id' | 'status' | 'file_state' | 'decision' | 'aiff' | 'missing' | 'in_todo'
+  | 'hidden' | 'upgrade'>;
+
+/** Convert or Rename for a file that is there, when the step can run or waits for a reason the card explains. */
+function aiffStep({ aiff, file_state, track_id }: ActionsDetail, rb_state: string, running: boolean): Action | null {
+  if (file_state !== 'here' || !aiff || !(aiff.action || (aiff.why_not && aiff.why_not in AIFF_WHY))) return null;
+  const method = aiff.action === 'rename' ? 'rename' : 'convert';
+  return action(method, aiffLabel(aiff.action), typed(`aiff ${method}`, track_id),
+    { primary: method === 'rename' || !!aiff.cdj || !aiff.lossy,
+      blocked_text: aiffBlockedText(aiff.why_not, aiff.action, rb_state, running) });
+}
+
+/** A file the user buys can help: the song isn't lossless and no lossless version waits for its decision (a song whose
+ *  file waits as missing has none: it takes one while Download again is its action). */
+function wantsBoughtFile({ status, missing, upgrade }: ActionsDetail): boolean {
+  if (status === 'lossless') return false;
+  return missing ? missing.action === 'download_again' : upgrade?.what !== 'lossless version';
+}
+
+/** The buttons of one song's details (`actions.track_actions`); `group`: the To-do group it stands in for what it is. */
+export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, rb_state: string, running: boolean): Action[] {
+  const { track_id: id, missing, hidden } = detail;
+  const free = !detail.decision;
+  const step = free ? aiffStep(detail, rb_state, running) : null;
+  // a file the CDJs refuse is To-do's CDJ item: the AIFF step stands in for going there
+  const todo = free && detail.in_todo && !(step && detail.aiff?.cdj)
+    ? action('todo', 'Open in To-do', typed('todo list', '--group', group ?? 'same_song')) : null;
+  const offered = (step?.primary ? [step, todo] : [todo, step]).filter((a): a is Action => !!a);
+  if (!missing) {
+    const hasFile = detail.status !== 'missing';
+    offered.push(action('search_candidates', hasFile ? 'Wrong song?' : 'Find a version', typed('version search', id),
+      { primary: free && !hasFile }));
+  }
+  if (wantsBoughtFile(detail)) {
+    offered.push(action('add_bought_file', missing ? 'Put its file back' : 'Get a lossless file',
+      typed('version add-file', id, 'PATH')));
+  }
+  if (group === 'other' && detail.file_state === 'here') {
+    offered.push(action('show_in_finder', 'Show in Finder', typed('open file', id),
+      { primary: free && !offered.some((a) => a.primary) }));
+  }
+  if (hidden || group) {
+    offered.push(action('hide', hidden ? 'Unhide' : 'Hide', typed(`track ${hidden ? 'unhide' : 'hide'}`, id)));
+  }
+  return offered;
 }

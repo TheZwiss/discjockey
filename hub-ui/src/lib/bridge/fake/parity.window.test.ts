@@ -11,10 +11,11 @@ import {
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP, detailLine, problemCopy, sentence, sourceHowWords } from '../../copy';
 import { readBlockIn, readNeedsSetupIn, type ReadBlock } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, SetupStatus, TrackDetail } from '../types';
+import type { PlaylistService, ReadStatus, SetupStatus, TrackAiff, TrackDetail } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { decisionFor } from '../../decisions/decisionModel';
+import { aiffBlocked } from '../../decisions/aiffModel';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -47,7 +48,10 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // question are the engine's; ImportCard, WatchedFolderList, UnreadableList, FoldersPanel and the flow read the fields
   'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm',
   // the Library's view state (V6.1, E1a2): Page.svelte computes the facts itself, no model function
-  'library_state']);
+  'library_state',
+  // the buttons of one song (V6.1, E1b2b): the window has no one list; the details' foot (footAction, aiffShown) and
+  // To-do's panel (actionsFor) each decide a part, and put a CDJ file's Convert beside its open check
+  'track_actions']);
 
 /** Cases where the engine's rule differs from the window's (V6.1, E1a1): the window's `rowInTodo` reads the row's status and
  *  quality only, so it lists a file whose sound isn't checked, a Download again and a Never download song, and misses an
@@ -144,6 +148,9 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // what a To-do group's "all" button selects (V6.2, E1b1b): the window says item keys (`<group>/<song>`)
   group_all_ids: (group: string, items: Obj[]) =>
     (group === 'cdj' ? cdjAllKeys : upgradeAllKeys)({ items } as never).map((k) => k.slice(group.length + 1)),
+  // why the AIFF button is off (V6.1, E1b2b)
+  aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
+    aiffBlocked({ why_not, action } as TrackAiff, { state, running }),
   // the words of one song's details (V6.1, E1a4): the window says "" for a fact that isn't there, the engine null; the
   // window's "–" for a song in no playlist is its own (the engine says null and `in_playlists` tells)
   track_words: (t: Obj) => ({

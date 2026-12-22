@@ -2,6 +2,7 @@ import inspect
 import json
 import os
 import re
+import shlex
 import threading
 import time
 from datetime import datetime, timedelta
@@ -11,6 +12,7 @@ from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, fake_qobuz
                          refreshed, wait_job, write, window, write_state)
 
 from discjockey import words
+from discjockey.cli import parser
 from discjockey.hub import api as api_module, jobs
 from discjockey.hub.api import HubApi
 from discjockey.library import load_state, save_state
@@ -378,6 +380,27 @@ def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
     write_state(root, state)
     assert api.track("t2")["track"]["decision"] == {"kind": "upgrade", "item_id": "t2"}
     assert api.track("t1")["track"]["decision"] is None
+
+
+def test_every_song_offers_buttons_whose_commands_the_parser_takes(root):
+    """`track().actions` over the library's own songs: a parked upgrade's decision stands before "Open in To-do", and a
+    song something blocks is To-do's Other, with Show in Finder."""
+    api, _ = make_api(root)
+    keys = list(load_state(root)["tracks"])
+    for key in keys:
+        offered = api.track(key)["track"]["actions"]
+        assert len({a["id"] for a in offered}) == len(offered) and sum(a["primary"] for a in offered) <= 1
+        for a in offered:
+            line = parser.parse(shlex.split(a["command"]))
+            assert a["id"] in {e.method for e in line.entries} and a["blocked"] == (a["blocked_text"] is not None)
+    assert [a["id"] for a in api.track("t2")["track"]["actions"]] == ["search_candidates", "hide"]
+    root.reports.mkdir(exist_ok=True, parents=True)
+    report = {"results": [{"section": "conflicts", "track_id": "t1"}]}
+    (root.reports / "2026-11-01_100000.json").write_text(json.dumps(report), encoding="utf-8")
+    (root.reports / "2026-11-02_100000.json").write_text("{damaged", encoding="utf-8")  # read past
+    api, _ = make_api(root)
+    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "show_in_finder", "hide"]
+    assert next(g for g in api.todo("other", False)["groups"] if g["key"] == "other")["items"][0]["track_id"] == "t1"
 
 
 def test_a_todo_filter_that_is_no_group_is_the_command_lines_bad_args_and_cdj_is_a_group(root):

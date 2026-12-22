@@ -781,6 +781,15 @@ class HubApi:
                 continue
         return out
 
+    def _last_report(self) -> dict | None:
+        """The newest report that reads, None without one: the files are read from the newest back."""
+        for f in reversed(self._report_files()):
+            try:
+                return json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+        return None
+
     def _today(self):
         return self._svc.now().date()
 
@@ -1001,8 +1010,7 @@ class HubApi:
         return path
 
     def _others(self, prep: run.Prepared | None) -> dict[str, str]:
-        reports = self._reports()
-        return views.todo_others(prep, reports[-1][1] if reports else None)
+        return views.todo_others(prep, self._last_report())
 
     def _todo(self, state: dict, filt: Collection[str] | None, show_hidden: bool, count_only: bool = False) -> dict:
         """views.todo (`filt`: the groups to list, None for every one) with the import's questions (the last plan's) and duplicates (the plan's same-song groups and the
@@ -1539,14 +1547,18 @@ class HubApi:
         where = place_of(e["path"]) if e.get("path") else None
         rb = self._rekordbox_status()
         cover, away = self._cover(self._images(prep)), self._away_by_root(folders)
+        held = self._held(state, prep)
         detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(), cover, self._audio, away,
-                                    exists, where, rb, self._auto_upgrade_on(), state, place_of,
-                                    self._held(state, prep))
+                                    exists, where, rb, self._auto_upgrade_on(), state, place_of, held)
         detail["decision"] = views.track_decision(
             track_id, e, views.open_check_item(state, track_id, cover, away, self._paths.root),
             views.duplicate_items(groups, files, state, cover, self._audio, away), detail["upgrade"])
         # what Convert and Rename would do for this file (null: no file, a download, a better version waiting)
         detail["aiff"] = plans.file_answer(self._paths, state, track_id, rb=rb, tags=self._tags) if exists else None
+        duplicate = (detail["decision"] or {}).get("kind") == "duplicate"
+        group = views.own_group(track_id, e, held, {*held, track_id} if duplicate else held, state.get("never") or {},
+                                self._others(prep))
+        detail["actions"] = actions.track_actions(detail, group, rb.state, rb.running)
         return {"track": detail}
 
     def _duplicates_of(self, conn, prep: run.Prepared | None, track_id: str, path: str | None

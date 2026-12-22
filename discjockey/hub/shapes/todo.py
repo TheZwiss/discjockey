@@ -8,7 +8,7 @@ and batches", "Auto-upgrade", "Missing files").
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from .common import EmptyKind, FailNext, FailPersonStep, PlaylistService, Quality, Result, SourceHow, TrackRow
+from .common import Action, EmptyKind, FailNext, FailPersonStep, PlaylistService, Quality, Result, SourceHow, TrackRow
 from .kernel import F, alias, shape
 
 TodoGroupKey = alias(
@@ -487,6 +487,9 @@ class TrackDetail(TrackRow):
     aiff: Annotated[TrackAiff | None, F("What Convert and the clean name can do for this file, or null.")]
     missing: Annotated[MissingDetail | None, F("The song's file waits as missing (issue 43), or null.")]
     in_todo: Annotated[bool, F("The song is on the To-do list, so \"Open in To-do\" lands on it: as on a Library row.")]
+    actions: Annotated[list[Action], F(
+        "The song's buttons (`Action`), in the order drawn: Convert or its clean name, Open in To-do, Find a version "
+        "or Wrong song?, a bought file, Show in Finder, Hide.")]
     place_text: Annotated[str | None, F("`place` as the head says it: \"in Techno 2019\"; null without a file.")]
     playlists_text: Annotated[str | None, F("The names of `playlists`, joined; null when no playlist holds the song, or "
                                             "while the playlists weren't read (`playlists` tells the two apart).")]

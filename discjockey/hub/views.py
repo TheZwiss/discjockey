@@ -2425,6 +2425,25 @@ def todo_listed(k: str, e: dict, held: Collection[str], never: Mapping[str, obje
     return not (e["status"] == "missing" and k in never)
 
 
+def _listed_group(k: str, e: dict, held: Collection[str], never: Mapping[str, object],
+                  others: Collection[str]) -> str | None:
+    """The To-do group that lists the song for what it is, CDJ files aside: its state's (`_group`), else "other" when
+    something blocks it (`others`: `todo_others`); None when To-do doesn't list it (`todo_listed`)."""
+    if not todo_listed(k, e, held, never):
+        return None
+    return _group(e) or ("other" if k in others else None)
+
+
+def own_group(k: str, e: dict, held: Collection[str], decided: Collection[str], never: Mapping[str, object],
+              others: Collection[str]) -> str | None:
+    """The To-do group one song stands in for what it is (`track().actions`), as `todo` puts it there, hidden or not:
+    "cdj" for an own file CDJs play badly (not while a question or duplicate group holds it, `decided`), else
+    `_listed_group`. A check, a question and a duplicate group are not a song's own group."""
+    if cdj_rule.group_members({"tracks": {k: e}}, include_hidden=True, held=decided):
+        return "cdj"
+    return _listed_group(k, e, held, never, others)
+
+
 def has_state_to_do(k: str, e: dict | None, held: Collection[str], never: Mapping[str, object]) -> bool:
     """Whether the song has something to do for its own state: To-do lists it in that state's group and it isn't hidden.
     The one rule of a view's `summary.to_do` and of `upgrade_ready_keys`. A song listed only for another reason (an open
@@ -2995,9 +3014,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
             items["cdj"].append(_cdj_item(k, e, members[k], cover, away, rb, present, cdj_waits))
             listed.add(k)
             continue
-        if not todo_listed(k, e, held, never):
-            continue
-        group = _group(e) or ("other" if k in others else None)
+        group = _listed_group(k, e, held, never, others)
         if group is None:
             continue
         if e.get("hidden"):

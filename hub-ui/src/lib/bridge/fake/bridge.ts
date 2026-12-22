@@ -13,7 +13,7 @@ import {
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
-import { libraryActions } from './actions';
+import { libraryActions, trackActions } from './actions';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
@@ -985,7 +985,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       };
       const asked = new Set(s.imp.questions.map((x) => x.song_key));
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
-      return ok({ track: { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) } });
+      const full = { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) };
+      // views.own_group: the CDJ group for an own file the CDJs play badly, else its state's
+      const group = decision?.kind !== 'duplicate' && !asked.has(t.track_id) && cdjMembers(s, true).has(t.track_id) ? 'cdj'
+        : todoListed(t, asked, s.never) ? todoGroup(t) : null;
+      return ok({ track: { ...full, actions: trackActions(full, group, s.rekordbox_state ?? 'ready', !!s.rekordbox_running) } });
     },
     // the engine answers bad_args for a filter that is no group; the window sends only TodoFilter keys
     async todo(filter: TodoFilter | TodoFilter[], show_hidden: boolean) { return ok(todoView(filter, show_hidden)); },
