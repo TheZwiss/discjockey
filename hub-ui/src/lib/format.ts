@@ -15,6 +15,11 @@ export function duration(s: number | null | undefined): string {
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
   return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
 }
+/** A track head's line, "Artist · 3:12 · place": the parts that are known, in that order. It stays on one line and
+ *  ends in "…" when the panel is narrow; the whole line is then its Tip (TrackHead). */
+export function headLine(artist: string, seconds: number | null | undefined, place: string): string {
+  return [artist, seconds == null ? '' : duration(seconds), place].filter(Boolean).join(' · ');
+}
 /** The seconds left of a countdown that had `from` left at `startedMs`, read at `nowMs` (both from Date.now(), the
  *  page's clock: a countdown that ran on performance.now would not follow it). Never below 0, never above `from` (the
  *  Mac's clock set back). */

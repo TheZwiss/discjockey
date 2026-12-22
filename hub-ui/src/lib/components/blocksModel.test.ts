@@ -1,9 +1,9 @@
-// The sources round's block models (I4): LinkGuide's rows, TrackHead's line, link service and hidden word, and the
-// quality bar's dashed end segment.
+// The sources round's block models (I4): LinkGuide's rows, TrackHead's hidden word, and the quality bar's dashed end
+// segment.
 import { describe, expect, it } from 'vitest';
 import { GUIDE_HEAD, GUIDE_SERVICES, guideRows } from './linkGuideModel';
 import { barParts, barTitle } from './qualityBarModel';
-import { headLine, wordHidden } from './trackHeadModel';
+import { wordHidden } from './trackHeadModel';
 import { settingForm } from './addRowModel';
 
 const q = (o: Partial<Record<'lossless' | 'good_lossy' | 'weak' | 'fake' | 'missing', number>> = {}) =>
@@ -23,11 +23,6 @@ describe('linkGuide', () => {
 });
 
 describe('trackHead', () => {
-  it('joins the known parts of the meta line', () => {
-    expect(headLine('Lio Sander', 268, 'Hard_Bounce')).toBe('Lio Sander · 4:28 · Hard_Bounce');
-    expect(headLine('Lio Sander', null, 'Hard_Bounce')).toBe('Lio Sander · Hard_Bounce');
-    expect(headLine('', 268, '')).toBe('4:28');
-  });
   it('hides the word only when it went a line lower', () => {
     expect(wordHidden(0, 0)).toBe(false);
     expect(wordHidden(0, 1)).toBe(false);

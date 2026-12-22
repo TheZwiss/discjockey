@@ -12,13 +12,13 @@
   // reaches the card's edges, so TrackHead is the one content of a padded `Surface kind="card"` (as every page has it).
   import type { Snippet } from 'svelte';
   import type { TrackDetail, TrackLink } from '../bridge/types';
-  import { PLAYLIST_SERVICE_NAMES } from '../copy';
+  import { headLine } from '../format';
   import Cover from './Cover.svelte';
   import ExternalLink from './ExternalLink.svelte';
   import ServiceMark from './ServiceMark.svelte';
   import { logoOf } from './serviceLogos';
   import { tip } from './tip';
-  import { headLine, wordHidden } from './trackHeadModel';
+  import { wordHidden } from './trackHeadModel';
 
   let { track, place, empty = false, link = null, badge, word, action, children }: {
     track: Pick<TrackDetail, 'cover_url' | 'track_id' | 'title' | 'artist' | 'duration_s'>; place: string;
@@ -75,7 +75,8 @@
   </div>
   {#if link}
     <div class="open" data-test="head-link">
-      <ServiceMark service={logoOf(link.service)} label={PLAYLIST_SERVICE_NAMES[link.service]} />
+      <!-- the link beside the logo names the service -->
+      <span class="svc" aria-hidden="true"><ServiceMark service={logoOf(link.service)} /></span>
       <ExternalLink href={link.url} label={link.label} />
     </div>
   {/if}
@@ -104,5 +105,6 @@
   .open { display: flex; align-items: center; gap: var(--s-2); min-height: var(--h-list-row);
     margin: var(--s-3) calc(-1 * var(--s-4)) calc(-1 * var(--s-4)); padding: 0 var(--s-4);
     border-top: var(--bw) solid var(--line-soft); font-size: var(--fs-small); min-width: 0; }
+  .svc { display: inline-flex; flex: none; }
   .open :global(.ext) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

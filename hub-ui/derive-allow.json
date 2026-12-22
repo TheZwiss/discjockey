@@ -663,10 +663,9 @@
   {
    "file": "src/lib/components/TrackHead.svelte",
    "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "width",
+   "why": "§8.2 width: the badge's tooltip says the word only while the word is hidden for want of room"
   },
   {
    "file": "src/lib/components/TrackRow.svelte",
@@ -996,14 +995,6 @@
    "group": "V6.7/V6.8"
   },
   {
-   "file": "src/lib/components/trackHeadModel.ts",
-   "at": "headLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
    "file": "src/lib/components/watchedFoldersFlow.svelte.ts",
    "at": "WatchedFoldersFlow.add",
    "count": 1,
@@ -1030,7 +1021,7 @@
    "count": 1,
    "reason": "debt",
    "row": 18,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/countLine.ts",
@@ -2230,9 +2221,9 @@
   {
    "file": "src/lib/router.ts",
    "at": "buildHash",
-   "count": 1,
+   "count": 2,
    "reason": "open_panel",
-   "why": "§8.2 which page is open: writes its address from the route and ids"
+   "why": "§8.2 which page is open: writes its address from the route, the ids and the query's values"
   },
   {
    "file": "src/lib/router.ts",
@@ -3384,26 +3375,10 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "fileName",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "holdApplies",
    "count": 1,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "inTodo",
-   "count": 1,
-   "reason": "debt",
-   "row": 3,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3435,14 +3410,6 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "missingTodoHref",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "moveSelection",
    "count": 3,
    "reason": "selection",
@@ -3457,26 +3424,10 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "placeLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "playlistColumnFor",
    "count": 1,
    "reason": "layout",
    "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "playlistsLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3491,14 +3442,6 @@
    "count": 1,
    "reason": "selection",
    "why": "L D16: the selection kept across answers and the inspector's subject (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "shortUrl",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3534,14 +3477,6 @@
    "count": 1,
    "reason": "selection",
    "why": "§8.2 selection: which rows one multi-selection may span, read from the bare wait_mark"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "todoHref",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",

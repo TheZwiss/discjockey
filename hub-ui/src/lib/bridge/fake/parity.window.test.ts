@@ -4,9 +4,7 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import {
-  aiffHeader, fileName, placeLine, playlistsLine, shortUrl,
-} from '../../../pages/library/libraryModel';
+import { aiffHeader } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
   watchedTip } from '../../shell/browserModel';
@@ -69,7 +67,9 @@ const ENGINE_ONLY_FNS = new Set([
   'track_actions',
   // which place a Library call is answered as (V6.1, window W1a): the page asks by its route and takes the answer's
   // `view` and `key`
-  'library_target']);
+  'library_target',
+  // a link cut short for a line (V6.1): the Library's details read `source_url_text`
+  'short_url']);
 
 /** Cases where the engine's rule differs from the window's. */
 const ENGINE_ONLY_IDS = new Set([
@@ -109,19 +109,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // why the AIFF button is off (V6.1, E1b2b)
   aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
     aiffBlocked({ why_not, action } as TrackAiff, { state, running }),
-  // the words of one song's details (V6.1, E1a4): the window says "" for a fact that isn't there, the engine null; the
-  // window's "–" for a song in no playlist is its own (the engine says null and `in_playlists` tells)
+  // the words of one song's details the window still makes, for To-do's panel (V6.1, E1a4; the Library reads the rest)
   track_words: (t: Obj) => ({
-    place_text: placeLine(t.place) || null,
-    playlists_text: playlistsLine({ in_playlists: true, playlists: t.playlists }),
-    file_name: fileName(t.path) || null,
-    source_url_text: shortUrl(t.source_url) || null,
     source_how_text: sourceHowWords(t.source_how),
     quality_text: qualityWords(t.quality, t.quality_label, t.sound_checked),
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  short_url: (url: string | null) => shortUrl(url) || null,
   // the sidebar's tooltips and a Favourite's row (V6.1/V6.2, E1c1)
   playlist_tip: (name: string, service: PlaylistService | null, songs: number | null, enabled: boolean) =>
     playlistTip({ name, service, songs, enabled }),

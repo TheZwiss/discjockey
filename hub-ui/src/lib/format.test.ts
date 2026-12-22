@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
 import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
-  qualityWords, runIdFromReport, runWhen, upgradeLabel } from './format';
+  qualityWords, runIdFromReport, runWhen, upgradeLabel, headLine } from './format';
 
 describe('format', () => {
   it('estimate: one time format for every estimate (spec §11)', () => {
@@ -238,5 +238,13 @@ describe('secondsLeft', () => {
   it('stops at 0 and never grows when the clock is set back', () => {
     expect(secondsLeft(34, 1_000, 99_000)).toBe(0);
     expect(secondsLeft(34, 5_000, 1_000)).toBe(34);
+  });
+});
+
+describe('headLine', () => {
+  it('joins the known parts of a track head line, in order', () => {
+    expect(headLine('Lio Sander', 268, 'Hard_Bounce')).toBe('Lio Sander · 4:28 · Hard_Bounce');
+    expect(headLine('Lio Sander', null, 'Hard_Bounce')).toBe('Lio Sander · Hard_Bounce');
+    expect(headLine('', 268, '')).toBe('4:28');
   });
 });

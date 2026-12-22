@@ -31,12 +31,10 @@
     UpgradeFoot, aiffShown, aiffVariant, canSwap, upgradeWays, type Decision,
   } from '$lib/decisions';
   import { Panel } from '$lib/frames';
-  import { artistTitle, cutoffStat, dateShort, fileAwayWords, qualityWords } from '$lib/format';
+  import { artistTitle, cutoffStat, dateShort } from '$lib/format';
   import type { Fail, LibraryRow, TrackDetail } from '$lib/bridge/types';
-  import { sourceHowWords } from '$lib/copy';
-  import {
-    NO_FILE_PLACE, fileName, footAction, missingNote, missingTodoHref, placeLine, playlistsLine, shortUrl,
-  } from './libraryModel';
+  import { buildHash } from '$lib/router';
+  import { NO_FILE_PLACE, footAction, missingNote } from './libraryModel';
 
   type Spec = ComponentProps<typeof Spectrum>['spectrum'];
   let { detail, decision = null, playSource, pending = null, loading = false, gone = false, error = null, spectrum = null,
@@ -61,7 +59,7 @@
   const t = $derived(detail);
   // the file isn't there (drive away, folder or file not found): the picture says why, the player stays off, there is
   // nothing to show in Finder; the AIFF card isn't offered either
-  const away = $derived(t ? fileAwayWords(t) : null);
+  const away = $derived(t?.file_state_text ?? null);
   // a missing file: the note says it, so only a drive or folder that is away keeps its picture
   const note = $derived(t ? missingNote(t, 'library') : null);
   const noteAway = $derived(note && t?.file_state !== 'file_missing' ? away : null);
@@ -83,9 +81,9 @@
   const way = $derived(upFlow.way(t?.upgrade ? upgradeWays(t.upgrade, swap) : null));
   const check = $derived(decision?.kind === 'check' ? decision.item : null);
   const dup = $derived(decision?.kind === 'duplicate' ? decision.item : null);
-  // every playlist the song is in, by name, whole (the head only says where the file sits); nothing when it is in none
-  // or the playlists weren't read yet
-  const playlists = $derived(t ? playlistsLine(t) : null);
+  // every playlist the song is in, by name, whole (the head only says where the file sits): "–" for a song in none,
+  // no row while the playlists weren't read yet (`playlists_text` null)
+  const playlists = $derived(t ? (t.in_playlists ? t.playlists_text : '–') : null);
   const hasFile = $derived(!!t && t.status !== 'missing');
 </script>
 
@@ -97,8 +95,7 @@
   {#if t}
     <div class="details" class:fading={loading} data-test="track-details" data-track={t.track_id}>
       <Surface kind="card">
-        <TrackHead track={t} place={placeLine(t.place)} link={t.track_link}
-          word={qualityWords(t.quality, t.quality_label, t.sound_checked)}>
+        <TrackHead track={t} place={t.place_text ?? ''} link={t.track_link} word={t.quality_text ?? undefined}>
           {#snippet badge(tipped)}<QualityBadge quality={t.quality} label={t.quality_label} upgrade={t.upgrade_ready}
             checked={t.sound_checked} titled={!tipped && t.sound_checked} />{/snippet}
         </TrackHead>
@@ -138,13 +135,13 @@
             {#if t.format_line}<KeyValue keyWidth={76} k="Format" v={t.format_line} />{/if}
             <!-- what the file was made from: where (its page when that isn't the song's own, the head's Open in),
                  its format, and how it was found under it (sources round problems 4, 6) -->
-            <KeyValue keyWidth={76} k="Source" sub={sourceHowWords(t.source_how)}>
-              {#if t.source_url}<ExternalLink href={t.source_url} label={t.source_full ?? shortUrl(t.source_url)} />
+            <KeyValue keyWidth={76} k="Source" sub={t.source_how_text}>
+              {#if t.source_url}<ExternalLink href={t.source_url} label={t.source_full ?? t.source_url_text ?? undefined} />
               {:else}{t.source_full ?? t.source_name ?? '–'}{/if}{#if t.source_format_line}{' · '}<span class="fmt">{t.source_format_line}</span>{/if}
             </KeyValue>
             {#if playlists}<KeyValue keyWidth={76} k="Playlists" v={playlists} />{/if}
             <KeyValue keyWidth={76} k="Added" v={dateShort(t.added) || '–'} />
-            <KeyValue keyWidth={76} k="File">{#if fileName(t.path)}<MiddleText text={fileName(t.path)} />{:else}–{/if}</KeyValue>
+            <KeyValue keyWidth={76} k="File">{#if t.file_name}<MiddleText text={t.file_name} />{:else}–{/if}</KeyValue>
           </div>
         </Surface>
       {/if}
@@ -185,7 +182,8 @@
     <Button wide onclick={ontodo} data-test="details-todo">Open in To-do</Button>
   {:else if action === 'missing' && t}
     <!-- to the song's item in Missing files, picked: its Download again or Don't want it is decided there -->
-    <Button wide href={`#${missingTodoHref(t.track_id)}`} data-test="missing-open-todo">Open in To-do</Button>
+    <Button wide href={buildHash('/todo', {}, { filter: 'missing_file', track: t.track_id })}
+      data-test="missing-open-todo">Open in To-do</Button>
   {/if}
 {/snippet}
 

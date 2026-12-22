@@ -181,22 +181,11 @@ export function moveSelection(rows: Pick<TrackRow, 'track_id'>[], id: string | n
   return rows[Math.min(rows.length - 1, Math.max(0, i + delta))].track_id;
 }
 
-// ---------- to-do ----------
-/** "Open in to-do" only for tracks the to-do list shows: in a playlist, not hidden, and not lossless or with an upgrade
- *  ready (views.todo; a track in no playlist or a hidden one isn't there, so the link would find nothing). */
-export function inTodo(t: Pick<TrackRow, 'status' | 'upgrade_ready' | 'in_playlists' | 'hidden'>): boolean {
-  return t.in_playlists && !t.hidden && (t.status !== 'lossless' || t.upgrade_ready);
-}
-export function todoHref(id: string): string {
-  return `/todo?track=${encodeURIComponent(id)}`;
-}
+// ---------- missing files ----------
 /** A song whose file waits as missing (issue 43; `track().missing` is set): its details' note is the engine's `line` and
  *  `hint` (`missingNote`), and its one button "Open in To-do" goes to the Missing files group with the song picked. The
  *  actions stay in To-do (one place decides). */
 export { missingNote } from '$lib/decisions/missingModel';
-export function missingTodoHref(id: string): string {
-  return `/todo?filter=missing_file&track=${encodeURIComponent(id)}`;
-}
 
 // ---------- the quality filter ----------
 /** Remembered filter per collection (a playlist and a Library folder keep their step A key, the folder's name). */
@@ -292,56 +281,26 @@ export function subfolderCell(r: Pick<LibraryRow, 'subfolder'>): string | null {
 /** What the panel's foot holds: the decision the track waits for (the upgrade, the rekordbox check a replace left, a
  *  duplicate group: decisionFor), decided right here with To-do's own foot; else the AIFF card's button (Convert to
  *  AIFF, Give it its clean name: `aiff`, its look and whether the CDJs refuse the file) and Open in to-do for any other
- *  to-do (a weak file is bought and dropped there); nothing for a lossless track (or one the to-do list doesn't show).
+ *  to-do (a weak file is bought and dropped there); Open in to-do only for a song the engine says is on the list
+ *  (`in_todo`).
  *  A file the CDJs refuse is To-do's CDJ item, so the AIFF button stands in for Open in to-do; any other file keeps
  *  both, the filled one first (`aiff_todo`: Convert above Open in to-do; `todo_aiff`: the outlined Convert under it).
  *  A song whose file waits as missing and that the Missing files group lists (`missing.in_missing_files`, issue 43)
- *  has `missing`: Open in to-do to its item (`missingTodoHref`), where Download again or Don't want it is decided; the Library
+ *  has `missing`: Open in to-do to its item, where Download again or Don't want it is decided; the Library
  *  offers no action of its own for it. A song already asked for is in no group, so it has no such button. */
 export type FootKind = NonNullable<Decision>['kind'] | 'todo' | 'aiff' | 'aiff_todo' | 'todo_aiff' | 'missing';
-export function footAction(t: Pick<TrackDetail, 'status' | 'upgrade_ready' | 'in_playlists' | 'hidden'> & Partial<Pick<TrackDetail, 'missing'>>,
+export function footAction(t: Pick<TrackDetail, 'in_todo'> & Partial<Pick<TrackDetail, 'missing'>>,
   decision: Decision, aiff: { variant: 'filled' | 'outline'; cdj: boolean } | null = null): FootKind | null {
   if (decision) return decision.kind;
   if (t.missing?.in_missing_files) return 'missing';
-  const todo = inTodo(t);
-  if (!aiff) return todo ? 'todo' : null;
-  if (!todo || aiff.cdj) return 'aiff';
+  if (!aiff) return t.in_todo ? 'todo' : null;
+  if (!t.in_todo || aiff.cdj) return 'aiff';
   return aiff.variant === 'filled' ? 'aiff_todo' : 'todo_aiff';
 }
 
-/** The file's name from its path; the folder is in the track card already. */
-export function fileName(path: string | null | undefined): string {
-  if (!path) return '';
-  return path.slice(path.lastIndexOf('/') + 1);
-}
-
-/** "youtube.com/watch?v=…" from a source URL: host without www, path shortened. */
-export function shortUrl(url: string | null | undefined, max = 9): string {
-  if (!url) return '';
-  try {
-    const u = new URL(url);
-    const host = u.hostname.replace(/^www\./, '');
-    const rest = `${u.pathname === '/' ? '' : u.pathname}${u.search}`;
-    if (!rest) return host;
-    return rest.length > max ? `${host}${rest.slice(0, max)}…` : `${host}${rest}`;
-  } catch {
-    return url;
-  }
-}
-
-/** The panel head's place (D11): where the file sits, in the Folder and Subfolder columns' words ("in Hardtechno ›
- *  2019"); a song with no file yet says so, in the words the header counts it with. (Which playlists it is in is the
- *  Playlists row, by name.) */
+/** The panel head's place for a song with no file yet (a song with one says `place_text`), in the words the header
+ *  counts it with. */
 export const NO_FILE_PLACE = 'not downloaded yet';
-export function placeLine(place: string | null): string {
-  return place ? `in ${place}` : '';
-}
-/** The details' Playlists row: every playlist holding the song, by name; "–" for a song in none; nothing while the
- *  playlists weren't read yet (`playlists` null). */
-export function playlistsLine(t: Pick<TrackDetail, 'in_playlists' | 'playlists'>): string | null {
-  if (!t.in_playlists) return '–';
-  return t.playlists?.length ? t.playlists.join(', ') : null;
-}
 
 // ---------- the place asked and the place answered ----------
 /** What `api.library` is asked for a target: the view is the target's kind, the key its name or path. */

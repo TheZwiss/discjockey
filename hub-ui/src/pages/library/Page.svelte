@@ -47,14 +47,14 @@
   import { listen } from '$lib/listen';
   import { toasts } from '$lib/stores/toasts';
   import { getPref, setPref } from '$lib/prefs';
-  import { go, keyTarget, libraryHref, libraryTarget, respellLibrary, settingsFolderHref, targetKey } from '$lib/router';
+  import { buildHash, go, keyTarget, libraryHref, libraryTarget, respellLibrary, settingsFolderHref, targetKey } from '$lib/router';
   import { markReady } from '$lib/ready';
   import LibraryTable from './LibraryTable.svelte';
   import TrackDetails from './TrackDetails.svelte';
   import {
     LEGACY_SORT_KEY, LIBRARY_FILTERS, aiffHeader, allRows, inspectorSubject, isBatchSubject, keepTableSelection, filterKey, heldRow, holdApplies, answeredPlace, askPlace,
     nextSort, offTable, withHeld, type Hold,
-    playQueue, playlistColumnFor, artistColumnFor, shownSort, rowOf, sortKey, tableKind, targetTitle, todoHref,
+    playQueue, playlistColumnFor, artistColumnFor, shownSort, rowOf, sortKey, tableKind, targetTitle,
     viewSort,
     type SortColumn,
   } from './libraryModel';
@@ -332,7 +332,7 @@
     if (!r.ok) toasts.problem(r);
   }
   function todo(id: string) {
-    void go(todoHref(id));
+    void go(buildHash('/todo', {}, { track: id }));
   }
   // the table's kind (its columns)
   const kind = $derived(lib ? tableKind(lib) : 'library');

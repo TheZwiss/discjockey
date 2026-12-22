@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { TrackRow } from '$lib/bridge/types';
 import { NOT_IN_PLAYLIST } from '$lib/bridge/types';
 import {
-  centerLine, columnThresholds, columnsAt, defaultSort, fileName, folderCell, footAction, gridColumns, inTodo,
-  isSort, keepLine, lineTop, moveSelection, placeLine, playQueue,
-  playlistsLine, answeredPlace, askPlace, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, tableKind, tableLines,
+  centerLine, columnThresholds, columnsAt, defaultSort, folderCell, footAction, gridColumns,
+  isSort, keepLine, lineTop, moveSelection, playQueue,
+  answeredPlace, askPlace, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, sortKey, sortState, subfolderCell, tableKind, tableLines,
   viewSort, windowSlice, playlistColumnFor, artistColumnFor, shownSort,
   heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, MAKE_AIFF, aiffHeader, inspectorSubject, isBatchSubject,
-  keepTableSelection, selectAllRows, tableScope, missingNote, missingTodoHref,
+  keepTableSelection, selectAllRows, tableScope, missingNote,
 } from './libraryModel';
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
 import { decisionFor } from '$lib/decisions/decisionModel';
@@ -83,69 +83,50 @@ describe('selection after a re-fetch', () => {
   });
 });
 
-describe('"Open in to-do" availability', () => {
-  it('only for tracks the to-do list shows', () => {
-    expect(inTodo(row('a'))).toBe(false);
-    expect(inTodo(row('b', { status: 'not_lossless' }))).toBe(true);
-    expect(inTodo(row('c', { status: 'fake_lossless' }))).toBe(true);
-    expect(inTodo(row('d', { status: 'lossless', upgrade_ready: true }))).toBe(true);
-  });
-  it('not for a track in no playlist or a hidden one: To-do leaves them out', () => {
-    expect(inTodo(row('e', { status: 'not_lossless', in_playlists: false }))).toBe(false);
-    expect(inTodo(row('f', { status: 'not_lossless', hidden: true }))).toBe(false);
-  });
-});
-
 describe('the panel', () => {
   const up = (swap_safe: boolean, swap_possible = true) => ({ swap_safe, swap_possible }) as TrackDetail['upgrade'];
-  const t = (extra: Partial<TrackDetail>) => ({ ...row('x'), upgrade: null, ...extra }) as TrackDetail;
-  it('foot: the decision the track waits for, Open in to-do for other to-dos, nothing for lossless', () => {
-    expect(footAction(t({ status: 'not_lossless', upgrade_ready: true, upgrade: up(true) }), { kind: 'upgrade' })).toBe('upgrade');
-    expect(footAction(t({ status: 'not_lossless', upgrade_ready: true, upgrade: up(false) }), { kind: 'upgrade' })).toBe('upgrade');
-    // a hidden track or one in no playlist can still be upgraded right here
-    expect(footAction(t({ status: 'not_lossless', in_playlists: false, upgrade: up(true) }), { kind: 'upgrade' })).toBe('upgrade');
-    expect(footAction(t({}), { kind: 'check', item: { ...row('x'), group: 'rekordbox_check', detail: '', free: false, file_state: 'here' } }))
-      .toBe('check');
-    expect(footAction(t({ status: 'not_lossless' }), null)).toBe('todo');
+  const t = (extra: Partial<TrackDetail>) => ({ ...row('x'), upgrade: null, in_todo: false, ...extra }) as TrackDetail;
+  const listed = (extra: Partial<TrackDetail> = {}) => t({ in_todo: true, ...extra });
+  const check = { kind: 'check' as const, item: { ...row('x'), group: 'rekordbox_check' as const, detail: '', free: false,
+    file_state: 'here' as const } };
+  it('foot: the decision the track waits for, else Open in to-do when the engine lists the song, else nothing', () => {
+    expect(footAction(listed({ upgrade: up(true) }), { kind: 'upgrade' })).toBe('upgrade');
+    expect(footAction(listed({ upgrade: up(false) }), { kind: 'upgrade' })).toBe('upgrade');
+    // a song the to-do list doesn't show can still be upgraded right here
+    expect(footAction(t({ upgrade: up(true) }), { kind: 'upgrade' })).toBe('upgrade');
+    expect(footAction(t({}), check)).toBe('check');
+    expect(footAction(listed(), null)).toBe('todo');
     expect(footAction(t({}), null)).toBeNull();
-    expect(footAction(t({ status: 'not_lossless', in_playlists: false }), null)).toBeNull();
   });
   it('foot with the AIFF card: its button stands in for Open in to-do on a CDJ file, else both, the filled one first', () => {
-    const weak = t({ status: 'not_lossless' });
     const filled = { variant: 'filled' as const, cdj: false };
-    expect(footAction(t({}), null, filled)).toBe('aiff');                       // lossless: not on the to-do list
-    expect(footAction(weak, null, { variant: 'filled', cdj: true })).toBe('aiff');   // the to-do item is the CDJ item
-    expect(footAction(weak, null, { variant: 'outline', cdj: true })).toBe('aiff');
-    expect(footAction(weak, null, filled)).toBe('aiff_todo');
-    expect(footAction(weak, null, { variant: 'outline', cdj: false })).toBe('todo_aiff');
-    expect(footAction(t({ status: 'not_lossless', in_playlists: false }), null, { variant: 'outline', cdj: false })).toBe('aiff');
+    expect(footAction(t({}), null, filled)).toBe('aiff');                            // not on the to-do list
+    expect(footAction(listed(), null, { variant: 'filled', cdj: true })).toBe('aiff');   // the to-do item is the CDJ item
+    expect(footAction(listed(), null, { variant: 'outline', cdj: true })).toBe('aiff');
+    expect(footAction(listed(), null, filled)).toBe('aiff_todo');
+    expect(footAction(listed(), null, { variant: 'outline', cdj: false })).toBe('todo_aiff');
+    expect(footAction(t({}), null, { variant: 'outline', cdj: false })).toBe('aiff');
     // a decision wins; the card isn't there then, and without it the foot is as before
-    expect(footAction(weak, { kind: 'upgrade' }, filled)).toBe('upgrade');
-    expect(footAction(weak, null, null)).toBe('todo');
+    expect(footAction(listed(), { kind: 'upgrade' }, filled)).toBe('upgrade');
+    expect(footAction(listed(), null, null)).toBe('todo');
   });
   it('foot of a song whose file waits as missing: Open in to-do to its Missing files item, whatever else it is', () => {
     const missing = { line: 'Missing since 12 Nov.', hint: 'Put the file back.', in_missing_files: true } as TrackDetail['missing'];
-    expect(footAction(t({ missing }), null)).toBe('missing');                                     // lossless
-    expect(footAction(t({ status: 'not_lossless', missing }), null)).toBe('missing');             // would be Open in to-do
-    expect(footAction(t({ in_playlists: false, missing }), null, { variant: 'filled', cdj: false })).toBe('missing');
+    expect(footAction(t({ missing }), null)).toBe('missing');
+    expect(footAction(listed({ missing }), null)).toBe('missing');                   // would be Open in to-do
+    expect(footAction(t({ missing }), null, { variant: 'filled', cdj: false })).toBe('missing');
     // a decision the to-do list holds for it (its rekordbox check) still wins
-    expect(footAction(t({ missing }), { kind: 'check', item: { ...row('x'), group: 'rekordbox_check', detail: '', free: false,
-      file_state: 'here' } })).toBe('check');
+    expect(footAction(t({ missing }), check)).toBe('check');
     expect(footAction(t({ missing: null }), null)).toBeNull();
     // a song already asked for (Download again) is in no group: no button that would find nothing, the usual foot instead
     const asked = { ...missing!, in_missing_files: false };
     expect(footAction(t({ missing: asked }), null)).toBeNull();
-    expect(footAction(t({ status: 'not_lossless', missing: asked }), null)).toBe('todo');
+    expect(footAction(listed({ missing: asked }), null)).toBe('todo');
     // a parked better version is no decision for it (its file is gone: Download again in To-do puts it in): the foot says Open in to-do
-    const parked = t({ status: 'not_lossless', upgrade: up(true), missing });
+    const parked = listed({ upgrade: up(true), missing });
     expect(decisionFor([], parked)).toBeNull();
     expect(footAction(parked, decisionFor([], parked))).toBe('missing');
     expect(footAction({ ...parked, missing: null }, decisionFor([], { ...parked, missing: null }))).toBe('upgrade');
-  });
-  it('file name without the folders', () => {
-    expect(fileName('Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff')).toBe('Armin Hermann - Get Naughty.aiff');
-    expect(fileName('x.aiff')).toBe('x.aiff');
-    expect(fileName(null)).toBe('');
   });
 });
 
@@ -285,18 +266,6 @@ describe('the cells', () => {
 const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): LibraryRow => ({ ...r, sound_checked: true, file_state,
   wait: null, next_try: null, next_try_text: null, wait_mark: null, no_file_text: null, position: null, place: null, subfolder: null,
   playlists: [], in_missing_files: false, track_link: null, removal: null, in_todo: false, ...rowState({ ...r, file_state }), ...rowPlace(null, false), ...rowPlaylists([]) });
-
-describe('copy helpers', () => {
-  it('short source link, the place line (D11) and the Playlists row', () => {
-    expect(shortUrl('https://www.youtube.com/watch?v=abcdefghijk')).toBe('youtube.com/watch?v=…');
-    expect(shortUrl('https://soundcloud.com/a')).toBe('soundcloud.com/a');
-    expect(placeLine('Hardtechno › 2019')).toBe('in Hardtechno › 2019');
-    expect(placeLine(null)).toBe('');
-    expect(playlistsLine({ in_playlists: true, playlists: ['Hard_Bounce', 'Bouncy'] })).toBe('Hard_Bounce, Bouncy');
-    expect(playlistsLine({ in_playlists: false, playlists: [] })).toBe('–');
-    expect(playlistsLine({ in_playlists: true, playlists: null })).toBeNull();
-  });
-});
 
 describe('offTable: the selected track known to be off the table (the details then never stand empty)', () => {
   // the answer's own `folder`/`key` is the engine's spelling; offTable goes by the route param the answer was asked for
@@ -611,9 +580,7 @@ describe('the header\'s AIFF button (three states)', () => {
 });
 
 describe('a missing file\'s details (issue 43)', () => {
-  it('"Open in To-do" goes to the Missing files group with the song picked; the note is the engine\'s line and hint', () => {
-    expect(missingTodoHref('t7')).toBe('/todo?filter=missing_file&track=t7');
-    expect(missingTodoHref('a b/c')).toBe('/todo?filter=missing_file&track=a%20b%2Fc');
+  it('the note is the engine\'s line and hint', () => {
     expect(missingNote({ missing: { line: 'Missing since 12 Nov. It was in Techno 2019.', hint: 'Put the file back.', hint_library: 'Open it in To-do.' } as any }, 'library'))
       .toEqual({ title: 'Missing since 12 Nov. It was in Techno 2019.', text: 'Open it in To-do.' });
     expect(missingNote({ missing: null })).toBeNull();
