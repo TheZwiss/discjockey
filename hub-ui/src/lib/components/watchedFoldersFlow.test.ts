@@ -7,7 +7,7 @@ import { answerConfirm, confirmRequest } from './confirm';
 import { WatchedFoldersFlow, followsForeign } from './watchedFoldersFlow.svelte';
 
 const row = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2, path: '/Volumes/Example Drive/Music',
-  name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false,
+  name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false, too_many_text: null,
   state_text: '', tone: null, files_text: '', label_text: '', remove_text: 'Remove Music', path_text: '', crate_switches: false, ...over });
 const LIB = row({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', files: 412 });
 const list = (...folders: WatchedFolderRow[]) => ({ ok: true, folders, unreadable: [], waiting: 0, stopped: false, watching: true,

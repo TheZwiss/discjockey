@@ -11,7 +11,8 @@ import {
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
   watchedTip } from '../../shell/browserModel';
-import { crateItems } from '../../../pages/settings/cratesModel';
+import { crateItems, tooManyText } from '../../../pages/settings/cratesModel';
+import { navTip } from '../../shell/sidebarModel';
 import { cratesOf } from './library';
 import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP, detailLine, problemCopy, sentence, sourceHowWords } from '../../copy';
 import { readBlockIn, readNeedsSetupIn, type ReadBlock } from '../../stores/hub';
@@ -198,6 +199,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     foldersAround({ watched } as unknown as Sidebar, key.slice('folder:'.length)),
   crate_search_words: (watched: string, path: string) =>
     crateItems({ crates: cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates } as never)[0].find,
+  // the page signals and the note over a folder's crate switches (V6.2, E1c3): the window says them after the page's name
+  todo_signal: (todo: number) => navTip('todo', '', { todo, sync: null, limitsWarning: false }).split(' · ')[1] ?? null,
+  limits_signal: (limitsWarning: boolean) => navTip('limits', '', { todo: 0, sync: null, limitsWarning }).split(' · ')[1] ?? null,
+  crates_too_many_note: (crates: number) => tooManyText({ crates: Array.from({ length: crates }) as never[] }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

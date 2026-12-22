@@ -427,10 +427,14 @@ class Sidebar(TypedDict):
     """Counts and lists for the sidebar. Every `files` count is the length of the `rows` of the view it opens, as are
     `all_tracks`, `not_in_playlist` and a playlist's `songs`."""
     todo: Annotated[int, F("The to-do badge.")]
+    todo_text: Annotated[str | None, F("To-do's signal in words, \"5 to look at\" (words.todo_signal); null when `todo` "
+                                       "is 0.")]
     all_tracks: Annotated[int, F("All tracks.")]
     not_in_playlist: Annotated[int, F("Songs in no playlist.")]
     limits_warning: Annotated[bool, F("A set-up service has a warning sign the user has not marked as seen (\"Got "
                                       "it\"), or is paused today: the dot on Download limits.")]
+    limits_warning_text: Annotated[str | None, F("That dot in words (words.limits_signal); null without "
+                                                 "`limits_warning`.")]
     favourites: Annotated[list[Favourite], F("The Favourites in their stored order.")]
     playlists: Annotated[list[SidebarPlaylist], F("Every line of playlists.txt in file order, switched-off ones "
                                                   "too.")]

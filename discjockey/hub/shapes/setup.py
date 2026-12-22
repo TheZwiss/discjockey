@@ -1165,6 +1165,8 @@ class WatchedFolderRow(TypedDict):
     crates: Annotated[list[Crate], F("All the folder's crates in label order, hidden ones too, with the user's "
                                      "switches applied (Settings' switches); the Library row has none.")]
     too_many: Annotated[bool, F("More than 25 crates, so they start hidden.")]
+    too_many_text: Annotated[str | None, F("With `too_many`: how many folders with music there are and how to choose "
+                                           "among them (words.crates_too_many_note); null otherwise.")]
     crate_switches: Annotated[bool, F("An import folder with at least one crate: Settings opens its crate switches on "
                                       "a pick.", shown=False)]
 

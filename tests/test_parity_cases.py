@@ -177,6 +177,10 @@ REGISTRY = {
         views.sidebar_rows(playlists, watched, folders)[3][key]["around"],
     "crate_search_words": lambda watched, path:
         views.crates([f"{path}/x.mp3"], [watched], {})[watched]["crates"][0]["search_words"],
+    # the page signals and the note over a folder's crate switches (V6.2, E1c3)
+    "todo_signal": words.todo_signal,
+    "limits_signal": words.limits_signal,
+    "crates_too_many_note": words.crates_too_many_note,
     # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
     "problem_words": words.problem_words,
     "problem_detail": words.problem_detail,

@@ -2170,13 +2170,32 @@ def downloaded_of(with_file: int, listed: int) -> str:
     return f"{with_file} of {listed} downloaded"
 
 
+def _too_many_for_the_sidebar(crates: int) -> str:
+    return f"{count(crates)} folders with music, too many for the sidebar"
+
+
 def crates_too_many(crates: int) -> str:
     """Why a watched folder with more folders with music than the sidebar lists shows as one row, and where to choose."""
-    return f"{count(crates)} folders with music, too many for the sidebar: choose which to show in Settings"
+    return f"{_too_many_for_the_sidebar(crates)}: choose which to show in Settings"
+
+
+def crates_too_many_note(crates: int) -> str:
+    """The same, over the crate switches in Settings themselves: how to choose among them."""
+    return f"{_too_many_for_the_sidebar(crates)}: switch on some, or search, then use All."
 
 
 # --- Browser and sidebar (phase 6, V6.2) ---
 SWITCHED_OFF_DIM = "switched off"  # why a switched-off playlist's row is dimmed
+
+
+def todo_signal(todo: int) -> str | None:
+    """What To-do's page says in its tooltip, beside its name; None with nothing to do."""
+    return f"{count(todo)} to look at" if todo > 0 else None
+
+
+def limits_signal(warning: bool) -> str | None:
+    """What Download limits' page says in its tooltip when its dot shows; None otherwise."""
+    return "a warning sign to look at, or a service paused today" if warning else None
 
 
 def _away_line(state: str) -> str:

@@ -964,7 +964,8 @@ def test_sidebar():
     words_ = ("target", "tip_text", "dim", "dim_text", "favourite", "reveal_path")  # what each row says and offers: its own tests
     sb["playlists"] = [{k: v for k, v in p.items() if k not in words_} for p in sb["playlists"]]
     sb["library_folders"] = [{k: v for k, v in f.items() if k not in words_} for f in sb["library_folders"]]
-    assert sb == {"todo": 3, "all_tracks": 5, "not_in_playlist": 1, "limits_warning": False, "favourites": [],
+    assert sb == {"todo": 3, "todo_text": "3 to look at", "all_tracks": 5, "not_in_playlist": 1,
+                  "limits_warning": False, "limits_warning_text": None, "favourites": [],
                   "playlists": [{"name": "Hard_Bounce", "ref": "37i9dQZF1DX0XUsuxWHRQd", "service": "spotify",
                                  "enabled": True, "songs": None},
                                 {"name": "Powertrance", "ref": "qobuz:900000001", "service": "qobuz",
@@ -1780,8 +1781,10 @@ def test_the_suggestion_names_the_most_frequent_pace_sign():
 
 
 def test_sidebar_warning_dot():
-    assert views.sidebar(state(), [], 0, warnings=True)["limits_warning"] is True
-    assert views.sidebar(state(), [], 0)["limits_warning"] is False
+    on, off = views.sidebar(state(), [], 0, warnings=True), views.sidebar(state(), [], 0)
+    assert (on["limits_warning"], off["limits_warning"]) == (True, False)
+    assert (on["limits_warning_text"], off["limits_warning_text"]) == (words.limits_signal(True), None)
+    assert off["todo_text"] is None
 
 
 def test_upgrade_block_of_a_256_kbps_version():
@@ -2591,6 +2594,15 @@ def test_the_library_row_counts_its_own_waiting_and_unreadable_files():
     assert out["folders"][1]["waiting"] == 25 and out["folders"][1]["unreadable"] == 0
     assert [(u["folder_id"], u["path"]) for u in out["unreadable"]] == [(1, "/m/Library/House/bad.aiff"),
                                                                         (1, "/m/Library/worse.wav")]
+
+
+def test_only_a_folder_with_too_many_crates_says_so_over_its_switches():
+    lib = WatchedFolder(1, Path("/m/Library"), "library")
+    many, few = (WatchedFolder(i, Path(f"/Volumes/Example/{n}"), "import") for i, n in ((2, "Many"), (3, "Few")))
+    found = views.crates(under(str(many.path), *(f"Crate {i:02d}" for i in range(26))) + under(str(few.path), "One"),
+                         [str(many.path), str(few.path)], {})
+    out = views.watched_folders([lib, many, few], {}, (), {}, [], 0, False, None, HOME, found)
+    assert [r["too_many_text"] for r in out["folders"]] == [None, words.crates_too_many_note(26), None]
 
 
 # --- a file of the user's own is not a bought file ---

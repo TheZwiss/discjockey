@@ -336,6 +336,11 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
   return { playlists, watched, library_folders, targets };
 }
 
+/** What To-do's and Download limits' pages say in their tooltips, beside the name (words.todo_signal, limits_signal). */
+export const todoSignal = (todo: number): string | null => (todo > 0 ? `${count(todo)} to look at` : null);
+export const limitsSignal = (warning: boolean): string | null =>
+  (warning ? 'a warning sign to look at, or a service paused today' : null);
+
 export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): Sidebar {
   const files = filesOf(s);
   const used = new Set(s.playlists.map((p) => fold(p.folder)));
@@ -365,7 +370,8 @@ export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): 
   const unmade = new Set(s.playlists.filter((p) => !made.has(fold(p.folder))).map((p) => p.folder));
   const { playlists, watched, library_folders, targets } = sidebarRows(barePlaylists, bareWatched, libraryBare,
     s.favourites, unmade);
-  return { todo, all_tracks: files.length, not_in_playlist: files.filter((t) => !t.in_playlists).length, limits_warning,
+  return { todo, todo_text: todoSignal(todo), all_tracks: files.length,
+    not_in_playlist: files.filter((t) => !t.in_playlists).length, limits_warning, limits_warning_text: limitsSignal(limits_warning),
     favourites: [...new Set(s.favourites)].filter((k) => targets.has(k)).map((key) => ({ key, ...targets.get(key)! })),
     playlists, watched, library_folders };
 }

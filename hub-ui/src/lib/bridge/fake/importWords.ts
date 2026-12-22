@@ -79,6 +79,9 @@ export function phaseShare(phase: ImportPhase, done: number, total: number): num
   if (phase === 'scan' || phase === 'link' || total <= 0) return null;
   return Math.max(0, Math.min(1, done / total));
 }
+/** Over a watched folder's crate switches, when there are more than the sidebar lists (words.crates_too_many_note). */
+export const tooManyText = (crates: number): string =>
+  `${count(crates)} folders with music, too many for the sidebar: switch on some, or search, then use All.`;
 export const stoppedLine = (left: number): string => `Import stopped with ${filesCount(left)} to go. It carries on where it stopped.`;
 export const doneLine = (files: number): string => `Imported ${filesCount(files)}.`;
 /** Continue import is offered: files wait and no import runs. */
@@ -167,7 +170,7 @@ export function removeWords(p: Pick<RemovalPreview, 'name' | 'files' | 'redownlo
   return { title: `Remove ${p.name}?`, body: lead + forget + again, confirm_label: 'Remove folder', tone: 'danger' };
 }
 
-export type FolderFacts = Omit<WatchedFolderRow, 'state_text' | 'tone' | 'files_text' | 'label_text' | 'remove_text' | 'path_text' | 'crate_switches'>;
+export type FolderFacts = Omit<WatchedFolderRow, 'state_text' | 'tone' | 'files_text' | 'label_text' | 'remove_text' | 'path_text' | 'too_many_text' | 'crate_switches'>;
 export type UnreadableFacts = Omit<UnreadableFile, 'name' | 'where_text'>;
 /** `WatchedFolders` from the facts of its folders and files (views.folder_texts): every row's and file's words, and the list's. */
 export function folderTexts(answer: { folders: FolderFacts[]; unreadable: UnreadableFacts[]; waiting: number; stopped: boolean },
@@ -177,7 +180,8 @@ export function folderTexts(answer: { folders: FolderFacts[]; unreadable: Unread
     const label = folderLabel(r.name, r.path, sharesName(r, rows), home);
     return { ...r, state_text: folderLine(r.kind, r.state, r.waiting), tone: folderMark(r.state),
       files_text: filesCount(r.files), label_text: label, remove_text: r.kind === 'import' ? removeRowText(label) : null,
-      path_text: shortPath(r.path, home), crate_switches: r.kind === 'import' && r.crates.length > 0 };
+      path_text: shortPath(r.path, home), too_many_text: r.too_many ? tooManyText(r.crates.length) : null,
+      crate_switches: r.kind === 'import' && r.crates.length > 0 };
   });
   const imports = rows.filter((r) => r.kind === 'import');
   const first = imports.find((r) => r.state === 'offline' || r.state === 'missing');

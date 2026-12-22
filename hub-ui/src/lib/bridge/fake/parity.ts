@@ -8,7 +8,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
 import { accountView, checkResult, keychainTexts, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, toolValue, toolsBack, toolsFixText, toolsChangeLines, toolsWaiting,
   updateWords } from './settingsWords';
-import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
+import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords, tooManyText } from './importWords';
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
@@ -20,7 +20,7 @@ import {
 } from './playlists';
 import type { FakeTrack } from './data';
 import {
-  alsoHint, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, limitsSignal, todoSignal, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
@@ -84,6 +84,10 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
     folders: Parameters<typeof sidebarRows>[2]) => sidebarRows(playlists, watched, folders).targets.get(key)!.around,
   crate_search_words: (watched: string, path: string) =>
     cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates[0].search_words,
+  // the page signals and the note over a folder's crate switches (V6.2, E1c3)
+  todo_signal: todoSignal,
+  limits_signal: limitsSignal,
+  crates_too_many_note: tooManyText,
   // a problem's words (V6.2): the headline, the message under it, the way on
   problem_words: problemWords,
   problem_detail: problemDetail,

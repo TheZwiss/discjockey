@@ -16559,6 +16559,18 @@
           "type": "boolean",
           "x-shown": true
         },
+        "limits_warning_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "That dot in words (words.limits_signal); null without `limits_warning`.",
+          "x-shown": true
+        },
         "not_in_playlist": {
           "description": "Songs in no playlist.",
           "type": "integer",
@@ -16577,6 +16589,18 @@
           "type": "integer",
           "x-shown": true
         },
+        "todo_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "To-do's signal in words, \"5 to look at\" (words.todo_signal); null when `todo` is 0.",
+          "x-shown": true
+        },
         "watched": {
           "description": "The watched import folders (not the Library) by name.",
           "items": {
@@ -16588,9 +16612,11 @@
       },
       "required": [
         "todo",
+        "todo_text",
         "all_tracks",
         "not_in_playlist",
         "limits_warning",
+        "limits_warning_text",
         "favourites",
         "playlists",
         "watched",
@@ -23289,6 +23315,18 @@
           "type": "boolean",
           "x-shown": true
         },
+        "too_many_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With `too_many`: how many folders with music there are and how to choose among them (words.crates_too_many_note); null otherwise.",
+          "x-shown": true
+        },
         "unreadable": {
           "description": "Files it could not read.",
           "type": "integer",
@@ -23317,6 +23355,7 @@
         "unreadable",
         "crates",
         "too_many",
+        "too_many_text",
         "crate_switches"
       ],
       "type": "object"

@@ -37,7 +37,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      SPOTIFY_STATE_NO_NAME, SWITCHED_OFF_DIM, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, also_text, backlog_line, backlog_unit, browser_label, card_status_text,
-                     check_downloads, checklist_text, clears_text, crate_tip, crates_too_many, day_label, day_tooltip, day_unit, days_count,
+                     check_downloads, checklist_text, clears_text, crate_tip, crates_too_many, crates_too_many_note, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, file_state_text, files_count,
                      folder_check_line,
                      folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
@@ -45,7 +45,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_empty_body, library_empty_text,
                      library_folder_tip,
                      library_place, liked_music_sub,
-                     limit_suggestion, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
+                     limit_suggestion, limits_signal, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
                      minutes_estimate, music_close_body, names_text, next_try_text, no_file_text, overlap_hint, overlap_text, overlap_unit, person_steps,
                      playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
@@ -54,7 +54,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      save_headline, settings_row_line,
                      setup_step_blocked, short_day, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
-                     tidy_only_yours, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
+                     tidy_only_yours, todo_signal, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
                      undo_confirm, undo_going,
                      undo_row_name, unknown_text, unreadable_label, unreadable_where, update_about, update_link,
                      update_panel, verdict_sub, verdict_title, wait_text, wait_tip, watched_text, watched_tip, zone_range)
@@ -2383,8 +2383,9 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
                         "state": FOLDER_STATE.get((away or {}).get(f.id), "here"), **found[str(f.path)]})
     playlists, entries, library_folders, targets = sidebar_rows(playlists, entries, library_folders, favourites,
                                                                unmade)
-    return {"todo": todo_count, "all_tracks": len(with_file),
+    return {"todo": todo_count, "todo_text": todo_signal(todo_count), "all_tracks": len(with_file),
             "not_in_playlist": sum(1 for e in with_file if not e.get("in_playlists")), "limits_warning": warnings,
+            "limits_warning_text": limits_signal(warnings),
             "favourites": [{"key": k, **targets[k]} for k in dict.fromkeys(favourites) if k in targets],
             "playlists": playlists, "watched": entries, "library_folders": library_folders}
 
@@ -3460,7 +3461,7 @@ def beside_facts(row: Mapping, words: Mapping[str, Mapping[str, object]]) -> dic
 
 def folder_texts(answer: Mapping, home: str) -> dict:
     """`watched_folders`' answer with its words and marks: each row's `state_text`, `tone`, `files_text`, `label_text`,
-    `path_text`, `remove_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
+    `path_text`, `remove_text`, `too_many_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
     `unreadable_text` and Settings' `row`. `answer`: the rows and files as the facts give them (`folders`, `unreadable`,
     `waiting`, `stopped`); `home`: the home folder."""
     rows = answer["folders"]
@@ -3477,7 +3478,8 @@ def folder_texts(answer: Mapping, home: str) -> dict:
     shown = [{**beside_facts(r, {"path": {"path_text": short_path(r["path"], home)}, "name": {"label_text": label(r),
                                                                      "remove_text": remove_row_text(label(r)) if r["kind"] == "import" else None},
                                  "state": {"state_text": folder_state(r["kind"], r["state"], r["waiting"]), "tone": tone(r)},
-                                 "files": {"files_text": files_count(r["files"])}}),
+                                 "files": {"files_text": files_count(r["files"])},
+                                 "too_many": {"too_many_text": crates_too_many_note(len(r["crates"])) if r["too_many"] else None}}),
               "crate_switches": r["kind"] == "import" and bool(r["crates"])} for r in rows]
     imports = [r for r in rows if r["kind"] == "import"]
     first_away = next((r for r in imports if r["state"] in ("offline", "missing")), None)

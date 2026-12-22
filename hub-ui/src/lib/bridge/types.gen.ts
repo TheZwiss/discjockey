@@ -2365,6 +2365,8 @@ export type SidebarLibraryFolder = {
 export type Sidebar = {
   /** The to-do badge. */
   todo: number;
+  /** To-do's signal in words, "5 to look at" (words.todo_signal); null when `todo` is 0. */
+  todo_text: string | null;
   /** All tracks. */
   all_tracks: number;
   /** Songs in no playlist. */
@@ -2374,6 +2376,8 @@ export type Sidebar = {
    * dot on Download limits.
    */
   limits_warning: boolean;
+  /** That dot in words (words.limits_signal); null without `limits_warning`. */
+  limits_warning_text: string | null;
   /** The Favourites in their stored order. */
   favourites: Favourite[];
   /** Every line of playlists.txt in file order, switched-off ones too. */
@@ -5345,6 +5349,11 @@ export type WatchedFolderRow = {
   crates: Crate[];
   /** More than 25 crates, so they start hidden. */
   too_many: boolean;
+  /**
+   * With `too_many`: how many folders with music there are and how to choose among them
+   * (words.crates_too_many_note); null otherwise.
+   */
+  too_many_text: string | null;
   /** An import folder with at least one crate: Settings opens its crate switches on a pick. */
   crate_switches: boolean;
 };
