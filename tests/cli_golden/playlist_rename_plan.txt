@@ -32,8 +32,8 @@ t2        Armin Hermann  Get Naughty  Hard_Bounce  268.0       not_lossless  wea
 2 of 2 shown
 
 Renames
-From         To             Files  Offered  Why not  Option                         Detail                                    Name text
-Hard_Bounce  Hard_Bounce_2  2      yes      none     Rename the folder on disk too  One folder move instead of 2 file moves.  Hard_Bounce, the whole folder
+From         To             Files    Offered  Why not  Option                         Detail                                    Name text
+Hard_Bounce  Hard_Bounce_2  2 files  yes      none     Rename the folder on disk too  One folder move instead of 2 file moves.  Hard_Bounce, the whole folder
 1 of 1 shown
 
 Routes
