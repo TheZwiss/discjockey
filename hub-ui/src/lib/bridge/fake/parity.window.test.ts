@@ -2,19 +2,15 @@
 // calls the window function with its signature and says its answer in the engine's field names; only the fields the
 // window function makes are compared (`subset`). Cases of an engine-only function are listed in ENGINE_ONLY_FNS by
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
-// The finished clusters (Download limits, Playlists, the accounts and the ladder) left no adapter. Where the window and
-// the engine differ on purpose the case is listed in ENGINE_ONLY_IDS (the engine's rule wins).
+// The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { aboutLine, updateLink } from '../../appUpdate';
 import { shortPath } from '../../musicFolder';
 import { canContinue, filesText, folderLabel, folderLine, folderMark, importView, phaseLine, phaseShare, removeWords, settingsLine,
   unreadableLabel, unreadableWhere } from '../../components/watchedFoldersModel';
-import { OPTIONAL_STEPS, STEPS, TOOL_PURPOSE, continueFilled, mustChooseMusic, nextRule, reachable, stepsDone,
-  toolFixes } from '../../../pages/setup/setupModel';
-import { likedPanel, needsReopen, reopenNote, rowLine, spotifyState, toolsCard, updateLines, type RowContext } from '../../../pages/settings/settingsModel';
+import { OPTIONAL_STEPS, STEPS, continueFilled, mustChooseMusic, nextRule, reachable, stepsDone } from '../../../pages/setup/setupModel';
 import { countLine, folderName, groups, outcomeOf, pairsOf, resultUndo, skipTone, tickable, tickedRows, undoRowName,
   initialTicks } from '../../../pages/playlists/tidyModel';
-import type { TidyRow, BatchResult, DownloadTool, SetupStatus, SetupTools, JobSnap, WatchedFolders } from '../types';
+import type { TidyRow, BatchResult, SetupStatus, SetupTools, JobSnap, WatchedFolders } from '../types';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -28,21 +24,16 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'undo_counts', 'rows_text', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text',
   // the accounts and the ladder (V6.11, window W11a): AccountPanel, SourceLadder and AccountFlow read the engine's fields
   'account_view', 'qobuz_share', 'ladder', 'login_offer', 'login_menu', 'sign_in_phase', 'check_tone', 'sign_out_confirm',
-  // the window's rowLine builds an account row from a DownloadsView's states, which these cases do not carry (they pin the
-  // engine's row facts as sent); settingsModel.test.ts holds the window's own row cases
-  'settings_rows',
+  // Settings (V6.11/V6.12, window W11b): the rows, the Spotify and Liked music panels, the programs, the reopen note, the
+  // tools card and the update words are the engine's; the page, RowPanel, YouTubeMusicPanel and StepTools read the fields
+  'settings_rows', 'update_words', 'spotify_panel', 'liked_music_panel', 'tool_rows', 'tool_value', 'tools_change_lines', 'reopen',
   // the window's saveCount counts its own ticks and switches; the engine's counts the answer a command line gives
   // (`--no-rename`, `--no-move`), which the window has no state for
   'save_count',
   // Setup's Spotify line is a template of StepSpotify.svelte, not a function
   'setup_spotify']);
 
-/** The cases where the engine's rule differs from the window's on purpose (the engine's rule wins). */
-const ENGINE_ONLY_IDS = new Set([
-  // the engine's About line needs no release page (an available answer always has one); the window's aboutLine wants it
-  'update_words_link_needs_a_page']);
-
-const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
+const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -60,25 +51,6 @@ const tidyOf = (p: { rows: TidyRow[]; items?: unknown }) => {
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  update_words(u: { state: 'available' | 'up_to_date' | 'unknown'; latest: string | null; url: string | null }) {
-    const notice = { current: '1.0.0', ...u };
-    return { about_text: aboutLine(notice), link_text: updateLink(notice)?.text ?? null };
-  },
-  spotify_panel(app: boolean, login: boolean, user: string | null, skipped: boolean, used: boolean) {
-    const status = { spotify_app: app, spotify_login: login, spotify_skipped: skipped, spotify_user: login ? user : null } as SetupStatus;
-    const line = rowLine('spotify', { status, spotifyUsed: used } as RowContext);
-    return { state: spotifyState(status, used), tone: line.tone, row_text: line.text };
-  },
-  liked_music_panel(y: SetupStatus['youtube_music']) {
-    const p = likedPanel(y, null);
-    return { on: p.on, can_add: p.canAdd, sub_text: p.sub };
-  },
-  tool_rows(tools: Record<'ffmpeg' | 'ffprobe' | 'deno', boolean>, hints: Record<string, string>) {
-    const fixes = toolFixes({ tools, hints } as SetupTools);
-    return (Object.keys(TOOL_PURPOSE) as (keyof typeof TOOL_PURPOSE)[]).map((name) => ({ name, found: tools[name],
-      purpose_text: TOOL_PURPOSE[name], line_text: tools[name] ? TOOL_PURPOSE[name] : `missing · ${TOOL_PURPOSE[name]}`,
-      fix: fixes[name] ?? null }));
-  },
   // the window's strip, Continue's gate and fill on the case's status; its Programs rule reads the check's answer, which here
   // is the status's own tools
   setup_steps(s: Pick<SetupStatus, 'tools'>) {
@@ -90,15 +62,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       return { id, done: done[id], reachable: reachable(id, status), optional: OPTIONAL_STEPS.includes(id), blocked: !rule.allowed,
         blocked_text: rule.why, continue_filled: continueFilled(id, status, rule) };
     });
-  },
-  tool_value(t: DownloadTool) {
-    return toolsCard({ 'yt-dlp': t, streamrip: t }).rows[0].value;
-  },
-  tools_change_lines: (before: Record<string, string | null>, after: Record<string, string | null>) => updateLines(before, after),
-  reopen(tools: Record<string, DownloadTool> | null) {
-    const card = toolsOf(tools);
-    const note = (quitting: boolean) => (card.waiting ? reopenNote(card.waiting, null, quitting).text : null);
-    return { needs_reopen: needsReopen(card, false), reopen_text: note(false), reopen_quit_text: note(true) };
   },
   tidy_rows: tidyOf,
   tidy_count: (items: { from: string; to: string; n?: number }[]) => countLine(pairsOf(items)),
@@ -145,10 +108,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { title, body };
   },
 };
-
-/** A `DownloadTool` of the case's facts (the window's card reads the tools by name). */
-const toolsOf = (t: Record<string, Omit<DownloadTool, 'value_text'>> | null) => (t
-  ? toolsCard({ streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null, value_text: '' }, ...t } as never) : toolsCard(null));
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not
  * the window's to say). */

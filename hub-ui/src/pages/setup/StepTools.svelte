@@ -4,14 +4,11 @@
   // filled button while something is missing (Continue waits for it), quiet once everything is there.
   import { Button, CopyCode, Hint, NoteCard, Skeleton, StatusMark, Surface } from '$lib/components';
   import type { SetupTools } from '$lib/bridge/types';
-  import { TOOL_NAMES, TOOL_PURPOSE, toolFixes } from './setupModel';
   let { tools, error, checking, onrecheck }: {
     tools: SetupTools | null; error: string | null; checking: boolean; onrecheck: () => void;
   } = $props();
 
-  const missing = $derived(!!tools && TOOL_NAMES.some((n) => !tools?.tools[n]));
-  // one line per command: ffprobe comes with ffmpeg, so a missing pair shows `brew install ffmpeg` once
-  const fixes = $derived(toolFixes(tools));
+  const missing = $derived(!!tools?.missing.length);
 </script>
 
 <Surface kind="card" label="Programs on this Mac" summary="Discjockey needs three free programs." data-test="tools-list">
@@ -19,12 +16,12 @@
     <Skeleton lines={3} />
   {:else}
     <ul class="tools">
-      {#each TOOL_NAMES as name (name)}
-        {@const ok = tools.tools[name]}
-        <li class:missing={!ok} data-test="tool-{name}">
-          <StatusMark tone={ok ? 'good' : 'problem'} />
-          <span class="name">{name}</span><span class="what">{ok ? TOOL_PURPOSE[name] : `missing · ${TOOL_PURPOSE[name]}`}</span>
-          {#if fixes[name]}<div class="fix"><CopyCode text={fixes[name] ?? ''} test="tool-fix-{name}" /></div>{/if}
+      <!-- one Terminal line per command, as sent: ffprobe comes with ffmpeg, so a missing pair shows `brew install ffmpeg` once -->
+      {#each tools.programs as p (p.name)}
+        <li class:missing={!p.found} data-test="tool-{p.name}">
+          <StatusMark tone={p.found ? 'good' : 'problem'} />
+          <span class="name">{p.name}</span><span class="what">{p.line_text}</span>
+          {#if p.fix}<div class="fix"><CopyCode text={p.fix} test="tool-fix-{p.name}" /></div>{/if}
         </li>
       {/each}
     </ul>

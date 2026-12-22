@@ -1,6 +1,6 @@
 // Fake mode only: an in-memory Discjockey state shaped like the contract. Reads are computed from it, writes change it.
 import type {
-  FileState, LibraryRow,
+  AppUpdate, FileState, LibraryRow,
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
   DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
   PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy,
@@ -8,7 +8,6 @@ import type {
 } from '../types';
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
-import type { UpdateNotice } from '../../appUpdate';
 import { cutoffStat } from '../../format';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
@@ -243,7 +242,7 @@ export type FakeState = {
   undoRefuse?: Record<string, string>;
   offline: boolean;
   /** app_update(): the update check's answer (scenario update_available: a newer version) */
-  appUpdate: UpdateNotice;
+  appUpdate: Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url'>;
   previewRead: boolean;          // false → sync_preview empty 'no_preview'
   errors: boolean;               // every write ends with a problem
   errorTurn: number;

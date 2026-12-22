@@ -2,9 +2,10 @@
 import { derived, get, writable, type Readable } from 'svelte/store';
 import { onEvent } from '../bridge/events';
 import { api, onNoLibrary } from '../bridge/client';
-import type { ConsoleHolder, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
+import type { AppUpdate, ConsoleHolder, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
-import type { UpdateNotice } from '../appUpdate';
+/** The update check's last answer as the window keeps it: what the AppUpdate event carries (the sidebar's link, About). */
+export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text'>;
 
 export type HubState = {
   booted: boolean; fake: boolean;
@@ -140,8 +141,8 @@ export function reduceHub(s: HubState, e: Parameters<Parameters<typeof onEvent>[
       return { ...s, console_running: e.running, console_seq: s.console_seq + 1,
         console: e.running && e.text !== null ? { job: e.job, kind: e.kind, line: e.line, text: e.text, where: e.where } : null };
     case 'AppUpdate':
-      return { ...s, app_update: { state: e.state, current: e.current, latest: e.latest, url: e.url },
-        app_update_seq: s.app_update_seq + 1 };
+      return { ...s, app_update: { state: e.state, current: e.current, latest: e.latest, url: e.url,
+        about_text: e.about_text, link_text: e.link_text }, app_update_seq: s.app_update_seq + 1 };
     default:
       return s;
   }
@@ -149,7 +150,7 @@ export function reduceHub(s: HubState, e: Parameters<Parameters<typeof onEvent>[
 
 // The sidebar is read again (refreshHub) after every JobFinished (a refresh, a sync and an import change what it
 // counts and lists, so do a tidy-up or a folder change), after ConsoleBusy {running: false} and after DrivesChanged
-// (a folder's state: here, offline, not found). No event was added for the sidebar (plan library stage 5, B2.4).
+// (a folder's state: here, offline, not found), and after AppUpdate (the About row's line). No event was added for the sidebar (plan library stage 5, B2.4).
 onEvent((e) => {
   const before = get(state).console?.job ?? null;
   state.update((s) => reduceHub(s, e));
@@ -160,6 +161,8 @@ onEvent((e) => {
     // a Terminal job that starts while the window is open: `last_sync` (what the live view names its songs from) is
     // read from job_status, which the event does not carry
     void refreshHub();
+  } else if (e.type === 'AppUpdate') {
+    void refreshHub();  // Settings' About row says the update answer in the setup status' rows
   } else if (e.type === 'DrivesChanged') {
     drives.update((v) => v + 1);
     void refreshHub();  // the sidebar's To-do count leaves out a duplicate whose file just went away

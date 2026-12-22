@@ -9,7 +9,7 @@
   import type { SetupStatus } from '$lib/bridge/types';
   import { InfoTip, NoteCard, Skeleton, Surface, ToggleRow } from '$lib/components';
   import { Panel } from '$lib/frames';
-  import { AUTO_UPGRADE_LABEL, AUTO_UPGRADE_SUB, AUTO_UPGRADE_TIP, autoUpgradeOn, shownAutoUpgrade } from '$lib/autoUpgrade';
+  import { AUTO_UPGRADE_LABEL, AUTO_UPGRADE_SUB, AUTO_UPGRADE_TIP, shownAutoUpgrade } from '$lib/autoUpgrade';
 
   let { status, disabledWhy = null, onchanged }: {
     status: SetupStatus | null; disabledWhy?: string | null; onchanged: () => void;
@@ -19,7 +19,7 @@
   let pending = $state<boolean | null>(null);
   let error = $state<string | null>(null);
   const off = $derived(!!disabledWhy);
-  $effect(() => { if (status && pending !== null && autoUpgradeOn(status.auto_upgrade) === pending) pending = null; });
+  $effect(() => { if (status && pending !== null && status.auto_upgrade === pending) pending = null; });
 
   async function set(on: boolean) {
     if (!status || off || pending !== null) return;

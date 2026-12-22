@@ -20,7 +20,6 @@
   import { hub } from '../stores/hub';
   import { shownSync } from '../stores/follow';
   import { libraryTarget, link, route } from '../router';
-  import { updateLink } from '../appUpdate';
   import { ExternalLink, NavIcon, Ring, tip } from '../components';
   import { player } from '../stores/player';
   import { ACTIVE_PHASES } from '../stores/run';
@@ -67,7 +66,7 @@
   const L = $derived(motion.layout);
   const rail = $derived(L.form === 'rail');
   const side = $derived($hub.sidebar);
-  const update = $derived(updateLink($hub.app_update));
+  const update = $derived($hub.app_update);
   const r = $derived($route);
   // the own sync, or the Terminal's while it runs (`shownSync`)
   const syncing = $derived($shownSync && ACTIVE_PHASES.includes($shownSync.phase) ? $shownSync : null);
@@ -150,7 +149,7 @@
     </div>
     <!-- a newer version is out (spec public-release §8): one quiet line that belongs to the brand and folds with it; it
          keeps its height in the rail, so no row below moves -->
-    {#if update}<div class="update lab" data-test="update-line"><ExternalLink href={update.url}>{update.text}</ExternalLink></div>{/if}
+    {#if update?.link_text && update.url}<div class="update lab" data-test="update-line"><ExternalLink href={update.url}>{update.link_text}</ExternalLink></div>{/if}
 
     {#each NAV as n (n.key)}
       {@const on = isOn(n)}

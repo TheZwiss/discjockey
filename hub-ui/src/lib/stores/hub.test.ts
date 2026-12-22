@@ -132,7 +132,8 @@ describe('reduceHub', () => {
     const url = 'https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0';
     const s = reduceHub(EMPTY_HUB, { type: 'AppUpdate', state: 'available', current: '1.0.0', latest: '1.1.0', url,
       about_text: '1.1 is available', link_text: 'Discjockey 1.1 is available' });
-    expect(s.app_update).toEqual({ state: 'available', current: '1.0.0', latest: '1.1.0', url });
+    expect(s.app_update).toEqual({ state: 'available', current: '1.0.0', latest: '1.1.0', url, about_text: '1.1 is available',
+      link_text: 'Discjockey 1.1 is available' });
     expect(reduceHub(s, { type: 'AppUpdate', state: 'up_to_date', current: '1.1.0', latest: null, url: null,
       about_text: 'up to date', link_text: null })
       .app_update?.state).toBe('up_to_date');
@@ -229,26 +230,39 @@ describe('a no_library answer from any page', () => {
 
 describe('an AppUpdate event that arrives while a refresh runs', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
+  // the event reads the hub again (Settings' About row is the setup status' line), so a second round follows the first;
+  // the first round's (older) answer, which the gate holds back, must not overwrite the event's even before it ends
   it('is not overwritten by the older app_update() answer', async () => {
     (globalThis as any).window = new EventTarget();
     let release: () => void = () => {};
+    let release2: () => void = () => {};
+    let asked = 0;
     const gate = new Promise<void>((r) => { release = r; });
+    const gate2 = new Promise<void>((r) => { release2 = r; });
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
       setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
-      app_update: async () => { await gate; return { ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }; },
+      app_update: async () => {
+        if (++asked > 1) {
+          await gate2;
+          return { ok: true, state: 'available', current: '1.0.0', latest: '1.1.0', url: null, about_text: null, link_text: null };
+        }
+        await gate;
+        return { ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, about_text: null, link_text: null };
+      },
     });
     const refresh = refreshHub();
     dispatch({ type: 'AppUpdate', state: 'available', current: '1.0.0', latest: '1.1.0',
       url: 'https://github.com/TheZwiss/Discjockey/releases/tag/v1.1.0', about_text: '1.1 is available',
       link_text: 'Discjockey 1.1 is available' });
     release();
+    await vi.waitFor(() => expect(get(hub).setup).not.toBeNull());  // the first round ended; the second waits for its gate
+    expect(get(hub).app_update?.state).toBe('available');
+    release2();
     await refresh;
     expect(get(hub).app_update?.state).toBe('available');
-    await refreshHub();  // nothing newer arrived during this one: its answer is taken again
-    expect(get(hub).app_update?.state).toBe('unknown');
   });
 });
 

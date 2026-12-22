@@ -11,7 +11,7 @@
   import { Button, Hint, NoteCard, Skeleton, Surface, ToggleRow, WriteButton } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { go } from '$lib/router';
-  import { LIKED_WARNING, likedPanel } from './settingsModel';
+  import { LIKED_WARNING } from './settingsModel';
 
   let { status, disabledWhy = null, onchanged }: {
     status: SetupStatus | null; disabledWhy?: string | null; onchanged: () => void;
@@ -22,12 +22,11 @@
   let adding = $state(false);
   let error = $state<string | null>(null);
   const y = $derived(status?.youtube_music ?? null);
-  const view = $derived(y ? likedPanel(y, pending) : null);
   const off = $derived(!!disabledWhy);
-  $effect(() => { if (y && pending !== null && y.liked_music === pending) pending = null; });
+  $effect(() => { if (y && pending !== null && y.on === pending) pending = null; });
 
   async function setLiked(on: boolean) {
-    if (!view || view.locked || off || pending !== null) return;
+    if (!y || !y.can_turn_on || off || pending !== null) return;
     error = null;
     pending = on;
     const r = await runJob(api.set_read_liked_music(on), { quiet: true, success: false });
@@ -52,16 +51,16 @@
 
 {#snippet head()}
   <div class="col" data-test="settings-youtube-music">
-    {#if !view}
+    {#if !y}
       <Skeleton lines={3} />
     {:else}
       <Surface kind="card" label="YouTube Music">
         <p class="note">Public and unlisted playlists need no login.</p>
       </Surface>
       <Surface kind="list" data-test="liked-music">
-        <ToggleRow item={{ key: 'liked', label: 'Read my Liked music', on: view.on }} sub={view.sub}
-          disabled={view.locked || off} title={view.locked ? view.sub : disabledWhy ?? undefined}
-          action={view.locked ? signIn : undefined} onchange={(_k, on) => void setLiked(on)} test="liked-music-switch" />
+        <ToggleRow item={{ key: 'liked', label: 'Read my Liked music', on: pending ?? y.on }} sub={y.sub_text}
+          disabled={!y.can_turn_on || off} title={!y.can_turn_on ? y.sub_text : disabledWhy ?? undefined}
+          action={!y.can_turn_on ? signIn : undefined} onchange={(_k, on) => void setLiked(on)} test="liked-music-switch" />
       </Surface>
       <NoteCard tone="warn" data-test="liked-music-warning">{LIKED_WARNING}</NoteCard>
       {#if error}<NoteCard tone="problem" data-test="liked-music-error">{error}</NoteCard>{/if}
@@ -76,7 +75,7 @@
     data-test="add-liked-music">Add Liked music to Playlists</WriteButton>
 {/snippet}
 
-<Panel {head} after={why} foot={view?.canAdd ? foot : undefined} />
+<Panel {head} after={why} foot={y?.can_add ? foot : undefined} />
 
 <style>
   .col { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }

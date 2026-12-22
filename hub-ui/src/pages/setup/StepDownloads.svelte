@@ -12,7 +12,7 @@
   import { api, runJob } from '$lib/bridge/client';
   import type { DownloadsView, ProblemKind, SetupStatus } from '$lib/bridge/types';
   import { AccountFlow, AccountPanel, NoteCard, ProblemCard, SourceLadder, Surface, ToggleRow, accountBlocked } from '$lib/components';
-  import { AUTO_UPGRADE_LABEL, AUTO_UPGRADE_SETUP_SUB, autoUpgradeOn, shownAutoUpgrade } from '$lib/autoUpgrade';
+  import { AUTO_UPGRADE_LABEL, AUTO_UPGRADE_SETUP_SUB, shownAutoUpgrade } from '$lib/autoUpgrade';
   import { bumpData, dataVersion, hub, writeBlockedReason } from '$lib/stores/hub';
   import { filledCard } from './setupModel';
 
@@ -60,7 +60,7 @@
   // the Upgrades switch: the choice being saved shows at once, until the read-again status says the same
   let pending = $state<boolean | null>(null);
   let upgradeError = $state<string | null>(null);
-  $effect(() => { if (pending !== null && autoUpgradeOn(status.auto_upgrade) === pending) pending = null; });
+  $effect(() => { if (pending !== null && status.auto_upgrade === pending) pending = null; });
   async function setAuto(on: boolean) {
     if ($writeBlockedReason || pending !== null) return;
     upgradeError = null;

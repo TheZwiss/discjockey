@@ -6,27 +6,27 @@
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { api, runJob } from '$lib/bridge/client';
-  import type { ProblemKind, SetupStatus, SetupTools, ToolsChange } from '$lib/bridge/types';
+  import type { CardTone, DownloadsViewSpotify, ProblemKind, SetupStatus, SetupTools, ToolsChange } from '$lib/bridge/types';
   import {
     Button, CopyCode, ExternalLink, FolderField, Hint, KeyValue, NoteCard, ProblemCard, SecretField, Skeleton, Spinner, StatusMark, Surface, WriteButton,
-    confirm,
+    confirm, confirmOptions,
   } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { SAVED_MESSAGE, chooseFolder, isFail, useFolder } from '$lib/musicFolderFlow';
   import { go } from '$lib/router';
   import { hub } from '$lib/stores/hub';
-  import { updateLink } from '$lib/appUpdate';
   import { waitForJob } from '$lib/stores/jobs';
-  import { CLIENT_ID_BAD, TOOL_NAMES, TOOL_PURPOSE, checkClientId, takeSecret, toolFixes } from '../setup/setupModel';
-  import {
-    cardJob, needsReopen, reopenNote, spotifyState, spotifyUsed, toolsCard, updateOutcome, type SettingsRow,
-  } from './settingsModel';
+  import { CLIENT_ID_BAD, checkClientId, takeSecret } from '../setup/setupModel';
+  import { cardJob, updateOutcome, type SettingsRow } from './settingsModel';
 
-  // `toolsError`: reading the programs failed and there are no versions to show (the cards give way to a retry)
-  let { row, status, tools, toolsError = null, reports, disabledWhy = null, onchanged, onrecheck }: {
+  // `toolsError`: reading the programs failed and there are no versions to show (the cards give way to a retry).
+  // `spotify`: where Spotify stands, from downloads_view; `cardTone`: the colour of the row's panel card, from the
+  // setup status' rows (the Music folder's); `onrecheck` answers once the programs are read again.
+  let { row, status, spotify, cardTone = 'default', tools, toolsError = null, reports, disabledWhy = null, onchanged, onrecheck }: {
     row: Exclude<SettingsRow, 'qobuz' | 'youtube' | 'soundcloud' | 'folders' | 'youtube_music' | 'upgrades'>; status: SetupStatus | null;
+    spotify: DownloadsViewSpotify | null; cardTone?: CardTone;
     tools: SetupTools | null; toolsError?: { kind: ProblemKind; message: string } | null; reports: number | null;
-    disabledWhy?: string | null; onchanged: () => void; onrecheck: () => void;
+    disabledWhy?: string | null; onchanged: () => void; onrecheck: () => Promise<void>;
   } = $props();
 
   // ---- Spotify ----
@@ -67,45 +67,33 @@
   }
 
   // ---- Programs ----
+  const DOWNLOAD_TOOLS = ['yt-dlp', 'streamrip'] as const;  // the two tools' names, in the card's order
   let updating = $state(false);
   let goingBack = $state(false);
   let lines = $state<string[] | null>(null);
   let updateError = $state<string | null>(null);
-  // the engine's answer to the last change: true when Discjockey has to be opened again to use it ("already the
-  // newest" needs no reopen). The versions' own "waiting" comes with setup_check_tools; this covers the moment before
-  // it is read again, or when reading it failed.
-  let restart = $state(false);
-  // which change asked for the reopen, so the note can say what starts being used
-  let changeKind = $state<'update_tools' | 'rollback_tools' | null>(null);
   let quitting = $state(false);
-  const card = $derived(toolsCard(tools?.download_tools));
-  const reopen = $derived(needsReopen(card, restart));
-  const reopenText = $derived(reopenNote(card.waiting, changeKind, quitting));
-  function showUpdate(o: { lines: string[] | null; error: string | null; restart: boolean },
-    kind: 'update_tools' | 'rollback_tools') {
-    changeKind = kind;
+  // yt-dlp's card: what waits for the next start and what Go back would use (the tools' own words are sent)
+  const ytDlp = $derived(tools?.download_tools?.['yt-dlp'] ?? null);
+  function showUpdate(o: { lines: string[] | null; error: string | null }) {
     lines = o.lines;
     updateError = o.error;
-    restart = o.restart;
   }
-  async function change(kind: 'update_tools' | 'rollback_tools', start: () => ReturnType<typeof api.update_tools>,
+  // the busy flag stays up until the programs are read again, so the reopen step is there the moment the change is shown
+  async function change(start: () => ReturnType<typeof api.update_tools>,
     busy: (on: boolean) => void) {
     busy(true);
     updateError = null;
     lines = null;
-    restart = false;
     const r = await runJob<ToolsChange>(start(), { quiet: true, success: false });
+    showUpdate(updateOutcome(r.ok ? { ok: true, result: r.result } : { ok: false, problem: r.kind, message: r.message }));
+    await onrecheck();  // the versions, "waiting" and Go back come from setup_check_tools
     busy(false);
-    showUpdate(updateOutcome(r.ok ? { ok: true, result: r.result } : { ok: false, problem: r.kind, message: r.message }),
-      kind);
-    onrecheck();  // the versions, "waiting" and Go back come from setup_check_tools
   }
-  const update = () => change('update_tools', () => api.update_tools(), (on) => (updating = on));
+  const update = () => change(() => api.update_tools(), (on) => (updating = on));
   async function goBack() {
-    if (!card.back) return;
-    const yes = await confirm({ title: `Go back to yt-dlp ${card.back}?`, body: 'Use this when downloads got worse '
-      + 'after the last update. Discjockey uses the earlier version once you open it again.', confirmLabel: 'Go back' });
-    if (yes) await change('rollback_tools', () => api.rollback_tools(), (on) => (goingBack = on));
+    if (!tools?.back_confirm) return;
+    if (await confirm(confirmOptions(tools.back_confirm))) await change(() => api.rollback_tools(), (on) => (goingBack = on));
   }
   async function quit() {
     quitting = true;
@@ -114,7 +102,6 @@
   }
 
   // ---- About ----
-  const aboutUpdate = $derived(updateLink($hub.app_update));
   let licencesError = $state<string | null>(null);
   async function openLicences() {
     licencesError = null;
@@ -168,30 +155,27 @@
       if (own?.running) {
         setBusy(true);
         void waitForJob(own.id).then((fin) => {
-          if (!gone) { setBusy(false); showUpdate(updateOutcome(fin), kind); onrecheck(); }
+          if (gone) return;
+          showUpdate(updateOutcome(fin));
+          void onrecheck().then(() => { if (!gone) setBusy(false); });
         });
-      } else if (own) showUpdate(updateOutcome(own.finished), kind);
+      } else if (own) showUpdate(updateOutcome(own.finished));
     }
     return () => { gone = true; };
   }));
-  const fixes = $derived(toolFixes(tools));
 </script>
 
 {#snippet spotifyHead()}
   <div class="col" data-test="settings-spotify">
-    {#if !status}
+    {#if !status || !spotify}
       <Skeleton lines={3} />
     {:else}
-      {@const sp = spotifyState(status, spotifyUsed($hub.read_status))}
-      {@const tone = sp === 'connected' ? 'good' : sp === 'left_out' ? 'default' : 'problem'}
-      <Surface kind="card" label="Spotify" {tone}>
+      <Surface kind="card" label="Spotify" tone={spotify.card_tone}>
         <div class="state">
-          <StatusMark tone={sp === 'connected' ? 'good' : sp === 'left_out' ? 'none' : 'problem'} />
-          <span class="strong" data-test="spotify-state">{sp === 'connected'
-            ? (status.spotify_user ? `Connected as ${status.spotify_user}` : 'Connected')
-            : sp === 'left_out' ? 'Left out' : sp === 'not_connected' ? 'Not connected' : 'Not set up'}</span>
+          <StatusMark tone={spotify.tone} />
+          <span class="strong" data-test="spotify-state">{spotify.title_text}</span>
         </div>
-        <p class="note">{sp === 'left_out'
+        <p class="note">{spotify.state === 'left_out'
           ? "You chose I don't use Spotify in Setup. Connect it when a playlist of yours is on Spotify."
           : 'Discjockey reads your playlists from Spotify; it never changes them.'}</p>
         {#if connecting}
@@ -239,15 +223,14 @@
         <Skeleton lines={3} />
       {:else}
         <div class="tools">
-          {#each TOOL_NAMES as name (name)}
-            {@const ok = tools.tools[name]}
-            <div class="tool" data-test="tool-{name}">
-              <StatusMark tone={ok ? 'good' : 'problem'} />
-              <span class="two"><span class="strong">{name}</span><span class="note">{TOOL_PURPOSE[name]}</span></span>
+          {#each tools.programs as p (p.name)}
+            <div class="tool" data-test="tool-{p.name}">
+              <StatusMark tone={p.found ? 'good' : 'problem'} />
+              <span class="two"><span class="strong">{p.name}</span><span class="note">{p.purpose_text}</span></span>
             </div>
             <!-- one line per command, as Setup shows it: ffprobe comes with ffmpeg -->
-            {#if fixes[name]}
-              <div class="fix"><CopyCode text={fixes[name] ?? ''} test="tool-fix-{name}" /></div>
+            {#if p.fix}
+              <div class="fix"><CopyCode text={p.fix} test="tool-fix-{p.name}" /></div>
             {/if}
           {/each}
         </div>
@@ -262,7 +245,7 @@
       {:else}
         {#if tools.download_tools}
           <div class="facts" data-test="tool-versions">
-            {#each card.rows as r (r.name)}<KeyValue plain keyWidth={80} k={r.name} v={r.value} />{/each}
+            {#each DOWNLOAD_TOOLS as name (name)}<KeyValue plain keyWidth={80} k={name} v={tools.download_tools[name].value_text} />{/each}
           </div>
         {:else}
           <NoteCard tone="warn" data-test="tools-unread">{tools.download_tools_problem
@@ -271,17 +254,18 @@
         <p class="note">yt-dlp downloads from YouTube and SoundCloud: update it when those stop working. streamrip
           downloads from Qobuz and comes with Discjockey.</p>
         <!-- while a version waits for a reopen, Go back would only cancel it: reopen first -->
-        {#if card.back && !card.waiting && !updating && !goingBack}
+        {#if ytDlp?.previous && !ytDlp.waiting && !updating && !goingBack}
           <div><Button variant="link" size="sm" disabled={off} title={disabledWhy ?? undefined} onclick={goBack}
-            data-test="tools-back">Go back to yt-dlp {card.back}</Button></div>
+            data-test="tools-back">Go back to yt-dlp {ytDlp.previous}</Button></div>
         {/if}
         {#if updating || goingBack}<div class="state"><Spinner size={12} label="Working" /><span class="muted"
           data-test="updating">{updating ? 'Updating… this can take a minute' : 'Going back…'}</span></div>{/if}
         {#if lines}
           <ul class="lines" data-test="update-lines">{#each lines as l (l)}<li>{l}</li>{/each}</ul>
         {/if}
-        {#if reopen}
-          <NoteCard title={reopenText.title} data-test="tools-waiting">{reopenText.text}</NoteCard>
+        {#if tools.needs_reopen}
+          <NoteCard title="Open Discjockey again" data-test="tools-waiting">{quitting ? tools.reopen_quit_text
+            : tools.reopen_text}</NoteCard>
         {/if}
         {#if updateError}<NoteCard tone="problem" data-test="update-error">{updateError}</NoteCard>{/if}
       {/if}
@@ -295,8 +279,8 @@
     <Surface kind="card" label="About Discjockey">
       {#if status}
         <div class="state"><span class="strong" data-test="about-version">Version {status.version}</span></div>
-        {#if aboutUpdate}
-          <div class="state" data-test="about-update-link"><ExternalLink href={aboutUpdate.url}>{aboutUpdate.text}</ExternalLink></div>
+        {#if $hub.app_update?.link_text && $hub.app_update.url}
+          <div class="state" data-test="about-update-link"><ExternalLink href={$hub.app_update.url}>{$hub.app_update.link_text}</ExternalLink></div>
           <p class="note">Drag the new Discjockey onto Applications: your music, logins and settings stay.</p>
         {:else if $hub.app_update?.state === 'up_to_date'}
           <div class="state"><span class="muted" data-test="about-update">Up to date</span></div>
@@ -313,7 +297,7 @@
 
 {#snippet musicHead()}
   <div class="col" data-test="settings-music">
-    <Surface kind="card" label="Music folder" tone={status?.music.state === 'ok' ? 'good' : 'default'}>
+    <Surface kind="card" label="Music folder" tone={cardTone}>
       {#if !status}<Skeleton lines={2} />{:else}
         <FolderField path={status.music.path} onchoose={changeMusic} label="Change…" busy={changing}
           disabledWhy={changing ? null : disabledWhy} test="music-folder" />
@@ -345,7 +329,7 @@
 {/snippet}
 {#snippet programsFoot()}
   <!-- a version waiting for the next start makes Quit the panel's one filled button -->
-  {#if reopen}
+  {#if tools?.needs_reopen}
     <Button variant="filled" wide busy={quitting} onclick={quit} data-test="quit">Quit Discjockey</Button>
   {:else}
     <WriteButton variant="filled" wide busy={updating} disabled={off || goingBack} title={disabledWhy ?? undefined}

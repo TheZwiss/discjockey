@@ -1,38 +1,6 @@
 {
  "derive": [
   {
-   "file": "src/lib/appUpdate.ts",
-   "at": "aboutLine",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/appUpdate.ts",
-   "at": "shortVersion",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/appUpdate.ts",
-   "at": "updateLink",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/autoUpgrade.ts",
-   "at": "autoUpgradeOn",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "formShown",
    "count": 1,
@@ -886,9 +854,8 @@
    "file": "src/lib/components/clipboard.ts",
    "at": "copyText",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: copies a sent command line to the clipboard (browser API); its true/false is that click's own outcome"
   },
   {
    "file": "src/lib/components/confirm.ts",
@@ -4617,43 +4584,53 @@
   },
   {
    "file": "src/pages/settings/Page.svelte",
-   "at": "ctx",
+   "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel that opens first: `#/settings` goes to the row `setup status` names as `attention`"
+  },
+  {
+   "file": "src/pages/settings/Page.svelte",
+   "at": "foldersLine",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: a running import says its live text (the event's `text`, no mark) in the Watched folders row, else the sent row"
   },
   {
    "file": "src/pages/settings/Page.svelte",
    "at": "load",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: the page's three reads with a turn guard, the skeleton until they answer and the ready mark"
   },
   {
-   "file": "src/pages/settings/RowPanel.svelte",
-   "at": "goBack",
+   "file": "src/pages/settings/Page.svelte",
+   "at": "sentRow",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: picks the sent row line by the row the list draws; no fact is made"
   },
   {
    "file": "src/pages/settings/RowPanel.svelte",
    "at": "template",
-   "count": 6,
+   "count": 3,
    "reason": "debt",
    "row": 36,
    "group": "V6.11/V6.12"
+  },
+  {
+   "file": "src/pages/settings/UpgradesPanel.svelte",
+   "at": "effect",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the switch's pending flip clears once the sent value equals it"
   },
   {
    "file": "src/pages/settings/YouTubeMusicPanel.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the switch's pending flip clears once the sent value equals it"
   },
   {
    "file": "src/pages/settings/YouTubeMusicPanel.svelte",
@@ -4707,89 +4684,22 @@
    "file": "src/pages/settings/settingsModel.ts",
    "at": "cardJob",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "firstAttention",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "likedPanel",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "needsReopen",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "reopenNote",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "rowLine",
-   "count": 7,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "spotifyUsed",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "toolValue",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "toolsCard",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: which card's button spins is the live job whose kind is the card's; its outcome words are sent"
   },
   {
    "file": "src/pages/settings/settingsModel.ts",
    "at": "updateOutcome",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: a job the user stopped says nothing (its failure kind is `stopped`); the lines and failure words are sent"
   },
   {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "versions",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "file": "src/pages/setup/StepDownloads.svelte",
+   "at": "effect",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the Upgrades switch's pending flip clears once the sent value equals it"
   },
   {
    "file": "src/pages/setup/StepExisting.svelte",

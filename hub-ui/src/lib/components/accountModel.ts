@@ -4,7 +4,7 @@
 // Credentials never pass through here except in `takeSecret`, which empties the element it reads.
 import type {
   AccountCheck, AccountSaved, Browser, DownloadsAccount, DownloadsView, FindLogins, JobSnap, LoginChoice, LoginOffer,
-  Service, Tone,
+  Service,
 } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 
@@ -32,10 +32,6 @@ export function takeSecret(el: { value: string } | null | undefined): string {
   el.value = '';
   return v;
 }
-
-export type { Tone } from '../bridge/types';
-/** A row's mark and words (`null`: nothing to say yet, the row is still read). */
-export type RowLine = { tone: Tone | null; text: string };
 
 // ---- the panel's phase ----
 

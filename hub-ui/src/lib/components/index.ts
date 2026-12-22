@@ -80,7 +80,7 @@ export { tip, type TipOptions, type TipParams } from './tip';
 export { default as Toast } from './Toast.svelte';
 export { default as TrackRow } from './TrackRow.svelte';
 export { default as WriteButton } from './WriteButton.svelte';
-export { confirm } from './confirm';
+export { confirm, confirmOptions } from './confirm';
 export { envelope } from './spectrum-data';
 export { default as ContextMenu } from './ContextMenu.svelte';
 export { default as TrackHead } from './TrackHead.svelte';
