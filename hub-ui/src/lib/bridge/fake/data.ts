@@ -173,7 +173,7 @@ export type FakePlaylist = { folder: string; link: string; enabled: boolean; inf
 export type FakeState = {
   scenario: string;
   /** what check_music_folder answers per path; a path not in it is `new` and usable (unless it isn't absolute) */
-  folders: Record<string, Omit<FolderCheck, 'path' | 'path_text' | 'needs_yes' | 'confirm'>>;
+  folders: Record<string, Omit<FolderCheck, 'path' | 'path_text' | 'line_text' | 'line_tone' | 'needs_yes' | 'confirm'>>;
   /** what the folder dialog (pick_folder) returns; null: the user cancelled */
   pick: string | null;
   now: Date;

@@ -77,7 +77,12 @@ class FolderCheck(TypedDict):
     usable: Annotated[bool, F("Whether it can be the music folder; false: `problem` names why.")]
     problem: Annotated[FolderProblem | None, F("Why it is not usable, else null.")]
     kind: Annotated[FolderKind | None, F("What a usable folder holds; null when it is not usable.")]
-    message: Annotated[str | None, F("The refusal in plain words; null when usable.")]
+    message: Annotated[str | None, F("The refusal in plain words; given whenever `usable` is false, null when usable.")]
+    line_text: Annotated[str, F("The one line under the checked folder, in the engine's words: what a usable folder holds "
+                                "(`kind`), or `message` when it cannot be used. `setup music --dry-run` prints it as the "
+                                "page's headline.", headline=True)]
+    line_tone: Annotated[MarkTone, F("The mark of that line: `good` (new, empty or a Discjockey library), `warn` (other "
+                                     "files are in it), `problem` (cannot be used).")]
     needs_yes: Annotated[bool, F("Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), "
                                  "or this process has another music folder open (setting it closes the window). A "
                                  "command line process has no folder open: there it is the other-files case only.")]

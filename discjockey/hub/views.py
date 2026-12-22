@@ -30,7 +30,7 @@ from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
-                     CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_BODY, CLOSE_LABEL,
+                     CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_LABEL,
                      CLOSE_TITLE, GAIN_KBPS, NO_CHANGE_HEADLINE, OTHER_FILES_BODY, OTHER_FILES_LABEL,
                      OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
@@ -38,12 +38,12 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text,
                      check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
-                     days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_label,
-                     folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
+                     days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_check_line,
+                     folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
                      import_done, import_phase, import_share, import_stopped, instead_of, keychain_hint,
                      ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_place, liked_music_sub,
                      limit_suggestion, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
-                     minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
+                     minutes_estimate, music_close_body, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
                      rename_headline, reopen_text, reroute_headline, rows_text, save_headline, settings_row_line,
@@ -3822,16 +3822,32 @@ def music_status(state: str, path: str | None, suggested: str, home: str) -> dic
             "suggested": suggested, "ready": state == "ok"}
 
 
+def closes_window(path: str, open_path: str | None) -> bool:
+    """Whether using `path` as the music folder closes the window: this process has a music folder open (`open_path`) and
+    it is another one. The one place that decides it (`music_confirm` asks, `HubApi.set_music_folder` closes)."""
+    return open_path is not None and path != open_path
+
+
+# the tone of the line under a usable folder, by what it holds (`words.FOLDER_CHECK_LINES` says it)
+FOLDER_LINE_TONES = {"new": "good", "empty": "good", "discjockey_library": "good", "other_files": "warn"}
+
+
+def folder_line(check: Mapping) -> dict:
+    """`line_text` and `line_tone` of a `FolderCheck`: the one line under the folder. A usable folder says what it holds;
+    one that cannot be used says why (`message`, which the engine always gives then)."""
+    if check["problem"] or not check["usable"]:
+        return {"line_text": check["message"], "line_tone": "problem"}
+    return {"line_text": folder_check_line(check["kind"]), "line_tone": FOLDER_LINE_TONES[check["kind"]]}
+
+
 def music_confirm(check: Mapping, open_path: str | None) -> dict:
     """`needs_yes` and `confirm` of a `FolderCheck`: setting a usable folder needs a yes when it holds other files, or when
     this process has another music folder open (`open_path`; the set then closes the window). One question for both: the
     closing one, led by the other-files sentence when both hold. An unusable folder asks nothing."""
     usable = bool(check["usable"]) and not check["problem"]
     other = usable and check["kind"] == "other_files"
-    closes = usable and open_path is not None and check["path"] != open_path
-    if closes:
-        body = f"{OTHER_FILES_BODY} {CLOSE_BODY}" if other else CLOSE_BODY
-        confirm = {"title": CLOSE_TITLE, "body": body, "confirm_label": CLOSE_LABEL, "tone": "primary"}
+    if usable and closes_window(check["path"], open_path):
+        confirm = {"title": CLOSE_TITLE, "body": music_close_body(other), "confirm_label": CLOSE_LABEL, "tone": "primary"}
     elif other:
         confirm = {"title": OTHER_FILES_TITLE, "body": OTHER_FILES_BODY, "confirm_label": OTHER_FILES_LABEL,
                    "tone": "primary"}

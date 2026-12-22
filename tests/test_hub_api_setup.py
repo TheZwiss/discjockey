@@ -1080,6 +1080,26 @@ def test_the_existing_music_step_is_done_by_a_folder_or_a_skip_and_never_blocks(
     assert (st["complete"], st["next_step"]) == required
 
 
+def test_skipping_the_existing_music_step_changes_nothing_while_a_folder_is_watched(tmp_path):
+    from datetime import date, datetime
+    from hub_helpers import import_folder, music_root
+    from discjockey import db
+    """The engine decides what a skip means (Continue calls it whatever the page last read): a watched folder does the
+    step already, so no flag is saved, and removing the last folder later leaves the step open."""
+    paths = music_root(tmp_path)
+    api, rec = make_api(paths)
+    with db.connect(paths.db_file) as conn:
+        folder_id = db.add_watched_folder(conn, import_folder(tmp_path, 1), datetime(2026, 10, 20)).id
+    assert api.setup_skip_import() == {"ok": True}
+    assert load_settings(paths.settings_file).import_skipped is False
+    with db.connect(paths.db_file) as conn:
+        db.remove_watched_folder(conn, folder_id, date(2026, 10, 21))
+    assert api.setup_status()["existing"] is False
+    assert api.setup_skip_import() == {"ok": True}
+    assert load_settings(paths.settings_file).import_skipped is True
+    assert api.setup_skip_import() == {"ok": True} and api.setup_status()["existing"] is True  # twice: still one skip
+
+
 def test_the_existing_music_step_without_a_music_folder_and_while_a_job_writes(tmp_path):
     api, rec = make_unbound_api(tmp_path / "support")
     st = api.setup_status()

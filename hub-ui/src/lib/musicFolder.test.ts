@@ -3,7 +3,7 @@ import { checkLine, musicGate, newFolderPath, parentOf } from './musicFolder';
 import type { FolderCheck, MusicState, SetupStatus } from './bridge/types';
 
 const chk = (o: Partial<FolderCheck>): FolderCheck =>
-  ({ path: '/Users/you/Music/Discjockey', exists: true, usable: true, problem: null, kind: 'empty', message: null, path_text: '~/Music/Discjockey', needs_yes: false, confirm: null, ...o });
+  ({ path: '/Users/you/Music/Discjockey', exists: true, usable: true, problem: null, kind: 'empty', message: null, path_text: '~/Music/Discjockey', line_text: 'An empty folder.', line_tone: 'good', needs_yes: false, confirm: null, ...o });
 const setup = (state: MusicState) =>
   ({ music: { state, path: state === 'not_chosen' ? null : '/Volumes/DJ SSD/Discjockey', suggested: '/Users/you/Music/Discjockey' } }) as unknown as SetupStatus;
 

@@ -1801,6 +1801,24 @@ CLOSE_LABEL = "Close and use it"
 OTHER_FILES_TITLE = "Use a folder with other files in it?"
 OTHER_FILES_BODY = "Other files are in it. Discjockey adds its folders next to them."
 OTHER_FILES_LABEL = "Use this folder"
+# the one line under a checked, usable folder (`FolderCheck.line_text`), by what the folder holds
+FOLDER_CHECK_LINES = {
+    "new": "Discjockey makes this folder.",
+    "empty": "An empty folder.",
+    "discjockey_library": "Your Discjockey library is here; it is used as it is.",
+    "other_files": OTHER_FILES_BODY,
+}
+
+
+def folder_check_line(kind: str) -> str:
+    """The line under a usable folder: what is there (`kind`)."""
+    return FOLDER_CHECK_LINES[kind]
+
+
+def music_close_body(other: bool) -> str:
+    """The body of the question before the window closes to use another music folder; `other`: the folder holds other
+    files, so its sentence leads."""
+    return f"{OTHER_FILES_BODY} {CLOSE_BODY}" if other else CLOSE_BODY
 
 # the import card's lines (importer.py's progress and end; the window's `ImportProgress.text` and `ImportStatus.state_text`)
 IMPORT_PHASE_LINES = {

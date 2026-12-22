@@ -3436,8 +3436,18 @@ export type FolderCheck = {
   problem: FolderProblem | null;
   /** What a usable folder holds; null when it is not usable. */
   kind: FolderKind | null;
-  /** The refusal in plain words; null when usable. */
+  /** The refusal in plain words; given whenever `usable` is false, null when usable. */
   message: string | null;
+  /**
+   * The one line under the checked folder, in the engine's words: what a usable folder holds (`kind`), or
+   * `message` when it cannot be used. `setup music --dry-run` prints it as the page's headline.
+   */
+  line_text: string;
+  /**
+   * The mark of that line: `good` (new, empty or a Discjockey library), `warn` (other files are in it),
+   * `problem` (cannot be used).
+   */
+  line_tone: MarkTone;
   /**
    * Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), or this process has
    * another music folder open (setting it closes the window). A command line process has no folder open: there

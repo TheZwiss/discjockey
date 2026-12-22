@@ -263,7 +263,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
 
   /** check_music_folder: a path in s.folders answers as set; any other absolute path is a new, usable folder */
   function checkFolder(path: string): FolderCheck {
-    const facts = (c: Omit<FolderCheck, 'path_text' | 'needs_yes' | 'confirm'>): FolderCheck =>
+    const facts = (c: Omit<FolderCheck, 'path_text' | 'line_text' | 'line_tone' | 'needs_yes' | 'confirm'>): FolderCheck =>
       ({ ...c, ...musicCheck(c, s.setup.music, FAKE_HOME) });
     if (typeof path !== 'string' || !(path.startsWith('/') || path.startsWith('~'))) {
       return facts({ path, exists: false, usable: false, problem: 'not_absolute', kind: null, message: FOLDER_PROBLEMS.not_absolute });

@@ -19,24 +19,41 @@ export function musicStatus(m: MusicFacts, home: string): MusicStatus {
   return { ...m, ready: m.state === 'ok', path_text: m.path === null ? null : shortPath(m.path, home) };
 }
 
-type CheckFacts = Pick<FolderCheck, 'path' | 'usable' | 'problem' | 'kind'>;
+type CheckFacts = Pick<FolderCheck, 'path' | 'usable' | 'problem' | 'kind' | 'message'>;
+
+/** the sentence under a usable folder, by what it holds (words.FOLDER_CHECK_LINES) and its tone (views.FOLDER_LINE_TONES) */
+const FOLDER_LINES: Record<NonNullable<FolderCheck['kind']>, [FolderCheck['line_tone'], string]> = {
+  new: ['good', 'Discjockey makes this folder.'],
+  empty: ['good', 'An empty folder.'],
+  discjockey_library: ['good', 'Your Discjockey library is here; it is used as it is.'],
+  other_files: ['warn', OTHER_FILES_BODY],
+};
+
+/** `line_text` and `line_tone` of a folder check (views.folder_line): what a usable folder holds, or why it cannot be used. */
+export function folderCheckLine(check: CheckFacts): Pick<FolderCheck, 'line_text' | 'line_tone'> {
+  if (check.problem || !check.usable || !check.kind) return { line_text: check.message ?? '', line_tone: 'problem' };
+  const [line_tone, line_text] = FOLDER_LINES[check.kind];
+  return { line_text, line_tone };
+}
+
+/** Whether using `path` closes the window: another music folder is open (views.closes_window). */
+export const closesWindow = (path: string, openPath: string | null): boolean => openPath !== null && path !== openPath;
 
 /** `needs_yes` and `confirm` of a folder check (views.music_confirm): a usable folder with other files asks, and so does
  *  a folder that is not the one open (`openPath`) while one is open: the window closes. One question for both. */
 export function musicConfirm(check: CheckFacts, openPath: string | null): { needs_yes: boolean; confirm: Confirm | null } {
   const usable = check.usable && !check.problem;
   const other = usable && check.kind === 'other_files';
-  const closes = usable && openPath !== null && check.path !== openPath;
-  const confirm: Confirm | null = closes
+  const confirm: Confirm | null = usable && closesWindow(check.path, openPath)
     ? { title: CLOSE_TITLE, body: other ? `${OTHER_FILES_BODY} ${CLOSE_BODY}` : CLOSE_BODY, confirm_label: CLOSE_LABEL, tone: 'primary' }
     : other ? { title: OTHER_FILES_TITLE, body: OTHER_FILES_BODY, confirm_label: OTHER_FILES_LABEL, tone: 'primary' } : null;
   return { needs_yes: confirm !== null, confirm };
 }
 
-/** What `check_music_folder` adds to a check: the path as the page says it and the question (the open music folder is the
- *  one `music` names while it is `ok`). */
+/** What `check_music_folder` adds to a check: the path as the page says it, the line under it and the question (the open
+ *  music folder is the one `music` names while it is `ok`). */
 export function musicCheck(check: CheckFacts, music: Pick<MusicStatus, 'state' | 'path'> | null, home: string) {
-  return { path_text: shortPath(check.path, home), ...musicConfirm(check, music?.state === 'ok' ? music.path : null) };
+  return { path_text: shortPath(check.path, home), ...folderCheckLine(check), ...musicConfirm(check, music?.state === 'ok' ? music.path : null) };
 }
 
 // ---------- the import card (words.py `import_phase`, `import_stopped`, `import_done`; views.import_status) ----------

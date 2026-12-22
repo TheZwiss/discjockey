@@ -4318,8 +4318,13 @@ class HubApi:
     @bridge
     def setup_skip_import(self) -> dict:
         """"Skip" on Setup's "Your existing music": the step counts as done. A brief save, not a job (one writer at a
-        time: busy while a job writes, console while a terminal run does)."""
-        self._update_settings(lambda s: replace(s, import_skipped=True))
+        time: busy while a job writes, console while a terminal run does). It changes nothing while a folder is watched
+        (the step is done by that, and a skip saved then would keep it done after the last folder is removed) or after
+        an earlier skip: Continue may call it whatever the page last read."""
+        def skip(s: Settings) -> Settings:
+            return s if s.import_skipped or _import_folders(self._bound) > 0 else replace(s, import_skipped=True)
+
+        self._update_settings(skip)
         return {}
 
     @bridge
@@ -4800,12 +4805,6 @@ class HubApi:
             return out
         if method in TOOL_JOBS and isinstance(result.get("before"), dict):
             return self._tools_words(method, result)
-        if method == "check_music_folder":
-            if result.get("message"):  # a folder that cannot be the music folder says why
-                return {"message": result["message"]}
-            if result.get("usable") and result.get("kind") == "other_files":
-                return {"message": engine_words.OTHER_FILES_BODY}
-            return {}
         if method == "removal_preview" and "confirm" in result:
             return {"message": result["confirm"]["body"]}
         if method == "remove_watched_folder" and "files" in result:
@@ -5102,11 +5101,18 @@ class HubApi:
         """What the folder would be as the music folder; changes nothing."""
         c = self._check_folder(path)
         check = {"path": str(c.path), "exists": c.exists, "usable": c.usable, "problem": c.problem, "kind": c.kind,
-                 "message": library.FOLDER_PROBLEMS.get(c.problem) if c.problem else None}
+                 "message": library.FOLDER_PROBLEMS[c.problem] if c.problem else None}
         # only the window has a folder open that a set closes: a command line process asks the other-files question alone
         bound = self._bound if self._via == "window" else None
         return {**views.beside_facts(check, {"path": {"path_text": engine_words.short_path(check["path"], str(self._svc.home))}}),
+                **views.folder_line(check),
                 **views.music_confirm(check, str(bound.root) if bound is not None else None)}
+
+    def _closes_window(self, path: Path) -> bool:
+        """Whether using `path` as the music folder closes the window (`views.closes_window`: a library is bound and
+        `path` is another folder), whatever `via`: `set_music_folder` saves the choice and asks for the restart for any
+        caller. `check_music_folder` asks the question only of the window (a command line process shows no window)."""
+        return views.closes_window(str(path), str(self._bound.root) if self._bound is not None else None)
 
     def _music_folder_checked(self, path: str) -> library.FolderCheck:
         """`set_music_folder`'s refusal: a folder that cannot be the music folder is `refused` with the check's words.
@@ -5137,7 +5143,7 @@ class HubApi:
             if bound is not None:
                 # another folder: restart on it; the open one again (config pointed elsewhere after an earlier
                 # change): config is right now, nothing to restart
-                return {"music": self._music_status(saved=c.path), "restart": c.path != bound.root}
+                return {"music": self._music_status(saved=c.path), "restart": self._closes_window(c.path)}
             self._bind(Paths(c.path, support=self._support.support))
             music = self._music_status()
         self._first_read()  # after the lock is released: it starts a job of its own

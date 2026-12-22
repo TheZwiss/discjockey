@@ -110,7 +110,7 @@ REGISTRY = {
     "skip_tone": views.skip_tone,
     # the music folder (V6.11, E11d1): a folder check's path and question (`open` the music status or null), the status's marks
     "music_check": lambda check, music, home: {
-        "path_text": words.short_path(check["path"], home),
+        "path_text": words.short_path(check["path"], home), **views.folder_line(check),
         **views.music_confirm(check, music["path"] if music and music["state"] == "ok" else None)},
     "music_status": lambda music, home: views.music_status(music["state"], music["path"], music["suggested"], home),
     # Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state

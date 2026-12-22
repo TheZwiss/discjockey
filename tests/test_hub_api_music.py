@@ -8,7 +8,7 @@ from hub_helpers import make_api, make_root, make_unbound_api, services, store_s
 
 from discjockey import library, tools, words
 from discjockey.hub import api as api_mod
-from discjockey.hub.api import LIBRARY_METHODS, HubApi
+from discjockey.hub.api import LIBRARY_METHODS, CliApi, HubApi
 from discjockey.library import Paths, Resolved, run_lock
 
 
@@ -97,11 +97,31 @@ def test_check_music_folder_reports_what_is_there(support, tmp_path):
     (lib / "Library").mkdir(parents=True)
     r = api.check_music_folder(str(lib))
     assert r == {"ok": True, "path": str(lib.resolve()), "exists": True, "usable": True, "problem": None,
-                 "kind": "discjockey_library", "message": None, "path_text": str(lib.resolve()), "needs_yes": False,
+                 "kind": "discjockey_library", "message": None, "path_text": str(lib.resolve()),
+                 "line_text": words.FOLDER_CHECK_LINES["discjockey_library"], "line_tone": "good", "needs_yes": False,
                  "confirm": None}
     r = api.check_music_folder(str(support))
     assert (r["usable"], r["problem"], r["message"]) == (False, "is_support_dir",
                                                           library.FOLDER_PROBLEMS["is_support_dir"])
+    assert (r["line_text"], r["line_tone"]) == (library.FOLDER_PROBLEMS["is_support_dir"], "problem")
+
+
+def test_every_folder_problem_comes_with_its_words_and_the_line_says_them(support, tmp_path):
+    """An unusable folder always has a `message` (the window keeps no fallback sentence of its own): each problem the
+    check can find says its words in `message` and in the line."""
+    api, _ = make_unbound_api(support)
+    for path, problem in (("relative", "not_absolute"), ("/System", "system_folder"), (str(support), "is_support_dir")):
+        r = api.check_music_folder(path)
+        assert r["problem"] == problem and r["message"] == library.FOLDER_PROBLEMS[problem], path
+        assert (r["line_text"], r["line_tone"]) == (r["message"], "problem")
+    for kind, tone in (("new", "good"), ("empty", "good"), ("other_files", "warn")):
+        folder = tmp_path / kind
+        if kind != "new":
+            folder.mkdir()
+        if kind == "other_files":
+            (folder / "song.mp3").write_bytes(b"x")
+        r = api.check_music_folder(str(folder))
+        assert (r["kind"], r["line_text"], r["line_tone"]) == (kind, words.FOLDER_CHECK_LINES[kind], tone)
 
 
 def test_a_folder_with_other_files_needs_a_yes_and_says_the_question(support, tmp_path):
@@ -150,6 +170,30 @@ def test_change_of_a_bound_folder_saves_and_asks_to_restart(tmp_path, monkeypatc
     assert r["music"]["path"] == str(other.resolve()) and r["music"]["state"] == "ok"  # the folder just saved
     assert library.read_music_folder(paths.support) == other.resolve()
     assert api._paths.root == paths.root  # no live rebind: the window closes and opens on the new folder
+
+
+def test_one_rule_decides_whether_a_folder_closes_the_window(tmp_path):
+    """`views.closes_window` is the one decision: the question before the set (window only: a command line process shows no
+    window) and the set's `restart` (any caller) both ask it."""
+    from discjockey.hub import views
+    assert views.closes_window("/a/new", "/a/open") is True
+    assert views.closes_window("/a/open", "/a/open") is False
+    assert views.closes_window("/a/new", None) is False  # nothing open: nothing to close
+    paths = make_root(tmp_path / "old")
+    library.write_music_folder(paths.support, paths.root)
+    other = tmp_path / "new"
+    other.mkdir()
+    window, _ = make_api(paths)
+    assert window.check_music_folder(str(other))["confirm"]["title"] == words.CLOSE_TITLE
+    assert window._closes_window(other) is True and window._closes_window(paths.root) is False
+    cli, _ = make_api(paths, api_class=CliApi)  # same folder open, but no window to close: no question, the same restart
+    assert cli.check_music_folder(str(other))["confirm"] is None
+    assert cli._closes_window(other) is True and cli.set_music_folder(str(other))["restart"] is True
+
+
+def test_the_close_question_leads_with_the_other_files_sentence(tmp_path):
+    assert words.music_close_body(False) == words.CLOSE_BODY
+    assert words.music_close_body(True) == f"{words.OTHER_FILES_BODY} {words.CLOSE_BODY}"
 
 
 def test_choosing_the_open_folder_again_after_a_change_puts_config_right(tmp_path):

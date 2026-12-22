@@ -6820,6 +6820,17 @@
           "description": "What a usable folder holds; null when it is not usable.",
           "x-shown": true
         },
+        "line_text": {
+          "description": "The one line under the checked folder, in the engine's words: what a usable folder holds (`kind`), or `message` when it cannot be used. `setup music --dry-run` prints it as the page's headline.",
+          "type": "string",
+          "x-headline": true,
+          "x-shown": true
+        },
+        "line_tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The mark of that line: `good` (new, empty or a Discjockey library), `warn` (other files are in it), `problem` (cannot be used).",
+          "x-shown": true
+        },
         "message": {
           "anyOf": [
             {
@@ -6829,7 +6840,7 @@
               "type": "null"
             }
           ],
-          "description": "The refusal in plain words; null when usable.",
+          "description": "The refusal in plain words; given whenever `usable` is false, null when usable.",
           "x-shown": true
         },
         "needs_yes": {
@@ -6873,6 +6884,8 @@
         "problem",
         "kind",
         "message",
+        "line_text",
+        "line_tone",
         "needs_yes",
         "confirm"
       ],

@@ -226,20 +226,18 @@ def test_a_music_folder_says_where_it_is_and_asks_to_reopen_only_for_a_window_on
     assert said(api, "set_music_folder", result) == no_window
 
 
-def test_the_folder_check_says_why_not_what_the_folder_holds_or_nothing(root, tmp_path):
+def test_the_folder_check_says_its_line_on_the_page_and_nothing_beside_the_answer(root, tmp_path):
+    """The line under the folder (`line_text`) is the page's headline (the shape marks it): `result_words` adds no
+    second message beside the answer."""
     api, _ = make_api(root, api_class=CliApi)
     refused = api.check_music_folder("relative")
-    assert said(api, "check_music_folder", refused) == {"message": library.FOLDER_PROBLEMS["not_absolute"]}
+    assert refused["line_text"] == library.FOLDER_PROBLEMS["not_absolute"]
     mine = tmp_path / "Mine"
     mine.mkdir()
     (mine / "song.mp3").write_text("x")
-    other = api.check_music_folder(str(mine))
-    assert other["kind"] == "other_files"
-    assert said(api, "check_music_folder", other) == {"message": words.OTHER_FILES_BODY}
-    assert said(api, "check_music_folder", api.check_music_folder(str(tmp_path / "New"))) == {}  # kind new
-    empty = tmp_path / "Empty"
-    empty.mkdir()
-    assert said(api, "check_music_folder", api.check_music_folder(str(empty))) == {}
+    assert api.check_music_folder(str(mine))["line_text"] == words.OTHER_FILES_BODY
+    for answer in (refused, api.check_music_folder(str(mine)), api.check_music_folder(str(tmp_path / "New"))):
+        assert said(api, "check_music_folder", answer) == {}
 
 
 def test_the_restart_answer_names_the_folder_just_saved(tmp_path):

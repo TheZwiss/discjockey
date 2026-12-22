@@ -10,7 +10,7 @@
   import { PROBLEM_KINDS, type JobSnap, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
   import { signInOffer, withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
-  import { folderTexts, importView, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
+  import { folderCheckLine, folderTexts, importView, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -336,8 +336,10 @@
   let folded = $state(false);
   // the sortable table demo (Surface `columns` + SortHeader) and the playable cover
   let gSort = $state<{ col: 'track' | 'length'; desc: boolean }>({ col: 'track', desc: false });
-  const gFolder = (o: Partial<FolderCheck>): FolderCheck =>
-    ({ path: '', exists: true, usable: true, problem: null, kind: 'empty', message: null, path_text: '', needs_yes: false, confirm: null, ...o });
+  const gFolder = (o: Partial<FolderCheck>): FolderCheck => {
+    const c = { path: '', exists: true, usable: true, problem: null, kind: 'empty' as FolderCheck['kind'], message: null, path_text: '', needs_yes: false, confirm: null, ...o };
+    return { ...c, ...folderCheckLine(c) };  // the line the engine says (the fake's copy of views.folder_line)
+  };
   const gSortBy = (col: 'track' | 'length') => { gSort = { col, desc: gSort.col === col ? !gSort.desc : false }; };
   const gSorted = (col: 'track' | 'length') => (gSort.col === col ? (gSort.desc ? 'desc' : 'asc') : null);
   let gPlaying = $state<string | null>('c2');
