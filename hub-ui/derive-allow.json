@@ -766,6 +766,13 @@
   },
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
+   "at": "AccountFlow.#retryFor",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 a Try again keeps the \"Use another browser\" pick it started from (the picked marker is view state); the offer is the engine's"
+  },
+  {
+   "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.phase",
    "count": 1,
    "reason": "open_panel",
@@ -777,7 +784,7 @@
    "count": 1,
    "reason": "debt",
    "row": 36,
-   "group": "V6.11/V6.12"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/components/accountModel.ts",

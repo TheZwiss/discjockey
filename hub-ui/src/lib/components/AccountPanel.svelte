@@ -13,7 +13,7 @@
   // Explanations inside a card wrap as quiet lines (they sit in a Surface, so they may be longer than a Hint); the
   // one Hint is the reason the buttons are off (`disabledWhy`), under the control it explains.
   // The Qobuz password stays in its element (SecretField) until `actions.qobuzLogin` takes it out (takeSecret).
-  import type { DownloadsView, FindLogins, Service } from '../bridge/types';
+  import type { DownloadsView, Service } from '../bridge/types';
   import { Panel } from '../frames';
   import Button from './Button.svelte';
   import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
@@ -31,13 +31,13 @@
   import TextField from './TextField.svelte';
   import type { AccountActions } from './accountFlow.svelte';
   import {
-    GAIN_KBPS, RISK_NOTE, mainAction, qobuzPasswordSteps, dismissable, type AccountService, type Offer, type PanelPhase,
+    RISK_NOTE, type LoginsAnswer, mainAction, qobuzPasswordSteps, dismissable, type AccountService, type Offer, type PanelPhase,
   } from './accountModel';
 
   type Props = {
     service: Service; downloads: DownloadsView | null; phase: PanelPhase; actions: AccountActions;
     /** find_logins' answer, for "Use another browser ▾" */
-    logins?: FindLogins | null;
+    logins?: LoginsAnswer | null;
     compact?: boolean;
     /** compact: this card's main action is the screen's one filled button (Setup decides, plan R10) */
     filled?: boolean;
@@ -125,7 +125,7 @@
       <div class="two"><span class="title" data-test={resultHeads ? `${test}-result` : undefined}>{resultHeads
         && phase.kind === 'result' ? phase.message : src.title_text}</span>{#if src.sub_text}<span class="sub">{src.sub_text}</span>{/if}</div>
       <!-- Sign out wherever a login is saved, also one that stopped working (spec §5 item 4); not mid sign-in -->
-      {#if !compact && !isQ && row?.browser && phase.kind !== 'waiting' && phase.kind !== 'checking'}
+      {#if !compact && !isQ && row?.browser && !['opening', 'waiting', 'checking'].includes(phase.kind)}
         <Button variant="link" muted size="sm" disabled={off} title={disabledWhy ?? undefined}
           onclick={() => void actions.signOut(row)} data-test="{test}-sign-out">Sign out</Button>
       {/if}
@@ -155,13 +155,16 @@
     <div class="item"><Spinner size={12} label="Looking" /><span class="sub">Looking for your login…</span></div>
   {:else if phase.kind === 'error'}
     <div class="item" role="alert" data-test="{test}-error"><StatusMark tone="problem" /><span class="text">{phase.message}</span></div>
+  {:else if phase.kind === 'opening'}
+    <!-- Sign in was clicked: the browser is opening, the engine's words come with its first event -->
+    <div class="item" data-test="{test}-opening"><Spinner size={12} label="Opening the browser" /></div>
   {:else if phase.kind === 'checking'}
     <div class="item"><Spinner size={12} label="Checking" /><span class="text" data-test="{test}-checking">{isQ
       ? 'Checking the login with one search…' : 'Checking one song…'}</span></div>
   {:else if phase.kind === 'waiting'}
     <div class="item"><Spinner size={12} label="Waiting" /><div class="two">
       <span class="text" data-test="{test}-waiting">{phase.text}</span>
-      <span class="sub">Use the window that just opened to sign in. Discjockey keeps watching for 10 minutes.</span></div></div>
+      {#if phase.hint_text}<span class="sub">{phase.hint_text}</span>{/if}</div></div>
   {:else if phase.kind === 'result' && !resultHeads}
     <!-- the keychain note sits under the result's words in the same column, as it does under found/none -->
     <div class="item" data-test="{test}-result"><StatusMark tone={phase.tone} /><div class="two">
@@ -172,10 +175,10 @@
     <div class="item"><span></span><div class="two">
       {#if phase.kind === 'found'}
         <span class="text" data-test="{test}-found">{phase.text}</span>
-        <span class="sub">Use it, and Discjockey checks one song for the {GAIN_KBPS.with} kbps.</span>
+        {#if phase.hint_text}<span class="sub">{phase.hint_text}</span>{/if}
       {:else if phase.kind === 'none'}
         <span class="text" data-test="{test}-none">{phase.text}</span>
-        {#if phase.hint_text}<span class="sub">{phase.hint_text} Discjockey notices the login by itself.</span>{/if}
+        {#if phase.hint_text}<span class="sub">{phase.hint_text}</span>{/if}
       {:else}
         <span class="text" data-test="{test}-unreadable">{phase.text}</span>{#if phase.hint_text}<span class="sub">{phase.hint_text}</span>{/if}
       {/if}
@@ -291,24 +294,33 @@
     </StatCard>
   {:else}
     {@const g = row?.gain_text ?? null}
-    <StatCard value={GAIN_KBPS.with} unit="kbps" label={row?.gain_caption_text ?? ''} data-test="{test}-gain">
-      <div class="gain">
-        <span class="gk">{acc === 'youtube' ? 'Premium' : 'Go+'}</span>
-        <span class="track"><i class="fill good" style:width="100%"></i></span><b>{GAIN_KBPS.with}</b>
-        <span class="gk">Free</span>
-        <span class="track"><i class="fill weak" style:width="{Math.round((GAIN_KBPS.without / GAIN_KBPS.with) * 100)}%"></i></span>
-        <b>{GAIN_KBPS.without}</b>
-      </div>
-      <p class="sub gline">For songs Qobuz doesn't have.{#if g}{' '}<span class="text">{g}</span>{/if}</p>
+    <StatCard value={row?.gain_with_kbps ?? null} unit={row ? 'kbps' : undefined} label={row?.gain_caption_text ?? ''}
+      data-test="{test}-gain">
+      {#if row}
+        <div class="gain">
+          <span class="gk">{row.plan_text}</span>
+          <span class="track"><i class="fill good" style:width="100%"></i></span><b>{row.gain_with_kbps}</b>
+          <span class="gk">Free</span>
+          <span class="track"><i class="fill weak" style:width="{row.gain_without_share}%"></i></span>
+          <b>{row.gain_without_kbps}</b>
+        </div>
+        <p class="sub gline">For songs Qobuz doesn't have.{#if g}{' '}<span class="text">{g}</span>{/if}</p>
+      {:else}
+        <Skeleton lines={2} />
+      {/if}
     </StatCard>
   {/if}
+{/snippet}
+
+<!-- the risk note behind the ⓘ beside the name (only once the name is known: it is the ⓘ's accessible name) -->
+{#snippet riskTip()}
+  <InfoTip label="About {name}'s terms" data-test="{test}-risk">{RISK_NOTE[service]}</InfoTip>
 {/snippet}
 
 {#snippet fullHead()}
   <div class="col" data-test={test}>
     {@render gainCard()}
-    <Surface kind="card" label={name} tone={src?.card_tone} data-test="{test}-state">
-      {#snippet header()}<InfoTip label="About {name}'s terms" data-test="{test}-risk">{RISK_NOTE[service]}</InfoTip>{/snippet}
+    <Surface kind="card" label={name} tone={src?.card_tone} header={src ? riskTip : undefined} data-test="{test}-state">
       {@render stateRow()}
       {#if isQ}{@render qobuzBody()}{:else}{@render area()}{@render accountButtons()}{/if}
       {#if !action}{@render why()}{/if}
@@ -331,7 +343,7 @@
         <span class="csub" data-test="{test}-line">{src?.compact_text ?? ''}</span>
         <!-- "optional" speaks to a login still to do; on a working card it would only cut the state line short -->
         {#if !isQ && !works}<span class="opt">optional</span>{/if}
-        <InfoTip label="About {name}'s terms" data-test="{test}-risk">{RISK_NOTE[service]}</InfoTip>
+        {#if src}{@render riskTip()}{/if}
       </div>
       {#if !works || phase.kind !== 'working'}
         {#if isQ}{@render qobuzBody()}{:else}{@render area()}{@render accountButtons()}{/if}

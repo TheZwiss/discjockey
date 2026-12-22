@@ -8,7 +8,7 @@
   // opens its row, so the ladder doubles as a map of the settings below it.
   import { untrack } from 'svelte';
   import { api } from '$lib/bridge/client';
-  import type { DownloadsView, DownloadsViewSpotify, ProblemKind, SetupTools, Tone } from '$lib/bridge/types';
+  import type { DownloadsView, DownloadsViewSpotify, ProblemKind, SetupTools, StateTone } from '$lib/bridge/types';
   import {
     AccountFlow, AccountPanel, ListRow, ListSection, PageHeader, ProblemCard, ServiceMark, Skeleton, SourceLadder,
     StatusMark, Surface, WatchedFoldersFlow, accountBlocked,
@@ -75,7 +75,7 @@
 
   // each row's mark and line are the engine's (`setup_status`' `rows`); the Watched folders row is the exception: it says
   // a running import's live text (no mark), else the watched folders' own row
-  type Line = { tone: Tone | null; text: string };
+  type Line = { tone: StateTone | null; text: string };
   const sentRow = (r: SettingsRow) => $hub.setup?.rows.find((l) => l.id === r);
   const foldersLine = $derived.by((): Line => {
     const job = $hub.job;

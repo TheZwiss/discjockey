@@ -3,16 +3,12 @@
 // (`DownloadsAccount`, `FindLogins`, `AccountCheck`); this file only decides which of the panel's phases is showing.
 // Credentials never pass through here except in `takeSecret`, which empties the element it reads.
 import type {
-  AccountCheck, AccountSaved, Browser, DownloadsAccount, DownloadsView, FindLogins, JobSnap, LoginChoice, LoginOffer,
+  AccountCheck, AccountSaved, DownloadsAccount, DownloadsView, FindLogins, JobSnap, LoginChoice, LoginOffer,
   Service,
 } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 
 export type AccountService = Exclude<Service, 'qobuz'>;
-
-/** The stream quality with an account and without one (spec §1: about 256 against about 130 kbps): the two bars of the
- *  gain card. */
-export const GAIN_KBPS = { with: 256, without: 130 } as const;
 
 /** The risk notes behind the ⓘ beside the name (spec §5 item 5). */
 export const RISK_NOTE: Record<Service, string> = {
@@ -40,13 +36,18 @@ export function takeSecret(el: { value: string } | null | undefined): string {
  *  state). */
 export type Offer = LoginOffer & { picked?: boolean };
 
-/** Where the panel stands. */
+/** The part of find_logins' answer the panel reads: the first offer and the "Use another browser" menu. */
+export type LoginsAnswer = Pick<FindLogins, 'offer' | 'menu'>;
+
+/** Where the panel stands. `opening`: Sign in was clicked and the engine's first SignInPhase event (its words) has not
+ *  come yet. */
 export type PanelPhase =
   | { kind: 'looking' }
   | { kind: 'error'; message: string }
   | Offer
-  | { kind: 'waiting'; browser: Browser; browserName: string; text: string }
-  | { kind: 'checking'; browserName: string | null }
+  | { kind: 'opening' }
+  | { kind: 'waiting'; text: string; hint_text: string | null }
+  | { kind: 'checking' }
   | { kind: 'result'; message: string; tone: AccountCheck['tone']; retry: Offer | { kind: 'form' } | null }
   | { kind: 'working' }
   | { kind: 'no_premium' }
@@ -55,7 +56,7 @@ export type PanelPhase =
 /** An account's phase: a running or just-ended flow (`active`) wins; else the saved account's state (works, free
  *  login, a login macOS keeps shut); else what find_logins offered (looking while it hasn't answered, error when it
  *  failed). */
-export function accountPhase(a: DownloadsAccount | null, logins: FindLogins | null, loadError: string | null,
+export function accountPhase(a: DownloadsAccount | null, logins: LoginsAnswer | null, loadError: string | null,
   active: PanelPhase | null): PanelPhase {
   if (active) return active;
   if (a?.works) return { kind: 'working' };
@@ -75,13 +76,14 @@ export function qobuzPhase(q: DownloadsView['qobuz'] | null, active: PanelPhase 
 
 export type MainAction = { kind: 'use' | 'sign-in' | 'privacy' | 'qobuz-sign-in' | 'look-again'; label: string };
 /** The phase's one main action (the Panel foot's filled button; Setup's card button): nothing while it works or
- *  waits. Safari without Full Disk Access → Open System Settings; another unreadable browser is checked again; a
- *  failed look for logins is tried again. */
+ *  waits. A login macOS keeps shut until the person gives Full Disk Access (`needs_full_disk_access`, the engine's
+ *  rule: Safari) → Open System Settings; another unreadable browser is checked again; a failed look for logins is
+ *  tried again. */
 export function mainAction(phase: PanelPhase): MainAction | null {
   switch (phase.kind) {
     case 'found': return { kind: 'use', label: 'Use this login' };
     case 'none': return phase.browser ? { kind: 'sign-in', label: 'Sign in' } : { kind: 'look-again', label: 'Look again' };
-    case 'unreadable': return phase.browser === 'safari' ? { kind: 'privacy', label: 'Open System Settings' }
+    case 'unreadable': return phase.needs_full_disk_access ? { kind: 'privacy', label: 'Open System Settings' }
       : { kind: 'use', label: 'Use this login' };
     case 'result': {
       // a login that answered but without Premium/Go+ (warn) is the right login: using it again is checking again
@@ -102,11 +104,11 @@ export function dismissable(phase: PanelPhase): boolean {
 
 /** A finished check (setup_account / account_sign_in) as the next phase: null when it works (the state line says
  *  so), the engine's `unreadable` offer when macOS refused the cookies, else the check's words with the offer to try
- *  again. */
-export function checkPhase(saved: Pick<AccountSaved, 'check' | 'unreadable'>, retry: Offer): PanelPhase | null {
+ *  again (`retry`; null where the flow has none: the result then gets an OK). */
+export function checkPhase(saved: Pick<AccountSaved, 'check' | 'unreadable'>, retry: Offer | null): PanelPhase | null {
   const { check, unreadable } = saved;
   if (check.ok) return null;
-  if (unreadable) return { ...unreadable, picked: retry.picked };
+  if (unreadable) return { ...unreadable, picked: retry?.picked };
   return { kind: 'result', message: check.message, tone: check.tone, retry };
 }
 

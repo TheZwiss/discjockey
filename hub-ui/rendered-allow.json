@@ -1100,7 +1100,6 @@
  "settings": {
   "strings": [
    "0 of 312 on",
-   "256",
    "312 folders with music, too many for the sidebar: switch on some, or search, then use All.",
    "5 of 6 on",
    "Backup Drive ›",
@@ -1111,7 +1110,6 @@
    "Old Drive ›",
    "Sync running in the Terminal · 1 of 5. You can look around; changes wait until it's finished.",
    "Sync running · 1 of 5 · Searching Vatoz Locoz – Gimme Gimme. Open the Sync screen",
-   "Use it, and Discjockey checks one song for the 256 kbps.",
    "Vinyl Drive ›",
    "~/Music",
    "~/Mu…",
@@ -1134,14 +1132,12 @@
    "6",
    "Example Drive ›",
    "Sync running in the Terminal · 4 of 60. You can go on with setup when it has finished.",
-   "Use it, and Discjockey checks one song for the 256 kbps.",
    "~/Library/Application Support",
    "~/Music"
   ],
   "attrs": [
    "tone|account-youtube-result|problem",
    "tone|music-folder-check|muted",
-   "tone|music-folder-check|warn",
    "tone|setup-ladder|good_lossy",
    "tone|setup-ladder|lossless",
    "tone|setup-ladder|muted",

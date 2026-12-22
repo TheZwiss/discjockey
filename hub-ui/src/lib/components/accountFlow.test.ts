@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
 import { signInOffer, withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
+import type { LoginBrowser } from '../bridge/types';
 import { _resetJobs } from '../stores/jobs';
 import { AccountFlow } from './accountFlow.svelte';
 import { answerConfirm, confirmRequest } from './confirm';
@@ -64,10 +65,10 @@ describe('AccountFlow', () => {
     const f = new AccountFlow('youtube', changed);
     await f.load();
     const p = f.useLogin('chrome', 'Profile 2');
-    expect(f.phase(D)).toEqual({ kind: 'checking', browserName: 'Chrome' });
+    expect(f.phase(D)).toEqual({ kind: 'checking' });
     expect(f.busy).toBe(true);
     await flush();
-    finish('job:00000001', 'setup_account', { result: { check: { ok: true, problem: null, kbps: 256, message: 'Works.' } } });
+    finish('job:00000001', 'setup_account', { result: { check: { ok: true, problem: null, kbps: 256, message: 'Works.', tone: 'good' }, unreadable: null } });
     await p;
     expect(calls[0]).toEqual(['setup_account', ['youtube', 'chrome', 'Profile 2']]);
     expect(f.active).toBeNull();
@@ -93,20 +94,24 @@ describe('AccountFlow', () => {
     await flush();
     const p = f.signIn('chrome');
     expect(f.busy).toBe(true);
+    // until the engine's first event the panel is opening the browser, with no sentence of its own
+    expect(f.phase(D)).toEqual({ kind: 'opening' });
+    expect(mainAction(f.phase(D))).toBeNull();
     await flush();
     // the waiting phase is the engine's event: its words come with it (another service's event changes nothing)
     dispatch({ type: 'SignInPhase', service: 'youtube', phase: 'waiting', browser: 'chrome', browser_name: 'Chrome',
       ...signInOffer('youtube', 'waiting', 'chrome', 'Chrome') });
-    expect(f.active).toBeNull();
+    expect(f.phase(D)).toEqual({ kind: 'opening' });
     const waiting = signInOffer('soundcloud', 'waiting', 'chrome', 'Chrome');
     dispatch({ type: 'SignInPhase', service: 'soundcloud', phase: 'waiting', browser: 'chrome', browser_name: 'Chrome', ...waiting });
-    expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome', text: waiting.text });
+    expect(f.phase(D)).toEqual({ kind: 'waiting', text: waiting.text, hint_text: waiting.hint_text });
+    expect(waiting.hint_text).toMatch(/keeps watching for 10 minutes/);
     dispatch({ type: 'SignInPhase', service: 'youtube', phase: 'checking', browser: 'chrome', browser_name: 'Chrome',
       ...signInOffer('youtube', 'checking', 'chrome', 'Chrome') });
     expect(f.phase(D).kind).toBe('waiting');
     dispatch({ type: 'SignInPhase', service: 'soundcloud', phase: 'checking', browser: 'chrome', browser_name: 'Chrome',
       ...signInOffer('soundcloud', 'checking', 'chrome', 'Chrome') });
-    expect(f.phase(D)).toEqual({ kind: 'checking', browserName: 'Chrome' });
+    expect(f.phase(D)).toEqual({ kind: 'checking' });
     finish('job:00000001', 'account_sign_in', { ok: false, problem: 'failed', message: "Didn't see a login in 10 minutes. Sign in again." });
     await p;
     const ph = f.phase(D);
@@ -151,9 +156,62 @@ describe('AccountFlow', () => {
     const f = new AccountFlow('youtube', () => {});
     const p = f.checkAgain({ ...D.youtube, state: 'on', browser: 'chrome', browser_name: 'Chrome', profile: 'Profile 2' });
     await flush();
-    finish('job:00000001', 'setup_account', { result: { check: { ok: true, problem: null, kbps: 256, message: '' } } });
+    finish('job:00000001', 'setup_account', { result: { check: { ok: true, problem: null, kbps: 256, message: '', tone: 'good' }, unreadable: null } });
     await p;
     expect(calls[0]).toEqual(['setup_account', ['youtube', 'chrome', 'Profile 2']]);
+  });
+  it('a failed Check again without find_logins\' answer is a result with an OK, not nothing', async () => {
+    fakeWindow();
+    const f = new AccountFlow('youtube', () => {});
+    const p = f.checkAgain({ ...D.youtube, state: 'no_premium', browser: 'chrome', browser_name: 'Chrome', profile: 'Profile 2' });
+    await flush();
+    finish('job:00000001', 'setup_account', { result: { check: { ok: false, problem: 'no_premium', kbps: 160, message: 'No Premium.',
+      tone: 'warn' }, unreadable: null } });
+    await p;
+    const ph = f.phase(D);
+    expect(ph).toEqual({ kind: 'result', message: 'No Premium.', tone: 'warn', retry: null });
+    expect(dismissable(ph)).toBe(true);
+    f.back();
+    expect(f.active).toBeNull();
+  });
+  it('a login saved without a profile is offered again from the menu\'s row of its browser', async () => {
+    const firefox: LoginBrowser = { id: 'firefox', name: 'Firefox', default: false, readable: true, problem: null,
+      profiles: [{ id: 'abc.default', name: 'default', signed_in: false }] };
+    const L = withOffers('youtube', [firefox]);
+    fakeWindow({ find_logins: async () => ({ ok: true, ...L }) });
+    const f = new AccountFlow('youtube', () => {});
+    await f.load();
+    const p = f.useLogin('firefox', null);
+    await flush();
+    finish('job:00000001', 'setup_account', { result: { check: { ok: false, problem: 'not_logged_in', kbps: null,
+      message: 'Not signed in.', tone: 'problem' }, unreadable: null } });
+    await p;
+    expect(f.phase(D)).toMatchObject({ kind: 'result', message: 'Not signed in.', retry: { kind: 'none', browser: 'firefox' } });
+    expect(mainAction(f.phase(D))?.kind).toBe('sign-in');
+  });
+  it('Safari refusing the cookies shows the engine\'s offer, a picked profile stays picked', async () => {
+    fakeWindow();
+    const f = new AccountFlow('youtube', () => {});
+    await f.load();
+    const safari = f.logins!.menu.find((c) => c.no_access)!;
+    f.pick(safari);
+    const p = f.useLogin('safari', null);
+    await flush();
+    finish('job:00000001', 'setup_account', { result: { check: { ok: false, problem: 'cookies_unreadable', kbps: null,
+      message: 'FDA', tone: 'problem' }, unreadable: safari.offer } });
+    await p;
+    expect(f.phase(D)).toEqual({ ...safari.offer, picked: true });
+    expect(mainAction(f.phase(D))?.kind).toBe('privacy');
+  });
+  it('declining the sign-out question sends no job', async () => {
+    fakeWindow();
+    const f = new AccountFlow('youtube', () => {});
+    const p = f.signOut(D.youtube);
+    answerConfirm(false);
+    await p;
+    expect(calls).toEqual([]);
+    expect(f.busy).toBe(false);
+    expect(f.active).toBeNull();
   });
   it('picks up a sign-in still waiting from before', async () => {
     fakeWindow({ job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
@@ -164,9 +222,9 @@ describe('AccountFlow', () => {
     const f = new AccountFlow('youtube', changed);
     const off = f.mount();
     await flush(); await flush();
-    expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome',
-      text: signInOffer('youtube', 'waiting', 'chrome', 'Chrome').text });
-    finish('job:00000007', 'account_sign_in', { result: { check: { ok: true, problem: null, kbps: 256, message: '' } } });
+    const waiting = signInOffer('youtube', 'waiting', 'chrome', 'Chrome');
+    expect(f.phase(D)).toEqual({ kind: 'waiting', text: waiting.text, hint_text: waiting.hint_text });
+    finish('job:00000007', 'account_sign_in', { result: { check: { ok: true, problem: null, kbps: 256, message: '', tone: 'good' }, unreadable: null } });
     await flush();
     expect(f.active).toBeNull();
     expect(changed).toHaveBeenCalledOnce();
@@ -182,7 +240,7 @@ describe('AccountFlow', () => {
     expect(f.active).toMatchObject({ kind: 'result', retry: { kind: 'form' } });
     const p = f.qobuzLogin(' dj@example.com ', el);
     expect(el.value).toBe('');
-    expect(f.phase(D)).toEqual({ kind: 'checking', browserName: null });
+    expect(f.phase(D)).toEqual({ kind: 'checking' });
     await flush();
     finish('job:00000001', 'setup_qobuz_login', { ok: false, problem: 'failed', message: "Qobuz didn't accept the login." });
     await p;

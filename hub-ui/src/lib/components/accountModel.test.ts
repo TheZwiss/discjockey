@@ -32,8 +32,7 @@ const offerOf = (kind: 'found' | 'none' | 'unreadable'): Offer => {
 describe('the panel phase', () => {
   const logins = fl(chrome([{ id: 'Default', name: 'Person 1', signed_in: true }]));
   it('a running flow wins over everything', () => {
-    expect(accountPhase(acc({ state: 'on' }), logins, null, { kind: 'checking', browserName: 'Chrome' }))
-      .toEqual({ kind: 'checking', browserName: 'Chrome' });
+    expect(accountPhase(acc({ state: 'on' }), logins, null, { kind: 'checking' })).toEqual({ kind: 'checking' });
   });
   it('a saved account shows its state: it works, a free login, or a login macOS keeps shut (the engine sends that offer)', () => {
     expect(accountPhase(acc({ state: 'on' }), null, null, null)).toEqual({ kind: 'working' });
@@ -70,7 +69,12 @@ describe('main action', () => {
     expect(mainAction(none)).toEqual({ kind: 'sign-in', label: 'Sign in' });
     expect(mainAction({ ...none, browser: null, browser_name: null })).toEqual({ kind: 'look-again', label: 'Look again' });
     expect(mainAction(offerOf('unreadable'))).toEqual({ kind: 'privacy', label: 'Open System Settings' });
-    expect(mainAction({ ...offerOf('unreadable'), browser: 'chrome' })?.kind).toBe('use');
+    // the engine says which unreadable login needs Full Disk Access (Safari's); another one is used again
+    expect(offerOf('unreadable').needs_full_disk_access).toBe(true);
+    const shutChrome = fl({ ...chrome([{ id: 'Default', name: 'Person 1', signed_in: false }]), readable: false, problem: 'no_access' }).offer;
+    expect(shutChrome).toMatchObject({ kind: 'unreadable', browser: 'chrome', needs_full_disk_access: false });
+    expect(mainAction(shutChrome)).toEqual({ kind: 'use', label: 'Use this login' });
+    expect(mainAction({ ...shutChrome, needs_full_disk_access: true })?.kind).toBe('privacy');
     expect(mainAction({ kind: 'result', message: 'x', tone: 'problem', retry: none })?.kind).toBe('sign-in');
     // the login answered without Premium/Go+: the same login is checked again, a failed one is used again
     expect(mainAction({ kind: 'result', message: 'x', tone: 'warn', retry: found }))
@@ -83,8 +87,9 @@ describe('main action', () => {
   });
   it('nothing while it works, waits or checks', () => {
     for (const k of ['working', 'no_premium', 'looking'] as const) expect(mainAction({ kind: k })).toBeNull();
-    expect(mainAction({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome', text: 'Waiting for your sign-in in Chrome…' })).toBeNull();
-    expect(mainAction({ kind: 'checking', browserName: null })).toBeNull();
+    expect(mainAction({ kind: 'opening' })).toBeNull();
+    expect(mainAction({ kind: 'waiting', text: 'Waiting for your sign-in in Chrome…', hint_text: null })).toBeNull();
+    expect(mainAction({ kind: 'checking' })).toBeNull();
   });
   it('a finished check: works → the state says it; else the engine\'s words and tone with the offer again; Safari refused → the engine\'s unreadable offer', () => {
     const ok = { ok: true, problem: null, kbps: 256, message: 'ok', tone: 'good' as const };
@@ -93,6 +98,9 @@ describe('main action', () => {
       .toEqual({ kind: 'result', message: 'No Premium.', tone: 'warn', retry: found });
     expect(checkPhase({ check: { ok: false, problem: 'not_logged_in', kbps: null, message: 'Not signed in.', tone: 'problem' },
       unreadable: null }, found)).toMatchObject({ tone: 'problem' });
+    // no offer to try again (the saved login's browser is not in the menu): the engine's words, an OK to leave
+    expect(checkPhase({ check: { ok: false, problem: 'not_logged_in', kbps: null, message: 'Not signed in.', tone: 'problem' },
+      unreadable: null }, null)).toEqual({ kind: 'result', message: 'Not signed in.', tone: 'problem', retry: null });
     const shut: LoginOffer = offerOf('unreadable');
     expect(checkPhase({ check: { ok: false, problem: 'cookies_unreadable', kbps: null, message: 'FDA', tone: 'problem' },
       unreadable: shut }, { ...found, picked: true })).toEqual({ ...shut, picked: true });
