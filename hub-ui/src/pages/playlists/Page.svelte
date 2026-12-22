@@ -15,7 +15,7 @@
   import { confirmOptions } from '$lib/components/confirm';
   import { ListPanelFrame } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
-  import type { AddedPlaylist, PlaylistLine, Playlists, ProblemKind, SaveFiles, SavePlaylistsResult } from '$lib/bridge/types';
+  import type { AddedPlaylist, Fail, PlaylistLine, Playlists, SaveFiles, SavePlaylistsResult } from '$lib/bridge/types';
   import { dataVersion } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
   import { go, setLeaveGuard } from '$lib/router';
@@ -34,7 +34,7 @@
   let pl = $state<Playlists | null>(null);
   let loaded = $state<Loaded | null>(null);
   let draft = $state<DraftRow[]>([]);
-  let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let loadError = $state<Fail | null>(null);
   let changedElsewhere = $state<string | null>(null);
   let saving = $state(false);
   let panel = $state<Panel | null>(null);
@@ -61,7 +61,7 @@
     if (t !== turn) return;
     if (!ready) { ready = true; markReady('playlists'); }
     if (!r.ok) {
-      if (!loaded || resetWanted) loadError = { kind: r.kind, message: r.message };
+      if (!loaded || resetWanted) loadError = r;
       return;
     }
     loadError = null;
@@ -188,7 +188,7 @@
   {/if}
 
   {#if loadError && !loaded}
-    <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
+    <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
   {:else if !loaded}
     <div data-test="playlists-loading"><Skeleton lines={5} height={52} gap={2} /></div>
   {:else if !draft.length}

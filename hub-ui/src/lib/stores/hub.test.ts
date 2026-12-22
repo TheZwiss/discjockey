@@ -310,7 +310,7 @@ describe('a setup_status that fails', () => {
     });
     expect(EMPTY_HUB.setup_error).toBeNull();
     await refreshHub();
-    expect(get(hub).setup_error).toEqual({ kind: 'failed', message: "Discjockey couldn't read its setup." });
+    expect(get(hub).setup_error).toMatchObject({ kind: 'failed', message: "Discjockey couldn't read its setup." });
     fail = false;
     await refreshHub();
     expect(get(hub).setup?.music.state).toBe('ok');

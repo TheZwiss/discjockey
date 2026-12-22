@@ -92,6 +92,11 @@
   // other pages and the header slot say the same state with the same words (spec §11)
   const readProblem = $derived($readBlock?.kind ?? preview?.read_status.problem ?? null);
   const problemService = $derived($readBlock?.service ?? preview?.read_status.problem_service ?? null);
+  // the engine's words for it, from the read status that named it: a missing login is headed by the block's own words
+  // (the last read's problem may be another one), an expired one by the read's
+  const readSaid = $derived(!$readBlock ? preview?.read_status.said
+    : $readBlock.kind === 'login_expired' ? $hub.read_status?.said
+    : $hub.read_status?.login_block ?? $hub.read_status?.said);
   // what a missing or expired login affects: the switched-on lines of that service (playlists.txt is local, so this
   // is cheap); until it answers the line speaks of "your Qobuz playlists" without promising anything
   let lines = $state<PlaylistRow[] | null>(null);
@@ -270,13 +275,13 @@
       <Skeleton height={28} />
       <Skeleton lines={8} height={28} />
     {:else if problem}
-      <ProblemCard kind={problem.kind} message={problem.message} onretry={load} />
+      <ProblemCard kind={problem.kind} said={problem.said} onretry={load} />
     {:else if preview}
       <!-- The read's problem is said here once (the banner stays off on this view): no Retry, since Read playlists
            sits in the header slot right above, its one place (spec §11) -->
-      {#if readProblem}
+      {#if readProblem && readSaid}
         <div data-test="read-problem">
-          <ProblemCard kind={readProblem} message={preview.read_status.message} service={problemService} hint={problemLine} />
+          <ProblemCard kind={readProblem} said={readSaid} hint={problemLine} />
         </div>
       {/if}
       {#if reading}<ReadingCard progress={$hub.read_progress} stale={hasPlan || preview.empty === 'up_to_date'} />{/if}
@@ -342,7 +347,7 @@
   {:else if note?.kind === 'place'}<Hint text={note.text} wrap balance={false} data-test="sync-place" />
   {:else if note?.kind === 'rekordbox-open' || note?.kind === 'place-open'}<span class="slot" aria-hidden="true"></span>
   {/if}
-  {#if startProblem}<ProblemCard kind={startProblem.kind} message={startProblem.message} sync compact alert />{/if}
+  {#if startProblem}<ProblemCard kind={startProblem.kind} said={startProblem.said} sync compact alert />{/if}
 {/snippet}
 
 {#snippet panel()}

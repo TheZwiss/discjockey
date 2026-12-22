@@ -13,7 +13,7 @@ import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, p
 import { crateItems, tooManyText } from '../../../pages/settings/cratesModel';
 import { navTip } from '../../shell/sidebarModel';
 import { cratesOf } from './library';
-import { detailLine, problemCopy, sourceHowWords } from '../../copy';
+import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, Sidebar, SidebarCrate, TrackAiff, TrackDetail, WatchedEntry } from '../types';
@@ -26,8 +26,8 @@ import { CASES, type ParityCase } from './parityCases';
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
  *  Playlists page and AddRow, V6.10, window W9b), the page reads the fields. */
 const ENGINE_ONLY_FNS = new Set([
-  // the banner's holder sentence: the window reads `sentence_text`
-  'sentence','assessment', 'backlog', 'clears_text', 'compare_days', 'compare_run', 'day_label', 'day_tooltip',
+  // a problem's words and the banner's holder sentence (V6.2): the window reads `said` and `sentence_text`
+  'problem_words', 'problem_detail', 'sentence', 'assessment', 'backlog', 'clears_text', 'compare_days', 'compare_run', 'day_label', 'day_tooltip',
   'default_service', 'downloads_count', 'extra_options', 'last_download', 'service_status', 'signal_latest', 'signals_by_kind',
   'suggestion', 'today_line', 'verdict_sub', 'verdict_title', 'zone_index', 'zone_range', 'zone_tone',
   'signal_title', 'limit_suggestion', 'signals_card', 'left_today', 'days_used', 'usage_day', 'zone_rows',
@@ -73,9 +73,6 @@ const ENGINE_ONLY_FNS = new Set([
 
 /** Cases where the engine's rule differs from the window's. */
 const ENGINE_ONLY_IDS = new Set([
-  // V6.2: the window's detail line leaves a crashed sync's opening under "Something went wrong"; the engine drops it, as
-  // it does under the Sync card's own "The sync stopped unexpectedly"
-  'problem_detail_restated_sync',
   // V6.1, E1b2a: a resume count has its thousands; where the view has no button, Page.svelte's template says it, no
   // function
   'library_actions_resume_many', 'library_actions_no_files', 'library_actions_gone', 'library_actions_library_empty',
@@ -87,18 +84,8 @@ const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/** The window's headline and button in the engine's field names (an address is the engine's `goto`). */
-function windowWords(kind: string, service: PlaylistService | null) {
-  const c = problemCopy(kind, { service });
-  const goto = c.action?.retry ? 'retry' : c.action?.report ? 'report' : c.action?.href?.slice(2).replace('/', '_');
-  return { title_text: c.title, action: c.action ? { label: c.action.label, goto } : null };
-}
-
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  // a problem's words (V6.2): the window's headline and button, and the detail line
-  problem_words: (kind: string, _message: string, service: PlaylistService | null) => windowWords(kind, service),
-  problem_detail: (message: string | null, title: string) => detailLine(message, title) || null,
   // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
   // the engine's `login_block`
   read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, _message: string,

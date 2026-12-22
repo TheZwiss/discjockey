@@ -13,7 +13,7 @@
 import { get } from 'svelte/store';
 import { api, runJob } from '$lib/bridge/client';
 import { onEvent } from '$lib/bridge/events';
-import type { ImportStatus, JobSnap, ProblemKind, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
+import type { Fail, ImportStatus, JobSnap, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
 import { chooseFolder } from '$lib/musicFolderFlow';
 import { filesVersion, hub } from '$lib/stores/hub';
 import { confirm, confirmOptions } from './confirm';
@@ -33,7 +33,7 @@ export class WatchedFoldersFlow {
   data = $state<WatchedFolders | null>(null);
   /** the import card as the engine says it; read with the folders */
   status = $state<ImportStatus | null>(null);
-  error = $state<{ kind: ProblemKind; message: string } | null>(null);
+  error = $state<Fail | null>(null);
   note = $state<AddNote | null>(null);
   /** Add folder… is between the dialog and the add's answer */
   adding = $state(false);
@@ -61,7 +61,7 @@ export class WatchedFoldersFlow {
       this.status = null;    // an old card beside the error card would say what the import was doing before the read failed
     }
     const failed = r.ok ? (s.ok ? null : s) : r;
-    this.error = failed ? { kind: failed.kind, message: failed.message } : null;
+    this.error = failed;
   };
 
   /** Starts reading and following; returns the cleanup. */

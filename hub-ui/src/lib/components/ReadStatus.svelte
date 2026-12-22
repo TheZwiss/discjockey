@@ -50,8 +50,8 @@
     <span class="txt reading" data-test="read-reading"><Spinner size={10} label="Reading playlists" />
       {#if progress}Reading · {progress.index} of {progress.total}{:else}Reading playlists…{/if}</span>
     <Button size="sm" variant="secondary" onclick={stop} data-test="read-stop">Stop reading</Button>
-  {:else if problem && !inBody}
-    <ProblemCard kind={problem} message={sp.message} service={sp.problem_service} compact />
+  {:else if problem && sp.said && !inBody}
+    <ProblemCard kind={problem} said={sp.said} compact />
   {:else}
     {#if sp.offline && !inBody}<Badge tone="muted" text="OFFLINE" />{/if}
     {#if $hub.read_stopped}<span class="txt" data-test="read-stopped">Stopped reading.</span>{/if}

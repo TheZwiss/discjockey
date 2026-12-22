@@ -9,7 +9,7 @@
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
+  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -136,6 +136,11 @@
       services: [{ service: 'spotify' as const, name: 'Spotify', connected: true }], ...o };
     return { ...s, ...readWords(s.problem, s.problem_service, s.message, s.services, false) };
   };
+  const GALLERY_SYNC_CRASH = failed('crashed',
+    'The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.');
+  const GALLERY_SYNC_CRASH_UNFILED = failed('crashed',
+    'The sync stopped unexpectedly. No report could be written, but everything done up to then is saved.');
+  const GALLERY_LONG_FAILURE = failed('failed', "Couldn't move /Users/dj/Music/Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock - Never Stop Raving.aiff because the disk is full.");
   const EMPTY_KINDS: EmptyKind[] = ['no_playlists', 'not_set_up', 'empty_library', 'no_preview', 'up_to_date', 'no_match',
     'all_lossless', 'all_hidden', 'nothing_here'];
   const BY_Q = { lossless: 226, good_lossy: 49, weak: 24, fake: 3, missing: 4 };
@@ -1073,17 +1078,18 @@
     {@render head('ProblemCard', 'A problem-tone Surface card marked data-note; compact keeps no box; the caller\'s recovery sits in its actions (§11)')}
     <div class="grid2">
       {#each PROBLEM_KINDS as k (k)}
-        <ProblemCard kind={k} message="The backend's message, shown verbatim." onretry={() => toasts.show({ tone: 'info', title: 'Retry' })}
+        <ProblemCard kind={k} said={failed(k, "The backend's message, shown verbatim.").said}
+          onretry={() => toasts.show({ tone: 'info', title: 'Retry' })}
           report={k === 'crashed' ? { run_id: '2026-10-16_141111' } : null} />
       {/each}
-      <ProblemCard kind="crashed" sync message="The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there." report={{ run_id: '2026-10-16_141111' }} />
-      <ProblemCard kind="crashed" sync message="The sync stopped unexpectedly. No report could be written, but everything done up to then is saved.">
+      <ProblemCard kind="crashed" sync said={GALLERY_SYNC_CRASH.said} report={{ run_id: '2026-10-16_141111' }} />
+      <ProblemCard kind="crashed" sync said={GALLERY_SYNC_CRASH_UNFILED.said}>
         {#snippet actions()}<Button size="sm" onclick={() => toasts.show({ tone: 'info', title: 'Show reports folder' })}>Show reports folder</Button>{/snippet}
       </ProblemCard>
-      <Surface label="compact, inside a card"><ProblemCard kind="login_expired" message="" compact /></Surface>
-      <ProblemCard kind="not_set_up" service="qobuz" message="Connect Qobuz first." />
-      <Surface label="service, compact (the add row)"><ProblemCard kind="not_set_up" service="spotify"
-        message="Connect Spotify first." compact /></Surface>
+      <Surface label="compact, inside a card"><ProblemCard kind="login_expired" said={failed('login_expired', '').said} compact /></Surface>
+      <ProblemCard kind="not_set_up" said={failed('not_set_up', 'Connect Qobuz first.', 'qobuz').said} />
+      <Surface label="service, compact (the add row)"><ProblemCard kind="not_set_up"
+        said={failed('not_set_up', 'Connect Spotify first.', 'spotify').said} compact /></Surface>
     </div>
   </section>
 
@@ -1297,7 +1303,7 @@
       <TrackRow track={{ ...weak, artist: 'Dr. Peacock, Sefa, Partyraiser & The Very Long Featured Artist', title: 'Never Stop Raving (Extended Festival Anthem Remix 2026)' }} showFolder detail="matches exactly, cues stay" />
       <KeyValue k="File" v="Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock, Sefa, Partyraiser - Never Stop Raving (Extended Festival Anthem Remix 2026).aiff" />
       <Surface label="Never Stop Raving (Extended Festival Anthem Remix 2026) by Dr. Peacock and friends" summary="1,204 not found"><p>Body.</p></Surface>
-      <ProblemCard kind="failed" message="Couldn't move /Users/dj/Music/Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock - Never Stop Raving.aiff because the disk is full." />
+      <ProblemCard kind="failed" said={GALLERY_LONG_FAILURE.said} />
       <Toast toast={{ id: 9, tone: 'problem', title: 'Couldn\'t add Dr. Peacock, Sefa, Partyraiser – Never Stop Raving (Extended Festival Anthem Remix 2026)', body: 'Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Never_Stop_Raving_Extended_Festival_Anthem_Remix.wav' }} onclose={() => {}} />
     </div>
   </section>

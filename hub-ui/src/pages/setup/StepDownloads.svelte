@@ -10,7 +10,7 @@
   // in or left out), still before Continue; it is never the filled button and never blocks Continue.
   import { untrack } from 'svelte';
   import { api, runJob } from '$lib/bridge/client';
-  import type { DownloadsView, ProblemKind, SetupStatus } from '$lib/bridge/types';
+  import type { DownloadsView, Fail, SetupStatus } from '$lib/bridge/types';
   import { AccountFlow, AccountPanel, NoteCard, ProblemCard, SourceLadder, Surface, ToggleRow, accountBlocked } from '$lib/components';
   import { AUTO_UPGRADE_LABEL, AUTO_UPGRADE_SETUP_SUB, shownAutoUpgrade } from '$lib/autoUpgrade';
   import { bumpData, dataVersion, hub, writeBlockedReason } from '$lib/stores/hub';
@@ -24,14 +24,14 @@
   const SERVICES: Service[] = ['qobuz', 'youtube', 'soundcloud'];
 
   let downloads = $state<DownloadsView | null>(null);
-  let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let loadError = $state<Fail | null>(null);
   let retry = $state(0);
   let turn = 0;
   function load() {
     const t = ++turn;
     void api.downloads_view().then((r) => {
       if (t !== turn) return;
-      if (r.ok) { downloads = r.downloads; loadError = null; } else loadError = { kind: r.kind, message: r.message };
+      if (r.ok) { downloads = r.downloads; loadError = null; } else loadError = r;
     });
   }
   $effect(() => {
@@ -83,7 +83,7 @@
 <div class="two" data-test="setup-downloads">
   <div class="ladder">
     {#if loadError && !downloads}
-      <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
+      <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
     {:else}
       <SourceLadder {downloads} compact onpick={pick} test="setup-ladder" />
     {/if}

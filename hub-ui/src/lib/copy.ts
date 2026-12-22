@@ -1,38 +1,9 @@
 // All shared copy in one place: plain English, short, sentence case, "you" voice (plan Part C "Copy").
-import type { EmptyKind, PlanCounts, PlaylistService, ProblemKind, ProblemWords, SourceHow } from './bridge/types';
+import type { EmptyKind, PlanCounts, PlaylistService, ProblemWords, SourceHow } from './bridge/types';
 
-export type CopyAction = { label: string; href?: string; retry?: boolean; report?: boolean };
-export type ProblemCopy = { title: string; hint?: string; action?: CopyAction };
+export type CopyAction = { label: string; href: string };
 
-/** Problem kind → headline (+ hint, + action). The backend's `message` is always shown as the detail line. */
-export const PROBLEMS: Record<ProblemKind, ProblemCopy> = {
-  busy: { title: 'Wait until the current change is finished.' },
-  console: { title: 'A sync is running in the terminal.' },
-  sync_running: { title: "Not while a sync runs. Try again when it's finished." },
-  not_set_up: { title: "Discjockey isn't set up yet.", action: { label: 'Open setup →', href: '#/setup' } },
-  login_expired: { title: 'Your Spotify login has expired.',
-    action: { label: 'Connect Spotify →', href: '#/settings/spotify' } },
-  offline: { title: "No internet connection. Try again when you're online.", action: { label: 'Retry', retry: true } },
-  // the engine's message says which playlist and what to do in its own service (W3), so no hint of its own here
-  playlist_unreadable: { title: "A playlist can't be read.", action: { label: 'Open Playlists', href: '#/playlists' } },
-  config_invalid: { title: 'Something in your settings needs fixing.' },
-  qobuz_login_failed: { title: "Qobuz didn't accept the login.",
-    action: { label: 'Open Qobuz in Settings →', href: '#/settings/qobuz' } },
-  login_failed: { title: "The Spotify login didn't work." },
-  changed: { title: 'This track changed in the meantime.' },
-  refused: { title: "That isn't possible." },
-  failed: { title: "That didn't work." },
-  protected: { title: 'This version is DRM-protected.' },
-  stopped: { title: 'Stopped. Nothing was left half done.' },
-  // Same track needs rekordbox closed (design §8's words); the batch that met it is in the job's result, Resume carries on
-  rekordbox_open: { title: 'rekordbox is open.' },
-  no_library: { title: 'Choose your music folder first.', action: { label: 'Open setup →', href: '#/setup/music' } },
-  crashed: { title: 'Something went wrong', action: { label: 'Open report', report: true } },
-  // Liked music (sources round): the engine's message is the detail ("Reading your Liked music is off. Turn it on in
-  // Settings."); the pages that offer the choice word their own button
-  setting_off: { title: 'That needs a choice in Settings.' },
-  exists: { title: 'That is in your playlists already.' },
-};
+/** A crash that ended or refused a sync is headed as the sync's (ProblemCard `sync`). */
 export const SYNC_CRASHED = 'The sync stopped unexpectedly';
 export const CRASHED_MESSAGE = 'Something went wrong. Try again.';
 export const NOT_WHILE_SYNC = "Not while a sync runs. Try again when it's finished.";
@@ -57,37 +28,6 @@ export const sourceHowWords = (how: SourceHow | null | undefined): string | null
 export const PLAYLIST_SERVICE_NAMES: Record<PlaylistService, string> = {
   spotify: 'Spotify', qobuz: 'Qobuz', soundcloud: 'SoundCloud', youtube_music: 'YouTube Music',
 };
-/** Where each playlist service's login lives in Settings (Qobuz's login card is also its download account).
- *  SoundCloud's is optional (only the `you/likes` expansion uses it). YouTube Music is read without a login: it never
- *  answers `not_set_up` or `login_expired`, so it has no place (null: the title stands without a Connect link). */
-export const SERVICE_SETTINGS: Record<PlaylistService, string | null> = {
-  spotify: '#/settings/spotify', qobuz: '#/settings/qobuz', soundcloud: '#/settings/soundcloud', youtube_music: null,
-};
-
-/** A playlist service can't be read because its login is missing (`not_set_up` with a service; the engine's
- *  not_set_up without one also covers a missing playlists.txt) or has expired. One wording and one link per service
- *  on every page (spec §11): the banner, Sync's card, the add row (plan stage 3, I8 W6). */
-export function serviceProblem(kind: 'not_set_up' | 'login_expired', service: PlaylistService): ProblemCopy {
-  const name = PLAYLIST_SERVICE_NAMES[service];
-  const title = kind === 'login_expired' ? `Your ${name} login has expired.` : `${name} isn't connected.`;
-  const href = SERVICE_SETTINGS[service];
-  return href ? { title, action: { label: `Connect ${name} →`, href } } : { title };
-}
-
-/** The headline for a problem. `service`: the playlist service that caused it (the bridge's `Fail.service`, the read
- *  status's `problem_service`); it picks the login words and link of not_set_up and login_expired. */
-export function problemCopy(kind: ProblemKind | string,
-  opts: { sync?: boolean; service?: PlaylistService | null } = {}): ProblemCopy {
-  if ((kind === 'not_set_up' || kind === 'login_expired') && opts.service) return serviceProblem(kind, opts.service);
-  // the service's own server is the one not answering: name it; the engine's message stays the detail
-  if (kind === 'offline' && opts.service) {
-    return { ...PROBLEMS.offline, title: `${PLAYLIST_SERVICE_NAMES[opts.service]} isn't answering.` };
-  }
-  const c = PROBLEMS[kind as ProblemKind] ?? PROBLEMS.crashed;
-  if (kind === 'crashed' && opts.sync) return { ...c, title: SYNC_CRASHED };
-  return c;
-}
-
 /** Job kind → success toast. Setup kinds have none (the wizard shows its own). */
 export const SUCCESS: Record<string, string> = {
   hide: 'Hidden from the to-do list.',
@@ -161,17 +101,3 @@ export const PLAN_COUNT_WORDS: [keyof PlanCounts, string, string][] = [
   ['bought', 'bought file', 'bought files'],
   ['weekly_checks', 'weekly check', 'weekly checks'],
 ];
-
-/** A headline said in other words, as a message may open: the engine's crash message (jobs.UNEXPECTED) has to stand
- *  alone on the command line, so it restates the `crashed` headline. */
-const RESTATED: Record<string, string> = { 'Something went wrong': 'Something unexpected went wrong' };
-
-/** The backend message as the detail line under a problem headline, without a repeat of the headline
- *  ("Your Spotify login has expired." twice → nothing; "Something went wrong. Try again." → "Try again."). */
-export function detailLine(message: string | null | undefined, title: string): string {
-  const m = (message ?? '').trim();
-  const t = title.trim().replace(/[.…]+$/, '');
-  if (!m || !t) return m;
-  const said = [t, RESTATED[t]].find((s) => s && m.toLowerCase().startsWith(s.toLowerCase()));
-  return said ? m.slice(said.length).replace(/^[.…:;,\s–-]+/, '').trim() : m;
-}

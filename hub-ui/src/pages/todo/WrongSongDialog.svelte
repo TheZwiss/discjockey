@@ -116,7 +116,7 @@
     {:else if searching}
       <p class="loading" data-test="searching"><Spinner size={14} /> {SEARCHING}</p>
     {:else if problem}
-      <div data-test="search-problem"><ProblemCard alert kind={problem.kind} message={problem.message} onretry={search} compact /></div>
+      <div data-test="search-problem"><ProblemCard alert kind={problem.kind} said={problem.said} onretry={search} compact /></div>
     {:else if res}
       {#if blocked}<p class="note" data-test="search-blocked">{SEARCH_BLOCKED}</p>{/if}
       {#if res.candidates.length === 0}

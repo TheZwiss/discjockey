@@ -80,6 +80,13 @@
   },
   {
    "file": "src/lib/components/Button.svelte",
+   "at": "click",
+   "count": 1,
+   "reason": "layout",
+   "why": "an app address is followed by the link itself, a website opens in the browser: how the click goes, from the passed href"
+  },
+  {
+   "file": "src/lib/components/Button.svelte",
    "at": "off",
    "count": 1,
    "reason": "debt",
@@ -364,6 +371,13 @@
    "count": 1,
    "reason": "player",
    "why": "SA PlayButton: audio playback (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/lib/components/ProblemCard.svelte",
+   "at": "detail",
+   "count": 1,
+   "reason": "layout",
+   "why": "which button the card draws is its own layout: a sent detail line that only repeats its words is left out"
   },
   {
    "file": "src/lib/components/ProgressBar.svelte",
@@ -1009,30 +1023,6 @@
    "count": 1,
    "reason": "loading",
    "why": "§9.3 refresh wiring: a running import whose job is not this window's own sends no event, so the flow reads it again"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "detailLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "problemCopy",
-   "count": 5,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "serviceProblem",
-   "count": 2,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/copy.ts",
@@ -4435,7 +4425,7 @@
   {
    "file": "src/pages/sync/EndScreen.svelte",
    "at": "template",
-   "count": 11,
+   "count": 10,
    "reason": "debt",
    "row": 31,
    "group": "V6.7/V6.8"

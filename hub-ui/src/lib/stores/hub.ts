@@ -2,7 +2,7 @@
 import { derived, get, writable, type Readable } from 'svelte/store';
 import { onEvent } from '../bridge/events';
 import { api, onNoLibrary } from '../bridge/client';
-import type { AppUpdate, ConsoleHolder, ProblemKind, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
+import type { AppUpdate, ConsoleHolder, Fail, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 /** The update check's last answer as the window keeps it: what the AppUpdate event carries (the sidebar's link, About). */
 export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text' | 'panel_text'>;
@@ -20,7 +20,7 @@ export type HubState = {
   console: ConsoleState | null;
   read_status: ReadStatus | null;  setup: SetupStatus | null;  sidebar: Sidebar | null;
   /** why the last `setup_status` read failed (null: it answered), so a page can tell "not read yet" from "could not be read" */
-  setup_error: { kind: ProblemKind; message: string } | null;
+  setup_error: Fail | null;
   /** while Spotify is read (a refresh or a sync's start): which playlist, from ReadingPlaylist */
   read_progress: ReadProgress | null;
   /** the last playlist read was stopped (until the next one starts): ReadStatus says so */
@@ -196,7 +196,7 @@ export function refreshHub(): Promise<void> {
           read_status: js.read_status, last_sync: js.last_sync ?? null,
           sign_in: js.sign_in ?? (s.sign_in && !s.sign_in.running ? s.sign_in : null) } : {}),
         setup: setup.ok ? stripOk(setup) : s.setup,
-        setup_error: setup.ok ? null : { kind: setup.kind, message: setup.message },
+        setup_error: setup.ok ? null : setup,
         sidebar: side.ok && turn === sidebarTurn ? stripOk(side) : s.sidebar,
         app_update: upd.ok && s.app_update_seq === updateSeq ? stripOk(upd) : s.app_update,
       }));

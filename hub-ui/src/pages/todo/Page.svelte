@@ -493,7 +493,7 @@
   <PageHeader title="To-do" sub={data?.sub} readStatus />
 
   {#if error}
-    <ProblemCard kind={error.kind} message={error.message} onretry={load} compact={!!data} />
+    <ProblemCard kind={error.kind} said={error.said} onretry={load} compact={!!data} />
   {/if}
 
   {#if data}
@@ -524,7 +524,7 @@
 
 {#snippet waiting()}<Skeleton lines={6} height={18} gap={10} />{/snippet}
 {#snippet failed()}
-  {#if trackError}<ProblemCard kind={trackError.kind} message={trackError.message} compact onretry={() => loadTrack(selId)} />{/if}
+  {#if trackError}<ProblemCard kind={trackError.kind} said={trackError.said} compact onretry={() => loadTrack(selId)} />{/if}
 {/snippet}
 
 {#snippet panel()}

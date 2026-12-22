@@ -1,5 +1,7 @@
 <script lang="ts">
-  // One look per problem kind (spec §8). The backend's message is always the detail line, shown verbatim.
+  // A problem as the engine says it (`said`, spec §8): its headline, what is left of the message under it, and the way
+  // on. The card words nothing itself; `kind` picks no words but the crashed sync's headline, and marks the card
+  // (`data-kind`) for the shots and tests.
   // The card is a `Surface` card with the problem tone (design system §4: everything sits in a container; §5 look),
   // and `data-note` marks it as explanation for the rule checker, like NoteCard: its hint and message lines may be
   // long. `compact` is the one-line form that sits inside another control or row (ReadStatus in the page header,
@@ -9,38 +11,31 @@
   // beside the card's own action inside the card, so it sits with the problem it answers instead of loose on the
   // background below it (§4, grouping by proximity; spec §11, Task 10B).
   import type { Snippet } from 'svelte';
-  import type { PlaylistService, ProblemKind } from '../bridge/types';
-  import { detailLine, problemCopy } from '../copy';
+  import type { ProblemKind, ProblemWords } from '../bridge/types';
+  import { SYNC_CRASHED } from '../copy';
   import { api } from '../bridge/client';
+  import { gotoLink } from './problemGoto';
   import Button from './Button.svelte';
   import Surface from './Surface.svelte';
 
-  // `service`: the playlist service whose login the problem is about (the bridge's `Fail.service`, the read status's
-  // `problem_service`): its "not set up" reads "Qobuz isn't connected." with Connect Qobuz →, like the banner
-  let { kind, message, onretry, report, compact = false, sync = false, service = null, actions,
-    alert = false, hint }:
-    { kind: ProblemKind; message: string; onretry?: () => void; report?: { run_id: string } | null; compact?: boolean;
+  // `sync`: the problem ended or refused a sync, so a crash is headed as the sync's
+  let { said, kind, onretry, report, compact = false, sync = false, actions, alert = false, hint }:
+    { said: ProblemWords; kind: ProblemKind; onretry?: () => void; report?: { run_id: string } | null; compact?: boolean;
     /** a problem the user's own action just caused (a start, a search): announced at once (`role=alert`); a card
      *  drawn with its page has no role, so VoiceOver doesn't interrupt on load (final review M11) */
     alert?: boolean;
-      sync?: boolean; service?: PlaylistService | null; actions?: Snippet;
-    /** the page's own line under the headline: what the problem affects (replaces the kind's stock hint) */
+      sync?: boolean; actions?: Snippet;
+    /** the page's own line under the headline: what the problem affects */
     hint?: string } = $props();
-  const c = $derived.by(() => {
-    const base = problemCopy(kind, { sync, service });
-    return hint ? { ...base, hint } : base;
-  });
-  // the headline's own button only when this card can carry it out (no report → fall back to Try again)
-  const action = $derived(
-    c.action && (c.action.href || (c.action.retry && onretry) || (c.action.report && report)) ? c.action : undefined,
-  );
-  // the detail line minus a repeat of the headline, and minus a lone "Try again." next to a Try again button
-  const button = $derived(action?.label ?? (onretry && !compact ? 'Try again' : ''));
+  const title = $derived(sync && kind === 'crashed' ? SYNC_CRASHED : said.title_text);
+  // the problem's own button, only where this card can carry it out (else Try again)
+  const link = $derived(gotoLink(said.action));
+  const retry = $derived(said.action?.goto === 'retry' && onretry ? said.action.label : null);
+  const openReport = $derived(said.action?.goto === 'report' && report ? { label: said.action.label, run_id: report.run_id } : null);
+  // the detail line, minus a lone "Try again." next to a Try again button
+  const button = $derived(link?.label ?? retry ?? openReport?.label ?? (onretry && !compact ? 'Try again' : ''));
   const detail = $derived.by(() => {
-    // a service's missing login: the bridge's message is "Connect Qobuz first.", which the Connect Qobuz → button
-    // beside the title already is
-    if (service && kind === 'not_set_up') return '';
-    const d = detailLine(message, c.title);
+    const d = said.detail_text ?? '';
     const norm = (x: string) => x.trim().replace(/[.…]+$/, '').toLowerCase();
     return button && norm(d) === norm(button) ? '' : d;
   });
@@ -48,16 +43,15 @@
 
 {#snippet body()}
   <div class="text">
-    <p class="title">{c.title}</p>
-    {#if c.hint}<p class="hint">{c.hint}</p>{/if}
+    <p class="title">{title}</p>
+    {#if hint}<p class="hint">{hint}</p>{/if}
     {#if detail}<p class="message">{detail}</p>{/if}
   </div>
-  {#if action || (onretry && !compact) || actions}
+  {#if button || actions}
     <div class="actions">
-      {#if action}
-        {#if action.href}<Button size="sm" href={action.href}>{action.label}</Button>
-        {:else if action.retry && onretry}<Button size="sm" onclick={onretry}>{action.label}</Button>
-        {:else if action.report && report}<Button size="sm" onclick={() => api.open_report(report.run_id)}>{action.label}</Button>{/if}
+      {#if link}<Button size="sm" href={link.href}>{link.label}</Button>
+      {:else if retry}<Button size="sm" onclick={onretry}>{retry}</Button>
+      {:else if openReport}<Button size="sm" onclick={() => api.open_report(openReport.run_id)}>{openReport.label}</Button>
       {:else if onretry && !compact}<Button size="sm" onclick={onretry}>Try again</Button>{/if}
       {@render actions?.()}
     </div>

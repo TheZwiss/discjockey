@@ -15,7 +15,7 @@
   } from '$lib/components';
   import { ListPanelFrame, Panel } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
-  import type { LimitCard, ProblemKind, Service, ServiceUsage, WhatIf } from '$lib/bridge/types';
+  import type { Fail, LimitCard, Service, ServiceUsage, WhatIf } from '$lib/bridge/types';
   import { go } from '$lib/router';
   import { dataVersion } from '$lib/stores/hub';
   import { markReady } from '$lib/ready';
@@ -35,7 +35,7 @@
   let usage = $state<ServiceUsage | null>(null);
   let shownFor = $state<Service | null>(null);
   let loaded = $state(view(false, 'loading'));
-  let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let loadError = $state<Fail | null>(null);
   let draft = $state<Draft>({ limit: 60, extra: 0 });
   let whatIf = $state<WhatIf | null>(null);
   let saving = $state(false);
@@ -68,7 +68,7 @@
         if (r.usage && !keepDraft) draft = { limit: r.usage.setting.limit, extra: r.usage.setting.extra_today };
         justSaved = false;
       } else {
-        loadError = { kind: r.kind, message: r.message };
+        loadError = r;
       }
       if (!ready) { ready = true; markReady('limits'); }
     });
@@ -167,7 +167,7 @@
   {/if}
 
   {#if loadError && !usage}
-    <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
+    <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
   {:else if loaded && !usage}
     <Surface kind="card" data-test="limits-not-set-up">
       {#if anySetUp}

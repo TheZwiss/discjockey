@@ -91,7 +91,7 @@
 
 {#snippet waiting()}<Skeleton lines={6} height={18} gap={10} />{/snippet}
 {#snippet isGone()}<div data-test="track-gone"><EmptyState title="This track isn't here any more." /></div>{/snippet}
-{#snippet failed()}{#if error}<ProblemCard kind={error.kind} message={error.message} compact {onretry} />{/if}{/snippet}
+{#snippet failed()}{#if error}<ProblemCard kind={error.kind} said={error.said} compact {onretry} />{/if}{/snippet}
 
 {#snippet head()}
   {#if t}

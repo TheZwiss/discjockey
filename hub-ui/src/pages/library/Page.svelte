@@ -35,7 +35,7 @@
   import { ListPanelFrame } from '$lib/frames';
   import { api } from '$lib/bridge/client';
   import type {
-    Fail, Library, LibraryFilter, LibrarySort, LibraryView, ProblemKind, TodoItem, TrackDetail,
+    Fail, Library, LibraryFilter, LibrarySort, LibraryView, TodoItem, TrackDetail,
   } from '$lib/bridge/types';
   import { filesVersion, hub } from '$lib/stores/hub';
   import {
@@ -80,7 +80,7 @@
   // (the respelled address asks nothing)
   let respelled: string | null = null;
   let askedWith = '';
-  let libError: { kind: ProblemKind; message: string } | null = $state(null);
+  let libError: Fail | null = $state(null);
   let loading = $state(true);
   // the selection: its keys (track ids) and the anchor, which `?track=` in the route names; `selected` is the one track
   // whose details show (a selection of several shows the batch panel instead)
@@ -199,7 +199,7 @@
         libError = null;
         if (filter !== 'all' && r.chips[filter] === 0 && !q) setFilter('all');
       } else {
-        libError = { kind: r.kind, message: r.message };
+        libError = r;
       }
       if (!ready) { ready = true; markReady('library'); }
     });
@@ -455,13 +455,13 @@
         data-hidden={handHidden || undefined} />{/if}{/snippet}
   </PageHeader>
   {#if libError && !lib}
-    <ProblemCard kind={libError.kind} message={libError.message} onretry={() => { retry++; }} />
+    <ProblemCard kind={libError.kind} said={libError.said} onretry={() => { retry++; }} />
   {:else if !lib}
     <!-- waiting: the strip at its height with dashes, so nothing moves when the numbers come -->
     <SummaryStrip summary={null} onupgrades={() => {}} ontodo={() => {}} />
     <Surface kind="card"><Skeleton lines={8} height={18} gap={14} /></Surface>
   {:else}
-    {#if libError}<ProblemCard compact kind={libError.kind} message={libError.message} />{/if}
+    {#if libError}<ProblemCard compact kind={libError.kind} said={libError.said} />{/if}
     <!-- the strip and the filter count the files the collection holds: none, nothing to sum up or to filter -->
     {#if lib.has_files}
       <SummaryStrip summary={lib.summary} songs={lib.view === 'playlist' && lib.read_at !== null ? lib.songs : null}

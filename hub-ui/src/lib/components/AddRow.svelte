@@ -31,7 +31,7 @@
   import { tip } from './tip';
   import { GUIDE_SERVICES } from './linkGuideModel';
   import { api } from '../bridge/client';
-  import type { AddedPlaylist, EmptyKind, PlaylistLine, PlaylistService, ProblemKind, SettingKey } from '../bridge/types';
+  import type { AddedPlaylist, EmptyKind, Fail, PlaylistLine, ProblemKind, SettingKey } from '../bridge/types';
   import { networkReadsAllowed, readBlock } from '../stores/hub';
   import { bannersSaidInBody } from '../stores/shell';
   import { NOT_WHILE_SYNC, PLAYLIST_SERVICE_NAMES } from '../copy';
@@ -59,7 +59,7 @@
   /** onadd runs (Setup saves at once): Add to the list waits */
   let adding = $state(false);
   let result = $state<AddedPlaylist | null>(null);
-  let error = $state<{ kind: ProblemKind; message: string; service: PlaylistService | null } | null>(null);
+  let error = $state<Fail | null>(null);
   let note = $state<string | null>(null);
   /** a link whose read needs a Settings choice that is off: the "needs a setting" form */
   let needs = $state<{ setting: SettingKey; link: string } | null>(null);
@@ -94,7 +94,7 @@
       if (r.kind === 'sync_running') note = NOT_WHILE_SYNC;
       else if (r.kind === 'exists') note = r.message;
       else if (r.kind === 'setting_off' && r.setting) needs = { setting: r.setting, link: u };
-      else error = { kind: r.kind, message: r.message, service: r.service ?? null };
+      else error = r;
       return;
     }
     result = r;
@@ -152,7 +152,7 @@
            already asking for ("Qobuz isn't connected." + Connect Qobuz →): the sentence alone, no second button -->
       <Hint tone="problem" wrap text={error.message} />
     {:else}
-      <ProblemCard alert compact kind={error.kind} message={error.message} service={error.service} onretry={add} />
+      <ProblemCard alert compact kind={error.kind} said={error.said} onretry={add} />
     {/if}
   </div>
 {/if}

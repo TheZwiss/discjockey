@@ -27,7 +27,7 @@
   import { Panel } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
   import { onEvent } from '$lib/bridge/events';
-  import type { BatchResult, ProblemKind, TidyPreview, UndoPreview } from '$lib/bridge/types';
+  import type { BatchResult, Fail, TidyPreview, UndoPreview } from '$lib/bridge/types';
   import type { MoveOutcome } from '$lib/bridge/events';
   import { noun } from '$lib/format';
   import { choiceKey, countLine, isOld } from '$lib/countLine';
@@ -50,7 +50,7 @@
 
   type Step =
     | { s: 'loading' }
-    | { s: 'failed'; kind: ProblemKind; message: string; retry: () => void }
+    | { s: 'failed'; fail: Fail; retry: () => void }
     // `counted`: the choice (`choiceKey` of the moves the ticks send) the shown count line (`count_text`) answers; it
     // is dimmed while the ticks are newer
     | { s: 'tidy'; preview: TidyPreview; ticks: Ticks; counted: { key: string; text: string | null } }
@@ -69,7 +69,7 @@
   async function loadTidy() {
     step = { s: 'loading' };
     const r = await api.tidy_preview();
-    if (!r.ok) { step = { s: 'failed', kind: r.kind, message: r.message, retry: loadTidy }; return; }
+    if (!r.ok) { step = { s: 'failed', fail: r, retry: loadTidy }; return; }
     const { ok: _ok, ...preview } = r;
     const ticks = initialTicks(preview.rows);
     line.answered();
@@ -78,7 +78,7 @@
   async function loadUndo(batch_id: number) {
     step = { s: 'loading' };
     const r = await api.undo_preview(batch_id);
-    if (!r.ok) { step = { s: 'failed', kind: r.kind, message: r.message, retry: () => loadUndo(batch_id) }; return; }
+    if (!r.ok) { step = { s: 'failed', fail: r, retry: () => loadUndo(batch_id) }; return; }
     const { ok: _ok, ...preview } = r;
     step = { s: 'undo', preview };
   }
@@ -214,7 +214,7 @@
   {#if step.s === 'loading'}
     <div data-test="moves-loading"><Skeleton lines={4} height={52} gap={2} /></div>
   {:else if step.s === 'failed'}
-    <ProblemCard kind={step.kind} message={step.message} onretry={step.retry} />
+    <ProblemCard kind={step.fail.kind} said={step.fail.said} onretry={step.retry} />
   {:else if tidy}
     {#if tidy.preview.empty_text}
       {#if shows.tidyEmpty}

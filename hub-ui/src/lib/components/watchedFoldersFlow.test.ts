@@ -233,7 +233,7 @@ describe('WatchedFoldersFlow', () => {
     expect(f.error).toBeNull();
     folders = { ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' };
     await f.load();
-    expect(f.error).toEqual({ kind: 'crashed', message: 'Something went wrong. Try again.' });
+    expect(f.error).toMatchObject({ kind: 'crashed', said: { title_text: 'Something went wrong' } });
     expect(f.data?.folders).toHaveLength(2);
     folders = list(LIB, row());
     await f.load();
@@ -250,7 +250,7 @@ describe('WatchedFoldersFlow', () => {
     // a failed status read is the page's error too, the folders it has stay
     status = { ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' };
     await f.load();
-    expect(f.error).toEqual({ kind: 'crashed', message: 'Something went wrong. Try again.' });
+    expect(f.error).toMatchObject({ kind: 'crashed', said: { title_text: 'Something went wrong' } });
     expect(f.data?.folders).toHaveLength(1);
     // ... but the card is gone: an old "Reading tags · 340 of 1,500" with Stop beside the error would be a guess
     expect(f.status).toBeNull();

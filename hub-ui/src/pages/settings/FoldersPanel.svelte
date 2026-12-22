@@ -29,7 +29,7 @@
 {#snippet head()}
   <!-- a failed read shows whenever it is the newest answer, over the rows it leaves standing; the next good read clears it -->
   {#if flow.error}
-    <ProblemCard kind={flow.error.kind} message={flow.error.message} onretry={() => void flow.load()} />
+    <ProblemCard kind={flow.error.kind} said={flow.error.said} onretry={() => void flow.load()} />
   {/if}
   {#if status && status.state !== 'idle'}
     <ImportCard {status} job={$hub.job} onstop={() => void flow.stop()} test="folders-import" />
