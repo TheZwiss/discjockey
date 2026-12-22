@@ -9,8 +9,7 @@
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { signInOffer, withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
-  import { folderCheckLine, folderTexts, importView, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
+  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';

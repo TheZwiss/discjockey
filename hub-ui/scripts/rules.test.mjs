@@ -2,7 +2,9 @@
 // the baseline, the mounted rule). Importing rules.mjs runs nothing (it only runs as a script); a fake page stands in
 // for the browser. The usage errors are in rules-args.test.mjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { baselineEnd, mountedEnd, renderedPass, sitesEnd } from './rules.mjs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { baselineEnd, mountedEnd, poolInPage, renderedPass, renderedScript, sitesEnd } from './rules.mjs';
 import { emptyMounts } from './logic/mount-plugin.mjs';
 import { emptySeen } from './logic/baseline.mjs';
 import { root } from './shot-lib.mjs';
@@ -138,5 +140,44 @@ describe('renderedPass', () => {
     const page = { addScriptTag: async () => undefined, evaluate: async () => { throw new Error('boom\nstack'); } };
     expect(await renderedPass(s, page, shot, 's@1280')).toEqual(['FAIL s@1280 rendered: error: boom']);
     expect(s.incomplete.has('p')).toBe(true);
+  });
+});
+
+// A gallery shot has no bridge call to record: the props are what the fake's builders made, logged by
+// src/lib/dev/galleryWords.ts to `window.__fakeBuilt`. They join that shot's pool, the way a recorded answer does.
+describe('the pool of a shot', () => {
+  const win = {
+    __fakeCalls: [{ method: 'a', args: [], answer: { x: 1 } }, { method: 'b', args: [], answer: '[hidden]' }, { method: 'c', args: [] }],
+    __fakeEvents: [{ type: 'E' }],
+    __fakeBuilt: [{ line_text: 'Imported 1,240 files.' }],
+  };
+
+  it('is the recorded answers and events, and for a gallery shot what the gallery built', () => {
+    expect(poolInPage(win, false)).toEqual([{ x: 1 }, { type: 'E' }]);
+    expect(poolInPage(win, true)).toEqual([{ x: 1 }, { type: 'E' }, { line_text: 'Imported 1,240 files.' }]);
+    expect(poolInPage({}, true)).toEqual([]);
+  });
+
+  it('reaches the page: the injected script carries the pool function, and the gallery flag follows the route', async () => {
+    expect(renderedScript).toContain('__fakeBuilt');
+    const sentFor = async (route) => {
+      const sent = {};
+      const page = { addScriptTag: async () => undefined, evaluate: async (fn, arg) => { Object.assign(sent, arg); return { problems: [], unknown: [], bySite: 0, byPayload: 0 }; } };
+      const sets = { app: { fixed: {}, meaning: {}, files: new Set(), tags: new Set() }, dev: { fixed: {}, meaning: {}, files: new Set(), tags: new Set() } };
+      await renderedPass(state({ sets }), page, { name: 's', page: 'p', route }, 's@1280');
+      return sent.gallery;
+    };
+    expect(await sentFor('#/dev/gallery')).toBe(true);
+    expect(await sentFor('#/library')).toBe(false);
+    expect(await sentFor(undefined)).toBe(false);
+  });
+
+  it('is fed only from src/lib/dev: no other source file reads the log or imports galleryWords', () => {
+    const src = join(root, 'src');
+    const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+    const outside = walk(src).map((f) => relative(src, f))
+      .filter((f) => /\.(ts|svelte)$/.test(f) && !f.startsWith(join('lib', 'dev')))
+      .filter((f) => /__fakeBuilt|galleryWords/.test(readFileSync(join(src, f), 'utf8')));
+    expect(outside).toEqual([]);
   });
 });

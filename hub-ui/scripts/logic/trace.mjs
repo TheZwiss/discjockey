@@ -13,7 +13,8 @@
 //       what the window's own formatting functions (src/lib/format.ts, `fmt` = that module, imported in the page so
 //       dates use the shot's clock and zone) print for the pool's scalars: `plural(3, 'track')` → "3 tracks".
 //
-// Scope. The pool is the recorded answers and events: each entry is a root. Inside a row (a `data-item` X) a string
+// Scope. The pool is the recorded answers and events (a gallery shot adds what the gallery built with the fake's
+// builders, rules.mjs `poolInPage`): each entry is a root. Inside a row (a `data-item` X) a string
 // may be a scalar of the objects that carry the id X (an id-like field: `id`, `key`, a name ending in `_id`, `track`
 // when it is a string or number) at any depth, or a page-level scalar: one with no ancestor that is an array element
 // and an object with an id-like field (a root's own `key` does not make its summary, chips or title non-page). A row
