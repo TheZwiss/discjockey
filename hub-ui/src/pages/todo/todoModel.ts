@@ -10,7 +10,7 @@ import { dayMonth, duration, fileAway, rowAway } from '$lib/format';
 import { canSwap, defaultWay, fileName } from '$lib/decisions/decisionModel';
 import { missingFoot, missingNote, type MissingFoot, type MissingNote } from '$lib/decisions/missingModel';
 import { heldRow, putAt } from '$lib/decisions/hold';
-import { fitPath } from '$lib/components/watchedFoldersModel';
+import { fitPath } from '$lib/components/fitPath';
 import { keep as keepSelected, type Selection } from '$lib/components/selectionModel';
 
 /** Filter order = the contract's group order (= the list's section order), All first. The import's two groups come

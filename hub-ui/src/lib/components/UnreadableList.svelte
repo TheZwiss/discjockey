@@ -5,7 +5,8 @@
   // relative to its watched folder, or that folder's name at its root; the title is the file's name already), wrapping between words only,
   // since the reason must be read whole; "Tried again at the next import." closes the list (beside the label it cut the label short
   // in a 320 px panel). Open while it is short, folded once it
-  // would push the rest away (it sits in a Panel's `after`, which never shrinks). Nothing to show: nothing rendered.
+  // would push the rest away (it sits in a Panel's `after`, which never shrinks). Nothing to show: nothing rendered
+  // (the engine sends the label only with files, so a label always has rows).
   import type { UnreadableFile } from '$lib/bridge/types';
   import Hint from './Hint.svelte';
   import ListRow from './ListRow.svelte';
@@ -21,7 +22,7 @@
 </script>
 
 {#if label}
-  <Surface kind="list" label={label ?? undefined} foldable
+  <Surface kind="list" {label} foldable
     open={files.length <= OPEN_UP_TO} tone="warn" style="--row-cols: 16px minmax(0, 1fr)" data-test={test}>
     {#each files as u (u.path)}
       <ListRow wrap title={u.path}>

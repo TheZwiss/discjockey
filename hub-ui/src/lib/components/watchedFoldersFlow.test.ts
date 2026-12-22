@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
-import type { ImportStatus, WatchedFolderRow } from '../bridge/types';
+import type { ImportStatus, JobSnap, WatchedFolderRow } from '../bridge/types';
 import { _resetJobs } from '../stores/jobs';
 import { answerConfirm, confirmRequest } from './confirm';
-import { WatchedFoldersFlow } from './watchedFoldersFlow.svelte';
+import { WatchedFoldersFlow, followsForeign } from './watchedFoldersFlow.svelte';
 
 const row = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2, path: '/Volumes/Example Drive/Music',
   name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false,
-  state_text: '', tone: null, files_text: '', label_text: '', path_text: '', crate_switches: false, ...over });
+  state_text: '', tone: null, files_text: '', label_text: '', remove_text: 'Remove Music', path_text: '', crate_switches: false, ...over });
 const LIB = row({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', files: 412 });
 const list = (...folders: WatchedFolderRow[]) => ({ ok: true, folders, unreadable: [], waiting: 0, stopped: false, watching: true,
   unreadable_text: null, row: { id: 'folders', tone: 'good', line_text: '', card_tone: 'default' } });
@@ -42,11 +42,11 @@ function fakeWindow(over: Record<string, (...a: any[]) => any> = {}) {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const names = () => calls.map(([n]) => n);
 /** answers the next confirm() with `ok` and hands back what it asked */
-function answerNext(ok: boolean): Promise<{ title: string; body?: string; confirmLabel?: string }> {
+function answerNext(ok: boolean): Promise<{ title: string; body?: string; confirmLabel?: string; tone?: string }> {
   return new Promise((resolve) => {
     const stop = confirmRequest.subscribe((p) => {
       if (!p) return;
-      queueMicrotask(() => { stop(); resolve({ title: p.title, body: p.body, confirmLabel: p.confirmLabel }); answerConfirm(ok); });
+      queueMicrotask(() => { stop(); resolve({ title: p.title, body: p.body, confirmLabel: p.confirmLabel, tone: p.tone }); answerConfirm(ok); });
     });
   });
 }
@@ -55,6 +55,23 @@ beforeEach(() => { _resetBridge(); _resetJobs(); calls = []; reads = { folders: 
   status = { ok: true, ...IDLE };
   vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 afterEach(() => { vi.restoreAllMocks(); answerConfirm(false); delete (globalThis as any).window; });
+
+const FOREIGN: ImportStatus = { ...IDLE, state: 'running', job_id: 'job:00000042', phase: 'tags', share: 0.2,
+  state_text: 'Reading tags · 340 of 1,500' };
+const ownJob = (id: string, over: Partial<JobSnap> = {}): JobSnap => ({ id, kind: 'import', track_id: null, started: '', running: true,
+  stopping: false, last: {}, results: [], finished: null, actions: [], ...over });
+
+describe('followsForeign', () => {
+  it("is true only for a running import whose job is not this window's own", () => {
+    expect(followsForeign(null, null)).toBe(false);
+    expect(followsForeign(IDLE, null)).toBe(false);
+    expect(followsForeign({ ...IDLE, state: 'stopped', can_continue: true }, null)).toBe(false);
+    expect(followsForeign(FOREIGN, null)).toBe(true);
+    expect(followsForeign(FOREIGN, ownJob('job:00000007'))).toBe(true);
+    expect(followsForeign(FOREIGN, ownJob('job:00000042'))).toBe(false);   // the window's own events follow it
+    expect(followsForeign({ ...FOREIGN, job_id: null }, null)).toBe(false);
+  });
+});
 
 describe('WatchedFoldersFlow', () => {
   it("shows an add's refusal in the engine's words, unchanged, and adds nothing", async () => {
@@ -100,7 +117,8 @@ describe('WatchedFoldersFlow', () => {
     await f.load();
     const asked = answerNext(true);
     const p = f.remove(f.data!.folders[1]);
-    expect(await asked).toEqual({ title: 'Remove Music?', confirmLabel: 'Remove folder',
+    // the dialog's danger style is the engine's tone, passed through
+    expect(await asked).toEqual({ title: 'Remove Music?', confirmLabel: 'Remove folder', tone: 'danger',
       body: 'Discjockey forgets its 1,240 files. The files stay where they are.' });
     await flush();
     dispatch({ type: 'JobFinished', job_id: 'job:00000006', kind: 'remove_watched_folder', ok: true, problem: null, message: '', result: null } as any);
@@ -135,6 +153,78 @@ describe('WatchedFoldersFlow', () => {
     expect(f.note).toEqual({ tone: 'problem', lines: ['Wait until the current change is finished.'] });
   });
 
+  it("Stop ends the import the status names, another process's too, then reads the card again", async () => {
+    fakeWindow();
+    status = { ok: true, ...FOREIGN };
+    const f = new WatchedFoldersFlow();
+    await f.load();
+    expect(reads.status).toBe(1);
+    status = { ok: true, ...FOREIGN, stopping: true };
+    await f.stop();
+    expect(calls.find(([n]) => n === 'stop')?.[1]).toEqual(['job:00000042']);
+    expect(reads.status).toBe(2);
+    expect(f.status?.stopping).toBe(true);
+    // an import that had ended already: the engine says nothing is stopped, and the card shows what the read says now
+    fakeWindow({ stop: async () => ({ ok: true, stopped: false }) });
+    status = { ok: true, ...IDLE, state: 'done', state_text: 'Imported 1,240 files.' };
+    await f.stop();
+    expect(reads.status).toBe(3);
+    expect(f.status?.state).toBe('done');
+    expect(f.note).toBeNull();
+    // a refusal shows its words and reads nothing again
+    fakeWindow({ stop: async () => ({ ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' }) });
+    await f.stop();
+    expect(f.note).toEqual({ tone: 'problem', lines: ['Something went wrong. Try again.'] });
+    expect(reads.status).toBe(3);
+  });
+
+  it("follows another process's import: read once a second while the card says one runs, not before and not after", async () => {
+    vi.useFakeTimers();
+    try {
+      fakeWindow();
+      status = { ok: true, ...IDLE };
+      const f = new WatchedFoldersFlow();
+      const off = f.mount();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads.status).toBe(1);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reads.status).toBe(1);                       // idle: nothing to follow
+      // a Terminal import starts: the hub learns of its holder (ConsoleBusy) and the card is read at once
+      status = { ok: true, ...FOREIGN };
+      dispatch({ type: 'ConsoleBusy', running: true, job: 'job:00000042', kind: 'import', line: null, text: 'Import running in the Terminal',
+        where: 'In the Terminal' } as any);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads.status).toBe(2);
+      expect(f.status?.job_id).toBe('job:00000042');
+      await vi.advanceTimersByTimeAsync(3000);            // the phase counts on: read every second
+      expect(reads.status).toBe(5);
+      status = { ok: true, ...IDLE, state: 'done', state_text: 'Imported 1,240 files.' };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(f.status?.state).toBe('done');
+      const after = reads.status;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reads.status).toBe(after);                   // ended: no more reads
+      off();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not poll an import this window runs itself: its own events follow it", async () => {
+    vi.useFakeTimers();
+    try {
+      fakeWindow();
+      status = { ok: true, ...FOREIGN, job_id: 'job:00000007' };
+      const f = new WatchedFoldersFlow();
+      const off = f.mount();
+      await vi.advanceTimersByTimeAsync(0);
+      dispatch({ type: 'JobStarted', job_id: 'job:00000007', kind: 'import' } as any);   // the window's own job, in the hub
+      await vi.advanceTimersByTimeAsync(0);
+      const before = reads.status;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reads.status).toBe(before);
+      off();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a failed read after a good one keeps the rows and shows the error until the next good read', async () => {
     fakeWindow();
     folders = list(LIB, row());
@@ -162,7 +252,12 @@ describe('WatchedFoldersFlow', () => {
     await f.load();
     expect(f.error).toEqual({ kind: 'crashed', message: 'Something went wrong. Try again.' });
     expect(f.data?.folders).toHaveLength(1);
-    expect(f.status?.state).toBe('stopped');
+    // ... but the card is gone: an old "Reading tags · 340 of 1,500" with Stop beside the error would be a guess
+    expect(f.status).toBeNull();
+    status = { ok: true, ...IDLE, state: 'done', state_text: 'Imported 1,240 files.' };
+    await f.load();
+    expect(f.error).toBeNull();
+    expect(f.status?.state).toBe('done');
   });
 
   it('reads both again as an import starts and at each phase change, and only once a second within a phase', async () => {

@@ -3,16 +3,19 @@
 // ImportCard, UnreadableList) render from what it holds: the folders (`data`) and the import card (`status`, the
 // engine's `import_status`), read together. The page creates one flow and calls `mount()` once, which reads both and
 // reads them again after every finished job and while an import runs (each phase change, and at most once a second
-// while it counts), so the rows' counts and the card follow the import.
+// while it counts), so the rows' counts and the card follow the import. An import another process runs (a Terminal
+// `import run`) sends this window no event: the flow reads it again when the hub learns of a holder and once a second
+// while the card says one runs, and Stop ends it by the job id the status names.
 // Add folder…: the Mac's folder dialog → check_import_folder → its refusal as the line under the button, or
 // add_watched_folder, which imports in the same job; the folders it takes over are said with the engine's merge
 // lines. The import itself is never started here on its own (D14: the hub starts it); Continue import and Stop are
 // the user's.
+import { get } from 'svelte/store';
 import { api, runJob } from '$lib/bridge/client';
 import { onEvent } from '$lib/bridge/events';
-import type { ImportStatus, ProblemKind, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
+import type { ImportStatus, JobSnap, ProblemKind, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
 import { chooseFolder } from '$lib/musicFolderFlow';
-import { filesVersion } from '$lib/stores/hub';
+import { filesVersion, hub } from '$lib/stores/hub';
 import { confirm, confirmOptions } from './confirm';
 
 /** The line under Add folder…: a refusal (the engine's words) or what the add took over (its merge lines). */
@@ -20,6 +23,11 @@ export type AddNote = { tone: 'problem' | 'info'; lines: string[] };
 
 /** How often the rows are read again while an import counts (a phase change reads them at once). */
 const REREAD_MS = 1000;
+
+/** The status names a running import that is not this window's own job: no event of the window follows it, so it is read again. */
+export function followsForeign(status: ImportStatus | null, job: JobSnap | null): boolean {
+  return status?.state === 'running' && status.job_id !== null && status.job_id !== job?.id;
+}
 
 export class WatchedFoldersFlow {
   data = $state<WatchedFolders | null>(null);
@@ -49,6 +57,8 @@ export class WatchedFoldersFlow {
     if (s.ok) {
       const { ok: _ok, ...rest } = s;
       this.status = rest;
+    } else {
+      this.status = null;    // an old card beside the error card would say what the import was doing before the read failed
     }
     const failed = r.ok ? (s.ok ? null : s) : r;
     this.error = failed ? { kind: failed.kind, message: failed.message } : null;
@@ -68,7 +78,16 @@ export class WatchedFoldersFlow {
     });
     // filesVersion calls at once (the first read), after every finished job and when a drive comes or goes
     const offData = filesVersion.subscribe(() => void this.load());
-    return () => { offEvents(); offData(); if (timer) clearTimeout(timer); this.turn++; };
+    // another process's import: the hub learns of its holder (ConsoleBusy, read here only) and the card follows it
+    let holder: string | null | undefined;
+    const offHub = hub.subscribe((h) => {
+      const now = h.console ? (h.console.job ?? h.console.kind ?? '') : null;
+      const changed = holder !== undefined && now !== null && now !== holder;
+      holder = now;
+      if (changed) reread();
+    });
+    const follow = setInterval(() => { if (followsForeign(this.status, get(hub).job)) void this.load(); }, REREAD_MS);
+    return () => { offEvents(); offData(); offHub(); clearInterval(follow); if (timer) clearTimeout(timer); this.turn++; };
   }
 
   /** Add folder…: pick, check, add (the add starts the import). */
@@ -118,8 +137,10 @@ export class WatchedFoldersFlow {
     if (!r.ok) this.note = { tone: 'problem', lines: [r.message] };
   };
 
+  /** Stop: the running import's job (this window's or another process's), then the card as the engine says it now. */
   stop = async (): Promise<void> => {
-    const r = await api.stop();
-    if (!r.ok) this.note = { tone: 'problem', lines: [r.message] };
+    const r = await api.stop(this.status?.job_id ?? undefined);
+    if (!r.ok) { this.note = { tone: 'problem', lines: [r.message] }; return; }
+    await this.load();    // `stopping` from the engine, or the end it had already reached
   };
 }

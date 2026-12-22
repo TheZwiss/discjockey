@@ -244,20 +244,6 @@
    "group": "V6.3/V6.4"
   },
   {
-   "file": "src/lib/components/ImportCard.svelte",
-   "at": "live",
-   "count": 1,
-   "reason": "loading",
-   "why": "§9.3 refresh wiring: while the window's own import runs, its newest ImportProgress event is fresher than the last import_status read"
-  },
-  {
-   "file": "src/lib/components/ImportCard.svelte",
-   "at": "stopping",
-   "count": 1,
-   "reason": "loading",
-   "why": "§9.3 the window's own job state: Stop was pressed and the import has not ended yet; the engine learns of it when the job finishes"
-  },
-  {
    "file": "src/lib/components/LinkGuide.svelte",
    "at": "template",
    "count": 3,
@@ -723,9 +709,9 @@
   {
    "file": "src/lib/components/WatchedFolderList.svelte",
    "at": "template",
-   "count": 5,
+   "count": 4,
    "reason": "layout",
-   "why": "§9.1 layout: grow rows, picked-row wash, quiet good mark, tooltip (the blocked reason or Remove + the sent label), button off while blocked or removing"
+   "why": "§9.1 layout: grow rows, picked-row wash, quiet good mark, tooltip (the blocked reason, else the sent remove_text), button off while blocked or removing"
   },
   {
    "file": "src/lib/components/WriteButton.svelte",
@@ -879,6 +865,13 @@
    "reason": "debt",
    "row": 27,
    "group": "V6.7/V6.8"
+  },
+  {
+   "file": "src/lib/components/importCardModel.ts",
+   "at": "importCardView",
+   "count": 5,
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: the own import's newest ImportProgress is fresher than the last read; Continue waits for the read after its start"
   },
   {
    "file": "src/lib/components/linkGuideModel.ts",
@@ -1036,9 +1029,16 @@
   {
    "file": "src/lib/components/watchedFoldersFlow.svelte.ts",
    "at": "WatchedFoldersFlow.mount",
-   "count": 2,
+   "count": 3,
    "reason": "loading",
-   "why": "§9.3 refresh wiring (D37/U38): folders and import status are read again as an import starts and when its phase changes"
+   "why": "§9.3 refresh wiring (D37/U38): read again as an import starts, at a phase change, and when another process's holder appears (ConsoleBusy)"
+  },
+  {
+   "file": "src/lib/components/watchedFoldersFlow.svelte.ts",
+   "at": "followsForeign",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: a running import whose job is not this window's own sends no event, so the flow reads it again"
   },
   {
    "file": "src/lib/copy.ts",
@@ -4371,6 +4371,13 @@
   },
   {
    "file": "src/pages/settings/FoldersPanel.svelte",
+   "at": "canContinue",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: the panel foot's Continue follows the card's rule (not while this window's own import has started and no read says so yet)"
+  },
+  {
+   "file": "src/pages/settings/FoldersPanel.svelte",
    "at": "template",
    "count": 3,
    "reason": "layout",
@@ -4475,9 +4482,9 @@
   {
    "file": "src/pages/setup/StepExisting.svelte",
    "at": "template",
-   "count": 2,
+   "count": 1,
    "reason": "layout",
-   "why": "§9.1 layout: the card's tone reads the sent `watching`; the note's hint tone follows the flow's own note"
+   "why": "§9.1 layout: the note's hint tone follows the flow's own note"
   },
   {
    "file": "src/pages/setup/StepFooter.svelte",

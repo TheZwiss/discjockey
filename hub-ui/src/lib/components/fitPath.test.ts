@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitPath, pathParts } from './watchedFoldersModel';
+import { fitPath, pathParts } from './fitPath';
 
 describe('fitPath', () => {
   const upTo = (n: number) => (s: string) => s.length <= n;   // a width measured in characters

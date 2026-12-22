@@ -60,8 +60,8 @@
         {#snippet trailing()}
           <span class="files" title={f.files_text}>{count(f.files)}</span>
           <span class="act">{#if f.kind === 'import' && onremove}
-            <Button variant="icon" size="sm" destructive aria-label="Remove {f.label_text}"
-              title={removeOff ?? `Remove ${f.label_text}`}
+            <Button variant="icon" size="sm" destructive aria-label={f.remove_text ?? undefined}
+              title={removeOff ?? f.remove_text ?? undefined}
               disabled={!!removeOff || removing === f.id} onclick={() => onremove?.(f)} data-test="{test}-remove-{f.id}">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
             </Button>

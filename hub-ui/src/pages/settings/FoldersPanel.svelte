@@ -11,6 +11,7 @@
     type WatchedFoldersFlow } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { go, settingsFolderHref } from '$lib/router';
+  import { importCardView } from '$lib/components/importCardModel';
   import { hub, writeBlockedReason } from '$lib/stores/hub';
   import CrateSwitches from './CrateSwitches.svelte';
   import { pickedFolder } from './cratesModel';
@@ -20,6 +21,8 @@
   const picked = $derived(pickedFolder(flow.data?.folders, folder));
 
   const status = $derived(flow.status);
+  // the card's own rule: not while this window's own import has started and no read says so yet
+  const canContinue = $derived(!!status && importCardView(status, $hub.job).continueOffered);
   const blocked = $derived($writeBlockedReason);
 </script>
 
@@ -50,7 +53,7 @@
 {/snippet}
 
 {#snippet foot()}
-  {#if status?.can_continue}
+  {#if canContinue}
     <WriteButton wide busy={flow.adding} onclick={() => void flow.add()} data-test="folders-add">Add folder…</WriteButton>
     <WriteButton variant="filled" wide busy={flow.starting} onclick={() => void flow.continueImport()}
       data-test="folders-continue">Continue import</WriteButton>

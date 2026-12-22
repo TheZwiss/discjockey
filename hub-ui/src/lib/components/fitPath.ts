@@ -1,4 +1,4 @@
-// The watched folders' path layout (plan library stage 4, I11/I12), shared by Settings → Watched folders, Setup's
+// A path's layout in a row (plan library stage 4, I11/I12), shared by Settings → Watched folders, Setup's
 // "Your existing music" and the To-do page: how a path the engine worded (`path_text`: ~ for home) is cut to the
 // width a row has. The words, marks and numbers of the folders and the import are the engine's (`watched_folders`,
 // `import_status`, the `ImportProgress` event); nothing here makes a fact. Pure.

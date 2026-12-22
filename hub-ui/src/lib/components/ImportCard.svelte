@@ -3,11 +3,13 @@
   // and Setup's "Your existing music": while it runs, its phase line over a live bar with Stop at the card head's
   // end; once stopped, how many files are left; at its end, how many came in. The import starts by itself (D14);
   // this card only follows it. Presentational: `status` is the engine's `import_status` (its state, line, bar and
-  // card tone as sent); `job` is the hub's write job, whose last `ImportProgress` event says the phase between two
-  // reads while this window's own import runs, and whose `stopping` is the window's own state.
+  // card tone, mark tone and stopping as sent); `job` is the hub's write job, whose last `ImportProgress` event says
+  // the phase between two reads while this window's own import runs (`importCardView`, pinned by a table test).
+  // Another process's import is shown as read; Stop ends it by its `job_id` (the flow's `stop`).
   // `oncontinue`: Continue import inside the card (Setup, whose step actions sit in their cards); Settings keeps it in
   // its panel foot instead and passes none.
   import type { ImportStatus, JobSnap } from '$lib/bridge/types';
+  import { importCardView } from './importCardModel';
   import Button from './Button.svelte';
   import ProgressBar from './ProgressBar.svelte';
   import StatusMark from './StatusMark.svelte';
@@ -19,32 +21,27 @@
     starting?: boolean; test?: string;
   } = $props();
 
-  // this window's own running import: its newest event is fresher than the last read
-  const live = $derived(job?.kind === 'import' && job.running ? job.last?.ImportProgress ?? null : null);
-  const line = $derived(live?.text ?? status.state_text ?? '');
-  const share = $derived(live ? live.share : status.share);
-  const stopping = $derived(job?.kind === 'import' && job.running && job.stopping);
+  const view = $derived(importCardView(status, job));
 </script>
 
 <Surface kind="card" label="Import" tone={status.tone} data-test={test} data-kind={status.state}>
   {#snippet header()}
     {#if status.state === 'running' && onstop}
-      <Button size="sm" busy={stopping} busyLabel="Stopping" disabled={stopping} onclick={onstop}
+      <Button size="sm" busy={view.stopping} busyLabel="Stopping" disabled={view.stopping} onclick={onstop}
         data-test="{test}-stop">Stop</Button>
     {/if}
   {/snippet}
   {#if status.state === 'running'}
     <div class="run">
-      <span class="line" data-test="{test}-line">{line}</span>
-      <ProgressBar value={share} pace="live" label={line} />
+      <span class="line" data-test="{test}-line">{view.line}</span>
+      <ProgressBar value={view.share} pace="live" label={view.line} />
     </div>
   {:else}
     <div class="state">
-      {#if status.state === 'done'}<StatusMark tone="good" />{:else if status.state === 'failed'}<StatusMark tone="problem" />
-      {:else}<StatusMark tone="warn" />{/if}
-      <span class="text" data-test="{test}-line">{line}</span>
+      <StatusMark tone={view.markTone} />
+      <span class="text" data-test="{test}-line">{view.line}</span>
     </div>
-    {#if status.can_continue && oncontinue}
+    {#if view.continueOffered && oncontinue}
       <div><WriteButton variant={continueFilled ? 'filled' : 'primary'} size="sm" busy={starting} onclick={oncontinue}
         data-test="{test}-continue">Continue import</WriteButton></div>
     {/if}
