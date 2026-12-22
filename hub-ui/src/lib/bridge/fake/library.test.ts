@@ -554,6 +554,32 @@ describe('the songs without a file of a playlist (views._playlist_songs, wait_of
   });
 });
 
+describe('the order, the search and the share (views.sort_rows, names.search_fold, round(x, 4))', () => {
+  const rows = async (query: string, sort: string | null, prepare: (s: import('./data').FakeState) => void) =>
+    must(await createFakeBridge('normal', { speed: 200, prepare }).library('playlist', 'Hard_Bounce', query, 'all', sort as never)).rows;
+
+  it('sorts a row with no length last, either way', async () => {
+    const none = (s: import('./data').FakeState) => { s.tracks.find((t) => t.track_id === 't1')!.duration_s = 0; };
+    for (const sort of ['length', '-length']) {
+      const lengths = (await rows('', sort, none)).map((r) => r.duration_s);
+      expect(lengths.length, sort).toBeGreaterThan(2);
+      expect(lengths.at(-1), sort).toBe(0);
+      const known = lengths.slice(0, -1);
+      expect(known, sort).toEqual([...known].sort((a, b) => (sort === 'length' ? a - b : b - a)));
+    }
+  });
+
+  it('finds a title as casefold reads it', async () => {
+    const found = await rows('STRASSE', null, (s) => { s.tracks.find((t) => t.track_id === 't1')!.title = 'Straße'; });
+    expect(found.map((r) => r.track_id)).toEqual(['t1']);
+  });
+
+  it('rounds an exact tie in the lossless share to the even place, as Python does (21 of 32)', async () => {
+    const v = must(await createFakeBridge('big', { speed: 200 }).library('playlist', 'Set_06', '', 'all', null));
+    expect(v.summary.lossless_share).toBe(0.6562);
+  });
+});
+
 it('no scene parks a better version on a lossless file or a song without one: the engine checks lossy files only', () => {
   for (const name of [...SCENARIOS, ...Object.keys(pageScenarios())]) {
     const bad = createFakeBridge(name)._ctx.s.tracks

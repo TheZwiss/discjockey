@@ -6,12 +6,13 @@ import type {
   PlaylistOverlap, PlaylistRow, SettingKey, Tone, UndoRow,
 } from '../types';
 import { count } from '../../format';
+import { fold } from './names';
 import { canonicalLink, recognise } from './recognise';
 
 export const PLAYLIST_OFF_LINE = 'switched off · files stay';
-export const PLAYLIST_NOT_READ = 'not read yet';
+const PLAYLIST_NOT_READ = 'not read yet';
 /** words.NEEDS_SETTING_LINE */
-export const NEEDS_SETTING_LINE: Record<SettingKey, string> = { read_liked_music: 'Liked music is off in Settings' };
+const NEEDS_SETTING_LINE: Record<SettingKey, string> = { read_liked_music: 'Liked music is off in Settings' };
 export const TIDY_NO_PLAYLISTS = 'Add a playlist first.';
 
 type Line = { needs_setting?: SettingKey | null; info: PlaylistInfo | null };
@@ -74,20 +75,18 @@ export function overlapCards(overlaps: PlaylistOverlap[], rows: Pick<PlaylistRow
 // ---------- the change half (phase 6, V6.9): the draft's refusals, the change's folders and routes, the confirms ----------
 
 /** playlist_words.FOLDER_* and PLAYLIST_* (the words of the list's rules) */
-export const FOLDER_NEEDED = 'A folder name is needed.';
-export const FOLDER_SLASH = 'A folder name can\'t contain "/".';
-export const FOLDER_PICK_ANOTHER = 'Pick another folder name.';
-export const FOLDER_USED = (folder: string) => `Another playlist already uses the folder ${folder}.`;
+const FOLDER_NEEDED = 'A folder name is needed.';
+const FOLDER_SLASH = 'A folder name can\'t contain "/".';
+const FOLDER_PICK_ANOTHER = 'Pick another folder name.';
+const FOLDER_USED = (folder: string) => `Another playlist already uses the folder ${folder}.`;
 export const PLAYLIST_LISTED = 'This playlist is already in your list.';
-export const PLAYLIST_NOT_FOUND = (name: string) => `None of your playlists is called ${name}.`;
-export const PLAYLIST_TWO = (name: string) => `${name} names more than one of your playlists: say its folder name.`;
-export const PLAYLIST_PLACE = (n: number) => `A place in your playlists goes from 1 to ${n}.`;
-export const PLAYLIST_REMOVE_TITLE = 'Remove this playlist from Discjockey?';
-export const PLAYLIST_REMOVE_LABEL = 'Remove';
-export const LIKED_MUSIC_REF = 'youtube_music:LM';
+const PLAYLIST_NOT_FOUND = (name: string) => `None of your playlists is called ${name}.`;
+const PLAYLIST_TWO = (name: string) => `${name} names more than one of your playlists: say its folder name.`;
+const PLAYLIST_PLACE = (n: number) => `A place in your playlists goes from 1 to ${n}.`;
+const PLAYLIST_REMOVE_TITLE = 'Remove this playlist from Discjockey?';
+const PLAYLIST_REMOVE_LABEL = 'Remove';
+const LIKED_MUSIC_REF = 'youtube_music:LM';
 
-/** names.fold: NFC and casefold. Upper then lower case maps the letters casefold does ("Straße" and "STRASSE" meet). */
-const fold = (s: string) => s.normalize('NFC').toUpperCase().toLowerCase();
 /** playlists_file._name: a folder as the list keeps it. */
 const nameOf = (s: string) => s.normalize('NFC').trim();
 
@@ -183,7 +182,7 @@ export function undoCounts(rows: Pick<UndoRow, 'skip'>[]): [number, number] {
 
 /** What a draft change can be refused with: the engine's words, from `playlists_file.apply` (the fake makes an `add` and
  *  a `rename`, the two the window sends). */
-export type OpResult = { ok: true; lines: PlaylistLine[]; changed: PlaylistLine } | { ok: false; message: string };
+type OpResult = { ok: true; lines: PlaylistLine[]; changed: PlaylistLine } | { ok: false; message: string };
 
 /** playlists_file.apply (and `written`) for an add or a rename on the draft's lines: the lines after the change and the
  *  line it wrote, or the refusal. */

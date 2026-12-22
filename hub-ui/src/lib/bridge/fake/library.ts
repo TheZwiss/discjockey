@@ -7,9 +7,10 @@ import type {
   PlaylistRow, PreviewAction, Quality, Sidebar, TodoGroupKey, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
-import { count, fileAwayWords, foldText, qualityWords } from '../../format';
+import { count, fileAwayWords, qualityWords } from '../../format';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
+import { fold, searchFold } from './names';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm, tracksCount } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
 import { dayMonth } from './limitsWords';
@@ -39,19 +40,16 @@ export function nextDue(t: FakeTrack, quality: Quality, now: Date): string | nul
 export const BAD_FAVOURITES = "That list of favourites isn't one Discjockey can keep.";
 export const BAD_CRATE = "That isn't a folder Discjockey can show or hide.";
 export const BRIEF_WRITE_FAILED = "Discjockey couldn't save that just now. Try again in a moment.";
-export const LIBRARY_VIEWS: readonly LibraryView[] = ['all', 'unlisted', 'playlist', 'folder'];
+const LIBRARY_VIEWS: readonly LibraryView[] = ['all', 'unlisted', 'playlist', 'folder'];
 export const LIBRARY_FILTERS: readonly LibraryFilter[] = ['all', 'lossless', 'good_lossy', 'weak', 'fake', 'upgrade_ready'];
 /** more crates than this under one watched folder: the folder is one row and its crates start hidden (D8) */
-export const CRATE_LIMIT = 25;
+const CRATE_LIMIT = 25;
 const SWITCHED_OFF_TIP = 'Switched off: its files stay, nothing new downloads';   // words.SWITCHED_OFF_TIP
 const AWAY_WORDS: Record<Exclude<FolderState, 'here'>, string> = {
   offline: 'Offline: connect the drive', folder_missing: 'Folder not found' };
 
 // ---------- paths and names ----------
 const nfc = (x: string): string => x.normalize('NFC');
-/** names compare as the disk does: NFC, case ignored (names.fold) */
-export const fold = (x: string): string => nfc(x).toLowerCase();
-const searchFold = (x: string): string => foldText(nfc(x));
 const parent = (p: string): string => p.slice(0, p.lastIndexOf('/')) || '/';
 const base = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
 const within = (p: string, root: string): boolean => p === root || p.startsWith(`${root}/`);
@@ -92,7 +90,7 @@ export type Held = { key: string; t: FakeTrack | null; artist: string; title: st
 export type Read = { read_at: string; held: Held[] };
 /** A playlist's read record (db.playlist_records), derived from the songs that name the playlist: null while it was
  *  never read (`s.unread`, or no song at all), and a read that found nothing (`s.emptyRead`) is a record of no song. */
-export function readOf(s: FakeState, folder: string): Read | null {
+function readOf(s: FakeState, folder: string): Read | null {
   if (s.unread.includes(folder)) return null;
   const held: Held[] = s.tracks.filter((t) => t.playlists.includes(folder))
     .map((t) => ({ key: t.track_id, t, artist: t.artist, title: t.title, duration_s: t.duration_s }));
@@ -146,7 +144,7 @@ function holders(s: FakeState): Map<string, string[]> {
 }
 
 // ---------- crates (views.crates) ----------
-export type CrateGroup = { too_many: boolean; crate_count: number; crates: Crate[] };
+type CrateGroup = { too_many: boolean; crate_count: number; crates: Crate[] };
 /** a sort key that reads numbers as numbers and ignores case ("Set 2" before "Set 10") */
 const natural = (text: string): (string | number)[] => fold(text).split(/([0-9]+)/).map((p, i) => (i % 2 ? Number(p) : p));
 function compareNatural(a: (string | number)[], b: (string | number)[]): number {
@@ -425,7 +423,7 @@ const favouriteAway = (name: string): string =>
   `${name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is away), so it has no place to move to.`;
 
 /** A favourite list operation refused: `unknown_id` (bad_args) or `refused`, with the engine's words. */
-export type FavouriteRefusal = { refusal: 'unknown_id' | 'refused'; message: string };
+type FavouriteRefusal = { refusal: 'unknown_id' | 'refused'; message: string };
 
 /** A favourite's name as the refusals say it (api._scope_namer): the playlist's folder name, else the folder's last part. */
 export function favouriteName(playlists: readonly { folder: string; link: string }[], key: string): string {
@@ -471,7 +469,7 @@ export function editedFavourites(op: FavouritesEdited['op'], stored: readonly st
 }
 
 // ---------- what a row says of its file, its playlists and To-do (views.row_state, row_place, row_playlists, in_todo) ----------
-export const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
+const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
 /** `switchedOff`: the names of the switched-off playlists */
 export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own' | 'playlists'>, switchedOff: readonly string[])
   : Pick<LibraryRow, 'playable' | 'dim' | 'dim_text'> {
@@ -493,10 +491,10 @@ function hasStateToDo(t: FakeTrack | null, asked: ReadonlySet<string>, never: re
   return !!t && !t.hidden && todoListed(t, asked, never) && stateGroup(t) !== null;
 }
 /** views.wait_of: what a song without a file waits as. `t` null: a playlist song with no record yet. */
-export const waitOf = (key: string, t: FakeTrack | null, asked: ReadonlySet<string>): NonNullable<LibraryRow['wait']> =>
+const waitOf = (key: string, t: FakeTrack | null, asked: ReadonlySet<string>): NonNullable<LibraryRow['wait']> =>
   (t && !asked.has(key) && stateGroup(t) === 'not_found' ? 'not_found' : 'waiting');
 /** views.switched_off_names */
-export function switchedOffNames(s: FakeState): string[] {
+function switchedOffNames(s: FakeState): string[] {
   const on = new Set(s.playlists.filter((p) => p.enabled).map((p) => p.folder));
   return s.playlists.map((p) => p.folder).filter((n) => !on.has(n));
 }
@@ -517,20 +515,21 @@ export function inTodo(key: string, t: FakeTrack | null, asked: ReadonlySet<stri
 }
 
 // ---------- the words of one song's details (views.track_words) ----------
-/** words.short_url: the host without "www.", then the start of the path and query; what isn't a URL stays as it is */
+/** words.short_url: the host without "www.", then the start of the path and query, both as the link writes them (Python's
+ *  `urlsplit`, not `new URL`, which encodes and resolves them); what isn't a URL with a host stays as it is */
 export function shortUrl(url: string | null): string | null {
   if (!url) return null;
-  try {
-    const u = new URL(url);
-    if (!u.hostname) return url;
-    const host = u.hostname.replace(/^www\./, '');
-    const rest = `${u.pathname === '/' ? '' : u.pathname}${u.search}`;
-    return rest.length > 9 ? `${host}${rest.slice(0, 9)}…` : `${host}${rest}`;
-  } catch {
-    return url;
-  }
+  const parts = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)([^?#]*)(\?[^#]*)?/i.exec(url);
+  if (!parts) return url;
+  const [, authority, path, query = ''] = parts;
+  const at = authority.slice(authority.lastIndexOf('@') + 1);
+  const name = at.startsWith('[') ? at.slice(1, at.indexOf(']')) : at.split(':')[0];
+  if (!name || authority.includes('[') !== authority.includes(']')) return url;
+  const host = name.toLowerCase().replace(/^www\./, '');
+  const rest = Array.from(`${path === '/' ? '' : path}${query === '?' ? '' : query}`);   // cut by characters, as Python
+  return rest.length > 9 ? `${host}${rest.slice(0, 9).join('')}…` : `${host}${rest.join('')}`;
 }
-export type TrackWordsFacts = Pick<TrackDetail, 'status' | 'path' | 'place' | 'playlists' | 'source_url' | 'source_how' | 'quality'
+type TrackWordsFacts = Pick<TrackDetail, 'status' | 'path' | 'place' | 'playlists' | 'source_url' | 'source_how' | 'quality'
   | 'quality_label' | 'sound_checked' | 'file_state'>;
 export function trackWords(t: TrackWordsFacts) {
   return {
@@ -719,19 +718,25 @@ const SORTS: Record<string, (r: LibraryRow) => Key> = {
   order: (r) => [r.position === null, r.position ?? 0, fold(r.artist), fold(r.title)],
   folder: (r) => [!r.in_playlists, fold(r.folder), fold(r.artist), fold(r.title)],
 };
+/** Python's `round(x, 4)`: the nearer number of four places, an exact tie (an odd count of 32nds) to the even one. */
+export function round4(x: number): number {
+  if (Math.abs((x * 32) % 2) !== 1) return Number(x.toFixed(4));
+  const down = Math.floor(x * 10000);
+  return (down + Math.abs(down % 2)) / 10000;
+}
 type Entry = { row: LibraryRow; t: FakeTrack | null };
 /** a quality filter (and its chip) never holds a file whose sound isn't checked yet, nor a song without a file */
 const matches = (e: Entry, filter: string): boolean => filter === 'all'
   || (e.t !== null && (filter === 'upgrade_ready' ? !!e.t.upgrade : !e.t.unchecked && e.row.quality === filter));
 
-export type LibraryFail = { refused: string };
-/** One view of the library, as `HubApi.library` answers it. A request the engine would refuse (a view it doesn't
- *  know, a playlist or folder view without its key, a filter it doesn't know) comes back as `{refused}`. */
+type LibraryFail = { refused: string };
 /** A song's page on its service, as the row and the details both carry it (the engine: the read's link, else the one
  *  its key gives); the fake gives a song without its own `link` a Spotify one. */
 export const fakeLink = (t: FakeTrack): TrackLink =>
   t.link ?? { url: `https://open.spotify.com/track/${t.track_id}`, label: 'Open in Spotify', service: 'spotify' };
 
+/** One view of the library, as `HubApi.library` answers it. A request the engine would refuse (a view it doesn't
+ *  know, a playlist or folder view without its key, a filter it doesn't know) comes back as `{refused}`. */
 export function libraryOf(s: FakeState, asked_view: string, asked_key: string | null, query: string, filter: string,
   sort: LibrarySort | null): Omit<Library, 'aiff_stopped' | 'actions'> | LibraryFail {
   if (!(LIBRARY_VIEWS as readonly string[]).includes(asked_view)) return { refused: `view must be one of ${LIBRARY_VIEWS.join(', ')}` };
@@ -856,7 +861,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const notLossless = notLosslessOf(by);
   const listed = have.filter((e) => hasStateToDo(e.t, asked, s.never));
   const lossyListed = notLosslessOf(byQuality(listed.map((e) => e.t!)));
-  const summary = { tracks: have.length, lossless_share: counted ? Math.round((by.lossless / counted) * 10000) / 10000 : null,
+  const summary = { tracks: have.length, lossless_share: counted ? round4(by.lossless / counted) : null,
     by_quality: by, upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
     not_lossless: notLossless, to_do: listed.length, not_lossless_in_todo: lossyListed,
     ...toDoWords(lossyListed, notLossless) };
@@ -871,9 +876,13 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   entries = narrow(entries);
   also = also && narrow(also);
   const applied = appliedSort(view, sort);
-  const byOrder = SORTS[applied.replace(/^-/, '')] ?? SORTS.artist;
+  const order = applied.replace(/^-/, '');
+  const byOrder = SORTS[order] ?? SORTS.artist;
   const sign = applied.startsWith('-') ? -1 : 1;
-  const sorted = (list: Entry[]): LibraryRow[] => [...list].sort((a, b) => sign * compare(byOrder(a.row), byOrder(b.row))).map((e) => e.row);
+  // views.sort_rows: by length, a row with no length goes last either way
+  const unknown = (r: LibraryRow): number => (order === 'length' && !(r.duration_s > 0) ? 1 : 0);
+  const sorted = (list: Entry[]): LibraryRow[] => list.map((e) => e.row)
+    .sort((a, b) => unknown(a) - unknown(b) || (unknown(a) ? 0 : sign * compare(byOrder(a), byOrder(b))));
   const rows = sorted(entries);
   const alsoRows = also && sorted(also);
   const empty = gone ? 'gone' as const : rows.length || alsoRows?.length ? null
@@ -906,12 +915,12 @@ export function membersOf(s: FakeState, side: Sidebar): { of: (a: PreviewAction)
       names[`folder:${f.path}`] = f.name;
       return [`folder:${f.path}`];
     }
-    const w = side.watched.filter((x) => path.startsWith(`${x.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
+    const around = foldersAround(side.watched, path);
+    const [w, ...crates] = around;
     if (!w) return [];
-    names[`folder:${w.path}`] = w.name;
-    const crates = w.crates.filter((c) => !c.hidden && path.startsWith(`${c.path}/`)).sort((a, b) => a.path.length - b.path.length);
-    for (const c of crates) names[`folder:${c.path}`] = `${w.name} › ${c.label}`;
-    return [`folder:${w.path}`, ...crates.map((c) => `folder:${c.path}`)];
+    names[w.target] = w.name;
+    for (const c of crates) names[c.target] = `${w.name} › ${c.name}`;
+    return around.map((r) => r.target);
   };
   const of = (a: PreviewAction): string[] => {
     const out = reads.filter((r) => r.keys.has(a.track_id)).map((r) => r.target);

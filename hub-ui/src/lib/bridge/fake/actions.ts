@@ -25,7 +25,7 @@ export function libraryActions(lib: Pick<Library, 'view' | 'key' | 'has_any_file
 }
 
 /** `words.aiff_label` */
-export const aiffLabel = (act: string | null): string => (act === 'rename' ? 'Give it its clean name' : 'Convert to AIFF');
+const aiffLabel = (act: string | null): string => (act === 'rename' ? 'Give it its clean name' : 'Convert to AIFF');
 
 /** The reasons that stop a step the AIFF card still explains (`aiff_plan.BLOCKED`). */
 const AIFF_WHY: Record<string, string> = {
@@ -42,7 +42,7 @@ export function aiffBlockedText(why_not: string | null, act: string | null, rb_s
   return why && `${why}, so Discjockey can't point your track at the new name.`;
 }
 
-export type ActionsDetail = Pick<TrackDetail, 'track_id' | 'status' | 'file_state' | 'decision' | 'aiff' | 'missing' | 'in_todo'
+type ActionsDetail = Pick<TrackDetail, 'track_id' | 'status' | 'file_state' | 'decision' | 'aiff' | 'missing' | 'in_todo'
   | 'hidden' | 'upgrade'>;
 
 /** Convert or Rename for a file that is there, when the step can run or waits for a reason the card explains. */

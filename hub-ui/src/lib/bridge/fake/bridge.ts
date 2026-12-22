@@ -14,10 +14,11 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
+import { fold } from './names';
 import { numberPlan } from './plan';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
@@ -849,7 +850,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return ok({
         greeting: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
         read_status: readStatus(s),
-        tiles: { lossless: { share: inPl.length ? lossless / inPl.length : null, lossless, total: inPl.length,
+        tiles: { lossless: { share: inPl.length ? round4(lossless / inPl.length) : null, lossless, total: inPl.length,
           by_quality: byQuality(inPl) }, qobuz_today: budget(s), still_to_load: stillToLoad(),
           account_today: cards(s).find((c) => c.set_up) ?? null },
         ready: s.previewRead ? { counts: p.counts, actions: p.actions, ...dashboardEstimate(p.estimate) } : null,
@@ -860,7 +861,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         folders: s.playlists.map((pl) => {
           const ts = s.tracks.filter((t) => t.in_playlists && t.folder === pl.folder);
           return { folder: pl.folder, tracks: ts.length, by_quality: byQuality(ts),
-            lossless_share: ts.length ? ts.filter((t) => qualityOf(t) === 'lossless').length / ts.length : null };
+            lossless_share: ts.length ? round4(ts.filter((t) => qualityOf(t) === 'lossless').length / ts.length) : null };
         }),
         last_runs: s.runs.slice(0, 30).map(summary), has_more_runs: s.runs.length > 30,
         next_checks: p.counts.weekly_checks,
@@ -1778,7 +1779,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         if (!likedOn(s)) return finish(false, null, 'setting_off', LIKED_OFF);
         if (s.playlists.some((p) => isLikedLink(p.link))) return finish(false, null, 'exists', LIKED_LISTED);
         let folder = LIKED_FOLDER;
-        for (let n = 2; s.playlists.some((p) => p.folder.toLowerCase() === folder.toLowerCase()); n++) folder = `${LIKED_FOLDER}_${n}`;
+        for (let n = 2; s.playlists.some((p) => fold(p.folder) === fold(folder)); n++) folder = `${LIKED_FOLDER}_${n}`;
         s.playlists = [...s.playlists, { folder, link: LIKED_LINK, enabled: true,
           info: { name: 'Liked music', owner_name: 'You', yours: true, collaborative: false, readable: true,
             image_url: null, track_count: 312, hint: hintOf('youtube_music') } }];
@@ -1962,12 +1963,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!l.folder?.trim()) return 'Every playlist needs a folder name.';
       // the real rules (config._check_folder, after the name is trimmed)
       const name = l.folder.trim().normalize('NFC');
-      if (name.toLowerCase() === 'not_lossless') return `"${name}" is reserved, pick another folder name.`;
+      if (fold(name) === 'not_lossless') return `"${name}" is reserved, pick another folder name.`;
       if (/[/\\:]/.test(name)) return 'Folder names cannot contain / \\ or :';
       if (name.startsWith('.')) return 'Folder names cannot start with a dot.';
       if (name.length > 100) return 'The folder name is longer than 100 characters.';
-      if (names.has(name.toLowerCase())) return `Two playlists use the folder ${name}.`;
-      names.add(name.toLowerCase());
+      if (names.has(fold(name))) return `Two playlists use the folder ${name}.`;
+      names.add(fold(name));
     }
     return null;
   }

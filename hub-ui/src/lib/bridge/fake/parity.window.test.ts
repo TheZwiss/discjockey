@@ -80,7 +80,9 @@ const ENGINE_ONLY_FNS = new Set([
   // the column reads a row's `around`, CrateSwitches `search_words` and `too_many_text`
   'folders_around', 'crate_search_words', 'crates_too_many_note',
   // the cutoff card as one phrase (V6.1, FX1-E1b): the engine joins it; the window shows the card (`cutoff`)
-  'cutoff_text']);
+  'cutoff_text',
+  // how names and searches compare (names.py): the window compares none, it sends the query
+  'fold', 'search_fold']);
 
 /** Cases where the engine's rule differs from the window's. */
 // `order` asked outside a playlist is `artist`: the window never asks it there (its columns have no `#`)

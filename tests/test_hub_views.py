@@ -2581,6 +2581,8 @@ def test_a_folder_is_named_apart_when_another_watched_folder_has_its_name_case_a
     # the Library's own name counts: an import folder called Library is told from it
     clash = WatchedFolder(5, Path("/Volumes/Drive/library"), "import")
     assert views.folder_named_apart([lib, clash], clash) and views.folder_named_apart([lib, clash], lib)
+    # "case aside" as the disk reads names (names.fold), not lower case alone
+    assert views.named_apart(["Straße", "STRASSE"], "Straße")
     # the same rule gives `label_text`
     out = views.watched_folders(rows, {}, {}, {}, [], 0, False, None, HOME)
     assert [r["label_text"] for r in out["folders"]] == [

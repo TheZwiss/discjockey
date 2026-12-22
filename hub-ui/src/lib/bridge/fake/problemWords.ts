@@ -10,7 +10,7 @@ type Goto = ProblemAction['goto'];
 // the sentences that head a message of their own, or are a headline and a message at once (words.py, ops.py,
 // playlist_words.py, outcomes.py, report.py): every fake maker of one takes it from here
 export const STOPPED = 'Stopped. Nothing was left half-done.';
-export const TRACK_CHANGED = 'This track changed in the meantime.';
+const TRACK_CHANGED = 'This track changed in the meantime.';
 /** api.HubApi._entry: a read of a song the records no longer hold (kind `changed`; a write's job says `CHANGED`) */
 export const TRACK_GONE = 'This track is not in your library any more.';
 /** `ops.CHANGED`: what a write on a song that is gone or not as it was answers */
@@ -94,7 +94,7 @@ export function problemTitle(kind: string, message: string | null, service: Play
   return TITLES[kind as ProblemKind] ?? TITLES.crashed;
 }
 
-export function problemAction(kind: string, service: PlaylistService | null): ProblemAction | null {
+function problemAction(kind: string, service: PlaylistService | null): ProblemAction | null {
   if (service && (kind === 'not_set_up' || kind === 'login_expired')) {
     const goto = SERVICE_SETTINGS[service];
     return goto ? { label: `Connect ${PLAYLIST_SERVICE_NAMES[service]} →`, goto } : null;

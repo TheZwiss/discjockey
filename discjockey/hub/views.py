@@ -3483,7 +3483,7 @@ def named_apart(names: Iterable[str], name: str) -> bool:
     """Another folder in `names` (every watched folder's name, `name`'s own among them) has the same name, case aside:
     then its short path is said with it. The one rule behind `label_text`, the row of the folders and the removal
     question."""
-    return sum(n.lower() == name.lower() for n in names) > 1
+    return sum(fold(n) == fold(name) for n in names) > 1
 
 
 def folder_named_apart(folders: Iterable[WatchedFolder], folder: WatchedFolder) -> bool:

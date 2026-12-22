@@ -24,6 +24,7 @@ import {
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
+import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
@@ -80,6 +81,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   track_words: trackWords,
   source_how_text: sourceHowWords,
   short_url: shortUrl,
+  // names compared (names.py)
+  fold,
+  search_fold: searchFold,
   // the sidebar's rows (V6.1/V6.2, E1c1): the tooltips and what a Favourite says of its row
   playlist_tip: playlistTip,
   watched_tip: watchedTip,

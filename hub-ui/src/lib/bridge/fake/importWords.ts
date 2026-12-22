@@ -4,6 +4,7 @@
 import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, RemovalPreview, SettingsRowLine, UnreadableFile, WatchedFolderRow,
   WatchedFolders } from '../types';
 import { OFFLINE_WORDS } from '../../format';
+import { fold } from './names';
 import { shortPath } from './settingsWords';
 
 /** A watched folder's row when the folder isn't found (moved, renamed or deleted; the row keeps its ×). */
@@ -136,7 +137,7 @@ function folderMark(state: WatchedFolderRow['state']): WatchedFolderRow['tone'] 
 }
 /** Two watched folders may share a name (case apart); then the short path tells them apart. */
 const sharesName = (f: Pick<WatchedFolderRow, 'id' | 'name'>, all: Pick<WatchedFolderRow, 'id' | 'name'>[]): boolean =>
-  all.some((o) => o.id !== f.id && o.name.toLowerCase() === f.name.toLowerCase());
+  all.some((o) => o.id !== f.id && fold(o.name) === fold(f.name));
 /** The folder as a sentence names it (words.folder_label). */
 const folderLabel = (name: string, path: string, shared: boolean, home: string): string =>
   (shared ? `${name} (${shortPath(path, home)})` : name);

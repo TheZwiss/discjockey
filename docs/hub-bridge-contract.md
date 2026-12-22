@@ -132,7 +132,7 @@ Shape: `Sidebar` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey h
 `playlists` has every line of `playlists.txt` in file order, switched-off ones too (`#off#` lines). Its `songs` are the
 distinct songs of the playlist's read record (the last successful read of it, kept per playlist in `library.db`; a token
 resolves through a song's key or alias); a read that found no song is a record of 0 songs, not `null`, which is a playlist
-never read. `library_folders` are the `Library/` folders with files that no line uses (case and accents ignored, as the
+never read. `library_folders` are the `Library/` folders with files that no line uses (case and Unicode form ignored, as the
 disk does). A file belongs to the folder it sits in, not to its song's folder: a file outside its song's folder counts
 where it is, and a folder holding only the user's own files has its row. So every `files` (a Library folder's, a watched
 folder's, a crate's) is the length of the `rows` of the view it opens, as are `all_tracks`, `not_in_playlist` and a
