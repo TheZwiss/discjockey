@@ -1,26 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import type { Favourite, Sidebar, SidebarCrate } from '../bridge/types';
-import { NOT_IN_PLAYLIST } from '../bridge/types';
+import { sidebarRows } from '../bridge/fake/library';
+import type { Crate, Sidebar } from '../bridge/types';
 import { parseHash } from '../router';
 import {
   EDGE_TIP, HANDOFF, browserList, currentTarget, edgeValueText, filterText, fold, highlightOf, matchName, moveHighlight,
-  playlistTip, rowByKey, rowId, searchTracksHref, sortTip, toggleClosed,
+  rowByKey, rowId, searchTracksHref, sortTip, toggleClosed,
   LANDING_TEXT, crateShownValue, dropIndex, inDropZone, dropSpring, favouriteOf, favouriteRow, favouritesIn, folderHref, menuFor,
   moveKey, nameParts, playCall, revealPath, watchedFoldKey, type CollectionRow, type FolderRow, foldersAround, noMatch,
 } from './browserModel';
-import type { Crate, WatchedEntry } from '../bridge/types';
 
-const side = {
-  todo: 3, all_tracks: 120, not_in_playlist: 4, limits_warning: false, favourites: [], watched: [],
-  playlists: [
-    { name: 'Peak_Time', ref: 'a', service: 'spotify', enabled: true, songs: 10 },
-    { name: 'Hard_Bounce', ref: 'b', service: 'qobuz', enabled: true, songs: 7 },
-    { name: 'acid_Nights', ref: 'c', service: 'spotify', enabled: false, songs: 2 },
-    { name: 'Bouncy', ref: 'd', service: null, enabled: true, songs: 0 },
-  ],
-  library_folders: [{ path: 'Library/Old_Sets', name: 'Old_Sets', files: 5 },
-    { path: 'Library/Bounce_Dumps', name: 'Bounce_Dumps', files: 3 }],
-} as unknown as Sidebar;
+type Bare = Parameters<typeof sidebarRows>;
+/** A sidebar as the engine sends it: bare rows with what each says and offers (the fake's mirror of
+ *  views.sidebar_rows), the pinned keys resolved. */
+const sent = (watched: Bare[1] = [], pinned: string[] = [], playlists: Bare[0] = PLAYLISTS): Sidebar => {
+  const { targets, ...rows } = sidebarRows(playlists, watched, LIBRARY_FOLDERS, pinned);
+  return { todo: 3, all_tracks: 120, not_in_playlist: 4, limits_warning: false, ...rows,
+    favourites: pinned.map((key) => ({ key, ...targets.get(key)! })) } as unknown as Sidebar;
+};
+const PLAYLISTS: Bare[0] = [
+  { name: 'Peak_Time', ref: 'a', service: 'spotify', enabled: true, songs: 10 },
+  { name: 'Hard_Bounce', ref: 'b', service: 'qobuz', enabled: true, songs: 7 },
+  { name: 'acid_Nights', ref: 'c', service: 'spotify', enabled: false, songs: 2 },
+  { name: 'Bouncy', ref: 'd', service: null, enabled: true, songs: 0 },
+];
+const LIBRARY_FOLDERS: Bare[2] = [{ path: 'Library/Old_Sets', name: 'Old_Sets', files: 5 },
+  { path: 'Library/Bounce_Dumps', name: 'Bounce_Dumps', files: 3 }];
+const side = sent();
 const list = (o: Partial<{ query: string; az: boolean; closed: string[] }> = {}) =>
   browserList({ side, query: '', az: false, closed: [], ...o });
 
@@ -47,21 +52,17 @@ describe('browserList without a filter', () => {
     expect(l.targets).toEqual([]);
   });
 
-  it('keeps a switched-off playlist in place, with its words in the tooltip', () => {
+  it('keeps a switched-off playlist in place, dimmed and saying why as the engine sent it', () => {
     const off = list().sections[1].rows[2];
-    expect(off).toMatchObject({ kind: 'playlist', enabled: false });
-    expect(off.tip).toBe('acid_Nights\nSpotify playlist · 2 songs\nSwitched off: its files stay, nothing new downloads');
-    expect(playlistTip(side.playlists[3])).toBe('Bouncy\n0 songs');
-    expect(playlistTip({ ...side.playlists[1], songs: 1 })).toBe('Hard_Bounce\nQobuz playlist · 1 song');
-    expect(playlistTip({ ...side.playlists[1], service: 'soundcloud', songs: 1 })).toBe('Hard_Bounce\nSoundCloud playlist · 1 song');
-    expect(playlistTip({ ...side.playlists[1], service: 'youtube_music', songs: 2 })).toBe('Hard_Bounce\nYouTube Music playlist · 2 songs');
+    expect(off).toMatchObject({ kind: 'playlist', enabled: false, dim: true, dim_text: 'switched off', away_text: null,
+      tip_text: side.playlists[2].tip_text });
+    expect(list().sections[1].rows[0]).toMatchObject({ dim: false, dim_text: null });
   });
 
-  it('gives a playlist never read no count, and says so', () => {
-    const never = { ...side.playlists[0], songs: null };
-    const r = browserList({ side: { ...side, playlists: [never] }, query: '', az: false, closed: [] }).sections[1].rows[0];
+  it('gives a playlist never read no count', () => {
+    const never = sent([], [], [{ ...PLAYLISTS[0], songs: null }]);
+    const r = browserList({ side: never, query: '', az: false, closed: [] }).sections[1].rows[0];
     expect(r.count).toBeNull();
-    expect(r.tip).toBe('Peak_Time\nSpotify playlist · not read yet');
   });
 
   it('hides Not in a playlist at 0 and sections with no rows', () => {
@@ -76,7 +77,7 @@ describe('browserList without a filter', () => {
 
   it('folds a section by its key, still with its head', () => {
     const s = list({ closed: ['playlists'] }).sections[1];
-    expect(s).toMatchObject({ key: 'playlists', open: false, foldable: true, count: 4 });
+    expect(s).toMatchObject({ key: 'playlists', open: false, locked: false, count: 4 });
     expect(toggleClosed(['playlists'], 'playlists')).toEqual([]);
     expect(toggleClosed([], 'folders')).toEqual(['folders']);
   });
@@ -97,7 +98,7 @@ describe('browserList while filtering', () => {
   it('matches a case-folded substring, each match once, views and Favourites aside, folded sections open', () => {
     const l = list({ query: 'BOU', closed: ['playlists', 'folders'] });
     expect(l.views).toEqual([]);
-    expect(l.sections.map((s) => [s.key, s.open, s.foldable, s.count])).toEqual([['playlists', true, false, null], ['folders', true, false, null]]);
+    expect(l.sections.map((s) => [s.key, s.open, s.locked, s.count])).toEqual([['playlists', true, true, null], ['folders', true, true, null]]);
     expect(l.sections[0].rows.map((r) => r.name)).toEqual(['Hard_Bounce', 'Bouncy']);
     expect(l.sections[1].rows.map((r) => r.name)).toEqual(['Bounce_Dumps']);
     expect(l.targets).toEqual(['playlist:b', 'playlist:d', 'folder:Library/Bounce_Dumps', HANDOFF]);
@@ -204,19 +205,18 @@ describe('the current row', () => {
   });
   it('puts the pill on the first line of a repeated ref, whose row has the plain key', () => {
     const twice = { ...side, playlists: [side.playlists[0], { ...side.playlists[0], name: 'Peak_Time_2' }] };
-    const l = browserList({ side: twice, query: '', az: false, closed: [], current: currentTarget(twice, pl('Peak_Time')) });
+    const l = browserList({ side: twice, query: '', az: false, closed: [] }, currentTarget(twice, pl('Peak_Time')));
     const rows = l.sections[1].rows;
     expect(l.on).toBe(rows[0].key);
     expect(rows[1].key).not.toBe(rows[0].key);
   });
   it('puts the pill on the topmost shown row: the favourite, else its own row below', () => {
-    const fav = { ...side, favourites: [{ key: 'playlist:b', kind: 'playlist' as const, name: 'Hard_Bounce',
-      service: 'qobuz' as const, enabled: true, count: 7, path: null, state: 'here' as const }] } as Sidebar;
-    const at = (closed: string[]) => browserList({ side: fav, query: '', az: false, closed, current: 'playlist:b' }).on;
+    const fav = sent([], ['playlist:b']);
+    const at = (closed: string[]) => browserList({ side: fav, query: '', az: false, closed }, 'playlist:b').on;
     expect(at([])).toBe('fav:playlist:b');
     expect(at(['favourites'])).toBe('playlist:b');
     expect(at(['favourites', 'playlists'])).toBeNull();
-    expect(browserList({ side: fav, query: '', az: false, closed: [], current: 'view:all' }).on).toBe('view:all');
+    expect(browserList({ side: fav, query: '', az: false, closed: [] }, 'view:all').on).toBe('view:all');
   });
 });
 
@@ -244,20 +244,22 @@ describe('ids and words', () => {
 
 // ---------- step B: watched folders with crates, Favourites, the menu, the drag ----------
 const RB = '/Users/you/Music/Rekordbox Library';
-const crate = (path: string, label: string, files: number, o: Partial<Crate> = {}) => ({
+const crate = (path: string, label: string, files: number, o: Partial<Crate> = {}): Crate => ({
   path: `${RB}/${path}`, label, name: path.split('/').pop()!, tip: `Rekordbox Library › ${path.split('/').join(' › ')}`,
-  files, hidden: false, has_crates: false, ...o }) as SidebarCrate;
-const rekordbox = { path: RB, name: 'Rekordbox Library', place: '~/Music/Rekordbox Library', files: 1240,
+  files, hidden: false, has_crates: false, search_words: '', ...o });
+const rekordbox: Bare[1][number] = { path: RB, name: 'Rekordbox Library', place: '~/Music/Rekordbox Library', files: 1240,
   state: 'here', too_many: false, crate_count: 4, crates: [
     crate('Old Sets/Bounce', 'Bounce · Old Sets', 4), crate('Edits', 'Edits', 3, { hidden: true }),
-    crate('DJ/Hardtechno', 'Hardtechno', 9, { has_crates: true }), crate('DJ/Hardtechno/2019', 'Hardtechno › 2019', 4)] } as WatchedEntry;
-const albums = { path: '/Volumes/Example Drive/Albums', name: 'Albums', place: 'Example Drive › Albums',
+    crate('DJ/Hardtechno', 'Hardtechno', 9, { has_crates: true }), crate('DJ/Hardtechno/2019', 'Hardtechno › 2019', 4)] };
+const albums: Bare[1][number] = { path: '/Volumes/Example Drive/Albums', name: 'Albums', place: 'Example Drive › Albums',
   files: 312, state: 'here', too_many: true, crate_count: 30, crates: Array.from({ length: 30 }, (_, i) => ({
     path: `/Volumes/Example Drive/Albums/A/Album ${i + 1}`, label: `Album ${i + 1}`, name: `Album ${i + 1}`,
-    tip: `Albums › A › Album ${i + 1}`, files: 1, hidden: true, has_crates: false })) } as WatchedEntry;
-const vinyl = { path: '/Volumes/Vinyl Drive/Vinyl Rips', name: 'Vinyl Rips', place: 'Vinyl Drive › Vinyl Rips',
-  files: 6, state: 'offline', too_many: false, crate_count: 0, crates: [] } as unknown as WatchedEntry;
-const full = { ...side, watched: [albums, rekordbox, vinyl] };
+    tip: `Albums › A › Album ${i + 1}`, files: 1, hidden: true, has_crates: false, search_words: 'A' })) };
+const VINYL = '/Volumes/Vinyl Drive/Vinyl Rips';
+const vinyl: Bare[1][number] = { path: VINYL, name: 'Vinyl Rips', place: 'Vinyl Drive › Vinyl Rips', files: 6,
+  state: 'offline', too_many: false, crate_count: 0, crates: [] };
+const WATCHED = [albums, rekordbox, vinyl];
+const full = sent(WATCHED);
 const folders = (o: Partial<{ query: string; closed: string[]; shown: Record<string, boolean> }> = {}) => {
   const l = browserList({ side: full, query: '', az: false, closed: [], ...o });
   return l.sections.find((x) => x.key === 'folders')!.rows as FolderRow[];
@@ -265,13 +267,13 @@ const folders = (o: Partial<{ query: string; closed: string[]; shown: Record<str
 
 describe('watched folders and their crates', () => {
   it('lists each watched folder, its shown crates indented under it, then the Library folders', () => {
-    expect(folders().map((r) => [r.name, r.folder, r.indent, r.lead])).toEqual([
-      ['Albums', 'watched', false, 'folder'],
-      ['Rekordbox Library', 'watched', false, 'folder'],
-      ['Bounce · Old Sets', 'crate', true, 'none'], ['Hardtechno', 'crate', true, 'none'],
-      ['Hardtechno › 2019', 'crate', true, 'none'],
-      ['Vinyl Rips', 'watched', false, 'warn'],
-      ['Old_Sets', 'library', false, 'folder'], ['Bounce_Dumps', 'library', false, 'folder']]);
+    expect(folders().map((r) => [r.name, r.indent, r.lead])).toEqual([
+      ['Albums', false, 'folder'],
+      ['Rekordbox Library', false, 'folder'],
+      ['Bounce · Old Sets', true, 'none'], ['Hardtechno', true, 'none'],
+      ['Hardtechno › 2019', true, 'none'],
+      ['Vinyl Rips', false, 'warn'],
+      ['Old_Sets', false, 'folder'], ['Bounce_Dumps', false, 'folder']]);
   });
   it('gives a chevron only to a folder whose crates show; too many is one row without one', () => {
     const rows = folders();
@@ -281,7 +283,7 @@ describe('watched folders and their crates', () => {
   });
   it('shows a crate switched on under a folder with too many', () => {
     const on = { ...albums, crates: albums.crates.map((c, i) => (i === 3 ? { ...c, hidden: false } : c)) };
-    const l = browserList({ side: { ...side, watched: [on] }, query: '', az: false, closed: [] });
+    const l = browserList({ side: sent([on]), query: '', az: false, closed: [] });
     const rows = l.sections.find((x) => x.key === 'folders')!.rows as FolderRow[];
     expect(rows.slice(0, 2).map((r) => r.name)).toEqual(['Albums', 'Album 4']);
     expect(rows[0].fold?.open).toBe(true);
@@ -305,13 +307,19 @@ describe('watched folders and their crates', () => {
     expect(folderHref('Library/Old_Sets')).toBe('#/library/folder/Library%2FOld_Sets');
     expect(parseHash(folderHref(`${RB}/DJ/Hardtechno`)).params.folder).toBe(`${RB}/DJ/Hardtechno`);
   });
-  it('words each folder row (I7): place and count, what is hidden, an away drive, too many', () => {
+  it('says on each folder row what the engine sent with its collection', () => {
     const rows = folders();
-    expect(rows.find((r) => r.name === 'Rekordbox Library')!.tip).toBe('~/Music/Rekordbox Library\n1,240 tracks · 3 of 4 folders shown');
-    expect(rows.find((r) => r.name === 'Vinyl Rips')!.tip).toBe('Vinyl Drive › Vinyl Rips\n6 tracks\nOffline: connect the drive');
-    expect(rows.find((r) => r.name === 'Albums')!.tip).toBe('Example Drive › Albums\n312 tracks\n30 folders with music: choose which to show in Settings → Watched folders');
-    expect(rows.find((r) => r.name === 'Hardtechno › 2019')!.tip).toBe('Rekordbox Library › DJ › Hardtechno › 2019\n4 tracks');
-    expect(rows.find((r) => r.name === 'Old_Sets')!.tip).toBe('Library › Old_Sets\n5 tracks · no playlist uses it');
+    const row = (n: string) => rows.find((r) => r.name === n)!;
+    expect(row('Rekordbox Library')).toMatchObject({ tip_text: full.watched[1].tip_text, away_text: null, dim: false });
+    expect(row('Hardtechno')).toMatchObject({ tip_text: full.watched[1].crates[2].tip_text, away_text: null });
+    expect(row('Old_Sets').tip_text).toBe(full.library_folders[0].tip_text);
+    expect(row('Vinyl Rips')).toMatchObject({ tip_text: full.watched[2].tip_text, away_text: 'Offline: connect the drive' });
+  });
+  it('says a crate is away with its watched folder, without a lead of its own', () => {
+    const gone = sent([{ ...rekordbox, state: 'folder_missing' }]);
+    const rows = browserList({ side: gone, query: '', az: false, closed: [] }).sections.find((x) => x.key === 'folders')!.rows;
+    expect(rows.slice(0, 2).map((r) => [r.name, r.lead, r.away_text])).toEqual([
+      ['Rekordbox Library', 'warn', 'Folder not found'], ['Bounce · Old Sets', 'none', 'Folder not found']]);
   });
 });
 
@@ -319,10 +327,10 @@ describe('the filter over crates', () => {
   it('finds hidden crates and those of a folder with too many, under their watched folder as context', () => {
     const rows = folders({ query: 'album 1' });
     expect(rows.slice(0, 3).map((r) => [r.name, r.context])).toEqual([['Albums', true], ['Album 1', false], ['Album 10', false]]);
-    expect(rows[1].tip).toBe('Albums › A › Album 1\n1 track\nNot in the sidebar: Albums has 30 folders with music');
+    expect(rows[1].tip_text).toBe(full.watched[0].crates[0].tip_text);
     const edits = folders({ query: 'edits' });
     expect(edits.map((r) => [r.name, r.context, r.crate?.hidden ?? null])).toEqual([['Rekordbox Library', true, null], ['Edits', false, true]]);
-    expect(edits[1].tip).toContain('\nHidden from the sidebar: Settings brings it back');
+    expect(edits[1].tip_text).toContain('\nHidden from the sidebar: Settings brings it back');
   });
   it('never makes a context row a target; a watched folder whose own name matches is one', () => {
     const l = browserList({ side: full, query: 'edits', az: false, closed: [] });
@@ -347,21 +355,15 @@ describe('a name in pieces', () => {
 });
 
 describe('Favourites', () => {
-  const favs = { ...full, favourites: [
-    { key: 'playlist:b', kind: 'playlist' as const, name: 'Hard_Bounce', service: 'qobuz' as const, enabled: true, count: 7,
-      path: null, state: 'here' as const },
-    { key: `folder:${RB}/DJ/Hardtechno`, kind: 'folder' as const, name: 'Hardtechno', service: null, enabled: true,
-      count: 9, path: `${RB}/DJ/Hardtechno`, state: 'here' as const },
-    { key: 'folder:/Volumes/Vinyl Drive/Vinyl Rips', kind: 'folder' as const, name: 'Vinyl Rips', service: null,
-      enabled: true, count: 6, path: '/Volumes/Vinyl Drive/Vinyl Rips', state: 'offline' as const }] } as Sidebar;
+  const favs = sent(WATCHED, ['playlist:b', `folder:${RB}/DJ/Hardtechno`, `folder:${VINYL}`]);
   it('lists them in the stored order, a pinned crate with the folder outline, an away one with the "!"', () => {
     const rows = browserList({ side: favs, query: '', az: false, closed: [] }).sections[0].rows;
     expect(rows.map((r) => [r.key, r.target, r.lead, r.indent, r.count])).toEqual([
       ['fav:playlist:b', 'playlist:b', 'service', false, 7],
       [`fav:folder:${RB}/DJ/Hardtechno`, `folder:${RB}/DJ/Hardtechno`, 'folder', false, 9],
-      ['fav:folder:/Volumes/Vinyl Drive/Vinyl Rips', 'folder:/Volumes/Vinyl Drive/Vinyl Rips', 'warn', false, 6]]);
-    expect(rows[1].tip).toBe('Rekordbox Library › DJ › Hardtechno\n9 tracks');
-    expect(rows[2].tip).toContain('Offline: connect the drive');
+      [`fav:folder:${VINYL}`, `folder:${VINYL}`, 'warn', false, 6]]);
+    expect(rows.map((r) => [r.tip_text, r.away_text, r.dim_text]))
+      .toEqual(favs.favourites.map((f) => [f.tip_text, f.away_text, f.dim_text]));
     expect(rows[0].href).toBe('#/library/playlist/Hard_Bounce');
   });
   it('steps aside while filtering', () => {
@@ -374,11 +376,18 @@ describe('Favourites', () => {
       [`folder:${RB}/DJ/Hardtechno/2019`, 'Hardtechno › 2019', 4, 'here'], ['playlist:b', 'Hard_Bounce', 7, 'here'],
       ['playlist:a', 'Peak_Time', 10, 'here'], ['folder:Library/Old_Sets', 'Old_Sets', 5, 'here']]);
     expect(favouritesIn(favs, null)).toBe(favs.favourites);
-    expect(favouriteOf(full, 'folder:/Volumes/Vinyl Drive/Vinyl Rips')).toMatchObject({ name: 'Vinyl Rips', state: 'offline' });
     expect(favouriteOf(full, 'view:all')).toBeNull();
   });
+  it('makes a pin not read back yet as the engine then sends it, but for a hidden crate\'s "Hidden" line', () => {
+    const crates = full.watched.flatMap((w) => w.crates);
+    for (const r of [...full.playlists, ...full.library_folders, ...full.watched, ...crates]) {
+      const [engine] = sent(WATCHED, [r.target]).favourites;
+      const hidden = 'hidden' in r && r.hidden;
+      expect(favouriteOf(full, r.target), r.target).toEqual(hidden ? { ...engine, tip_text: r.tip_text } : engine);
+    }
+  });
   it('makes the full sidebar\'s shortcuts from the same rows', () => {
-    const r = favouriteRow(favs.favourites[0], favs);
+    const r = favouriteRow(favs.favourites[0]);
     expect(r).toMatchObject({ name: 'Hard_Bounce', href: '#/library/playlist/Hard_Bounce', lead: 'service' });
   });
   it('has its landing row\'s words', () => {
@@ -435,11 +444,9 @@ describe('the right-click menu', () => {
   it('offers Show in sidebar on a hidden crate the filter found, and no Hide on a favourite', () => {
     const edits = folders({ query: 'edits' })[1];
     expect(words(edits)).toEqual(['Open', 'Play', 'Add to favourites', 'Show in sidebar', 'Show in Finder']);
-    const fav = favouriteRow({ key: `folder:${RB}/DJ/Hardtechno`, kind: 'folder', name: 'Hardtechno', service: null,
-      enabled: true, count: 9, path: `${RB}/DJ/Hardtechno`, state: 'here' } as Favourite, full);
+    const fav = favouriteRow(favouriteOf(full, `folder:${RB}/DJ/Hardtechno`)!);
     expect(words(fav, [fav.target])).toEqual(['Open', 'Play', 'Remove from favourites', 'Show in Finder']);
-    const away = favouriteRow({ key: 'folder:/Volumes/Vinyl Drive/Vinyl Rips', kind: 'folder', name: 'Vinyl Rips', service: null,
-      enabled: true, count: 6, path: '/Volumes/Vinyl Drive/Vinyl Rips', state: 'offline' } as Favourite, full);
+    const away = favouriteRow(favouriteOf(full, `folder:${VINYL}`)!);
     expect(words(away, [away.target])).toEqual(['Open', 'Play', 'Remove from favourites']); // nothing to show while away
   });
   it('saves only an override that differs from the default', () => {
@@ -456,31 +463,6 @@ describe('the right-click menu', () => {
     expect(revealPath(byName('Old_Sets'))).toBe('Library/Old_Sets');
     expect(revealPath(byName('Hardtechno'))).toBe(`${RB}/DJ/Hardtechno`);
     expect(revealPath(byName('Rekordbox Library'))).toBe(RB);
-  });
-});
-
-describe('browserList with a folder twice in the sidebar', () => {
-  const twice = {
-    ...side,
-    library_folders: [{ path: 'Library/Powertrance', name: 'Powertrance', files: 4 },
-      { path: 'Library/Powertrance', name: 'Powertrance', files: 4 }],
-    watched: [{ path: 'Library/Powertrance', name: 'Powertrance', place: 'in Library', files: 4, state: 'here', crates: [] } as never],
-    favourites: [{ key: 'folder:Library/Powertrance', kind: 'folder', name: 'Powertrance', service: null, enabled: true,
-      count: 4, path: 'Library/Powertrance', state: 'here' },
-    { key: 'folder:Library/Powertrance', kind: 'folder', name: 'Powertrance', service: null, enabled: true,
-      count: 4, path: 'Library/Powertrance', state: 'here' }],
-  } as unknown as Sidebar;
-  it('draws each key once in every section (a keyed list would crash on it)', () => {
-    for (const query of ['', 'power']) {
-      const l = browserList({ side: twice, query, az: false, closed: [] });
-      for (const s of l.sections) {
-        const keys = s.rows.map((r) => r.key);
-        expect(new Set(keys).size, `${s.key} (${query})`).toBe(keys.length);
-      }
-    }
-    const folders = browserList({ side: twice, query: '', az: false, closed: [] }).sections.find((s) => s.key === 'folders')!;
-    expect(folders.rows.filter((r) => r.key === 'folder:Library/Powertrance')).toHaveLength(1);
-    expect(folders.rows[0]).toMatchObject({ folder: 'watched' });
   });
 });
 

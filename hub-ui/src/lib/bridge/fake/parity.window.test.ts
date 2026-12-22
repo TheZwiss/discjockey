@@ -4,15 +4,14 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
-  watchedTip } from '../../shell/browserModel';
+import { favouriteOf, favouriteRow, foldersAround, revealPath } from '../../shell/browserModel';
 import { crateItems, tooManyText } from '../../../pages/settings/cratesModel';
 import { navTip } from '../../shell/sidebarModel';
-import { cratesOf } from './library';
+import { cratesOf, sidebarRows } from './library';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, Sidebar, SidebarCrate, TrackAiff, TrackDetail, WatchedEntry } from '../types';
+import type { PlaylistService, ReadStatus, Sidebar, TrackAiff, TrackDetail } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
@@ -69,18 +68,22 @@ const ENGINE_ONLY_FNS = new Set([
   // which place a Library call is answered as (V6.1, window W1a): the page asks by its route and takes the answer's
   // `view` and `key`
   'library_target',
+  // what a row of the browser column and of the sidebar's Favourites says (V6.1/V6.2, window W1b2a): the rows carry the
+  // sent `tip_text`, `away_text`, `dim` and `dim_text`
+  'playlist_tip', 'watched_tip', 'crate_tip', 'library_folder_tip', 'favourite_row',
   // a link cut short for a line (V6.1): the Library's details read `source_url_text`
   'short_url']);
 
 /** Cases where the engine's rule differs from the window's. */
-const ENGINE_ONLY_IDS = new Set([
-  // V6.1/V6.2, E1c1: the window's watched row says "Settings → Watched folders" for too many; the engine says the
-  // Library header's sentence
-  'watched_tip_too_many']);
+const ENGINE_ONLY_IDS = new Set<string>([]);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** The sidebar a window function reads, from a case's bare rows: the sent fields on them as the fake's mirror of
+ *  views.sidebar_rows says them (its own cases hold it to the engine). */
+const sentSidebar = (...bare: Parameters<typeof sidebarRows>): Sidebar => sidebarRows(...bare) as unknown as Sidebar;
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -101,31 +104,12 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  // the sidebar's tooltips and a Favourite's row (V6.1/V6.2, E1c1)
-  playlist_tip: (name: string, service: PlaylistService | null, songs: number | null, enabled: boolean) =>
-    playlistTip({ name, service, songs, enabled }),
-  watched_tip: (place: string, files: number, shown: number, crates: number, too_many: boolean, state: WatchedEntry['state']) =>
-    watchedTip({ place, files, too_many, state, crate_count: crates,
-      crates: Array.from({ length: crates }, (_, i) => ({ hidden: i >= shown })) } as unknown as WatchedEntry),
-  crate_tip: (tip: string, files: number, state: WatchedEntry['state'], name: string, hidden: boolean, too_many: boolean,
-    crate_count: number) => crateTip({ tip, files, hidden } as SidebarCrate, { name, state, too_many, crate_count } as WatchedEntry),
-  library_folder_tip: (name: string, files: number) => libraryFolderTip({ name, files }),
-  favourite_row: (key: string, playlists: Sidebar['playlists'], watched: WatchedEntry[],
-    library_folders: Sidebar['library_folders']) => {
-    const side = { playlists, watched, library_folders } as unknown as Sidebar;
-    const f = favouriteOf(side, key)!;
-    const row = favouriteRow(f, side);
-    return { key: f.key, kind: f.kind, name: f.name, service: f.service, enabled: f.enabled, count: f.count, path: f.path,
-      state: f.state, tip_text: row.tip, dim: f.kind === 'playlist' && !f.enabled };
-  },
   // what a collection's row offers (V6.1/V6.2, E1c2a)
-  reveal_path: (key: string, playlists: Sidebar['playlists'], watched: WatchedEntry[],
-    library_folders: Sidebar['library_folders']) => {
-    const side = { playlists, watched, library_folders } as unknown as Sidebar;
-    return revealPath(favouriteRow(favouriteOf(side, key)!, side));
-  },
-  folders_around: (key: string, _playlists: Sidebar['playlists'], watched: WatchedEntry[]) =>
-    foldersAround({ watched } as unknown as Sidebar, key.slice('folder:'.length)),
+  reveal_path: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
+    library_folders: Parameters<typeof sidebarRows>[2]) =>
+    revealPath(favouriteRow(favouriteOf(sentSidebar(playlists, watched, library_folders), key)!)),
+  folders_around: (key: string, _playlists: unknown, watched: Parameters<typeof sidebarRows>[1]) =>
+    foldersAround(sentSidebar([], watched, []), key.slice('folder:'.length)),
   crate_search_words: (watched: string, path: string) =>
     crateItems({ crates: cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates } as never)[0].find,
   // the page signals and the note over a folder's crate switches (V6.2, E1c3): the window says them after the page's name

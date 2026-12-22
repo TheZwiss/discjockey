@@ -2255,14 +2255,6 @@
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "leadState",
-   "count": 1,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "moveFav",
    "count": 2,
    "reason": "debt",
@@ -2287,7 +2279,7 @@
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "play",
-   "count": 2,
+   "count": 1,
    "reason": "debt",
    "row": 12,
    "group": "V6.1/V6.2"
@@ -2348,7 +2340,7 @@
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "template",
-   "count": 19,
+   "count": 16,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -2413,9 +2405,8 @@
    "file": "src/lib/shell/Sidebar.svelte",
    "at": "favs",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent favourites drawn as the rows the browser column draws"
   },
   {
    "file": "src/lib/shell/Sidebar.svelte",
@@ -2428,10 +2419,9 @@
   {
    "file": "src/lib/shell/Sidebar.svelte",
    "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the current mark on the favourite of the open collection"
   },
   {
    "file": "src/lib/shell/activity.ts",
@@ -2475,35 +2465,10 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "awayLine",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "browserList",
    "count": 13,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "crateTip",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "cratesByPath",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§9.1 draft: the typed filter, A–Z, folds, the just-switched crate and count width over the sent rows; an empty part (Not in a playlist) is left out"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2515,18 +2480,16 @@
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "favouriteOf",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 4,
+   "reason": "draft",
+   "why": "§8.2 draft: the dragged collection as a favourite, its sent fields, until its save is read back"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "favouriteRow",
-   "count": 7,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the favourite row's own key, so highlight and focus tell it from the collection's row below"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2562,14 +2525,6 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "folderTarget",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "foldersAround",
    "count": 3,
    "reason": "debt",
@@ -2582,14 +2537,6 @@
    "count": 2,
    "reason": "selection",
    "why": "§9.1 selection: the Browser's keyboard highlight"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "libraryFolderTip",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2631,22 +2578,6 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "playlistTarget",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "playlistTip",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "revealPath",
    "count": 2,
    "reason": "debt",
@@ -2671,14 +2602,6 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "songsWord",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "toggleClosed",
    "count": 1,
    "reason": "view_pref",
@@ -2694,24 +2617,8 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "tracksWord",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "watchedFoldKey",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "watchedTip",
-   "count": 5,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"

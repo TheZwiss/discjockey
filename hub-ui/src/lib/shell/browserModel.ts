@@ -7,7 +7,7 @@
 // Every collection has one identity, its target: `view:all`, `view:unlisted`, `playlist:<ref>` or `folder:<path>` (the
 // keys `set_favourites` stores, D3). A collection can have two rows (a favourite is a shortcut to a row that is also in
 // Playlists or Folders), so a row's `key` names the row and its `target` the collection; the pill for the collection
-// on screen goes on its topmost row.
+// on screen goes on its topmost row. What a row says (its tooltip, why it is away or dimmed) is the engine's.
 //
 // The filter (N9): a substring of the names as shown, with case and accents folded ("motley" finds "Mötley"). While
 // filtering, the views and Favourites step aside, folded sections open, every match is listed once in its own
@@ -15,8 +15,8 @@
 // stands there as context when its own name doesn't match: never a target), and exactly one row carries the highlight
 // (the first match; ↑ ↓ move it, down to the hand-off row). The hand-off row ("Search tracks for “…”") is the last
 // row whenever there is text, and the only one, with the highlight, when no name matches (N3).
-import type { Crate, Favourite, FolderState, LibraryView, PlaylistService, Sidebar, SidebarCrate, WatchedEntry } from '../bridge/types';
-import { PLAYLIST_SERVICE_NAMES } from '../copy';
+import type { Crate, Favourite, FolderState, LibraryView, PlaylistService, Sidebar, SidebarCrate, SidebarLibraryFolder,
+  SidebarPlaylist, WatchedEntry } from '../bridge/types';
 import { count } from '../format';
 import { buildHash, libraryHref, type LibraryTarget } from '../router';
 
@@ -29,23 +29,24 @@ export const LANDING_TEXT = 'Drag a playlist or folder here';
 /** The matched letters of a name, as [start, end) in the name (null: nothing to mark, no filter). */
 export type Match = [number, number] | null;
 
-/** What a folder row stands for: a watched import folder, a crate under one, or a Library folder no playlist uses. */
-export type FolderKind = 'watched' | 'crate' | 'library';
 /** The 14 px lead of a row: the service's logo, a folder outline, the yellow "!" of an away folder, or nothing (a
  *  crate under its watched folder indents instead). */
 export type Lead = 'service' | 'folder' | 'warn' | 'none';
 export type Place = 'favourites' | 'playlists' | 'folders';
 
-export type ViewRow = { kind: 'view'; key: string; target: string; name: string; count: number; href: string };
-type RowBase = {
-  key: string; target: string; name: string; count: number | null; href: string; tip: string; match: Match;
+export type ViewRow = { kind: 'view'; key: string; target: string; name: string; count: number; href: string;
+  test: 'browser-all' | 'browser-unlisted' };
+/** What a row says, as the engine sends it with its collection (a Favourite carries the same). */
+type Said = Pick<Favourite, 'tip_text' | 'away_text' | 'dim' | 'dim_text'>;
+type RowBase = Said & {
+  key: string; target: string; name: string; count: number | null; href: string; match: Match;
   lead: Lead; place: Place;
   /** a crate under its watched folder: no lead, indented to the names */
   indent: boolean;
 };
 export type PlaylistRow = RowBase & { kind: 'playlist'; service: PlaylistService | null; enabled: boolean };
 export type FolderRow = RowBase & {
-  kind: 'folder'; folder: FolderKind; path: string; state: FolderState;
+  kind: 'folder'; path: string; state: FolderState;
   /** a watched folder whose crates show: its chevron (`key` is what `browserClosed` holds) */
   fold: { key: string; open: boolean } | null;
   /** while filtering: a watched folder listed only for its matching crates (never the highlighted row) */
@@ -63,8 +64,8 @@ export type Section = {
   count: number | null;
   /** its rows show: unfolded, or filtering (a filter opens folded sections) */
   open: boolean;
-  /** the head folds it (not while filtering) */
-  foldable: boolean;
+  /** the head doesn't fold it: the filter has opened it */
+  locked: boolean;
   rows: CollectionRow[];
 };
 
@@ -85,20 +86,12 @@ export type BrowserList = {
 
 export type BrowserInput = {
   side: Sidebar | null; query: string; az: boolean; closed: readonly string[];
-  /** the collection on screen (`currentTarget`), null: none */
-  current?: string | null;
   /** crate switches saved a moment ago and not read back yet (path → shown), so a hidden crate goes at once */
   shown?: Readonly<Record<string, boolean>>;
   /** Sync's column (issue 37): every playlist and folder row is a switch, so nothing here leads to Library: the two
    *  views (Library's own lists of tracks, not collections to sync) and the filter's hand-off are left out */
   switching?: boolean;
 };
-
-const AWAY_WORDS: Record<Exclude<FolderState, 'here'>, string> = {
-  offline: 'Offline: connect the drive', folder_missing: 'Folder not found',
-};
-/** More than this many crates under a watched folder: it is one row, its crates out of the sidebar (D8). */
-export const TOO_MANY = 25;
 
 /** One character folded for matching: its base letters without accents (NFD, the combining marks dropped), lower
  *  case. A combining mark on its own folds to nothing. */
@@ -165,29 +158,6 @@ export function nameParts(text: string, m: Match): NamePart[] {
   return out;
 }
 
-const songsWord = (n: number): string => (n === 1 ? '1 song' : `${count(n)} songs`);
-const tracksWord = (n: number): string => (n === 1 ? '1 track' : `${count(n)} tracks`);
-const awayLine = (state: FolderState): string => (state === 'here' ? '' : `\n${AWAY_WORDS[state]}`);
-
-export function playlistTip(p: { name: string; service: PlaylistService | null; enabled: boolean; songs: number | null }): string {
-  const kind = p.service ? `${PLAYLIST_SERVICE_NAMES[p.service]} playlist` : '';
-  const songs = p.songs === null ? 'not read yet' : songsWord(p.songs);
-  return `${p.name}\n${kind ? `${kind} · ` : ''}${songs}${p.enabled ? '' : '\nSwitched off: its files stay, nothing new downloads'}`;
-}
-export const libraryFolderTip = (f: { name: string; files: number }): string =>
-  `Library › ${f.name}\n${tracksWord(f.files)} · no playlist uses it`;
-export function watchedTip(w: WatchedEntry): string {
-  const shown = w.crates.filter((c) => !c.hidden).length;
-  let line = tracksWord(w.files);
-  if (!w.too_many && shown < w.crates.length) line += ` · ${shown} of ${w.crates.length} folders shown`;
-  const many = w.too_many ? `\n${w.crate_count} folders with music: choose which to show in Settings → Watched folders` : '';
-  return `${w.place}\n${line}${awayLine(w.state)}${many}`;
-}
-export function crateTip(c: Crate, w: WatchedEntry): string {
-  const out = w.too_many && c.hidden ? `\nNot in the sidebar: ${w.name} has ${w.crate_count} folders with music`
-    : c.hidden ? '\nHidden from the sidebar: Settings brings it back' : '';
-  return `${c.tip}\n${tracksWord(c.files)}${awayLine(w.state)}${out}`;
-}
 export const handoffTip = (text: string): string =>
   `Search every track’s title and artist for “${text}” (All tracks)`;
 export const sortTip = (az: boolean): string => (az ? 'Order: A–Z · click for download priority'
@@ -205,8 +175,6 @@ export const rowId = (key: string): string =>
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
-export const playlistTarget = (ref: string): string => `playlist:${ref}`;
-export const folderTarget = (path: string): string => `folder:${path}`;
 const LIBRARY_PREFIX = 'Library/';
 /** A folder's link, by its path (I5). */
 export const folderHref = (path: string): string => libraryHref({ kind: 'folder', path });
@@ -218,100 +186,85 @@ export function revealPath(row: CollectionRow): string | null {
   return row.path.startsWith(LIBRARY_PREFIX) || row.state === 'here' ? row.path : null;
 }
 
-/** Every crate of the sidebar with its watched folder, by path. */
-function cratesByPath(side: Sidebar): Map<string, { c: SidebarCrate; w: WatchedEntry }> {
-  const m = new Map<string, { c: SidebarCrate; w: WatchedEntry }>();
-  for (const w of side.watched) for (const c of w.crates) m.set(c.path, { c, w });
-  return m;
-}
-
-function playlistRow(p: Pick<Sidebar['playlists'][number], 'name' | 'ref' | 'service' | 'enabled' | 'songs'>, key: string,
+function playlistRow(p: Said & Pick<SidebarPlaylist, 'target' | 'name' | 'service' | 'enabled' | 'songs'>, key: string,
   place: Place): PlaylistRow {
-  return { kind: 'playlist', key, target: playlistTarget(p.ref), name: p.name, service: p.service, enabled: p.enabled,
-    count: p.songs, href: libraryHref({ kind: 'playlist', name: p.name }), tip: playlistTip(p), match: null, lead: p.service ? 'service' : 'none',
-    place, indent: false };
+  return { kind: 'playlist', key, target: p.target, name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
+    href: libraryHref({ kind: 'playlist', name: p.name }), tip_text: p.tip_text, away_text: p.away_text, dim: p.dim,
+    dim_text: p.dim_text, match: null, lead: p.service ? 'service' : 'none', place, indent: false };
 }
-const folderBase = { kind: 'folder' as const, match: null, indent: false, fold: null, context: false, crate: null };
-function watchedRow(w: WatchedEntry, open: boolean | null, place: Place): FolderRow {
-  return { ...folderBase, key: folderTarget(w.path), target: folderTarget(w.path), name: w.name, count: w.files,
-    href: folderHref(w.path), tip: watchedTip(w), lead: w.state === 'here' ? 'folder' : 'warn', place,
-    folder: 'watched', path: w.path, state: w.state, fold: open === null ? null : { key: watchedFoldKey(w.path), open } };
+/** A folder's row, standing on its own: the folder outline, or the "!" while it is away (`away_text`). */
+function folderRow(f: Said & Pick<FolderRow, 'target' | 'name' | 'count' | 'path' | 'state'>, key: string,
+  place: Place): FolderRow {
+  return { kind: 'folder', key, target: f.target, name: f.name, count: f.count, href: folderHref(f.path), path: f.path,
+    state: f.state, tip_text: f.tip_text, away_text: f.away_text, dim: f.dim, dim_text: f.dim_text, match: null,
+    lead: f.away_text ? 'warn' : 'folder', place, indent: false, fold: null, context: false, crate: null };
 }
-function crateRow(c: Crate, w: WatchedEntry, hidden: boolean, place: Place): FolderRow {
-  return { ...folderBase, key: folderTarget(c.path), target: folderTarget(c.path), name: c.label, count: c.files,
-    href: folderHref(c.path), tip: crateTip({ ...c, hidden }, w), lead: 'none', place, folder: 'crate', path: c.path,
-    state: w.state, indent: true, crate: { hidden, tooMany: w.too_many } };
+/** A folder is never dimmed: what the sidebar's folder rows leave unsaid (`Favourite` says it). */
+const NOT_DIMMED = { dim: false, dim_text: null } as const;
+function watchedRow(w: WatchedEntry, open: boolean | null): FolderRow {
+  return { ...folderRow({ ...w, ...NOT_DIMMED, count: w.files }, w.target, 'folders'),
+    fold: open === null ? null : { key: watchedFoldKey(w.path), open } };
 }
-function libraryFolderRow(f: Sidebar['library_folders'][number], place: Place): FolderRow {
-  return { ...folderBase, key: folderTarget(f.path), target: folderTarget(f.path), name: f.name, count: f.files,
-    href: folderHref(f.path), tip: libraryFolderTip(f), lead: 'folder', place, folder: 'library', path: f.path,
-    state: 'here' };
+function crateRow(c: SidebarCrate, w: WatchedEntry, hidden: boolean): FolderRow {
+  const row = folderRow({ ...c, ...NOT_DIMMED, name: c.label, count: c.files, state: w.state }, c.target, 'folders');
+  return { ...row, lead: 'none', indent: true, crate: { hidden, tooMany: w.too_many } };
+}
+function libraryFolderRow(f: SidebarLibraryFolder): FolderRow {
+  return folderRow({ ...f, ...NOT_DIMMED, count: f.files, state: 'here', away_text: null }, f.target, 'folders');
 }
 /** The key `browserClosed` holds for a folded watched folder. */
 export const watchedFoldKey = (path: string): string => `watched:${path}`;
 
 /** A favourite as a row (the browser's Favourites and the full sidebar's shortcuts): a playlist with its logo, a
- *  folder with the folder outline (a pinned crate stands on its own now), or the "!" while its drive is away. */
-export function favouriteRow(f: Favourite, side: Sidebar, crates = cratesByPath(side)): CollectionRow {
+ *  folder with the folder outline (a pinned crate stands on its own), or the "!" while its drive is away. */
+export function favouriteRow(f: Favourite): CollectionRow {
   const key = `fav:${f.key}`;
-  if (f.kind === 'playlist') {
-    const p = { name: f.name, ref: f.key.slice('playlist:'.length), service: f.service, enabled: f.enabled, songs: f.count };
-    return { ...playlistRow(p, key, 'favourites'), target: f.key };
-  }
-  const path = f.path ?? f.key.slice('folder:'.length);
-  const cr = crates.get(path);
-  const w = side.watched.find((x) => x.path === path);
-  const lib = side.library_folders.find((x) => x.path === path);
-  const tip = cr ? crateTip({ ...cr.c, hidden: false }, cr.w) : w ? watchedTip(w)
-    : lib ? libraryFolderTip(lib) : `${f.name}${awayLine(f.state)}`;
-  return { ...folderBase, key, target: f.key, name: f.name, count: f.count, href: folderHref(path), tip,
-    lead: f.state === 'here' ? 'folder' : 'warn', place: 'favourites', path, state: f.state,
-    folder: cr ? 'crate' : w ? 'watched' : 'library' };
+  return f.kind === 'playlist' ? playlistRow({ ...f, target: f.key, songs: f.count }, key, 'favourites')
+    : folderRow({ ...f, target: f.key, path: f.path! }, key, 'favourites');
 }
 
 /** The favourite a target would be, made from the sidebar's own rows (a pin saved a moment ago and not read back
  *  yet); null when the sidebar doesn't list it. */
-export function favouriteOf(side: Sidebar, target: string, crates = cratesByPath(side)): Favourite | null {
-  if (target.startsWith('playlist:')) {
-    const ref = target.slice('playlist:'.length);
-    const p = side.playlists.find((x) => x.ref === ref);
-    return p ? { key: target, kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
+export function favouriteOf(side: Sidebar, target: string): Favourite | null {
+  const p = side.playlists.find((x) => x.target === target);
+  if (p) {
+    return { key: target, kind: 'playlist', name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
       path: null, state: 'here', tip_text: p.tip_text, away_text: null, dim: p.dim, dim_text: p.dim_text,
-      reveal_path: p.reveal_path, around: [] } : null;
+      reveal_path: p.reveal_path, around: [] };
   }
-  if (!target.startsWith('folder:')) return null;
-  const path = target.slice('folder:'.length);
-  const base = { key: target, kind: 'folder' as const, service: null, enabled: true, path, dim: false, dim_text: null };
-  const w = side.watched.find((x) => x.path === path);
-  if (w) return { ...base, name: w.name, count: w.files, state: w.state, tip_text: w.tip_text, away_text: w.away_text,
-    reveal_path: w.reveal_path, around: [] };
-  const cr = crates.get(path);
-  if (cr) return { ...base, name: cr.c.label, count: cr.c.files, state: cr.w.state, tip_text: cr.c.tip_text,
-    away_text: cr.c.away_text, reveal_path: cr.c.reveal_path, around: cr.c.around };
-  const lib = side.library_folders.find((x) => x.path === path);
-  return lib ? { ...base, name: lib.name, count: lib.files, state: 'here', tip_text: lib.tip_text, away_text: null,
-    reveal_path: lib.reveal_path, around: [] } : null;
+  const folder = { key: target, kind: 'folder' as const, service: null, enabled: true, ...NOT_DIMMED };
+  for (const w of side.watched) {
+    if (w.target === target) {
+      return { ...folder, name: w.name, count: w.files, path: w.path, state: w.state, tip_text: w.tip_text,
+        away_text: w.away_text, reveal_path: w.reveal_path, around: [] };
+    }
+    const c = w.crates.find((x) => x.target === target);
+    if (c) {
+      return { ...folder, name: c.label, count: c.files, path: c.path, state: w.state, tip_text: c.tip_text,
+        away_text: c.away_text, reveal_path: c.reveal_path, around: c.around };
+    }
+  }
+  const lib = side.library_folders.find((x) => x.target === target);
+  return lib ? { ...folder, name: lib.name, count: lib.files, path: lib.path, state: 'here', tip_text: lib.tip_text,
+    away_text: null, reveal_path: lib.reveal_path, around: [] } : null;
 }
 
 /** The Favourites as `keys` orders them (a save not read back yet): the sidebar's own favourites where it has them,
  *  else made from its rows; a key the sidebar knows nothing of is left out. */
 export function favouritesIn(side: Sidebar, keys: readonly string[] | null): Favourite[] {
   if (!keys) return side.favourites;
-  const crates = cratesByPath(side);
   const known = new Map(side.favourites.map((f) => [f.key, f]));
   return keys.flatMap((k) => {
-    const f = known.get(k) ?? favouriteOf(side, k, crates);
+    const f = known.get(k) ?? favouriteOf(side, k);
     return f ? [f] : [];
   });
 }
 
-/** the rows with each key once, the first kept: the lists are keyed by it */
-function once<T extends { key: string }>(rows: T[]): T[] {
-  const seen = new Set<string>();
-  return rows.filter((r) => !seen.has(r.key) && !!seen.add(r.key));
-}
-
-export function browserList({ side, query, az, closed: storedClosed, current = null, shown = {}, switching = false }: BrowserInput): BrowserList {
+/** The column's rows for what the person has set; `current`: the collection on screen (`currentTarget`), null: none.
+ *  It is a parameter of its own, apart from the input: the logic check takes one sent string copied into an input
+ *  object for every member of it, the typed filter too. */
+export function browserList({ side, query, az, closed: storedClosed, shown = {}, switching = false }: BrowserInput,
+  current: string | null = null): BrowserList {
   // a stored value is only checked for its type (getPref), so an object or a string can stand here
   const closed = Array.isArray(storedClosed) ? storedClosed : [];
   const q = filterText(query);
@@ -321,9 +274,10 @@ export function browserList({ side, query, az, closed: storedClosed, current = n
       countCh: 1, none: null };
   }
   const views: ViewRow[] = filtering || switching ? [] : [
-    { kind: 'view', key: ALL, target: ALL, name: 'All tracks', count: side.all_tracks, href: libraryHref({ kind: 'all' }) },
+    { kind: 'view', key: ALL, target: ALL, name: 'All tracks', count: side.all_tracks, href: libraryHref({ kind: 'all' }),
+      test: 'browser-all' },
     ...(side.not_in_playlist > 0 ? [{ kind: 'view' as const, key: UNLISTED, target: UNLISTED, name: 'Not in a playlist',
-      count: side.not_in_playlist, href: libraryHref({ kind: 'unlisted' }) }] : []),
+      count: side.not_in_playlist, href: libraryHref({ kind: 'unlisted' }), test: 'browser-unlisted' as const }] : []),
   ];
   const keep = <T extends CollectionRow>(r: T): T | null => {
     if (!filtering) return r;
@@ -335,10 +289,10 @@ export function browserList({ side, query, az, closed: storedClosed, current = n
   // a ref twice in playlists.txt still gets two rows, each with its own key
   const seen = new Set<string>();
   let playlists: PlaylistRow[] = side.playlists.map((p) => {
-    let key = playlistTarget(p.ref);
-    for (let n = 2; seen.has(key); n++) key = `${playlistTarget(p.ref)}#${n}`;
+    let key = p.target;
+    for (let n = 2; seen.has(key); n++) key = `${p.target}#${n}`;
     seen.add(key);
-    return playlistRow(p, key, 'playlists');
+    return playlistRow({ ...p, away_text: null }, key, 'playlists');
   });
   if (az) playlists = [...playlists].sort(byName);
   playlists = kept(playlists);
@@ -350,32 +304,26 @@ export function browserList({ side, query, az, closed: storedClosed, current = n
     const visible = w.crates.filter((c) => !isHidden(c));
     const open = filtering || !closed.includes(watchedFoldKey(w.path));
     if (!filtering) {
-      folders.push(watchedRow(w, visible.length ? open : null, 'folders'));
+      folders.push(watchedRow(w, visible.length ? open : null));
       if (visible.length) countCh = Math.max(countCh, count(w.files).length);
-      if (open) folders.push(...visible.map((c) => crateRow(c, w, false, 'folders')));
+      if (open) folders.push(...visible.map((c) => crateRow(c, w, false)));
       continue;
     }
     // filtering: every crate that matches, hidden ones too, under its watched folder (context when only they match)
-    const crates = kept(w.crates.map((c) => crateRow(c, w, isHidden(c), 'folders')));
-    const own = keep(watchedRow(w, null, 'folders'));
+    const crates = kept(w.crates.map((c) => crateRow(c, w, isHidden(c))));
+    const own = keep(watchedRow(w, null));
     if (!own && !crates.length) continue;
-    folders.push(own ?? { ...watchedRow(w, null, 'folders'), context: true }, ...crates);
+    folders.push(own ?? { ...watchedRow(w, null), context: true }, ...crates);
   }
-  folders.push(...kept(side.library_folders.map((f) => libraryFolderRow(f, 'folders'))));
-  // one folder is one row: a watched folder or crate that sits at the path of a Library folder (or twice) is drawn once,
-  // the first (a keyed list can't hold a key twice)
-  const onceFolders = once(folders);
+  folders.push(...kept(side.library_folders.map(libraryFolderRow)));
 
   const section = (key: Section['key'], label: string, rows: CollectionRow[], count: number | null): Section => ({
-    key, label, rows, count: filtering ? null : count, foldable: !filtering, open: filtering || !closed.includes(key) });
+    key, label, rows, count: filtering ? null : count, locked: filtering, open: filtering || !closed.includes(key) });
   const sections: Section[] = [];
   // Favourites steps aside while filtering: each match once, in its own section, one highlight (N9)
-  if (!filtering) {
-    const crates = cratesByPath(side);
-    sections.push(section('favourites', 'Favourites', once(side.favourites.map((f) => favouriteRow(f, side, crates))), null));
-  }
+  if (!filtering) sections.push(section('favourites', 'Favourites', side.favourites.map(favouriteRow), null));
   if (playlists.length) sections.push(section('playlists', 'Playlists', playlists, side.playlists.length));
-  if (onceFolders.length) sections.push(section('folders', 'Folders', onceFolders, null));
+  if (folders.length) sections.push(section('folders', 'Folders', folders, null));
 
   const ho = filtering && !switching ? handoff(query) : null;
   const matched = filtering
@@ -396,7 +344,7 @@ export function foldersAround(side: Sidebar, path: string): { target: string; na
   if (!w) return [];
   const crates = w.crates.filter((c) => !c.hidden && path.startsWith(`${c.path}/`))
     .sort((a, b) => a.path.length - b.path.length);
-  return [{ target: folderTarget(w.path), name: w.name }, ...crates.map((c) => ({ target: folderTarget(c.path), name: c.label }))];
+  return [{ target: w.target, name: w.name }, ...crates.map((c) => ({ target: c.target, name: c.label }))];
 }
 
 /** The row the pill goes on: the topmost shown row of the collection on screen. */
@@ -442,9 +390,8 @@ export function currentTarget(side: Sidebar | null, t: LibraryTarget | undefined
   if (t === undefined) return null;
   if (t.kind === 'all') return ALL;
   if (t.kind === 'unlisted') return UNLISTED;
-  if (t.kind === 'folder') return folderTarget(t.path);
-  const p = side?.playlists.find((x) => x.name === t.name);
-  return p ? playlistTarget(p.ref) : null;
+  if (t.kind === 'folder') return `folder:${t.path}`;
+  return side?.playlists.find((x) => x.name === t.name)?.target ?? null;
 }
 
 /** A folded section's or watched folder's key in or out of the remembered list. */

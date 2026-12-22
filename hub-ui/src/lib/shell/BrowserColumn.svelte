@@ -52,7 +52,6 @@
   import { cubicOut } from 'svelte/easing';
   import { get } from 'svelte/store';
   import { api } from '../bridge/client';
-  import type { FolderState } from '../bridge/types';
   import { hub, saveCrateShown, saveFavourites } from '../stores/hub';
   import { go, libraryTarget, link, route } from '../router';
   import { browserClosed, chrome, filterFocus, playlistsAz } from '../stores/chrome';
@@ -87,8 +86,8 @@
   const current = $derived(currentTarget(side, $route.name === 'library' ? libraryTarget($route.params) : undefined));
   // Sync: every playlist and folder row is its switch for the sync, while filtering too (issue 37)
   const onSync = $derived($route.name === 'sync');
-  const list = $derived(browserList({ side: shownSide, query, az: $playlistsAz, closed: $browserClosed, current,
-    shown: pendingShown, switching: onSync }));
+  const list = $derived(browserList({ side: shownSide, query, az: $playlistsAz, closed: $browserClosed,
+    shown: pendingShown, switching: onSync }, current));
   const filtering = $derived(list.targets.length > 0);
   const switches = (r: CollectionRow) => onSync && (r.kind === 'playlist' || r.kind === 'folder');
   /** the filter is a combobox over a listbox of links (Library); on Sync its matches are switches */
@@ -313,7 +312,6 @@
       void saveShown(row.path, row.crate.tooMany, action === 'show');
     } else if (action === 'finder') void finder(row);
   }
-  const AWAY: Record<Exclude<FolderState, 'here'>, string> = { offline: 'Offline: connect the drive', folder_missing: 'Folder not found' };
   /** Play: what ▶ on the collection's page queues (`playQueue`: the page's list in the page's sort, a playlist's songs
    *  then the other files of its folder, only files that are there), from the first. */
   async function play(row: ViewRow | CollectionRow) {
@@ -326,7 +324,7 @@
       return;
     }
     const rows = playQueue(r);
-    const away = row.kind === 'folder' && row.state !== 'here' ? AWAY[row.state] : undefined;
+    const away = row.kind === 'view' ? undefined : row.away_text ?? undefined;
     if (!rows.length || !listen(rows, rows[0].track_id, { label: row.name, href: row.href })) {
       toasts.show({ tone: 'info', title: 'Nothing here can play right now.', body: away });
     }
@@ -518,7 +516,6 @@
   });
   // a drag from Playlists or Folders opens a folded Favourites for as long as it lasts: it is where the row goes
   const favOpen = (open: boolean) => open || (!!live && !live.fromFav);
-  const leadState = (r: CollectionRow) => (r.kind === 'folder' && r.state !== 'here' ? AWAY[r.state] : null);
 </script>
 
 <svelte:window onpointermove={winMove} onpointerup={winUp} onpointercancel={(e) => { if (drag && e.pointerId === drag.id) cancelDrag(); }}
@@ -533,10 +530,10 @@
 {#snippet inner(r: CollectionRow, count: boolean)}
   {#if !r.indent}<RowLead row={r} />{/if}
   {@render name(r.name, r.match)}
-  {#if isOff(r)}<span class="sr-only">, switched off</span>{/if}
-  {#if leadState(r)}<span class="sr-only">, {leadState(r)}</span>{/if}
+  {#if isOff(r)}<span class="sr-only">, {r.dim_text}</span>{/if}
+  {#if r.away_text}<span class="sr-only">, {r.away_text}</span>{/if}
   {#if r.kind === 'folder' && r.fold}<span class="chev-room" aria-hidden="true"></span>{/if}
-  {#if count}<span class="n num" class:cw={r.kind === 'folder' && r.folder === 'watched'}>{r.count === null ? '' : thousands(r.count)}</span>{/if}
+  {#if count}<span class="n num" class:cw={r.kind === 'folder' && r.fold}>{r.count === null ? '' : thousands(r.count)}</span>{/if}
 {/snippet}
 
 {#snippet row(r: CollectionRow)}
@@ -552,9 +549,9 @@
         disabled={!s.can && !isOff(r)} />
     </button>
   {:else}
-  <a class="row" class:on={at === r.key} class:kb={hi === r.key} class:off={r.kind === 'playlist' && !r.enabled}
+  <a class="row" class:on={at === r.key} class:kb={hi === r.key} class:off={r.dim}
     class:indent={r.indent} class:menu-on={menu?.row.key === r.key}
-    href={r.href} use:link use:tip={r.tip} draggable="false" onclick={() => opened(r)} data-key={r.key} id={rowId(r.key)}
+    href={r.href} use:link use:tip={r.tip_text} draggable="false" onclick={() => opened(r)} data-key={r.key} id={rowId(r.key)}
     role={filtering ? 'option' : undefined} aria-selected={filtering ? hi === r.key : undefined}
     aria-current={at === r.key ? 'page' : undefined} onpointerdown={(e) => rowDown(e, r)}
     oncontextmenu={(e) => openMenu(e, r)} onkeydown={(e) => menuKey(e, r)}
@@ -588,7 +585,7 @@
       <a class="row" class:on={at === v.key} class:menu-on={menu?.row.key === v.key} href={v.href} use:link
         draggable="false" onclick={() => opened(v)} oncontextmenu={(e) => openMenu(e, v)} onkeydown={(e) => menuKey(e, v)}
         data-key={v.key} id={rowId(v.key)} aria-current={at === v.key ? 'page' : undefined}
-        data-test={v.key === 'view:all' ? 'browser-all' : 'browser-unlisted'}>
+        data-test={v.test}>
         <span class="t">{v.name}</span><span class="n num">{thousands(v.count)}</span>
       </a>
     {/each}
@@ -596,7 +593,7 @@
     {#each list.sections as s (s.key)}
       {@const open = s.key === 'favourites' ? favOpen(s.open) : s.open}
       <ListSection label={s.label} summary={s.count === null ? undefined : thousands(s.count)} on="chrome" stick="both"
-        fold={{ open, toggle: () => fold(s.key), disabled: !s.foldable }} test="browser-section-{s.key}">
+        fold={{ open, toggle: () => fold(s.key), disabled: s.locked }} test="browser-section-{s.key}">
         {#if s.key === 'playlists'}
           <span class="sort" use:tip={sortTip($playlistsAz)}>
             <Button variant="icon" size="xs" pressed={$playlistsAz} aria-label="Order A to Z"

@@ -77,7 +77,7 @@
   });
   const pill = $derived(railPill(sig.todo));
   // Favourites as shortcuts on the pages without the browser column (notes N2): no counts, a click opens Library at it
-  const favs = $derived(side ? side.favourites.map((f) => favouriteRow(f, side)) : []);
+  const favs = $derived(side ? side.favourites.map(favouriteRow) : []);
   // the collection open in Library: its favourite wears the same "current" look as the page rows
   const openTarget = $derived(currentTarget(side, r.name === 'library' ? libraryTarget(r.params) : undefined));
   const isOn = (n: NavPage) => r.name === n.key || (n.also ?? []).includes(r.name);
@@ -177,11 +177,11 @@
         <div class="grp caps">Favourites</div>
         {#each favs as f (f.key)}
           {@const on = f.target === openTarget}
-          <a class="nav" class:on class:off={f.kind === 'playlist' && !f.enabled} href={f.href} use:link use:tip={rail ? null : f.tip}
+          <a class="nav" class:on class:off={f.dim} href={f.href} use:link use:tip={rail ? null : f.tip_text}
             aria-current={on ? 'page' : undefined} tabindex={rail ? -1 : undefined} draggable="false" data-test="sidebar-fav">
             <RowLead row={f} />
             <span class="t">{#each nameParts(f.name, null) as p, i (i)}{#if p.sep}<span class="sep">{p.text}</span>{:else}{p.text}{/if}{/each}</span>
-            {#if f.kind === 'playlist' && !f.enabled}<span class="sr-only">, switched off</span>{/if}
+            {#if f.dim}<span class="sr-only">, {f.dim_text}</span>{/if}
           </a>
         {/each}
       </div>
