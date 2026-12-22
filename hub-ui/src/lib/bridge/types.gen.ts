@@ -161,6 +161,17 @@ export type Source = 'qobuz' | 'youtube_music' | 'soundcloud' | 'youtube' | 'man
 export type SourceHow = 'exact' | 'isrc' | 'name' | 'upload' | 'fallback' | 'chosen';
 /** What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found). */
 export type ErrorKind = 'network' | 'qobuz' | 'other' | 'not_found';
+/** The catalogue method a button (`Action.id`) calls. The one list: a later group extends it. */
+export type ActionId =
+  | 'make_aiff'
+  | 'batch_resume'
+  | 'convert'
+  | 'rename'
+  | 'todo'
+  | 'search_candidates'
+  | 'add_bought_file'
+  | 'show_in_finder'
+  | 'hide';
 /**
  * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
  * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
@@ -233,13 +244,26 @@ export type Outcome = {
   /** The line, in words. */
   text: string;
 };
-/** A button the answer offers. */
+/**
+ * A button the answer offers. Every list of them (`hub/actions.py` builds them) keeps these rules: 1. `id` is
+ * the catalogue method the button calls (`ActionId`). 2. An id stands once in a list: two buttons of one
+ * method that differ in an argument are named fields, not two rows. 3. The order is the order drawn: a page
+ * draws the ids it has a place for, leaves out the rest and never sorts. 4. At most one `primary` in a list,
+ * the filled button while no decision stands; a decision's foot has its own. 5. An action that makes no sense
+ * for the song is not in the list; one that only has to wait is there, `blocked`, with its reason in
+ * `blocked_text`. 6. `blocked` never speaks of a running job: that a write or a sync runs is the window's one
+ * fact for every button. 7. `command` is a line that runs as printed, except `add_bought_file`'s, where `PATH`
+ * stands for the file. 8. `tip_text` says what the button does, as its tooltip, and is null when the label
+ * says it; it is never why the button is blocked.
+ */
 export type Action = {
   /** The catalogue method the button calls. */
-  id: string;
+  id: ActionId;
   /** The button's words. */
   label: string;
-  /** Whether it is the page's main button. */
+  /** What the button does, as its tooltip, or null when the label says it. */
+  tip_text: string | null;
+  /** Whether it is the list's main button. */
   primary: boolean;
   /** Whether it cannot be pressed now; `blocked_text` says why. */
   blocked: boolean;
@@ -2975,6 +2999,11 @@ export type Library = {
    * none (issue 33 stage D).
    */
   aiff_stopped: LibraryAiffStopped | null;
+  /**
+   * The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while the view holds
+   * no file.
+   */
+  actions: Action[];
   /** Why the page has nothing to show (`gone` adds to the usual words), or null. */
   empty: EmptyKind | null;
   /**

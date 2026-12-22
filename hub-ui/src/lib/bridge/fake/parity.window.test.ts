@@ -5,7 +5,7 @@
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
 import {
-  NOT_FOUND_WORD, alsoHint, fileName, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, placeLine,
+  NOT_FOUND_WORD, aiffHeader, alsoHint, fileName, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, placeLine,
   playable, playlistCell, playlistsLine, rowDim, rowInTodo, rowTitleTip, segOptions, shortUrl, subtitleParts, titleNote, waitWords,
 } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
@@ -62,7 +62,10 @@ const ENGINE_ONLY_IDS = new Set(['in_todo_own_file_upgrade', 'in_todo_sound_not_
   'library_target_playlist', 'library_target_trailing_slash',
   // V6.2: the window's detail line leaves a crashed sync's opening under "Something went wrong"; the engine drops it, as
   // it does under the Sync card's own "The sync stopped unexpectedly"
-  'problem_detail_restated_sync']);
+  'problem_detail_restated_sync',
+  // V6.1, E1b2a: a resume count has its thousands; where the view has no button, Page.svelte's template says it, no
+  // function
+  'library_actions_resume_many', 'library_actions_no_files', 'library_actions_gone', 'library_actions_library_empty']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -133,6 +136,11 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     decisionFor([...(check ? [check] : []), ...duplicates] as Parameters<typeof decisionFor>[0],
       { track_id: id, path: e.path, upgrade: upgrade as TrackDetail['upgrade'],
         missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
+  // the Library header's one button (V6.1, E1b2a): the window's kind stands for the engine's action
+  library_actions: (lib: { aiff_stopped: Parameters<typeof aiffHeader>[0] }) => {
+    const h = aiffHeader(lib.aiff_stopped, false);
+    return [{ id: h.kind === 'resume' ? 'batch_resume' : 'make_aiff', label: h.label, tip_text: h.tip }];
+  },
   // what a To-do group's "all" button selects (V6.2, E1b1b): the window says item keys (`<group>/<song>`)
   group_all_ids: (group: string, items: Obj[]) =>
     (group === 'cdj' ? cdjAllKeys : upgradeAllKeys)({ items } as never).map((k) => k.slice(group.length + 1)),

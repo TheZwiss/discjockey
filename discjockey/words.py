@@ -2162,6 +2162,17 @@ def crates_too_many(count: int) -> str:
     return f"{count} folders with music, too many for the sidebar: choose which to show in Settings"
 
 
+# --- the buttons an answer offers (phase 6, `Action`, hub/actions.py) ---
+MAKE_AIFF = "Make AIFF…"  # the Library view's button
+MAKE_AIFF_TIP = "Make all lossless files AIFF"
+RESUME_TIP = "Carry on with the files this batch left"
+
+
+def resume_label(left: int) -> str:
+    """The button that goes on with a stopped batch: "Resume · 3 left"."""
+    return f"Resume · {count(left)} left"
+
+
 # --- problems (phase 6, V6.2): a failed answer's and a failed job's words as a page says them ---
 
 # The headline of every problem kind; an unknown kind says the `crashed` words

@@ -415,6 +415,8 @@ def test_a_stopped_convert_batch_offers_resume_where_it_started_and_nowhere_else
     assert lib.dump() == before
     batch = f.result["batch"]
     assert api.library()["aiff_stopped"] == {"batch_id": batch, "left": 1}
+    assert [(a["id"], a["label"], a["command"]) for a in api.library()["actions"]] == [
+        ("batch_resume", "Resume · 1 left", f"batch resume aiff:{batch}")]
     assert cdj_group(api) is None
     f = wait_job(api, rec, api.convert([lib.tracks[0], lib.tracks[1]], "todo"))
     assert f.problem == "rekordbox_open"

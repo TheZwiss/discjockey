@@ -28,6 +28,7 @@ answers the method (`shapes.ANSWERS`, read when the entry is made), None while n
 from __future__ import annotations
 
 import inspect
+import shlex
 import typing
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -236,8 +237,16 @@ def _is_built(entry: "Entry") -> bool:
 
 def command_built(command: str) -> bool:
     """Whether the command line runs `command` (its words joined by spaces): an undo command that is not built yet is no
-    undo to offer."""
-    return any(" ".join(e.command) == command and _is_built(e) for e in ENTRIES)
+    undo to offer. A row without a word (a dry run another command runs) is no command."""
+    return bool(command) and any(" ".join(e.command) == command and _is_built(e) for e in ENTRIES)
+
+
+def typed(command: str, *words: str) -> str:
+    """The command line a person types for a button: the built `command` ("aiff convert") and `words` (ids, flags,
+    paths), quoted as a shell needs them. A command the catalogue doesn't have raises: the line must run."""
+    if not command_built(command):
+        raise ValueError(f"the catalogue has no command {command!r}")
+    return f"{command} {shlex.join(words)}" if words else command
 
 
 # The dry runs that read nothing a library scan holds: their answer says no `scan library` hint (`call._dry_run`)

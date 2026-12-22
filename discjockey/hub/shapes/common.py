@@ -77,6 +77,12 @@ ErrorKind = alias(
     "ErrorKind", Literal["network", "qobuz", "other", "not_found"],
     doc="What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found).")
 
+ActionId = alias(
+    "ActionId",
+    Literal["make_aiff", "batch_resume", "convert", "rename", "todo", "search_candidates", "add_bought_file",
+            "show_in_finder", "hide"],
+    doc="The catalogue method a button (`Action.id`) calls. The one list: a later group extends it.")
+
 Tone = alias(
     "Tone",
     Literal["good", "warn", "problem", "none", "info", "muted", "accent", "default", "danger", "quiet", "primary"],
@@ -127,10 +133,22 @@ class Outcome(TypedDict):
 
 @shape
 class Action(TypedDict):
-    """A button the answer offers."""
-    id: Annotated[str, F("The catalogue method the button calls.", shown=False)]
+    """A button the answer offers. Every list of them (`hub/actions.py` builds them) keeps these rules:
+
+    1. `id` is the catalogue method the button calls (`ActionId`).
+    2. An id stands once in a list: two buttons of one method that differ in an argument are named fields, not two rows.
+    3. The order is the order drawn: a page draws the ids it has a place for, leaves out the rest and never sorts.
+    4. At most one `primary` in a list, the filled button while no decision stands; a decision's foot has its own.
+    5. An action that makes no sense for the song is not in the list; one that only has to wait is there, `blocked`,
+       with its reason in `blocked_text`.
+    6. `blocked` never speaks of a running job: that a write or a sync runs is the window's one fact for every button.
+    7. `command` is a line that runs as printed, except `add_bought_file`'s, where `PATH` stands for the file.
+    8. `tip_text` says what the button does, as its tooltip, and is null when the label says it; it is never why the
+       button is blocked."""
+    id: Annotated[ActionId, F("The catalogue method the button calls.", shown=False)]
     label: Annotated[str, F("The button's words.")]
-    primary: Annotated[bool, F("Whether it is the page's main button.")]
+    tip_text: Annotated[str | None, F("What the button does, as its tooltip, or null when the label says it.")]
+    primary: Annotated[bool, F("Whether it is the list's main button.")]
     blocked: Annotated[bool, F("Whether it cannot be pressed now; `blocked_text` says why.")]
     blocked_text: Annotated[str | None, F("Why it cannot be pressed, or null when it can.")]
     command: Annotated[str, F("The command line a person types for the same thing (from the catalogue).")]

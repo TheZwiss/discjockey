@@ -13,7 +13,7 @@ import pytest
 
 from discjockey import accounts, words
 from discjockey import playlists_file as pf
-from discjockey.hub import views
+from discjockey.hub import actions, views
 from discjockey.hub.api import rows_from, save_count as api_save_count
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
@@ -159,6 +159,7 @@ REGISTRY = {
     # what a song waits for (E1b1a): its check, a duplicate group or a parked upgrade
     "track_decision": views.track_decision,
     "group_all_ids": views.group_all_ids,
+    "library_actions": actions.library_actions,
     # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
     "problem_words": words.problem_words,
     "problem_detail": words.problem_detail,

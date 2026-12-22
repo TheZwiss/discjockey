@@ -1309,9 +1309,9 @@ it. (D4.2) a fact is a bare field (`count`, `paused`, `tone`), its words are `<f
 `<fact>_parts` (a list of `TextPart`); a field that the window used to compute is named after the fact, not the
 window's variable. (D4.3) the shared shapes are declared once in `shapes/common.py`: `Tone` (the one list of colour
 words, exported as `TONES`; a group extends it, never adds a second), `OutcomeTone`, `TextPart {text, strong}`,
-`Outcome {tone, text}`, `Action {id, label, primary, blocked, blocked_text, command}` (`id` the method the button
-calls, `command` what a person types), `Confirm {title, body, confirm_label, tone}` and `StatusLine {tone, text}` (a
-mark and its words); `Action`, `Outcome`, `OutcomeTone` and `TextPart` are declared before an answer uses them (the
+`Outcome {tone, text}`, `Action {id, label, tip_text, primary, blocked, blocked_text, command}` (a button, below),
+`Confirm {title, body, confirm_label, tone}` and `StatusLine {tone, text}` (a
+mark and its words); `Outcome` and `OutcomeTone` are declared before an answer uses them (the
 list `DECLARED_UNUSED` in `tests/test_hub_shapes.py`: a shape nothing uses that is not on it fails the test, and so does
 one on it that is used), and the later groups' shapes extend them. A field whose mark or card knows fewer colours is
 typed with the subset (`MarkTone` good/warn/problem, `StateTone` those and `none`, `CardTone` those and `default`), so the
@@ -1412,3 +1412,15 @@ the figures of its gain card: `plan_text`, `gain_with_kbps`, `gain_without_kbps`
 bar's width as a whole percent). `AccountCheck.tone` is `good`, `warn` (no Premium or Go+) or `problem`; `AccountSaved.unreadable` is the Full Disk Access offer after Safari's cookies could not
 be read. The cases are `login_offer`,
 `login_menu`, `sign_in_phase` and `check_tone` of the same case file.
+
+Buttons (V6.1/V6.2): an answer that offers buttons carries a list of `Action` (`hub/actions.py` builds it; the rules of
+every list are in the shape's docstring, `shapes/common.py`). `id` is the closed `ActionId`, the catalogue method the
+button calls; `command` is the line a person types for the same thing (`catalog.typed`, quoted for a shell). Lists stand
+on an answer, never on a list's rows: a row's menu has its own facts (`removal`, `track_link`, `in_todo`). What a list
+says depends on the songs' records and files, the To-do list and the stopped batch, so it is read again with
+`filesVersion`, as the answer it sits on; `blocked` can also follow rekordbox, of which no event tells, so a page that
+draws a `blocked` button asks again when the window gets focus. `Library.actions` is empty while the view holds no file
+(`has_files`), is `gone` or the whole library is empty; else it is one button: `batch_resume` ("Resume · 3 left", the
+batch of `aiff_stopped`) while a `library:*` batch is stopped, otherwise `make_aiff` ("Make AIFF…", `aiff convert --all`
+with the view as `--in`); never `primary`, never `blocked`. Its cases are `library_actions_*` of the Library's case file.
+The command line's page prints a button's words, block and command, `id` and `primary` only with `--verbose`.

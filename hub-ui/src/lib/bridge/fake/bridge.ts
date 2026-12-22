@@ -13,6 +13,7 @@ import {
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
+import { libraryActions } from './actions';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
@@ -947,7 +948,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async library(view: LibraryView, key: string | null, query: string, filter: LibraryFilter, sort: LibrarySort | null) {
       const r = libraryOf(s, view, key, query, filter, sort);
-      return 'refused' in r ? fail('refused', r.refused) : ok({ ...r, aiff_stopped: stoppedBatch('library:') });
+      if ('refused' in r) return fail('refused', r.refused);
+      const lib = { ...r, aiff_stopped: stoppedBatch('library:') };
+      return ok({ ...lib, actions: libraryActions(lib) });
     },
     async track(track_id: string) {
       const t = track(track_id);

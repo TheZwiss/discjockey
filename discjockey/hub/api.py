@@ -66,7 +66,7 @@ from ..tools import TOOL_HINTS
 
 if TYPE_CHECKING:
     from .shapes.setup import PlaylistOp, SaveFiles
-from . import catalog, doctor as doctor_mod, history as history_mod, media as media_mod, plan_store, registry, select, shapes, since as since_mod, spectrum as spec, views
+from . import actions, catalog, doctor as doctor_mod, history as history_mod, media as media_mod, plan_store, registry, select, shapes, since as since_mod, spectrum as spec, views
 from .ids import BATCH_KINDS, BadId, fmt as fmt_id, parse as parse_id
 from . import outcomes, windows
 from .outcomes import REASONS as OUTCOME_REASONS, problem_fields
@@ -1506,7 +1506,7 @@ class HubApi:
             raise ValueError(f"filter must be one of {', '.join(views.LIBRARY_FILTERS)}")
         records, folders = self._records_and_folders()
         prep = self._plan()
-        return views.library(state, view, key, query, filter, sort, self._cover(self._images(prep)),
+        lib = views.library(state, view, key, query, filter, sort, self._cover(self._images(prep)),
                              self._away_by_root(folders), today=self._today(),
                              lines=pf.load(self._paths.playlists_file).rows, records=records, watched=folders, fetched=prep.fetched if prep else [],
                              planned={k: t["aliases"] for k, t in (prep.state["tracks"] if prep else {}).items()
@@ -1514,6 +1514,7 @@ class HubApi:
                              aiff_stopped=views.stopped_batch(self._aiff_batches(), scope="library:"),
                              in_plan=frozenset(a.track_id for a in prep.plan.actions) if prep else frozenset(),
                              held=self._held(state, prep))
+        return {**lib, "actions": actions.library_actions(lib)}
 
     @staticmethod
     def _held(state: dict, prep) -> set[str]:

@@ -7,7 +7,7 @@ read the playlists, start a sync, save a limit or scan the library. The meanings
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import (ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, MarkTone, PlaylistService,
+from .common import (Action, ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, MarkTone, PlaylistService,
                      ProblemKind, ProblemWords, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, Which)
 from .kernel import F, alias, shape
 from .todo import AutoUpgradeBlock, FileState, TrackLink
@@ -909,6 +909,8 @@ class Library(TypedDict):
     aiff_stopped: Annotated[LibraryAiffStopped | None, F(
         "The newest stopped `library:*` AIFF batch with items left: the header's \"Resume · {left} left\"; null "
         "when none (issue 33 stage D).")]
+    actions: Annotated[list[Action], F(
+        "The view's buttons (`Action`): Make AIFF, or Resume while a batch is stopped; empty while the view holds no file.")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show (`gone` adds to the usual words), or "
                                          "null.")]
     empty_text: Annotated[str | None, F(

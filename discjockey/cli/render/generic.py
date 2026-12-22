@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
+from ...hub.shapes.common import Action
 from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
@@ -26,6 +27,9 @@ TEXT = "_text"
 # already (a problem's `said` and `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence),
 # or say how the window selects (a To-do group's `multi`)
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"})
+# a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
+BUTTON_KEYS = frozenset(Action.__annotations__)
+BUTTON_DRAWING = frozenset({"id", "primary"})
 # fields that are not printed when they say the `message` of the same object word for word
 REPEATS_MESSAGE = frozenset({"blocked_text"})
 
@@ -106,7 +110,8 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     keys: list[str] = []
     for row in rows:
         keys += [k for k in row if k not in keys]
-    shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose))]
+    drawing = BUTTON_DRAWING if BUTTON_KEYS == frozenset(keys) else frozenset()
+    shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose) and k not in drawing)]
     return [(k, label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
             for k in shown]
 

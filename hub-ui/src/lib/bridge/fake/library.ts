@@ -517,7 +517,7 @@ export const fakeLink = (t: FakeTrack): TrackLink =>
   t.link ?? { url: `https://open.spotify.com/track/${t.track_id}`, label: 'Open in Spotify', service: 'spotify' };
 
 export function libraryOf(s: FakeState, asked_view: string, asked_key: string | null, query: string, filter: string,
-  sort: LibrarySort | null): Omit<Library, 'aiff_stopped'> | LibraryFail {
+  sort: LibrarySort | null): Omit<Library, 'aiff_stopped' | 'actions'> | LibraryFail {
   if (!(LIBRARY_VIEWS as readonly string[]).includes(asked_view)) return { refused: `view must be one of ${LIBRARY_VIEWS.join(', ')}` };
   if ((asked_view === 'playlist' || asked_view === 'folder') && !asked_key) return { refused: `a ${asked_view} view needs its key` };
   if (!(LIBRARY_FILTERS as readonly string[]).includes(filter)) return { refused: `filter must be one of ${LIBRARY_FILTERS.join(', ')}` };
