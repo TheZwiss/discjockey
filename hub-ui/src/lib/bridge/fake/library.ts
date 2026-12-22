@@ -4,13 +4,14 @@
 // Favourites and the user's crate switches. Words and rules are the engine's; a rule that changes there changes here.
 import type {
   Crate, Favourite, FolderState, Library, LibraryEmptyKind, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
-  PlaylistRow, PreviewAction, Sidebar, TrackLink, WatchedEntry,
+  PlaylistRow, PreviewAction, Quality, Sidebar, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES } from '../types';
 import { foldText } from '../../format';
 import { needsSetting } from './liked';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
+import { dayMonth } from './limitsWords';
 import {
   SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, todoGroup, inMissingGroup, trackRow, todoListed,
   type FakeState, type FakeTrack,
@@ -19,9 +20,9 @@ import {
 /** A not-found row's `next_try` (views.next_due): the day it is looked for again, `next_try_days` from the fake's
  *  today, or the next sync (null days: never looked yet; one day: the fake's plan holds it as Try again, as the track
  *  details say it, fake/bridge.ts). */
-function nextTry(days: number | null): string {
+function nextTry(days: number | null, now: Date): string {
   if (days === null || days === 1) return 'next_sync';
-  const d = new Date(); d.setDate(d.getDate() + days);
+  const d = new Date(now); d.setDate(d.getDate() + days);
   return dateOnly(d);
 }
 
@@ -323,7 +324,7 @@ export function inTodo(key: string, t: FakeTrack | null, asked: ReadonlySet<stri
 // ---------- the view's state and its empty words (views.library_state, library_empty_words; words.also_text) ----------
 const LIBRARY_NO_TRACKS = 'No tracks yet. Run a sync to fill your library.';   // words.LIBRARY_NO_TRACKS
 const NOT_IN_LAST_READ = "This playlist wasn't in the last read.";             // words.NOT_IN_LAST_READ
-const NEVER_READ_BODY = "It was added since, or it couldn't be opened. Read your playlists above to see its songs.";
+const NEVER_READ_BODY = "It was added since, or it couldn't be opened. Read your playlists to see its songs.";
 const LIBRARY_GONE: Record<string, string> = { playlist: "This playlist isn't in your list any more.",
   folder: "This folder isn't in your library any more." };
 const LIBRARY_EMPTY_VIEW: Record<string, string> = { all: LIBRARY_NO_TRACKS, unlisted: 'Every track is in a playlist.',
@@ -361,6 +362,73 @@ export function libraryEmptyWords(lib: EmptyInput, query: string, filter: string
 export const alsoHint = (folder: string, neverRead: boolean): string =>
   neverRead ? `files in ${folder}, until the playlist is read` : `files in ${folder} that aren't in this playlist`;
 
+// ---------- what a song without a file says (words.next_try_text, wait_text, wait_tip, no_file_text; views.wait_mark) ----------
+export function nextTryText(next_try: string | null, today: string): string | null {
+  if (next_try === null) return null;
+  if (next_try === 'next_sync' || next_try <= today) return 'tried again at the next sync';
+  const days = Math.round((Date.parse(`${next_try}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return `next try in ${plural(days, '1 day', '{n} days')}`;
+}
+export function waitMark(wait: LibraryRow['wait'], off: boolean, next_try: string | null, hidden: boolean,
+  today: string): LibraryRow['wait_mark'] {
+  if (wait === null) return null;
+  if (wait === 'not_found') {
+    const line = nextTryText(next_try, today);
+    return { tone: 'missing', text: 'NOT FOUND', tip_text: `Nothing usable found yet${line ? `, ${line}` : ''}. ${
+      hidden ? 'You hid it from To-do.' : 'To-do has other ways to get it.'}` };
+  }
+  return off ? { tone: 'quiet', text: 'Switched off', tip_text: 'Switched off: its files stay, nothing new downloads' }
+    : { tone: 'quiet', text: 'Waiting', tip_text: 'Downloads at the next sync' };
+}
+export function noFileText(wait: 'waiting' | 'not_found', next_try: string | null, off: boolean, hidden: boolean,
+  today: string): string {
+  if (wait !== 'not_found') {
+    return off ? 'Its playlist is switched off, so nothing new downloads. Switch it on in Playlists to get this song.'
+      : 'It downloads at the next sync: from Qobuz when it has it, else from the best other source.';
+  }
+  const again = next_try === null ? '' : ` Qobuz looks again ${
+    next_try === 'next_sync' || next_try <= today ? 'at the next sync' : `on ${dayMonth(next_try, today)}`}.`;
+  return `No source had a usable copy when the sync looked.${again} ${
+    hidden ? 'You hid it from To-do.' : 'To-do has links to buy it or get it another way.'}`;
+}
+/** views.row_wait: what a row without a file says of its wait, from its own `wait`, `next_try` and `hidden` */
+function rowWait(r: Pick<LibraryRow, 'wait' | 'next_try' | 'hidden'>, off: boolean, today: string)
+  : Pick<LibraryRow, 'wait_mark' | 'next_try_text' | 'no_file_text'> {
+  return { wait_mark: waitMark(r.wait, off, r.next_try, r.hidden, today), next_try_text: nextTryText(r.next_try, today),
+    no_file_text: r.wait === null ? null : noFileText(r.wait, r.next_try, off, r.hidden, today) };
+}
+
+// ---------- the header, the filter strip and a folder's folders inside (views.header_subtitle, library_filters, folder_crates, library_target) ----------
+const FILTER_STRIP: Record<LibraryFilter, [label: string, dot: Quality | null]> = {
+  all: ['All', null], lossless: ['Lossless', 'lossless'], good_lossy: ['Good lossy', 'good_lossy'], weak: ['Weak', 'weak'],
+  fake: ['Fake', 'fake'], upgrade_ready: ['Upgrade ready', 'lossless'],
+};
+export function libraryFilters(chips: Library['chips'], chosen: string): Library['filters'] {
+  return LIBRARY_FILTERS.filter((f) => f !== 'fake' || chips.fake > 0 || chosen === 'fake')
+    .map((key) => ({ key, label: FILTER_STRIP[key][0], count: chips[key], dot: FILTER_STRIP[key][1] }));
+}
+export function headerSubtitle(subtitle: string[], songs: Library['songs'], strip: boolean): string[] {
+  if (!songs || subtitle.length < 2) return [...subtitle];
+  if (strip) return subtitle.filter((_, i) => i !== 1);
+  if (songs.listed <= songs.with_file) return [...subtitle];
+  return subtitle.map((p, i) => (i === 1 ? `${songs.with_file} of ${songs.listed} downloaded` : p));
+}
+export function folderCrates(kind: Library['folder_kind'], below: number): Pick<Library, 'has_subfolders' | 'too_many_text'> {
+  return { has_subfolders: (kind === 'watched' || kind === 'crate') && below > 0,
+    too_many_text: kind === 'watched' && below > CRATE_LIMIT
+      ? `${below} folders with music, too many for the sidebar: choose which to show in Settings` : null };
+}
+export function libraryTarget(view: LibraryView, key: string | null, playlists: readonly string[],
+  libraryFolders: readonly string[]): { view: LibraryView; key: string | null } {
+  if (view === 'folder') return { view, key: nfc(key ?? '').replace(/\/+$/, '') };
+  if (view !== 'playlist') return { view, key: null };
+  const name = fold(key ?? '');
+  const line = playlists.find((p) => fold(p) === name);
+  if (line !== undefined) return { view, key: line };
+  const own = [...libraryFolders].filter((n) => fold(n) === name).sort()[0];
+  return own === undefined ? { view, key } : { view: 'folder', key: `Library/${own}` };
+}
+
 // ---------- library() (views.library) ----------
 type Key = string | number | boolean | Key[];
 function compare(a: Key, b: Key): number {
@@ -396,19 +464,26 @@ export type LibraryFail = { refused: string };
 export const fakeLink = (t: FakeTrack): TrackLink =>
   t.link ?? { url: `https://open.spotify.com/track/${t.track_id}`, label: 'Open in Spotify', service: 'spotify' };
 
-export function libraryOf(s: FakeState, view: string, key: string | null, query: string, filter: string,
+export function libraryOf(s: FakeState, asked_view: string, asked_key: string | null, query: string, filter: string,
   sort: LibrarySort | null): Omit<Library, 'aiff_stopped'> | LibraryFail {
-  if (!(LIBRARY_VIEWS as readonly string[]).includes(view)) return { refused: `view must be one of ${LIBRARY_VIEWS.join(', ')}` };
-  if ((view === 'playlist' || view === 'folder') && !key) return { refused: `a ${view} view needs its key` };
+  if (!(LIBRARY_VIEWS as readonly string[]).includes(asked_view)) return { refused: `view must be one of ${LIBRARY_VIEWS.join(', ')}` };
+  if ((asked_view === 'playlist' || asked_view === 'folder') && !asked_key) return { refused: `a ${asked_view} view needs its key` };
   if (!(LIBRARY_FILTERS as readonly string[]).includes(filter)) return { refused: `filter must be one of ${LIBRARY_FILTERS.join(', ')}` };
   const files = filesOf(s);
   const sites = sitesOf(s);
   const held = holders(s);
   const asked = new Set(s.imp.questions.map((q) => q.song_key));
-  type Bare = Omit<LibraryRow, 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'>;
+  const own = files.map((t) => libraryFolder(pathOf(t)!)).filter((n): n is string => n !== null);
+  const { view, key } = libraryTarget(asked_view as LibraryView, asked_key, s.playlists.map((p) => p.folder), own);
+  const viewLine = view === 'playlist' ? s.playlists.find((p) => p.folder === key) : undefined;
+  const off = viewLine !== undefined && !viewLine.enabled;
+  const today = dateOnly(s.now);
+  type Bare = Omit<LibraryRow, 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'
+    | 'wait_mark' | 'next_try_text' | 'no_file_text'>;
   /** the fields that follow from a row's own ones (`t` null: a song with no record yet) */
   const finish = (row: Bare, t: FakeTrack | null): LibraryRow => ({ ...row, in_todo: inTodo(row.track_id, t, asked, s.never),
-    ...rowState(row), ...rowPlace(row.place, view === 'playlist'), ...rowPlaylists(row.playlists) });
+    ...rowState(row), ...rowPlace(row.place, view === 'playlist'), ...rowPlaylists(row.playlists),
+    ...rowWait(row, off, today) });
   const mk = (t: FakeTrack, over: Partial<Bare> = {}): Entry => ({ t, row: finish({
     ...trackRow(t), sound_checked: !t.unchecked, file_state: pathState(s, t), wait: null, next_try: null, position: null,
     place: placeOf(sites, pathOf(t)!), subfolder: null, playlists: held.get(t.track_id) ?? [], track_link: fakeLink(t),
@@ -422,6 +497,7 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   let service: PlaylistService | null = null;
   let songs: Library['songs'] = null;
   let gone = false;
+  let cratesBelow = 0;
   let title = 'All tracks';
   let shownKey: string | null = null;
   let folder: string | null = null;
@@ -433,8 +509,8 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   } else if (view === 'all') {
     entries = files.map((t) => mk(t));
   } else if (view === 'playlist') {
-    const line = s.playlists.find((p) => fold(p.folder) === fold(key ?? ''));
-    title = shownKey = folder = line ? line.folder : key ?? '';
+    const line = viewLine;
+    title = shownKey = folder = key ?? '';
     gone = !line;
     if (line) {
       const read = readOf(s, line.folder);
@@ -459,7 +535,7 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
         const missing: FakeTrack = { ...name, status: 'missing', source: null, cutoff_hz: null, upgrade: null, away: undefined };
         const notFound = h.t !== null && todoGroup(h.t) === 'not_found';
         entries.push({ t: null, row: finish({ ...trackRow(missing), rev: null, sound_checked: true, file_state: 'no_file',
-          wait: notFound ? 'not_found' : 'waiting', next_try: notFound ? nextTry(h.t!.next_try_days) : null, position, place: null,
+          wait: notFound ? 'not_found' : 'waiting', next_try: notFound ? nextTry(h.t!.next_try_days, s.now) : null, position, place: null,
           subfolder: null, playlists: held.get(h.key) ?? [line.folder], track_link: fakeLink(missing), in_missing_files: false,
           removal: removalOfWaiting(notFound ? h.t : null) }, h.t) });
       }
@@ -468,14 +544,16 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
       if (read) songs = { listed: heldKeys.size, with_file: entries.filter((e) => e.row.file_state !== 'no_file').length };
     }
   } else {
-    shownKey = folder = key ?? '';
-    const nkey = nfc(shownKey).replace(/\/+$/, '');
+    const nkey = key ?? '';
+    shownKey = folder = nkey;
     const root = [...sites.roots.keys()].filter((r) => within(nkey, r)).sort((a, b) => depth(b) - depth(a))[0] ?? null;
     folderKind = root === nkey ? 'watched' : root !== null ? 'crate' : nkey.startsWith('Library/') ? 'library' : null;
     const inside = files.filter((t) => folderKind !== null && nfc(pathOf(t)!).startsWith(`${nkey}/`));
     title = folderKind === 'watched' ? sites.roots.get(nkey)! : sites.crates.get(nkey)?.[1] ?? base(nkey);
     const name = base(nkey);
     gone = folderKind === null || (folderKind !== 'watched' && !inside.length);
+    cratesBelow = folderKind === 'watched' ? sites.crateCounts.get(nkey) ?? 0
+      : [...sites.crates.keys()].filter((c) => c.startsWith(`${nkey}/`)).length;
     const state = folderState(s, nkey);
     const away = state !== 'here' ? [AWAY_WORDS[state]] : [];
     for (const t of inside) {
@@ -524,10 +602,12 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   const empty = gone ? 'gone' as const : rows.length || alsoRows?.length ? null
     : !files.length ? 'empty_library' as const : 'no_match' as const;
   const facts = libraryState(view, gone, readAt, files.length, have.length);
-  const emptyWords = libraryEmptyWords({ view: view as LibraryView, title, empty, rows, also: alsoRows, ...facts },
+  const emptyWords = libraryEmptyWords({ view, title, empty, rows, also: alsoRows, ...facts },
     query ?? '', filter || 'all');
-  return { title, folder, view: view as LibraryView, key: shownKey, folder_kind: folderKind,
-    subtitle: gone ? [] : subtitle(plural(have.length, '1 track', '{n} tracks')), summary, chips, rows, also: alsoRows,
+  const parts = gone ? [] : subtitle(plural(have.length, '1 track', '{n} tracks'));
+  return { title, folder, view, key: shownKey, folder_kind: folderKind,
+    subtitle: parts, header_subtitle: headerSubtitle(parts, songs, summary.tracks > 0), summary, chips,
+    filters: libraryFilters(chips, filter || 'all'), ...folderCrates(folderKind, cratesBelow), rows, also: alsoRows,
     also_text: alsoRows?.length ? alsoHint(title, facts.never_read) : null, songs, read_at: readAt, enabled, service,
     empty, ...emptyWords, ...facts };
 }

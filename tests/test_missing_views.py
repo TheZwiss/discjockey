@@ -227,11 +227,11 @@ def test_the_group_is_absent_when_no_file_is_missing():
 
 def test_library_rows_say_file_missing_and_the_summary_counts_the_to_do():
     st = state(a=gone(), b=e(title="B"), c=own(title="C"))
-    lib = views.library(st, "all", None, "", "all", None, lines=[])
+    lib = views.library(st, "all", None, "", "all", None, today=TODAY, lines=[])
     assert {r["track_id"]: r["file_state"] for r in lib["rows"]} == {"a": "file_missing", "b": "here",
                                                                       "c": "file_missing"}
     assert lib["summary"]["to_do"] == 2                                              # a playlist song and an own song
-    away = views.library(st, "all", None, "", "all", None, away={"/Volumes/Example/Music": "unmounted"}, lines=[])
+    away = views.library(st, "all", None, "", "all", None, away={"/Volumes/Example/Music": "unmounted"}, today=TODAY, lines=[])
     assert {r["track_id"]: r["file_state"] for r in away["rows"]}["c"] == "offline"
 
 
@@ -239,10 +239,10 @@ def test_library_rows_say_whether_to_do_lists_a_missing_song():
     # W3: the window never decides it; true only for a row marked missing that the Missing files group lists
     st = state(a=gone(), b=e(title="B"), c=own(title="C"), d=gone(file_gone="2026-11-18", title="D"),
                f=gone(upgrade=PARKED, title="F"))
-    lib = views.library(st, "all", None, "", "all", None, lines=[])
+    lib = views.library(st, "all", None, "", "all", None, today=TODAY, lines=[])
     assert {r["track_id"]: r["in_missing_files"] for r in lib["rows"]} == {"a": True, "b": False, "c": True, "d": False,
                                                                            "f": True}
-    away = views.library(st, "all", None, "", "all", None, away={"/Volumes/Example/Music": "unmounted"}, lines=[])
+    away = views.library(st, "all", None, "", "all", None, away={"/Volumes/Example/Music": "unmounted"}, today=TODAY, lines=[])
     assert {r["track_id"]: r["in_missing_files"] for r in away["rows"]}["c"] is True      # an offline drive: still in the group
 
 
@@ -352,7 +352,7 @@ def test_the_shapes_name_the_filters_actions_and_reasons_the_views_send():
     assert shapes.validate(confirm, "MissingConfirm") == []
     assert view["also"] is not None and shapes.validate(view["also"], "MissingAlso") == []
     out = views.todo(state(t=gone()), None, False, {}, TODAY, place=place)
-    lib = views.library(state(t=gone()), "all", None, "", "all", None, lines=[])
+    lib = views.library(state(t=gone()), "all", None, "", "all", None, today=TODAY, lines=[])
     assert "in_missing_files" in lib["rows"][0] and isinstance(out["sub"], list)   # FC: the Library's flag, the header's parts
 
 

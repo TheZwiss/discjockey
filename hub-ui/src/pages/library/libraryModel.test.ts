@@ -304,8 +304,8 @@ describe('the cells', () => {
 });
 
 const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): LibraryRow => ({ ...r, sound_checked: true, file_state,
-  wait: null, next_try: null, position: null, place: null, subfolder: null, playlists: [], in_missing_files: false, track_link: null, removal: null,
-  in_todo: false, ...rowState({ ...r, file_state }), ...rowPlace(null, false), ...rowPlaylists([]) });
+  wait: null, next_try: null, next_try_text: null, wait_mark: null, no_file_text: null, position: null, place: null, subfolder: null,
+  playlists: [], in_missing_files: false, track_link: null, removal: null, in_todo: false, ...rowState({ ...r, file_state }), ...rowPlace(null, false), ...rowPlaylists([]) });
 
 describe('a dimmed row', () => {
   it('is a downloaded song that left every playlist', () => {
@@ -528,7 +528,7 @@ describe('the empty states, worded by the view (I7; the engine says no_match eve
   it('a playlist never read: not in the last read, which the header\'s "read 2 min ago" may name beside it', () => {
     expect(pageEmpty(lib({ read_at: null }), '', 'all').page).toEqual({ kind: 'never_read',
       title: "This playlist wasn't in the last read.",
-      body: "It was added since, or it couldn't be opened. Read your playlists above to see its songs." });
+      body: "It was added since, or it couldn't be opened. Read your playlists to see its songs." });
     expect(pageEmpty(lib({ read_at: null }), 'neon', 'all').page?.kind).toBe('never_read');
     // a filter changes nothing either: there are no songs to filter
     expect(pageEmpty(lib({ read_at: null }), '', 'weak').page?.kind).toBe('never_read');

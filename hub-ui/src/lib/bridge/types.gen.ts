@@ -2518,6 +2518,28 @@ export type RowRemoval = {
   label: string;
 };
 /**
+ * The Quality column of a playlist song without a file: the red NOT FOUND, or a quiet Waiting or Switched off.
+ */
+export type WaitMark = {
+  /** `missing`: a red badge (nothing usable was found); `quiet`: a muted word. */
+  tone: 'missing' | 'quiet';
+  /** "NOT FOUND", "Waiting" or "Switched off". */
+  text: string;
+  /** Its tooltip. */
+  tip_text: string;
+};
+/** One segment of the Library's filter strip. */
+export type LibraryFilterChip = {
+  /** The filter `library` takes. */
+  key: LibraryFilter;
+  /** The segment's words. */
+  label: string;
+  /** The rows it would list (`chips`). */
+  count: number;
+  /** Its quality dot; null for All. */
+  dot: Quality | null;
+};
+/**
  * One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
  * folder: `folder` is empty and `in_playlists` false.
  */
@@ -2543,6 +2565,8 @@ export type LibraryRow = TrackRow & {
    * yet); null on every other row.
    */
   next_try: string | null;
+  /** `next_try` in words ("next try in 3 days", "tried again at the next sync"); null without one. */
+  next_try_text: string | null;
   /** The place in the playlist's read (playlist view only). */
   position: number | null;
   /**
@@ -2597,6 +2621,13 @@ export type LibraryRow = TrackRow & {
   playlists_text: string | null;
   /** How many playlists beyond the first hold the song (0 for none or one). */
   playlists_more: number;
+  /** A song without a file: its Quality column; null for a row with a file. */
+  wait_mark: WaitMark | null;
+  /**
+   * A song without a file: the note of its details, what it waits for or what the sync found, when Qobuz looks
+   * again and what To-do offers; null for a row with a file.
+   */
+  no_file_text: string | null;
 };
 /** One file the Move to Trash question lists. */
 export type TrashFile = {
@@ -2767,11 +2798,14 @@ export type Library = {
    * folder's key.
    */
   folder: string | null;
-  /** What the request asked for. */
+  /**
+   * What is answered, which may not be what was asked: a name no playlist has but a Library folder with files
+   * does, asked as a `playlist`, answers as `folder`.
+   */
   view: LibraryView;
   /**
-   * The playlist's folder name as playlists.txt spells it, or the folder's path; null for All tracks and Not
-   * in a playlist.
+   * The playlist's folder name as playlists.txt spells it, or the folder's stored path (no trailing slash, so
+   * it equals the sidebar's `path`); null for All tracks and Not in a playlist.
    */
   key: string | null;
   /**
@@ -2797,6 +2831,24 @@ export type Library = {
   also: LibraryRow[] | null;
   /** The hint beside "Also in this folder"; null without `also` rows. */
   also_text: string | null;
+  /**
+   * The page's second line, most important part first: `subtitle`, but a read playlist's count says "13 of 18
+   * downloaded" while the view has no file, and leaves the header while it has one (the filter strip says it
+   * there); empty when `gone`.
+   */
+  header_subtitle: string[];
+  /** The filter strip in its order; Fake only when there are fake files or it is the filter asked for. */
+  filters: LibraryFilterChip[];
+  /**
+   * A watched folder or a crate with folders with music inside it (its Subfolder column), hidden ones
+   * included.
+   */
+  has_subfolders: boolean;
+  /**
+   * A watched folder with more folders with music than the sidebar lists: why it shows as one row, and where
+   * to choose; null otherwise.
+   */
+  too_many_text: string | null;
   /**
    * A read playlist's songs: how many it lists and how many have a file; null elsewhere and while never read.
    * The page words "13 of 18 downloaded".

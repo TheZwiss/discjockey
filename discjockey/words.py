@@ -2017,7 +2017,7 @@ LIBRARY_GONE = {"playlist": "This playlist isn't in your list any more.",
                 "folder": "This folder isn't in your library any more."}
 # a playlist added since the last read, or one that read couldn't open (the header's "read 2 min ago" may stand beside it)
 NOT_IN_LAST_READ = "This playlist wasn't in the last read."
-NEVER_READ_BODY = "It was added since, or it couldn't be opened. Read your playlists above to see its songs."
+NEVER_READ_BODY = "It was added since, or it couldn't be opened. Read your playlists to see its songs."
 LIBRARY_EMPTY_VIEW = {"all": LIBRARY_NO_TRACKS, "unlisted": "Every track is in a playlist.",
                       "playlist": "This playlist is empty.", "folder": "No music in this folder."}
 
@@ -2049,3 +2049,63 @@ def also_text(folder: str, never_read: bool) -> str:
     it holds, so it doesn't claim they aren't in it."""
     return (f"files in {folder}, until the playlist is read" if never_read
             else f"files in {folder} that aren't in this playlist")
+
+
+# A playlist song without a file: its Quality column (`wait`: "waiting" or "not_found"; `off`: its playlist is switched
+# off, so nothing new downloads), the column's tooltip and the note of its details (issue 39 V6.1)
+LIBRARY_FILTER_LABELS = {"all": "All", "lossless": "Lossless", "good_lossy": "Good lossy", "weak": "Weak", "fake": "Fake",
+                  "upgrade_ready": "Upgrade ready"}  # the Library's filter strip
+
+
+def next_try_text(next_try: str | None, today: str) -> str | None:
+    """When the sync looks for a song again (`views.next_due`: an ISO day, "next_sync" or None for never) in words,
+    against `today` (ISO): a day that has come counts as the next sync."""
+    if next_try is None:
+        return None
+    if next_try == "next_sync" or next_try <= today:
+        return "tried again at the next sync"
+    days = (date.fromisoformat(next_try) - date.fromisoformat(today)).days
+    return f"next try in {plural(days, '1 day', '{n} days')}"
+
+
+def wait_text(wait: str, off: bool) -> str:
+    """The Quality column of a song without a file: a song nothing usable was found for stays "NOT FOUND" in a switched
+    off playlist too, only a waiting one says "Switched off"."""
+    if wait == "not_found":
+        return "NOT FOUND"
+    return "Switched off" if off else "Waiting"
+
+
+def wait_tip(wait: str, off: bool, next_try: str | None, hidden: bool, today: str) -> str:
+    """The tooltip of `wait_text`: what happened, when the sync looks again and where to go meanwhile (To-do, unless the
+    user hid the song there)."""
+    if wait == "not_found":
+        line = next_try_text(next_try, today)
+        where = "You hid it from To-do." if hidden else "To-do has other ways to get it."
+        return f"Nothing usable found yet{f', {line}' if line else ''}. {where}"
+    return "Switched off: its files stay, nothing new downloads" if off else "Downloads at the next sync"
+
+
+def no_file_text(wait: str, next_try: str | None, off: bool, hidden: bool, today: str) -> str:
+    """The note of the details of a song without a file: what it waits for, or what the sync found, when Qobuz looks
+    again and what To-do offers. A song not found that the user hid from To-do is not sent there."""
+    if wait != "not_found":
+        if off:
+            return "Its playlist is switched off, so nothing new downloads. Switch it on in Playlists to get this song."
+        return "It downloads at the next sync: from Qobuz when it has it, else from the best other source."
+    again = ""
+    if next_try is not None:
+        due = next_try == "next_sync" or next_try <= today
+        again = f" Qobuz looks again {'at the next sync' if due else 'on ' + day_month(next_try, today)}."
+    where = "You hid it from To-do." if hidden else "To-do has links to buy it or get it another way."
+    return f"No source had a usable copy when the sync looked.{again} {where}"
+
+
+def downloaded_of(with_file: int, listed: int) -> str:
+    """A read playlist's count, "13 of 18 downloaded": its songs with a file of all it lists."""
+    return f"{with_file} of {listed} downloaded"
+
+
+def crates_too_many(count: int) -> str:
+    """Why a watched folder with more folders with music than the sidebar lists shows as one row, and where to choose."""
+    return f"{count} folders with music, too many for the sidebar: choose which to show in Settings"

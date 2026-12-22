@@ -19,7 +19,10 @@ import {
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
 import type { FakeTrack } from './data';
-import { alsoHint, inTodo, libraryEmptyWords, libraryState, rowPlace, rowPlaylists, rowState } from './library';
+import {
+  alsoHint, folderCrates, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  noFileText, rowPlace, rowPlaylists, rowState, waitMark,
+} from './library';
 
 /** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
 type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
@@ -40,6 +43,14 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   library_state: libraryState,
   library_empty_words: libraryEmptyWords,
   also_text: alsoHint,
+  // what a song without a file says, the header, the filter strip, a folder's folders inside, what is answered (V6.1, E1a3)
+  next_try_text: nextTryText,
+  wait_mark: waitMark,
+  no_file_text: noFileText,
+  header_subtitle: headerSubtitle,
+  library_filters: libraryFilters,
+  folder_crates: folderCrates,
+  library_target: libraryTarget,
   zone_index: zoneIndex,
   assessment,
   zone_tone: zoneTone,

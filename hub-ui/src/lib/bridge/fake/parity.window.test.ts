@@ -4,7 +4,10 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { alsoHint, pageEmpty, playable, playlistCell, rowDim, rowInTodo, rowTitleTip, titleNote } from '../../../pages/library/libraryModel';
+import {
+  NOT_FOUND_WORD, alsoHint, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, playable, playlistCell,
+  rowDim, rowInTodo, rowTitleTip, segOptions, subtitleParts, titleNote, waitWords,
+} from '../../../pages/library/libraryModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -44,7 +47,13 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
  *  quality only, so it lists a file whose sound isn't checked, a Download again and a Never download song, and misses an
  *  own file with a better version waiting and a waiting song with no record yet that has an open question. */
 const ENGINE_ONLY_IDS = new Set(['in_todo_own_file_upgrade', 'in_todo_sound_not_checked', 'in_todo_download_again_asked',
-  'in_todo_never_without_file', 'in_todo_open_question_no_record']);
+  'in_todo_never_without_file', 'in_todo_open_question_no_record',
+  // V6.1, E1a3: the window's note says a day that has passed as that day, and never its year (its `next` comes from the
+  // track details, where the engine has said "next_sync" already)
+  'no_file_not_found_due', 'no_file_not_found_next_year',
+  // the engine answers with the stored spelling (the playlists.txt line's, a folder's without the trailing slash); the
+  // window asks by the route's text
+  'library_target_playlist', 'library_target_trailing_slash']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -68,6 +77,27 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { empty_text: page?.title ?? line, empty_body_text: page?.body ?? null, empty_kind: page?.kind ?? null };
   },
   also_text: alsoHint,
+  // what a song without a file says (V6.1, E1a3): the table's badge and the details' note
+  next_try_text: nextTryLine,
+  wait_mark: (wait: 'waiting' | 'not_found' | null, off: boolean, next_try: string | null, hidden: boolean, today: string) => {
+    if (wait === null) return null;
+    return wait === 'not_found' ? { tone: 'missing', text: NOT_FOUND_WORD, tip_text: notFoundTip({ next_try, hidden }, today) }
+      : { tone: 'quiet', text: waitWords(off).word, tip_text: waitWords(off).tip };
+  },
+  no_file_text: (wait: 'waiting' | 'not_found', next: string | null, off: boolean, hidden: boolean) => noFileNote(wait, next, off, hidden),
+  // the header: the engine has `songs` only for a read playlist, the one view whose count the window moves
+  header_subtitle: (subtitle: string[], songs: { listed: number; with_file: number } | null, strip: boolean) =>
+    subtitleParts({ subtitle, songs, view: songs ? 'playlist' : 'all', read_at: songs ? '2026-11-01T10:00:00' : null }, strip),
+  library_filters: (chips: Parameters<typeof segOptions>[0], chosen: Parameters<typeof segOptions>[1]) =>
+    segOptions(chips, chosen).map(({ key, label, count, dot }) => ({ key, label, count, dot })),
+  // the window asks the sidebar for the folder's lines inside; it says the sentence of too many itself (its template)
+  folder_crates: (kind: 'watched' | 'crate' | 'library' | null, below: number) => ({ has_subfolders: hasSubfolders(
+    { view: kind === null ? 'all' : 'folder', folder_kind: kind, key: '/x', rows: [] },
+    { watched: [kind === 'crate' ? { path: '/p', crate_count: 1, too_many: false, crates: [{ path: '/x', has_crates: below > 0 }] }
+      : { path: '/x', crate_count: below, too_many: below > 25, crates: [] }] } as never) }),
+  library_target: (view: 'all' | 'playlist' | 'folder', key: string | null, playlists: string[], folders: string[]) =>
+    libraryCalls(view === 'all' ? { kind: 'all' } : view === 'playlist' ? { kind: 'playlist', name: key! } : { kind: 'folder', path: key! },
+      { playlists: playlists.map((name) => ({ name })), library_folders: folders.map((name) => ({ name, path: `Library/${name}` })) } as never)[0],
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

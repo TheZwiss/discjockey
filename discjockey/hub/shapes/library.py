@@ -656,6 +656,24 @@ class RowRemoval(TypedDict):
 
 
 @shape
+class WaitMark(TypedDict):
+    """The Quality column of a playlist song without a file: the red NOT FOUND, or a quiet Waiting or Switched off."""
+    tone: Annotated[Literal["missing", "quiet"], F("`missing`: a red badge (nothing usable was found); `quiet`: a "
+                                                  "muted word.")]
+    text: Annotated[str, F("\"NOT FOUND\", \"Waiting\" or \"Switched off\".")]
+    tip_text: Annotated[str, F("Its tooltip.")]
+
+
+@shape
+class LibraryFilterChip(TypedDict):
+    """One segment of the Library's filter strip."""
+    key: Annotated[LibraryFilter, F("The filter `library` takes.", shown=False)]
+    label: Annotated[str, F("The segment's words.")]
+    count: Annotated[int, F("The rows it would list (`chips`).")]
+    dot: Annotated[Quality | None, F("Its quality dot; null for All.", shown=False)]
+
+
+@shape
 class LibraryRow(TrackRow):
     """One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
     folder: `folder` is empty and `in_playlists` false."""
@@ -671,7 +689,9 @@ class LibraryRow(TrackRow):
         "usable); null for a row with a file.")]
     next_try: Annotated[str | None, F(
         "A `not_found` row: the day the sync looks again (ISO; due on and after it) or `next_sync` (never looked "
-        "yet); null on every other row.")]
+        "yet); null on every other row.", shown=False)]
+    next_try_text: Annotated[str | None, F(
+        "`next_try` in words (\"next try in 3 days\", \"tried again at the next sync\"); null without one.")]
     position: Annotated[int | None, F("The place in the playlist's read (playlist view only).")]
     place: Annotated[str | None, F(
         "The folder the file sits in, in the Folder column's words (a Library file says its playlist line or "
@@ -705,6 +725,10 @@ class LibraryRow(TrackRow):
         "null elsewhere (the other views have the Folder column).")]
     playlists_text: Annotated[str | None, F("The names of `playlists`, joined by \", \"; null when none holds the song.")]
     playlists_more: Annotated[int, F("How many playlists beyond the first hold the song (0 for none or one).")]
+    wait_mark: Annotated[WaitMark | None, F("A song without a file: its Quality column; null for a row with a file.")]
+    no_file_text: Annotated[str | None, F(
+        "A song without a file: the note of its details, what it waits for or what the sync found, when Qobuz looks "
+        "again and what To-do offers; null for a row with a file.")]
 
 
 # --- Move to Trash (issue 51) ---
@@ -838,9 +862,12 @@ class Library(TypedDict):
     summary: Annotated[LibrarySummary, F("The folder at a glance.")]
     folder: Annotated[str | None, F("The old `folder` argument: null (All tracks), `__not_in_playlist__`, a "
                                     "playlist's folder name or a folder's key.", shown=False)]
-    view: Annotated[LibraryView, F("What the request asked for.")]
-    key: Annotated[str | None, F("The playlist's folder name as playlists.txt spells it, or the folder's path; null "
-                                 "for All tracks and Not in a playlist.", shown=False)]
+    view: Annotated[LibraryView, F(
+        "What is answered, which may not be what was asked: a name no playlist has but a Library folder with files "
+        "does, asked as a `playlist`, answers as `folder`.")]
+    key: Annotated[str | None, F(
+        "The playlist's folder name as playlists.txt spells it, or the folder's stored path (no trailing slash, so it "
+        "equals the sidebar's `path`); null for All tracks and Not in a playlist.", shown=False)]
     folder_kind: Annotated[Literal["watched", "crate", "library"] | None, F(
         "Folder views: what the folder is (`library`: a Library/ folder); null: none of these (`empty` is `gone`).")]
     subtitle: Annotated[list[str], F("The header's second line as parts in order of importance (the page drops the "
@@ -852,6 +879,18 @@ class Library(TypedDict):
                                                "song the playlist does not hold, by artist then title; null "
                                                "elsewhere.")]
     also_text: Annotated[str | None, F("The hint beside \"Also in this folder\"; null without `also` rows.")]
+    header_subtitle: Annotated[list[str], F(
+        "The page's second line, most important part first: `subtitle`, but a read playlist's count says \"13 of 18 "
+        "downloaded\" while the view has no file, and leaves the header while it has one (the filter strip says it "
+        "there); empty when `gone`.")]
+    filters: Annotated[list[LibraryFilterChip], F(
+        "The filter strip in its order; Fake only when there are fake files or it is the filter asked for.")]
+    has_subfolders: Annotated[bool, F(
+        "A watched folder or a crate with folders with music inside it (its Subfolder column), hidden ones included.",
+        shown=False)]
+    too_many_text: Annotated[str | None, F(
+        "A watched folder with more folders with music than the sidebar lists: why it shows as one row, and where to "
+        "choose; null otherwise.")]
     songs: Annotated[LibrarySongs | None, F(
         "A read playlist's songs: how many it lists and how many have a file; null elsewhere and while never read. "
         "The page words \"13 of 18 downloaded\".")]

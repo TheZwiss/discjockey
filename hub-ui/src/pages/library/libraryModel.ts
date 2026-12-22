@@ -436,7 +436,7 @@ export function pageEmpty(lib: Pick<Library, 'view' | 'title' | 'empty' | 'read_
   const playlist = lib.view === 'playlist';
   const neverRead = playlist && lib.read_at === null;
   const empty: PageEmpty = neverRead
-    ? { kind: 'never_read', title: NOT_IN_LAST_READ, body: "It was added since, or it couldn't be opened. Read your playlists above to see its songs." }
+    ? { kind: 'never_read', title: NOT_IN_LAST_READ, body: "It was added since, or it couldn't be opened. Read your playlists to see its songs." }
     : q ? { kind: 'search', title: `Nothing in ${lib.title} matches “${q}”.` }
     : filter !== 'all' ? { kind: 'filter', title: 'No tracks with this quality here.' }
     : { kind: 'empty', title: playlist ? 'This playlist is empty.' : lib.view === 'unlisted' ? 'Every track is in a playlist.'

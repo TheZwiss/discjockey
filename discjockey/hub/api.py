@@ -1502,8 +1502,8 @@ class HubApi:
         records, folders = self._records_and_folders()
         prep = self._plan()
         return views.library(state, view, key, query, filter, sort, self._cover(self._images(prep)),
-                             self._away_by_root(folders), lines=pf.load(self._paths.playlists_file).rows,
-                             records=records, watched=folders, fetched=prep.fetched if prep else [],
+                             self._away_by_root(folders), today=self._today(),
+                             lines=pf.load(self._paths.playlists_file).rows, records=records, watched=folders, fetched=prep.fetched if prep else [],
                              planned={k: t["aliases"] for k, t in (prep.state["tracks"] if prep else {}).items()
                                       if t.get("aliases")},
                              aiff_stopped=views.stopped_batch(self._aiff_batches(), scope="library:"),

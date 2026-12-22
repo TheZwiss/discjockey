@@ -348,7 +348,7 @@ def test_wavpack_ape_and_tta_count_as_lossless_for_make_all_and_the_cdj_group_st
 
 def membership(state: dict, view: str, key: str | None, **kw) -> list[str]:
     """What `views.library` lists for the view (rows with a file, then `also`), with no filter and no search."""
-    out = views.library(state, view, key, "", "all", None, **kw)
+    out = views.library(state, view, key, "", "all", None, today=date(2026, 10, 20), **kw)
     return [r["track_id"] for r in [*out["rows"], *(out["also"] or [])] if r["file_state"] != "no_file"]
 
 
@@ -384,7 +384,8 @@ def test_the_view_membership_is_what_the_library_lists(view, key):
     expected = membership(state, view, key, lines=LINES, records=RECORDS)
     found = views.library_files(state, view, key, lines=LINES, records=RECORDS)
     assert sorted(found.keys) == sorted(expected) and len(set(found.keys)) == len(found.keys)
-    assert found.title == views.library(state, view, key, "", "all", None, lines=LINES, records=RECORDS)["title"]
+    assert found.title == views.library(state, view, key, "", "all", None, today=date(2026, 10, 20), lines=LINES,
+                                        records=RECORDS)["title"]
 
 
 def test_a_playlists_files_are_its_songs_in_order_then_its_own_folders_others():
@@ -404,7 +405,8 @@ def test_the_filter_and_the_search_do_not_narrow_the_set(tmp_path):
     tracks = {"a": own("Library/Techno/Ann - One.flac", "One", "flac", 44100, 16),
               "b": own("Library/Techno/Ann - Two.flac", "Two", "flac", 44100, 16, status="fake_lossless")}
     paths, state = library_of(tmp_path, tracks)
-    narrowed = views.library(state, "folder", "Library/Techno", "one", "lossless", None, lines=[])
+    narrowed = views.library(state, "folder", "Library/Techno", "one", "lossless", None, today=date(2026, 10, 20),
+                             lines=[])
     assert [r["track_id"] for r in narrowed["rows"]] == ["a"]
     plan = run(paths, state, lossless("folder", "Library/Techno"))
     assert sorted(i.track for i in plan.items) == ["a", "b"] and plan.scope["label"] == "Techno"

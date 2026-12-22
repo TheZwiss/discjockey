@@ -264,7 +264,11 @@ that isn't `here` doesn't play (Enter, double-click and its cover do nothing). T
 list holds no such file (but the Missing files group: its items say `file_missing`). The user's own songs (the import)
 are in no folder: their rows have `folder: ""` and `in_playlists: false`, they show in All tracks, Not in a playlist and
 the folder views, never under a playlist folder. `also` rows carry the same fields.
-`key` is echoed as the request had it (the playlist's folder name as `playlists.txt` spells it, or the folder's path);
+`view` and `key` say what is answered, which may not be what was asked (`views.library_target`): a name no playlist
+line has but a Library folder with files does, asked as a `playlist` (an old link to a folder no playlist uses), is
+answered as `folder` with `Library/<name>`; a line wins over a folder of the same name, the match ignores case and
+Unicode form, and a folder with no file left stays a `playlist` that is `gone`. A playlist's `key` is spelled as
+`playlists.txt` spells it, a folder's is its stored path (NFC, no trailing slash, so it equals the sidebar's `path`);
 `folder` keeps the old meaning (`null`, `"__not_in_playlist__"`, the playlist's folder name or the folder's key).
 
 *Subtitle.* `subtitle` is the header's second line as parts in order of importance (the page drops the last parts first
@@ -1118,6 +1122,10 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   `playlists_more`. The window decides none of them. Nor the view's state: `gone`, `library_empty`, `has_files`,
   `never_read`, and which empty state shows (`empty_kind`, `empty_text`, `empty_body_text`; with `also` rows and no
   `rows` the table stays and `empty_text` is its one line) and `also_text` beside "Also in this folder".
+  A row without a file says `wait_mark` (the Quality column: NOT FOUND, Waiting or Switched off, with its tooltip),
+  `next_try_text` and `no_file_text` (the note of its details). The header's second line is `header_subtitle`, the filter
+  strip `filters` (`chips` with their words and dots; Fake only when there are fake files or it is the filter asked
+  for), and a folder view says `has_subfolders` and, past `CRATE_LIMIT` folders, `too_many_text`.
 - **Reasons**: the seven `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
   them; `away` keeps the row the rekordbox flows have). Offline wins: a missing song whose drive isn't connected is
   skipped by both actions (its drive isn't there to tell), checked right after `not_missing`.

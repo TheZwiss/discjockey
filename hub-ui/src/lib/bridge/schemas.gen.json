@@ -8225,6 +8225,14 @@
           "description": "A playlist view: whether its line is switched on; null elsewhere.",
           "x-shown": true
         },
+        "filters": {
+          "description": "The filter strip in its order; Fake only when there are fake files or it is the filter asked for.",
+          "items": {
+            "$ref": "#/$defs/LibraryFilterChip"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "folder": {
           "anyOf": [
             {
@@ -8263,6 +8271,19 @@
           "type": "boolean",
           "x-shown": false
         },
+        "has_subfolders": {
+          "description": "A watched folder or a crate with folders with music inside it (its Subfolder column), hidden ones included.",
+          "type": "boolean",
+          "x-shown": false
+        },
+        "header_subtitle": {
+          "description": "The page's second line, most important part first: `subtitle`, but a read playlist's count says \"13 of 18 downloaded\" while the view has no file, and leaves the header while it has one (the filter strip says it there); empty when `gone`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "key": {
           "anyOf": [
             {
@@ -8272,7 +8293,7 @@
               "type": "null"
             }
           ],
-          "description": "The playlist's folder name as playlists.txt spells it, or the folder's path; null for All tracks and Not in a playlist.",
+          "description": "The playlist's folder name as playlists.txt spells it, or the folder's stored path (no trailing slash, so it equals the sidebar's `path`); null for All tracks and Not in a playlist.",
           "x-shown": false
         },
         "library_empty": {
@@ -8347,9 +8368,21 @@
           "type": "string",
           "x-shown": true
         },
+        "too_many_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A watched folder with more folders with music than the sidebar lists: why it shows as one row, and where to choose; null otherwise.",
+          "x-shown": true
+        },
         "view": {
           "$ref": "#/$defs/LibraryView",
-          "description": "What the request asked for.",
+          "description": "What is answered, which may not be what was asked: a name no playlist has but a Library folder with files does, asked as a `playlist`, answers as `folder`.",
           "x-shown": true
         }
       },
@@ -8365,6 +8398,10 @@
         "rows",
         "also",
         "also_text",
+        "header_subtitle",
+        "filters",
+        "has_subfolders",
+        "too_many_text",
         "songs",
         "read_at",
         "enabled",
@@ -8433,6 +8470,46 @@
         "fake",
         "upgrade_ready"
       ]
+    },
+    "LibraryFilterChip": {
+      "additionalProperties": false,
+      "description": "One segment of the Library's filter strip.",
+      "properties": {
+        "count": {
+          "description": "The rows it would list (`chips`).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "dot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quality"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its quality dot; null for All.",
+          "x-shown": false
+        },
+        "key": {
+          "$ref": "#/$defs/LibraryFilter",
+          "description": "The filter `library` takes.",
+          "x-shown": false
+        },
+        "label": {
+          "description": "The segment's words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "count",
+        "dot"
+      ],
+      "type": "object"
     },
     "LibraryRow": {
       "additionalProperties": false,
@@ -8541,6 +8618,30 @@
             }
           ],
           "description": "A `not_found` row: the day the sync looks again (ISO; due on and after it) or `next_sync` (never looked yet); null on every other row.",
+          "x-shown": false
+        },
+        "next_try_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`next_try` in words (\"next try in 3 days\", \"tried again at the next sync\"); null without one.",
+          "x-shown": true
+        },
+        "no_file_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A song without a file: the note of its details, what it waits for or what the sync found, when Qobuz looks again and what To-do offers; null for a row with a file.",
           "x-shown": true
         },
         "own": {
@@ -8747,6 +8848,18 @@
           ],
           "description": "A song without a file: `waiting` (the sync has yet to get it) or `not_found` (the sync found nothing usable); null for a row with a file.",
           "x-shown": true
+        },
+        "wait_mark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A song without a file: its Quality column; null for a row with a file.",
+          "x-shown": true
         }
       },
       "required": [
@@ -8773,6 +8886,7 @@
         "file_state",
         "wait",
         "next_try",
+        "next_try_text",
         "position",
         "place",
         "subfolder",
@@ -8786,7 +8900,9 @@
         "dim_text",
         "place_text",
         "playlists_text",
-        "playlists_more"
+        "playlists_more",
+        "wait_mark",
+        "no_file_text"
       ],
       "type": "object"
     },
@@ -22225,6 +22341,36 @@
         "to",
         "parked",
         "words"
+      ],
+      "type": "object"
+    },
+    "WaitMark": {
+      "additionalProperties": false,
+      "description": "The Quality column of a playlist song without a file: the red NOT FOUND, or a quiet Waiting or Switched off.",
+      "properties": {
+        "text": {
+          "description": "\"NOT FOUND\", \"Waiting\" or \"Switched off\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "tip_text": {
+          "description": "Its tooltip.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "description": "`missing`: a red badge (nothing usable was found); `quiet`: a muted word.",
+          "enum": [
+            "missing",
+            "quiet"
+          ],
+          "x-shown": true
+        }
+      },
+      "required": [
+        "tone",
+        "text",
+        "tip_text"
       ],
       "type": "object"
     },

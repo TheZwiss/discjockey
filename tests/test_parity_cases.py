@@ -143,6 +143,15 @@ REGISTRY = {
     "library_state": views.library_state,
     "library_empty_words": views.library_empty_words,
     "also_text": words.also_text,
+    # what a song without a file says (V6.1, E1a3): the next try, the Quality column and the details' note
+    "next_try_text": words.next_try_text,
+    "wait_mark": views.wait_mark,
+    "no_file_text": words.no_file_text,
+    # the header's second line, the filter strip, a folder's folders inside and what a request is answered as
+    "header_subtitle": views.header_subtitle,
+    "library_filters": views.library_filters,
+    "folder_crates": views.folder_crates,
+    "library_target": views.library_target,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},
