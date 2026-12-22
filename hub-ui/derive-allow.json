@@ -205,6 +205,14 @@
    "group": "V6.1/V6.2"
   },
   {
+   "file": "src/lib/components/ConfirmHost.svelte",
+   "at": "template",
+   "count": 1,
+   "reason": "debt",
+   "row": 6,
+   "group": "V6.3/V6.4"
+  },
+  {
    "file": "src/lib/components/ContextMenu.svelte",
    "at": "left",
    "count": 1,
@@ -1788,6 +1796,14 @@
   {
    "file": "src/lib/decisions/aiffBatchModel.ts",
    "at": "kindLabel",
+   "count": 1,
+   "reason": "debt",
+   "row": 9,
+   "group": "V6.5/V6.6"
+  },
+  {
+   "file": "src/lib/decisions/aiffBatchModel.ts",
+   "at": "leftCount",
    "count": 1,
    "reason": "debt",
    "row": 9,
@@ -4544,7 +4560,7 @@
   {
    "file": "src/pages/playlists/TidyList.svelte",
    "at": "template",
-   "count": 6,
+   "count": 8,
    "reason": "debt",
    "row": 16,
    "group": "V6.11/V6.12"
@@ -4721,6 +4737,14 @@
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
+   "at": "itemOfFolder",
+   "count": 1,
+   "reason": "debt",
+   "row": 16,
+   "group": "V6.11/V6.12"
+  },
+  {
+   "file": "src/pages/playlists/tidyModel.ts",
    "at": "itemOfRow",
    "count": 2,
    "reason": "debt",
@@ -4779,6 +4803,22 @@
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "resultUndo",
    "count": 2,
+   "reason": "debt",
+   "row": 16,
+   "group": "V6.11/V6.12"
+  },
+  {
+   "file": "src/pages/playlists/tidyModel.ts",
+   "at": "saveFileCount",
+   "count": 1,
+   "reason": "debt",
+   "row": 16,
+   "group": "V6.11/V6.12"
+  },
+  {
+   "file": "src/pages/playlists/tidyModel.ts",
+   "at": "saveMoving",
+   "count": 1,
    "reason": "debt",
    "row": 16,
    "group": "V6.11/V6.12"
@@ -5820,7 +5860,23 @@
   },
   {
    "file": "src/pages/sync/plan/RunPanel.svelte",
+   "at": "fits",
+   "count": 1,
+   "reason": "debt",
+   "row": 27,
+   "group": "V6.7/V6.8"
+  },
+  {
+   "file": "src/pages/sync/plan/RunPanel.svelte",
    "at": "limitsLine",
+   "count": 1,
+   "reason": "debt",
+   "row": 27,
+   "group": "V6.7/V6.8"
+  },
+  {
+   "file": "src/pages/sync/plan/RunPanel.svelte",
+   "at": "pick",
    "count": 1,
    "reason": "debt",
    "row": 27,
@@ -5957,6 +6013,14 @@
    "file": "src/pages/sync/planModel.ts",
    "at": "howManyOfKey",
    "count": 1,
+   "reason": "debt",
+   "row": null,
+   "group": "V6.7/V6.8"
+  },
+  {
+   "file": "src/pages/sync/planModel.ts",
+   "at": "howManyOptions",
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.7/V6.8"
@@ -6131,7 +6195,7 @@
   {
    "file": "src/pages/sync/planModel.ts",
    "at": "shownPreset",
-   "count": 1,
+   "count": 2,
    "reason": "debt",
    "row": null,
    "group": "V6.7/V6.8"

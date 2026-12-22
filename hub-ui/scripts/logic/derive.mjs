@@ -25,7 +25,8 @@
 // saved)` computing on its parameters. A carrier is a declaration (a variable, parameter, field, property, binding, or a
 // function / getter that returns one) that receives a value whose climb ended ok in state P. `commitsOf` reads where a
 // climb ended and names what it fed (c1 initializers, c2 assignments, c3 arguments, c4 returns, c5 each / for-of items,
-// c6 props and object-literal properties); `deriveRun` repeats the walk with the carriers found so far until a round
+// c6 props and object-literal properties; a `.map` callback's literal also feeds the item type of the list it ends in);
+// `deriveRun` repeats the walk with the carriers found so far until a round
 // finds none (declarations only ever join, so it ends). Reads of carriers are payload reads for every rule after that.
 //
 // Implicit flow: a counter or sum built by control flow (`if (x.on) c++`, `n += 5` in a payload-conditioned branch or loop)
@@ -456,6 +457,36 @@ function mayCarry(logic, decl, type) {
 }
 
 /**
+ * The declared type of the items of the list a callback's literal ends up in: `fn` is an argument of a call whose result is
+ * a list of what `fn` returns (`rows.map((r) => ({ … }))`, through `.filter` / `.slice` / `.sort` after it), and the list's
+ * place (`return`, a declared variable, an argument) declares its type (`FolderRow[]`). Undefined when it declares none.
+ */
+function listElementContext(checker, fn, literal) {
+  let call = fn.parent;
+  while (ts.isParenthesizedExpression(call)) call = call.parent;
+  if (!ts.isCallExpression(call) || !call.arguments.includes(fn)) return undefined;
+  const itemOf = (c) => {
+    const type = checker.getTypeAtLocation(c);
+    return checker.isArrayType(type) ? checker.getTypeArguments(type)[0] : undefined;
+  };
+  const item = itemOf(call);
+  if (!item || !checker.isTypeAssignableTo(checker.getTypeAtLocation(literal), item)) return undefined;
+  // the same list on: `rows.map(…).filter(…)` is the list the place receives
+  for (;;) {
+    const access = call.parent;
+    const outer = access?.parent;
+    if (!ts.isPropertyAccessExpression(access) || access.expression !== call || !ts.isCallExpression(outer) || outer.expression !== access) break;
+    const next = itemOf(outer);
+    if (!next || !checker.isTypeAssignableTo(item, next) || !checker.isTypeAssignableTo(next, item)) break;
+    call = outer;
+  }
+  const contextual = checker.getContextualType(call);
+  if (!contextual) return undefined;
+  const list = checker.getNonNullableType(contextual);
+  return checker.isArrayType(list) ? checker.getTypeArguments(list)[0] : undefined;
+}
+
+/**
  * What a climb that ended ok in state P fed: c1 an initializer (variable, field, parameter default, binding default),
  * c2 `t = E`, c3 an argument of a call to an in-scope function with a body, c4 a function's return, c5 the item of a
  * `for…of` / `{#each}`, c6 an object-literal property `k: E` whose contextual type declares `k` in an in-scope file
@@ -476,12 +507,12 @@ function commitsOf(logic, file, read, result, fed) {
       if (!holdsNoCopy && mayCarry(logic, target.decl, checker.getTypeAtLocation(target.name))) fed.values.push(target.decl);
     }
   };
-  const feedProperty = (assignment) => {
+  const feedProperty = (assignment, contextual = undefined) => {
     const literal = assignment.parent;
     const name = ts.isIdentifier(assignment.name) || ts.isStringLiteralLike(assignment.name) ? assignment.name.text : null;
     if (name === null || !ts.isObjectLiteralExpression(literal)) return;
     // `props: { … }` is typed `$$ComponentProps | undefined`: the child's own props type, so it is the very declaration its `$props()` binding reads
-    const contextual = checker.getContextualType(literal);
+    contextual ??= checker.getContextualType(literal);
     const property = contextual && checker.getNonNullableType(contextual).getProperty(name);
     if (!property) return;
     const propertyType = checker.getTypeOfSymbol(property);
@@ -521,6 +552,11 @@ function commitsOf(logic, file, read, result, fed) {
       const fn = ts.isArrowFunction(end.parent) ? end.parent : ts.findAncestor(end.parent, ts.isFunctionLike);
       if (!fn || !t.inScopeDecl(fn) || logic.isPayloadType(t.typeAt(valueOfType))) break;
       fed.functions.push(fn);
+      // c6 through a callback: the literal a `.map` callback returns is typed as its own anonymous shape, so the property it
+      // feeds is the literal's; the declared element type the list is then returned as (`FolderRow[]`) is the one read later
+      for (const assignment of result.carries) {
+        if (stripped(end.child) === assignment.parent) feedProperty(assignment, listElementContext(checker, fn, assignment.parent));
+      }
       if (FUNCTION_LIKE_VALUES.has(fn.kind)) {
         let holder = fn.parent;
         while (ts.isParenthesizedExpression(holder)) holder = holder.parent;
