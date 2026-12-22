@@ -6,7 +6,7 @@ import {
   EDGE_TIP, HANDOFF, browserList, currentTarget, edgeValueText, filterText, fold, highlightOf, matchName, moveHighlight,
   rowByKey, rowId, searchTracksHref, sortTip, toggleClosed,
   LANDING_TEXT, crateShownValue, dropIndex, inDropZone, dropSpring, favouriteOf, favouriteRow, favouritesIn, folderHref, menuFor,
-  moveKey, nameParts, playCall, revealPath, watchedFoldKey, type CollectionRow, type FolderRow, foldersAround, noMatch,
+  moveKey, nameParts, playCall, watchedFoldKey, type CollectionRow, type FolderRow, foldersAround, noMatch,
 } from './browserModel';
 
 type Bare = Parameters<typeof sidebarRows>;
@@ -431,23 +431,34 @@ describe('the right-click menu', () => {
   const fo = l.sections.find((x) => x.key === 'folders')!.rows;
   const byName = (n: string) => fo.find((r) => r.name === n)! as CollectionRow;
   const pl = l.sections.find((x) => x.key === 'playlists')!.rows[1];
-  const words = (r: CollectionRow, favs: string[] = []) => menuFor(r, new Set(favs)).map((m) => m.label);
+  const words = (r: CollectionRow, pending: string[] | null = null) => menuFor(r, pending).map((m) => m.label);
   it('offers Open, Play, the favourite, Hide on a crate and Show in Finder where it can', () => {
     expect(words(pl)).toEqual(['Open', 'Play', 'Add to favourites', 'Show in Finder']);
     expect(words(pl, ['playlist:b'])).toEqual(['Open', 'Play', 'Remove from favourites', 'Show in Finder']);
     expect(words(byName('Hardtechno'))).toEqual(['Open', 'Play', 'Add to favourites', 'Hide from sidebar', 'Show in Finder']);
-    expect(menuFor(byName('Hardtechno'), new Set()).find((m) => m.action === 'hide')!.note).toBe('Settings brings it back');
+    expect(menuFor(byName('Hardtechno'), null).find((m) => m.action === 'hide')!.note).toBe('Settings brings it back');
     expect(words(byName('Rekordbox Library'))).toEqual(['Open', 'Play', 'Add to favourites', 'Show in Finder']);
     expect(words(byName('Old_Sets'))).toEqual(['Open', 'Play', 'Add to favourites', 'Show in Finder']);
-    expect(menuFor(l.views[0], new Set()).map((m) => m.label)).toEqual(['Open', 'Play']);
+    expect(menuFor(l.views[0], null).map((m) => m.label)).toEqual(['Open', 'Play']);
   });
   it('offers Show in sidebar on a hidden crate the filter found, and no Hide on a favourite', () => {
     const edits = folders({ query: 'edits' })[1];
     expect(words(edits)).toEqual(['Open', 'Play', 'Add to favourites', 'Show in sidebar', 'Show in Finder']);
     const fav = favouriteRow(favouriteOf(full, `folder:${RB}/DJ/Hardtechno`)!);
-    expect(words(fav, [fav.target])).toEqual(['Open', 'Play', 'Remove from favourites', 'Show in Finder']);
+    expect(words(fav)).toEqual(['Open', 'Play', 'Remove from favourites', 'Show in Finder']);
     const away = favouriteRow(favouriteOf(full, `folder:${VINYL}`)!);
-    expect(words(away, [away.target])).toEqual(['Open', 'Play', 'Remove from favourites']); // nothing to show while away
+    expect(words(away)).toEqual(['Open', 'Play', 'Remove from favourites']); // nothing to show while away
+  });
+  it('takes Add or Remove from the row as sent, and from an order saved a moment ago while there is one', () => {
+    const favs = sent(WATCHED, ['playlist:b']);
+    const l = browserList({ side: favs, query: '', az: false, closed: [] });
+    const below = l.sections.find((x) => x.key === 'playlists')!.rows.find((r) => r.target === 'playlist:b')!;
+    expect(words(below)[2]).toBe('Remove from favourites');
+    expect(words(below, [])[2]).toBe('Add to favourites');
+    expect(words(pl, ['playlist:b'])[2]).toBe('Remove from favourites');
+  });
+  it('offers no Show in Finder for a playlist without a folder yet', () => {
+    expect(words({ ...pl, reveal_path: null })).toEqual(['Open', 'Play', 'Add to favourites']);
   });
   it('saves only an override that differs from the default', () => {
     expect(crateShownValue(false, false)).toBe(false);
@@ -455,14 +466,12 @@ describe('the right-click menu', () => {
     expect(crateShownValue(true, true)).toBe(true);
     expect(crateShownValue(true, false)).toBeNull();
   });
-  it('plays a row\'s own view and shows in Finder any folder that is there', () => {
+  it('plays a row\'s own view and shows in Finder the folder sent with it', () => {
     expect(playCall(pl)).toEqual({ view: 'playlist', key: 'Hard_Bounce' });
     expect(playCall(byName('Hardtechno'))).toEqual({ view: 'folder', key: `${RB}/DJ/Hardtechno` });
     expect(playCall(l.views[1])).toEqual({ view: 'unlisted', key: null });
-    expect(revealPath(pl)).toBe('Library/Hard_Bounce');
-    expect(revealPath(byName('Old_Sets'))).toBe('Library/Old_Sets');
-    expect(revealPath(byName('Hardtechno'))).toBe(`${RB}/DJ/Hardtechno`);
-    expect(revealPath(byName('Rekordbox Library'))).toBe(RB);
+    expect([pl, byName('Old_Sets'), byName('Hardtechno'), byName('Rekordbox Library')].map((r) => r.reveal_path))
+      .toEqual(['Library/Hard_Bounce', 'Library/Old_Sets', `${RB}/DJ/Hardtechno`, RB]);
   });
 });
 

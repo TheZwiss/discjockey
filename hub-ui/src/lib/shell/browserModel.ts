@@ -15,7 +15,7 @@
 // stands there as context when its own name doesn't match: never a target), and exactly one row carries the highlight
 // (the first match; ↑ ↓ move it, down to the hand-off row). The hand-off row ("Search tracks for “…”") is the last
 // row whenever there is text, and the only one, with the highlight, when no name matches (N3).
-import type { Crate, Favourite, FolderState, LibraryView, PlaylistService, Sidebar, SidebarCrate, SidebarLibraryFolder,
+import type { Crate, Favourite, LibraryView, PlaylistService, Sidebar, SidebarCrate, SidebarLibraryFolder,
   SidebarPlaylist, WatchedEntry } from '../bridge/types';
 import { count } from '../format';
 import { buildHash, libraryHref, type LibraryTarget } from '../router';
@@ -36,9 +36,11 @@ export type Place = 'favourites' | 'playlists' | 'folders';
 
 export type ViewRow = { kind: 'view'; key: string; target: string; name: string; count: number; href: string;
   test: 'browser-all' | 'browser-unlisted' };
-/** What a row says, as the engine sends it with its collection (a Favourite carries the same). */
-type Said = Pick<Favourite, 'tip_text' | 'away_text' | 'dim' | 'dim_text'>;
-type RowBase = Said & {
+/** What a row says and offers, as the engine sends it with its collection (a Favourite carries the same). */
+type Sent = Pick<Favourite, 'tip_text' | 'away_text' | 'dim' | 'dim_text' | 'reveal_path'>;
+type RowBase = Sent & {
+  /** one of the Favourites, as last read (a favourite's own row always is) */
+  favourite: boolean;
   key: string; target: string; name: string; count: number | null; href: string; match: Match;
   lead: Lead; place: Place;
   /** a crate under its watched folder: no lead, indented to the names */
@@ -46,7 +48,7 @@ type RowBase = Said & {
 };
 export type PlaylistRow = RowBase & { kind: 'playlist'; service: PlaylistService | null; enabled: boolean };
 export type FolderRow = RowBase & {
-  kind: 'folder'; path: string; state: FolderState;
+  kind: 'folder'; path: string;
   /** a watched folder whose crates show: its chevron (`key` is what `browserClosed` holds) */
   fold: { key: string; open: boolean } | null;
   /** while filtering: a watched folder listed only for its matching crates (never the highlighted row) */
@@ -175,29 +177,22 @@ export const rowId = (key: string): string =>
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
-const LIBRARY_PREFIX = 'Library/';
 /** A folder's link, by its path (I5). */
 export const folderHref = (path: string): string => libraryHref({ kind: 'folder', path });
-/** Where Show in Finder points (`api.reveal`: a place inside the music folder, or an absolute path inside a watched
- *  import folder): a playlist's folder, a Library folder, an import folder or a crate; null for a folder that is away
- *  (its drive isn't connected or it is gone: there is nothing to show). */
-export function revealPath(row: CollectionRow): string | null {
-  if (row.kind === 'playlist') return `${LIBRARY_PREFIX}${row.name}`;
-  return row.path.startsWith(LIBRARY_PREFIX) || row.state === 'here' ? row.path : null;
-}
-
-function playlistRow(p: Said & Pick<SidebarPlaylist, 'target' | 'name' | 'service' | 'enabled' | 'songs'>, key: string,
+function playlistRow(p: Sent & Pick<SidebarPlaylist, 'target' | 'name' | 'service' | 'enabled' | 'songs' | 'favourite'>,
+  key: string,
   place: Place): PlaylistRow {
   return { kind: 'playlist', key, target: p.target, name: p.name, service: p.service, enabled: p.enabled, count: p.songs,
     href: libraryHref({ kind: 'playlist', name: p.name }), tip_text: p.tip_text, away_text: p.away_text, dim: p.dim,
-    dim_text: p.dim_text, match: null, lead: p.service ? 'service' : 'none', place, indent: false };
+    dim_text: p.dim_text, favourite: p.favourite, reveal_path: p.reveal_path, match: null,
+    lead: p.service ? 'service' : 'none', place, indent: false };
 }
 /** A folder's row, standing on its own: the folder outline, or the "!" while it is away (`away_text`). */
-function folderRow(f: Said & Pick<FolderRow, 'target' | 'name' | 'count' | 'path' | 'state'>, key: string,
+function folderRow(f: Sent & Pick<FolderRow, 'target' | 'name' | 'count' | 'path' | 'favourite'>, key: string,
   place: Place): FolderRow {
   return { kind: 'folder', key, target: f.target, name: f.name, count: f.count, href: folderHref(f.path), path: f.path,
-    state: f.state, tip_text: f.tip_text, away_text: f.away_text, dim: f.dim, dim_text: f.dim_text, match: null,
-    lead: f.away_text ? 'warn' : 'folder', place, indent: false, fold: null, context: false, crate: null };
+    tip_text: f.tip_text, away_text: f.away_text, dim: f.dim, dim_text: f.dim_text, favourite: f.favourite,
+    reveal_path: f.reveal_path, match: null, lead: f.away_text ? 'warn' : 'folder', place, indent: false, fold: null, context: false, crate: null };
 }
 /** A folder is never dimmed: what the sidebar's folder rows leave unsaid (`Favourite` says it). */
 const NOT_DIMMED = { dim: false, dim_text: null } as const;
@@ -206,11 +201,11 @@ function watchedRow(w: WatchedEntry, open: boolean | null): FolderRow {
     fold: open === null ? null : { key: watchedFoldKey(w.path), open } };
 }
 function crateRow(c: SidebarCrate, w: WatchedEntry, hidden: boolean): FolderRow {
-  const row = folderRow({ ...c, ...NOT_DIMMED, name: c.label, count: c.files, state: w.state }, c.target, 'folders');
+  const row = folderRow({ ...c, ...NOT_DIMMED, name: c.label, count: c.files }, c.target, 'folders');
   return { ...row, lead: 'none', indent: true, crate: { hidden, tooMany: w.too_many } };
 }
 function libraryFolderRow(f: SidebarLibraryFolder): FolderRow {
-  return folderRow({ ...f, ...NOT_DIMMED, count: f.files, state: 'here', away_text: null }, f.target, 'folders');
+  return folderRow({ ...f, ...NOT_DIMMED, count: f.files, away_text: null }, f.target, 'folders');
 }
 /** The key `browserClosed` holds for a folded watched folder. */
 export const watchedFoldKey = (path: string): string => `watched:${path}`;
@@ -219,8 +214,8 @@ export const watchedFoldKey = (path: string): string => `watched:${path}`;
  *  folder with the folder outline (a pinned crate stands on its own), or the "!" while its drive is away. */
 export function favouriteRow(f: Favourite): CollectionRow {
   const key = `fav:${f.key}`;
-  return f.kind === 'playlist' ? playlistRow({ ...f, target: f.key, songs: f.count }, key, 'favourites')
-    : folderRow({ ...f, target: f.key, path: f.path! }, key, 'favourites');
+  return f.kind === 'playlist' ? playlistRow({ ...f, target: f.key, songs: f.count, favourite: true }, key, 'favourites')
+    : folderRow({ ...f, target: f.key, path: f.path!, favourite: true }, key, 'favourites');
 }
 
 /** The favourite a target would be, made from the sidebar's own rows (a pin saved a moment ago and not read back
@@ -442,19 +437,21 @@ export type MenuAction = 'open' | 'play' | 'fav-add' | 'fav-remove' | 'hide' | '
 export type MenuEntry = { action: MenuAction; label: string; note?: string };
 export const HIDE_NOTE = 'Settings brings it back';
 
-/** The menu of a row. Hide only on a crate under its watched folder (a favourite stays a favourite; its row there has
- *  no Hide), and on a hidden crate the filter lists, Show in sidebar; Show in Finder only where `api.reveal` can open
- *  the folder (inside the music folder). */
-export function menuFor(row: ViewRow | CollectionRow, favourites: ReadonlySet<string>): MenuEntry[] {
+/** The menu of a row. Add or Remove goes by the row's `favourite`, unless a Favourites order saved a moment ago is
+ *  not read back yet (`pending`: that order decides). Hide only on a crate under its watched folder (a favourite stays
+ *  a favourite; its row there has no Hide), and on a hidden crate the filter lists, Show in sidebar; Show in Finder
+ *  only where the engine sends a folder to show (`reveal_path`). */
+export function menuFor(row: ViewRow | CollectionRow, pending: readonly string[] | null): MenuEntry[] {
   const out: MenuEntry[] = [{ action: 'open', label: 'Open' }, { action: 'play', label: 'Play' }];
   if (row.kind === 'view') return out;
-  out.push(favourites.has(row.target) ? { action: 'fav-remove', label: 'Remove from favourites' }
+  const favourite = pending ? pending.includes(row.target) : row.favourite;
+  out.push(favourite ? { action: 'fav-remove', label: 'Remove from favourites' }
     : { action: 'fav-add', label: 'Add to favourites' });
   if (row.kind === 'folder' && row.crate && row.place === 'folders') {
     out.push(row.crate.hidden ? { action: 'show', label: 'Show in sidebar' }
       : { action: 'hide', label: 'Hide from sidebar', note: HIDE_NOTE });
   }
-  if (revealPath(row) !== null) out.push({ action: 'finder', label: 'Show in Finder' });
+  if (row.reveal_path !== null) out.push({ action: 'finder', label: 'Show in Finder' });
   return out;
 }
 /** What `set_crate_shown` gets to hide or show a crate: the override only where it differs from the default (shown,

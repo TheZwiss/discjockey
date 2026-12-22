@@ -67,7 +67,7 @@
   import type { MenuItem } from '../components/ContextMenu.svelte';
   import {
     HANDOFF, LANDING_TEXT, browserList, crateShownValue, currentTarget, dropIndex, dropSpring, favouritesIn, foldersAround, inDropZone,
-    foldWatchedTip, highlightOf, menuFor, moveHighlight, moveKey, nameParts, playCall, revealPath, rowByKey, rowId,
+    foldWatchedTip, highlightOf, menuFor, moveHighlight, moveKey, nameParts, playCall, rowByKey, rowId,
     sortTip, toggleClosed, type BrowserRow, type CollectionRow, type MenuAction, type Match, type ViewRow,
   } from './browserModel';
   import RowLead from './RowLead.svelte';
@@ -120,7 +120,6 @@
   const hi = $derived(highlightOf(list.targets, moved));
   const at = $derived(list.on);
   const favKeys = $derived(shownSide?.favourites.map((f) => f.key) ?? []);
-  const favSet = $derived(new Set(favKeys));
 
   // a new text starts the highlight over at the first match, and brings it into view
   let lastQuery = '';
@@ -250,11 +249,17 @@
   }
 
   // ---------- the right-click menu ----------
-  let menu = $state<{ row: ViewRow | CollectionRow; x: number; y: number; keys: boolean } | null>(null);
+  /** `pending`: the Favourites order not read back yet when the menu opened. With `row` it says what the menu offers,
+   *  so the entries don't change under the pointer. */
+  type Menu = { row: ViewRow | CollectionRow; pending: string[] | null; x: number; y: number; keys: boolean };
+  let menu = $state<Menu | null>(null);
+  function showMenu(row: ViewRow | CollectionRow, x: number, y: number, keys: boolean) {
+    menu = { row, pending: pendingFavs, x, y, keys };
+  }
   function openMenu(e: MouseEvent, row: ViewRow | CollectionRow) {
     e.preventDefault();
     cancelDrag();
-    menu = { row, x: e.clientX, y: e.clientY, keys: false };
+    showMenu(row, e.clientX, e.clientY, false);
   }
   /** ⌥↑ / ⌥↓ on a favourite: one place up or down, saved like a drag. The rows are moved in the DOM (focus is lost
    *  there), so focus goes back to the row; keyboard actions never animate (spec §6). */
@@ -279,9 +284,9 @@
     if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
     e.preventDefault();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    menu = { row, x: r.left + 24, y: r.bottom, keys: true };
+    showMenu(row, r.left + 24, r.bottom, true);
   }
-  const menuItems = $derived<MenuItem[]>(menu ? menuFor(menu.row, favSet).map((m) => ({
+  const menuItems = $derived<MenuItem[]>(menu ? menuFor(menu.row, menu.pending).map((m) => ({
     label: m.label, note: m.note ?? null, test: `browser-menu-${m.action}`, onpick: () => pick(m.action) })) : []);
   /** Focus goes back to the row a keyboard-opened menu acted on (Esc, a pick), so the next key starts there. A click
    *  elsewhere (focus already on something else) is left alone. */
@@ -330,9 +335,8 @@
     }
   }
   async function finder(row: CollectionRow) {
-    const path = revealPath(row);
-    if (!path) return;
-    const r = await api.reveal(path);
+    if (row.reveal_path === null) return;
+    const r = await api.reveal(row.reveal_path);
     if (!r.ok) toasts.problem(r);
   }
 

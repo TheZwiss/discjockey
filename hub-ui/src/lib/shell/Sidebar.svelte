@@ -31,7 +31,7 @@
   import RowLead from './RowLead.svelte';
   import { activityProgress } from './activity';
   import { FOLD_KEYS, NAV, SETTINGS, type NavPage } from './keys';
-  import { navCount, navTip, railPill, type NavSignals } from './sidebarModel';
+  import { navTip, railPill } from './sidebarModel';
   import NowPlayingRow from './NowPlayingRow.svelte';
   import BrowserColumn from './BrowserColumn.svelte';
 
@@ -70,12 +70,7 @@
   const r = $derived($route);
   // the own sync, or the Terminal's while it runs (`shownSync`)
   const syncing = $derived($shownSync && ACTIVE_PHASES.includes($shownSync.phase) ? $shownSync : null);
-  const sig: NavSignals = $derived({
-    todo: side?.todo ?? 0,
-    sync: syncing ? { index: syncing.index, total: syncing.total, frac: activityProgress(syncing) } : null,
-    limitsWarning: !!side?.limits_warning,
-  });
-  const pill = $derived(railPill(sig.todo));
+  const pill = $derived(railPill(side?.todo ?? 0));
   // Favourites as shortcuts on the pages without the browser column (notes N2): no counts, a click opens Library at it
   const favs = $derived(side ? side.favourites.map(favouriteRow) : []);
   // the collection open in Library: its favourite wears the same "current" look as the page rows
@@ -85,7 +80,7 @@
   const here = $derived(`#${r.path}${r.query.toString() ? `?${r.query}` : ''}`);
   const hrefOf = (n: NavPage) => (n.key !== 'library' ? n.href : r.name === 'library' ? here : $lastLibrary);
   const foldTip = $derived({ text: rail ? 'Show sidebar' : 'Hide sidebar', keys: FOLD_KEYS, side: 'right' as const });
-  const navTipOf = (n: NavPage) => (rail ? { text: navTip(n.key, n.label, sig), keys: n.keys, side: 'right' as const } : null);
+  const navTipOf = (n: NavPage) => (rail ? { text: navTip(n.key, n.label, side, syncing), keys: n.keys, side: 'right' as const } : null);
   // the browser's edge (notes N4): a 9 px grip on the page's edge line, outside the chrome (whose overflow would cut
   // its outer half). Dragged 1:1 with no easing (pointer capture, the width at once, the table reflows live), held to
   // 200–360; while dragging the line is orange and the resize cursor stays wherever the pointer goes. A double-click
@@ -153,20 +148,20 @@
 
     {#each NAV as n (n.key)}
       {@const on = isOn(n)}
-      {@const count = navCount(n.key, sig)}
       <a class="nav" class:on href={hrefOf(n)} use:link use:tip={navTipOf(n)} aria-current={on ? 'page' : undefined}
-        aria-label={rail ? navTip(n.key, n.label, sig) : undefined} onclickcapture={n.key === 'library' ? libraryClick : undefined}
+        aria-label={rail ? navTip(n.key, n.label, side, syncing) : undefined} onclickcapture={n.key === 'library' ? libraryClick : undefined}
         data-test="nav-{n.key}">
         <span class="g" aria-hidden="true">
           <NavIcon name={n.icon} />
-          {#if n.key === 'limits' && sig.limitsWarning}<span class="warn" data-test="limits-dot"></span>{/if}
-          {#if n.key === 'sync' && sig.sync}<span class="ring ro" data-test="sync-ring"><Ring mark size={26} value={sig.sync.frac}
-            max={1} tone="muted" /></span>{/if}
+          {#if n.key === 'limits' && side?.limits_warning}<span class="warn" data-test="limits-dot"></span>{/if}
+          {#if n.key === 'sync' && syncing}<span class="ring ro" data-test="sync-ring"><Ring mark size={26}
+            value={activityProgress(syncing)} max={1} tone="muted" /></span>{/if}
           {#if n.key === 'todo' && pill}<span class="pill ro num" class:wide={pill.length > 2}
             data-test="todo-pill">{pill}</span>{/if}
         </span>
         <span class="t lab">{n.label}</span>
-        {#if count}<span class="n num lab">{count}</span>{/if}
+        {#if n.key === 'todo'}{#if side?.todo_text}<span class="n num lab">{side.todo}</span>{/if}
+        {:else if n.key === 'sync'}{#if syncing?.total}<span class="n num lab">{syncing.index}/{syncing.total}</span>{/if}{/if}
       </a>
     {/each}
 

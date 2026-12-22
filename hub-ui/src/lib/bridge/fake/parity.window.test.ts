@@ -4,9 +4,8 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { favouriteOf, favouriteRow, foldersAround, revealPath } from '../../shell/browserModel';
+import { foldersAround } from '../../shell/browserModel';
 import { crateItems, tooManyText } from '../../../pages/settings/cratesModel';
-import { navTip } from '../../shell/sidebarModel';
 import { cratesOf, sidebarRows } from './library';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
@@ -72,7 +71,10 @@ const ENGINE_ONLY_FNS = new Set([
   // sent `tip_text`, `away_text`, `dim` and `dim_text`
   'playlist_tip', 'watched_tip', 'crate_tip', 'library_folder_tip', 'favourite_row',
   // a link cut short for a line (V6.1): the Library's details read `source_url_text`
-  'short_url']);
+  'short_url',
+  // where a row's Show in Finder points and the page signals in words (V6.1/V6.2, window W1b2b): the menu reads the row's
+  // `reveal_path`, the rail's tooltips `todo_text` and `limits_warning_text`
+  'reveal_path', 'todo_signal', 'limits_signal']);
 
 /** Cases where the engine's rule differs from the window's. */
 const ENGINE_ONLY_IDS = new Set<string>([]);
@@ -104,17 +106,11 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  // what a collection's row offers (V6.1/V6.2, E1c2a)
-  reveal_path: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
-    library_folders: Parameters<typeof sidebarRows>[2]) =>
-    revealPath(favouriteRow(favouriteOf(sentSidebar(playlists, watched, library_folders), key)!)),
   folders_around: (key: string, _playlists: unknown, watched: Parameters<typeof sidebarRows>[1]) =>
     foldersAround(sentSidebar([], watched, []), key.slice('folder:'.length)),
   crate_search_words: (watched: string, path: string) =>
     crateItems({ crates: cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates } as never)[0].find,
-  // the page signals and the note over a folder's crate switches (V6.2, E1c3): the window says them after the page's name
-  todo_signal: (todo: number) => navTip('todo', '', { todo, sync: null, limitsWarning: false }).split(' · ')[1] ?? null,
-  limits_signal: (limitsWarning: boolean) => navTip('limits', '', { todo: 0, sync: null, limitsWarning }).split(' · ')[1] ?? null,
+  // the note over a folder's crate switches (V6.2, E1c3)
   crates_too_many_note: (crates: number) => tooManyText({ crates: Array.from({ length: crates }) as never[] }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,

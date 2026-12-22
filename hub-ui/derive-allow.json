@@ -2226,9 +2226,8 @@
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "filtering",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: whether the typed filter has a row Enter can open"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2280,9 +2279,8 @@
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "play",
    "count": 1,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: starts the queue of a collection; why nothing plays is the sent away_text"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2295,9 +2293,8 @@
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "reveal",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "scroll",
+   "why": "§8.2 scroll: brings a row into the list's view"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2410,18 +2407,10 @@
   },
   {
    "file": "src/lib/shell/Sidebar.svelte",
-   "at": "sig",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/Sidebar.svelte",
    "at": "template",
-   "count": 1,
+   "count": 2,
    "reason": "selection",
-   "why": "§9.1 selection: the current mark on the favourite of the open collection"
+   "why": "§9.1 selection: the current mark on the open collection's favourite; §8.2 loading: the sync count shows once there are actions to count"
   },
   {
    "file": "src/lib/shell/activity.ts",
@@ -2495,33 +2484,29 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "favouritesIn",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the favourites in the order just made, until the save is read back"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldChar",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: folds a letter for the typed filter over the sent names"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldMap",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: where the typed filter's match lies in the name, for the highlight"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldWatchedTip",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: Hide or Show of the folder that is open or closed now"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2542,9 +2527,8 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "menuFor",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the open menu's entries by the row's sent favourite, hidden and reveal_path; an order not read back yet decides Add or Remove"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2565,9 +2549,8 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "nameParts",
    "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the name cut at its separators and the filter's match, to draw them lighter or marked"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2578,27 +2561,17 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "revealPath",
-   "count": 2,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "rowByKey",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the highlighted row, to open it with Enter"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "rowId",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "focus",
+   "why": "§8.2 focus: the element id a screen reader's focus names"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2611,17 +2584,15 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "topmostRow",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: which of a collection's two rows wears the current mark"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "watchedFoldKey",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the key a folded folder is remembered by"
   },
   {
    "file": "src/lib/shell/footModel.ts",
@@ -2643,22 +2614,6 @@
    "count": 1,
    "reason": "player",
    "why": "§8.2 player: whether the hidden player's row shows"
-  },
-  {
-   "file": "src/lib/shell/sidebarModel.ts",
-   "at": "navCount",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/sidebarModel.ts",
-   "at": "navTip",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/shell/sidebarModel.ts",
@@ -2703,9 +2658,8 @@
    "file": "src/lib/stores/hub.ts",
    "at": "hubSyncRunning",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "§8.2 loading: the job this window follows is a sync and still runs"
   },
   {
    "file": "src/lib/stores/hub.ts",
@@ -2874,17 +2828,15 @@
    "file": "src/lib/stores/syncScope.ts",
    "at": "fromEngine",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the saved switches as the keys of the scope the flips not sent yet are applied to"
   },
   {
    "file": "src/lib/stores/toasts.ts",
    "at": "show",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "timer",
+   "why": "§8.2 timer: how many notes stand at once and which hide by themselves"
   },
   {
    "file": "src/main.ts",

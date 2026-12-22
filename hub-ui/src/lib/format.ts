@@ -115,8 +115,9 @@ export function clock(iso: string | null | undefined): string {
   const d = iso ? parse(iso) : null;
   return d ? `${two(d.getHours())}:${two(d.getMinutes())}` : NONE;
 }
-/** A label with its count, "Weak · 7"; a count that wasn't sent leaves the label alone (Segmented's More menu). */
-export function withCount(label: string, count: number | null | undefined): string {
+/** A label with its count or its signal in words, "Weak · 7", "To-do · 5 to look at"; one that wasn't sent leaves the
+ *  label alone (Segmented's More menu, the rail's tooltips). */
+export function withCount(label: string, count: number | string | null | undefined): string {
   return count === null || count === undefined ? label : `${label} · ${count}`;
 }
 /** A value as a card shows it: "—" for one that wasn't sent (null or an empty text). */
