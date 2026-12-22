@@ -1368,21 +1368,21 @@
     {@render head('FolderField', "A folder is chosen with the Mac's dialog, never typed: where it is, Choose… beside it, and one line on what is there")}
     <div class="grid3">
       <FolderField path={null} onchoose={() => {}} filled test="g-folder-none" />
-      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ exists: false, kind: 'new' })} onchoose={() => {}} test="g-folder-new" />
-      <FolderField path="/Users/you/Music/DJ Sets" check={gFolder({ kind: 'empty' })} onchoose={() => {}} test="g-folder-empty" />
+      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ path_text: '~/Music/Discjockey', exists: false, kind: 'new' })} onchoose={() => {}} test="g-folder-new" />
+      <FolderField path="/Users/you/Music/DJ Sets" check={gFolder({ path_text: '~/Music/DJ Sets', kind: 'empty' })} onchoose={() => {}} test="g-folder-empty" />
       <FolderField path="/Volumes/DJ SSD/Discjockey" check={gFolder({ kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-library" />
-      <FolderField path="/Users/you/Music" check={gFolder({ kind: 'other_files' })} onchoose={() => {}} test="g-folder-other" />
-      <FolderField path="/Users/you" check={gFolder({ usable: false, problem: 'system_folder', kind: null, message: 'That folder belongs to macOS or holds your whole home folder. Choose a folder just for your music, such as Music/Discjockey.' })} onchoose={() => {}} test="g-folder-problem" />
-      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ kind: 'empty' })} onchoose={() => {}} busy test="g-folder-busy" />
-      <FolderField path="/Users/you/Music/Discjockey" onchoose={() => {}} disabledWhy="A sync is running. Choose a folder when it has finished." test="g-folder-off" />
+      <FolderField path="/Users/you/Music" check={gFolder({ path_text: '~/Music', kind: 'other_files' })} onchoose={() => {}} test="g-folder-other" />
+      <FolderField path="/Users/you" check={gFolder({ path_text: '~', usable: false, problem: 'system_folder', kind: null, message: 'That folder belongs to macOS or holds your whole home folder. Choose a folder just for your music, such as Music/Discjockey.' })} onchoose={() => {}} test="g-folder-problem" />
+      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ path_text: '~/Music/Discjockey', kind: 'empty' })} onchoose={() => {}} busy test="g-folder-busy" />
+      <FolderField path="/Users/you/Music/Discjockey" pathText="~/Music/Discjockey" onchoose={() => {}} disabledWhy="A sync is running. Choose a folder when it has finished." test="g-folder-off" />
       <FolderField path="/Volumes/DJ SSD/Discjockey" test="g-folder-shown" />
-      <FolderField path="/Users/you/Music/Discjockey" onchoose={() => {}} disabled label="Choose where…" test="g-folder-disabled" />
+      <FolderField path="/Users/you/Music/Discjockey" pathText="~/Music/Discjockey" onchoose={() => {}} disabled label="Choose where…" test="g-folder-disabled" />
     </div>
     <div class="w240">
-      <FolderField path="/Users/you/Music/Sets and edits/Discjockey" check={gFolder({ kind: 'empty' })} onchoose={() => {}} label="Change…" test="g-folder-narrow" />
+      <FolderField path="/Users/you/Music/Sets and edits/Discjockey" check={gFolder({ path_text: '~/Music/Sets and edits/Discjockey', kind: 'empty' })} onchoose={() => {}} label="Change…" test="g-folder-narrow" />
     </div>
     <div class="w372">
-      <FolderField path="/Users/you/Music/Sets and edits for the summer season 2026/Discjockey Library" check={gFolder({ kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-long" />
+      <FolderField path="/Users/you/Music/Sets and edits for the summer season 2026/Discjockey Library" check={gFolder({ path_text: '~/Music/Sets and edits for the summer season 2026/Discjockey Library', kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-long" />
     </div>
   </section>
 

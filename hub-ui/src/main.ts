@@ -51,12 +51,12 @@ async function boot(): Promise<void> {
   // A missing folder shows the shell's own screen; Setup waits until the folder is back.
   const music = setup?.music.state;
   // Library/ is looked at when the window opens, and again when it returns after a minute away (spec library §6.4).
-  if (music === 'ok') watchRescan(document, window);
+  if (setup?.music.ready) watchRescan(document, window);
   if (music === 'not_chosen') {
     if (location.hash !== '#/setup/music') void go('/setup/music', { replace: true });
   } else if (music !== 'missing' && setup && setup.complete === false && !location.hash.startsWith('#/setup')
     && onceThisSession()) {
-    void go(`/setup/${setup.next_step ?? ''}`.replace(/\/$/, ''), { replace: true });
+    void go(setup.next_step ? `/setup/${setup.next_step}` : '/setup', { replace: true });
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkLine, musicGate, needsConfirm, newFolderPath, parentOf, shortPath } from './musicFolder';
+import { checkLine, musicGate, newFolderPath, parentOf, shortPath } from './musicFolder';
 import type { FolderCheck, MusicState, SetupStatus } from './bridge/types';
 
 const chk = (o: Partial<FolderCheck>): FolderCheck =>
@@ -45,15 +45,6 @@ describe('checkLine', () => {
   });
   it('a problem without a message still says something', () => {
     expect(checkLine(chk({ usable: false, problem: 'not_a_folder', kind: null })).text).toMatch(/Choose another/);
-  });
-});
-
-describe('needsConfirm', () => {
-  it('only for other files', () => {
-    expect(needsConfirm(chk({ kind: 'other_files' }))).toBe(true);
-    for (const kind of ['new', 'empty', 'discjockey_library'] as const) expect(needsConfirm(chk({ kind }))).toBe(false);
-    expect(needsConfirm(chk({ usable: false, problem: 'system_folder', kind: null }))).toBe(false);
-    expect(needsConfirm(null)).toBe(false);
   });
 });
 

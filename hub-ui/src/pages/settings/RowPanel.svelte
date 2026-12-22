@@ -115,7 +115,7 @@
     musicNote = null;
     changing = true;
     const p = await chooseFolder(status?.music.path ?? null);
-    const r = p === null ? 'cancelled' : isFail(p) ? p : await useFolder(p, { bound: true });
+    const r = p === null ? 'cancelled' : isFail(p) ? p : await useFolder(p);
     changing = false;
     if (r === 'saved') musicNote = { tone: 'info', text: SAVED_MESSAGE };
     else if (isFail(r)) musicNote = { tone: 'problem', text: r.message };
@@ -299,7 +299,7 @@
   <div class="col" data-test="settings-music">
     <Surface kind="card" label="Music folder" tone={cardTone}>
       {#if !status}<Skeleton lines={2} />{:else}
-        <FolderField path={status.music.path} onchoose={changeMusic} label="Change…" busy={changing}
+        <FolderField path={status.music.path} pathText={status.music.path_text} onchoose={changeMusic} label="Change…" busy={changing}
           disabledWhy={changing ? null : disabledWhy} test="music-folder" />
         <p class="note">Your music, its playlist folders and the sync reports. Change… closes Discjockey to use the new
           folder; your music stays where it is.</p>

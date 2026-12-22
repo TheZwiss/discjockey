@@ -3,23 +3,29 @@
   // a recessed well (mono, `~` for the home folder; when narrow the middle ends in "…" so the folder's own name stays,
   // the full path in `title`), `Choose…` beside it, and one line under it from `checkLine`: a StatusMark (✓ usable,
   // ! other files, ▪ refused) and the Hint. A refusal or a warning may take up to three lines: a refusal says what to choose instead.
+  // The button is the filled one when a checked folder is refused (`check.usable` false: choose another) or when the page
+  // says so (`filled`: nothing is picked yet).
   // `disabledWhy` turns the button off and is the one line instead (it wraps, as a check line does); `disabled` turns
   // it off with no line (the page already says why). `label`: the button's words (Choose…, Choose where…, Change…).
   // When the field itself is narrow (under 300 px) the button sits under the path, so the path takes the full width. Without `onchoose` it only shows where the folder is
   // (the missing screen). It never calls the bridge: the page goes through musicFolderFlow.
   import type { FolderCheck } from '../bridge/types';
-  import { checkLine, shortPath } from '../musicFolder';
+  import { checkLine } from '../musicFolder';
   import Button from './Button.svelte';
   import Hint from './Hint.svelte';
   import StatusMark from './StatusMark.svelte';
 
-  let { path, check = null, onchoose, label = 'Choose…', filled = false, busy = false, disabledWhy = null,
+  let { path, pathText = null, check = null, onchoose, label = 'Choose…', filled = false, busy = false, disabledWhy = null,
     disabled = false, test = 'folder' }: {
-    path: string | null; check?: FolderCheck | null; onchoose?: () => void; label?: string; filled?: boolean;
+    /** the folder, whole (the well's `title`); null: none chosen */
+    path: string | null;
+    /** the path as the engine says it (`MusicStatus.path_text`); a checked folder says its own (`check.path_text`);
+     *  with neither, the path is shown whole */
+    pathText?: string | null; check?: FolderCheck | null; onchoose?: () => void; label?: string; filled?: boolean;
     busy?: boolean; disabledWhy?: string | null; disabled?: boolean; test?: string;
   } = $props();
 
-  const shown = $derived(path ? shortPath(path) : '');
+  const shown = $derived(check?.path_text ?? pathText ?? path ?? '');
   // head shrinks first ("~/Music/Long…"), the last part ("/DJ Sets") keeps its place
   const cut = $derived(shown.lastIndexOf('/') > 0 ? shown.lastIndexOf('/') : 0);
   const line = $derived(checkLine(check));
@@ -38,7 +44,7 @@
       {/if}
     </div>
     {#if onchoose}
-      <Button variant={filled ? 'filled' : 'secondary'} {busy} disabled={disabled || !!disabledWhy} title={disabledWhy ?? undefined}
+      <Button variant={filled || (check && !check.usable) ? 'filled' : 'secondary'} {busy} disabled={disabled || !!disabledWhy} title={disabledWhy ?? undefined}
         onclick={onchoose} data-test="{test}-choose">{label}</Button>
     {/if}
   </div>

@@ -33,7 +33,7 @@
     const path = await chooseFolder(music.suggested);
     if (isFail(path)) reply = { text: path.message, tone: 'problem' };
     else if (path) {
-      const r = await useFolder(path, { bound: false });
+      const r = await useFolder(path);
       if (isFail(r)) reply = { text: r.message, tone: 'problem' };
       else if (r === 'saved') reply = { text: SAVED_MESSAGE, tone: 'muted' };
       // 'restart': the folder is saved and Discjockey closes; the next start uses it
@@ -46,7 +46,7 @@
   <PageHeader title="Your music folder isn't there" />
   <Surface tone="problem" label="Music folder" data-test="music-missing-card">
     <div class="body">
-      <FolderField path={music.path} test="music-missing-folder" />
+      <FolderField path={music.path} pathText={music.path_text} test="music-missing-folder" />
       <Hint text="If it is on an external drive, connect the drive." />
     </div>
   </Surface>

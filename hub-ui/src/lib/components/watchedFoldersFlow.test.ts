@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
-import type { SetupStatus, WatchedFolderRow } from '../bridge/types';
-import { skipsExisting } from '../../pages/setup/setupModel';
+import type { WatchedFolderRow } from '../bridge/types';
 import { _resetJobs } from '../stores/jobs';
 import { answerConfirm, confirmRequest } from './confirm';
 import { WatchedFoldersFlow } from './watchedFoldersFlow.svelte';
@@ -12,7 +11,6 @@ const row = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2
   state_text: '', tone: null, files_text: '', label_text: '', path_text: '', crate_switches: false, ...over });
 const LIB = row({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', files: 412 });
 const list = (...folders: WatchedFolderRow[]) => ({ ok: true, folders, unreadable: [], waiting: 0, stopped: false });
-const STATUS = { existing: false } as SetupStatus;
 
 let calls: [string, unknown[]][] = [];
 let folders: ReturnType<typeof list> | { ok: false; kind: string; message: string } = list(LIB);
@@ -153,16 +151,5 @@ describe('WatchedFoldersFlow', () => {
     folders = list(LIB, row());
     await f.load();
     expect(f.error).toBeNull();
-  });
-
-  it('Setup skips the step on Continue only while no folder is watched', async () => {
-    fakeWindow();
-    const f = new WatchedFoldersFlow();
-    await f.load();
-    expect(skipsExisting(STATUS, f.data)).toBe(true);
-    // Add folder…, then a quick Continue before the status knows: the folders say it is watched
-    folders = list(LIB, row());
-    await f.add();
-    expect(skipsExisting(STATUS, f.data)).toBe(false);
   });
 });

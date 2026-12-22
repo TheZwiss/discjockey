@@ -39,11 +39,6 @@ export function checkLine(check: FolderCheck | null): CheckLine {
   }
 }
 
-/** Only a folder that already holds other files asks before it is used. */
-export function needsConfirm(check: FolderCheck | null): boolean {
-  return !!check && check.usable && !check.problem && check.kind === 'other_files';
-}
-
 /** The folder Discjockey makes inside a chosen parent: `<parent>/Discjockey`. */
 export function newFolderPath(parent: string): string {
   const p = parent.replace(/\/+$/, '');

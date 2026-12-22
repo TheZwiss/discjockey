@@ -21,10 +21,7 @@
   import StepPlaylists from './StepPlaylists.svelte';
   import StepSpotify from './StepSpotify.svelte';
   import StepTools from './StepTools.svelte';
-  import {
-    continueFilled, doneRedirect, firstStep, isStep, mustChooseMusic, neighbour, nextRule, skipsExisting, stripSteps,
-    type WizardStep,
-  } from './setupModel';
+  import { STEP_LABELS, doneRedirect, firstStep, isStep, neighbour, stepRow, type WizardStep } from './setupModel';
 
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
 
@@ -38,12 +35,12 @@
    *  Continue and the step strip wait too */
   let stepBusy = $state(false);
   let arrived = false;
-  /** Your existing music's folders: the step reads them, Continue asks them (a folder just added is not skipped) */
+  /** Your existing music's folders: the page owns the flow, the step shows it */
   const existing = new WatchedFoldersFlow();
 
   const asked = $derived<WizardStep | null>(isStep(params.step) ? params.step : null);
   // no music folder yet: the music step only, whatever the address says (the later steps read the library)
-  const step = $derived<WizardStep | null>(status && mustChooseMusic(status) ? 'music'
+  const step = $derived<WizardStep | null>(status && !status.music.ready ? 'music'
     : asked ?? (status ? firstStep(status) : null));
 
   // only the newest answer counts
@@ -61,7 +58,7 @@
         const to = doneRedirect(s, asked);
         if (to) { void go(to, { replace: true }); return; }
       }
-      if (mustChooseMusic(s) && asked && asked !== 'music') void go('/setup/music', { replace: true });
+      if (!s.music.ready && asked && asked !== 'music') void go('/setup/music', { replace: true });
       markReady('setup');
     });
   }
@@ -82,7 +79,11 @@
   });
   checkTools();
 
-  const rule = $derived(status && step ? nextRule(step, status, tools) : { allowed: false, why: null });
+  /** the shown step's row of the status: Continue's gate and fill are the engine's */
+  const row = $derived(status && step ? stepRow(status, step) : undefined);
+  /** the strip: each step's sent `done` and `reachable`; the one on screen is the route's */
+  const strip = $derived((status?.steps ?? []).map((r) => ({ key: r.id, label: STEP_LABELS[r.id], done: r.done,
+    state: r.id === step ? 'current' as const : r.done ? 'done' as const : r.reachable ? 'open' as const : 'locked' as const })));
   const back = $derived(step ? neighbour(step, -1) : null);
   /** the step after this one; none after the last, where Continue reads Finish and opens the Sync page */
   const onward = $derived(step ? neighbour(step, 1) : null);
@@ -90,10 +91,10 @@
   /** a step in the strip: not while the step on screen waits (Back is held for the same reason) */
   function pickStep(s: WizardStep) { if (!stepBusy) goto(s); }
   const finish = () => void go('/');
-  /** Continue: on Your existing music with no folder watched it is the skip (setup_skip_import); a refused
+  /** Continue: on Your existing music while the step is not done it is the skip (setup_skip_import); a refused
    *  skip (another change runs) doesn't hold the user, the step stays open in the strip */
   async function onContinue() {
-    if (step === 'existing' && status && skipsExisting(status, existing.data)) {
+    if (step === 'existing' && row && !row.done) {
       const r = await api.setup_skip_import();
       if (r.ok) loadStatus();
     }
@@ -105,13 +106,13 @@
   <PageHeader title="Set up Discjockey">
     {#snippet actions()}
       <!-- nothing to go back to before a music folder is chosen -->
-      {#if status && !mustChooseMusic(status)}
+      {#if status?.music.ready}
         <Button variant="link" muted onclick={finish} data-test="finish-later">Finish later</Button>
       {/if}
     {/snippet}
   </PageHeader>
   {#if status && step}
-    <StepStrip steps={stripSteps(step, status)} onpick={pickStep} label="Setup steps" test="setup-steps" />
+    <StepStrip steps={strip} onpick={pickStep} label="Setup steps" test="setup-steps" />
   {/if}
   {#if $hub.console}
     <Banner tone="warn" text={consoleBanner($hub.console.text, BANNER.console_tail_setup)} />
@@ -138,9 +139,9 @@
 {/snippet}
 
 {#snippet foot()}
-  {#if status && step}
-    <StepFooter onback={back ? () => goto(back) : null} backOff={stepBusy} why={stepBusy ? null : rule.why}
-      allowed={rule.allowed && !stepBusy} filled={continueFilled(step, status, rule)} label={onward ? 'Continue' : 'Finish'}
+  {#if status && step && row}
+    <StepFooter onback={back ? () => goto(back) : null} backOff={stepBusy} why={stepBusy ? null : row.blocked_text}
+      blocked={row.blocked} waiting={stepBusy} filled={row.continue_filled} label={onward ? 'Continue' : 'Finish'}
       oncontinue={() => void onContinue()} />
   {/if}
 {/snippet}

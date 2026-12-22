@@ -225,17 +225,15 @@
    "file": "src/lib/components/FolderField.svelte",
    "at": "cut",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: where the shown path splits into head and tail, so its middle gives way in the width"
   },
   {
    "file": "src/lib/components/FolderField.svelte",
    "at": "template",
    "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the path's head/tail split for the width fit and the hint's look from the sent line tone"
   },
   {
    "file": "src/lib/components/Hint.svelte",
@@ -2326,27 +2324,17 @@
   },
   {
    "file": "src/lib/musicFolder.ts",
-   "at": "needsConfirm",
-   "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/musicFolder.ts",
    "at": "newFolderPath",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the new folder's path the person is choosing (picked parent + the new folder) before the engine checks it"
   },
   {
    "file": "src/lib/musicFolder.ts",
    "at": "parentOf",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the folder dialog starts in the suggested folder's parent; the choice is the person's draft until checked"
   },
   {
    "file": "src/lib/musicFolder.ts",
@@ -2362,14 +2350,6 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/musicFolderFlow.ts",
-   "at": "useFolder",
-   "count": 1,
-   "reason": "debt",
-   "row": 38,
    "group": "V6.11/V6.12"
   },
   {
@@ -3247,9 +3227,8 @@
    "file": "src/main.ts",
    "at": "boot",
    "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the page that opens first: Setup opens at the step `setup status` names as `next_step`"
   },
   {
    "file": "src/pages/dashboard/Page.svelte",
@@ -4631,6 +4610,13 @@
    "why": "§9.1 loading: a job the user stopped says nothing (its failure kind is `stopped`); the lines and failure words are sent"
   },
   {
+   "file": "src/pages/setup/Page.svelte",
+   "at": "strip",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 the strip marks the step on screen (the route's) and opens the steps the engine says are done or reachable"
+  },
+  {
    "file": "src/pages/setup/StepDownloads.svelte",
    "at": "effect",
    "count": 1,
@@ -4654,33 +4640,30 @@
    "group": "V6.11/V6.12"
   },
   {
-   "file": "src/pages/setup/StepMusic.svelte",
-   "at": "bound",
+   "file": "src/pages/setup/StepFooter.svelte",
+   "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: Continue is off while the engine says so (`blocked`) or while the step on screen waits for what it started"
   },
   {
    "file": "src/pages/setup/StepMusic.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: the picked folder's check with a turn guard; its answer is the engine's"
   },
   {
    "file": "src/pages/setup/StepMusic.svelte",
    "at": "pickFirst",
    "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: \"A folder I already have\" with nothing picked yet fills the choose button"
   },
   {
    "file": "src/pages/setup/StepMusic.svelte",
    "at": "template",
-   "count": 2,
+   "count": 1,
    "reason": "debt",
    "row": 38,
    "group": "V6.11/V6.12"
@@ -4703,32 +4686,8 @@
   },
   {
    "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "connectFilled",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "connected",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "skipped",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
    "at": "template",
-   "count": 2,
+   "count": 1,
    "reason": "debt",
    "row": 37,
    "group": "V6.11/V6.12"
@@ -4751,67 +4710,10 @@
   },
   {
    "file": "src/pages/setup/setupModel.ts",
-   "at": "continueFilled",
+   "at": "stepRow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "mustChooseMusic",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "nextRule",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "reachable",
-   "count": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "skipsExisting",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "stepsDone",
-   "count": 5,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "stripSteps",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "toolFixes",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: picks the step's sent row by the step on screen; no fact is made"
   },
   {
    "file": "src/pages/sync/BeforeStart.svelte",
@@ -6683,9 +6585,8 @@
    "file": "src/pages/setup/StepSpotify.svelte",
    "at": "connect",
    "writes": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: Connect first saves the Client ID the person pasted (while none is saved, or another is asked), then starts the login the engine runs"
   },
   {
    "file": "src/pages/sync/BeforeStart.svelte",

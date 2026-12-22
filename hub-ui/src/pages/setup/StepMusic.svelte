@@ -23,9 +23,9 @@
   let choosing = $state(false);
   let setting = $state(false);
 
-  const bound = $derived(status.music.state === 'ok');
+  const bound = $derived(status.music.ready);
   const path = $derived(mode === 'new' ? (parent ? newFolderPath(parent) : status.music.suggested) : picked);
-  const usable = $derived(!!check && check.usable && !check.problem);
+  const usable = $derived(!!check?.usable);
   const blocked = $derived($writeBlockedReason);
   const pickFirst = $derived(mode === 'existing' && !picked);
 
@@ -60,7 +60,7 @@
     if (!path) return;
     error = null;
     setting = true;
-    const r = await useFolder(path, { bound: false });
+    const r = await useFolder(path);
     setting = false;
     if (isFail(r)) error = r.message;
     // 'bound': the hub reads everything again and the page shows this step done
@@ -68,10 +68,10 @@
 </script>
 
 <Surface kind="card" label="Music folder" summary="Your music, its playlist folders and the sync reports live here."
-  tone={bound ? 'good' : 'default'} data-test="music-card">
+  tone={status.music.ready ? 'good' : 'default'} data-test="music-card">
   {#if bound}
     <div class="col" data-test="music-done">
-      <FolderField path={status.music.path} test="music-folder" />
+      <FolderField path={status.music.path} pathText={status.music.path_text} test="music-folder" />
       <div class="line"><StatusMark tone="good" /><Hint text="Change it later in Settings → Music folder." wrap /></div>
     </div>
   {:else}
@@ -79,7 +79,7 @@
       <Segmented label="Music folder" value={mode} onchange={setMode} test="music-mode"
         options={[{ key: 'new', label: 'A new folder' }, { key: 'existing', label: 'A folder I already have' }]} />
       <FolderField {path} {check} onchoose={choose} busy={choosing} disabled={!!blocked && !setting}
-        label={mode === 'new' ? 'Choose where…' : 'Choose…'} filled={pickFirst || (!!check && !usable)} test="music-folder" />
+        label={mode === 'new' ? 'Choose where…' : 'Choose…'} filled={pickFirst} test="music-folder" />
       {#if error}<Hint tone="problem" text={error} wrap data-test="music-error" />{/if}
       <div class="actions">
         <Button variant={usable ? 'filled' : 'secondary'} busy={setting} disabled={!usable || !!blocked || choosing}

@@ -2,13 +2,12 @@
 // calls the window function with its signature and says its answer in the engine's field names; only the fields the
 // window function makes are compared (`subset`). Cases of an engine-only function are listed in ENGINE_ONLY_FNS by
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
-// The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels) left no adapter.
+// The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
 import { shortPath } from '../../musicFolder';
 import { canContinue, filesText, folderLabel, folderLine, folderMark, importView, phaseLine, phaseShare, removeWords, settingsLine,
   unreadableLabel, unreadableWhere } from '../../components/watchedFoldersModel';
-import { OPTIONAL_STEPS, STEPS, continueFilled, mustChooseMusic, nextRule, reachable, stepsDone } from '../../../pages/setup/setupModel';
-import type { SetupStatus, SetupTools, JobSnap, WatchedFolders } from '../types';
+import type { JobSnap, WatchedFolders } from '../types';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -29,8 +28,9 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // undo rows' words and a skipped move's tone are the engine's; MovesPanel, TidyList and ChangePanel read the fields
   // (`save_count` is asked with the answer the person's ticks and switches make)
   'tidy_rows', 'tidy_count', 'save_count', 'save_outcome', 'undo_rows', 'skip_tone',
-  // Setup's Spotify line is a template of StepSpotify.svelte, not a function
-  'setup_spotify']);
+  // Setup (V6.11/V6.12, window W11d): the strip, Continue's gate and fill, the music folder's ready mark, path words and
+  // question, and the Spotify line are the engine's; Page, StepMusic, StepSpotify, FolderField and useFolder read the fields
+  'setup_steps', 'music_check', 'music_status', 'setup_spotify']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
@@ -38,23 +38,6 @@ type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  // the window's strip, Continue's gate and fill on the case's status; its Programs rule reads the check's answer, which here
-  // is the status's own tools
-  setup_steps(s: Pick<SetupStatus, 'tools'>) {
-    const status = s as SetupStatus;
-    const done = stepsDone(status);
-    const tools = { tools: s.tools, missing: Object.entries(s.tools).filter(([, ok]) => !ok).map(([n]) => n), hints: {} } as unknown as SetupTools;
-    return STEPS.map((id) => {
-      const rule = nextRule(id, status, tools);
-      return { id, done: done[id], reachable: reachable(id, status), optional: OPTIONAL_STEPS.includes(id), blocked: !rule.allowed,
-        blocked_text: rule.why, continue_filled: continueFilled(id, status, rule) };
-    });
-  },
-  // the music folder: the window shortens a path under /Users/<name> (the cases' home is one); its questions are asked in
-  // useFolder (musicFolderFlow.test.ts), which no plain function says
-  music_check: (check: { path: string }) => ({ path_text: shortPath(check.path) }),
-  music_status: (m: { state: 'ok' | 'not_chosen' | 'missing'; path: string | null }) => ({
-    ready: !mustChooseMusic({ music: m } as SetupStatus), path_text: m.path === null ? null : shortPath(m.path) }),
   // the import card: the window's `importView` on a job snapshot made of the case's facts; its tone is ImportCard's
   import_status(job: { running: boolean; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link' | null; done: number; total: number;
     finished: { ok: boolean; problem: string | null; message: string; files: number } | null }, folders: WatchedFolders) {
