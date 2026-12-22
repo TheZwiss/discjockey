@@ -424,11 +424,29 @@ def spotify_files(support: SupportPaths) -> tuple[bool, bool, str | None]:
     return app, login, user
 
 
+def _playlist_rows(paths: Paths | None) -> list[pf.Row]:
+    """The rows of playlists.txt, as written (on or off); none for no library or a file that can't be read: a status
+    check must never fail on it."""
+    if paths is None:
+        return []
+    try:
+        return pf.load(paths.playlists_file).rows
+    except Exception:  # noqa: BLE001 - a file that can't be read or a library that is gone: no rows, never a failed poll
+        return []
+
+
+def _spotify_line_used(rows: list[pf.Row]) -> bool:
+    """A switched-on playlists.txt line is Spotify's: the playlist needs the login (`views.spotify_view`'s `used`)."""
+    return any(r.enabled and r.service == "spotify" for r in rows)
+
+
 def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which: Callable[[str], str | None],
                  home: Path | None = None) -> dict:
     """What is set up (spec 6.9; the music folder first, spec public-release §4). Never returns any secret, only
     whether it is there. `paths`: the bound library (None: no music folder yet, so no playlists); `music`:
-    HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read)."""
+    HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read).
+    Spotify is read once here (`spotify_files`, playlists.txt, the settings): `spotify` is `views.spotify_view`'s answer and
+    `spotify_state` its state, which the Spotify step's `done` reads too."""
     tools = {tool: which(tool) is not None for tool in TOOL_HINTS}
     spotify_app, spotify_login, spotify_user = spotify_files(support)
     playlists_ok = False
@@ -443,14 +461,12 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
     except SettingsError:
         settings = Settings(auto_upgrade=False)  # a settings file the sync can't read starts no sync, so no upgrades
     import_folders = _import_folders(paths)
-    liked_listed = False
-    if paths is not None:
-        try:
-            liked_listed = pf.lists_liked_music(pf.load(paths.playlists_file).rows)
-        except OSError:
-            pass
+    rows = _playlist_rows(paths)
+    liked_listed = pf.lists_liked_music(rows)
+    spotify = views.spotify_view(spotify_app, spotify_login, spotify_user, settings.spotify_skipped, _spotify_line_used(rows))
+    card = views.setup_spotify_card(spotify["state"], settings.spotify_skipped)
     liked = {"liked_music": settings.reads_liked_music, "can_turn_on": "youtube" in settings.accounts, "listed": liked_listed}
-    facts = {"music": music, "tools": tools, "spotify_app": spotify_app, "spotify_login": spotify_login, "qobuz": qobuz_ok,
+    facts = {"music": music, "tools": tools, "spotify_state": spotify["state"], "qobuz": qobuz_ok,
              "playlists": playlists_ok, "qobuz_skipped": settings.qobuz_skipped, "spotify_skipped": settings.spotify_skipped,
              # "Your existing music" (plan library stage 4 I11): done once a folder is watched or the step was skipped;
              # a step of `steps`, but never a required one: it never blocks Continue and is never `next_step`
@@ -464,7 +480,8 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
             "playlists": playlists_ok, "complete": all(ok for _, ok in required),
             "next_step": next((name for name, ok in required if not ok), None), "steps": steps,
             "version": __version__, "qobuz_skipped": settings.qobuz_skipped,
-            "spotify_skipped": settings.spotify_skipped,
+            "spotify_skipped": settings.spotify_skipped, "spotify_state": spotify["state"], "spotify": spotify,
+            "spotify_tone": card["tone"], "spotify_can_skip": card["can_skip"],
             # YouTube Music's Liked music (sources-round D5, I3): the choice, whether it can be turned on (a YouTube
             # account is set up) and whether a Liked music line is in playlists.txt (on or off)
             "youtube_music": {**liked, **views.liked_music_panel(liked)},
@@ -746,14 +763,23 @@ class HubApi:
         except config.ConfigError:
             return []
 
+    def _report_files(self) -> list[Path]:
+        """The report files of the reports folder (a run's `<id>.json`), oldest first; nothing is read."""
+        reports = self._paths.reports
+        return [f for f in sorted(reports.glob("*.json")) if RUN_ID.fullmatch(f.stem)] if reports.is_dir() else []
+
+    def _report_count(self) -> int:
+        """How many report files there are, for Settings' Reports row: a damaged one counts (the runs list leaves it
+        out), so a refresh of the page parses no report."""
+        return len(self._report_files())
+
     def _reports(self) -> list[tuple[str, dict]]:
         out = []
-        for f in sorted(self._paths.reports.glob("*.json")) if self._paths.reports.is_dir() else []:
-            if RUN_ID.fullmatch(f.stem):
-                try:
-                    out.append((f.stem, json.loads(f.read_text(encoding="utf-8"))))
-                except (OSError, ValueError):
-                    continue
+        for f in self._report_files():
+            try:
+                out.append((f.stem, json.loads(f.read_text(encoding="utf-8"))))
+            except (OSError, ValueError):
+                continue
         return out
 
     def _today(self):
@@ -1819,7 +1845,10 @@ class HubApi:
     def setup_status(self) -> dict:
         """What is set up, and the Settings list: `rows` (each row's mark and line) and `attention` (the row the page opens)
         say the download sources' states from the same read `downloads_view` makes. A library whose records can't be read
-        counts as empty here, as in `doctor`: the status still answers (the boot route reads it)."""
+        counts as empty here, as in `doctor`: the status still answers (the boot route reads it). Every refresh of the hub
+        asks this: each file is read once (the music folder, the Spotify and Qobuz files, playlists.txt, the settings), the
+        reports are counted not parsed, and the one thing read in full is the library's records (the rows' paused and
+        used-up states count them)."""
         music = self._music_status()
         status = setup_status(self._support, self._bound, music, self._svc.which, self._svc.home)
         try:
@@ -1827,13 +1856,12 @@ class HubApi:
         except (StateError, NoLibrary):  # unreadable records, or the folder left since `music` was read
             downloads = self._downloads(records=False)
         try:
-            reports = len(self._reports()) if music["state"] == "ok" else 0
+            reports = self._report_count() if music["state"] == "ok" else 0
         except NoLibrary:
             reports = 0
-        spotify = self._spotify()
+        spotify = status["spotify"]
         return {**status, **views.settings_rows(status, downloads, spotify, self.app_update(), reports, str(self._svc.home)),
-                "spotify_state": spotify["state"],
-                "spotify_parts": engine_words.setup_spotify_parts(spotify["state"], spotify["user"]), "spotify": spotify,
+                "spotify_parts": engine_words.setup_spotify_parts(spotify["state"], spotify["user"]),
                 "reports_text": engine_words.reports_text(reports)}
 
     @bridge
@@ -1846,7 +1874,7 @@ class HubApi:
         """Spotify's state with its words and marks (`views.spotify_view`): `used` is a switched-on Spotify line of
         playlists.txt."""
         app, login, user = spotify_files(self._support)
-        used = any(service == "spotify" for service, _ in self._logins())
+        used = _spotify_line_used(_playlist_rows(self._bound))
         return views.spotify_view(app, login, user, self._settings().spotify_skipped, used)
 
     def _downloads(self, records: bool = True) -> dict:
@@ -1854,9 +1882,8 @@ class HubApi:
         `records` False: counted on an empty library, for `doctor` while library.db cannot be read."""
         settings = self._settings()
         names = {s: profile_name(a.browser, a.profile, self._svc.home) for s, a in settings.accounts.items()}
-        qobuz_ok = setup_status(self._support, self._bound, self._music_status(), self._svc.which)["qobuz"]
         state = self._shown_state() if self._bound is not None and records else library.empty_state()
-        return views.downloads(state, settings, qobuz_ok, names, self._today())
+        return views.downloads(state, settings, qobuz_login_saved(self._support), names, self._today())
 
     # --- other ---
 

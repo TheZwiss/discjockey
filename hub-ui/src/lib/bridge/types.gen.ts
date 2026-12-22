@@ -3685,7 +3685,10 @@ export type SetupStatus = {
   version: string;
   /** "I don't have Qobuz": the Downloads step counts as done. */
   qobuz_skipped: boolean;
-  /** "I don't use Spotify": the Spotify step counts as done; connecting Spotify clears it. */
+  /**
+   * "I don't use Spotify": the choice itself (connecting Spotify clears it). The step counts as done only
+   * while `spotify_state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.
+   */
   spotify_skipped: boolean;
   /** YouTube Music's Liked music. */
   youtube_music: SetupStatusYoutubeMusic;
@@ -3722,6 +3725,13 @@ export type SetupStatus = {
   steps: SetupStepRow[];
   /** Where Spotify stands (`spotify.state`). */
   spotify_state: SpotifyState;
+  /**
+   * The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step
+   * still to do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.
+   */
+  spotify_tone: StateTone;
+  /** "I don't use Spotify" is offered: Spotify is not connected and was not left out already. */
+  spotify_can_skip: boolean;
   /**
    * Setup's Spotify line (words.setup_spotify_parts): the state in words, its first words strong where the
    * line leads with them.

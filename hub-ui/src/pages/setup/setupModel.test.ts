@@ -20,11 +20,12 @@ const complete: SetupStatus = {
   qobuz_skipped: false, spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
   qobuz_last_check: null, spotify_user: null, accounts: { youtube: null, soundcloud: null },
   youtube_music: { liked_music: false, can_turn_on: false, listed: false, on: false, can_add: false, sub_text: 'Sign in to YouTube first' }, auto_upgrade: true,
-  rows: [], attention: 'qobuz', steps: rows(...ALL), spotify_state: 'connected', spotify_parts: [],
+  rows: [], attention: 'qobuz', steps: rows(...ALL), spotify_state: 'connected', spotify_tone: 'good', spotify_can_skip: false, spotify_parts: [],
   spotify: { state: 'connected', app: true, user: null, text: 'Connected.', tone: 'good', card_tone: 'good', title_text: 'Connected',
     note_text: '', row_text: 'connected' }, reports_text: 'No reports yet' };
 const fresh: SetupStatus = { ...complete, spotify_app: false, spotify_login: false, qobuz: false, playlists: false,
-  complete: false, next_step: 'spotify', steps: rows('music', 'tools'), spotify_state: 'not_set_up' };
+  complete: false, next_step: 'spotify', steps: rows('music', 'tools'), spotify_state: 'not_set_up',
+  spotify_tone: 'none', spotify_can_skip: true };
 const status = (over: Partial<SetupStatus>): SetupStatus => ({ ...complete, ...over });
 const noMusic = status({ music: { state: 'not_chosen', path: null, suggested: '/Users/you/Music/Discjockey', ready: false, path_text: null },
   complete: false, next_step: 'music', playlists: false, steps: rows() });

@@ -243,8 +243,9 @@ class SetupStatus(TypedDict):
     next_step: Annotated[SetupStep | None, F("The first required step not done, null when none.")]
     version: Annotated[str, F("`discjockey.__version__` (Settings → About shows it).")]
     qobuz_skipped: Annotated[bool, F("\"I don't have Qobuz\": the Downloads step counts as done.")]
-    spotify_skipped: Annotated[bool, F("\"I don't use Spotify\": the Spotify step counts as done; connecting Spotify "
-                                       "clears it.")]
+    spotify_skipped: Annotated[bool, F("\"I don't use Spotify\": the choice itself (connecting Spotify clears it). The "
+                                       "step counts as done only while `spotify_state` is `left_out`: a switched-on "
+                                       "Spotify playlist needs the login, so it stays to do.")]
     youtube_music: Annotated[SetupStatusYoutubeMusic, F("YouTube Music's Liked music.")]
     auto_upgrade: Annotated[bool, F("\"Upgrade automatically when I sync\" (Settings, Setup's Downloads step): on by "
                                     "default; false too when settings.json can't be read.")]
@@ -264,6 +265,11 @@ class SetupStatus(TypedDict):
     steps: Annotated[list[SetupStepRow], F("Setup's six steps in `SETUP_STEPS` order, each with where it stands. "
                                            "`next_step` and `complete` stay the five required ones.")]
     spotify_state: Annotated[SpotifyState, F("Where Spotify stands (`spotify.state`).")]
+    spotify_tone: Annotated[StateTone, F(
+        "The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step still to "
+        "do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.")]
+    spotify_can_skip: Annotated[bool, F(
+        "\"I don't use Spotify\" is offered: Spotify is not connected and was not left out already.")]
     spotify_parts: Annotated[list[TextPart], F("Setup's Spotify line (words.setup_spotify_parts): the state in words, its "
                                                "first words strong where the line leads with them.")]
     spotify: Annotated[DownloadsViewSpotify, F(

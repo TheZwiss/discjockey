@@ -6,7 +6,7 @@ import type {
   AccountCheck, Browser, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
-  FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState, nextStep,
+  FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
   cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
@@ -29,7 +29,7 @@ import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
-import { setupDone, setupSetUp, setupSpotifyParts, setupSteps } from './setupWords';
+import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
 import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChangeLines, toolsTone, toolsWaiting, updateWords }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
@@ -142,6 +142,16 @@ export const SCENARIOS = ['normal', 'update_available', 'first_run', 'offline', 
   'setup_existing_added', 'todo_same_song', 'todo_duplicates', 'todo_duplicates_three', 'sync_waiting_answers'] as const;
 
 /** The dashboard's estimate has no minutes or uses tables (only the Sync page ticks subsets). */
+/** Setup's steps and where they stand for the fake state: the engine builds them in `setup_status` from the same facts, and
+ *  `next_step` / `complete` come from the steps (`setupProgress`), never from a second copy of the rules. */
+function setupOf(s: FakeState) {
+  const imports = s.imp.folders.filter((f) => f.kind === 'import').length;
+  const existing = imports > 0 || s.imp.skipped, spotify = spotifyView(s);
+  const steps = setupSteps(setupDone({ ...s.setup, qobuz_skipped: s.qobuzSkipped, existing, spotify_state: spotify.state }),
+    setupSetUp({ music: s.setup.music, import_folders: imports, spotify_login: s.setup.spotify_login }));
+  return { imports, existing, spotify, steps, ...setupProgress(steps) };
+}
+
 const dashboardEstimate = ({ minutes_by_downloads: _table, accounts, ...rest }: SyncEstimate) =>
   ({ ...rest, accounts: accounts.map(({ uses_by_downloads: _uses, ...a }) => a) });
 
@@ -843,7 +853,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         }),
         last_runs: s.runs.slice(0, 30).map(summary), has_more_runs: s.runs.length > 30,
         next_checks: p.counts.weekly_checks,
-        empty: !s.setup.complete ? 'not_set_up' : !s.playlists.length ? 'no_playlists' : null,
+        empty: !setupOf(s).complete ? 'not_set_up' : !s.playlists.length ? 'no_playlists' : null,
       });
     },
     async sidebar() {
@@ -1024,15 +1034,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const status = (a: FakeAccount | null) => a && { browser: a.browser, browser_name: BROWSER_NAMES[a.browser],
         daily_limit: a.limit, profile: a.profile ?? null, profile_name: a.profileName ?? null,
         last_check: a.lastCheck ?? null };
-      const imports = s.imp.folders.filter((f) => f.kind === 'import').length;
+      const { imports, existing, spotify, steps, next_step, complete } = setupOf(s);
       const facts = { ...s.setup, music: { ...s.setup.music }, tools: { ...s.setup.tools } };
-      const spotify = spotifyView(s), existing = imports > 0 || s.imp.skipped;
+      const card = setupSpotifyCard(spotify.state, s.setup.spotify_skipped);
+      const reports = s.setup.music.state === 'ok' ? s.runs.length : 0;  // no music folder: the engine counts no report
       return ok({ ...facts, music: musicStatus(s.setup.music, FAKE_HOME), ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotify,
-        { ...s.appUpdate }, s.runs.length, FAKE_HOME), qobuz_skipped: s.qobuzSkipped,
-        steps: setupSteps(setupDone({ ...facts, qobuz_skipped: s.qobuzSkipped, existing }),
-          setupSetUp({ music: s.setup.music, import_folders: imports, spotify_login: s.setup.spotify_login })),
-        spotify_state: spotify.state, spotify_parts: setupSpotifyParts(spotify.state, spotify.user), spotify,
-        reports_text: reportsText(s.runs.length),
+        { ...s.appUpdate }, reports, FAKE_HOME), qobuz_skipped: s.qobuzSkipped,
+        steps, next_step, complete,
+        spotify_state: spotify.state, spotify_tone: card.tone, spotify_can_skip: card.can_skip,
+        spotify_parts: setupSpotifyParts(spotify.state, spotify.user), spotify,
+        reports_text: reportsText(reports),
         existing, import_folders: imports, import_skipped: s.imp.skipped,
         qobuz_last_check: s.qobuzLastCheck ?? null,
         spotify_user: s.setup.spotify_login ? s.spotifyUser ?? 'DJ One' : null,
@@ -1109,7 +1120,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async spotify_sign_out() {
       return startJob('spotify_sign_out', null, (finish) => setTimeout(() => {
-        s.setup = nextStep({ ...s.setup, spotify_login: false });
+        s.setup = { ...s.setup, spotify_login: false };
         finish(true, {});
       }, 300 / speed));
     },
@@ -1635,7 +1646,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (job?.running) return fail('busy', MSG.busy);
       // the choice is saved, the open window keeps its library: `music` is the folder just saved
       if (music.state === 'ok') return ok({ music: musicStatus({ state: 'ok', path: c.path, suggested: music.suggested }, FAKE_HOME), restart: true });
-      s.setup = nextStep({ ...s.setup, music: { state: 'ok', path: c.path, suggested: music.suggested } });
+      s.setup = { ...s.setup, music: { state: 'ok', path: c.path, suggested: music.suggested } };
       return ok({ music: musicStatus(s.setup.music, FAKE_HOME), restart: false });
     },
     async retry_music_folder() { return ok({ music: musicStatus(s.setup.music, FAKE_HOME) }); },
@@ -1655,7 +1666,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async setup_save_client_id(client_id: string) {
       if (!/^[0-9a-f]{32}$/i.test(client_id ?? '')) return fail('refused', 'That does not look like a Client ID (32 letters and digits).');
       return startJob('setup_save_client_id', null, (finish) => setTimeout(() => {
-        s.setup = nextStep({ ...s.setup, spotify_app: true });
+        s.setup = { ...s.setup, spotify_app: true };
         finish(true, {});
       }, 300 / speed));
     },
@@ -1665,7 +1676,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         setTimeout(() => {
           if (pendingFinish !== finish) return;
           pendingFinish = null;
-          s.setup = nextStep({ ...s.setup, spotify_login: true, spotify_skipped: false });
+          s.setup = { ...s.setup, spotify_login: true, spotify_skipped: false };
           s.read_status = { ...readOk(0), auto_read: s.read_status.auto_read };
           finish(true, { user: 'DJ One' });
         }, 4000 / speed);
@@ -1675,19 +1686,19 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const wrong = password === 'wrong' || !email?.includes('@');
       return startJob('setup_qobuz_login', null, (finish) => setTimeout(() => {
         if (wrong) return finish(false, null, 'failed', 'Qobuz did not accept this email and password.');
-        s.setup = nextStep({ ...s.setup, qobuz: true, qobuz_skipped: false }); s.qobuzSkipped = false;
+        s.setup = { ...s.setup, qobuz: true, qobuz_skipped: false }; s.qobuzSkipped = false;
         finish(true, {});
       }, 1200 / speed));
     },
     async setup_skip_qobuz() {
       return startJob('setup_skip_qobuz', null, (finish) => setTimeout(() => {
-        s.qobuzSkipped = true; s.setup = nextStep({ ...s.setup, qobuz_skipped: true });
+        s.qobuzSkipped = true; s.setup = { ...s.setup, qobuz_skipped: true };
         finish(true, {});
       }, 300 / speed));
     },
     async setup_skip_spotify() {
       return startJob('setup_skip_spotify', null, (finish) => setTimeout(() => {
-        s.setup = nextStep({ ...s.setup, spotify_skipped: true });
+        s.setup = { ...s.setup, spotify_skipped: true };
         finish(true, {});
       }, 300 / speed));
     },

@@ -570,6 +570,9 @@ def _card_state(card: dict) -> str | None:
     return None
 
 
+SPOTIFY_DONE_STATES = ("connected", "left_out")  # the states in which Setup counts the Spotify step done
+
+
 def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: bool) -> dict:
     """Spotify's state for Settings and `login list`: `connected` (a token with a refresh token), else `left_out`
     ("I don't use Spotify" was chosen, and no switched-on playlists.txt line is Spotify's: then the missing login is the
@@ -3760,13 +3763,23 @@ OPTIONAL_STEPS = ("existing",)  # never required: they block nothing and lock no
 
 
 def setup_done(status: Mapping) -> dict[str, bool]:
-    """Which Setup steps are done, from `setup_status`'s facts (`music`, `tools`, `spotify_app`, `spotify_login`,
-    `spotify_skipped`, `qobuz`, `qobuz_skipped`, `existing`, `playlists`): the music folder is there, a folder is watched or
-    the step was skipped, every program is found, Spotify is connected or left out, Qobuz is signed in or left out."""
+    """Which Setup steps are done, from `setup_status`'s facts (`music`, `tools`, `spotify_state`, `qobuz`, `qobuz_skipped`,
+    `existing`, `playlists`): the music folder is there, a folder is watched or the step was skipped, every program is
+    found, Spotify is connected or left out (`spotify_view`'s states: one rule for Setup and Settings, so a saved login
+    without a Client ID is connected, and "I don't use Spotify" is not done while a switched-on playlists.txt line is
+    Spotify's), Qobuz is signed in or left out."""
     return {"music": status["music"]["state"] == "ok", "existing": bool(status["existing"]),
             "tools": all(status["tools"].values()),
-            "spotify": (status["spotify_app"] and status["spotify_login"]) or status["spotify_skipped"],
+            "spotify": status["spotify_state"] in SPOTIFY_DONE_STATES,
             "downloads": status["qobuz"] or status["qobuz_skipped"], "playlists": status["playlists"]}
+
+
+def setup_spotify_card(state: str, skipped: bool) -> dict:
+    """What Setup's Spotify card needs of the state beside `setup_done`: `tone` of the line's mark (`good` once connected,
+    else `none`: a step still to do is not a problem in Setup, where Settings' mark is `problem`) and `can_skip` (the
+    "I don't use Spotify" link is offered until Spotify is connected or was already left out). `state`: `spotify_view`'s;
+    `skipped`: the choice itself, which stays set while a Spotify playlist needs the login."""
+    return {"tone": "good" if state == "connected" else "none", "can_skip": state != "connected" and not skipped}
 
 
 def setup_set_up(status: Mapping) -> list[str]:

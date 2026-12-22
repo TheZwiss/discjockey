@@ -3515,10 +3515,28 @@ def test_the_first_open_required_step_locks_the_later_ones_but_not_the_optional_
 
 
 def test_setup_done_reads_the_status_facts():
-    status = {"music": {"state": "missing"}, "tools": {"ffmpeg": True, "ffprobe": True, "deno": False}, "spotify_app": True,
-              "spotify_login": False, "spotify_skipped": True, "qobuz": False, "qobuz_skipped": False, "existing": 0, "playlists": True}
+    status = {"music": {"state": "missing"}, "tools": {"ffmpeg": True, "ffprobe": True, "deno": False}, "spotify_state": "left_out",
+              "qobuz": False, "qobuz_skipped": False, "existing": 0, "playlists": True}
     assert views.setup_done(status) == {"music": False, "existing": False, "tools": False, "spotify": True,
                                         "downloads": False, "playlists": True}
+
+
+@pytest.mark.parametrize("state, done", [("connected", True), ("left_out", True), ("not_connected", False), ("not_set_up", False)])
+def test_the_spotify_step_is_done_in_the_states_settings_calls_connected_or_left_out(state, done):
+    status = {"music": {"state": "ok"}, "tools": {"ffmpeg": True}, "spotify_state": state, "qobuz": True,
+              "qobuz_skipped": False, "existing": 0, "playlists": True}
+    assert views.setup_done(status)["spotify"] is done
+
+
+@pytest.mark.parametrize("state, skipped, card", [
+    ("connected", False, {"tone": "good", "can_skip": False}),
+    ("not_set_up", False, {"tone": "none", "can_skip": True}),
+    ("not_connected", False, {"tone": "none", "can_skip": True}),
+    ("left_out", True, {"tone": "none", "can_skip": False}),
+    ("not_connected", True, {"tone": "none", "can_skip": False}),  # skipped, but a Spotify playlist needs the login
+])
+def test_setup_spotify_card_marks_the_line_and_offers_the_skip(state, skipped, card):
+    assert views.setup_spotify_card(state, skipped) == card
 
 
 def test_a_tool_fix_is_the_brew_line_of_a_hint_once_per_command():

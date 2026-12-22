@@ -884,21 +884,16 @@ export const FAKE_MUSIC = '/Users/you/Music/Discjockey';
 export const FAKE_HOME = '/Users/you';
 /** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words, the music folder's `ready` and
  *  `path_text`, the steps and Spotify's state and line are the engine's to say (`setup_status` builds them with settingsWords,
- *  importWords and setupWords). */
-export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_state' | 'spotify_parts' | 'spotify' | 'reports_text'>
+ *  importWords and setupWords); so are `next_step` and `complete`, from the steps (`setupProgress`). */
+export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_state' | 'spotify_tone' | 'spotify_can_skip' | 'spotify_parts' | 'spotify' | 'reports_text'
+  | 'next_step' | 'complete'>
   & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'>; music: MusicFacts };
 export function setupComplete(): FakeSetup {
   return { music: { state: 'ok', path: FAKE_MUSIC, suggested: FAKE_MUSIC }, tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true, spotify_login: true, qobuz: true,
-    playlists: true, complete: true, next_step: null, version: '1.0.0', qobuz_skipped: false,
+    playlists: true, version: '1.0.0', qobuz_skipped: false,
     spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
     qobuz_last_check: null, spotify_user: null, accounts: { youtube: null, soundcloud: null },
     youtube_music: { liked_music: false, can_turn_on: false, listed: false }, auto_upgrade: true };
-}
-export function nextStep(s: FakeSetup): FakeSetup {
-  const missingTools = !s.tools.ffmpeg || !s.tools.ffprobe || !s.tools.deno;
-  const next = s.music.state !== 'ok' ? 'music' : missingTools ? 'tools' : !(s.spotify_app && s.spotify_login || s.spotify_skipped) ? 'spotify' : !(s.qobuz || s.qobuz_skipped) ? 'downloads'
-    : !s.playlists ? 'playlists' : null;
-  return { ...s, next_step: next, complete: next === null };
 }
 /** The read status's services: the playlist services the fake's playlists.txt uses, in line order. */
 export const readServices = (qobuzConnected = true): ReadStatus['services'] => [
@@ -968,17 +963,17 @@ export function makeState(scenario: string, now = new Date()): FakeState {
   if (scenario === 'first_run' || scenario === 'no_music' || scenario.startsWith('setup_existing')) {
     s.tracks = []; s.newTracks = []; s.playlists = []; s.runs = []; s.extraFolders = []; s.previewRead = false;
     s.qobuz = { ...s.qobuz, used_today: 0, carry_over: 0, days: Array(14).fill(0), signals: [], last_download: null };
-    s.setup = nextStep({ ...setupComplete(), spotify_login: false, qobuz: false, playlists: false });
+    s.setup = { ...setupComplete(), spotify_login: false, qobuz: false, playlists: false };
     s.read_status = { read_at: null, minutes_ago: null, problem: 'not_set_up', problem_service: null,
       services: [], message: 'Spotify is not set up yet.',
       lines_changed: false, reading: false, offline: false, auto_read: false };
   }
   if (scenario === 'no_music') {
-    s.setup = nextStep({ ...s.setup, music: { state: 'not_chosen', path: null, suggested: FAKE_MUSIC } });
+    s.setup = { ...s.setup, music: { state: 'not_chosen', path: null, suggested: FAKE_MUSIC } };
   }
   if (scenario === 'music_missing') {
-    s.setup = nextStep({ ...s.setup, music: { state: 'missing', path: '/Volumes/DJ SSD/Discjockey', suggested: FAKE_MUSIC },
-      playlists: false });  // no library to read playlists.txt from
+    s.setup = { ...s.setup, music: { state: 'missing', path: '/Volumes/DJ SSD/Discjockey', suggested: FAKE_MUSIC },
+      playlists: false };  // no library to read playlists.txt from
   }
   if (scenario === 'offline') {
     s.offline = true;

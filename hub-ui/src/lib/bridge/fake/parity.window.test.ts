@@ -27,7 +27,7 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'tidy_rows', 'tidy_count', 'save_count', 'save_outcome', 'undo_rows', 'skip_tone',
   // Setup (V6.11/V6.12, window W11d): the strip, Continue's gate and fill, the music folder's ready mark, path words and
   // question, and the Spotify line are the engine's; Page, StepMusic, StepSpotify, FolderField and useFolder read the fields
-  'setup_steps', 'music_check', 'music_status', 'setup_spotify',
+  'setup_steps', 'music_check', 'music_status', 'setup_spotify', 'setup_spotify_card',
   // the import and the watched folders (V6.11/V6.12, window W11e): the import card's state, line and bar, the live phase's
   // text and share, the folder rows, the unreadable list's head and rows, the folders' Settings row and the removal's
   // question are the engine's; ImportCard, WatchedFolderList, UnreadableList, FoldersPanel and the flow read the fields

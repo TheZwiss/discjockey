@@ -1,6 +1,6 @@
 // Fake scenarios of Setup, the first-run guide (fake mode only). Open them with ?scenario=setup:<name>.
 import type { PageFake } from '$lib/bridge/fake/bridge';
-import { nextStep, setupComplete, type FakeSetup, type FakeState } from '$lib/bridge/fake/data';
+import { setupComplete, type FakeSetup, type FakeState } from '$lib/bridge/fake/data';
 import { account, chrome, safari, signedQobuz } from '$lib/bridge/fake/logins';
 
 type Mode = 'spotify-waits' | 'spotify-fails' | 'soundcloud-no-go';
@@ -18,7 +18,7 @@ function noMusic(s: FakeState) {
   s.playlists = []; s.pick = DJ_SETS;
 }
 function setup(s: FakeState, patch: Partial<FakeSetup>) {
-  s.setup = nextStep({ ...setupComplete(), ...patch });
+  s.setup = { ...setupComplete(), ...patch };
   wizard.add(s);
 }
 // the Downloads step reached with Qobuz signed in (Spotify done, no playlist yet)
@@ -117,7 +117,7 @@ const fake: PageFake = {
   },
   overrides: {
     setup_status: (ctx, base) => async () => {
-      if (wizard.has(ctx.s)) ctx.s.setup = nextStep({ ...ctx.s.setup, playlists: ctx.s.playlists.length > 0 });
+      if (wizard.has(ctx.s)) ctx.s.setup = { ...ctx.s.setup, playlists: ctx.s.playlists.length > 0 };
       return base();
     },
     // like the backend: a SoundCloud login without Go+ is saved all the same (many tracks have no Go+ stream)

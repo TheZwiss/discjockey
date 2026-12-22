@@ -589,7 +589,8 @@ describe('music folder', () => {
   });
   it('binds another folder while the chosen one is missing, and counts nothing until then', async () => {
     const f = createFakeBridge('music_missing');
-    expect(await f.setup_status()).toMatchObject({ playlists: false, complete: false, next_step: 'music' });
+    // the reports are not counted without a music folder, as the engine does (`runs` still holds the scenario's reports)
+    expect(await f.setup_status()).toMatchObject({ playlists: false, complete: false, next_step: 'music', reports_text: 'No reports yet' });
     const d = await f.downloads_view();
     expect(d.ok && d.downloads.library).toEqual({ lossless: 0, account: 0, free: 0, total: 0 });
     expect(await f.set_music_folder('/Users/you/Music/Back')).toMatchObject({ ok: true, restart: false,

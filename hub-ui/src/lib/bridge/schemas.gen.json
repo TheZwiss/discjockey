@@ -15283,6 +15283,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "spotify_can_skip": {
+          "description": "\"I don't use Spotify\" is offered: Spotify is not connected and was not left out already.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "spotify_login": {
           "description": "The Spotify login is there.",
           "type": "boolean",
@@ -15297,13 +15302,18 @@
           "x-shown": true
         },
         "spotify_skipped": {
-          "description": "\"I don't use Spotify\": the Spotify step counts as done; connecting Spotify clears it.",
+          "description": "\"I don't use Spotify\": the choice itself (connecting Spotify clears it). The step counts as done only while `spotify_state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.",
           "type": "boolean",
           "x-shown": true
         },
         "spotify_state": {
           "$ref": "#/$defs/SpotifyState",
           "description": "Where Spotify stands (`spotify.state`).",
+          "x-shown": true
+        },
+        "spotify_tone": {
+          "$ref": "#/$defs/StateTone",
+          "description": "The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step still to do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.",
           "x-shown": true
         },
         "spotify_user": {
@@ -15366,6 +15376,8 @@
         "attention",
         "steps",
         "spotify_state",
+        "spotify_tone",
+        "spotify_can_skip",
         "spotify_parts",
         "spotify",
         "reports_text"

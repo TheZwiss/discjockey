@@ -7,6 +7,9 @@ Next step         spotify
 Version           1.0.0
 Qobuz skipped     no
 Spotify skipped   no
+Spotify state     not_set_up
+Spotify tone      none
+Spotify can skip  yes
 Auto upgrade      yes
 Existing          no
 Import folders    0
@@ -14,7 +17,6 @@ Import skipped    no
 Qobuz last check  none
 Spotify user      none
 Attention         spotify
-Spotify state     not_set_up
 Reports text      No reports yet
 
 Music
@@ -37,6 +39,17 @@ spotify    no    no        yes        Connect Spotify, or choose I don't use Spo
 downloads  no    no        no         Sign in to Qobuz, or choose I don't have Qobuz.  no               default
 playlists  yes   no        yes        no                                               yes              default
 6 of 6 shown
+
+Spotify
+State       not_set_up
+App         no
+User        none
+Text        Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).
+Tone        problem
+Card tone   problem
+Title text  Not set up
+Note text   Discjockey reads your playlists from Spotify; it never changes them.
+Row text    not set up
 
 Youtube music
 Liked music  no
@@ -68,14 +81,3 @@ Spotify parts
 Text                                                              Strong
 Not set up. It needs a free Spotify app, once (about 2 minutes).  no
 1 of 1 shown
-
-Spotify
-State       not_set_up
-App         no
-User        none
-Text        Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).
-Tone        problem
-Card tone   problem
-Title text  Not set up
-Note text   Discjockey reads your playlists from Spotify; it never changes them.
-Row text    not set up

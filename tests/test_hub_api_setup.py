@@ -241,6 +241,42 @@ def test_the_optional_step_never_changes_next_step_or_complete(root):
     assert [s["id"] for s in status["steps"] if s["optional"]] == ["existing"]
 
 
+def test_the_spotify_step_follows_the_state_settings_shows(root):
+    """One rule decides "Spotify is done" (`spotify_state` connected or left_out), for the Setup step and Settings' row."""
+    api, _ = make_api(root)
+    steps = lambda: {s["id"]: s for s in api.setup_status()["steps"]}  # noqa: E731
+    root.spotify_token.write_text(json.dumps({"refresh_token": "r"}))  # a login without a Client ID file
+    status = api.setup_status()
+    assert (status["spotify_state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
+        "connected", True, "good", False)
+    root.spotify_token.unlink()
+    save_settings(root.settings_file, Settings(spotify_skipped=True))
+    status = api.setup_status()  # the root's playlists.txt lists Spotify playlists. Left out, but a switched-on playlist is Spotify's: Settings says "not set up", Setup agrees
+    assert (status["spotify_state"], steps()["spotify"]["done"], status["spotify_can_skip"]) == ("not_set_up", False, False)
+    assert steps()["spotify"]["blocked_text"] == "Connect Spotify, or choose I don't use Spotify."
+    root.playlists_file.write_text("")
+    status = api.setup_status()
+    assert (status["spotify_state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
+        "left_out", True, "none", False)
+
+
+def test_a_refresh_reads_the_setup_facts_once_and_counts_reports_without_parsing_them(root, monkeypatch):
+    from discjockey.hub import api as hub_api
+    api, _ = make_api(root)
+    root.reports.mkdir(parents=True, exist_ok=True)
+    (root.reports / "2026-01-02_030405.json").write_text("{}")
+    (root.reports / "2026-01-03_030405.json").write_text("not json")  # damaged: the row counts the file, the runs list skips it
+    (root.reports / "notes.json").write_text("{}")
+    calls = {"status": 0, "music": 0}
+    real_status, real_music = hub_api.setup_status, api._music_status
+    monkeypatch.setattr(hub_api, "setup_status", lambda *a, **k: calls.__setitem__("status", calls["status"] + 1) or real_status(*a, **k))
+    monkeypatch.setattr(api, "_music_status", lambda *a, **k: calls.__setitem__("music", calls["music"] + 1) or real_music(*a, **k))
+    monkeypatch.setattr(api, "_reports", lambda: pytest.fail("the reports row counts the files, it parses none"))
+    status = api.setup_status()
+    assert status["reports_text"] == "2 sync reports"
+    assert calls == {"status": 1, "music": 1}
+
+
 def test_setup_status_says_where_spotify_stands_as_downloads_view_does(root):
     api, _ = make_api(root)
     for facts in ({}, {"client_id": "0" * 32}, {"client_id": "0" * 32, "user": "DJ One"}):
@@ -1009,7 +1045,10 @@ def test_skip_spotify_and_connect_it_later(root, monkeypatch):
     assert api.setup_status()["next_step"] == "spotify" and not api.setup_status()["spotify_skipped"]
     assert wait_job(api, rec, api.setup_skip_spotify()).ok
     st = api.setup_status()
-    assert st["spotify_skipped"] and not st["spotify_login"] and st["next_step"] != "spotify"
+    assert st["spotify_skipped"] and not st["spotify_login"]
+    assert st["next_step"] == "spotify"  # "I don't use Spotify", yet a switched-on playlist is Spotify's: the login is still needed
+    root.playlists_file.write_text("")
+    assert api.setup_status()["next_step"] != "spotify"
     assert load_settings(root.settings_file).spotify_skipped
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
     monkeypatch.setattr(spotify, "login", lambda *a, **k: None)
