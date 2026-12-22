@@ -24,6 +24,7 @@ import {
   noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackWords, waitMark,
 } from './library';
 import { sourceHowWords } from '../../copy';
+import { problemDetail, problemWords } from './problemWords';
 
 /** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
 type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
@@ -56,6 +57,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   track_words: trackWords,
   source_how_text: sourceHowWords,
   short_url: shortUrl,
+  // a problem's words (V6.2): the headline, the message under it, the way on
+  problem_words: problemWords,
+  problem_detail: problemDetail,
   zone_index: zoneIndex,
   assessment,
   zone_tone: zoneTone,

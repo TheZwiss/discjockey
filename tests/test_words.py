@@ -3,7 +3,8 @@ from datetime import date, datetime
 
 import pytest
 
-from discjockey import words
+from discjockey import models, words
+from discjockey.hub import shapes
 
 
 @pytest.mark.parametrize("day, today, said", [
@@ -348,6 +349,15 @@ def test_a_link_cut_short_stays_whole_where_it_is_no_link():
     assert words.short_url(None) is None and words.short_url("") is None
     assert words.short_url("mailto:someone") == "mailto:someone" and words.short_url("https://[bad") == "https://[bad"
     assert words.short_url("https://WWW.Example.com/?q=1") == "example.com?q=1"
+
+
+def test_every_problem_kind_has_a_headline_and_every_goto_a_problem_that_leads_there():
+    kinds = shapes.values("ProblemKind")
+    assert set(words.PROBLEM_TITLES) == set(kinds)
+    assert set(words.PROBLEM_ACTIONS) <= set(kinds)
+    reached = {action["goto"] for kind in kinds for service in (None, *models.SERVICE_NAMES)
+               if (action := words.problem_action(kind, service))}
+    assert reached == set(shapes.values("ProblemGoto"))
 
 
 def test_the_librarys_row_words():

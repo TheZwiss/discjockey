@@ -701,6 +701,18 @@ def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     assert [k for k, _ in generic._columns(payload["rows"], False)] == ["track_id", "title"]
 
 
+def test_the_windows_words_of_a_problem_print_only_with_verbose():
+    from discjockey.cli.render import generic, layout
+    from discjockey.hub import jobs
+    finished = jobs.event_dict(jobs.JobFinished("job:1", "sync", False, "not_set_up", "Connect Qobuz first.", None, "qobuz"))
+    done = jobs.event_dict(jobs.JobFinished("job:2", "sync", True, None, "", None))
+    payload = {"events": [finished, done], "finished": finished}  # as `job show` and `call job_events` carry them
+    plain = layout.render(generic.page(payload))
+    assert "Said" not in plain and "isn't connected" not in plain and "Connect Qobuz first." in plain
+    verbose = layout.render(generic.page(payload, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+
+
 def test_the_generic_page_lists_page_by_limit_and_offset_and_a_text_twin_is_never_the_headline():
     from discjockey.cli.render import generic, layout
     rows = [{"n": i} for i in range(5)]

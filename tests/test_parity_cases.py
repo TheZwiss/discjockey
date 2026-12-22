@@ -156,6 +156,9 @@ REGISTRY = {
     "track_words": views.track_words,
     "source_how_text": words.source_how_text,
     "short_url": words.short_url,
+    # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
+    "problem_words": words.problem_words,
+    "problem_detail": words.problem_detail,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},

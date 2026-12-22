@@ -145,14 +145,14 @@ const fake: PageFake = {
   },
   overrides: {
     quit: (ctx, base) => async () => quitBusy.has(ctx.s)
-      ? { ok: false, kind: 'busy', message: 'Discjockey is still busy with a change. Wait until it has finished, then quit.' }
+      ? ctx.fail('busy', 'Discjockey is still busy with a change. Wait until it has finished, then quit.')
       : base(),
     downloads_view: (ctx, base) => () => pageReadsHeld.has(ctx.s) ? held() : base(),
     watched_folders: (ctx, base) => () => pageReadsHeld.has(ctx.s) ? held() : base(),
     setup_check_tools: (ctx, base) => async () => {
       if (pageReadsHeld.has(ctx.s)) return held();
       if (checkFails.has(ctx.s)) {
-        return { ok: false as const, kind: 'failed' as const, message: "Discjockey couldn't check the programs on this Mac. Try again in a moment." };
+        return ctx.fail('failed', "Discjockey couldn't check the programs on this Mac. Try again in a moment.");
       }
       const r = await base();
       return r.ok && toolsUnread.has(ctx.s) ? { ...r, download_tools: null,

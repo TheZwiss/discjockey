@@ -256,10 +256,13 @@ def _schema_of(tp, defs: dict) -> dict:
 
 def _object(cls, defs: dict, event: bool = False) -> dict:
     hints = typing.get_type_hints(cls)
-    props = {f.name: _schema_of(hints[f.name], defs) for f in dataclasses.fields(cls)}
+    fields = dataclasses.fields(cls)
+    props = {f.name: _schema_of(hints[f.name], defs) for f in fields}
     if event:
         props = {"type": {"const": cls.__name__}, **props}
-    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+    absent = {f.name for f in fields if f.metadata.get("may_be_absent")}  # a field a log written before it lacks
+    return {"type": "object", "properties": props, "required": [name for name in props if name not in absent],
+            "additionalProperties": False}
 
 
 def event_schema() -> dict:

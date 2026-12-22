@@ -247,13 +247,30 @@ LIKED_LISTED = "Liked music is in your playlists already."
 CALL: contextvars.ContextVar[tuple[str, dict] | None] = contextvars.ContextVar("bridge_call", default=None)
 
 
+def _failed(kind: str, message: str, error: BaseException | None = None, *, service: str | None = None,
+            setting: str | None = None) -> dict:
+    """The one maker of a problem's failed answer: what the window reads (`kind`, `message`, `said`, the playlist
+    service and the Settings choice when one caused it) and the command line's fields (`outcomes.problem_fields`)."""
+    return {"ok": False, "kind": kind, "message": message, "said": engine_words.problem_words(kind, message, service),
+            **({"service": service} if service else {}), **({"setting": setting} if setting else {}),
+            **problem_fields(kind, error)}
+
+
+def _bad_args(message: str, reason: str, next: Iterable[Mapping] = ()) -> dict:
+    """A typed id or word that names nothing: the command line's own answer (the window never sends one, so it has no
+    `said`)."""
+    return {"ok": False, "kind": "bad_args", "message": message, "outcome": "bad_args", "reason": reason,
+            "next": list(next), "person_steps": [], "data": None}
+
+
 def _answering(fn):
     """The answer wrapper of `bridge` and `cli_first`: {"ok": true, **result} or {"ok": false, "kind", "message",
-    "outcome", "reason", "next", "person_steps", "data"}; never raises. The window reads `kind` and `message`; the
-    command line reads the rest (`outcomes.problem_fields`: the outcome row of the kind, the reason, the commands that
-    move on, the steps only a person can do). A problem with a playlist service (a SourceError) also carries
-    "service", a setting_off one "setting". A `BadId` (a typed id the command line cannot use) answers `bad_args`:
-    the command line's methods raise it, and `todo` for a filter that is no group (the window sends only group keys)."""
+    "said", "outcome", "reason", "next", "person_steps", "data"}; never raises. The window reads `kind`, `message` and
+    `said`; the command line reads the rest (`outcomes.problem_fields`: the outcome row of the kind, the reason, the
+    commands that move on, the steps only a person can do). A problem with a playlist service (a SourceError) also
+    carries "service", a setting_off one "setting". A `BadId` (a typed id the command line cannot use) answers
+    `bad_args`: the command line's methods raise it, and `todo` for a filter that is no group (the window sends only
+    group keys)."""
     signature = inspect.signature(fn)
 
     @functools.wraps(fn)
@@ -269,51 +286,33 @@ def _answering(fn):
                 self._need_library()  # NoLibrary -> no_library before anything starts
             answer = fn(self, *args, **kwargs) or {}
             shapes.note_answer(fn.__name__, answer)  # test mode only: the answer must fit its shape
-            return {"ok": True, **answer}
         except Busy as e:
-            out = {"ok": False, "kind": e.kind, "message": str(e), **problem_fields(e.kind, e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed(e.kind, str(e), e)
         except StateError as e:
-            out = {"ok": False, "kind": "config_invalid", "message": str(e), **problem_fields("config_invalid", e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed("config_invalid", str(e), e)
         except BadId as e:
-            out = {"ok": False, "kind": "bad_args", "message": e.message, "outcome": "bad_args", "reason": e.reason,
-                   "next": list(e.next), "person_steps": [], "data": None}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _bad_args(e.message, e.reason, e.next)
         except plan_store.UnknownPlan as e:  # `--plan` with an id no dry run made (or one pruned long ago)
-            out = {"ok": False, "kind": "bad_args", "message": str(e), "outcome": "bad_args", "reason": "unknown_id",
-                   "next": [], "person_steps": [], "data": None}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _bad_args(str(e), "unknown_id")
         except registry.NoSuchJob as e:  # a job id the registry has no folder for (`job_events`, `stop(job_id)`)
-            out = {"ok": False, "kind": "bad_args", "message": str(e), "outcome": "bad_args", "reason": e.reason,
-                   "next": [], "person_steps": [], "data": None}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _bad_args(str(e), e.reason)
         except plan_store.PlanExpired as e:  # older than 24 hours, or made for another music folder
-            out = {"ok": False, "kind": "refused", "message": str(e), **problem_fields("refused", e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
-        except TypeError as e:  # the page called with wrong arguments
+            out = _failed("refused", str(e), e)
+        except TypeError:  # the page called with wrong arguments
             traceback.print_exc()
-            out = {"ok": False, "kind": "crashed", "message": UNEXPECTED, **problem_fields("crashed")}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed("crashed", UNEXPECTED)
         except BaseException as e:  # noqa: BLE001 - nothing may reach the page as a traceback
             kind, message = problem_of(e)
             if kind == "crashed":  # for whoever looks at the terminal; the page gets the plain message
                 traceback.print_exc()
-            service = service_of(e)
             setting = getattr(e, "setting", None)  # setting_off: the choice in Settings that is off
-            out = {"ok": False, "kind": kind, "message": message, **({"service": service} if service else {}),
-                   **({"setting": setting} if setting else {}), **problem_fields(kind, e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed(kind, message, e, service=service_of(e), setting=setting)
+        else:
+            return {"ok": True, **answer}
         finally:
             CALL.reset(token)
+        shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
+        return out
 
     call.__signature__ = signature  # pywebview reads the parameter names from it
     return call

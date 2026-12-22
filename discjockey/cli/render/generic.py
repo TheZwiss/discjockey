@@ -22,7 +22,8 @@ from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
 TEXT = "_text"
-VERBOSE_ONLY = frozenset({"rev"})  # a field with no words of its own that only `--verbose` prints (a record's revision)
+# fields only `--verbose` prints: a record's revision, and a problem's words for the window (a command prints `message`)
+VERBOSE_ONLY = frozenset({"rev", "said"})
 
 
 LABELS = {"dont_want": "Don't want it"}  # a field name whose words an apostrophe makes: Missing files' `all.dont_want`
@@ -73,6 +74,11 @@ def _is_object_list(value: object) -> bool:
         isinstance(v, Mapping) for v in value)
 
 
+def _hidden(key: str, verbose: bool) -> bool:
+    """A field `--verbose` alone prints, by its name or as a flattened column of it (`said.title_text`)."""
+    return not verbose and key.split(".")[0] in VERBOSE_ONLY
+
+
 def _headline(payload: Mapping, message: str | None, declared: str | None = None) -> tuple[str | None, str | None]:
     """The headline and the payload key it came from (None when it is the message). `declared`: the field the payload's
     shape marks as its headline (`F(..., headline=True)`)."""
@@ -96,7 +102,7 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     keys: list[str] = []
     for row in rows:
         keys += [k for k in row if k not in keys]
-    shown = [k for k in keys if verbose or (k + TEXT not in keys and k not in VERBOSE_ONLY)]
+    shown = [k for k in keys if verbose or (k + TEXT not in keys and not _hidden(k, verbose))]
     return [(k, label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
             for k in shown]
 
@@ -134,7 +140,7 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
     """The scalar fields of `payload` as rows, in payload order; short lists of plain values too."""
     out = []
     for key, value in payload.items():
-        if key in skip or isinstance(value, Mapping) or _is_object_list(value) or (not verbose and key in VERBOSE_ONLY):
+        if key in skip or isinstance(value, Mapping) or _is_object_list(value) or _hidden(key, verbose):
             continue
         if not verbose and not key.endswith(TEXT) and key + TEXT in payload:
             continue  # its words stand for it
@@ -151,7 +157,7 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
     if rows:
         out.append(Section(heading, rows))
     for key, value in payload.items():
-        if key in skip:
+        if key in skip or _hidden(key, verbose):
             continue
         name = f"{heading} › {label(key)}" if heading else label(key)
         if isinstance(value, Mapping) and value:
@@ -212,7 +218,7 @@ def _object_list(rows: Sequence[Mapping], name: str, verbose: bool, limit: int, 
     keys: list[str] = []
     for row in rows:
         keys += [k for k in row if k not in keys]
-    nested = [k for k in keys if any(_is_nested(r.get(k)) for r in rows)]
+    nested = [k for k in keys if not _hidden(k, verbose) and any(_is_nested(r.get(k)) for r in rows)]
     mixed = {k for k in nested if any(not _is_nested(r.get(k)) for r in rows)}
     columns = [(k, h) for k, h in _columns(rows, verbose) if k not in nested or k in mixed]
     shown = [{k: BELOW if k in mixed and _is_nested(v) else v for k, v in r.items()} for r in rows]

@@ -51,6 +51,13 @@ class JobFinished:
     message: str  # plain English, never a traceback
     result: dict | None  # what the job returned (per kind, see the bridge contract)
     service: str | None = None  # the playlist service a failed read was about (a key of models.SERVICE_NAMES), else None
+    # the problem as a page says it (`words.problem_words`, the `ProblemWords` shape), None when ok; made here from the
+    # fields above. A log written before it still reads, so the schema does not require it
+    said: dict | None = field(init=False, default=None, metadata={"may_be_absent": True})
+
+    def __post_init__(self) -> None:
+        if not self.ok:
+            object.__setattr__(self, "said", words.problem_words(self.problem or "crashed", self.message, self.service))
 
 
 @dataclass(frozen=True)
@@ -267,7 +274,7 @@ def lock_free(path) -> bool:
 
 
 NOT_CONNECTED = "Connect {name} first."  # the hub's words for a playlist service that isn't logged in
-UNEXPECTED = "Something unexpected went wrong. Try again, and if it keeps happening, restart Discjockey."
+UNEXPECTED = f"{words.CRASHED_OPENING}. Try again, and if it keeps happening, restart Discjockey."
 
 
 def hub_message(kind: str, message: str, service: str | None) -> str:

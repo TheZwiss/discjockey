@@ -97,6 +97,20 @@ export type PlaylistService = 'spotify' | 'qobuz' | 'soundcloud' | 'youtube_musi
 export type SettingKey = 'read_liked_music';
 /** The command line's outcome of a problem (`outcomes.KIND_OUTCOME`). */
 export type FailOutcome = 'failed' | 'bad_args' | 'busy' | 'needs_person' | 'stopped' | 'refused';
+/**
+ * Where a problem's button leads: `retry` asks again, `report` opens the run's report, `setup` and
+ * `setup_music` Setup (its music step), `playlists` the Playlists page, `settings_*` that service's Settings
+ * row.
+ */
+export type ProblemGoto =
+  | 'retry'
+  | 'report'
+  | 'setup'
+  | 'setup_music'
+  | 'playlists'
+  | 'settings_spotify'
+  | 'settings_qobuz'
+  | 'settings_soundcloud';
 /** Which songs the Library lists. */
 export type LibraryFilter = 'all' | 'lossless' | 'good_lossy' | 'weak' | 'fake' | 'upgrade_ready';
 /**
@@ -362,6 +376,22 @@ export type Result = {
   /** `run(run_id)` only: the cover of rows shown one by one. */
   cover_url?: string | null;
 };
+/** The one way on from a problem. */
+export type ProblemAction = {
+  /** The button's words. */
+  label: string;
+  /** Where it leads; the window maps it to an address or to its own Retry / Open report. */
+  goto: ProblemGoto;
+};
+/** A problem as a page says it (`words.problem_words`). */
+export type ProblemWords = {
+  /** The headline. */
+  title_text: string;
+  /** The message without a repeat of the headline; null when the headline (or the button) says it all. */
+  detail_text: string | null;
+  /** The way on, or null when there is none. */
+  action: ProblemAction | null;
+};
 /** One command that moves on after a problem. */
 export type FailNext = {
   /** The command line to run. */
@@ -379,11 +409,11 @@ export type FailPersonStep = {
   then: string | null;
 };
 /**
- * A problem answer: `{ok: false, kind, message}` and, from the bridge decorator, the command line's view of it
- * (issue 39, `discjockey/hub/outcomes.py`); the window ignores the latter. `outcome`, `reason`, `next`,
- * `person_steps` and `data` are always present on an answer of the engine, optional here so the fake bridge
- * needs no change. The window never sends what makes a `bad_args`: a failure the command line gets is a
- * `CliFail`.
+ * A problem answer: `{ok: false, kind, message}`, the window's words for it (`said`) and, from the bridge
+ * decorator, the command line's view of it (issue 39, `discjockey/hub/outcomes.py`); the window ignores the
+ * latter. `said`, `outcome`, `reason`, `next`, `person_steps` and `data` are always present on an answer of
+ * the engine, optional here so a failure the window makes itself needs no command line fields. The window
+ * never sends what makes a `bad_args`: a failure the command line gets is a `CliFail`, which has no `said`.
  */
 export type Fail = {
   /** Always false on a problem. */
@@ -392,6 +422,10 @@ export type Fail = {
   kind: ProblemKind;
   /** Plain words for the person. */
   message: string;
+  /**
+   * The problem as a page says it; on every answer of the engine but `bad_args`. A command prints `message`.
+   */
+  said?: ProblemWords;
   /** Set when a playlist service caused the problem (a SourceError); absent for every other. */
   service?: PlaylistService;
   /** Only with kind `setting_off` (add_playlist for a link that needs a Settings choice that is off). */

@@ -3,6 +3,7 @@ import syncRaw from '$fixtures/hub_events_sync.jsonl?raw';
 import stoppedRaw from '$fixtures/hub_events_stopped.jsonl?raw';
 import type { HubEvent } from '../events';
 import type { JobSnap } from '../types';
+import { jobFinished } from './problemWords';
 
 /** Fixture Spotify ids → the fake library's ids (same tracks, see data.ts). */
 export const ID_MAP: Record<string, string> = {
@@ -14,7 +15,11 @@ function mapIds(raw: string): string {
   for (const [a, b] of Object.entries(ID_MAP)) out = out.split(a).join(b);
   return out;
 }
-const parse = (raw: string): HubEvent[] => mapIds(raw).split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+/** A recorded stream as events; its `JobFinished` lines predate `said`, so the fake words them as the engine does now */
+const parse = (raw: string): HubEvent[] => mapIds(raw).split('\n').filter((l) => l.trim()).map((l) => {
+  const e = JSON.parse(l) as HubEvent;
+  return e.type === 'JobFinished' ? jobFinished(e) : e;
+});
 export const STREAMS = { sync: parse(syncRaw), stopped: parse(stoppedRaw) };
 
 /** The 1-based line of the `nth` (0-based) event that `pred` matches. Finds moments by what happens, not by a fixed
@@ -176,9 +181,9 @@ export class Replay {
   private crash(): void {
     const report = this.o.reportPath;
     this.o.emit({ type: 'RunFinished', exit_code: 1, report_path: report });
-    this.o.emit({ type: 'JobFinished', job_id: this.o.jobId, kind: 'sync', ok: false, problem: 'crashed',
+    this.o.emit(jobFinished({ job_id: this.o.jobId, kind: 'sync', ok: false, problem: 'crashed',
       message: "The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.",
-      result: { exit_code: 1, report, actions: this.actions(), new_since_plan: [] }, service: null });
+      result: { exit_code: 1, report, actions: this.actions(), new_since_plan: [] }, service: null }));
     this.finish();
   }
 

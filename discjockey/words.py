@@ -13,6 +13,7 @@ the USB step where the check has one: `report.usb_step`). The track's name is it
 command."""
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
@@ -21,7 +22,8 @@ from urllib.parse import urlsplit
 from . import convert, rbstep, report
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import person_step
-from .hub.shapes.common import TextPart
+from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
+from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
 from .rekordbox.preview import REASON_WORDS
 
 
@@ -2158,3 +2160,90 @@ def downloaded_of(with_file: int, listed: int) -> str:
 def crates_too_many(count: int) -> str:
     """Why a watched folder with more folders with music than the sidebar lists shows as one row, and where to choose."""
     return f"{count} folders with music, too many for the sidebar: choose which to show in Settings"
+
+
+# --- problems (phase 6, V6.2): a failed answer's and a failed job's words as a page says them ---
+
+# The headline of every problem kind; an unknown kind says the `crashed` words
+PROBLEM_TITLES = {
+    "busy": "Wait until the current change is finished.",
+    "console": "A sync is running in the terminal.",
+    "sync_running": "Not while a sync runs. Try again when it's finished.",
+    "not_set_up": "Discjockey isn't set up yet.",
+    "login_expired": "Your Spotify login has expired.",
+    "offline": "No internet connection. Try again when you're online.",
+    "playlist_unreadable": "A playlist can't be read.",  # the message says which one and what to do
+    "config_invalid": "Something in your settings needs fixing.",
+    "qobuz_login_failed": "Qobuz didn't accept the login.",
+    "login_failed": "The Spotify login didn't work.",
+    "changed": "This track changed in the meantime.",
+    "refused": "That isn't possible.",
+    "failed": "That didn't work.",
+    "protected": "This version is DRM-protected.",
+    "stopped": "Stopped. Nothing was left half done.",
+    "rekordbox_open": "rekordbox is open.",
+    "no_library": "Choose your music folder first.",
+    "crashed": "Something went wrong",
+    "setting_off": "That needs a choice in Settings.",
+    "exists": "That is in your playlists already.",
+}
+# The button that moves on from a problem: (label, `ProblemGoto`); a kind with none has no button
+PROBLEM_ACTIONS = {
+    "not_set_up": ("Open setup →", "setup"),
+    "login_expired": ("Connect Spotify →", "settings_spotify"),
+    "offline": ("Retry", "retry"),
+    "playlist_unreadable": ("Open Playlists", "playlists"),
+    "qobuz_login_failed": ("Open Qobuz in Settings →", "settings_qobuz"),
+    "no_library": ("Open setup →", "setup_music"),
+    "crashed": ("Open report", "report"),
+}
+# Where each playlist service's login lives in Settings. YouTube Music is read without a login, so it has no place
+SERVICE_SETTINGS = {"spotify": "settings_spotify", "qobuz": "settings_qobuz", "soundcloud": "settings_soundcloud"}
+CRASHED_OPENING = "Something unexpected went wrong"  # how the crash message (`jobs.UNEXPECTED`) opens
+# A headline said in other words, as a message may open: the crash message has to stand alone on the command line
+_RESTATED = {PROBLEM_TITLES["crashed"]: CRASHED_OPENING}
+
+
+def problem_title(kind: str, service: str | None) -> str:
+    """The headline of a problem; `service`, the playlist service that caused it, names it where the service's login
+    or server is what failed."""
+    if service and kind == "not_set_up":
+        return f"{PLAYLIST_NAMES[service]} isn't connected."
+    if service and kind == "login_expired":
+        return f"Your {PLAYLIST_NAMES[service]} login has expired."
+    if service and kind == "offline":
+        return f"{PLAYLIST_NAMES[service]} isn't answering."
+    return PROBLEM_TITLES.get(kind, PROBLEM_TITLES["crashed"])
+
+
+def problem_action(kind: str, service: str | None) -> ProblemAction | None:
+    """The one way on from a problem, else None. A service's missing or expired login leads to its Settings row (none
+    for YouTube Music, which needs no login)."""
+    if service and kind in ("not_set_up", "login_expired"):
+        goto = SERVICE_SETTINGS.get(service)
+        return {"label": f"Connect {PLAYLIST_NAMES[service]} →", "goto": goto} if goto else None
+    found = PROBLEM_ACTIONS.get(kind if kind in PROBLEM_TITLES else "crashed")
+    return {"label": found[0], "goto": found[1]} if found else None
+
+
+def problem_detail(message: str | None, title: str) -> str | None:
+    """The message as the line under `title`, without a repeat of the headline ("Your Spotify login has expired."
+    twice: nothing; "Something went wrong. Try again.": "Try again."); None when nothing is left."""
+    text = (message or "").strip()
+    headline = re.sub(r"[.…]+$", "", title.strip())
+    if not text or not headline:
+        return text or None
+    for said in (headline, _RESTATED.get(headline)):
+        if said and text.lower().startswith(said.lower()):
+            return re.sub(r"^[.…:;,\s–-]+", "", text[len(said):]).strip() or None
+    return text
+
+
+def problem_words(kind: str, message: str | None, service: str | None) -> ProblemWords:
+    """A problem as a page says it: the headline, the message without a repeat of it, the way on. A service's missing
+    login has no detail: its message ("Connect Qobuz first.") is the button beside the headline."""
+    title = problem_title(kind, service)
+    action = problem_action(kind, service)
+    button_says_it = kind == "not_set_up" and bool(service) and action is not None
+    return {"title_text": title, "detail_text": None if button_says_it else problem_detail(message, title),
+            "action": action}

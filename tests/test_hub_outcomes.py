@@ -164,6 +164,7 @@ class Fake:
 def test_a_refused_problem_answers_with_its_outcome_reason_and_next():
     assert Fake().refused() == {
         "ok": False, "kind": "refused", "message": "No.", "outcome": "refused", "reason": "needs_yes",
+        "said": {"title_text": "That isn't possible.", "detail_text": "No.", "action": None},
         "next": [{"run": "x --yes", "why": "to go on"}], "person_steps": [], "data": {"total": 2}}
 
 

@@ -400,6 +400,8 @@ COMMAND_LINE_KEYS = ("outcome", "reason", "next", "person_steps", "data")
 
 
 def window(answer: dict) -> dict:
-    """A bridge answer as the window reads it: without the keys a problem carries for the command line (outcome, reason,
-    next, person_steps, data; `discjockey/hub/outcomes.py`). Tests of the window's words compare through this."""
-    return {k: v for k, v in answer.items() if k not in COMMAND_LINE_KEYS}
+    """A bridge answer's facts as the window reads them: without the keys a problem carries for the command line (outcome,
+    reason, next, person_steps, data; `discjockey/hub/outcomes.py`) and without `said`, its words made from `kind`,
+    `message` and `service` (pinned by tests/fixtures/parity/problems.json). Tests of a problem's facts compare through
+    this."""
+    return {k: v for k, v in answer.items() if k not in (*COMMAND_LINE_KEYS, "said")}

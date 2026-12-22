@@ -26,6 +26,7 @@ import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
+import { failed as fail, jobFinished } from './problemWords';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
@@ -209,8 +210,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     }
     emitRaw(e);
   };
-  const fail = (kind: ProblemKind, message: string, service?: PlaylistService, setting?: SettingKey): Fail =>
-    ({ ok: false, kind, message, ...(service ? { service } : {}), ...(setting ? { setting } : {}) });
   /** The engine's answer for a word only the command line sends (api.py: `kind` and `outcome` `bad_args`, `reason` `usage`):
    *  a `CliFail`. The window's `Res` has no `bad_args` kind (it never sends one), so it is typed as the `Fail` it stands for. */
   const badArgs = (message: string): Fail => {
@@ -290,8 +289,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const [k, m] = ERROR_TURNS[s.errorTurn++ % ERROR_TURNS.length];
         good = false; problem = k; message = m; res = null;
       }
-      emit({ type: 'JobFinished', job_id: id, kind, ok: good, problem: good ? null : (problem ?? 'failed'), message,
-        result: good ? (res ?? {}) : (problem === 'stopped' || problem === 'rekordbox_open' || problem === 'busy' || problem === 'refused' || problem === 'changed' ? (res ?? null) : null), service } as HubEvent);
+      emit(jobFinished({ job_id: id, kind, ok: good, problem: good ? null : (problem ?? 'failed'), message,
+        result: good ? (res ?? {}) : (problem === 'stopped' || problem === 'rekordbox_open' || problem === 'busy' || problem === 'refused' || problem === 'changed' ? (res ?? null) : null), service }));
       me.running = false;
     };
     setTimeout(() => {
@@ -907,14 +906,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         refreshJob = null;
         if (s.offline) {
           s.read_status = { ...s.read_status, reading: false };
-          emit({ type: 'JobFinished', job_id: id, kind: 'refresh', ok: false, problem: 'offline', message: MSG.offline,
-            result: null, service: null });
+          emit(jobFinished({ job_id: id, kind: 'refresh', ok: false, problem: 'offline', message: MSG.offline,
+            result: null, service: null }));
           return;
         }
         s.read_status = { ...readOk(0), auto_read: s.read_status.auto_read }; s.previewRead = true;
         lastRead += 1;
-        emit({ type: 'JobFinished', job_id: id, kind: 'refresh', ok: true, problem: null, message: '',
-          result: { actions: preview().actions, read_id: `read:${lastRead}` }, service: null });
+        emit(jobFinished({ job_id: id, kind: 'refresh', ok: true, problem: null, message: '',
+          result: { actions: preview().actions, read_id: `read:${lastRead}` }, service: null }));
       }, 2500 / speed) };
       return ok({ job_id: id });
     },
@@ -924,8 +923,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const id = refreshJob.id;
       refreshJob = null;
       s.read_status = { ...s.read_status, reading: false };
-      emit({ type: 'JobFinished', job_id: id, kind: 'refresh', ok: false, problem: 'stopped',
-        message: 'Stopped. The last read stays.', result: null, service: null });
+      emit(jobFinished({ job_id: id, kind: 'refresh', ok: false, problem: 'stopped',
+        message: 'Stopped. The last read stays.', result: null, service: null }));
       return ok({ stopped: true });
     },
     async job_status() {
@@ -1083,8 +1082,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const end = (good: boolean, result: unknown, problem: ProblemKind | null, message: string) => {
         if (!me.running) return;
         timers.forEach(clearTimeout);
-        send({ type: 'JobFinished', job_id: id, kind: 'account_sign_in', ok: good, problem, message,
-          result: good ? result : null, service: null } as HubEvent);
+        send(jobFinished({ job_id: id, kind: 'account_sign_in', ok: good, problem, message,
+          result: good ? result : null, service: null }));
         signInStop = null;
       };
       signInStop = () => end(false, null, 'stopped', 'Stopped. Nothing was changed.');

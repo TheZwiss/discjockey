@@ -582,6 +582,12 @@
             "string",
             "null"
           ]
+        },
+        "said": {
+          "type": [
+            "object",
+            "null"
+          ]
         }
       },
       "required": [

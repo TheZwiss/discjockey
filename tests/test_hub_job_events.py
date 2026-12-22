@@ -78,7 +78,7 @@ def test_done_carries_the_end_from_result_json(api):
     ok = api.job_events(files.id)
     assert ok["done"] is True and ok["finished"] == {
         "type": "JobFinished", "job_id": files.id, "kind": "sync", "ok": True, "problem": None, "message": "",
-        "result": {"exit_code": 0}, "service": None}
+        "result": {"exit_code": 0}, "service": None, "said": None}
     stopped = new_job(api, "done")
     write(stopped, 1)
     stopped.write_result(outcomes.envelope("sync run", "stopped", reason="stop", message="Stopped.", job=stopped.id))

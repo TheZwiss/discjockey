@@ -920,6 +920,19 @@ def test_a_lost_foreign_job_and_a_gone_one_finish_as_failed_with_the_worker_lost
         assert (event.ok, event.problem, event.message, event.result) == (False, "failed", words, None)
 
 
+def test_a_job_that_did_not_go_well_carries_its_words(env):
+    _, js, rec, _ = env
+
+    def work(ctx):
+        raise OpProblem("The file is open in another app.", "refused")
+
+    js.start("hide", work).done.wait(5)
+    assert rec.of(jobs.JobFinished)[-1].said == {"title_text": "That isn't possible.",
+                                                 "detail_text": "The file is open in another app.", "action": None}
+    js.start("hide", lambda ctx: None).done.wait(5)
+    assert rec.of(jobs.JobFinished)[-1].said is None
+
+
 def test_a_foreign_read_job_finishes_without_a_console_banner(watched):
     paths, js, rec, reg = watched
     other = Foreign(paths, reg, kind="scan", method="scan", library_lock=False)

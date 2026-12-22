@@ -9,6 +9,7 @@ import { FAKE_HOME, FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type Fake
 import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
+import { failed as fail } from './problemWords';
 import { cratesIn, listedCounts } from './library';
 import { doneLine, folderTexts, type FolderFacts, phaseLine, phaseShare, removeWords, stoppedLine } from './importWords';
 
@@ -50,7 +51,6 @@ const DUPLICATE_WORDS = (why: 'same_audio' | 'same_song', n: number) =>
 
 const name = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path;
 const importFolders = (s: FakeState) => s.imp.folders.filter((f) => f.kind === 'import');
-const fail = (kind: Fail['kind'], message: string): Fail => ({ ok: false, kind, message });
 
 // ---------- the check (W5) ----------
 export function checkImportFolder(s: FakeState, path: string): ImportFolderCheck {

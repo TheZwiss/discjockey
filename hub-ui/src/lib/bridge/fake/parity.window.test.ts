@@ -8,7 +8,8 @@ import {
   NOT_FOUND_WORD, alsoHint, fileName, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, placeLine,
   playable, playlistCell, playlistsLine, rowDim, rowInTodo, rowTitleTip, segOptions, shortUrl, subtitleParts, titleNote, waitWords,
 } from '../../../pages/library/libraryModel';
-import { sourceHowWords } from '../../copy';
+import { detailLine, problemCopy, sourceHowWords } from '../../copy';
+import type { PlaylistService } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { CASES, type ParityCase } from './parityCases';
@@ -63,6 +64,13 @@ type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // a problem's words (V6.2): the window's headline and button (an address is the engine's `goto`), and the detail line
+  problem_words: (kind: string, _message: string, service: PlaylistService | null) => {
+    const c = problemCopy(kind, { service });
+    const goto = c.action?.retry ? 'retry' : c.action?.report ? 'report' : c.action?.href?.slice(2).replace('/', '_');
+    return { title_text: c.title, action: c.action ? { label: c.action.label, goto } : null };
+  },
+  problem_detail: (message: string | null, title: string) => detailLine(message, title) || null,
   // the Library's row fields (V6.1): the table's dimming, play, note and playlist cell; To-do membership
   row_state: (r: Parameters<typeof rowDim>[0]) => ({ playable: playable(r), dim: rowDim(r), dim_text: rowTitleTip(r, '').split('\n')[1] ?? null }),
   row_place: (place: string | null, playlist: boolean) => ({ place_text: titleNote({ place, file_state: 'here' }, playlist ? 'playlist' : 'all') }),

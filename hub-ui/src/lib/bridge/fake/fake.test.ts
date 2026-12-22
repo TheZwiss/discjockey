@@ -1016,7 +1016,7 @@ describe('fake backend: Qobuz playlists (stage 3)', () => {
     expect(read).toMatchObject({ ok: true, playlist_id: 'qobuz:777000123', service: 'qobuz', service_name: 'Qobuz',
       readable: true });
     expect(await createFakeBridge('qobuz_unreadable', { speed: 50 }).add_playlist(link)).toEqual({ ok: false,
-      kind: 'playlist_unreadable', service: 'qobuz',
+      kind: 'playlist_unreadable', service: 'qobuz', said: expect.objectContaining({ title_text: "A playlist can't be read." }),
       message: "Qobuz doesn't show this playlist. It must be public or one of yours. Check the link." });
     expect(await createFakeBridge('qobuz_not_connected', { speed: 50 }).add_playlist(link)).toMatchObject({ ok: false,
       kind: 'not_set_up', service: 'qobuz' });
@@ -1038,15 +1038,29 @@ describe('fake backend: Qobuz playlists (stage 3)', () => {
       ok: false, kind: 'playlist_unreadable', service: 'youtube_music' });
     expect(await createFakeBridge('soundcloud_unreadable', { speed: 50 })
       .add_playlist('https://soundcloud.com/example-label/sets/example-set')).toEqual({ ok: false,
-      kind: 'playlist_unreadable', service: 'soundcloud', message: "SoundCloud doesn't show this playlist. It may be "
+      kind: 'playlist_unreadable', service: 'soundcloud', said: expect.any(Object), message: "SoundCloud doesn't show this playlist. It may be "
         + 'private or removed; for a private set, use its private share link.' });
     expect(await createFakeBridge('youtube_mix_refused', { speed: 50 })
       .add_playlist('https://music.youtube.com/playlist?list=PLEXAMPLE0001')).toEqual({ ok: false,
-      kind: 'playlist_unreadable', service: 'youtube_music', message: 'This is a YouTube mix, which changes every '
+      kind: 'playlist_unreadable', service: 'youtube_music', said: expect.any(Object), message: 'This is a YouTube mix, which changes every '
         + 'time it plays. Save its songs to a playlist and paste that link.' });
-    expect(await f.add_playlist('https://example.com/x')).toEqual({ ok: false, kind: 'refused',
+    expect(await f.add_playlist('https://example.com/x')).toEqual({ ok: false, kind: 'refused', said: expect.any(Object),
       message: "That isn't a playlist link Discjockey can read. Open the playlist in Spotify, Qobuz, SoundCloud or "
         + 'YouTube Music, choose Share, then Copy link, and paste it here.' });
+  });
+  it('words every problem it answers, and every job that did not go well, as the engine does', async () => {
+    const refused = await createFakeBridge('qobuz_not_connected', { speed: 50 })
+      .add_playlist('https://open.qobuz.com/playlist/777000123');
+    expect(refused).toMatchObject({ ok: false, said: { title_text: "Qobuz isn't connected.", detail_text: null,
+      action: { label: 'Connect Qobuz →', goto: 'settings_qobuz' } } });
+    const events: HubEvent[] = [];
+    const f = createFakeBridge('normal', { speed: 1, emit: (e) => events.push(e) });
+    await f.refresh();
+    await f.stop_refresh();
+    expect(events.find((e) => e.type === 'JobFinished')).toMatchObject({ problem: 'stopped', said: {
+      title_text: 'Stopped. Nothing was left half done.', detail_text: 'Stopped. The last read stays.', action: null } });
+    // the recorded streams predate `said`: replayed, their lines carry it too
+    for (const e of [...STREAMS.sync, ...STREAMS.stopped]) if (e.type === 'JobFinished') expect(e).toHaveProperty('said', null);
   });
   it('a track of each new service links to its own page', async () => {
     const f = createFakeBridge('normal');

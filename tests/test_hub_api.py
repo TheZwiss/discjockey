@@ -94,6 +94,14 @@ def test_errors_are_plain_json_never_a_traceback(root):
     assert "library.db" in answer["message"] and "Traceback" not in answer["message"]
 
 
+def test_a_problem_is_answered_in_the_windows_words_a_typed_word_that_names_nothing_is_not(root):
+    api, _ = make_api(root)
+    refused = api.library("all", None, "", "everything")
+    assert refused["said"] == {"title_text": "That isn't possible.", "detail_text": refused["message"], "action": None}
+    bad = api.todo("nonsense")
+    assert bad["kind"] == "bad_args" and "said" not in bad
+
+
 def test_wrong_arguments_from_the_page(root, capsys):
     api, _ = make_api(root)
     answer = api.track()
