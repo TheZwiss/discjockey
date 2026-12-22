@@ -1,6 +1,6 @@
 // The flows rule (scripts/logic/flows.mjs) on its fixture app, scripts/logic-fixtures/flows/: one case per file, named
 // for what it must give (`good-*`: no finding; `bad-<writes>--<case>`: one finding with that many writes (`two-…`: two);
-// `part-*`: helpers), and on the real hub-ui tree for the three units the plan names.
+// `part-*`: helpers), and on the real hub-ui tree for the units the plan names.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -204,10 +204,10 @@ describe('the real hub-ui tree', () => {
     expect(unit(realRun, 'src/lib/decisions/flows.svelte.ts', 'DuplicateFlow.#keepOne')).toMatchObject({ writes: 1, methods: ['keep_file'] });
   });
 
-  it('finds the three sequences the plan expects, and an early return is not one', () => {
+  it('finds the sequences the plan expects, and neither an early return nor the one crates write is one', () => {
     const at = (file, name) => realRun.findings.find((f) => f.file === file && f.at === name);
     expect(at('src/pages/setup/StepSpotify.svelte', 'connect')).toMatchObject({ writes: 2, methods: ['setup_save_client_id', 'setup_spotify_login'] });
-    expect(at('src/lib/stores/hub.ts', 'saveCratesShown')).toMatchObject({ writes: 'many', methods: ['set_crates_shown'] });
+    expect(unit(realRun, 'src/lib/stores/hub.ts', 'saveCratesShown')).toMatchObject({ writes: 1, methods: ['set_crates_shown'] });
     expect(at('src/lib/stores/syncScope.ts', 'flush')).toMatchObject({ writes: 'many', methods: ['set_sync_scope'] });
     expect(unit(realRun, 'src/lib/components/accountFlow.svelte.ts', 'AccountFlow.checkAgain').writes).toBe(1);
   });
