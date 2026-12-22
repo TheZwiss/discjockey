@@ -2571,8 +2571,9 @@ export type LibraryRow = TrackRow & {
    */
   removal: RowRemoval | null;
   /**
-   * To-do shows the song in the group of its own state, not hidden (the row menu's "Open in To-do"): a song
-   * listed only for an open question, a rekordbox check, as a CDJ file or under "Other" doesn't count.
+   * The song is on the To-do list (the row menu's "Open in To-do"): in the group of its own state, not hidden,
+   * or as an open "Is this the same song?" question. A song listed only for a rekordbox check, as a CDJ file
+   * or under "Other" doesn't count; `summary.to_do` counts the first kind only.
    */
   in_todo: boolean;
   /** The file is there to play (`file_state` is `here`). */
@@ -2724,7 +2725,10 @@ export type LibrarySummary = {
   by_quality: ByQuality;
   /** Better versions waiting. */
   upgrades_ready: number;
-  /** What the to-do list shows of the view (in a playlist, not hidden). */
+  /**
+   * The view's files with something to do for their own state, not hidden (To-do's groups; an open "same song"
+   * question doesn't count).
+   */
   to_do: number;
   /** The checked files that are not lossless (good lossy + weak + fake). */
   not_lossless: number;

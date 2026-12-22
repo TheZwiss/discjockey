@@ -21,7 +21,8 @@
   {"id": "in_todo_missing_file", "fn": "in_todo", "args": ["a", {"status": "lossless", "in_playlists": true, "cutoff_hz": null, "path": "Library/A/x.aiff", "missing_since": "2026-11-12T10:00:00"}, [], {}], "expect": true},
   {"id": "in_todo_download_again_asked", "fn": "in_todo", "args": ["a", {"status": "not_lossless", "in_playlists": true, "cutoff_hz": 16000, "path": "Library/A/x.aiff", "missing_since": "2026-11-12T10:00:00", "file_gone": true}, [], {}], "expect": false},
   {"id": "in_todo_never_without_file", "fn": "in_todo", "args": ["a", {"status": "missing", "in_playlists": true, "cutoff_hz": null, "path": null}, [], {"a": {}}], "expect": false},
-  {"id": "in_todo_open_question", "fn": "in_todo", "args": ["a", {"status": "missing", "in_playlists": true, "cutoff_hz": null, "path": null}, ["a"], {}], "expect": false},
+  {"id": "in_todo_open_question", "fn": "in_todo", "args": ["a", {"status": "missing", "in_playlists": true, "cutoff_hz": null, "path": null}, ["a"], {}], "expect": true},
+  {"id": "in_todo_open_question_no_record", "fn": "in_todo", "args": ["a", null, ["a"], {}], "expect": true},
   {"id": "in_todo_never_tried", "fn": "in_todo", "args": ["a", null, [], {}], "expect": false},
   {"id": "in_todo_not_found", "fn": "in_todo", "args": ["a", {"status": "missing", "in_playlists": true, "cutoff_hz": null, "path": null}, [], {}], "expect": true}
 ]}

@@ -732,17 +732,24 @@ def test_a_library_rows_in_todo_is_the_to_do_lists_rule_for_every_kind_of_song()
                **{"local:1": own(**weak, upgrade=UPGRADE)})
     lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
     records = {lines[0].ref: record(*[k for k in st["tracks"] if k != "local:1"], "sp-fresh")}
+    held = {"asked", "sp-fresh"}  # waiting for "Is this the same song?", one with no record yet
     rows = {r["track_id"]: r for view, key in (("all", None), ("playlist", "A"))
             for r in views.library(st, view, key, "", "all", "artist", lines=lines, records=records,
-                                   held={"asked"})["rows"]}
+                                   held=held)["rows"]}
     assert {k: r["in_todo"] for k, r in rows.items()} == {
         "lossless": False, "weak": True, "ready": True, "unchecked": False, "hidden": False, "left": False, "gone": True,
-        "again": False, "asked": False, "found": True, "sp-fresh": False, "local:1": True}
-    listed = views.todo(st, None, False, {}, TODAY)["groups"]
-    assert {i["track_id"] for g in listed for i in g["items"]} - {"asked"} == {k for k, r in rows.items() if r["in_todo"]}
+        "again": False, "asked": True, "found": True, "sp-fresh": True, "local:1": True}
+    listed = views.todo(st, None, False, {}, TODAY, None, [question(song_key=k) for k in held])["groups"]
+    assert {i["track_id"] for g in listed for i in g["items"]} == {k for k, r in rows.items() if r["in_todo"]}
     never = state(a=e("missing"))  # a song on Never download without a file: no playlist view lists it, To-do neither
     never["never"] = {"a": {}}
     assert not views.in_todo("a", never["tracks"]["a"], (), never["never"])
+
+
+def test_an_open_question_puts_a_file_on_to_do_but_counts_no_work_of_its_own():
+    s = state(a=e("not_lossless", folder="A", cutoff=16000))
+    lib = views.library(s, "all", None, "", "all", "artist", lines=[], held={"a"})
+    assert lib["rows"][0]["in_todo"] and lib["summary"]["to_do"] == 0
 
 
 def test_every_library_row_says_what_the_table_shows_of_it():

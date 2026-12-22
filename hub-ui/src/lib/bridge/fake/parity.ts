@@ -35,7 +35,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   row_place: rowPlace,
   row_playlists: rowPlaylists,
   in_todo: (k: string, e: SongRecord | null, held: string[], never: object) =>
-    inTodo(e && fakeTrackOf(k, e), new Set(held), Object.keys(never)),
+    inTodo(k, e && fakeTrackOf(k, e), new Set(held), Object.keys(never)),
   zone_index: zoneIndex,
   assessment,
   zone_tone: zoneTone,

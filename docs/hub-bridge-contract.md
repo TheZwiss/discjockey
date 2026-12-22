@@ -1110,9 +1110,10 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   that To-do's Missing files group lists, by `missing.in_group`: false for every other row and for a song whose Download
   again was asked; the window decides nothing about whether To-do lists a song); `summary.to_do` counts a missing song (own ones too). A `not_found` row's `next_try` is `"next_sync"` after
   Download again, and a song with no file row and `file_gone` is `waiting`, not `not_found`.
-  Every row also says what the table shows of it (V6.1): `in_todo` (To-do shows the song in the group of its own state,
-  not hidden: `views.in_todo`, the one rule of `summary.to_do` too; a song listed only for an open question, a rekordbox
-  check, as a CDJ file or under Other is false), `playable`, `dim` and `dim_text` (`views.row_state`; `dim_text` is null
+  Every row also says what the table shows of it (V6.1): `in_todo` (the song is on the To-do list, so "Open in To-do"
+  lands on it: in the group of its own state, not hidden, or as an open "Is this the same song?" question,
+  `views.in_todo`; a song listed only for a rekordbox check, as a CDJ file or under Other is false; `summary.to_do` and
+  Upgrade all count the first kind only, `views.has_state_to_do`), `playable`, `dim` and `dim_text` (`views.row_state`; `dim_text` is null
   unless the file is here), `place_text` (a playlist view's row outside the playlist's folder), `playlists_text` and
   `playlists_more`. The window decides none of them.
 - **Reasons**: the seven `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use

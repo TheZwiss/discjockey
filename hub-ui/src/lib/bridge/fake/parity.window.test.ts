@@ -39,10 +39,10 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm']);
 
 /** Cases where the engine's rule differs from the window's (V6.1, E1a1): the window's `rowInTodo` reads the row's status and
- *  quality only, so it lists a file whose sound isn't checked, a Download again, a Never download song and a song with an
- *  open question, and misses an own file with a better version waiting. */
+ *  quality only, so it lists a file whose sound isn't checked, a Download again and a Never download song, and misses an
+ *  own file with a better version waiting and a waiting song with no record yet that has an open question. */
 const ENGINE_ONLY_IDS = new Set(['in_todo_own_file_upgrade', 'in_todo_sound_not_checked', 'in_todo_download_again_asked',
-  'in_todo_never_without_file', 'in_todo_open_question']);
+  'in_todo_never_without_file', 'in_todo_open_question_no_record']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 

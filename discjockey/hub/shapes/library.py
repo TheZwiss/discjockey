@@ -691,8 +691,9 @@ class LibraryRow(TrackRow):
         "What the row's right-click offers to get rid of the song, last in the menu; null: nothing (its drive isn't "
         "connected, its folder isn't found, or a song without a file the sync plan lacks).")]
     in_todo: Annotated[bool, F(
-        "To-do shows the song in the group of its own state, not hidden (the row menu's \"Open in To-do\"): a song "
-        "listed only for an open question, a rekordbox check, as a CDJ file or under \"Other\" doesn't count.")]
+        "The song is on the To-do list (the row menu's \"Open in To-do\"): in the group of its own state, not hidden, or "
+        "as an open \"Is this the same song?\" question. A song listed only for a rekordbox check, as a CDJ file or "
+        "under \"Other\" doesn't count; `summary.to_do` counts the first kind only.")]
     playable: Annotated[bool, F("The file is there to play (`file_state` is `here`).")]
     dim: Annotated[bool, F("The row's cover and title are dimmed: no playlist holds the song any more (never an own "
                            "file), or its file isn't there.")]
@@ -803,7 +804,8 @@ class LibrarySummary(TypedDict):
                                               "checked.")]
     by_quality: Annotated[ByQuality, F("The checked files by quality class.")]
     upgrades_ready: Annotated[int, F("Better versions waiting.")]
-    to_do: Annotated[int, F("What the to-do list shows of the view (in a playlist, not hidden).")]
+    to_do: Annotated[int, F("The view's files with something to do for their own state, not hidden (To-do's groups; "
+                            "an open \"same song\" question doesn't count).")]
     not_lossless: Annotated[int, F("The checked files that are not lossless (good lossy + weak + fake).")]
 
 

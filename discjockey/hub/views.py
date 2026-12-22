@@ -1908,7 +1908,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     (`missing.in_group`; true only for a row whose file waits as missing, false for every other row).
 
     Every row also says what the table shows of it (`row_state`, `row_place`, `row_playlists`) and `in_todo`, whether
-    To-do shows the song (`in_todo`; `held`: the songs with an open "same song" question, `held_songs`).
+    the song is on the To-do list (`in_todo`; `held`: the songs with an open "same song" question, `held_songs`).
 
     Issue 51: every row carries `removal`, what its right-click offers to get rid of the song (`removal_of`). `in_plan`:
     the keys of the songs the sync plan holds (HubApi's prep: the actions' `track_id`s), the only songs without a file
@@ -1977,7 +1977,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
                "by_quality": by, "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
                # checked files that aren't lossless: the strip's "Not lossless yet" row
                "not_lossless": by["good_lossy"] + by["weak"] + by["fake"],
-               "to_do": sum(1 for r in have if r["in_todo"])}
+               "to_do": sum(1 for r, e in zip(have, entries) if has_state_to_do(r["track_id"], e, held, never))}
     q = search_query(query)
     if q:
         rows = [r for r in rows if matches_search(q, r["artist"], r["title"])]
@@ -2243,11 +2243,17 @@ def todo_listed(k: str, e: dict, held: Collection[str], never: Mapping[str, obje
     return not (e["status"] == "missing" and k in never)
 
 
-def in_todo(k: str, e: dict | None, held: Collection[str], never: Mapping[str, object]) -> bool:
-    """Whether To-do shows the song in the group of its own state, not hidden: the one rule of a Library row's
-    `in_todo`, its view's `summary.to_do` and `upgrade_ready_keys`. A song listed only for another reason (an open
-    question, a rekordbox check, a CDJ file, "Other") doesn't count. `e` None: a playlist song with no record yet."""
+def has_state_to_do(k: str, e: dict | None, held: Collection[str], never: Mapping[str, object]) -> bool:
+    """Whether the song has something to do for its own state: To-do lists it in that state's group and it isn't hidden.
+    The one rule of a view's `summary.to_do` and of `upgrade_ready_keys`. A song listed only for another reason (an open
+    question, a rekordbox check, a CDJ file, "Other") has none. `e` None: a playlist song with no record yet."""
     return e is not None and todo_listed(k, e, held, never) and _group(e) is not None and not e.get("hidden")
+
+
+def in_todo(k: str, e: dict | None, held: Collection[str], never: Mapping[str, object]) -> bool:
+    """A Library row's `in_todo`, whether the song is on the To-do list (its "Open in To-do" lands there): it has
+    something to do for its own state (`has_state_to_do`), or its "Is this the same song?" question is open (`held`)."""
+    return k in held or has_state_to_do(k, e, held, never)
 
 
 def held_songs(state: dict, questions: Sequence[Question]) -> set[str]:
@@ -2260,7 +2266,7 @@ def upgrade_ready_keys(state: dict, held: Collection[str] = ()) -> list[str]:
     Upgrade all and the console's `upgrade list` / `apply --all` share. The console has no plan, so `held` stays
     empty there (a song with a question has no file to upgrade)."""
     never = state.get("never") or {}
-    return [k for k, e in state["tracks"].items() if in_todo(k, e, held, never) and _group(e) == "upgrade_ready"]
+    return [k for k, e in state["tracks"].items() if has_state_to_do(k, e, held, never) and _group(e) == "upgrade_ready"]
 
 
 def _detail(group: str, e: dict, today: date, other: str | None, rb: RekordboxStatus | None = None,

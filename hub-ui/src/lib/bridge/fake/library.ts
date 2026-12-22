@@ -308,11 +308,16 @@ export const rowPlace = (place: string | null, playlist: boolean): Pick<LibraryR
   ({ place_text: playlist && place ? `in ${place}` : null });
 export const rowPlaylists = (names: readonly string[]): Pick<LibraryRow, 'playlists_text' | 'playlists_more'> =>
   ({ playlists_text: names.length ? names.join(', ') : null, playlists_more: Math.max(names.length - 1, 0) });
-/** views.in_todo: To-do shows the song in the group of its own state, not hidden. `asked`: the songs with an open "same
- *  song" question; `never`: the Never download keys; `t` null: a playlist song with no record yet. */
-export function inTodo(t: FakeTrack | null, asked: ReadonlySet<string>, never: readonly string[]): boolean {
+/** views.has_state_to_do: the song has something to do for its own state (To-do lists it in that group, not hidden).
+ *  `asked`: the songs with an open "same song" question; `never`: the Never download keys; `t` null: a playlist song with
+ *  no record yet. */
+function hasStateToDo(t: FakeTrack | null, asked: ReadonlySet<string>, never: readonly string[]): boolean {
   // the group of the song's own state: "Other" is another reason
   return !!t && !t.hidden && todoListed(t, asked, never) && todoGroup({ ...t, other: null }) !== null;
+}
+/** views.in_todo: the song `key` is on the To-do list, for its own state or as an open question. */
+export function inTodo(key: string, t: FakeTrack | null, asked: ReadonlySet<string>, never: readonly string[]): boolean {
+  return asked.has(key) || hasStateToDo(t, asked, never);
 }
 
 // ---------- library() (views.library) ----------
@@ -361,7 +366,7 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   const asked = new Set(s.imp.questions.map((q) => q.song_key));
   type Bare = Omit<LibraryRow, 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'>;
   /** the fields that follow from a row's own ones (`t` null: a song with no record yet) */
-  const finish = (row: Bare, t: FakeTrack | null): LibraryRow => ({ ...row, in_todo: inTodo(t, asked, s.never),
+  const finish = (row: Bare, t: FakeTrack | null): LibraryRow => ({ ...row, in_todo: inTodo(row.track_id, t, asked, s.never),
     ...rowState(row), ...rowPlace(row.place, view === 'playlist'), ...rowPlaylists(row.playlists) });
   const mk = (t: FakeTrack, over: Partial<Bare> = {}): Entry => ({ t, row: finish({
     ...trackRow(t), sound_checked: !t.unchecked, file_state: pathState(s, t), wait: null, next_try: null, position: null,
@@ -457,7 +462,7 @@ export function libraryOf(s: FakeState, view: string, key: string | null, query:
   const summary = { tracks: have.length, lossless_share: counted ? Math.round((by.lossless / counted) * 10000) / 10000 : null,
     by_quality: by, upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
     not_lossless: by.good_lossy + by.weak + by.fake,
-    to_do: have.filter((e) => e.row.in_todo).length };
+    to_do: have.filter((e) => hasStateToDo(e.t, asked, s.never)).length };
   // the search ignores case and accents (names.search_fold, as the engine's library search and `track find`)
   const q = searchFold(query ?? '').trim();
   const search = (list: Entry[]): Entry[] => (q ? list.filter((e) => searchFold(`${e.row.artist} ${e.row.title}`).includes(q)) : list);
