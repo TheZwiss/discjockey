@@ -13,7 +13,7 @@ const LOGINS = withOffers('youtube', [
     profiles: [{ id: 'Default', name: 'Person 1', signed_in: false }, { id: 'Profile 2', name: 'DJ', signed_in: true }] },
   { id: 'safari', name: 'Safari', default: false, readable: false, problem: 'no_access',
     profiles: [{ id: null, name: 'Safari', signed_in: false }] },
-], []);
+]);
 const ACC: DownloadsFacts['youtube'] = { state: 'off', browser: null, browser_name: null, profile: null, profile_name: null,
   last_check: null, tracks: 0 };
 const FACTS: DownloadsFacts = { qobuz: { state: 'off', last_check: null, tracks: 0 }, youtube: ACC, soundcloud: ACC,
@@ -96,16 +96,16 @@ describe('AccountFlow', () => {
     await flush();
     // the waiting phase is the engine's event: its words come with it (another service's event changes nothing)
     dispatch({ type: 'SignInPhase', service: 'youtube', phase: 'waiting', browser: 'chrome', browser_name: 'Chrome',
-      ...signInOffer('youtube', 'waiting', 'chrome', 'Chrome', []) });
+      ...signInOffer('youtube', 'waiting', 'chrome', 'Chrome') });
     expect(f.active).toBeNull();
-    const waiting = signInOffer('soundcloud', 'waiting', 'chrome', 'Chrome', []);
+    const waiting = signInOffer('soundcloud', 'waiting', 'chrome', 'Chrome');
     dispatch({ type: 'SignInPhase', service: 'soundcloud', phase: 'waiting', browser: 'chrome', browser_name: 'Chrome', ...waiting });
     expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome', text: waiting.text });
     dispatch({ type: 'SignInPhase', service: 'youtube', phase: 'checking', browser: 'chrome', browser_name: 'Chrome',
-      ...signInOffer('youtube', 'checking', 'chrome', 'Chrome', []) });
+      ...signInOffer('youtube', 'checking', 'chrome', 'Chrome') });
     expect(f.phase(D).kind).toBe('waiting');
     dispatch({ type: 'SignInPhase', service: 'soundcloud', phase: 'checking', browser: 'chrome', browser_name: 'Chrome',
-      ...signInOffer('soundcloud', 'checking', 'chrome', 'Chrome', []) });
+      ...signInOffer('soundcloud', 'checking', 'chrome', 'Chrome') });
     expect(f.phase(D)).toEqual({ kind: 'checking', browserName: 'Chrome' });
     finish('job:00000001', 'account_sign_in', { ok: false, problem: 'failed', message: "Didn't see a login in 10 minutes. Sign in again." });
     await p;
@@ -159,13 +159,13 @@ describe('AccountFlow', () => {
     fakeWindow({ job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
       sign_in: { id: 'job:00000007', kind: 'account_sign_in', running: true, last: { SignInPhase: { type: 'SignInPhase',
         service: 'youtube', phase: 'waiting', browser: 'chrome', browser_name: 'Chrome',
-        ...signInOffer('youtube', 'waiting', 'chrome', 'Chrome', []) } } } }) });
+        ...signInOffer('youtube', 'waiting', 'chrome', 'Chrome') } } } }) });
     const changed = vi.fn();
     const f = new AccountFlow('youtube', changed);
     const off = f.mount();
     await flush(); await flush();
     expect(f.phase(D)).toEqual({ kind: 'waiting', browser: 'chrome', browserName: 'Chrome',
-      text: signInOffer('youtube', 'waiting', 'chrome', 'Chrome', []).text });
+      text: signInOffer('youtube', 'waiting', 'chrome', 'Chrome').text });
     finish('job:00000007', 'account_sign_in', { result: { check: { ok: true, problem: null, kbps: 256, message: '' } } });
     await flush();
     expect(f.active).toBeNull();

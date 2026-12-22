@@ -64,7 +64,9 @@ export interface Bridge {
   preview(track_id: string, candidate: Candidate): Promise<Res<PreviewAnswer>>;
   add_playlist(url: string, lines?: PlaylistLine[] | null): Promise<Res<AddedPlaylist>>;
   /** The window sends its lines and `read_unread` true (a switched-on line not read yet is read once); `lines` null is the
-   *  file's own lines, `op` one change to them: the command line's ways, which read nothing without `read_unread` */
+   *  file's own lines, `op` one change to them: the command line's ways, which read nothing without `read_unread`.
+   *  `files` is the save question's answer (`SaveFiles`: the folder renames and file moves the save would do); with it
+   *  the answer's tidy part carries the save's file count (`ChangePreviewTidy.count_text`, `headline`) */
   preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean, files?: SaveFiles | null): Promise<Res<ChangePreview>>;
   // write jobs (outcome = JobFinished with the same job_id)
   /** the window always sends its ticks; `how_many` (5, 10, 25, 50, `fits`, `all` or a number) is the command line's

@@ -5,7 +5,7 @@ import { minutesByDownloads } from './minutes';
 import { checkText, playlistRef } from './data';
 import { LIBRARY_METHODS } from '../contract';
 import type { HubEvent } from '../events';
-import { SETUP_STEPS, type SaveFiles, type SyncPreview } from '../types';
+import { SETUP_STEPS, type DownloadsView, type SaveFiles, type SyncPreview } from '../types';
 
 const until = (evs: HubEvent[], pred: (e: HubEvent) => boolean, ms = 3000) => new Promise<HubEvent>((resolve, reject) => {
   const t0 = Date.now();
@@ -355,6 +355,28 @@ describe('fake backend', () => {
     expect(r.downloads.youtube).toMatchObject({ state: 'on', download_account: false });
     expect(premium.lit).toBe(false);
     expect(premium.chips[0]).toMatchObject({ service: 'youtube', state: 'off', tone: 'none' });
+  });
+  it('downloads_view: a login kept for Liked music stays no download account through a later failed check (Settings.with_check)', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    const check = (problem: 'no_premium' | 'cookies_unreadable') => ({ ok: false, problem, kbps: null, message: '' });
+    f._ctx.accountResult('youtube', 'chrome', null, check('no_premium'));
+    f._ctx.accountResult('youtube', 'chrome', null, check('cookies_unreadable'));  // recorded on the saved login: its no_premium mark is gone
+    const r = await f.downloads_view();
+    if (!r.ok) throw new Error();
+    expect(r.downloads.youtube).toMatchObject({ state: 'unreadable', download_account: false });
+    f._ctx.accountResult('youtube', 'chrome', null, { ok: true, problem: null, kbps: 256, message: '' });  // Premium found: a download account
+    expect(((await f.downloads_view()) as { downloads: DownloadsView }).downloads.youtube.download_account).toBe(true);
+  });
+  it('downloads_view: the keychain warning of a Chromium browser leaves with the first saved check in it', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    const hints = async () => {
+      const r = await f.downloads_view();
+      if (!r.ok) throw new Error();
+      return Object.keys(r.downloads.keychain_text);
+    };
+    expect(await hints()).toEqual(['chrome', 'brave', 'edge']);
+    f._ctx.accountResult('soundcloud', 'chrome', null, { ok: true, problem: null, kbps: 256, message: '' });
+    expect(await hints()).toEqual(['brave', 'edge']);
   });
   it('downloads_view carries Spotify as the engine does: connected; left out when skipped and no line uses it; else by the Client ID', async () => {
     const spotify = async (f: ReturnType<typeof createFakeBridge>) => {

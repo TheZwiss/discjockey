@@ -42,9 +42,9 @@ export type HubEvent =
   | { type: 'ConsoleBusy'; running: boolean; job: string | null; kind: string | null; line: string | null; text: string | null;
       where: string | null }
   | { type: 'FileDropped'; name: string; path: string | null; readable: boolean; message: string }
-  /** `text`: what the panel says meanwhile (the engine's words); `offer`: the `none` offer for the browser, what the panel offers if the sign-in ends without a login */
+  /** `text`: what the panel says meanwhile (the engine's words); `hint_text`: its quieter line while it waits (where to sign in, how long Discjockey watches), null while it checks; `offer`: the `none` offer for the browser, what the panel offers if the sign-in ends without a login */
   | { type: 'SignInPhase'; service: 'youtube' | 'soundcloud'; phase: 'waiting' | 'checking'; browser: Browser;
-      browser_name: string; text: string; offer: LoginOffer }
+      browser_name: string; text: string; hint_text: string | null; offer: LoginOffer }
   /** `about_text`, `link_text`: the About row's state and the link's words (the engine's) */
   | { type: 'AppUpdate'; state: AppUpdate['state']; current: string; latest: string | null; url: string | null;
       about_text: string | null; link_text: string | null }
@@ -78,7 +78,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service'],
   ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where'],
   FileDropped: ['type', 'name', 'path', 'readable', 'message'],
-  SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name', 'text', 'offer'],
+  SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name', 'text', 'hint_text', 'offer'],
   AppUpdate: ['type', 'state', 'current', 'latest', 'url', 'about_text', 'link_text'],
   DrivesChanged: ['type', 'away'],
 };

@@ -15,8 +15,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
+from typing import NamedTuple
 
 from . import convert, rbstep, report
+from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import person_step
 from .rekordbox.preview import REASON_WORDS
 
@@ -1258,12 +1260,12 @@ def undo_going(going: int, total: int) -> str:
 
 # --- Accounts and the source ladder (phase 6, V6.11) ---
 
-SERVICE_TITLES = {"qobuz": "Qobuz", "youtube": "YouTube Premium", "soundcloud": "SoundCloud Go+"}  # where a panel or row names it
 SITE = {"youtube": "YouTube", "soundcloud": "SoundCloud"}  # where a sentence talks about its login ("the YouTube login")
 PLAN = {"youtube": "Premium", "soundcloud": "Go+"}  # the plan's name ("with Premium")
 WHAT_IT_GIVES = {"qobuz": "lossless for most songs", "youtube": "about 256 kbps instead of 130",
                  "soundcloud": "about 256 kbps instead of 130"}  # what a login gives, while it isn't set up
 GAIN_KBPS = {"with": 256, "without": 130}  # a stream's quality with an account and without one
+SIGN_IN_MINUTES = 10  # how long a sign-in through the browser waits for the login
 SIGN_OUT_BODY = ("Discjockey forgets which browser holds the login. Downloads use the free streams until you sign in "
                  "again; your browser stays signed in.")
 SIGN_OUT_LABEL = "Sign out"
@@ -1291,9 +1293,17 @@ def _checked(rung: Mapping, today: str | None) -> str:
     return "checked today" if at[:10] == today else f"checked {day_month(at, today)}"
 
 
-def _account_said(service: str, rung: Mapping, today: str | None) -> tuple[str, str, str | None]:
-    """The state of a YouTube or SoundCloud account in three forms: the Settings row's line, the panel's title and its
-    sub line (None for none)."""
+class Said(NamedTuple):
+    """A source's state in three forms (and whether it is not set up at all, which the row and the compact card say
+    differently: what the login would give)."""
+    row: str  # the Settings row's line
+    title: str  # the panel's headline
+    sub: str | None  # its second line; None for none
+    unset: bool = False  # the source is not set up
+
+
+def _account_said(service: str, rung: Mapping, today: str | None) -> Said:
+    """The state of a YouTube or SoundCloud account in its three forms."""
     where = browser_label(rung["browser_name"], rung["profile_name"]) if rung["browser_name"] else None
     via = f"via {where}" if where else None
     check = rung["last_check"] or {}
@@ -1301,45 +1311,45 @@ def _account_said(service: str, rung: Mapping, today: str | None) -> tuple[str, 
     checked = _checked(rung, today)
     state = rung["state"]
     if state == "on":
-        return _join(via, kbps, checked), f"Signed in {via}" if via else "Signed in", _join(kbps, checked) or None
+        return Said(_join(via, kbps, checked), f"Signed in {via}" if via else "Signed in", _join(kbps, checked) or None)
     if state == "no_premium":
         if service == "youtube":  # kept only to read Liked music: nothing here works as a Premium account would
-            return ("no Premium · signed in for your Liked music", "Signed in, no Premium",
-                    f"Reads your Liked music; downloads stay at about {GAIN_KBPS['without']} kbps")
-        return ("signed in · Go+ not confirmed", "Signed in · Go+ not confirmed",
-                _join("Discjockey still downloads with it", checked))
+            return Said("no Premium · signed in for your Liked music", "Signed in, no Premium",
+                        f"Reads your Liked music; downloads stay at about {GAIN_KBPS['without']} kbps")
+        return Said("signed in · Go+ not confirmed", "Signed in · Go+ not confirmed",
+                    _join("Discjockey still downloads with it", checked))
     if state == "unreadable":
         text = f"can't read the login in {rung['browser_name'] or 'the browser'}"
-        return text, _capital(text), checked or None
+        return Said(text, _capital(text), checked or None)
     if state == "paused":
-        return "paused today", "Paused today", f"Signed in {via}" if via else None
+        return Said("paused today", "Paused today", f"Signed in {via}" if via else None)
     if state == "used_up":
-        return "today's downloads used up", "Today's downloads used up", f"Signed in {via}" if via else None
+        return Said("today's downloads used up", "Today's downloads used up", f"Signed in {via}" if via else None)
     if not rung["browser"]:
-        return "not set up", "Not set up yet", None
+        return Said("not set up", "Not set up yet", None, unset=True)
     in_browser = f" in {rung['browser_name']}" if rung["browser_name"] else ""
     text = f"not signed in any more{in_browser}"
-    return text, _capital(text), checked or None
+    return Said(text, _capital(text), checked or None)
 
 
-def _qobuz_said(rung: Mapping, today: str | None) -> tuple[str, str, str | None]:
-    """The state of Qobuz in the same three forms."""
+def _qobuz_said(rung: Mapping, today: str | None) -> Said:
+    """The state of Qobuz in the same forms."""
     checked = _checked(rung, today)
     state = rung["state"]
     if state == "on":
-        return _join("signed in", checked), "Signed in", checked or None
+        return Said(_join("signed in", checked), "Signed in", checked or None)
     if state == "skipped":
-        return "left out", "Left out", "Discjockey starts at the other sources"
+        return Said("left out", "Left out", "Discjockey starts at the other sources")
     if state == "paused":
-        return "paused today", "Paused today", "Signed in"
+        return Said("paused today", "Paused today", "Signed in")
     if state == "used_up":
-        return "today's downloads used up", "Today's downloads used up", "Signed in"
+        return Said("today's downloads used up", "Today's downloads used up", "Signed in")
     if rung["last_check"] and not rung["last_check"]["ok"]:
-        return "Qobuz didn't accept the login", "Qobuz didn't accept the login", checked or None
-    return "not set up", "Not set up yet", None
+        return Said("Qobuz didn't accept the login", "Qobuz didn't accept the login", checked or None)
+    return Said("not set up", "Not set up yet", None, unset=True)
 
 
-def _said(service: str, rung: Mapping, today: str | None) -> tuple[str, str, str | None]:
+def _said(service: str, rung: Mapping, today: str | None) -> Said:
     return _qobuz_said(rung, today) if service == "qobuz" else _account_said(service, rung, today)
 
 
@@ -1347,24 +1357,24 @@ def account_row(service: str, rung: Mapping, today: str) -> str:
     """The state of a download source as Settings' row says it ("via Chrome (DJ) · 256 kbps · checked today"); a login
     not set up says what it would give ("not set up · about 256 kbps instead of 130"). `rung`: the DownloadsAccount
     or DownloadsViewQobuz as built."""
-    row = _said(service, rung, today)[0]
-    return f"not set up · {WHAT_IT_GIVES[service]}" if row == "not set up" else row
+    said = _said(service, rung, today)
+    return f"not set up · {WHAT_IT_GIVES[service]}" if said.unset else said.row
 
 
 def account_title(service: str, rung: Mapping) -> str:
     """The state in the panel's headline ("Signed in via Chrome (DJ)"); the dates stay in the sub line."""
-    return _said(service, rung, None)[1]
+    return _said(service, rung, None).title
 
 
 def account_sub(service: str, rung: Mapping, today: str) -> str | None:
     """The quieter second line under the panel's headline ("256 kbps · checked today"); None without one."""
-    return _said(service, rung, today)[2]
+    return _said(service, rung, today).sub
 
 
 def account_compact(service: str, rung: Mapping, today: str) -> str:
     """Setup's compact card head: the state when there is one, else what the login gives."""
-    row = _said(service, rung, today)[0]
-    return WHAT_IT_GIVES[service] if row == "not set up" else row
+    said = _said(service, rung, today)
+    return WHAT_IT_GIVES[service] if said.unset else said.row
 
 
 def gain_line(service: str, downloads: Mapping) -> str | None:
@@ -1379,6 +1389,11 @@ def gain_line(service: str, downloads: Mapping) -> str | None:
 def gain_caption(service: str) -> str:
     """What an account lifts a stream's quality from ("with Premium · about 130 without")."""
     return f"with {PLAN[service]} · about {GAIN_KBPS['without']} without"
+
+
+def gain_without_share() -> int:
+    """The free stream's bar against the account's, as a whole percent (the Premium bar is the full 100)."""
+    return int(GAIN_KBPS["without"] * 100 / GAIN_KBPS["with"] + 0.5)
 
 
 def qobuz_share_text(total: int) -> str:
@@ -1459,6 +1474,7 @@ def ladder_line(ladder: Mapping) -> str:
 CHROMIUM = {"chrome": "Chrome", "brave": "Brave", "edge": "Microsoft Edge"}
 NO_READABLE_BROWSER = "No browser Discjockey can read is on this Mac."
 INSTALL_HINT = "Install Chrome or Firefox, sign in there, then look again."
+SIGN_IN_NOTICED = "Discjockey notices the login by itself."  # said after what Sign in does: nothing to click afterwards
 
 
 def or_list(names: list[str]) -> str:
@@ -1469,14 +1485,14 @@ def or_list(names: list[str]) -> str:
 
 
 def login_offer_text(service: str, offer: Mapping) -> str:
-    """The sentence of a login the panel offers (`offer`: kind, browser, browser_name, profile_name, searched): found
-    ("Found your YouTube login in Chrome (DJ)."), none ("No YouTube login in Chrome, Firefox or Safari.") or one macOS
-    keeps shut."""
+    """The sentence of a login the panel offers (`offer`: kind, browser, browser_name, profile_name, searched,
+    needs_full_disk_access): found ("Found your YouTube login in Chrome (DJ)."), none ("No YouTube login in Chrome,
+    Firefox or Safari.") or one macOS keeps shut."""
     where = offer["browser_name"]
     if offer["kind"] == "found":
         return f"Found your {SITE[service]} login in {browser_label(where, offer['profile_name'])}."
     if offer["kind"] == "unreadable":
-        return "macOS didn't let Discjockey read Safari's logins." if where == "Safari" \
+        return "macOS didn't let Discjockey read Safari's logins." if offer["needs_full_disk_access"] \
             else f"macOS didn't let Discjockey read {where}'s login."
     if not offer["browser"]:
         return NO_READABLE_BROWSER
@@ -1484,21 +1500,22 @@ def login_offer_text(service: str, offer: Mapping) -> str:
 
 
 def login_offer_hint(service: str, offer: Mapping, default_name: str | None) -> str | None:
-    """The quieter line under an offer: what Sign in does for a none offer (the default browser's form only without a
-    profile), what to do for one macOS keeps shut; None for a found one."""
+    """The quieter line under an offer: what Use it does for a found one (it checks one song), what Sign in does for a
+    none offer (the default browser's form only without a profile; it notices the login by itself), what to do for one
+    macOS keeps shut (`offer`: kind, browser, browser_name, profile_name, needs_full_disk_access)."""
+    if offer["kind"] == "found":
+        return f"Use it, and Discjockey checks one song for the {GAIN_KBPS['with']} kbps."
     if offer["kind"] == "unreadable":
-        return "Turn on Discjockey under Full Disk Access, then come back." if offer["browser_name"] == "Safari" \
+        return "Turn on Discjockey under Full Disk Access, then come back." if offer["needs_full_disk_access"] \
             else "Use this login again and click Always Allow."
-    if offer["kind"] != "none":
-        return None
     if not offer["browser"]:
         return INSTALL_HINT
     if not offer["browser_name"]:
         return None
     where = browser_label(offer["browser_name"], offer["profile_name"])
-    if offer["browser_name"] == default_name and not offer["profile_name"]:
-        return f"Sign in opens {SITE[service]} in {where}, your default browser."
-    return f"Sign in opens {SITE[service]} in {where}."
+    opens = f"Sign in opens {SITE[service]} in {where}"
+    opens += ", your default browser." if offer["browser_name"] == default_name and not offer["profile_name"] else "."
+    return f"{opens} {SIGN_IN_NOTICED}"
 
 
 def keychain_hint(browser: str | None, checked_before: bool) -> str | None:
@@ -1528,6 +1545,14 @@ def login_choice_note(no_access: bool, signed_in: bool, default: bool) -> str | 
 def sign_in_phase(phase: str, browser_name: str) -> str:
     """Where a sign-in through the browser stands: `waiting` for the login, or `checking` it."""
     return f"Waiting for your sign-in in {browser_name}…" if phase == "waiting" else "Checking one song…"
+
+
+def sign_in_hint(phase: str) -> str | None:
+    """The quieter line under a sign-in phase: while it waits, where to sign in and for how long Discjockey watches;
+    None while it checks."""
+    if phase != "waiting":
+        return None
+    return f"Use the window that just opened to sign in. Discjockey keeps watching for {SIGN_IN_MINUTES} minutes."
 
 
 # --- Settings (phase 6, V6.11) ---

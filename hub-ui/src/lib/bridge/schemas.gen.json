@@ -2,7 +2,7 @@
   "$defs": {
     "AccountCheck": {
       "additionalProperties": false,
-      "description": "A login checked again.",
+      "description": "A YouTube or SoundCloud login checked again. Qobuz's check answers nothing of its own: its tone is the Qobuz state's (`downloads_view().downloads.qobuz.tone`) and a failure is the answer's problem.",
       "properties": {
         "kbps": {
           "anyOf": [
@@ -5177,6 +5177,21 @@
           "description": "\"N of your tracks came from free streams at about 130 kbps.\"; null at zero.",
           "x-shown": true
         },
+        "gain_with_kbps": {
+          "description": "The stream quality through the account, in kbps (256).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "gain_without_kbps": {
+          "description": "The free stream's quality, in kbps (130).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "gain_without_share": {
+          "description": "The free stream's bar against the account's full one, in whole percent (51).",
+          "type": "integer",
+          "x-shown": false
+        },
         "href_kind": {
           "anyOf": [
             {
@@ -5203,6 +5218,11 @@
         },
         "name": {
           "description": "The source's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "plan_text": {
+          "description": "The plan's name: \"Premium\" (YouTube) or \"Go+\" (SoundCloud).",
           "type": "string",
           "x-shown": true
         },
@@ -5317,6 +5337,10 @@
         "gain_text",
         "download_account",
         "gain_caption_text",
+        "plan_text",
+        "gain_with_kbps",
+        "gain_without_kbps",
+        "gain_without_share",
         "sign_out_confirm",
         "unreadable"
       ],
@@ -5326,6 +5350,14 @@
       "additionalProperties": false,
       "description": "The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download source's state and words, the ladder and the library counted by rung. Without a music folder the library counts are zero.",
       "properties": {
+        "keychain_text": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The warning macOS's question comes with, by Chromium browser (`chrome`, `brave`, `edge`): \"macOS will ask about “Chrome Safe Storage” once. Click Always Allow.\" Only a browser macOS has not asked about yet has an entry: it asks at the first check of a saved login read from that browser, so a saved login with a check there takes its entry away. Safari and Firefox never have one.",
+          "type": "object",
+          "x-shown": true
+        },
         "ladder": {
           "description": "The four rungs, best first (`RungId` order).",
           "items": {
@@ -5366,7 +5398,8 @@
         "soundcloud",
         "library",
         "ladder",
-        "ladder_text"
+        "ladder_text",
+        "keychain_text"
       ],
       "type": "object"
     },
@@ -9188,11 +9221,6 @@
           "description": "The browser's name, null with `browser`.",
           "x-shown": true
         },
-        "checked_before": {
-          "description": "A YouTube or SoundCloud login from this browser was checked before.",
-          "type": "boolean",
-          "x-shown": false
-        },
         "hint_text": {
           "anyOf": [
             {
@@ -9202,24 +9230,17 @@
               "type": "null"
             }
           ],
-          "description": "The quieter line: what Sign in does (`none`), what to do about a shut login (`unreadable`); null for `found`.",
-          "x-shown": true
-        },
-        "keychain_text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The \"Safe Storage\" warning for a Chrome, Brave or Edge never checked before; else null.",
+          "description": "The quieter line: what Use it does (`found`: it checks one song), what Sign in does (`none`), what to do about a shut login (`unreadable`); null for a `none` offer without a browser name.",
           "x-shown": true
         },
         "kind": {
           "$ref": "#/$defs/OfferKind",
           "description": "`found`, `none` (no login in `searched`; `browser` is null when no browser on this Mac can be read) or `unreadable`.",
+          "x-shown": false
+        },
+        "needs_full_disk_access": {
+          "description": "macOS keeps Safari's logins shut (`unreadable`, Safari): only the person can give Discjockey Full Disk Access, so the panel's button opens System Settings.",
+          "type": "boolean",
           "x-shown": false
         },
         "profile": {
@@ -9269,8 +9290,7 @@
         "searched",
         "text",
         "hint_text",
-        "keychain_text",
-        "checked_before"
+        "needs_full_disk_access"
       ],
       "type": "object"
     },

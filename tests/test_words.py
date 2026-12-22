@@ -192,17 +192,20 @@ def test_a_login_offer_says_what_was_found_or_not_and_what_signing_in_does():
     none = {"kind": "none", "browser": "chrome", "browser_name": "Chrome", "profile_name": None,
             "searched": ["Chrome", "Firefox", "Brave"]}
     assert words.login_offer_text("youtube", found) == "Found your YouTube login in Chrome (DJ)."
-    assert words.login_offer_hint("youtube", found, "Chrome") is None
+    assert words.login_offer_hint("youtube", found, "Chrome") == "Use it, and Discjockey checks one song for the 256 kbps."
     assert words.login_offer_text("soundcloud", none) == "No SoundCloud login in Chrome, Firefox or Brave."
-    assert words.login_offer_hint("youtube", none, "Chrome") == "Sign in opens YouTube in Chrome, your default browser."
-    assert words.login_offer_hint("youtube", {**none, "profile_name": "DJ"}, "Chrome") == "Sign in opens YouTube in Chrome (DJ)."
-    assert words.login_offer_hint("youtube", {**none, "browser_name": "Firefox"}, "Chrome") == "Sign in opens YouTube in Firefox."
+    noticed = "Discjockey notices the login by itself."
+    assert words.login_offer_hint("youtube", none, "Chrome") == f"Sign in opens YouTube in Chrome, your default browser. {noticed}"
+    assert words.login_offer_hint("youtube", {**none, "profile_name": "DJ"}, "Chrome") == f"Sign in opens YouTube in Chrome (DJ). {noticed}"
+    assert words.login_offer_hint("youtube", {**none, "browser_name": "Firefox"}, "Chrome") == f"Sign in opens YouTube in Firefox. {noticed}"
     nobody = {**none, "browser": None, "browser_name": None, "searched": []}
     assert words.login_offer_text("youtube", nobody) == "No browser Discjockey can read is on this Mac."
     assert words.login_offer_hint("youtube", nobody, None) == "Install Chrome or Firefox, sign in there, then look again."
-    safari = {"kind": "unreadable", "browser": "safari", "browser_name": "Safari", "profile_name": None, "searched": []}
+    safari = {"kind": "unreadable", "browser": "safari", "browser_name": "Safari", "profile_name": None, "searched": [],
+              "needs_full_disk_access": True}
     assert "Full Disk Access" in words.login_offer_hint("youtube", safari, None)
-    other = {**safari, "browser": "chrome", "browser_name": "Chrome"}
+    assert words.login_offer_text("youtube", safari) == "macOS didn't let Discjockey read Safari's logins."
+    other = {**safari, "browser": "chrome", "browser_name": "Chrome", "needs_full_disk_access": False}
     assert words.login_offer_text("youtube", other) == "macOS didn't let Discjockey read Chrome's login."
     assert "Always Allow" in words.login_offer_hint("youtube", other, None)
     assert [words.or_list(n) for n in ([], ["A"], ["A", "B"])] == ["", "A", "A or B"]
@@ -223,6 +226,8 @@ def test_the_browser_menu_marks_a_row_and_a_sign_in_says_where_it_stands():
     assert words.login_choice_label("Chrome", "Work") == "Chrome · Work" and words.login_choice_label("Safari", None) == "Safari"
     assert words.sign_in_phase("waiting", "Chrome") == "Waiting for your sign-in in Chrome…"
     assert words.sign_in_phase("checking", "Chrome") == "Checking one song…"
+    assert words.sign_in_hint("waiting") == "Use the window that just opened to sign in. Discjockey keeps watching for 10 minutes."
+    assert words.sign_in_hint("checking") is None
 
 
 def test_a_path_shows_the_home_folder_as_a_tilde_and_only_for_that_folder():

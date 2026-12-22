@@ -23,15 +23,18 @@ const WHAT_IT_GIVES: Record<Service, string> = {
   qobuz: 'lossless for most songs', youtube: 'about 256 kbps instead of 130', soundcloud: 'about 256 kbps instead of 130',
 };
 const GAIN_KBPS = { with: 256, without: 130 } as const;
-export const SIGN_OUT_BODY = 'Discjockey forgets which browser holds the login. '
+const SIGN_IN_MINUTES = 10;
+const SIGN_OUT_BODY = 'Discjockey forgets which browser holds the login. '
   + 'Downloads use the free streams until you sign in again; your browser stays signed in.';
 const SIGN_OUT_LABEL = 'Sign out';
 
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ');
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-type Said = [row: string, title: string, sub: string | null];
+/** A source's state in three forms, and whether it is not set up at all (words.Said). */
+type Said = { row: string; title: string; sub: string | null; unset: boolean };
+const say = (row: string, title: string, sub: string | null, unset = false): Said => ({ row, title, sub, unset });
 
-export const browserLabel = (browserName: string, profileName: string | null): string =>
+const browserLabel = (browserName: string, profileName: string | null): string =>
   (profileName ? `${browserName} (${profileName})` : browserName);
 
 /** "checked today" / "checked 21 Oct" for a saved check; '' without one, and without a `today` (the title never says when). */
@@ -47,22 +50,22 @@ function accountSaid(service: AccountService, a: AccountFacts, today: string | n
   const kbps = a.last_check?.kbps ? `${a.last_check.kbps} kbps` : null;
   const when = checked(a, today);
   switch (a.state) {
-    case 'on': return [join(via, kbps, when), via ? `Signed in ${via}` : 'Signed in', join(kbps, when) || null];
+    case 'on': return say(join(via, kbps, when), via ? `Signed in ${via}` : 'Signed in', join(kbps, when) || null);
     case 'no_premium':
       return service === 'youtube'
-        ? ['no Premium · signed in for your Liked music', 'Signed in, no Premium',
-          `Reads your Liked music; downloads stay at about ${GAIN_KBPS.without} kbps`]
-        : ['signed in · Go+ not confirmed', 'Signed in · Go+ not confirmed', join('Discjockey still downloads with it', when)];
+        ? say('no Premium · signed in for your Liked music', 'Signed in, no Premium',
+          `Reads your Liked music; downloads stay at about ${GAIN_KBPS.without} kbps`)
+        : say('signed in · Go+ not confirmed', 'Signed in · Go+ not confirmed', join('Discjockey still downloads with it', when));
     case 'unreadable': {
       const text = `can't read the login in ${a.browser_name ?? 'the browser'}`;
-      return [text, capital(text), when || null];
+      return say(text, capital(text), when || null);
     }
-    case 'paused': return ['paused today', 'Paused today', via ? `Signed in ${via}` : null];
-    case 'used_up': return ["today's downloads used up", "Today's downloads used up", via ? `Signed in ${via}` : null];
+    case 'paused': return say('paused today', 'Paused today', via ? `Signed in ${via}` : null);
+    case 'used_up': return say("today's downloads used up", "Today's downloads used up", via ? `Signed in ${via}` : null);
     default: {
-      if (!a.browser) return ['not set up', 'Not set up yet', null];
+      if (!a.browser) return say('not set up', 'Not set up yet', null, true);
       const text = `not signed in any more${a.browser_name ? ` in ${a.browser_name}` : ''}`;
-      return [text, capital(text), when || null];
+      return say(text, capital(text), when || null);
     }
   }
 }
@@ -70,46 +73,46 @@ function accountSaid(service: AccountService, a: AccountFacts, today: string | n
 function qobuzSaid(q: QobuzFacts, today: string | null): Said {
   const when = checked(q, today);
   switch (q.state) {
-    case 'on': return [join('signed in', when), 'Signed in', when || null];
-    case 'skipped': return ['left out', 'Left out', 'Discjockey starts at the other sources'];
-    case 'paused': return ['paused today', 'Paused today', 'Signed in'];
-    case 'used_up': return ["today's downloads used up", "Today's downloads used up", 'Signed in'];
+    case 'on': return say(join('signed in', when), 'Signed in', when || null);
+    case 'skipped': return say('left out', 'Left out', 'Discjockey starts at the other sources');
+    case 'paused': return say('paused today', 'Paused today', 'Signed in');
+    case 'used_up': return say("today's downloads used up", "Today's downloads used up", 'Signed in');
     default:
       return q.last_check && !q.last_check.ok
-        ? ["Qobuz didn't accept the login", "Qobuz didn't accept the login", when || null]
-        : ['not set up', 'Not set up yet', null];
+        ? say("Qobuz didn't accept the login", "Qobuz didn't accept the login", when || null)
+        : say('not set up', 'Not set up yet', null, true);
   }
 }
 
 const said = (service: Service, rung: Rung, today: string | null): Said =>
   (service === 'qobuz' ? qobuzSaid(rung as QobuzFacts, today) : accountSaid(service, rung as AccountFacts, today));
 
-export function accountRow(service: Service, rung: Rung, today: string): string {
-  const row = said(service, rung, today)[0];
-  return row === 'not set up' ? `not set up · ${WHAT_IT_GIVES[service]}` : row;
+function accountRow(service: Service, rung: Rung, today: string): string {
+  const { row, unset } = said(service, rung, today);
+  return unset ? `not set up · ${WHAT_IT_GIVES[service]}` : row;
 }
-export const accountTitle = (service: Service, rung: Rung): string => said(service, rung, null)[1];
-export const accountSub = (service: Service, rung: Rung, today: string): string | null => said(service, rung, today)[2];
-export function accountCompact(service: Service, rung: Rung, today: string): string {
-  const row = said(service, rung, today)[0];
-  return row === 'not set up' ? WHAT_IT_GIVES[service] : row;
+const accountTitle = (service: Service, rung: Rung): string => said(service, rung, null).title;
+const accountSub = (service: Service, rung: Rung, today: string): string | null => said(service, rung, today).sub;
+function accountCompact(service: Service, rung: Rung, today: string): string {
+  const { row, unset } = said(service, rung, today);
+  return unset ? WHAT_IT_GIVES[service] : row;
 }
 
 type Counts = { qobuz: { tracks: number }; library: { lossless: number; account: number; free: number } };
 
-export function gainLine(service: Service, d: Counts): string | null {
+function gainLine(service: Service, d: Counts): string | null {
   if (service === 'qobuz') return d.qobuz.tracks > 0 ? `${d.qobuz.tracks} of your tracks came from Qobuz.` : null;
   return d.library.free > 0 ? `${d.library.free} of your tracks came from free streams at about ${GAIN_KBPS.without} kbps.` : null;
 }
-export const gainCaption = (service: AccountService): string => `with ${PLAN[service]} · about ${GAIN_KBPS.without} without`;
-export const qobuzShareText = (total: number): string => (total ? `lossless from Qobuz · of ${total}` : 'lossless from Qobuz · 16-bit AIFF');
-export const signOutTitle = (service: Service): string => `Sign out of ${SERVICE_TITLES[service]}?`;
+const gainCaption = (service: AccountService): string => `with ${PLAN[service]} · about ${GAIN_KBPS.without} without`;
+const qobuzShareText = (total: number): string => (total ? `lossless from Qobuz · of ${total}` : 'lossless from Qobuz · 16-bit AIFF');
+const signOutTitle = (service: Service): string => `Sign out of ${SERVICE_TITLES[service]}?`;
 
 const CHIP_WORDS: Partial<Record<State, (service: AccountService) => string>> = {
   on: () => 'signed in', no_premium: (s) => `${PLAN[s]} not confirmed`, paused: () => 'paused today, see Download limits',
   used_up: () => 'used up today, see Download limits', unreadable: () => "the login can't be read",
 };
-export const ladderChipLabel = (service: AccountService, state: State): string =>
+const ladderChipLabel = (service: AccountService, state: State): string =>
   `${SERVICE_TITLES[service]}: ${CHIP_WORDS[state]?.(service) ?? 'not set up'}`;
 
 /** Each source's state as the ladder sees it (an account that is no download account is `off`), and whether the
@@ -161,53 +164,70 @@ function ladderLine(l: Seen): string {
 const CHROMIUM: Partial<Record<Browser, string>> = { chrome: 'Chrome', brave: 'Brave', edge: 'Microsoft Edge' };
 const NO_READABLE_BROWSER = 'No browser Discjockey can read is on this Mac.';
 const INSTALL_HINT = 'Install Chrome or Firefox, sign in there, then look again.';
+const SIGN_IN_NOTICED = 'Discjockey notices the login by itself.';
 
-export function orList(names: string[]): string {
+function orList(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 }
 
-type OfferFacts = Pick<LoginOffer, 'kind' | 'browser' | 'browser_name' | 'profile_name' | 'searched'>;
+type OfferFacts = Pick<LoginOffer, 'kind' | 'browser' | 'browser_name' | 'profile_name' | 'searched' | 'needs_full_disk_access'>;
 
-export function loginOfferText(service: AccountService, offer: OfferFacts): string {
+function loginOfferText(service: AccountService, offer: OfferFacts): string {
   const where = offer.browser_name;
   if (offer.kind === 'found') return `Found your ${SITE[service]} login in ${browserLabel(where ?? '', offer.profile_name)}.`;
   if (offer.kind === 'unreadable') {
-    return where === 'Safari' ? "macOS didn't let Discjockey read Safari's logins." : `macOS didn't let Discjockey read ${where}'s login.`;
+    return offer.needs_full_disk_access ? "macOS didn't let Discjockey read Safari's logins." : `macOS didn't let Discjockey read ${where}'s login.`;
   }
   if (!offer.browser) return NO_READABLE_BROWSER;
   return `No ${SITE[service]} login in ${orList(offer.searched.length ? offer.searched : [where ?? ''])}.`;
 }
 
-export function loginOfferHint(service: AccountService, offer: OfferFacts, defaultName: string | null): string | null {
+function loginOfferHint(service: AccountService, offer: OfferFacts, defaultName: string | null): string | null {
+  if (offer.kind === 'found') return `Use it, and Discjockey checks one song for the ${GAIN_KBPS.with} kbps.`;
   if (offer.kind === 'unreadable') {
-    return offer.browser_name === 'Safari' ? 'Turn on Discjockey under Full Disk Access, then come back.'
+    return offer.needs_full_disk_access ? 'Turn on Discjockey under Full Disk Access, then come back.'
       : 'Use this login again and click Always Allow.';
   }
-  if (offer.kind !== 'none') return null;
   if (!offer.browser) return INSTALL_HINT;
   if (!offer.browser_name) return null;
-  const where = browserLabel(offer.browser_name, offer.profile_name);
-  return offer.browser_name === defaultName && !offer.profile_name
-    ? `Sign in opens ${SITE[service]} in ${where}, your default browser.` : `Sign in opens ${SITE[service]} in ${where}.`;
+  const opens = `Sign in opens ${SITE[service]} in ${browserLabel(offer.browser_name, offer.profile_name)}`;
+  return `${opens}${offer.browser_name === defaultName && !offer.profile_name ? ', your default browser.' : '.'} ${SIGN_IN_NOTICED}`;
 }
 
-export function keychainHint(browser: Browser | null, checkedBefore: boolean): string | null {
-  const name = browser ? CHROMIUM[browser] : undefined;
+/** One browser's keychain line; null for Safari and Firefox and once that browser was checked (macOS asked already). */
+function keychainHint(browser: Browser, checkedBefore: boolean): string | null {
+  const name = CHROMIUM[browser];
   if (!name || checkedBefore) return null;
   return `macOS will ask about \u201C${name} Safe Storage\u201D once. Click Always Allow.`;
 }
 
-export const loginChoiceLabel = (browserName: string, profileName: string | null): string => join(browserName, profileName);
+/** The keychain warning of each Chromium browser macOS has not asked about yet (`DownloadsView.keychain_text`): a
+ *  browser with a saved check (`accounts`: each saved account's `browser` and `last_check`) has no entry. */
+export function keychainTexts(accounts: { browser: Browser | null; last_check: unknown }[]): Record<string, string> {
+  const checked = new Set(accounts.filter((a) => a.browser && a.last_check).map((a) => a.browser));
+  const out: Record<string, string> = {};
+  for (const b of Object.keys(CHROMIUM) as Browser[]) {
+    const hint = keychainHint(b, checked.has(b));
+    if (hint) out[b] = hint;
+  }
+  return out;
+}
 
-export function loginChoiceNote(noAccess: boolean, signedIn: boolean, isDefault: boolean): string | null {
+const loginChoiceLabel = (browserName: string, profileName: string | null): string => join(browserName, profileName);
+
+function loginChoiceNote(noAccess: boolean, signedIn: boolean, isDefault: boolean): string | null {
   if (noAccess) return 'needs Full Disk Access';
   if (signedIn) return 'signed in';
   return isDefault ? 'default browser' : null;
 }
 
-export const signInPhaseText = (phase: 'waiting' | 'checking', browserName: string): string =>
+const signInPhaseText = (phase: 'waiting' | 'checking', browserName: string): string =>
   (phase === 'waiting' ? `Waiting for your sign-in in ${browserName}\u2026` : 'Checking one song\u2026');
+
+/** The quieter line under a sign-in phase: while it waits, where to sign in and for how long Discjockey watches. */
+const signInHint = (phase: 'waiting' | 'checking'): string | null =>
+  (phase === 'waiting' ? `Use the window that just opened to sign in. Discjockey keeps watching for ${SIGN_IN_MINUTES} minutes.` : null);
 
 // ---------- views.py: the fields of a source, Qobuz's share, the ladder, the sign-out question ----------
 
@@ -229,16 +249,21 @@ function accountTone(service: Service, rung: Rung): Tone {
 const limitsKind = (state: string): HrefKind | null => (state === 'paused' || state === 'used_up' ? 'limits' : null);
 
 type AccountViewFields = Pick<DownloadsAccount, 'name' | 'tone' | 'card_tone' | 'works' | 'href_kind' | 'row_text' | 'compact_text' | 'title_text'
-  | 'sub_text' | 'gain_text'> & { gain_caption_text?: string };
+  | 'sub_text' | 'gain_text'>;
+/** What an account (not Qobuz) adds: the gain card's plan and figures. */
+type GainFields = Pick<DownloadsAccount, 'gain_caption_text' | 'plan_text' | 'gain_with_kbps' | 'gain_without_kbps' | 'gain_without_share'>;
 
-export function accountView(service: Service, rung: Rung, downloads: Counts, today: string): AccountViewFields {
+export function accountView(service: 'qobuz', rung: Rung, downloads: Counts, today: string): AccountViewFields;
+export function accountView(service: AccountService, rung: Rung, downloads: Counts, today: string): AccountViewFields & GainFields;
+export function accountView(service: Service, rung: Rung, downloads: Counts, today: string): AccountViewFields | (AccountViewFields & GainFields) {
   const tone = accountTone(service, rung);
   return {
     name: SERVICE_TITLES[service], tone, card_tone: tone === 'good' || tone === 'warn' || tone === 'problem' ? tone : 'default' as const,
     works: rung.state === 'on' || rung.state === 'paused' || rung.state === 'used_up', href_kind: limitsKind(rung.state),
     row_text: accountRow(service, rung, today), compact_text: accountCompact(service, rung, today),
     title_text: accountTitle(service, rung), sub_text: accountSub(service, rung, today), gain_text: gainLine(service, downloads),
-    ...(service === 'qobuz' ? {} : { gain_caption_text: gainCaption(service) }),
+    ...(service === 'qobuz' ? {} : { gain_caption_text: gainCaption(service), plan_text: PLAN[service], gain_with_kbps: GAIN_KBPS.with,
+      gain_without_kbps: GAIN_KBPS.without, gain_without_share: Math.round((GAIN_KBPS.without * 100) / GAIN_KBPS.with) }),
   };
 }
 
@@ -252,41 +277,38 @@ export const signOutConfirm = (service: AccountService): Confirm =>
 
 // ---- the login the panel offers (find_logins, the sign-in) ----
 
-/** The browsers a saved YouTube or SoundCloud login was checked in (macOS has asked its keychain question there). */
-export const checkedBrowsers = (accounts: { browser: Browser | null; last_check: unknown }[]): Browser[] =>
-  [...new Set(accounts.filter((a) => a.browser && a.last_check).map((a) => a.browser as Browser))];
-
+/** One offer with its words (views._offer): an unreadable Safari needs Full Disk Access, the one fact the words and the
+ *  panel's main button both go by. */
 function offerOf(service: AccountService, kind: OfferKind, browser: Browser | null, browserName: string | null, profile: string | null,
-  profileName: string | null, searched: string[], defaultName: string | null, checkedIn: Browser[]): LoginOffer {
-  const checkedBefore = browser !== null && checkedIn.includes(browser);
-  const facts = { kind, browser, browser_name: browserName, profile_name: profileName, searched };
-  return { ...facts, profile, text: loginOfferText(service, facts), hint_text: loginOfferHint(service, facts, defaultName),
-    keychain_text: keychainHint(browser, checkedBefore), checked_before: checkedBefore };
+  profileName: string | null, searched: string[], defaultName: string | null): LoginOffer {
+  const facts = { kind, browser, browser_name: browserName, profile_name: profileName, searched,
+    needs_full_disk_access: kind === 'unreadable' && browser === 'safari' };
+  return { ...facts, profile, text: loginOfferText(service, facts), hint_text: loginOfferHint(service, facts, defaultName) };
 }
 
-export const unreadableOffer = (service: AccountService, browser: Browser, profile: string | null, checkedIn: Browser[]): LoginOffer =>
-  offerOf(service, 'unreadable', browser, BROWSER_NAMES[browser], profile, null, [], null, checkedIn);
+const unreadableOffer = (service: AccountService, browser: Browser, profile: string | null): LoginOffer =>
+  offerOf(service, 'unreadable', browser, BROWSER_NAMES[browser], profile, null, [], null);
 
 /** The Mac's default browser first, then by name. */
 export const browserOrder = (a: LoginBrowser, b: LoginBrowser): number =>
-  Number(b.default) - Number(a.default) || a.name.localeCompare(b.name);
+  Number(b.default) - Number(a.default) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);  // by code point, as Python
 
-export function loginOffer(service: AccountService, browsers: LoginBrowser[], checkedIn: Browser[]): LoginOffer {
+export function loginOffer(service: AccountService, browsers: LoginBrowser[]): LoginOffer {
   const order = [...browsers].sort(browserOrder);
   const defaultName = order.find((b) => b.default)?.name ?? null;
   const readable = order.filter((b) => b.problem !== 'no_access');
   for (const b of readable) {
     const p = b.profiles.find((x) => x.signed_in);
-    if (p) return offerOf(service, 'found', b.id, b.name, p.id, b.profiles.length > 1 ? p.name : null, [], defaultName, checkedIn);
+    if (p) return offerOf(service, 'found', b.id, b.name, p.id, b.profiles.length > 1 ? p.name : null, [], defaultName);
   }
   if (readable.length) {
-    return offerOf(service, 'none', readable[0].id, readable[0].name, null, null, readable.map((b) => b.name), defaultName, checkedIn);
+    return offerOf(service, 'none', readable[0].id, readable[0].name, null, null, readable.map((b) => b.name), defaultName);
   }
-  if (order.length) return offerOf(service, 'unreadable', order[0].id, order[0].name, null, null, [], defaultName, checkedIn);
-  return offerOf(service, 'none', null, null, null, null, [], defaultName, checkedIn);
+  if (order.length) return offerOf(service, 'unreadable', order[0].id, order[0].name, null, null, [], defaultName);
+  return offerOf(service, 'none', null, null, null, null, [], defaultName);
 }
 
-export function loginMenu(service: AccountService, browsers: LoginBrowser[], checkedIn: Browser[]): LoginChoice[] {
+export function loginMenu(service: AccountService, browsers: LoginBrowser[]): LoginChoice[] {
   const defaultName = browsers.find((b) => b.default)?.name ?? null;
   const out: LoginChoice[] = [];
   for (const b of [...browsers].sort(browserOrder)) {
@@ -296,9 +318,9 @@ export function loginMenu(service: AccountService, browsers: LoginBrowser[], che
     profiles.forEach((p, i) => {
       const signedIn = !noAccess && p.signed_in;
       const name = many ? p.name : null;
-      const offer = noAccess ? offerOf(service, 'unreadable', b.id, b.name, p.id, null, [], defaultName, checkedIn)
-        : signedIn ? offerOf(service, 'found', b.id, b.name, p.id, name, [], defaultName, checkedIn)
-          : offerOf(service, 'none', b.id, b.name, p.id, name, [browserLabel(b.name, name)], defaultName, checkedIn);
+      const offer = noAccess ? offerOf(service, 'unreadable', b.id, b.name, p.id, null, [], defaultName)
+        : signedIn ? offerOf(service, 'found', b.id, b.name, p.id, name, [], defaultName)
+          : offerOf(service, 'none', b.id, b.name, p.id, name, [browserLabel(b.name, name)], defaultName);
       out.push({ key: `${b.id}:${p.id ?? `#${i}`}`, label: loginChoiceLabel(b.name, name), note_text: loginChoiceNote(noAccess, signedIn, b.default),
         good: signedIn, browser: b.id, browser_name: b.name, profile: p.id, profile_name: name, signed_in: signedIn, no_access: noAccess, offer });
     });
@@ -307,25 +329,26 @@ export function loginMenu(service: AccountService, browsers: LoginBrowser[], che
 }
 
 /** find_logins' answer: the browsers with the offer first and the menu. */
-export function withOffers(service: AccountService, browsers: LoginBrowser[], checkedIn: Browser[]): FindLogins {
-  return { browsers, offer: loginOffer(service, browsers, checkedIn), menu: loginMenu(service, browsers, checkedIn) };
+export function withOffers(service: AccountService, browsers: LoginBrowser[]): FindLogins {
+  return { browsers, offer: loginOffer(service, browsers), menu: loginMenu(service, browsers) };
 }
 
 /** What a SignInPhase event carries: the words of its phase and the `none` offer for its browser. */
-export function signInOffer(service: AccountService, phase: 'waiting' | 'checking', browser: Browser, defaultName: string | null,
-  checkedIn: Browser[]): { text: string; offer: LoginOffer } {
+export function signInOffer(service: AccountService, phase: 'waiting' | 'checking', browser: Browser, defaultName: string | null):
+  { text: string; hint_text: string | null; offer: LoginOffer } {
   const name = BROWSER_NAMES[browser];
-  return { text: signInPhaseText(phase, name), offer: offerOf(service, 'none', browser, name, null, null, [name], defaultName, checkedIn) };
+  return { text: signInPhaseText(phase, name), hint_text: signInHint(phase),
+    offer: offerOf(service, 'none', browser, name, null, null, [name], defaultName) };
 }
 
-export const checkTone = (check: Pick<AccountCheck, 'ok' | 'problem'>): AccountCheck['tone'] =>
+const checkTone = (check: Pick<AccountCheck, 'ok' | 'problem'>): AccountCheck['tone'] =>
   (check.ok ? 'good' : check.problem === 'no_premium' ? 'warn' : 'problem');
 
 /** A login check's marks: its `tone`, and the offer after Safari's refusal (`AccountSaved.unreadable`). */
 export function checkResult(service: AccountService, browser: Browser, profile: string | null,
-  check: Pick<AccountCheck, 'ok' | 'problem'>, checkedIn: Browser[]): { tone: AccountCheck['tone']; unreadable: LoginOffer | null } {
+  check: Pick<AccountCheck, 'ok' | 'problem'>): { tone: AccountCheck['tone']; unreadable: LoginOffer | null } {
   const refused = !check.ok && check.problem === 'cookies_unreadable' && browser === 'safari';
-  return { tone: checkTone(check), unreadable: refused ? unreadableOffer(service, browser, profile, checkedIn) : null };
+  return { tone: checkTone(check), unreadable: refused ? unreadableOffer(service, browser, profile) : null };
 }
 
 const chipTone = (state: State): Tone => (state === 'on' ? 'good' : state === 'no_premium' || state === 'paused' || state === 'used_up' ? 'warn' : 'none');
@@ -353,8 +376,8 @@ export function ladder(d: LadderIn): { ladder: LadderRung[]; ladder_text: string
 }
 
 /** A `DownloadsView` before its words: each source's facts, as the engine reads them (`download_account` where it is
- *  known: the engine's `Settings.download_accounts`; else an account that is not set up, or a YouTube login without
- *  Premium, is none). */
+ *  known: the engine's `Settings.download_accounts`, which holds every saved login except a YouTube one kept only to read
+ *  Liked music; else the same rule from the facts: a saved login that is not YouTube without Premium). */
 export type DownloadsFacts = {
   qobuz: Pick<DownloadsViewQobuz, 'state' | 'last_check' | 'tracks'>;
   youtube: AccountFacts & Pick<DownloadsAccount, 'profile' | 'tracks'> & { download_account?: boolean };
@@ -366,17 +389,16 @@ export type DownloadsFacts = {
  *  the window's tests and the gallery build their views from facts with it. */
 export function withWords(f: DownloadsFacts, today: string): DownloadsView {
   const share = qobuzShare(f);
-  const checkedIn = checkedBrowsers([f.youtube, f.soundcloud]);
   const account = (service: AccountService): DownloadsAccount => {
     const a = f[service];
-    const download_account = a.download_account ?? (a.state !== 'off' && !(service === 'youtube' && a.state === 'no_premium'));
-    const unreadable = a.state === 'unreadable' && a.browser ? unreadableOffer(service, a.browser, a.profile, checkedIn) : null;
-    return { ...a, ...accountView(service, a, f, today), gain_caption_text: gainCaption(service), download_account,
-      sign_out_confirm: signOutConfirm(service), unreadable };
+    const download_account = a.download_account ?? (a.browser !== null && !(service === 'youtube' && a.state === 'no_premium'));
+    const unreadable = a.state === 'unreadable' && a.browser ? unreadableOffer(service, a.browser, a.profile) : null;
+    return { ...a, ...accountView(service, a, f, today), download_account, sign_out_confirm: signOutConfirm(service), unreadable };
   };
   const youtube = account('youtube'), soundcloud = account('soundcloud');
   return {
     qobuz: { ...f.qobuz, ...accountView('qobuz', f.qobuz, f, today), share: share.share, share_text: share.share_text },
     youtube, soundcloud, library: { ...f.library, total: share.total }, ...ladder({ qobuz: f.qobuz, youtube, soundcloud }),
+    keychain_text: keychainTexts([f.youtube, f.soundcloud]),
   };
 }

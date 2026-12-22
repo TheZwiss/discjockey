@@ -312,11 +312,12 @@ class LoginOffer(TypedDict):
     searched: Annotated[list[str], F("The browsers looked in (a `none` offer); one name for a browser picked by hand.")]
     text: Annotated[str, F("The sentence: \"Found your YouTube login in Chrome (DJ).\", \"No YouTube login in Chrome, "
                            "Firefox or Safari.\" or what macOS refused.")]
-    hint_text: Annotated[str | None, F("The quieter line: what Sign in does (`none`), what to do about a shut login "
-                                       "(`unreadable`); null for `found`.")]
-    keychain_text: Annotated[str | None, F("The \"Safe Storage\" warning for a Chrome, Brave or Edge never checked "
-                                           "before; else null.")]
-    checked_before: Annotated[bool, F("A YouTube or SoundCloud login from this browser was checked before.", shown=False)]
+    hint_text: Annotated[str | None, F("The quieter line: what Use it does (`found`: it checks one song), what Sign in "
+                                       "does (`none`), what to do about a shut login (`unreadable`); null for a `none` "
+                                       "offer without a browser name.")]
+    needs_full_disk_access: Annotated[bool, F("macOS keeps Safari's logins shut (`unreadable`, Safari): only the "
+                                              "person can give Discjockey Full Disk Access, so the panel's button "
+                                              "opens System Settings.", shown=False)]
 
 
 @shape
@@ -436,6 +437,11 @@ class DownloadsAccount(TypedDict):
         "Liked music. The ladder lights its Premium rung from this.", shown=False)]
     gain_caption_text: Annotated[str, F("What the account lifts a stream's quality from (\"with Premium · about 130 "
                                         "without\").")]
+    plan_text: Annotated[str, F("The plan's name: \"Premium\" (YouTube) or \"Go+\" (SoundCloud).")]
+    gain_with_kbps: Annotated[int, F("The stream quality through the account, in kbps (256).")]
+    gain_without_kbps: Annotated[int, F("The free stream's quality, in kbps (130).")]
+    gain_without_share: Annotated[int, F("The free stream's bar against the account's full one, in whole percent (51).",
+                                         shown=False)]
     sign_out_confirm: Annotated[Confirm, F("The question before Sign out forgets the login.")]
     unreadable: Annotated[LoginOffer | None, F("What the panel offers while `state` is `unreadable` (macOS keeps the "
                                                "browser's login shut), else null.")]
@@ -461,6 +467,11 @@ class DownloadsView(TypedDict):
     library: Annotated[DownloadsViewLibrary, F("The library counted by rung.")]
     ladder: Annotated[list[LadderRung], F("The four rungs, best first (`RungId` order).")]
     ladder_text: Annotated[str, F("The one line under the ladder: what this setup means.")]
+    keychain_text: Annotated[dict[str, str], F(
+        "The warning macOS's question comes with, by Chromium browser (`chrome`, `brave`, `edge`): \"macOS will ask "
+        "about “Chrome Safe Storage” once. Click Always Allow.\" Only a browser macOS has not asked about yet has an "
+        "entry: it asks at the first check of a saved login read from that browser, so a saved login with a check "
+        "there takes its entry away. Safari and Firefox never have one.")]
 
 
 @shape
@@ -485,7 +496,8 @@ class DownloadsViewAnswer(TypedDict):
 
 @shape
 class AccountCheck(TypedDict):
-    """A login checked again."""
+    """A YouTube or SoundCloud login checked again. Qobuz's check answers nothing of its own: its tone is the Qobuz
+    state's (`downloads_view().downloads.qobuz.tone`) and a failure is the answer's problem."""
     ok: Annotated[bool, F("Whether the login is usable.")]
     problem: Annotated[Literal["cookies_unreadable", "not_logged_in", "no_premium", "failed"] | None,
                        F("What is wrong, else null.")]

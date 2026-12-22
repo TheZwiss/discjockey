@@ -86,6 +86,7 @@ class SignInPhase:
     browser: str
     browser_name: str
     text: str  # what the panel says meanwhile ("Waiting for your sign-in in Chrome…", "Checking one song…")
+    hint_text: str | None  # its quieter line (`words.sign_in_hint`: where to sign in and for how long Discjockey watches); None while checking
     offer: dict  # a `LoginOffer` (hub/shapes/setup.py): the `none` offer for that browser, what the panel offers if the sign-in ends without a login
 
 

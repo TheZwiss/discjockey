@@ -14,7 +14,7 @@ const STEP_BLOCKED: Record<Exclude<SetupStepId, 'existing'>, string> = {
   downloads: "Sign in to Qobuz, or choose I don't have Qobuz.",
   playlists: 'Add a playlist first.',
 };
-export const setupStepBlocked = (step: Exclude<SetupStepId, 'existing'>): string => STEP_BLOCKED[step];
+const setupStepBlocked = (step: Exclude<SetupStepId, 'existing'>): string => STEP_BLOCKED[step];
 
 /** Setup's Spotify line as pieces, the strong ones marked. */
 export function setupSpotifyParts(state: SpotifyState, user: string | null): TextPart[] {

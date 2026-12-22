@@ -3770,14 +3770,15 @@ export type LoginOffer = {
    */
   text: string;
   /**
-   * The quieter line: what Sign in does (`none`), what to do about a shut login (`unreadable`); null for
-   * `found`.
+   * The quieter line: what Use it does (`found`: it checks one song), what Sign in does (`none`), what to do
+   * about a shut login (`unreadable`); null for a `none` offer without a browser name.
    */
   hint_text: string | null;
-  /** The "Safe Storage" warning for a Chrome, Brave or Edge never checked before; else null. */
-  keychain_text: string | null;
-  /** A YouTube or SoundCloud login from this browser was checked before. */
-  checked_before: boolean;
+  /**
+   * macOS keeps Safari's logins shut (`unreadable`, Safari): only the person can give Discjockey Full Disk
+   * Access, so the panel's button opens System Settings.
+   */
+  needs_full_disk_access: boolean;
 };
 /** One row of the "Use another browser" menu: a browser and one of its profiles. */
 export type LoginChoice = {
@@ -3945,6 +3946,14 @@ export type DownloadsAccount = {
   download_account: boolean;
   /** What the account lifts a stream's quality from ("with Premium · about 130 without"). */
   gain_caption_text: string;
+  /** The plan's name: "Premium" (YouTube) or "Go+" (SoundCloud). */
+  plan_text: string;
+  /** The stream quality through the account, in kbps (256). */
+  gain_with_kbps: number;
+  /** The free stream's quality, in kbps (130). */
+  gain_without_kbps: number;
+  /** The free stream's bar against the account's full one, in whole percent (51). */
+  gain_without_share: number;
   /** The question before Sign out forgets the login. */
   sign_out_confirm: Confirm;
   /** What the panel offers while `state` is `unreadable` (macOS keeps the browser's login shut), else null. */
@@ -3979,6 +3988,13 @@ export type DownloadsView = {
   ladder: LadderRung[];
   /** The one line under the ladder: what this setup means. */
   ladder_text: string;
+  /**
+   * The warning macOS's question comes with, by Chromium browser (`chrome`, `brave`, `edge`): "macOS will ask
+   * about “Chrome Safe Storage” once. Click Always Allow." Only a browser macOS has not asked about yet has an
+   * entry: it asks at the first check of a saved login read from that browser, so a saved login with a check
+   * there takes its entry away. Safari and Firefox never have one.
+   */
+  keychain_text: Record<string, string>;
 };
 /** Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same). */
 export type DownloadsViewSpotify = {
@@ -4004,7 +4020,10 @@ export type DownloadsViewAnswer = {
   /** Spotify, which is no rung of the ladder: playlists only, never audio. */
   spotify: DownloadsViewSpotify;
 };
-/** A login checked again. */
+/**
+ * A YouTube or SoundCloud login checked again. Qobuz's check answers nothing of its own: its tone is the Qobuz
+ * state's (`downloads_view().downloads.qobuz.tone`) and a failure is the answer's problem.
+ */
 export type AccountCheck = {
   /** Whether the login is usable. */
   ok: boolean;

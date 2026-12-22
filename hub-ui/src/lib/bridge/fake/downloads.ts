@@ -1,5 +1,5 @@
 // Fake mode only: downloads_view() from the fake state, the way views.downloads computes it (spec settings-setup §6.4).
-import type { DownloadsAccount, DownloadsView, DownloadsViewSpotify, LimitCard } from '../types';
+import type { DownloadsAccount, DownloadsView, DownloadsViewSpotify, LastCheck, LimitCard } from '../types';
 import { dateOnly, readStatus, type FakeState } from './data';
 import { cards } from './limits';
 import { BROWSER_NAMES } from './browsers';
@@ -22,6 +22,17 @@ export function spotifyView(s: FakeState): DownloadsViewSpotify {
   // no music folder: no playlists.txt, so no line is Spotify's (the engine's `_logins()` answers none)
   const used = s.setup.music.state === 'ok' && readStatus(s).services.some((x) => x.service === 'spotify');
   return spotifyPanel(s.setup.spotify_app, s.setup.spotify_login, s.spotifyUser ?? 'DJ One', s.setup.spotify_skipped, used);
+}
+
+/** A YouTube login's `liked_only` after a check (`Settings.with_check`; a login saved again starts from `false` with no
+ *  check): a check that found no Premium sets it, one that found Premium clears it, any other failure leaves it as it
+ *  was. SoundCloud's is never set. */
+export function likedOnlyAfter(service: 'youtube' | 'soundcloud', old: { likedOnly?: boolean; lastCheck?: LastCheck | null },
+  check: { ok: boolean; problem: string | null }): boolean {
+  if (service !== 'youtube') return false;
+  if (check.ok) return false;
+  if (check.problem === 'no_premium') return true;
+  return !!old.likedOnly || old.lastCheck?.problem === 'no_premium';
 }
 
 export function downloads(s: FakeState): DownloadsView {

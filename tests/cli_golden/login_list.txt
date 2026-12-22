@@ -18,26 +18,30 @@ Gain text     1 of your tracks came from Qobuz.
 Share         lossless from Qobuz · of 2
 
 Downloads › Youtube
-State              off
-Browser            none
-Browser name       none
-Profile            none
-Profile name       none
-Last check         none
-Tracks             0
-Download account   no
-Unreadable         none
-Name               YouTube Premium
-Tone               none
-Card tone          default
-Works              no
-Href kind          none
-Row text           not set up · about 256 kbps instead of 130
-Compact text       about 256 kbps instead of 130
-Title text         Not set up yet
-Sub text           none
-Gain text          1 of your tracks came from free streams at about 130 kbps.
-Gain caption text  with Premium · about 130 without
+State               off
+Browser             none
+Browser name        none
+Profile             none
+Profile name        none
+Last check          none
+Tracks              0
+Download account    no
+Unreadable          none
+Name                YouTube Premium
+Tone                none
+Card tone           default
+Works               no
+Href kind           none
+Row text            not set up · about 256 kbps instead of 130
+Compact text        about 256 kbps instead of 130
+Title text          Not set up yet
+Sub text            none
+Gain text           1 of your tracks came from free streams at about 130 kbps.
+Gain caption text   with Premium · about 130 without
+Plan text           Premium
+Gain with kbps      256
+Gain without kbps   130
+Gain without share  51
 
 Downloads › Youtube › Sign out confirm
 Title          Sign out of YouTube Premium?
@@ -46,26 +50,30 @@ Confirm label  Sign out
 Tone           danger
 
 Downloads › Soundcloud
-State              off
-Browser            none
-Browser name       none
-Profile            none
-Profile name       none
-Last check         none
-Tracks             0
-Download account   no
-Unreadable         none
-Name               SoundCloud Go+
-Tone               none
-Card tone          default
-Works              no
-Href kind          none
-Row text           not set up · about 256 kbps instead of 130
-Compact text       about 256 kbps instead of 130
-Title text         Not set up yet
-Sub text           none
-Gain text          1 of your tracks came from free streams at about 130 kbps.
-Gain caption text  with Go+ · about 130 without
+State               off
+Browser             none
+Browser name        none
+Profile             none
+Profile name        none
+Last check          none
+Tracks              0
+Download account    no
+Unreadable          none
+Name                SoundCloud Go+
+Tone                none
+Card tone           default
+Works               no
+Href kind           none
+Row text            not set up · about 256 kbps instead of 130
+Compact text        about 256 kbps instead of 130
+Title text          Not set up yet
+Sub text            none
+Gain text           1 of your tracks came from free streams at about 130 kbps.
+Gain caption text   with Go+ · about 130 without
+Plan text           Go+
+Gain with kbps      256
+Gain without kbps   130
+Gain without share  51
 
 Downloads › Soundcloud › Sign out confirm
 Title          Sign out of SoundCloud Go+?
@@ -78,6 +86,11 @@ Lossless  1
 Account   0
 Free      1
 Total     2
+
+Downloads › Keychain text
+Chrome  macOS will ask about “Chrome Safe Storage” once. Click Always Allow.
+Brave   macOS will ask about “Brave Safe Storage” once. Click Always Allow.
+Edge    macOS will ask about “Microsoft Edge Safe Storage” once. Click Always Allow.
 
 Downloads › Ladder
 Rung     Lit  Text                                                  Compact text          Chips

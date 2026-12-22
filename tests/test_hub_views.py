@@ -1606,6 +1606,21 @@ def test_downloads_carries_the_words_of_each_source_and_the_ladder():
     assert d["ladder_text"] == "Songs Qobuz doesn't have come in at about 256 kbps through YouTube Premium."
 
 
+def test_a_non_qobuz_source_carries_its_plan_and_the_two_stream_qualities_once():
+    d = views.downloads(state(), Settings(), True, {}, TODAY)
+    assert [(d[s]["plan_text"], d[s]["gain_with_kbps"], d[s]["gain_without_kbps"], d[s]["gain_without_share"])
+            for s in ("youtube", "soundcloud")] == [("Premium", 256, 130, 51), ("Go+", 256, 130, 51)]
+    assert "plan_text" not in d["qobuz"]
+
+
+def test_downloads_keychain_text_follows_the_saved_checks():
+    """The hint is built at every `downloads`, so it is as current as the saved check (the panel's offers are copies)."""
+    checked = Account("chrome", 30, last_check={"ok": True, "problem": None, "kbps": 256, "at": "2026-10-20T09:00:00"})
+    assert set(views.downloads(state(), Settings(), True, {}, TODAY)["keychain_text"]) == {"chrome", "brave", "edge"}
+    d = views.downloads(state(), Settings(accounts={"soundcloud": checked}), True, {}, TODAY)
+    assert set(d["keychain_text"]) == {"brave", "edge"}  # a check of either account's login in Chrome counts
+
+
 def test_the_ladder_follows_the_download_accounts_not_the_login_state():
     """A YouTube login kept only for Liked music is no download account: its chip is `off` and it lights nothing, also
     when its login says `on` (the engine's rule, `Settings.download_accounts`)."""

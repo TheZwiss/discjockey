@@ -10,16 +10,16 @@ type ToolName = ToolRow['name'];
 
 // ---------- words.py: Settings ----------
 
-export const TOOL_PURPOSE: Record<ToolName, string> = {
+const TOOL_PURPOSE: Record<ToolName, string> = {
   ffmpeg: 'converts files to AIFF', ffprobe: 'checks length and quality (comes with ffmpeg)', deno: 'helps with YouTube downloads',
 };
 export const TOOL_HINTS: Record<ToolName, string> = {  // tools.TOOL_HINTS: how to get each program
   ffmpeg: 'brew install ffmpeg', ffprobe: 'brew install ffmpeg', deno: 'brew install deno',
 };
-export const LIKED_NO_LOGIN = 'Sign in to YouTube first';
+const LIKED_NO_LOGIN = 'Sign in to YouTube first';
 const LIKED_USES_LOGIN = 'uses your YouTube login';
 const AUTO_UPGRADE_LINE = { on: 'Automatic at the end of each sync', off: 'Off: upgrades wait for you in To-do' } as const;
-export const TOOLS_BACK_BODY = 'Use this when downloads got worse after the last update. '
+const TOOLS_BACK_BODY = 'Use this when downloads got worse after the last update. '
   + 'Discjockey uses the earlier version once you open it again.';
 const TOOLS_BACK_LABEL = 'Go back';
 const TOOL_NOT_INSTALLED = 'not installed';
@@ -33,17 +33,17 @@ const SPOTIFY_TEXT = {  // words.SPOTIFY_STATE
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ');
 
 /** "1.8.0" -> "1.8" (a patch of 0 is dropped); "1.8.1" and anything that is not x.y.z stay as they are. */
-export function shortVersion(v: string): string {
+function shortVersion(v: string): string {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
   return m && m[3] === '0' ? `${m[1]}.${m[2]}` : v;
 }
 
-export function updateAbout(state: string, latest: string | null): string | null {
+function updateAbout(state: string, latest: string | null): string | null {
   if (state === 'up_to_date') return 'up to date';
   return state === 'available' && latest ? `${shortVersion(latest)} is available` : null;
 }
 
-export function updateLink(state: string, latest: string | null, url: string | null): string | null {
+function updateLink(state: string, latest: string | null, url: string | null): string | null {
   if (state !== 'available' || !latest || !url) return null;
   return `Discjockey ${shortVersion(latest)} is available`;
 }
@@ -55,18 +55,18 @@ export function shortPath(path: string, home: string): string {
   return base && path.startsWith(`${base}/`) ? `~${path.slice(base.length)}` : path;
 }
 
-export function spotifyTitle(state: Spotify['state'], user: string | null): string {
+function spotifyTitle(state: Spotify['state'], user: string | null): string {
   if (state === 'connected') return user ? `Connected as ${user}` : 'Connected';
   return state === 'left_out' ? 'Left out' : state === 'not_connected' ? 'Not connected' : 'Not set up';
 }
 
-export function spotifyRow(state: Spotify['state'], user: string | null): string {
+function spotifyRow(state: Spotify['state'], user: string | null): string {
   if (state === 'connected') return user ? `connected as ${user}` : 'connected';
   return state === 'left_out' ? 'left out' : state === 'not_connected' ? 'not connected' : 'not set up';
 }
 
 /** The facts a row's line reads, by row (words.settings_row_line). */
-export type RowFacts = {
+type RowFacts = {
   qobuz: { row_text: string }; youtube: { row_text: string }; soundcloud: { row_text: string };
   spotify: { state: Spotify['state']; user: string | null };
   youtube_music: { liked_music: boolean };
@@ -88,12 +88,12 @@ const LINES: { [R in keyof RowFacts]: (facts: RowFacts[R]) => string } = {
   reports: (f) => (f.count === 0 ? 'no reports yet' : f.count === 1 ? '1 sync report' : `${f.count} sync reports`),
 };
 
-export const settingsRowLine = <R extends keyof RowFacts>(row: R, facts: RowFacts[R]): string =>
+const settingsRowLine = <R extends keyof RowFacts>(row: R, facts: RowFacts[R]): string =>
   (LINES[row] as (facts: RowFacts[R]) => string)(facts);
 
-export const likedMusicSub = (canTurnOn: boolean): string => (canTurnOn ? LIKED_USES_LOGIN : LIKED_NO_LOGIN);
-export const toolPurpose = (name: ToolName): string => TOOL_PURPOSE[name];
-export const toolLine = (name: ToolName, found: boolean): string => (found ? TOOL_PURPOSE[name] : `missing · ${TOOL_PURPOSE[name]}`);
+const likedMusicSub = (canTurnOn: boolean): string => (canTurnOn ? LIKED_USES_LOGIN : LIKED_NO_LOGIN);
+const toolPurpose = (name: ToolName): string => TOOL_PURPOSE[name];
+const toolLine = (name: ToolName, found: boolean): string => (found ? TOOL_PURPOSE[name] : `missing · ${TOOL_PURPOSE[name]}`);
 
 export function toolValue(version: string | null, source: string): string {
   if (!version) return TOOL_NOT_INSTALLED;
@@ -107,10 +107,10 @@ export function toolsChangeLines(before: Record<string, string | null>, after: R
   });
 }
 
-export const reopenText = (waiting: string, quitting: boolean): string => (quitting
+const reopenText = (waiting: string, quitting: boolean): string => (quitting
   ? `Open Discjockey again to start using yt-dlp ${waiting}.`
   : `Quit Discjockey and open it again to start using yt-dlp ${waiting}.`);
-export const toolsBackTitle = (version: string): string => `Go back to yt-dlp ${version}?`;
+const toolsBackTitle = (version: string): string => `Go back to yt-dlp ${version}?`;
 
 // ---------- views.py: Settings ----------
 
@@ -136,7 +136,7 @@ export const downloadToolsWords = (tools: Record<string, Omit<DownloadTool, 'val
 
 /** The Terminal line under each missing program, once per command (views.tool_fixes): a hint is cut to its `brew install ...`
  *  when it has one, else it is the line itself; null for a program that is found or has no hint. */
-export function toolFixes(found: Record<ToolName, boolean>, hints: Partial<Record<ToolName, string>>): Record<ToolName, string | null> {
+function toolFixes(found: Record<ToolName, boolean>, hints: Partial<Record<ToolName, string>>): Record<ToolName, string | null> {
   const seen = new Set<string>();
   const out = {} as Record<ToolName, string | null>;
   for (const [name, ok] of Object.entries(found) as [ToolName, boolean][]) {

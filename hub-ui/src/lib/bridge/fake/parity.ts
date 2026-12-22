@@ -5,7 +5,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   signalLatest, todayLine, verdictSub, verdictTitle, zoneIndex, zoneRange, zoneTone, backlog, compareDays, compareRun,
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
   zoneRows } from './limitsWords';
-import { accountView, checkResult, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
+import { accountView, checkResult, keychainTexts, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
 import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
 import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
@@ -75,6 +75,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   login_offer: loginOffer,
   login_menu: loginMenu,
   sign_in_phase: signInOffer,
+  keychain_text: keychainTexts,
   check_tone: checkResult,
   settings_rows: settingsRows,
   update_words: updateWords,

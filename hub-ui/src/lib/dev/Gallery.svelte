@@ -165,7 +165,7 @@
     { id: 'firefox', name: 'Firefox', default: false, readable: true, problem: null,
       profiles: [{ id: 'abc.default', name: 'default', signed_in: false }] },
     { id: 'safari', name: 'Safari', default: false, readable: false, problem: 'no_access',
-      profiles: [{ id: null, name: 'Safari', signed_in: false }] }], []);
+      profiles: [{ id: null, name: 'Safari', signed_in: false }] }]);
   let accAsked = $state('');
   const said = (what: string) => async () => { accAsked = what; };
   const G_ACTIONS: AccountActions = {
@@ -181,9 +181,9 @@
   // the offers as the engine sends them: found in Chrome (DJ), no login in Chrome or Firefox, Safari kept shut
   const found: PanelPhase = G_LOGINS.offer;
   const noneChrome: PanelPhase = withOffers('youtube', G_LOGINS.browsers.filter((b) => b.id !== 'safari')
-    .map((b) => ({ ...b, profiles: b.profiles.map((p) => ({ ...p, signed_in: false })) })), []).offer;
-  const safariShut: PanelPhase = withOffers('youtube', G_LOGINS.browsers.filter((b) => b.id === 'safari'), []).offer;
-  const waitingChrome = signInOffer('youtube', 'waiting', 'chrome', 'Chrome', []);
+    .map((b) => ({ ...b, profiles: b.profiles.map((p) => ({ ...p, signed_in: false })) }))).offer;
+  const safariShut: PanelPhase = withOffers('youtube', G_LOGINS.browsers.filter((b) => b.id === 'safari')).offer;
+  const waitingChrome = signInOffer('youtube', 'waiting', 'chrome', 'Chrome');
   const qOff = { state: 'off' as const, last_check: null, tracks: 0 };
   const ACCOUNT_PANELS: { key: string; cap: string; service: Service; d: DownloadsView | null; phase: PanelPhase;
     why?: string; steps?: boolean; busy?: boolean }[] = [

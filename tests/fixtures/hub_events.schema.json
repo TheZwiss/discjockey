@@ -690,6 +690,12 @@
         "text": {
           "type": "string"
         },
+        "hint_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "offer": {
           "type": "object"
         }
@@ -701,6 +707,7 @@
         "browser",
         "browser_name",
         "text",
+        "hint_text",
         "offer"
       ],
       "additionalProperties": false

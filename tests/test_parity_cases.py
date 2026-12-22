@@ -84,6 +84,7 @@ REGISTRY = {
     "login_offer": views.login_offer,
     "login_menu": views.login_menu,
     "sign_in_phase": views.sign_in_offer,
+    "keychain_text": views.keychain_texts,
     # Settings (V6.11, E11b): the rows and where the page opens, the update words, Spotify's panel, the Liked music panel, the
     # programs and the download tools' words
     "settings_rows": views.settings_rows,
@@ -124,8 +125,8 @@ REGISTRY = {
                                                for u in views.folder_texts(answer, home)["unreadable"]],
     "removal_confirm": views.removal_confirm,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
-    "check_tone": lambda service, browser, profile, check, checked: {
-        "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check, checked)},
+    "check_tone": lambda service, browser, profile, check: {
+        "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},
 }
 
 

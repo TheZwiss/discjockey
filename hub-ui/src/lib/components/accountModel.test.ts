@@ -19,7 +19,7 @@ const safari = (def = false): LoginBrowser => ({ id: 'safari', name: 'Safari', d
   problem: 'no_access', profiles: [{ id: null, name: 'Safari', signed_in: false }] });
 const firefox = (signed = false): LoginBrowser => ({ id: 'firefox', name: 'Firefox', default: false, readable: true,
   problem: null, profiles: [{ id: 'abc.default', name: 'default', signed_in: signed }] });
-const fl = (...browsers: LoginBrowser[]): FindLogins => withOffers('youtube', browsers, []);
+const fl = (...browsers: LoginBrowser[]): FindLogins => withOffers('youtube', browsers);
 const snap = (kind: string, running = true): JobSnap => ({ id: 'job:00000001', kind, track_id: null, started: '', running,
   stopping: false, last: {}, results: [], finished: null, actions: [] });
 /** An offer the way the engine sends it, from the first offer of a Mac with these browsers. */

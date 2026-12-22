@@ -23,6 +23,13 @@
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
+   "at": "keychain",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: picks the sent keychain line of the browser the shown offer names (downloads.keychain_text); no fact is made"
+  },
+  {
+   "file": "src/lib/components/AccountPanel.svelte",
    "at": "limits",
    "count": 1,
    "reason": "layout",

@@ -617,19 +617,28 @@ def test_find_logins_offers_the_first_login_and_the_browser_menu(root, chrome_ho
     api, _ = make_api(root, home=chrome_home)
     r = api.find_logins("youtube")
     assert r["offer"]["kind"] == "found" and r["offer"]["text"] == "Found your YouTube login in Chrome (DJ)."
-    assert r["offer"]["keychain_text"] == "macOS will ask about “Chrome Safe Storage” once. Click Always Allow."
+    assert r["offer"]["hint_text"] == "Use it, and Discjockey checks one song for the 256 kbps."
+    assert "keychain_text" not in r["offer"] and "checked_before" not in r["offer"]  # the hint is `downloads_view`'s
     assert [(c["key"], c["label"], c["note_text"]) for c in r["menu"]] == [
         ("chrome:Default", "Chrome · Person 1", "default browser"), ("chrome:Profile 2", "Chrome · DJ", "signed in"),
         ("safari:#0", "Safari", None)]
     assert [c["offer"]["kind"] for c in r["menu"]] == ["none", "found", "none"]
 
 
-def test_find_logins_does_not_warn_about_the_keychain_for_a_browser_checked_before(root, chrome_home):
+CHROME_KEYCHAIN = "macOS will ask about “Chrome Safe Storage” once. Click Always Allow."
+
+
+def test_the_keychain_warning_is_downloads_views_and_leaves_with_the_first_check_in_that_browser(root, chrome_home):
+    api, _ = make_api(root, home=chrome_home)
+    hints = api.downloads_view()["downloads"]["keychain_text"]
+    assert hints["chrome"] == CHROME_KEYCHAIN and set(hints) == {"chrome", "brave", "edge"}  # never Safari or Firefox
+    assert "Microsoft Edge Safe Storage" in hints["edge"]
     save_settings(root.settings_file, Settings(75, accounts={"youtube": Account("chrome", 30, last_check={
         "ok": True, "problem": None, "kbps": 256, "at": "2026-10-20T21:47:00"})}))
-    api, _ = make_api(root, home=chrome_home)
-    offer = api.find_logins("soundcloud")["offer"]
-    assert offer["checked_before"] and offer["keychain_text"] is None
+    after = api.downloads_view()["downloads"]["keychain_text"]  # the same api, read again: as current as the saved check
+    assert set(after) == {"brave", "edge"}
+    save_settings(root.settings_file, Settings(75, accounts={"youtube": Account("chrome", 30)}))  # saved, never checked
+    assert "chrome" in api.downloads_view()["downloads"]["keychain_text"]
 
 
 def test_sign_in_phase_words(root, chrome_home, monkeypatch):
@@ -642,7 +651,10 @@ def test_sign_in_phase_words(root, chrome_home, monkeypatch):
     assert (waiting.text, checking.text) == ("Waiting for your sign-in in Chrome…", "Checking one song…")
     assert waiting.offer["kind"] == "none" and waiting.offer["searched"] == ["Chrome"]
     assert waiting.offer["text"] == "No YouTube login in Chrome."
-    assert waiting.offer["hint_text"] == "Sign in opens YouTube in Chrome, your default browser."
+    assert waiting.offer["hint_text"] == ("Sign in opens YouTube in Chrome, your default browser. "
+                                          "Discjockey notices the login by itself.")
+    assert waiting.hint_text == ("Use the window that just opened to sign in. "
+                                 "Discjockey keeps watching for 10 minutes.") and checking.hint_text is None
     assert done.result["check"]["tone"] == "good" and done.result["unreadable"] is None
 
 

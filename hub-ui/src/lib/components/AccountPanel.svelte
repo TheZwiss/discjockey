@@ -67,8 +67,9 @@
     if (phase.kind === 'result' && phase.retry && phase.retry.kind !== 'form') return phase.retry;
     return null;
   });
-  // macOS's keychain prompt, before the first check of a Chromium browser (the offer's, null for Safari and Firefox)
-  const keychain = $derived(offer?.keychain_text ?? null);
+  // macOS's keychain prompt, before the first check of a Chromium browser: `downloads.keychain_text` by the offer's
+  // browser, as current as the saved checks (an offer is a copy made before the check that made macOS ask)
+  const keychain = $derived(offer?.browser ? downloads?.keychain_text[offer.browser] ?? null : null);
   const formShown = $derived(isQ && (phase.kind === 'form' || (phase.kind === 'result' && phase.retry?.kind === 'form')));
   // a failed attempt whose saved state is a problem too (Qobuz's rejected login, a lost login that didn't come back):
   // the attempt's own words are the headline, so the problem is said once

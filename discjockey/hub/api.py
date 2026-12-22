@@ -219,7 +219,7 @@ _SIGN_IN_URLS = {
 _SIGN_IN_POLL = 3.0
 _UPDATE_TICK = 3600.0  # s: the update check looks at its day-old cache this often
 _DRIVES_TICK = 2.0  # s: the drives watch looks at the watched folders this often (a drive plugged in or ejected)
-_SIGN_IN_TIMEOUT = 600.0
+_SIGN_IN_TIMEOUT = engine_words.SIGN_IN_MINUTES * 60.0
 DOWNLOAD_TOOLS_UNREADABLE = "Couldn't read the download tools' versions. The other checks above are still correct."
 log = logging.getLogger(__name__)
 # One line of `history` that a settings change makes: `(operation, message, undo words, the words that made the
@@ -4328,7 +4328,7 @@ class HubApi:
         return {"service": service, "browser": browser, "profile": profile, "saved": saved,
                 "check": {**{k: check[k] for k in ("ok", "problem", "kbps")},
                           "message": check_message(service, browser, check), "tone": views.check_tone(check)},
-                "unreadable": views.check_unreadable(service, browser, profile, check, self._checked_browsers())}
+                "unreadable": views.check_unreadable(service, browser, profile, check)}
 
     @bridge
     def find_logins(self, service: str) -> dict:
@@ -4344,14 +4344,7 @@ class HubApi:
                         "profiles": [{**p, "signed_in": p["id"] in scan["profiles"]}
                                      for p in browsers.profiles(b, home)]})
         out.sort(key=views.browser_order)
-        checked = self._checked_browsers()
-        return {"browsers": out, "offer": views.login_offer(service, out, checked),
-                "menu": views.login_menu(service, out, checked)}
-
-    def _checked_browsers(self) -> set[str]:
-        """The browsers a saved login was checked in (macOS has asked its keychain question for them)."""
-        return views.checked_browsers({"browser": a.browser, "last_check": a.last_check}
-                                      for a in self._settings().accounts.values())
+        return {"browsers": out, "offer": views.login_offer(service, out), "menu": views.login_menu(service, out)}
 
     @bridge
     def account_sign_in(self, service: str, browser: str, profile: str | None = None) -> dict:
@@ -4395,7 +4388,7 @@ class HubApi:
                 if hits:
                     break
                 if time.monotonic() - start >= _SIGN_IN_TIMEOUT:
-                    raise OpProblem("Didn't see a login in 10 minutes. Sign in again.", "failed")
+                    raise OpProblem(f"Didn't see a login in {engine_words.SIGN_IN_MINUTES} minutes. Sign in again.", "failed")
                 ctx.token.sleep(_SIGN_IN_POLL)
             found = profile if profile in hits else hits[0]
             try:  # a sync (the hub's or the console's) started while the user signed in: no unpaced check beside it
@@ -4423,8 +4416,9 @@ class HubApi:
     def _sign_in_phase(self, service: str, phase: str, browser: str) -> SignInPhase:
         """The event of a sign-in phase: its words and the offer if it ends without a login."""
         default = browsers.default_browser(self._svc.home)
-        sign_in = views.sign_in_offer(service, phase, browser, BROWSERS.get(default), self._checked_browsers())
-        return SignInPhase(service, phase, browser, BROWSERS[browser], sign_in["text"], sign_in["offer"])
+        sign_in = views.sign_in_offer(service, phase, browser, BROWSERS.get(default))
+        return SignInPhase(service, phase, browser, BROWSERS[browser], sign_in["text"], sign_in["hint_text"],
+                           sign_in["offer"])
 
     @bridge
     def stop_sign_in(self) -> dict:

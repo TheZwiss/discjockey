@@ -27,11 +27,11 @@ import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
-import { downloads, spotifyView } from './downloads';
+import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
 import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
 import { TOOL_HINTS, downloadToolsWords, reopen, settingsRows, toolRows, toolsChangeLines, updateWords } from './settingsWords';
-import { browserOrder, checkResult, checkedBrowsers, signInOffer, withOffers } from './accountWords';
+import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -222,9 +222,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const lastCheck = checkRecord(check);
     const profileName = (s.browsers?.[service] ?? defaultBrowsers()).find((x) => x.id === browser)?.profiles
       .find((p) => p.id === profile)?.name ?? null;
-    s.accounts[service] = old ? { ...old, browser, profile, profileName, lastCheck }
+    // as Settings.with_account then with_check: a login saved again starts without its old check and `liked_only`
+    const likedOnly = likedOnlyAfter(service, {}, check);
+    s.accounts[service] = old ? { ...old, browser, profile, profileName, lastCheck, likedOnly }
       : { limit: RECOMMENDED[service], extra_today: 0, carry_over: 0, used_today: 0, days: Array(14).fill(0),
-        signals: [], last_download: null, browser, profile, profileName, lastCheck };
+        signals: [], last_download: null, browser, profile, profileName, lastCheck, likedOnly };
   }
   const checkRecord = (check: EngineCheck) =>
     ({ ok: check.ok, problem: check.problem, kbps: check.kbps, at: isoLocal(new Date()) });
@@ -236,19 +238,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const old = s.accounts[service];
     if (saved) saveAccount(service, browser, profile, check);
     else if (old && old.browser === browser && (old.profile ?? null) === profile) {
-      s.accounts[service] = { ...old, lastCheck: checkRecord(check) };
+      s.accounts[service] = { ...old, lastCheck: checkRecord(check), likedOnly: likedOnlyAfter(service, old, check) };
     }
-    const { tone, unreadable } = checkResult(service, browser, profile, check, checkedIn());
+    const { tone, unreadable } = checkResult(service, browser, profile, check);
     return { service, browser, profile, saved, check: { ...check, tone }, unreadable };
   }
-  /** the browsers a saved login was checked in (HubApi._checked_browsers) */
-  const checkedIn = () => checkedBrowsers(Object.values(s.accounts).filter((a): a is FakeAccount => !!a)
-    .map((a) => ({ browser: a.browser, last_check: a.lastCheck })));
   /** the SignInPhase event's words and offer (HubApi._sign_in_phase) */
   const signInPhase = (service: 'youtube' | 'soundcloud', phase: 'waiting' | 'checking', browser: Browser): HubEvent => {
     const defaultName = (s.browsers?.[service] ?? defaultBrowsers()).find((x) => x.default)?.name ?? null;
     return { type: 'SignInPhase', service, phase, browser, browser_name: BROWSER_NAMES[browser],
-      ...signInOffer(service, phase, browser, defaultName, checkedIn()) };
+      ...signInOffer(service, phase, browser, defaultName) };
   };
 
   /** check_music_folder: a path in s.folders answers as set; any other absolute path is a new, usable folder */
@@ -1048,7 +1047,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async find_logins(service: 'youtube' | 'soundcloud') {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
       return later(250, () => ok(withOffers(service, (s.browsers?.[service] ?? defaultBrowsers()).map((b) => ({ ...b,
-        profiles: b.profiles.map((p) => ({ ...p })) })).sort(browserOrder), checkedIn())));
+        profiles: b.profiles.map((p) => ({ ...p })) })).sort(browserOrder))));
     },
     async account_sign_in(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null = null) {
       if (!['youtube', 'soundcloud'].includes(service)) return fail('refused', 'service must be one of youtube, soundcloud');
