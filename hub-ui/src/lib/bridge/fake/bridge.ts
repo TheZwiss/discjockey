@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, mergedFavourites, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -957,7 +957,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const t = track(track_id);
       if (!t) return fail('refused', 'This track is not in your library any more.');
       const q = qualityOf(t);
-      const plus = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return dateOnly(d); };
       const query = `${t.artist} ${t.title}`.replace(/ /g, '+');
       const link = fakeLink(t);
       // the engine drops the source's link when it is the song's own page (a YouTube Music playlist's own upload)
@@ -973,9 +972,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         source_full: q === 'missing' ? null : sourceFull(t),
         source_url: sourceUrl === link.url ? null : sourceUrl,
         track_link: link,
-        // views.next_due: Download again was asked, so the next sync downloads it (or puts its parked version in)
-        next_qobuz_check: t.in_playlists && t.fileGone ? (t.missing && t.upgrade?.auto_refused?.message ? null : 'next_sync') : q === 'lossless' ? null : q === 'missing'
-          ? (t.next_try_days === 1 ? 'next_sync' : plus(t.next_try_days ?? 5)) : plus(4),
+        next_qobuz_check: nextDue(t, q, s.now),
         rejected_sources: [...t.rejected_sources],
         buy_links: { beatport: `https://www.beatport.com/search?q=${query}`, bandcamp: `https://bandcamp.com/search?q=${query}` },
         free_downloads: q === 'lossless' ? [] : [...(t.free_downloads ?? [])],

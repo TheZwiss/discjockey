@@ -419,6 +419,26 @@ describe('library views of a playlist (D9)', () => {
   });
 });
 
+describe('when Qobuz is asked again (views.next_due)', () => {
+  it('a song never looked for is due at the next sync, in its row and its details; a parked version or no playlist: never', async () => {
+    let parked = '';
+    let unlisted = '';
+    const f = createFakeBridge('normal', { speed: 200, prepare: (s) => {
+      s.tracks.find((t) => t.track_id === 't3')!.next_try_days = null;
+      parked = s.tracks.find((t) => t.upgrade && t.status !== 'lossless' && !t.fileGone)!.track_id;
+      const lossy = s.tracks.find((t) => !t.upgrade && t.status === 'not_lossless' && t.in_playlists && t.track_id !== parked)!;
+      lossy.in_playlists = false;
+      unlisted = lossy.track_id;
+    } });
+    const next = async (id: string) => must(await f.track(id)).track.next_qobuz_check;
+    const row = must(await f.library('playlist', 'Hard_Bounce', '', 'all', null)).rows.find((r) => r.track_id === 't3');
+    expect(row!.next_try).toBe('next_sync');
+    expect(await next('t3')).toBe('next_sync');
+    expect(await next(parked)).toBeNull();
+    expect(await next(unlisted)).toBeNull();
+  });
+});
+
 describe('the Library search (views.library, names.search_fold)', () => {
   it('ignores case and accents: "cafe" finds "Café Noir"', async () => {
     let id = '';

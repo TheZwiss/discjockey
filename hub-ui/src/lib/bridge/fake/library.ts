@@ -18,13 +18,21 @@ import {
   type FakeState, type FakeTrack,
 } from './data';
 
-/** A not-found row's `next_try` (views.next_due): the day it is looked for again, `next_try_days` from the fake's
- *  today, or the next sync (null days: never looked yet; one day: the fake's plan holds it as Try again, as the track
- *  details say it, fake/bridge.ts). */
+/** When Qobuz is looked at again, `days` from the fake's today, or the next sync (null days: never looked yet; one
+ *  day: the fake's plan holds it as Try again). */
 function nextTry(days: number | null, now: Date): string {
   if (days === null || days === 1) return 'next_sync';
   const d = new Date(now); d.setDate(d.getDate() + days);
   return dateOnly(d);
+}
+/** `views.next_due` for a track with a record: null when Qobuz is never asked again. The fake keeps no day of the last
+ *  look: a song without a file waits `next_try_days`, a lossy file was looked at three days ago. */
+export function nextDue(t: FakeTrack, quality: Quality, now: Date): string | null {
+  if (!t.in_playlists) return null;
+  // Download again was asked: the next sync downloads it, or puts its parked version in (a held refusal: not by itself)
+  if (t.fileGone) return t.missing && t.upgrade?.auto_refused?.message ? null : 'next_sync';
+  if (t.upgrade || quality === 'lossless') return null;
+  return nextTry(quality === 'missing' ? t.next_try_days : 4, now);
 }
 
 export const BAD_FAVOURITES = "That list of favourites isn't one Discjockey can keep.";
