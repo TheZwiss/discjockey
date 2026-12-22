@@ -189,7 +189,8 @@ in every state.
   (→ `Surface` label), `--main-w`, `--panel-min` — are marked outdated in their
   file headers and listed in one place (`hub-ui/src/lib/outdated.ts`); a vitest test fails when a page flagged as
   redesigned imports one. In phase 1 `SplitView` is re-based on `ListPanelFrame`, so every page stops stretching at
-  once; it and the other outdated blocks are deleted when phase 2 ends.
+  once; it and the other outdated blocks are deleted when phase 2 ends. (Done 2026-12-22: the blocks, `outdated.ts`
+  and its test are gone.)
 - A page that needs a pattern no block covers **must not build it locally**: the agent stops and flags it; the
   pattern is added centrally (block + gallery + doc) and then used.
 

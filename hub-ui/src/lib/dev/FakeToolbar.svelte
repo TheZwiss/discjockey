@@ -59,11 +59,11 @@
   .fake { position: fixed; left: calc(var(--sidebar-w) + 6px); top: 2px; z-index: 50; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
   .pill { border: var(--bw) dashed var(--line-control-hover); border-radius: var(--r-pill); background: var(--bg); color: var(--text-label);
     font-size: 10px; line-height: 12px; padding: 0 8px; letter-spacing: .3px; }
-  .menu { background: var(--bg); border: var(--bw) solid var(--line-control); border-radius: var(--r-card); padding: var(--s-2);
+  .menu { background: var(--bg); border: var(--bw) solid var(--line-control); border-radius: var(--r-surface); padding: var(--s-2);
     display: flex; flex-direction: column; gap: 4px; min-width: 210px; box-shadow: var(--shadow); font-size: var(--fs-small); }
   .menu button, .menu a { text-align: left; border: var(--bw) solid var(--line-control); background: transparent; color: var(--text);
-    border-radius: var(--r-input); padding: 3px 8px; font-size: var(--fs-small); }
+    border-radius: var(--r-ctl); padding: 3px 8px; font-size: var(--fs-small); }
   .menu label { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); color: var(--text-muted); }
-  select { background: var(--bg); color: var(--text); border: var(--bw) solid var(--line-control); border-radius: var(--r-input); }
+  select { background: var(--bg); color: var(--text); border: var(--bw) solid var(--line-control); border-radius: var(--r-ctl); }
   .row { display: flex; gap: 4px; }
 </style>

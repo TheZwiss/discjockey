@@ -624,14 +624,6 @@
    "why": "§8.2 width: the badge's tooltip says the word only while the word is hidden for want of room"
   },
   {
-   "file": "src/lib/components/TrackRow.svelte",
-   "at": "line2",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
    "file": "src/lib/components/UnreadableList.svelte",
    "at": "template",
    "count": 1,

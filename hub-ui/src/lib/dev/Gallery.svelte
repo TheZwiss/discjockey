@@ -2,11 +2,9 @@
   // Fake mode only (#/dev/gallery): the design system's catalogue (spec §7). One section per block, headed by the
   // block's name and the rule it carries in one line (spec §7 table and §11), with the block in every state. A page
   // agent reads it before designing; a pattern no block covers is added here centrally, never built on a page.
-  // The design-system blocks come first; then the shared components §7 doesn't rework yet; last the outdated ones,
-  // which a redesigned page must not use (outdated.ts).
+  // The design-system blocks come first; then the shared components §7 doesn't rework yet.
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
-  import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
   import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
@@ -23,10 +21,10 @@
   import { galleryAiffPanels } from './aiffBatchGallery';
   import {
     AccountPanel, AddRow, LinkGuide, CopyCode, NumberedSteps, ChoiceGroup, OutcomeList, SecretField, StepStrip, type AccountActions, type PanelPhase, type StripStep,
-    AwayTag, Badge, Banner, Button, Card, FolderField, Chip, ChipGroup, ComparePlayer, Cover, DayBar, DeltaBar, Dialog, DropZone, EmptyState, ExternalLink,
+    AwayTag, Badge, Banner, Button, FolderField, ComparePlayer, Cover, DayBar, DeltaBar, Dialog, DropZone, EmptyState, ExternalLink,
     Hint, InfoTip, KeyValue, ListRow, ListLine, ListSection, MiddleText, MiniPlayer, NavIcon, NAV_ICONS, NoteCard, ServiceMark, LOGO_KEYS, LOGO_NAMES, tip, SummaryStrip, ShareBar, PageHeader, PathText, ProblemCard, ProgressBar, QualityBadge, QualityBar, RiskScale, Ring, SearchField,
-    Segmented, SectionLabel, SelectCard, Skeleton, SortHeader, SourceLadder, Spectrum, Spinner, SplitView, StatCard, StatusMark, Surface, Switch, TextField, Tile, Toast,
-    ToggleGroup, ToggleRow, TrackHead, TrackRow, WriteButton, setOn, type DayBarInput, type SegOption, type ToggleItem,
+    Segmented, SelectCard, Skeleton, SortHeader, SourceLadder, Spectrum, Spinner, StatCard, StatusMark, Surface, Switch, TextField, Toast,
+    ToggleGroup, ToggleRow, TrackHead, WriteButton, setOn, type DayBarInput, type SegOption, type ToggleItem,
     confirm, envelope, ImportCard, UnreadableList, WatchedFolderList, ContextMenu,
   } from '../components';
   import { click as clickSelect, isSelected, selectScope, type Selection } from '../components/selectionModel';
@@ -249,7 +247,6 @@
     { key: 'playlists', label: 'First playlist', state: 'locked' },
   ];
   let stripPicked = $state('');
-  let chip = $state<'all' | 'weak' | 'fake'>('all');
   let pickedCard = $state<'q' | 'y' | 's'>('q');
   let riskValue = $state(72);
   const GALLERY_ZONES: UsageZone[] = [{ name: 'careful', from: 1, to: 40, tone: 'good', range_text: '≤ 40' },
@@ -334,7 +331,6 @@
   let dialogOpen = $state(false);
   let dialogBusy = $state(false);
   let tipDialogOpen = $state(false);
-  let selected = $state('t1');
   let answer = $state<string>('');
   // ContextMenu: a Library row's menu, its last block after a rule; `busy` dims that item as while its action runs
   let rowMenuAt = $state<{ x: number; y: number; busy: boolean } | null>(null);
@@ -1269,19 +1265,9 @@
     </div>
   </section>
 
-  <section data-test="gallery-trackrow">
-    {@render head('TrackRow · KeyValue', 'To-do and Library rows until phase 2 re-bases TrackRow on ListRow (§7)')}
+  <section data-test="gallery-keyvalue">
+    {@render head('KeyValue', 'A panel\'s facts, one per row: the name on the left, the value on an aligned column')}
     <div class="col w640">
-      <Surface kind="list">
-        <TrackRow track={lossless} selected={selected === 't1'} onclick={() => (selected = 't1')} />
-        <TrackRow track={weak} detail="matches exactly, cues stay" selected={selected === 't2'} onclick={() => (selected = 't2')} />
-        <TrackRow track={good} showFolder onclick={() => (selected = good.track_id)} selected={selected === good.track_id}>
-          {#snippet trailing()}<Button size="sm">Hide</Button>{/snippet}
-        </TrackRow>
-        <TrackRow track={fakeQ} detail="FAKE · 16.0 kHz" />
-        <TrackRow track={missing} detail="next try in 5 days" />
-        <TrackRow track={{ ...lossless, track_id: 'x', in_playlists: false }} dim showFolder detail="not in a playlist" />
-      </Surface>
       <Surface label="KeyValue">
         <KeyValue k="Source" v="Qobuz FLAC · verified lossless" />
         <KeyValue k="Source" sub="exact Qobuz track"><ExternalLink href="https://open.qobuz.com/track/112358" label="Qobuz" />{' · FLAC'}</KeyValue>
@@ -1300,7 +1286,6 @@
     {@render head('Long text', 'Every line ends in "…" or wraps inside its block, never past it (640 px column)')}
     <div class="long" data-test="long-text">
       <PageHeader title="Hard_Bounce_Extended_Afterhour_Selection_2026" sub="1,204 tracks · 82 % lossless · 3 not in a playlist">{#snippet actions()}<Button size="sm">Read now</Button>{/snippet}</PageHeader>
-      <TrackRow track={{ ...weak, artist: 'Dr. Peacock, Sefa, Partyraiser & The Very Long Featured Artist', title: 'Never Stop Raving (Extended Festival Anthem Remix 2026)' }} showFolder detail="matches exactly, cues stay" />
       <KeyValue k="File" v="Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock, Sefa, Partyraiser - Never Stop Raving (Extended Festival Anthem Remix 2026).aiff" />
       <Surface label="Never Stop Raving (Extended Festival Anthem Remix 2026) by Dr. Peacock and friends" summary="1,204 not found"><p>Body.</p></Surface>
       <ProblemCard kind="failed" said={GALLERY_LONG_FAILURE.said} />
@@ -1618,51 +1603,6 @@
       <DropZone trackName="Armin Hermann – Get Naughty" error="macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in System Settings → Privacy & Security → Files and Folders." />
     </div>
   </section>
-
-  <!-- ─── outdated (outdated.ts) ─── -->
-
-  <section data-test="gallery-outdated">
-    {@render head('Outdated', 'Don\'t use in redesigned pages: outdated.ts lists them and a test fails a redesigned page that imports one; deleted when phase 2 ends (§7)')}
-    <Surface tone="warn" label="Don't use in redesigned pages">
-      <div class="outlist">
-        <span class="cap">blocks</span><span class="mono">{OUTDATED.join(' · ')}</span>
-        <span class="cap">variant</span><span class="mono">Button variant="ghost" (= secondary; use secondary or link)</span>
-        <span class="cap">tokens</span><span class="mono">{OUTDATED_TOKENS.join(' · ')}</span>
-      </div>
-    </Surface>
-    <div class="spec">
-      <span class="cap">Button ghost</span><div class="row"><Button variant="ghost">Ghost</Button><Button variant="ghost" size="sm">Ghost small</Button></div>
-      <span class="cap">Chip · ChipGroup</span>
-      <div class="col">
-        <div class="row"><Chip label="Off" count={12} /><Chip label="On" count={4} active /><Chip label="Zero" count={0} />
-          <Chip label="Weak" count={7} quality="weak" /><Chip label="Lossless" quality="lossless" /></div>
-        <ChipGroup value={chip} onchange={(k) => (chip = k)} options={[{ key: 'all', label: 'All', count: 23 },
-          { key: 'weak', label: 'Weak', count: 7, quality: 'weak' }, { key: 'fake', label: 'Fake', count: 0, quality: 'fake' }]} />
-        <ChipGroup value={chip} onchange={(k) => (chip = k)} hideZero options={[{ key: 'all', label: 'All (zero hidden)', count: 23 },
-          { key: 'weak', label: 'Weak', count: 7, quality: 'weak' }, { key: 'fake', label: 'Fake', count: 0, quality: 'fake' }]} />
-      </div>
-      <span class="cap">Card</span>
-      <div class="grid3">
-        <Card label="Default" title="Hairline card">Body text.{#snippet footer()}<Button size="sm">Action</Button>{/snippet}</Card>
-        <Card label="Accent" title="Ready to sync" tone="accent">{#snippet header()}<Badge tone="accent" text="12" />{/snippet}Accent outline.</Card>
-        <Card label="Problem" title="Needs you" tone="problem">Red outline.</Card>
-      </div>
-      <span class="cap">Tile</span>
-      <div class="row">
-        <Tile label="Lossless" value="74 %" sub="226 of 306 tracks"><QualityBar by_quality={BY_Q} /></Tile>
-        <Tile label="Qobuz today" value={37} unit="of 80" sub="60 + 20 carried over"><ProgressBar value={0.46} /></Tile>
-        <Tile label="Loading" value={null} loading />
-        <Tile label="Still to load" value={null} sub="none" />
-      </div>
-      <span class="cap">SectionLabel</span><SectionLabel text="Not found" count={3} hint="nothing usable anywhere" />
-      <span class="cap">SplitView</span>
-      <div class="framebox short">
-        <SplitView>
-          {#snippet main()}<PageHeader title="Hard_Bounce" sub="45 tracks · 82 % lossless" /><SectionLabel text="Not found" count={3} />{/snippet}
-        </SplitView>
-      </div>
-    </div>
-  </section>
 </div>
 
 <style>
@@ -1675,7 +1615,6 @@
   .rule { margin: 0; color: var(--text-muted); font-size: var(--fs-small); }
   .cap { color: var(--text-label); font-size: var(--fs-small); }
   .note { color: var(--text-label); font-size: var(--fs-small); }
-  .mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--fs-small); color: var(--text); }
   .row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
   .row.top { align-items: flex-start; }
   .col { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -1702,7 +1641,6 @@
   .srow { display: flex; align-items: center; min-height: var(--h-row); padding: 0 var(--s-4); }
   .tipcell { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
   .toggle-icon { display: grid; place-items: center; width: 16px; color: var(--text-muted); }
-  .outlist { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: var(--s-2) var(--s-3); }
   .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
   .tbl th { text-align: left; font-weight: 500; color: var(--text-label); padding: var(--s-2) var(--s-4); border-bottom: var(--bw) solid var(--surface-line); }
   .tbl td { padding: var(--s-2) var(--s-4); border-bottom: var(--bw) solid var(--surface-line); color: var(--text); }

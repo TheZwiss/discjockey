@@ -85,7 +85,6 @@
      numbers · 44 the countdown only. --type-scale is read by the rule checker. */
   --fs-label: 11px;  --fs-small: 12px;  --fs-body: 13px;  --fs-title: 17px;  --fs-h1: 22px;
   --fs-stat: 30px;   --fs-huge: 44px;
-  --fs-big: var(--fs-stat);   /* OUTDATED alias, kept until phase 2 ends */
   --type-scale: 11 12 13 17 22 30 44;
   --ls-h1: -.02em;   --ls-stat: -.03em;
   --fw-bold: 700;    --fw-semi: 600;    --fw-medium: 500;   --ls-label: .7px;   /* medium: a stat's unit; uppercase labels */
@@ -93,7 +92,6 @@
      and nav 7. Nested corners are concentric: inner radius = outer − padding (a menu's 12 − 4 → items 8). */
   --r-surface: 12px; --r-ctl: 8px; --r-go: 10px; --r-nav: 7px; --r-icon: 6px;   /* icon box in a toggle row's lead */
   --r-badge: 4px; --r-cover: 4px; --r-art: 8px; --r-pill: 999px;
-  --r-input: 7px; --r-btn: 9px; --r-card: 10px;   /* OUTDATED (design audit A17): use --r-ctl / --r-surface; mapped in phase 2 */
   --bw: 1px; --bw-accent: 1.5px;
   /* space */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
@@ -107,7 +105,6 @@
   /* the panel is narrow below that window width: ListPanelFrame's media query repeats it (a media query can't read a
      var; guards.test.ts keeps the two equal) and the rule checker reads it */
   --content-max: 900px; --content-max-wide: 1200px;
-  --main-w: 660px;   /* OUTDATED (design system §7): only for pages not yet redesigned; use the frames */
   --activity-h: 44px; --banner-h: 36px;
   --foot-edge-h: 2px;   /* the foot's top rows the chrome covers up to its edge: the page's lower edge and the played part */
   /* control heights: controls that sit side by side share one of these */
@@ -139,7 +136,6 @@
   --t-fold-fade-out: 90ms; --t-fold-fade-in: 120ms; --t-fold-rows-in: 150ms;
   --t-fold-exit: 150ms; --t-fold-exit-delay: 50ms;
   --t-slide-in: 240ms; --t-slide-out: 200ms; --t-fade: 150ms;
-  --t-fast: 120ms; --t-med: 220ms;   /* OUTDATED (design audit A15): map each use to a §6 token in phase 2 */
   /* overlays (dialog backdrop, toast shadow): black only; a cover under the countdown is dimmed, its ring track light */
   --backdrop: rgba(0, 0, 0, .72);
   --dim-cover: .35;

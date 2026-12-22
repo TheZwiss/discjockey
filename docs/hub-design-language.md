@@ -12,7 +12,7 @@ What you need, in this order:
 4. For page work: `docs/hub-page-brief.md`, the playbook.
 
 Screenshots sit in `docs/hub-design-language/`. Do shots come from the gallery and the redesigned Sync page. Don't
-shots come from pages phase 2 hasn't redesigned yet (they still break the rules) and from the space mockup. Task 1's
+shots come from pages before their redesign (they still broke the rules) and from the space mockup. Task 1's
 `hub-ui/screenshots/before/` set no longer exists, so where no real example of a break is left, the caption says so.
 
 ---
@@ -199,13 +199,13 @@ and a one-line `Hint` directly under the control it explains.
 
 `Segmented` segments are equal width. When the full labels don't fit, the strip turns **tight** by itself (measured):
 the unchosen segments may shorten to "…", the chosen one keeps its label (capped at half the strip, only while tight). More than `max` (6) options go into "More ▾",
-and the chosen one always stays on the strip. `ChipGroup` is outdated: To-do uses `Segmented` (`max` 5: All and four
+and the chosen one always stays on the strip. To-do uses `Segmented` (`max` 5: All and four
 groups, then More); Library uses it for its quality filter. A strip with only one option (All) is left out.
 
 | Do | Don't |
 |---|---|
 | ![Running sync: the filter is one Segmented strip](hub-design-language/do-filter-segmented.png) | ![To-do at 1100: filter chips wrap onto a second line](hub-design-language/dont-wrapping-filter-chips.png) |
-| The running sync: All · Lossless · Lossy · Problems as one `Segmented` with dots and counts, edge to edge. | To-do at 1100 before its redesign: `ChipGroup` pills wrap onto two lines and stop short of the rows' edge. |
+| The running sync: All · Lossless · Lossy · Problems as one `Segmented` with dots and counts, edge to edge. | To-do at 1100 before its redesign: the old filter pills wrap onto two lines and stop short of the rows' edge. |
 
 ![ToggleGroup in every state](hub-design-language/do-toggle-group.png)
 *Do: gallery, ToggleGroup · ToggleRow. An off row stays readable (`--text-muted`); the switch carries the state.*
@@ -224,8 +224,6 @@ rows have gets a fixed-width slot (`--w-row-action`, 64 px) in every list of the
   min-width, so the checker reads it as its natural size).
 - An action inside a line of text is `Button variant="link"` (Sync's "Download limits →" in the day card), never a
   raw `<a>`: it brings the press dim and the off state.
-- `ghost` is **outdated** (an alias of `secondary`); phase 2 maps each use to `secondary` or `link`. No block uses it
-  any more (ConfirmHost's Cancel is `secondary`), and the guard fails a new one.
 
 ![Buttons](hub-design-language/do-buttons.png)
 *Do: gallery, Button. Don't: no old shot is left; the checker fails a second filled button (`primary`) and a stretched
@@ -285,8 +283,8 @@ Sets"); only its separator is quiet. A part in label grey would read as a dimmed
 
 | Do | Don't |
 |---|---|
-| ![Surface: card, list, table, tones](hub-design-language/do-surface.png) | ![The outdated blocks: hairline Card, Tile, SectionLabel, Chips](hub-design-language/dont-outdated-blocks.png) |
-| Gallery, Surface: `card`, `list` (with header, `bulk`, `foldable`, `sticky`), `table`, and the tones. | Gallery, Outdated: the old hairline `Card`, `Tile`, `SectionLabel` and `Chip`s. Don't use them in a redesigned page. |
+| ![Surface: card, list, table, tones](hub-design-language/do-surface.png) | No shot: the hairline blocks it replaced are deleted. |
+| Gallery, Surface: `card`, `list` (with header, `bulk`, `foldable`, `sticky`), `table`, and the tones. | A bordered box of your own, or a title floating on the page. |
 
 ---
 
@@ -463,12 +461,11 @@ every width, in a 26 px slot before ⊘ (⊘'s place kept on rows that can't hav
 beside it below 680 px list width; What to do shows the same icons beside the kinds' names, so the panel is its legend
 (decision log 2026-11-06).
 
-The gallery's "Other components" (WriteButton, Badge, Cover, TrackRow, fields (CopyCode and SecretField have their own
+The gallery's "Other components" (WriteButton, Badge, Cover, fields (CopyCode and SecretField have their own
 sections), Banner, Dialog, Ring, Spectrum, player,
 DropZone) are shared and in use, not reworked yet (`Banner` sets `data-banner` on its root, so its status sentence counts as a container for the loose-text rule, and its text wraps inside the frame, never clips); phase 2 reworks each with its page. `Ring mark` is a 2 px ring
 with nothing inside, round a glyph (the rail's running sync): decorative (the glyph's Tip says it), its arc at the
-live pace. To-do no longer uses `TrackRow`
-(its rows are `ListRow`s) and Library's table has its own cells, so `TrackRow` is in no page any more. A round icon button that isn't a `Button` (`PlayButton`,
+live pace. A round icon button that isn't a `Button` (`PlayButton`,
 the Wrong song dialog's preview, a playable `Cover`) states its size as `min-width`, so the checker reads it as
 natural. `Cover` with `onplay` is a track's play button (Library's rows): ▶ over it while hovered or while `hint` (its
 row is hovered), ❚❚ while `playing` (on `--cover-scrim`), a click plays or pauses; it stays out of the tab order,
@@ -482,24 +479,13 @@ with no badge yet, as words in the badge's place: no outline, the muted grey at 
 `Badge tip` puts the house Tip on the badge itself (what a word means, every name behind "+n"), `test` its data-test.
 
 **The rendered check's attributes.** Blocks write what the page passed them, for the rendered check (§7): `data-tone`
-(Badge, Banner, Card, Hint, NoteCard, NumberedSteps, ProgressBar, Ring, SecretField, StatusMark, Surface, Tile),
-`data-dim` (Chip, ServiceMark, ListRow `off`), `data-list` (`Surface kind="list"`, OutcomeList), `data-item` (ListRow
+(Badge, Banner, Card, Hint, NoteCard, NumberedSteps, ProgressBar, Ring, SecretField, StatusMark, Surface),
+`data-dim` (ServiceMark, ListRow `off`), `data-list` (`Surface kind="list"`, OutcomeList), `data-item` (ListRow
 `item`), `data-sort-view` (Surface `sortView`). A prop the page did not pass writes nothing: a block's default look is
 no tone the page chose (`$derived(toneProp ?? default)` keeps the look). `data-badge` is reserved for a block that shows
 a payload's badge value (none yet: TrackHead's badge is the page's own Badge, SourceLadder's rungs are fixed). Pages
 never write them (`lib/guards.ts`); the two folder notes (Settings › Folders, Setup's existing-library step) keep a
 hand-written `data-tone` until phase 6 (`MARKER_EXCEPTIONS`).
-
-**Outdated** (listed in `hub-ui/src/lib/outdated.ts`; deleted when phase 2 ends). `src/lib/outdated.test.ts` fails when
-a redesigned page's folder, or any block or frame it can render (`lib/components`, `lib/frames`), imports an outdated
-block, reads an outdated token or uses `ghost`. Imports count named, aliased and direct-path ones, either quote
-(`lib/guards.ts`). Its list of allowed exceptions is empty since To-do's pass moved `UpgradeCard` onto `Surface`; a
-block that needs a stay is listed there with its reason, and the test fails if a redesigned page imports it:
-- Blocks: `SplitView` (→ `ListPanelFrame`), `Chip`, `ChipGroup` (→ `ToggleGroup` or `Segmented`), `Tile`
-  (→ `StatCard`), `Card` (→ `Surface`), `SectionLabel` (→ a Surface label).
-- Button `ghost` (→ `secondary` or `link`).
-- Tokens: `--main-w`, `--fs-big` (→ `--fs-stat`), `--t-fast`, `--t-med` (→ `--t-press` / `--t-state` / `--t-value` /
-  `--t-live`), `--r-input`, `--r-btn`, `--r-card` (→ `--r-ctl` / `--r-surface`). (`--row-h` went with Library's pass: nothing used it.)
 
 ---
 
@@ -583,7 +569,7 @@ the same jobs, and a gallery shot (`[data-catalogue]`) never counts for a screen
 only · D to delete · U unmounted`. The fix is a shot that reaches it (a `shots.json` entry, with a `width` when only
 another size shows it); never list a screen component as gallery-only. Two lists in the plugin name the exceptions, each
 entry with its why: `GALLERY_ONLY` for a block no screen imports that the gallery shows on purpose (the gallery must
-still mount it), `TO_DELETE` for a component a later group deletes. An entry a screen shot mounts, or whose file is
+still mount it), `TO_DELETE` for a component a later group deletes (both lists are empty now). An entry a screen shot mounts, or whose file is
 gone, fails too: drop it.
 
 **The `reads` rule** (`scripts/logic/reads.mjs`) asks what the bridge did for a shot. Every entry of a `shots.json`
@@ -1473,3 +1459,7 @@ before reopening anything. New system-level decisions from phase 2 on go here, n
   breaks nowhere and gives way in its middle when it is wider than the zone (the end, ".wav", stays). Why: a name without spaces
   ("Artist_-_Title_(Extended_Mix).wav") ran out of the dashed box at 1100, and a name may be cut only in its middle. Seen:
   `todo-drop-add` at 1100.
+- **2026-12-22 · The outdated blocks are gone.** `TrackRow`, `SectionLabel`, `PageStub`, `Card`, `Chip`, `ChipGroup`,
+  `Tile`, `SplitView`, Button's `ghost` and the tokens only they read (`--main-w`, `--fs-big`, `--t-fast`, `--t-med`,
+  `--r-input`, `--r-btn`, `--r-card`) are deleted, with `outdated.ts` and its guard. Why: every page is redesigned, so
+  nothing may use them and there is nothing left to guard. Seen: gallery (the Outdated section and `TrackRow` left it).

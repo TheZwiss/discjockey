@@ -19,7 +19,6 @@
   // (the Now playing row), its glyph 12 px. `tip` gives an icon button the house tooltip (`Tip`: its name and
   // shortcut as a key cap, Library's details toggle) in place of a native `title`.
   // Press: buttons scale (.98, small and icon .97); a link dims instead, so text inside a sentence or row doesn't shrink.
-  // OUTDATED: `ghost` is an alias of `secondary` since look 2; phase 2 maps each use to `secondary` or `link`.
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Spinner from './Spinner.svelte';
@@ -28,7 +27,7 @@
   import { tip as tipAction, type TipParams } from './tip';
 
   type Props = Omit<HTMLButtonAttributes, 'disabled' | 'onclick' | 'type' | 'title'> & {
-    variant?: 'primary' | 'filled' | 'secondary' | 'ghost' | 'danger' | 'link' | 'icon'; size?: 'md' | 'sm' | 'xs';
+    variant?: 'primary' | 'filled' | 'secondary' | 'danger' | 'link' | 'icon'; size?: 'md' | 'sm' | 'xs';
     disabled?: boolean; busy?: boolean; busyLabel?: string; title?: string;
     onclick?: (e: MouseEvent) => void; type?: 'button' | 'submit'; wide?: boolean; href?: string;
     children?: Snippet; icon?: Snippet; muted?: boolean; destructive?: boolean; pressed?: boolean; tip?: TipParams;
@@ -89,7 +88,7 @@
      so the global press rule in base.css doesn't cut the state transitions while pressed. */
   .btn:active:not(.off) { transform: scale(.98); transition: var(--btn-motion); }
   .sm:active:not(.off), .icon:active:not(.off) { transform: scale(.97); }
-  .secondary:hover:not(.off), .ghost:hover:not(.off) { background: var(--ctl-hover); color: var(--text); }
+  .secondary:hover:not(.off) { background: var(--ctl-hover); color: var(--text); }
   .primary { border-color: var(--accent); background: transparent; color: var(--accent-text); font-weight: var(--fw-bold); }
   .primary:hover:not(.off) { border-color: var(--accent-text); }
   /* the screen's one main action (Start sync) */

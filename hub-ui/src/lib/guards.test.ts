@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { FULL_W, NARROW_BELOW, RAIL_W } from './stores/chrome';
-import { blockEdgeBlanks, handWrittenMarkers, importedBlocks, MARKER_EXCEPTIONS, outdatedBlocksIn, outdatedTokensIn, unexcusedMarkers, usesGhost } from './guards';
+import { blockEdgeBlanks, handWrittenMarkers, MARKER_EXCEPTIONS, unexcusedMarkers } from './guards';
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f);
@@ -10,25 +10,6 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 });
 
 describe('the guards on source fixtures', () => {
-  it('importedBlocks: named, aliased, type, index and direct-path imports, either quote', () => {
-    expect(importedBlocks(`import { Button, Card as Box, type Bulk } from '$lib/components';`)).toEqual(['Button', 'Card', 'Bulk']);
-    expect(importedBlocks(`import Card from "$lib/components/Card.svelte";`)).toEqual(['Card']);
-    expect(importedBlocks(`import Chip from './Chip.svelte';\nimport { Tile } from "../components";`)).toEqual(['Tile', 'Chip']);
-    expect(importedBlocks(`import { api } from '$lib/bridge/client';\nimport { Card } from './cards';`)).toEqual([]);
-  });
-  it('outdatedBlocksIn fails an outdated block, passes a current one', () => {
-    expect(outdatedBlocksIn(`import Card from '$lib/components/Card.svelte';`)).toEqual(['Card']);
-    expect(outdatedBlocksIn(`import { Surface } from '$lib/components';`)).toEqual([]);
-  });
-  it('outdatedTokensIn fails an outdated token (also with a fallback), passes a current one', () => {
-    expect(outdatedTokensIn(`.a { border-radius: var(--r-card); transition: opacity var(--t-fast, 120ms); }`)).toEqual(['--t-fast', '--r-card']);
-    expect(outdatedTokensIn(`.a { border-radius: var(--r-surface); font-size: var(--fs-bigger); }`)).toEqual([]);
-  });
-  it('usesGhost fails the ghost variant, passes the others', () => {
-    expect(usesGhost(`<Button variant="ghost">Cancel</Button>`)).toBe(true);
-    expect(usesGhost(`const b = { variant: 'ghost' };`)).toBe(true);
-    expect(usesGhost(`<Button variant="secondary">Cancel</Button> <!-- not a ghost -->`)).toBe(false);
-  });
   it('handWrittenMarkers fails a marker written in markup, passes one read in a selector', () => {
     expect(handWrittenMarkers(`<p class="err" data-note="problem">x</p><div data-banner data-surface={k} data-panel-foot>`))
       .toEqual(['data-note', 'data-banner', 'data-surface', 'data-panel-foot']);
