@@ -6,6 +6,7 @@
   import { tick } from 'svelte';
   import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
   import { isTight, splitOptions, tabStop, type SegOption } from './segmentedModel';
+  import { withCount } from '../format';
 
   let { options, value, onchange, label, max = 6, test }:
     { options: SegOption<K>[]; value: K; onchange: (k: K) => void; label: string; max?: number; test?: string } =
@@ -14,7 +15,6 @@
   const split = $derived(splitOptions(options, value, max));
   const stop = $derived(tabStop(split.shown, value));   // the chosen segment, or the first when none is chosen
   const sub = (suffix: string) => (test ? `${test}-${suffix}` : undefined);
-  const withCount = (o: SegOption<K>) => (o.count === undefined || o.count === null ? o.label : `${o.label} · ${o.count}`);
 
   let strip: HTMLDivElement | undefined = $state();
   let radios: HTMLDivElement | undefined = $state();
@@ -42,7 +42,7 @@
   let menu = $state<{ x: number; y: number; keyboard: boolean } | null>(null);
   let moreBtn: HTMLButtonElement | undefined = $state();
   const menuItems = $derived<MenuItem[]>(split.more.map((o) => ({
-    label: withCount(o), test: sub(o.key), onpick: () => { menu = null; void choose(o.key); },
+    label: withCount(o.label, o.count), test: sub(o.key), onpick: () => { menu = null; void choose(o.key); },
   })));
 
   async function choose(k: K) {

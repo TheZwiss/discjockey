@@ -115,6 +115,14 @@ export function clock(iso: string | null | undefined): string {
   const d = iso ? parse(iso) : null;
   return d ? `${two(d.getHours())}:${two(d.getMinutes())}` : NONE;
 }
+/** A label with its count, "Weak · 7"; a count that wasn't sent leaves the label alone (Segmented's More menu). */
+export function withCount(label: string, count: number | null | undefined): string {
+  return count === null || count === undefined ? label : `${label} · ${count}`;
+}
+/** A value as a card shows it: "—" for one that wasn't sent (null or an empty text). */
+export function orDash(value: string | number | null | undefined): string {
+  return value === null || value === undefined || value === '' ? NONE : String(value);
+}
 /** A count with thousands separators: 5318 → "5,318" (the app's numbers are English). */
 export function count(n: number): string {
   return n.toLocaleString('en-US');

@@ -49,7 +49,7 @@
   {:else if !spectrum || noFile}
     <div class="msg" data-test="spectrum-empty">{away ?? 'No file yet'}</div>
   {:else}
-    <canvas bind:this={canvas} aria-label="Spectrum{cut ? `, cut off at ${khz(spectrum.cutoff_hz)}` : ''}"></canvas>
+    <canvas bind:this={canvas} aria-label="Spectrum{cut ? ', cut off at ' : ''}{cut ? khz(spectrum.cutoff_hz) : ''}"></canvas>
     {#if cut !== null}
       <div class="cut" style:bottom="{cut * 100}%"></div>
       <!-- near the top the label goes below the line; above it, it would be cut off by the frame -->

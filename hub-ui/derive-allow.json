@@ -74,9 +74,8 @@
    "file": "src/lib/components/Badge.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: whether the \"+n\" part is drawn beside the name: not at a sent count of 0"
   },
   {
    "file": "src/lib/components/Button.svelte",
@@ -89,17 +88,15 @@
    "file": "src/lib/components/Button.svelte",
    "at": "off",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "§8.2 loading: a button is off while its caller says so or while its own click still runs"
   },
   {
    "file": "src/lib/components/Button.svelte",
    "at": "template",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: attributes of the fixed look the page picked (the variant)"
   },
   {
    "file": "src/lib/components/ChoiceGroup.svelte",
@@ -193,17 +190,15 @@
    "file": "src/lib/components/Cover.svelte",
    "at": "pair",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the colours of a placeholder picture, picked from the seed; they say nothing"
   },
   {
    "file": "src/lib/components/Cover.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: Play or Pause follows the player; the track's name is the one passed"
   },
   {
    "file": "src/lib/components/DeltaBar.svelte",
@@ -233,7 +228,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/components/FolderField.svelte",
@@ -268,9 +263,8 @@
    "file": "src/lib/components/ListSection.svelte",
    "at": "foldTip",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: Hide or Show of the section that is open or closed now"
   },
   {
    "file": "src/lib/components/ListSection.svelte",
@@ -278,14 +272,6 @@
    "count": 1,
    "reason": "open_panel",
    "why": "§9.1 which fold is open"
-  },
-  {
-   "file": "src/lib/components/ListSection.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/components/MiniPlayer.svelte",
@@ -340,9 +326,8 @@
    "file": "src/lib/components/NoteCard.svelte",
    "at": "template",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the icon and frame of the tone the page passed"
   },
   {
    "file": "src/lib/components/PageHeader.svelte",
@@ -484,33 +469,22 @@
    "file": "src/lib/components/Segmented.svelte",
    "at": "menuItems",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the segments that did not fit, as the items of the open More menu"
   },
   {
    "file": "src/lib/components/Segmented.svelte",
    "at": "sub",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: names the strip's parts for the tests; no fact"
   },
   {
    "file": "src/lib/components/Segmented.svelte",
    "at": "template",
    "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/Segmented.svelte",
-   "at": "withCount",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: chosen segment and tab stop; the rest is the strip's drawing (More, no dot at a sent count of 0)"
   },
   {
    "file": "src/lib/components/ServiceMark.svelte",
@@ -573,9 +547,8 @@
    "file": "src/lib/components/Spectrum.svelte",
    "at": "cut",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the height of the cutoff line on the picture, a share of its frequency range"
   },
   {
    "file": "src/lib/components/Spectrum.svelte",
@@ -583,22 +556,6 @@
    "count": 5,
    "reason": "layout",
    "why": "§9.1 geometry: drawing the spectrum image"
-  },
-  {
-   "file": "src/lib/components/Spectrum.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/StatCard.svelte",
-   "at": "shown",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/components/StatusMark.svelte",
@@ -620,9 +577,8 @@
    "file": "src/lib/components/Surface.svelte",
    "at": "hasHead",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: whether a head row is drawn: any head slot filled"
   },
   {
    "file": "src/lib/components/Surface.svelte",
@@ -2467,9 +2423,8 @@
    "file": "src/lib/shell/Foot.svelte",
    "at": "template",
    "count": 11,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: the foot draws the player: position, buttons, tooltip"
   },
   {
    "file": "src/lib/shell/NowPlayingRow.svelte",
@@ -2789,25 +2744,22 @@
    "file": "src/lib/shell/footModel.ts",
    "at": "footPlayer",
    "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: the player's state as the foot shows it"
   },
   {
    "file": "src/lib/shell/footModel.ts",
    "at": "footShape",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: whether the foot shows the player, a sync or neither"
   },
   {
    "file": "src/lib/shell/footModel.ts",
    "at": "rowShown",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: whether the hidden player's row shows"
   },
   {
    "file": "src/lib/shell/sidebarModel.ts",

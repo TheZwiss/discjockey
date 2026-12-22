@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
 import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
-  qualityWords, runIdFromReport, runWhen, upgradeLabel, headLine } from './format';
+  qualityWords, runIdFromReport, runWhen, upgradeLabel, headLine, orDash, withCount } from './format';
 
 describe('format', () => {
   it('estimate: one time format for every estimate (spec §11)', () => {
@@ -246,5 +246,28 @@ describe('headLine', () => {
     expect(headLine('Lio Sander', 268, 'Hard_Bounce')).toBe('Lio Sander · 4:28 · Hard_Bounce');
     expect(headLine('Lio Sander', null, 'Hard_Bounce')).toBe('Lio Sander · Hard_Bounce');
     expect(headLine('', 268, '')).toBe('4:28');
+  });
+});
+
+describe('withCount', () => {
+  it('joins a label and its count with a dot, a count of 0 included', () => {
+    expect(withCount('Weak', 7)).toBe('Weak · 7');
+    expect(withCount('Fake', 0)).toBe('Fake · 0');
+  });
+  it('leaves the label alone when no count was sent', () => {
+    expect(withCount('All', undefined)).toBe('All');
+    expect(withCount('All', null)).toBe('All');
+  });
+});
+
+describe('orDash', () => {
+  it('shows a sent value as it is, 0 included', () => {
+    expect(orDash(0)).toBe('0');
+    expect(orDash('74 %')).toBe('74 %');
+  });
+  it('shows a dash for a value that was not sent', () => {
+    expect(orDash(null)).toBe('—');
+    expect(orDash(undefined)).toBe('—');
+    expect(orDash('')).toBe('—');
   });
 });

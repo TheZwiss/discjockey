@@ -8,13 +8,14 @@
   import type { Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
   import Surface from './Surface.svelte';
+  import { orDash } from '../format';
 
   type Props = Omit<HTMLAttributes<HTMLElement>, 'children'> & {
     value: string | number | null; unit?: string; label: string; children?: Snippet; valueTest?: string;
     wrap?: boolean;
   };
   let { value, unit, label, children, valueTest, wrap = false, class: className, ...rest }: Props = $props();
-  const shown = $derived(value === null || value === undefined || value === '' ? '—' : String(value));
+  const shown = $derived(orDash(value));
 </script>
 
 <Surface {...rest} class="stat-card {className ?? ''}">
