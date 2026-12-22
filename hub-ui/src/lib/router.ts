@@ -70,6 +70,10 @@ export function buildHash(pattern: string, params: Record<string, string> = {},
   const qs = q.toString();
   return `#${path}${qs ? `?${qs}` : ''}`;
 }
+/** Download limits for one service (an account state with `href_kind` `limits` links here): `#/limits/youtube`. */
+export function limitsRoute(service: string): string {
+  return buildHash('/limits/:service', { service });
+}
 /** href('/todo?filter=weak') → '#/todo?filter=weak' */
 export function href(path: string): string {
   return path.startsWith('#') ? path : `#${path.startsWith('/') ? path : `/${path}`}`;

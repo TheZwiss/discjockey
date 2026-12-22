@@ -7,7 +7,7 @@
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
-  import { PROBLEM_KINDS, type JobSnap, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
+  import { PROBLEM_KINDS, type JobSnap, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
   import { signInOffer, withOffers, withWords, type DownloadsFacts } from '../bridge/fake/accountWords';
   import { folderCheckLine, folderTexts, importView, type FolderFacts, type UnreadableFacts } from '../bridge/fake/importWords';
@@ -159,13 +159,22 @@
   const gDl = (o: Partial<DownloadsFacts> = {}): DownloadsView => withWords({ qobuz: { state: 'on', tracks: 412,
     last_check: { ok: true, problem: null, kbps: null, at: checkedAt } }, youtube: gAcc(), soundcloud: gAcc(),
     library: { lossless: 412, account: 0, free: 31 }, ...o }, dateOnly(now));
-  const G_LOGINS: FindLogins = withOffers('youtube', [
+  const G_BROWSERS: LoginBrowser[] = [
     { id: 'chrome', name: 'Chrome', default: true, readable: true, problem: null,
       profiles: [{ id: 'Default', name: 'Person 1', signed_in: false }, { id: 'Profile 2', name: 'DJ', signed_in: true }] },
     { id: 'firefox', name: 'Firefox', default: false, readable: true, problem: null,
       profiles: [{ id: 'abc.default', name: 'default', signed_in: false }] },
     { id: 'safari', name: 'Safari', default: false, readable: false, problem: 'no_access',
-      profiles: [{ id: null, name: 'Safari', signed_in: false }] }]);
+      profiles: [{ id: null, name: 'Safari', signed_in: false }] }];
+  type LoginService = 'youtube' | 'soundcloud';
+  // every offer and menu entry carries its own service's words, so each panel gets the ones made for its service
+  const gLogins = (service: LoginService): FindLogins => withOffers(service, G_BROWSERS);
+  const gOffers = (service: LoginService) => ({
+    found: gLogins(service).offer,
+    none: withOffers(service, G_BROWSERS.filter((b) => b.id !== 'safari')
+      .map((b) => ({ ...b, profiles: b.profiles.map((p) => ({ ...p, signed_in: false })) }))).offer,
+    safari: withOffers(service, G_BROWSERS.filter((b) => b.id === 'safari')).offer,
+    waiting: signInOffer(service, 'waiting', 'chrome', 'Chrome') });
   let accAsked = $state('');
   const said = (what: string) => async () => { accAsked = what; };
   const G_ACTIONS: AccountActions = {
@@ -179,11 +188,11 @@
   const ytOn = gAcc({ state: 'on', browser: 'chrome', browser_name: 'Chrome', profile: 'Profile 2', profile_name: 'DJ',
     last_check: { ok: true, problem: null, kbps: 256, at: checkedAt }, tracks: 12 });
   // the offers as the engine sends them: found in Chrome (DJ), no login in Chrome or Firefox, Safari kept shut
-  const found: PanelPhase = G_LOGINS.offer;
-  const noneChrome: PanelPhase = withOffers('youtube', G_LOGINS.browsers.filter((b) => b.id !== 'safari')
-    .map((b) => ({ ...b, profiles: b.profiles.map((p) => ({ ...p, signed_in: false })) }))).offer;
-  const safariShut: PanelPhase = withOffers('youtube', G_LOGINS.browsers.filter((b) => b.id === 'safari')).offer;
-  const waitingChrome = signInOffer('youtube', 'waiting', 'chrome', 'Chrome');
+  const ytOffers = gOffers('youtube');
+  const found: PanelPhase = ytOffers.found;
+  const noneChrome: PanelPhase = ytOffers.none;
+  const safariShut: PanelPhase = ytOffers.safari;
+  const waitingChrome = ytOffers.waiting;
   const qOff = { state: 'off' as const, last_check: null, tracks: 0 };
   const ACCOUNT_PANELS: { key: string; cap: string; service: Service; d: DownloadsView | null; phase: PanelPhase;
     why?: string; steps?: boolean; busy?: boolean }[] = [
@@ -211,7 +220,7 @@
       why: 'A sync is running in the terminal.' },
     { key: 'error', cap: 'looking failed → Retry', service: 'youtube', d: gDl(),
       phase: { kind: 'error', message: "Discjockey couldn't look at your browsers. Try again." } },
-    { key: 'soundcloud', cap: 'SoundCloud · no login in Chrome or Firefox', service: 'soundcloud', d: gDl(), phase: noneChrome },
+    { key: 'soundcloud', cap: 'SoundCloud · no login in Chrome or Firefox', service: 'soundcloud', d: gDl(), phase: gOffers('soundcloud').none },
     { key: 'qobuz-form', cap: 'Qobuz · sign in', service: 'qobuz', d: gDl({ qobuz: qOff }), phase: { kind: 'form' } },
     { key: 'qobuz-steps', cap: 'Qobuz · Google, Apple or Facebook: the steps', service: 'qobuz', d: gDl({ qobuz: qOff }),
       phase: { kind: 'form' }, steps: true },
@@ -338,8 +347,8 @@
   let folded = $state(false);
   // the sortable table demo (Surface `columns` + SortHeader) and the playable cover
   let gSort = $state<{ col: 'track' | 'length'; desc: boolean }>({ col: 'track', desc: false });
-  const gFolder = (o: Partial<FolderCheck>): FolderCheck => {
-    const c = { path: '', exists: true, usable: true, problem: null, kind: 'empty' as FolderCheck['kind'], message: null, path_text: '', needs_yes: false, confirm: null, ...o };
+  const gFolder = (path_text: string, o: Partial<FolderCheck> = {}): FolderCheck => {
+    const c = { path: '', exists: true, usable: true, problem: null, kind: 'empty' as FolderCheck['kind'], message: null, path_text, needs_yes: false, confirm: null, ...o };
     return { ...c, ...folderCheckLine(c) };  // the line the engine says (the fake's copy of views.folder_line)
   };
   const gSortBy = (col: 'track' | 'length') => { gSort = { col, desc: gSort.col === col ? !gSort.desc : false }; };
@@ -932,7 +941,7 @@
       {#each ACCOUNT_PANELS as p (p.key)}
         <div class="col tight"><span class="cap w320">{p.cap}</span>
           <div class="panelbox" style="height: 600px">
-            <AccountPanel service={p.service} downloads={p.d} phase={p.phase} actions={G_ACTIONS} logins={G_LOGINS}
+            <AccountPanel service={p.service} downloads={p.d} phase={p.phase} actions={G_ACTIONS} logins={p.service === 'qobuz' ? null : gLogins(p.service)}
               disabledWhy={p.why ?? null} busy={p.busy} bind:stepsOpen={accSteps[p.key]} test="g-acc-{p.key}" />
           </div>
         </div>
@@ -942,10 +951,10 @@
     <div class="col w520" data-test="g-acc-compact">
       <AccountPanel compact filled service="qobuz" downloads={gDl({ qobuz: qOff })} phase={{ kind: 'form' }} actions={G_ACTIONS}
         test="g-acc-c-qobuz" />
-      <AccountPanel compact service="youtube" downloads={gDl({ qobuz: qOff })} phase={found} actions={G_ACTIONS} logins={G_LOGINS}
+      <AccountPanel compact service="youtube" downloads={gDl({ qobuz: qOff })} phase={found} actions={G_ACTIONS} logins={gLogins('youtube')}
         test="g-acc-c-youtube" />
       <AccountPanel compact service="soundcloud" downloads={gDl({ soundcloud: { ...ytOn } })} phase={{ kind: 'working' }}
-        actions={G_ACTIONS} logins={G_LOGINS} test="g-acc-c-soundcloud" />
+        actions={G_ACTIONS} logins={gLogins('soundcloud')} test="g-acc-c-soundcloud" />
     </div>
     <span class="cap" data-test="g-acc-asked">{accAsked ? `asked: ${accAsked}` : 'the buttons say here what they asked the flow for'}</span>
   </section>
@@ -1382,21 +1391,21 @@
     {@render head('FolderField', "A folder is chosen with the Mac's dialog, never typed: where it is, Choose… beside it, and one line on what is there")}
     <div class="grid3">
       <FolderField path={null} onchoose={() => {}} filled test="g-folder-none" />
-      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ path_text: '~/Music/Discjockey', exists: false, kind: 'new' })} onchoose={() => {}} test="g-folder-new" />
-      <FolderField path="/Users/you/Music/DJ Sets" check={gFolder({ path_text: '~/Music/DJ Sets', kind: 'empty' })} onchoose={() => {}} test="g-folder-empty" />
-      <FolderField path="/Volumes/DJ SSD/Discjockey" check={gFolder({ kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-library" />
-      <FolderField path="/Users/you/Music" check={gFolder({ path_text: '~/Music', kind: 'other_files' })} onchoose={() => {}} test="g-folder-other" />
-      <FolderField path="/Users/you" check={gFolder({ path_text: '~', usable: false, problem: 'system_folder', kind: null, message: 'That folder belongs to macOS or holds your whole home folder. Choose a folder just for your music, such as Music/Discjockey.' })} onchoose={() => {}} test="g-folder-problem" />
-      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ path_text: '~/Music/Discjockey', kind: 'empty' })} onchoose={() => {}} busy test="g-folder-busy" />
+      <FolderField path="/Users/you/Music/Discjockey" check={gFolder('~/Music/Discjockey', { exists: false, kind: 'new' })} onchoose={() => {}} test="g-folder-new" />
+      <FolderField path="/Users/you/Music/DJ Sets" check={gFolder('~/Music/DJ Sets', { kind: 'empty' })} onchoose={() => {}} test="g-folder-empty" />
+      <FolderField path="/Volumes/DJ SSD/Discjockey" check={gFolder('/Volumes/DJ SSD/Discjockey', { kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-library" />
+      <FolderField path="/Users/you/Music" check={gFolder('~/Music', { kind: 'other_files' })} onchoose={() => {}} test="g-folder-other" />
+      <FolderField path="/Users/you" check={gFolder('~', { usable: false, problem: 'system_folder', kind: null, message: 'That folder belongs to macOS or holds your whole home folder. Choose a folder just for your music, such as Music/Discjockey.' })} onchoose={() => {}} test="g-folder-problem" />
+      <FolderField path="/Users/you/Music/Discjockey" check={gFolder('~/Music/Discjockey', { kind: 'empty' })} onchoose={() => {}} busy test="g-folder-busy" />
       <FolderField path="/Users/you/Music/Discjockey" pathText="~/Music/Discjockey" onchoose={() => {}} disabledWhy="A sync is running. Choose a folder when it has finished." test="g-folder-off" />
       <FolderField path="/Volumes/DJ SSD/Discjockey" test="g-folder-shown" />
       <FolderField path="/Users/you/Music/Discjockey" pathText="~/Music/Discjockey" onchoose={() => {}} disabled label="Choose where…" test="g-folder-disabled" />
     </div>
     <div class="w240">
-      <FolderField path="/Users/you/Music/Sets and edits/Discjockey" check={gFolder({ path_text: '~/Music/Sets and edits/Discjockey', kind: 'empty' })} onchoose={() => {}} label="Change…" test="g-folder-narrow" />
+      <FolderField path="/Users/you/Music/Sets and edits/Discjockey" check={gFolder('~/Music/Sets and edits/Discjockey', { kind: 'empty' })} onchoose={() => {}} label="Change…" test="g-folder-narrow" />
     </div>
     <div class="w372">
-      <FolderField path="/Users/you/Music/Sets and edits for the summer season 2026/Discjockey Library" check={gFolder({ path_text: '~/Music/Sets and edits for the summer season 2026/Discjockey Library', kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-long" />
+      <FolderField path="/Users/you/Music/Sets and edits for the summer season 2026/Discjockey Library" check={gFolder('~/Music/Sets and edits for the summer season 2026/Discjockey Library', { kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-long" />
     </div>
   </section>
 

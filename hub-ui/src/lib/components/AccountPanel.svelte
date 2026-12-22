@@ -15,6 +15,7 @@
   // The Qobuz password stays in its element (SecretField) until `actions.qobuzLogin` takes it out (takeSecret).
   import type { DownloadsView, Service } from '../bridge/types';
   import { Panel } from '../frames';
+  import { limitsRoute } from '../router';
   import Button from './Button.svelte';
   import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
   import Hint from './Hint.svelte';
@@ -75,7 +76,7 @@
   // the attempt's own words are the headline, so the problem is said once
   const resultHeads = $derived(phase.kind === 'result' && src?.tone === 'problem');
   // paused or used up for today: where that is explained and can be lifted (`href_kind` `limits`)
-  const limits = $derived(src?.href_kind ? `#/limits/${service}` : null);
+  const limits = $derived(src?.href_kind ? limitsRoute(service) : null);
 
   // ---- Qobuz's fields: the email is no secret; the password stays in its element ----
   let email = $state('');

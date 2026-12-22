@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildHash, go, href, keyTarget, libraryHref, libraryTarget, onRouteChange, parseHash, resolveTarget, setLeaveGuard,
+import { buildHash, go, href, keyTarget, libraryHref, limitsRoute, libraryTarget, onRouteChange, parseHash, resolveTarget, setLeaveGuard,
   settingsFolderHref, targetKey, type LibraryTarget } from './router';
 import { NOT_IN_PLAYLIST } from './bridge/types';
+
+describe('limitsRoute', () => {
+  it.each(['youtube', 'soundcloud', 'qobuz'])('%s resolves to the Download limits page for that service', (service) => {
+    const r = parseHash(limitsRoute(service));
+    expect(r.name).toBe('limits');
+    expect(r.params.service).toBe(service);
+  });
+});
 
 describe('parseHash', () => {
   it.each([

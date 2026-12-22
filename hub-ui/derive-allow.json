@@ -30,13 +30,6 @@
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
-   "at": "limits",
-   "count": 1,
-   "reason": "layout",
-   "why": "§9.1 layout: the Download limits link's route `#/limits/<service>`, built from the sent href_kind and the panel's service"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
    "at": "resultHeads",
    "count": 1,
    "reason": "layout",
@@ -580,10 +573,17 @@
   },
   {
    "file": "src/lib/components/SourceLadder.svelte",
+   "at": "loading",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: the chain is aria-busy until the ladder has loaded"
+  },
+  {
+   "file": "src/lib/components/SourceLadder.svelte",
    "at": "pickable",
    "count": 1,
-   "reason": "layout",
-   "why": "§9.1 layout: rungs are buttons when the page gave an onpick and the ladder has loaded"
+   "reason": "loading",
+   "why": "§9.1 loading: rungs are buttons only once the ladder has loaded (and the page gave an onpick)"
   },
   {
    "file": "src/lib/components/SourceLadder.svelte",
@@ -595,9 +595,9 @@
   {
    "file": "src/lib/components/SourceLadder.svelte",
    "at": "template",
-   "count": 3,
+   "count": 2,
    "reason": "layout",
-   "why": "§9.1 layout: busy while loading; a lit rung's badge shows its quality colour; each fixed chip takes the sent chip of its service"
+   "why": "§9.1 layout: a lit rung's badge shows its quality colour; each fixed chip takes the sent chip of its service"
   },
   {
    "file": "src/lib/components/Spectrum.svelte",
