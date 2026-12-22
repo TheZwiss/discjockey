@@ -26,7 +26,7 @@ import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
-import { failed as fail, jobFinished } from './problemWords';
+import { failed as fail, jobFinished, notConnected } from './problemWords';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
@@ -684,7 +684,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     if (s.syncNeedsQobuz) {
       // a Qobuz line, no Qobuz login: the sync is refused at its start and says which service (JobFinished.service)
       return startJob('sync', null, (finish) => setTimeout(() => finish(false, null, 'not_set_up',
-        'Connect Qobuz first.', 'qobuz'), 600 / speed));
+        notConnected('qobuz'), 'qobuz'), 600 / speed));
     }
     if (!selected.length) {
       return startJob('sync', null, (finish) => setTimeout(() => finish(true, { exit_code: 0, report: '',
@@ -776,7 +776,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const q = /open\.qobuz\.com\/playlist\/(\d+)/.exec(url ?? '');
     if (q) {
       if (s.qobuzNotConnected) {
-        return fail('not_set_up', 'Connect Qobuz first.', 'qobuz');
+        return fail('not_set_up', notConnected('qobuz'), 'qobuz');
       }
       if (s.qobuzUnreadable) return later(700, () => fail('playlist_unreadable', QOBUZ_UNREADABLE, 'qobuz'));
       const name = `Qobuz playlist ${q[1].slice(-4)}`;
@@ -889,7 +889,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (refreshJob) return fail('busy', 'Spotify is being read already.');
       // only a service playlists.txt uses must be logged in (plan stage 3, D1)
       const off = readStatus(s).services.find((x) => !x.connected);
-      if (off) return fail('not_set_up', `Connect ${off.name} first.`, off.service);
+      if (off) return fail('not_set_up', notConnected(off.service), off.service);
       const id = newJobId();
       s.read_status = { ...s.read_status, reading: true, auto_read: s.read_status.auto_read || auto };
       const [, msg] = STREAMS.sync;

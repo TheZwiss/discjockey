@@ -109,7 +109,7 @@ describe('reduceHub', () => {
   });
   it('follows the console: the engine\'s words and what they name, until the holder ends', () => {
     const busy = { type: 'ConsoleBusy' as const, running: true, job: 'job:00000007', kind: 'sync', line: '4 of 60',
-      text: 'Sync running in the Terminal · 4 of 60', where: 'In the Terminal' };
+      text: 'Sync running in the Terminal · 4 of 60', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal · 4 of 60.' };
     const held = reduceHub(EMPTY_HUB, busy);
     expect(held.console_running).toBe(true);
     expect(held.console).toEqual({ job: 'job:00000007', kind: 'sync', line: '4 of 60', text: 'Sync running in the Terminal · 4 of 60',
@@ -117,14 +117,14 @@ describe('reduceHub', () => {
     // another window's job is told as such (the live view says "In another window", not "In the Terminal")
     expect(reduceHub(EMPTY_HUB, { ...busy, text: 'Sync running in another window · 4 of 60', where: 'In another window' }).console?.where)
       .toBe('In another window');
-    const ended = reduceHub(held, { type: 'ConsoleBusy', running: false, job: null, kind: null, line: null, text: null, where: null });
+    const ended = reduceHub(held, { type: 'ConsoleBusy', running: false, job: null, kind: null, line: null, text: null, where: null, sentence_text: null });
     expect([ended.console_running, ended.console]).toEqual([false, null]);
     // a changed line is a new event: the words follow it
     expect(reduceHub(held, { ...busy, line: '5 of 60', text: 'Sync running in the Terminal · 5 of 60' }).console?.text)
       .toBe('Sync running in the Terminal · 5 of 60');
     // a holder with no registry entry (an older Discjockey) names nothing but still has its sentence
     const unnamed = reduceHub(EMPTY_HUB, { type: 'ConsoleBusy', running: true, job: null, kind: null, line: null,
-      text: 'A Discjockey command is running in the Terminal', where: null });
+      text: 'A Discjockey command is running in the Terminal', where: null, sentence_text: 'A Discjockey command is running in the Terminal.' });
     expect([unnamed.console_running, unnamed.console]).toEqual([true, { job: null, kind: null, line: null,
       text: 'A Discjockey command is running in the Terminal', where: null }]);
   });
@@ -144,7 +144,7 @@ describe('readBlockIn: the read is blocked only by a service playlists.txt uses 
   const both = (spotify: boolean, qobuz: boolean): ReadStatus['services'] => [
     { service: 'spotify', name: 'Spotify', connected: spotify }, { service: 'qobuz', name: 'Qobuz', connected: qobuz }];
   const ok: ReadStatus = { read_at: '2026-10-21T10:00:00Z', minutes_ago: 2, problem: null, problem_service: null,
-    message: '', services: both(true, true), lines_changed: false, reading: false, offline: false, auto_read: false };
+    message: '', services: both(true, true), said: null, login_block: null, blocked_text: null, lines_changed: false, reading: false, offline: false, auto_read: false };
   it('is null while nothing is known yet and while every used service is connected', () => {
     expect(readBlockIn(null)).toBeNull();
     expect(readBlockIn(ok)).toBeNull();
@@ -335,7 +335,8 @@ describe('the console state while the hub is read (B2, B4)', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
   const JOB = 'job:00000c0d';
   const busy = (job: string | null, line: string | null) => ({ type: 'ConsoleBusy' as const, running: true, job, kind: 'sync', line,
-    text: `Sync running in the Terminal${line ? ` · ${line}` : ''}`, where: 'In the Terminal' });
+    text: `Sync running in the Terminal${line ? ` · ${line}` : ''}`, where: 'In the Terminal',
+    sentence_text: `Sync running in the Terminal${line ? ` · ${line}` : ''}.` });
   const none = { ok: true, job: null, refresh_running: false, console_running: false, console: null, read_status: null, sign_in: null };
   function bridge(jobStatus: () => Promise<unknown>) {
     (globalThis as any).window = new EventTarget();
@@ -353,7 +354,7 @@ describe('the console state while the hub is read (B2, B4)', () => {
     let reads = 0;
     let named: string | null = null;
     bridge(async () => { reads++; return named ? { ...none, console_running: true, last_sync: { job: named, args: { plan_id: 'plan:1', selected: [] }, ended: null },
-      console: { job: named, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal' } } : none; });
+      console: { job: named, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal.' } } : none; });
     await settle();
     reads = 0;
     named = JOB;
@@ -369,7 +370,7 @@ describe('the console state while the hub is read (B2, B4)', () => {
   });
   it('a ConsoleBusy of the job the state already holds reads nothing', async () => {
     let reads = 0;
-    const named = { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal' };
+    const named = { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal.' };
     bridge(async () => { reads++; return { ...none, console_running: true, console: named }; });
     dispatch(busy(JOB, null));
     await flush();
@@ -387,7 +388,7 @@ describe('the console state while the hub is read (B2, B4)', () => {
 
   it('a ConsoleBusy during refreshHub\'s calls beats its older job_status answer', async () => {
     let answer: unknown = { ...none, console_running: true,
-      console: { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal' } };
+      console: { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal.' } };
     let gate: Promise<void> = Promise.resolve();
     bridge(async () => { await gate; return answer; });
     dispatch(busy(JOB, null));
@@ -440,7 +441,7 @@ describe('a scan job in job_status', () => {
 
 describe('readNeedsSetupIn: a not_set_up without a service is a missing playlists.txt (first-run Dashboard, §5a)', () => {
   const ok: ReadStatus = { read_at: null, minutes_ago: null, problem: 'not_set_up', problem_service: null,
-    message: '', services: [], lines_changed: false, reading: false, offline: false, auto_read: false };
+    message: '', services: [], said: null, login_block: null, blocked_text: null, lines_changed: false, reading: false, offline: false, auto_read: false };
   const setup = (playlists: boolean) => ({ playlists }) as unknown as SetupStatus;
   it('is true for the missing playlists.txt, which is no login block', () => {
     expect(readNeedsSetupIn(ok, null)).toBe(true);

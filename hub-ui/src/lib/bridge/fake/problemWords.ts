@@ -1,7 +1,8 @@
-// Fake mode only: the engine's words of a problem (words.py, the problems section), and the two makers that carry them:
-// the failed answer (api.py `_failed`) and the `JobFinished` event (jobs.py). Pinned by tests/fixtures/parity/problems.json.
+// Fake mode only: the engine's words of a problem (words.py, the problems section) and of the read status
+// (views.py `read_words`), and the two makers that carry a problem: the failed answer (api.py `_failed`) and the
+// `JobFinished` event (jobs.py). Pinned by tests/fixtures/parity/problems.json.
 import type { HubEvent } from '../events';
-import type { Fail, PlaylistService, ProblemAction, ProblemKind, ProblemWords, SettingKey } from '../types';
+import type { Fail, PlaylistService, ProblemAction, ProblemKind, ProblemWords, ReadStatus, SettingKey } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 
 type Goto = ProblemAction['goto'];
@@ -73,6 +74,26 @@ export function problemWords(kind: string, message: string | null, service: Play
   const action = problemAction(kind, service);
   const buttonSaysIt = kind === 'not_set_up' && !!service && !!action;
   return { title_text, detail_text: buttonSaysIt ? null : problemDetail(message, title_text), action };
+}
+
+/** `words.sentence` */
+export const sentence = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
+/** The engine's words for a playlist service that isn't logged in (`words.NOT_CONNECTED`) */
+export const notConnected = (service: PlaylistService): string => `Connect ${PLAYLIST_SERVICE_NAMES[service]} first.`;
+
+/** `views.read_words`: the last read's problem in words, the login a read needs first, and why Read playlists can't run */
+export function readWords(problem: ProblemKind | null, service: PlaylistService | null, message: string,
+  services: ReadStatus['services'], noPlaylistsFile: boolean): Pick<ReadStatus, 'said' | 'login_block' | 'blocked_text'> {
+  const off = services.find((x) => !x.connected)?.service;
+  let block: ['login_expired' | 'not_set_up', PlaylistService] | null = null;
+  if (problem === 'login_expired') block = ['login_expired', service ?? 'spotify'];
+  else if (off) block = ['not_set_up', off];
+  else if (problem === 'not_set_up' && service && !services.some((x) => x.service === service)) block = ['not_set_up', service];
+  const needsSetup = problem === 'not_set_up' && !service && noPlaylistsFile;
+  return { said: problem ? problemWords(problem, message, service) : null,
+    login_block: block ? problemWords(block[0], null, block[1]) : null,
+    blocked_text: block ? notConnected(block[1]) : needsSetup ? 'Finish setup first.' : null };
 }
 
 /** A problem's failed answer, as the engine makes it (a `bad_args`, the command line's own, is made apart: no `said`). */

@@ -2199,6 +2199,8 @@ PROBLEM_ACTIONS = {
 }
 # Where each playlist service's login lives in Settings. YouTube Music is read without a login, so it has no place
 SERVICE_SETTINGS = {"spotify": "settings_spotify", "qobuz": "settings_qobuz", "soundcloud": "settings_soundcloud"}
+NOT_CONNECTED = "Connect {name} first."  # a playlist service that isn't logged in
+FINISH_SETUP_FIRST = "Finish setup first."
 CRASHED_OPENING = "Something unexpected went wrong"  # how the crash message (`jobs.UNEXPECTED`) opens
 # A headline said in other words, as a message may open: each crash message (a sync's is `report.CRASH_MESSAGE`) has to
 # stand alone on the command line
@@ -2248,3 +2250,16 @@ def problem_words(kind: str, message: str | None, service: str | None) -> Proble
     button_says_it = kind == "not_set_up" and bool(service) and action is not None
     return {"title_text": title, "detail_text": None if button_says_it else problem_detail(message, title),
             "action": action}
+
+
+def sentence(text: str) -> str:
+    """`text` as a sentence: a full stop after it unless it already ends in one or in "…" (a banner puts its own words
+    behind the holder's)."""
+    return text if text.endswith((".", "!", "?", "…")) else f"{text}."
+
+
+def read_blocked_text(service: str | None, needs_setup: bool) -> str | None:
+    """Why the playlists can't be read, else None: `service` has to be connected first, or setup isn't finished."""
+    if service:
+        return NOT_CONNECTED.format(name=PLAYLIST_NAMES[service])
+    return FINISH_SETUP_FIRST if needs_setup else None

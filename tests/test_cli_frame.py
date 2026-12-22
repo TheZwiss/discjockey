@@ -713,6 +713,20 @@ def test_the_windows_words_of_a_problem_print_only_with_verbose():
     assert all(leaf in verbose for leaf in generic.leaves(payload))
 
 
+def test_a_read_status_says_why_reading_is_off_once():
+    from discjockey.cli.render import generic, layout
+    from discjockey.hub import views
+    off = [{"service": "qobuz", "name": "Qobuz", "connected": False}]
+    words = views.read_words("not_set_up", "qobuz", "Connect Qobuz first.", off, False)
+    stored = {"problem": "not_set_up", "message": "Connect Qobuz first.", **words}
+    plain = layout.render(generic.page(stored))
+    assert plain.count("Connect Qobuz first.") == 1 and "Login block" not in plain and "Said" not in plain
+    fresh = {"problem": None, "message": "", **views.read_words(None, None, "", off, False)}
+    assert "Blocked text  Connect Qobuz first." in layout.render(generic.page(fresh))
+    verbose = layout.render(generic.page(stored, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(stored))
+
+
 def test_the_generic_page_lists_page_by_limit_and_offset_and_a_text_twin_is_never_the_headline():
     from discjockey.cli.render import generic, layout
     rows = [{"n": i} for i in range(5)]

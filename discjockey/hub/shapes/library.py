@@ -8,7 +8,7 @@ maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from .common import (ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, MarkTone, PlaylistService,
-                     ProblemKind, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, Which)
+                     ProblemKind, ProblemWords, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, Which)
 from .kernel import F, alias, shape
 from .todo import AutoUpgradeBlock, FileState, TrackLink
 
@@ -57,6 +57,8 @@ class ReadStatus(TypedDict):
     problem: Annotated[ProblemKind | None, F("The last read's problem kind (`offline`: the data shown is older); null "
                                              "when it went well.")]
     message: Annotated[str, F("The problem in words; empty when there is none.")]
+    said: Annotated[ProblemWords | None, F("The last read's problem as a page says it; null when `problem` is.",
+                                           shown=False)]
     problem_service: Annotated[PlaylistService | None, F("The playlist service `problem` is about; null when no "
                                                          "service's problem. A good read clears it, and so does a "
                                                          "login made for that service (a good Setup or Settings "
@@ -64,6 +66,11 @@ class ReadStatus(TypedDict):
                                                          "a restart.")]
     services: Annotated[list[ReadStatusService], F("The services the switched-on lines of playlists.txt use, in line "
                                                    "order.")]
+    login_block: Annotated[ProblemWords | None, F("A playlist service that has to be connected (or connected again) "
+                                                  "before a read: the banner's words and link; null when none.",
+                                                  shown=False)]
+    blocked_text: Annotated[str | None, F("Why Read playlists can't run: a service to connect first, else setup to "
+                                          "finish; null when it can. A running sync is no part of it.")]
     lines_changed: Annotated[bool, F("playlists.txt changed since this read: the plan below is from the old lines.")]
     reading: Annotated[bool, F("A read is running now.")]
     offline: Annotated[bool, F("The last read found no network (`problem` is `offline`).")]
@@ -588,6 +595,7 @@ class ConsoleHolder(TypedDict):
                                   "entry.")]
     line: Annotated[str | None, F("How far the holder is (\"4 of 60\"); null before it says.")]
     text: Annotated[str, F("What the window says while it holds the library: the job, where it runs, how far it is.")]
+    sentence_text: Annotated[str, F("`text` as a sentence, for a banner that says more after it.", shown=False)]
     where: Annotated[str | None, F(
         "Where it runs as the Sync page's live view says it (\"In the Terminal\", \"In another window\"); null for a "
         "holder with no registry entry.")]

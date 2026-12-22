@@ -22,8 +22,11 @@ from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
 TEXT = "_text"
-# fields only `--verbose` prints: a record's revision, and a problem's words for the window (a command prints `message`)
-VERBOSE_ONLY = frozenset({"rev", "said"})
+# fields only `--verbose` prints: a record's revision, and words for the window only that repeat what a command prints
+# already (a problem's `said` and `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence)
+VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text"})
+# fields that are not printed when they say the `message` of the same object word for word
+REPEATS_MESSAGE = frozenset({"blocked_text"})
 
 
 LABELS = {"dont_want": "Don't want it"}  # a field name whose words an apostrophe makes: Missing files' `all.dont_want`
@@ -144,6 +147,8 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
             continue
         if not verbose and not key.endswith(TEXT) and key + TEXT in payload:
             continue  # its words stand for it
+        if not verbose and key in REPEATS_MESSAGE and value and value == payload.get("message"):
+            continue
         twin = key.endswith(TEXT) and key[:-len(TEXT)] in payload and not verbose
         out.append(Row(label(key[:-len(TEXT)]) if twin else label(key), _cell_of(payload, key, verbose)))
     return out

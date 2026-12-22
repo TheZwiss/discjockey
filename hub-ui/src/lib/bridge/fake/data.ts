@@ -9,6 +9,7 @@ import type {
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import { cutoffStat } from '../../format';
+import { notConnected, readWords } from './problemWords';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
 /** the fake's newest yt-dlp on PyPI */
@@ -213,7 +214,8 @@ export type FakeState = {
   downloadTools: FakeDownloadTools;
   /** open_licenses is refused: the licences folder is missing from this copy */
   licensesMissing?: boolean;
-  read_status: ReadStatus;
+  /** the read as it is stored: the words the bridge answers beside it are made per answer (`readStatus`) */
+  read_status: StoredRead;
   console_running: boolean;
   /** what the Terminal's job is (`console_running` true): its kind and progress line; null means a sync at "4 of 60", '' a job that has not said how far it is */
   console_kind: string | null;
@@ -903,17 +905,22 @@ export function setupComplete(): FakeSetup {
 /** The read status's services: the playlist services the fake's playlists.txt uses, in line order. */
 export const readServices = (qobuzConnected = true): ReadStatus['services'] => [
   { service: 'spotify', name: 'Spotify', connected: true }, { service: 'qobuz', name: 'Qobuz', connected: qobuzConnected }];
+/** The read status without the words worked out from it */
+export type StoredRead = Omit<ReadStatus, 'said' | 'login_block' | 'blocked_text'>;
 /** The read status as the bridge answers it: `services` worked out now, like `api._logins` — the services the
  *  switched-on lines use, in line order, Spotify connected when its login is there, Qobuz unless the scenario took
- *  its login away. So a Spotify left out in Setup is no problem while no line uses it (plan stage 3, D1). */
+ *  its login away. So a Spotify left out in Setup is no problem while no line uses it (plan stage 3, D1). Then the
+ *  words from those facts (`views.read_words`). */
 export function readStatus(s: FakeState): ReadStatus {
   const used = [...new Set(s.playlists.filter((p) => p.enabled).map((p) => serviceOfLink(p.link)))];
   // SoundCloud and YouTube Music are read without a login: always connected (not_needed)
   const connected = (x: PlaylistService) => (x === 'spotify' ? s.setup.spotify_login
     : x === 'qobuz' ? !s.qobuzNotConnected : true);
-  return { ...s.read_status, services: used.map((x) => ({ service: x, name: SERVICE_NAME[x], connected: connected(x) })) };
+  const services = used.map((x) => ({ service: x, name: SERVICE_NAME[x], connected: connected(x) }));
+  const r = s.read_status;
+  return { ...r, services, ...readWords(r.problem, r.problem_service, r.message, services, !s.setup.playlists) };
 }
-export function readOk(minutes = 2, now = new Date()): ReadStatus {
+export function readOk(minutes = 2, now = new Date()): StoredRead {
   return { read_at: iso(new Date(now.getTime() - minutes * 60000)), minutes_ago: minutes, problem: null,
     problem_service: null, services: readServices(), message: '', lines_changed: false, reading: false, offline: false, auto_read: true };  // as after the hub's read when it opens
 }
@@ -993,7 +1000,7 @@ export function makeState(scenario: string, now = new Date()): FakeState {
     // playlists.txt has a Qobuz line, but Qobuz has no login: the read is blocked and says which service
     s.qobuzNotConnected = true;
     s.read_status = { ...readOk(2, now), problem: 'not_set_up', problem_service: 'qobuz',
-      services: readServices(false), message: 'Connect Qobuz first.' };
+      services: readServices(false), message: notConnected('qobuz') };
   }
   if (scenario === 'console') s.console_running = true;
   if (scenario === 'upgrade-multi' || scenario === 'upgrade-rekordbox-open') {

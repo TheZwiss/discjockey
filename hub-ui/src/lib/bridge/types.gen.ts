@@ -1777,6 +1777,8 @@ export type ReadStatus = {
   problem: ProblemKind | null;
   /** The problem in words; empty when there is none. */
   message: string;
+  /** The last read's problem as a page says it; null when `problem` is. */
+  said: ProblemWords | null;
   /**
    * The playlist service `problem` is about; null when no service's problem. A good read clears it, and so
    * does a login made for that service (a good Setup or Settings login, or a good Check again): the page never
@@ -1785,6 +1787,16 @@ export type ReadStatus = {
   problem_service: PlaylistService | null;
   /** The services the switched-on lines of playlists.txt use, in line order. */
   services: ReadStatusService[];
+  /**
+   * A playlist service that has to be connected (or connected again) before a read: the banner's words and
+   * link; null when none.
+   */
+  login_block: ProblemWords | null;
+  /**
+   * Why Read playlists can't run: a service to connect first, else setup to finish; null when it can. A
+   * running sync is no part of it.
+   */
+  blocked_text: string | null;
   /** playlists.txt changed since this read: the plan below is from the old lines. */
   lines_changed: boolean;
   /** A read is running now. */
@@ -2484,6 +2496,8 @@ export type ConsoleHolder = {
   line: string | null;
   /** What the window says while it holds the library: the job, where it runs, how far it is. */
   text: string;
+  /** `text` as a sentence, for a banner that says more after it. */
+  sentence_text: string;
   /**
    * Where it runs as the Sync page's live view says it ("In the Terminal", "In another window"); null for a
    * holder with no registry entry.

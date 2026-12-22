@@ -283,6 +283,18 @@ def test_a_playlists_file_that_cannot_be_read_never_fails_the_poll(root):
     assert status["ok"] and status["read_status"]["services"] == []
 
 
+def test_reading_stays_off_for_a_missing_playlists_file_until_it_is_there(root):
+    root.playlists_file.unlink()
+    api, rec = make_api(root)
+    assert wait_job(api, rec, api.refresh()).problem == "not_set_up"
+    status = api.job_status()["read_status"]
+    assert status["blocked_text"] == "Finish setup first." and status["login_block"] is None
+    assert status["said"]["title_text"] == "Discjockey isn't set up yet."
+    root.playlists_file.write_text(PLAYLISTS)  # the stored problem is still there; the file says the read may run
+    status = api.job_status()["read_status"]
+    assert status["problem"] == "not_set_up" and status["blocked_text"] is None
+
+
 def test_a_login_file_that_makes_no_sense_never_fails_the_poll(root, monkeypatch):
     fake_qobuz(monkeypatch)
 

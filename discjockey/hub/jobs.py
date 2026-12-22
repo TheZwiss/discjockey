@@ -65,8 +65,9 @@ class ConsoleBusy:
     """Another process's job holds the library lock (the window goes read-only), or has finished. `job`, `kind` and
     `line` name the job from the registry (its id, its kind, its progress line); all None for a holder that has no
     registry entry (an older Discjockey: the lock probe) and when nothing runs. `text` is what the banner says
-    (`words.holder_text`; for a holder with no registry entry the sentence for one nobody can name); None when nothing
-    runs. `where` is where it runs as the Sync page's live view says it (`words.holder_where`: "In the Terminal", "In
+    (`words.holder_text`; for a holder with no registry entry the sentence for one nobody can name) and
+    `sentence_text` the same as a sentence (`words.sentence`), for a banner that says more after it; both None when
+    nothing runs. `where` is where it runs as the Sync page's live view says it (`words.holder_where`: "In the Terminal", "In
     another window"); None for a holder with no registry entry and when nothing runs."""
     running: bool
     job: str | None = None
@@ -74,6 +75,7 @@ class ConsoleBusy:
     line: str | None = None
     text: str | None = None
     where: str | None = None
+    sentence_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -273,7 +275,6 @@ def lock_free(path) -> bool:
     return True
 
 
-NOT_CONNECTED = "Connect {name} first."  # the hub's words for a playlist service that isn't logged in
 UNEXPECTED = f"{words.CRASHED_OPENING}. Try again, and if it keeps happening, restart Discjockey."
 
 
@@ -282,7 +283,7 @@ def hub_message(kind: str, message: str, service: str | None) -> str:
     ("... or with `discjockey login qobuz ...`") by the sources; the hub says "Connect Qobuz first." and its card routes
     to Settings."""
     if kind == "not_set_up" and service in SERVICE_NAMES:
-        return NOT_CONNECTED.format(name=SERVICE_NAMES[service])
+        return words.NOT_CONNECTED.format(name=SERVICE_NAMES[service])
     return message
 
 
@@ -458,15 +459,20 @@ class Jobs:
         return [s for s in self.registry.list(self._music(), skip=self._settled) if s.get("id") not in self.own_ids]
 
     @staticmethod
+    def _holder_words(text: str) -> dict:
+        """What the window says of a holder: `text`, and `sentence_text` for a banner that says more after it."""
+        return {"text": text, "sentence_text": words.sentence(text)}
+
+    @staticmethod
     def _holder_of(states: Iterable[Mapping]) -> dict | None:
         """The newest running job among `states` (a queued one is still waiting for the lock) that holds the library lock,
-        as `{job, via, kind, line, text, where}` (`text`: what the window says of it, `words.holder_text`; `where`:
-        `words.holder_where`)."""
+        as `{job, via, kind, line, text, sentence_text, where}` (`text`: what the window says of it,
+        `words.holder_text`; `where`: `words.holder_where`)."""
         for state in states:
             if state.get("status") in registry.HOLDING and catalog.holds_library(state):
                 via, kind, line = state.get("via"), state.get("kind"), (state.get("progress") or {}).get("line")
                 return {"job": state.get("id"), "via": via, "kind": kind, "line": line,
-                        "text": words.holder_text(kind, via, line), "where": words.holder_where(via)}
+                        **Jobs._holder_words(words.holder_text(kind, via, line)), "where": words.holder_where(via)}
         return None
 
     def _foreign_holder(self) -> dict | None:
@@ -491,15 +497,16 @@ class Jobs:
         return lock is not None and not lock_free(lock) and not self._brief and briefs == self._briefs
 
     def console_holder(self) -> dict | None:
-        """Who holds the library lock besides this process, as `{job, via, kind, line, text, where}`: a foreign job of the
+        """Who holds the library lock besides this process, as `{job, via, kind, line, text, sentence_text, where}`: a
+        foreign job of the
         registry that does, else (a holder with no registry entry: an older Discjockey) the lock itself held by none of
-        this process's own job or brief save, whose fields are all None but its `text`. None when nothing else holds it."""
+        this process's own job or brief save, whose fields are all None but its words. None when nothing else holds it."""
         return self._foreign_holder() or (self._unnamed_holder() if self._console_probe() else None)
 
     @staticmethod
     def _unnamed_holder() -> dict:
-        return {"job": None, "via": None, "kind": None, "line": None, "text": words.holder_text(None, None, None),
-                "where": None}
+        return {"job": None, "via": None, "kind": None, "line": None,
+                **Jobs._holder_words(words.holder_text(None, None, None)), "where": None}
 
     def console_running(self) -> bool:
         """Another process's job holds the library lock (`console_holder`)."""
@@ -911,7 +918,7 @@ class Jobs:
         states = self.foreign_states()
         holder = self._holder_of(states)
         shown = holder or (self._unnamed_holder() if self._console_probe() else {})  # {}: nothing holds the library
-        tell = (bool(shown), shown.get("job"), shown.get("kind"), shown.get("line"))  # `text` follows from these
+        tell = (bool(shown), shown.get("job"), shown.get("kind"), shown.get("line"))  # the words follow from these
         self._holder_seen, self._looked = holder, True
         by_id = {s["id"]: s for s in states if s.get("id")}
         ended = [(before, by_id.get(job_id)) for job_id, before in self._foreign.items()
@@ -922,7 +929,7 @@ class Jobs:
             self._foreign_ended(before, now)
         if tell != self._told:
             self._told = tell
-            self.emit(ConsoleBusy(*tell, shown.get("text"), shown.get("where")))
+            self.emit(ConsoleBusy(*tell, shown.get("text"), shown.get("where"), shown.get("sentence_text")))
 
     def _foreign_ended(self, before: Mapping, now: Mapping | None) -> None:
         """A foreign job seen active at the last look is done, lost or gone: the window's `JobFinished` for it, built

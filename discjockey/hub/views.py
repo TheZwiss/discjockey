@@ -48,8 +48,8 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      minutes_estimate, music_close_body, names_text, next_try_text, no_file_text, overlap_hint, overlap_text, overlap_unit, person_steps,
                      playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
-                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, quality_text, removal_body, removal_title,
-                     remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
+                     playlist_setup_line, playlist_track_note, plural, problem_words, qobuz_share_text, quality_text, removal_body, removal_title,
+                     read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
                      save_headline, settings_row_line,
                      setup_step_blocked, short_day, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
@@ -284,7 +284,8 @@ class ReadView:
     plan derived from it (None before the first good read), `read_at` when it was stored, `problem` / `problem_service` /
     `message` the newest sync read's (a failed first read shows its problem with no plan), `read_id` its name
     (`read:<n>`, None before the first good read), `auto_read` the window's one automatic read of this session has
-    started, `lines_changed` playlists.txt's lines are not those the read was made for."""
+    started, `lines_changed` playlists.txt's lines are not those the read was made for, `no_playlists_file` there is
+    no playlists.txt."""
     prep: object | None = None
     read_at: datetime | None = None
     problem: str | None = None
@@ -293,6 +294,31 @@ class ReadView:
     read_id: str | None = None
     auto_read: bool = False
     lines_changed: bool = False
+    no_playlists_file: bool = False
+
+
+def read_words(problem: str | None, problem_service: str | None, message: str, services: Sequence[Mapping],
+               no_playlists_file: bool) -> dict:
+    """What the read status says: `said`, the last read's problem in words; `login_block`, the playlist service that
+    has to be connected (or connected again) before a read; `blocked_text`, why Read playlists can't run. A running
+    sync is no part of it: no answer comes when one starts. `services`: the answer's rows (`service`, `connected`).
+
+    A login is needed, in this order, when the read found one expired (Spotify when it names no service), when a
+    service playlists.txt uses isn't connected, or when the read found one missing for a service that list doesn't
+    hold (it holds only connected ones by then, and a connected one was logged in since). A read's `not_set_up` without
+    a service is a missing playlists.txt: once the file is there the read may run."""
+    block = None
+    off = next((s["service"] for s in services if not s["connected"]), None)
+    if problem == "login_expired":
+        block = ("login_expired", problem_service or "spotify")
+    elif off:
+        block = ("not_set_up", off)
+    elif problem == "not_set_up" and problem_service and problem_service not in {s["service"] for s in services}:
+        block = ("not_set_up", problem_service)
+    needs_setup = problem == "not_set_up" and not problem_service and no_playlists_file
+    return {"said": problem_words(problem, message, problem_service) if problem else None,
+            "login_block": problem_words(block[0], None, block[1]) if block else None,
+            "blocked_text": read_blocked_text(block[1] if block else None, needs_setup)}
 
 
 def read_status(read: ReadView, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]]) -> dict:
@@ -303,12 +329,14 @@ def read_status(read: ReadView, now: datetime, reading: bool, logins: Sequence[t
     playlists.txt uses with whether its login is there; `logins` is (service, connected) in that order, worked out by
     the caller (this module does no I/O)."""
     read_at = read.read_at
+    services = [{"service": s, "name": PLAYLIST_SERVICES[s], "connected": ok} for s, ok in logins]
     return {"read_at": read_at.isoformat(timespec="seconds") if read_at else None,
             "minutes_ago": int((now - read_at).total_seconds() // 60) if read_at else None,
             "problem": read.problem, "problem_service": read.problem_service, "message": read.message,
             "lines_changed": read.lines_changed, "reading": reading, "offline": read.problem == "offline",
             "auto_read": read.auto_read,
-            "services": [{"service": s, "name": PLAYLIST_SERVICES[s], "connected": ok} for s, ok in logins]}
+            "services": services,
+            **read_words(read.problem, read.problem_service, read.message, services, read.no_playlists_file)}
 
 
 # --- run history (reports/*.json) ---

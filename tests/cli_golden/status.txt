@@ -20,6 +20,7 @@ Lines changed    no
 Reading          no
 Offline          no
 Auto read        no
+Blocked text     Connect Spotify first.
 
 Dashboard › Read status › Services
 Service  Name     Connected

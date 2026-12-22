@@ -70,7 +70,7 @@ from . import catalog, doctor as doctor_mod, history as history_mod, media as me
 from .ids import BATCH_KINDS, BadId, fmt as fmt_id, parse as parse_id
 from . import outcomes, windows
 from .outcomes import REASONS as OUTCOME_REASONS, problem_fields
-from .jobs import (NOT_CONNECTED, UNEXPECTED, AppUpdate, Busy, DrivesChanged, FileDropped, Job, Jobs, PreviewStore, SignInPhase,
+from .jobs import (UNEXPECTED, AppUpdate, Busy, DrivesChanged, FileDropped, Job, Jobs, PreviewStore, SignInPhase,
                    event_dict, finished_of, import_work, problem_of, refresh_work, service_of, sync_work)
 
 RUN_ID = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
@@ -863,7 +863,8 @@ class HubApi:
             problem, message = (problem_of(error) if isinstance(error, SettingsError) else ("failed", str(error)))
             return views.ReadView(None, head.read_at, problem, None, message, label, self._store.auto_read, False)
         return views.ReadView(prep, head.read_at, head.problem, head.problem_service, head.message, label,
-                              self._store.auto_read, self._lines_changed(head.lines))
+                              self._store.auto_read, self._lines_changed(head.lines),
+                              not self._paths.playlists_file.exists())
 
     def _lines_changed(self, stored: tuple[tuple[str, str], ...] | None) -> bool:
         """playlists.txt's switched-on lines (folder, ref; `line_no` shifts with a comment) are not those the stored read
@@ -2182,7 +2183,8 @@ class HubApi:
         if lines is not None and pf.listed(rows_from(lines), link) is not None:
             raise OpProblem(playlist_words.PLAYLIST_LISTED, "exists")
         if not source.login_state(self._support).connected:
-            raise sources.SourceError(NOT_CONNECTED.format(name=PLAYLIST_SERVICES[service]), "not_set_up", service)
+            message = engine_words.NOT_CONNECTED.format(name=PLAYLIST_SERVICES[service])
+            raise sources.SourceError(message, "not_set_up", service)
         liked = ref == pf.LIKED_MUSIC_REF
         if liked:  # signs in, so it is a choice in Settings (D9); the reader keeps off a paused account (D6)
             self._need_liked_music()

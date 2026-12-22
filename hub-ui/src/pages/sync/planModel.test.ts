@@ -331,7 +331,7 @@ describe('service rows', () => {
 });
 describe('the automatic Spotify read', () => {
   const sp = (more: Partial<SyncPreview['read_status']> = {}): SyncPreview['read_status'] => ({ read_at: null, minutes_ago: null,
-    problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: false, problem_service: null, services: [], ...more });
+    problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: false, problem_service: null, services: [], said: null, login_block: null, blocked_text: null, ...more });
   const pv = (read_status = sp(), empty: SyncPreview['empty'] = null) => ({ read_status, empty });
   const idle = { refreshRunning: false, syncRunning: false };
   it('reads once per session: only while the hub has not read by itself yet', () => {

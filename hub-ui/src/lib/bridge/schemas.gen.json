@@ -4282,6 +4282,11 @@
           "description": "How far the holder is (\"4 of 60\"); null before it says.",
           "x-shown": true
         },
+        "sentence_text": {
+          "description": "`text` as a sentence, for a banner that says more after it.",
+          "type": "string",
+          "x-shown": false
+        },
         "text": {
           "description": "What the window says while it holds the library: the job, where it runs, how far it is.",
           "type": "string",
@@ -4321,6 +4326,7 @@
         "kind",
         "line",
         "text",
+        "sentence_text",
         "where"
       ],
       "type": "object"
@@ -12556,10 +12562,34 @@
           "type": "boolean",
           "x-shown": true
         },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Read playlists can't run: a service to connect first, else setup to finish; null when it can. A running sync is no part of it.",
+          "x-shown": true
+        },
         "lines_changed": {
           "description": "playlists.txt changed since this read: the plan below is from the old lines.",
           "type": "boolean",
           "x-shown": true
+        },
+        "login_block": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemWords"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A playlist service that has to be connected (or connected again) before a read: the banner's words and link; null when none.",
+          "x-shown": false
         },
         "message": {
           "description": "The problem in words; empty when there is none.",
@@ -12624,6 +12654,18 @@
           "type": "boolean",
           "x-shown": true
         },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemWords"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last read's problem as a page says it; null when `problem` is.",
+          "x-shown": false
+        },
         "services": {
           "description": "The services the switched-on lines of playlists.txt use, in line order.",
           "items": {
@@ -12638,8 +12680,11 @@
         "minutes_ago",
         "problem",
         "message",
+        "said",
         "problem_service",
         "services",
+        "login_block",
+        "blocked_text",
         "lines_changed",
         "reading",
         "offline",

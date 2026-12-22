@@ -159,6 +159,9 @@ REGISTRY = {
     # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
     "problem_words": words.problem_words,
     "problem_detail": words.problem_detail,
+    # a holder's words as a sentence, and the read status's words (E1a5b)
+    "sentence": words.sentence,
+    "read_words": views.read_words,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},
