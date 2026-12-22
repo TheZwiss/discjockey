@@ -42,7 +42,7 @@ import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SW
 import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
-  counted, saveCount, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
+  counted, saveCount, saveHeadline, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
 import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, SKIP_WORDS as AIFF_SKIP_WORDS, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
@@ -1154,7 +1154,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return { ...r, ...addedWords(r) };
     },
     // with `moves` (the window's selection: its ticks) the rows are those files only and the count line is over them; the
-    // command line's `every` and `with_yours` are not part of the fake
+    // command line's `every` and `with_yours` are not part of the fake; a file that is not listed is left out here, the engine
+    // refuses it (`unknown_id`, a sentence that points at the command line)
     async tidy_preview(moves?: [number, string][] | null, _every?: boolean, _with_yours?: boolean) {
       if (moves == null) return ok(tidyPreview(s));
       const sent = validMoves(moves);
@@ -1976,9 +1977,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return { ...track, ...playlistTrackMarks(track), from: t.folder, to: moved.get(t.track_id)!.to };
     });
     const offers = renameOffers(s, renames, lines);
-    const saveHeadline = rows.length === 1 ? '1 file would sit in a different folder'
-      : `${rows.length} files would sit in a different folder`;
-    const tidy = rows.length ? { headline: saveHeadline, rows, rekordbox: [...REKORDBOX], undo_note: UNDO_NOTE } : null;
+    const saveHead = saveHeadline(rows.length);
+    const tidy = rows.length ? { headline: saveHead, rows, rekordbox: [...REKORDBOX], undo_note: UNDO_NOTE } : null;
     if (changed.length) {
       const fs = [...new Set(changed.flatMap((t) => [moved.get(t.track_id)!.to, t.folder]))];
       const folders = s.playlists.map((p) => p.folder).filter((f) => !fs.includes(f)).map((f) => {
@@ -1993,7 +1993,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const tracksWill = n === 1 ? '1 track will' : `${n} tracks will`;
       const first = reroutes[0];
       const kind = asRename ? 'rename' : rows.length ? 'moves' : 'reroute';
-      const headline = rows.length ? saveHeadline : asRename ? `${tracksWill} go to the new folder name`
+      const headline = rows.length ? saveHead : asRename ? `${tracksWill} go to the new folder name`
         : pairs.size === 1 ? `${tracksWill} go to ${first.to} instead of ${first.from}` : `${tracksWill} go to another folder`;
       return { ...base, kind, headline, tidy, renames: offers, reroutes, checklist: checklist(0, kind !== 'reroute'),
         folders: [...fs.map((f) => {

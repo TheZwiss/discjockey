@@ -207,6 +207,55 @@ def test_stop_after_the_first_file_closes_the_batch_with_the_rest_stopped(paths)
     assert (paths.library / "B" / "A - s2.aiff").exists() and open_batches(paths) == []
 
 
+def progress_numbers(events):
+    """(done, total, job_done, job_total) of every `MovesProgress` among `events`."""
+    return [(e.done, e.total, e.job_done, e.job_total) for e in events if isinstance(e, MovesProgress)]
+
+
+def test_a_move_skipped_at_planning_is_handled_in_its_turn_and_the_batch_ends_at_its_total(paths):
+    state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"))
+    (s1, p1), (s2, _) = sent(state, "s1", "s2")
+    events = []
+    result = tidy.tidy_up(paths, [(s1, p1), (s2, "Library/C/A - s2.aiff")], emit=events.append)  # s2 changed since the list
+    assert [m.reason for m in result.skipped] == ["changed"] and result.moved == 1
+    assert progress_numbers(events) == [(1, 2, 1, 2), (2, 2, 2, 2)]
+    events.clear()
+    result = tidy.tidy_up(paths, [(s2, "Library/C/A - s2.aiff")], emit=events.append)  # nothing but a planning skip
+    assert result.batch_id is None and progress_numbers(events) == [(1, 1, 1, 1)]
+
+
+def test_an_undo_counts_only_the_moves_that_can_go_back(paths):
+    state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"), ("s3", "A", "B"))
+    done = tidy.tidy_up(paths, sent(state, "s1", "s2", "s3"))
+    (paths.root / "Library/A/A - s2.aiff").rename(paths.root / "Library/A/moved by hand.aiff")  # s2 moved on since
+    library.scan_library(paths)
+    events = []
+    result = tidy.undo(paths, done.batch_id, emit=events.append)
+    assert [m.reason for m in result.skipped] == ["moved_on"] and result.moved == 2
+    # the page lists the rows that go back: the skipped one is no move of the run (the fake's undo of its seeded batch, one file moved on)
+    assert progress_numbers(events) == [(1, 2, 1, 2), (2, 2, 2, 2)]
+
+
+def test_counted_makes_batch_numbers_the_jobs():
+    def run(asked, *batches):
+        out = []
+        emit = tidy.counted(out.append, asked)
+        for batch_id, total in batches:
+            for n in range(1, total + 1):
+                emit(MovesProgress(batch_id, n, total, n, total))  # the engine's own: the batch's numbers
+        return progress_numbers(out)
+
+    assert run(0, (1, 2)) == [(1, 2, 1, 2), (2, 2, 2, 2)]  # one batch, nothing asked: the batch's own
+    assert run(3, (1, 1), (2, 2)) == [(1, 1, 1, 3), (1, 2, 2, 3), (2, 2, 3, 3)]  # asked from the first event, summed over the batches
+    assert run(1, (1, 2), (2, 2)) == [(1, 2, 1, 2), (2, 2, 2, 2), (1, 2, 3, 4), (2, 2, 4, 4)]  # never fewer than the batches' own
+    # a batch in which nothing moved is dropped and its id given to the next one: the finished one still counts
+    assert run(2, (7, 1), (7, 1)) == [(1, 1, 1, 2), (1, 1, 2, 2)]
+    out = []
+    emit = tidy.counted(out.append)
+    emit("not progress")  # anything else goes through as it is
+    assert out == ["not progress"]
+
+
 # --- 3.2 rename_folder ---
 
 def test_a_folder_rename_moves_linked_and_unlinked_rows_and_keeps_placed_by(paths):

@@ -105,6 +105,24 @@ def test_a_tidy_up_job_moves_the_file_logs_the_batch_and_undo_puts_it_back(root)
     assert api.move_batches()["batches"][1]["undone_by"] == undone.result["batch_id"]
 
 
+def test_the_log_and_the_results_say_what_undo_can_do_in_the_engines_words(root):
+    old = place_t2_elsewhere(root)
+    api, rec = make_api(root)
+    stale = wait_job(api, rec, api.tidy_up([[api.tidy_preview()["rows"][0]["file_id"], "Library/Somewhere/else.aiff"]]))
+    assert stale.result["batch_id"] is None and stale.result["undo_blocked_text"] == "Nothing left to undo"  # nothing moved, nothing to undo
+    f = wait_job(api, rec, api.tidy_up(moves(api.tidy_preview()["rows"][0])))
+    assert f.result["undo_blocked_text"] is None
+    [batch] = api.move_batches()["batches"]
+    assert re.fullmatch(r"Today \d\d:\d\d", batch["when_text"])
+    assert (batch["undo_text"], batch["blocked"], batch["blocked_text"]) == ("1 file moved", False, None)
+    preview = api.undo_preview(batch["id"])
+    assert (preview["nothing_left_text"], preview["confirm_text"]) == (None, "Move 1 file back")
+    wait_job(api, rec, api.undo_moves(batch["id"]))
+    undone = next(b for b in api.move_batches()["batches"] if b["id"] == batch["id"])
+    assert (undone["undo_text"], undone["blocked"], undone["blocked_text"]) == ("Nothing left to undo", True, "Nothing left to undo")
+    assert (root.root / old).exists()
+
+
 def test_a_file_that_changed_since_the_list_is_not_moved_and_the_result_says_why(root):
     place_t2_elsewhere(root)
     api, rec = make_api(root)
@@ -242,7 +260,8 @@ def test_a_save_that_fails_after_the_file_was_written_still_delivers_the_new_ver
     assert not f.ok and f.problem != "stopped"
     new = api.playlists()["version"]
     assert new != old and f.result == {"version": new, "batches": [], "moved": 0, "moves_skipped": [],
-                                       "undo_batch": None, "undo_list": False}  # the page can save again from here
+                                       "undo_batch": None, "undo_list": False,
+                                           "undo_blocked_text": "Nothing left to undo"}  # the page can save again from here
 
 
 def test_save_refuses_a_malformed_choice_before_anything_starts(root):
@@ -261,6 +280,7 @@ def test_save_can_rename_the_folder_on_disk_and_move_the_rest(root):
                                                                           "enabled": True}]
     change = api.preview_playlist_change(renamed, read_unread=True)
     assert [(r["from"], r["to"], r["offered"]) for r in change["renames"]] == [("Hard_Bounce", "Hard_New", True)]
+    assert change["renames"][0]["name_text"] == "Hard_Bounce, the whole folder"  # the row's name, as an undo's folder row says it
     assert {r["by_rename"] for r in change["tidy"]["rows"]} == {"Hard_Bounce"}
     sent = [m for r in change["tidy"]["rows"] for m in moves(r)]
     f = wait_job(api, rec, api.save_playlists(renamed, api.playlists()["version"], {
@@ -1142,6 +1162,49 @@ def test_moves_progress_job_counts(root):
     rec.events.clear()
     u = wait_job(api, rec, api.undo_moves(t.result["batch_id"]))
     assert u.ok and progress_of(rec) == [(4, 1, 2, 1, 2), (4, 2, 2, 2, 2)]
+
+
+def test_a_refused_rename_still_ends_the_job_at_its_total(root):
+    api, rec = make_api(root)
+    place_elsewhere(root, "t1")
+    refreshed(api, rec)
+    change = api.preview_playlist_change(RENAMED, read_unread=True)
+    (root.root / "Library" / "Hard_New").mkdir()  # the new name is taken since the page was shown: the rename is skipped at planning
+    rec.events.clear()
+    f = wait_job(api, rec, api.save_playlists(RENAMED, api.playlists()["version"], {
+        "choice": "move", "renames": RENAME_ONLY, "moves": window_picks(change)}))
+    assert f.ok and [(b["moved"], len(b["skipped"])) for b in f.result["batches"]] == [(0, 1), (1, 0)]
+    # a rename and a file are two moves asked: the refused rename is handled and counted, the batch that held it is dropped (nothing moved)
+    # and its id goes to the file batch, whose numbers add to the rename's: the job ends at 2 of 2
+    assert progress_of(rec) == [(1, 1, 1, 1, 2), (1, 1, 1, 2, 2)]
+    assert api._jobs.registry.get(f.job_id).state()["progress"]["line"] == "2 of 2"
+
+
+def test_a_tidy_up_counts_the_moves_it_skipped_at_planning(root):
+    api, rec = make_api(root)
+    place_elsewhere(root, "t1", "t2")
+    rows = api.tidy_preview()["rows"]
+    stale = [moves(rows[0])[0], [rows[1]["file_id"], "Library/Elsewhere/wrong.aiff"]]
+    rec.events.clear()
+    t = wait_job(api, rec, api.tidy_up(stale))
+    assert t.ok and t.result["moved"] == 1 and [m["reason"] for m in t.result["skipped"]] == ["changed"]
+    assert progress_of(rec) == [(1, 1, 2, 1, 2), (1, 2, 2, 2, 2)]  # the changed file is a move of the run: 2 of 2
+
+
+def test_an_undo_counts_only_the_moves_that_go_back(root):
+    api, rec = make_api(root)
+    place_elsewhere(root, "t1", "t2")
+    t = wait_job(api, rec, api.tidy_up([m for r in api.tidy_preview()["rows"] for m in moves(r)]))
+    assert t.ok and t.result["moved"] == 2
+    state = load_state(root)
+    e = state["tracks"]["t1"]
+    (root.root / e["path"]).rename(root.root / "Library/Elsewhere/by hand.aiff")  # one of them is moved on by hand since
+    library.save_state(root, {**state, "tracks": {**state["tracks"], "t1": {**e, "path": "Library/Elsewhere/by hand.aiff"}}})
+    rec.events.clear()
+    u = wait_job(api, rec, api.undo_moves(t.result["batch_id"]))
+    assert u.ok and [m["reason"] for m in u.result["skipped"]] == ["moved_on"] and u.result["moved"] == 1
+    # the page lists the one row that goes back: the skipped one is no move of the run (1 of 1)
+    assert progress_of(rec) == [(2, 1, 1, 1, 1)]
 
 
 MOVES_LOG = Path(__file__).parent / "fixtures" / "hub_events_moves.jsonl"

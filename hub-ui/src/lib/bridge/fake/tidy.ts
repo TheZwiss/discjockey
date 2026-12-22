@@ -1,7 +1,7 @@
 // Fake mode: the tidy-up, the move log, undo and the save question (plan library stage 2, I5/I6). The words are
 // views.py's, verbatim. A file's target is its track's `folder`; where it sits is `at ?? folder`.
 import type { HubEvent } from '../events';
-import { count } from '../../format';
+import { count, runWhen } from '../../format';
 import type {
   BatchResult, ChangePreview, MoveBatch, MoveBatches, RenameOffer, SaveFiles, SaveItem, SavePlaylistsResult, SkippedMove, TidyGroup,
   TidyPreview, TidyRow, UndoPreview,
@@ -21,6 +21,8 @@ export const undoneAlready = (id: number) =>
 export const NOTHING_CHOSEN = 'No files were chosen to move.';
 const FOLDER_TAKEN = (name: string) => `A folder called ${name} is already in your Library.`;
 const EMPTY = 'Every file is where the playlist order puts it.';
+/** Undo's reason when no move of a batch can go back (`words.NOTHING_TO_UNDO`). */
+export const NOTHING_TO_UNDO = 'Nothing left to undo';
 export const REKORDBOX = ['rekordbox may show the moved tracks as missing.',
   'Its Relocate finds them again by file name: Discjockey never renames them.'];
 export const UNDO_NOTE = 'You can undo this afterwards.';
@@ -48,6 +50,21 @@ export const tidyGroup = (yours: boolean, skipped: boolean): TidyGroup => (skipp
 export const undoRowName = (label: string, kind: string) => (kind === 'folder' ? `${label}, the whole folder` : label);
 /** The colour of a move that was not made (`views.skip_tone`). */
 export const skipTone = (move: { reason: string }): 'problem' | 'warn' => (move.reason === 'failed' ? 'problem' : 'warn');
+
+/** `null` when Undo may run, else why it is off (`views.undo_blocked`). */
+export const undoBlocked = (may: boolean): string | null => (may ? null : NOTHING_TO_UNDO);
+/** The confirm button of an undo that puts `n` files back (`words.undo_confirm`). */
+export const undoConfirm = (n: number) => plural(n, 'Move 1 file back', 'Move {n} files back');
+/** The undo preview's words that follow its counts (`views.undo_texts`). */
+export const undoTexts = (going: number, moving: number) => ({ nothing_left_text: undoBlocked(going > 0), confirm_text: undoConfirm(moving) });
+/** The head of the files a save would put in another folder (`words.save_headline`). */
+export const saveHeadline = (n: number) => plural(n, '1 file would sit in a different folder', '{n} files would sit in a different folder');
+/** When a batch started in few words (`words.run_when`): `runWhen`, with the year when it is not `today`'s. `today`: an ISO date. */
+export function runWhenText(iso: string, today: string): string {
+  const at = new Date(iso), now = new Date(`${today}T12:00:00`);
+  const text = runWhen(iso, now);
+  return /^(Today|Yesterday) /.test(text) || at.getFullYear() === now.getFullYear() ? text : `${text} ${at.getFullYear()}`;
+}
 
 export type Pair = [from: string, to: string, files: number];
 /** The routes of `items` as `[from, to, files]`, one route once, in order of appearance (`views.tidy_pairs`). */
@@ -84,6 +101,9 @@ export function tidyFacts(every: TidyRow[], shown: TidyRow[], selected: boolean)
     empty_text: empty };
 }
 
+/** A name as the engine compares them (`names.fold`: NFC and casefold; JS has no casefold, `toLowerCase` is the nearest). */
+export const fold = (name: string) => name.normalize('NFC').toLowerCase();
+
 /** The line over what a save moves, from the save question's offers (`items`) and the answer `files` to it (`api.save_count`):
  *  no answer is the default save, `leave` moves nothing, the window's own answer (both lists) is taken as sent, any other is
  *  the default with its picks. The command line's refusals of a pick that names no offer are not part of the fake. */
@@ -93,17 +113,17 @@ export function saveCount(items: SaveItem[], files: SaveFiles | null | undefined
   const moves = items.filter((i) => i.kind === 'move');
   let chosen: SaveItem[];
   if (files && files.renames && files.moves && files.no_rename === undefined && files.no_moves === undefined) {
-    const named = new Set(files.renames.map(([old]) => `rename:${old}`.toLowerCase()));
+    const named = new Set(files.renames.map(([old]) => fold(`rename:${old}`)));
     const sent = new Set(files.moves.map(([id]) => `file:${id}`));
-    chosen = [...renames.filter((i) => named.has(i.key.toLowerCase())), ...moves.filter((i) => sent.has(i.key))];
+    chosen = [...renames.filter((i) => named.has(fold(i.key))), ...moves.filter((i) => sent.has(i.key))];
   } else {
     const pickedRenames = files?.no_rename ? [] : files?.renames
-      ? renames.filter((i) => files.renames!.some(([old]) => old.toLowerCase() === i.from.toLowerCase())) : renames;
-    const carried = new Set(pickedRenames.map((i) => i.from.toLowerCase()));
+      ? renames.filter((i) => files.renames!.some(([old]) => fold(old) === fold(i.from))) : renames;
+    const carried = new Set(pickedRenames.map((i) => fold(i.from)));
     const left = new Set((files?.no_moves ?? []).map(([id]) => `file:${id}`));
     const byAsk = files?.moves ? new Set(files.moves.map(([id]) => `file:${id}`)) : null;
     chosen = [...pickedRenames, ...moves.filter((i) => byAsk ? byAsk.has(i.key)
-      : i.ticked && !(i.by_rename && carried.has(i.by_rename.toLowerCase())) && !left.has(i.key))];
+      : i.ticked && !(i.by_rename && carried.has(fold(i.by_rename))) && !left.has(i.key))];
   }
   return tidyCount(tidyPairs(chosen.map((i) => ({ from: i.from, to: i.to, n: i.kind === 'rename' ? i.files ?? 0 : 1 }))));
 }
@@ -112,21 +132,22 @@ export function saveCount(items: SaveItem[], files: SaveFiles | null | undefined
 export function saveOutcome(batches: BatchResult[]) {
   const undoable = batches.filter((b) => b.batch_id !== null && b.moved > 0).map((b) => b.batch_id as number);
   return { moved: batches.reduce((a, b) => a + b.moved, 0), moves_skipped: batches.flatMap((b) => b.skipped),
-    undo_batch: undoable.length === 1 ? undoable[0] : null, undo_list: undoable.length > 1 };
+    undo_batch: undoable.length === 1 ? undoable[0] : null, undo_list: undoable.length > 1, undo_blocked_text: undoBlocked(undoable.length > 0) };
 }
 
 /** `save_playlists`' result: the new version, the batches, and their sums (every result, a failed or stopped one too). */
 export const saveResult = (version: string, batches: BatchResult[]): SavePlaylistsResult => ({ version, batches, ...saveOutcome(batches) });
 
 /** `emit` with every `MovesProgress` made the job's: the moves handled over all the batches so far and the moves `asked`
- *  for, never fewer than the batches' own (`tidy.counted`). */
+ *  for, never fewer than the batches' own (`tidy.counted`). A batch whose last event says `done == total` is folded into the
+ *  sums: a batch in which nothing moved is dropped and its id is given to the next one, so the sums are not kept by id. */
 export function counted(emit: (e: HubEvent) => void, asked = 0): (e: HubEvent) => void {
-  const batches = new Map<number, [number, number]>();
+  let finished: [number, number] = [0, 0];
   return (e) => {
     if (e.type !== 'MovesProgress') return emit(e);
-    batches.set(e.batch_id, [e.done, e.total]);
-    const all = [...batches.values()];
-    emit({ ...e, job_done: all.reduce((a, [d]) => a + d, 0), job_total: Math.max(asked, all.reduce((a, [, t]) => a + t, 0)) });
+    const sums: [number, number] = [finished[0] + e.done, finished[1] + e.total];
+    if (e.done >= e.total) finished = sums;
+    emit({ ...e, job_done: sums[0], job_total: Math.max(asked, sums[1]) });
   };
 }
 
@@ -221,6 +242,9 @@ const filesUnder = (s: FakeState, folder: string) =>
   s.tracks.filter((t) => hasFile(t) && pathOf(t)?.startsWith(`${folder}/`)).length;
 const summary = (moved: number, skipped: number) =>
   plural(moved, '1 file moved', '{n} files moved') + (skipped ? ` · ${skipped} not moved` : '');
+/** What a batch of the log says of its Undo (`views.batch_undo`). */
+export const batchUndo = (moved: number, skipped: number, undoable: number) => ({ summary: summary(moved, skipped),
+  undo_text: undoable ? summary(moved, skipped) : NOTHING_TO_UNDO, blocked: !undoable, blocked_text: undoBlocked(undoable > 0) });
 
 export function moveBatches(s: FakeState): MoveBatches {
   const newest = [...s.tidy.batches].reverse();
@@ -228,8 +252,9 @@ export function moveBatches(s: FakeState): MoveBatches {
     const moved = movedFiles(b);
     const skipped = b.moves.filter((m) => m.state === 'skipped').length;
     const by = newest.find((u) => u.undoes === b.id);
-    return { id: b.id, at: b.at, title: titleOf(s, b), moved, skipped, undoable: undoable(s, b),
-      undone_by: by ? by.id : null, summary: summary(moved, skipped) };
+    const may = undoable(s, b);
+    return { id: b.id, at: b.at, when_text: runWhenText(b.at, isoLocal(s.now).slice(0, 10)), title: titleOf(s, b), moved, skipped,
+      undoable: may, undone_by: by ? by.id : null, ...batchUndo(moved, skipped, may) };
   });
   return { batches, total: s.tidy.batches.length };
 }
@@ -265,7 +290,7 @@ export function undoPreview(s: FakeState, id: unknown): UndoPreview | null {
   const by = undoneBy(s, b);
   const undone = by === null ? {} : { undone_by: by };
   const [back, skipped] = undoCounts(rows);
-  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: back === 0, going: back, skipped, going_text: undoGoing(back, rows.length), ...undone };
+  return { batch_id: b.id, title: titleOf(s, b), rows, moving, warning, nothing_left: back === 0, going: back, skipped, going_text: undoGoing(back, rows.length), ...undoTexts(back, moving), ...undone };
 }
 
 // ---------- running a batch ----------
@@ -295,11 +320,13 @@ export function batchResult(s: FakeState, b: FakeBatch, stopped: boolean): Batch
   const back = b.startedBy === 'undo' ? ' back' : '';
   let headline = plural(moved, `Moved 1 file${back}.`, `Moved {n} files${back}.`);
   if (skipped.length) headline += ` ${skipped.length} not moved:`;
-  return { batch_id: kept ? b.id : null, title: titleOf(s, b), moved, headline, skipped, stopped };
+  return { batch_id: kept ? b.id : null, title: titleOf(s, b), moved, headline, skipped, stopped, undo_blocked_text: undoBlocked(kept) };
 }
 
 /** Runs the plan move by move (a `MovesProgress` after each, Stop and the `stopAfter` hook between two), records the
- *  batch in the log and returns it. */
+ *  batch in the log and returns it. As the engine (`tidy._run`): a tidy-up's or save's page lists every move it asked, so a
+ *  move skipped at planning is counted and sends its event; an undo's page lists only the rows that go back, so its pre-skipped
+ *  moves are recorded but neither counted nor sent. */
 export async function runBatch(s: FakeState, emit: (e: HubEvent) => void, run: MoveRun, pause: number,
   startedBy: FakeBatch['startedBy'], plan: Planned[], opts: { about?: { from: string; to: string }; undoes?: number } = {},
 ): Promise<{ result: BatchResult; stopped: boolean }> {
@@ -307,6 +334,8 @@ export async function runBatch(s: FakeState, emit: (e: HubEvent) => void, run: M
     about: opts.about ?? null, undoes: opts.undoes ?? null, moves: [] };
   s.tidy.batches.push(batch);
   let stopped = false;
+  const listed = startedBy === 'undo' ? plan.filter((p) => !p.skip).length : plan.length;
+  let handled = 0;
   for (const [i, p] of plan.entries()) {
     if (run.stopped || (s.tidy.stopAfter !== null && i >= s.tidy.stopAfter)) { stopped = true; break; }
     await sleep(pause);
@@ -321,7 +350,9 @@ export async function runBatch(s: FakeState, emit: (e: HubEvent) => void, run: M
       p.apply();
       batch.moves.push({ ...move('done', null, null), ...(p.kind === 'folder' ? { files: carried } : {}) });
     }
-    emit({ type: 'MovesProgress', batch_id: batch.id, done: i + 1, total: plan.length, job_done: i + 1, job_total: plan.length });
+    if (startedBy === 'undo' && p.skip) continue;
+    handled++;
+    emit({ type: 'MovesProgress', batch_id: batch.id, done: handled, total: listed, job_done: handled, job_total: listed });
   }
   if (stopped) {
     for (const p of plan.slice(batch.moves.length)) {
@@ -502,6 +533,6 @@ export function renameOffers(s: FakeState, renames: [string, string][], lines: {
     const why = taken(now) ? FOLDER_TAKEN(now) : inUse ? `${was} is still the folder of another playlist.` : null;
     const n = files(was);
     return { from: was, to: now, files: n, offered: why === null, why_not: why, option: 'Rename the folder on disk too',
-      detail: `One folder move instead of ${n} file move${n === 1 ? '' : 's'}.` };
+      detail: `One folder move instead of ${n} file move${n === 1 ? '' : 's'}.`, name_text: undoRowName(was, 'folder') };
   });
 }

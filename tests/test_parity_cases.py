@@ -6,6 +6,7 @@ twin (`hub-ui/src/lib/bridge/fake/parity.test.ts`) and, where the window still h
 A case names a function of `REGISTRY` below; a name that is not there fails, and so does a function no case uses. A
 later area adds its file and its functions here and in `fake/parity.ts`."""
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -101,10 +102,15 @@ REGISTRY = {
     "tidy_rows": lambda preview: {
         "rows": [{"group": views.tidy_group(r["yours"], r["skip"] is not None), "from_text": words.library_place(r["from"]),
                   "to_text": words.library_place(r["to"])} for r in preview["rows"]],
-        **views.tidy_facts(preview["rows"], preview["rows"], "items" in preview)},
+        **views.tidy_facts(preview["rows"], preview["rows"], "items" in preview, views.yours_movable(preview["rows"]))},
     "tidy_count": lambda items: words.tidy_count(views.tidy_pairs(items)),
     "save_count": api_save_count,
     "save_outcome": views.save_outcome,
+    "save_headline": words.save_headline,
+    "run_when": lambda iso, today: words.run_when(iso, date.fromisoformat(today)),
+    "batch_undo": views.batch_undo,
+    "undo_texts": views.undo_texts,
+    "undo_blocked": views.undo_blocked,
     "undo_rows": lambda preview: [{"from_text": words.library_place(r["from"]), "to_text": words.library_place(r["to"]),
                                    "name_text": words.undo_row_name(r["label"], r["kind"])} for r in preview["rows"]],
     "skip_tone": views.skip_tone,

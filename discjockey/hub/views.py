@@ -31,10 +31,10 @@ from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, chec
 from ..settings import MAX_EXTRA, Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
                      CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_LABEL,
-                     CLOSE_TITLE, GAIN_KBPS, NO_CHANGE_HEADLINE, OTHER_FILES_BODY, OTHER_FILES_LABEL,
+                     CLOSE_TITLE, GAIN_KBPS, NO_CHANGE_HEADLINE, NOTHING_TO_UNDO, OTHER_FILES_BODY, OTHER_FILES_LABEL,
                      OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
-                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
+                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text,
                      check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
@@ -46,10 +46,11 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      minutes_estimate, music_close_body, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
-                     rename_headline, reopen_text, reroute_headline, rows_text, save_headline, settings_row_line,
+                     rename_headline, reopen_text, reroute_headline, rows_text, run_when, save_headline, settings_row_line,
                      setup_step_blocked, short_day, short_path, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
-                     tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move, undo_going,
+                     tidy_only_yours, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
+                     undo_confirm, undo_going,
                      undo_row_name, unknown_text, unreadable_label, unreadable_where, update_about, update_link,
                      update_panel, verdict_sub, verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
@@ -3188,9 +3189,6 @@ def info_dict(info) -> dict | None:
 # --- tidy-up: the words of the preview, the move log and the results (plan library stage 2, I5, I6) ---
 
 RENAME_OPTION = "Rename the folder on disk too"
-TIDY_EMPTY = "Every file is where the playlist order puts it."
-TIDY_ONLY_YOURS = "{n} files are where you put them, not where the playlist order puts them."
-TIDY_ONLY_YOURS_ONE = "1 file is where you put it, not where the playlist order puts it."
 TIDY_YOURS_MARK = "You put this here"
 TIDY_YOURS_HEADER = "You put these here"
 TIDY_YOURS_CONTROL = "Put these in playlist order too"
@@ -3305,17 +3303,22 @@ def tidy_pairs(items: Iterable[Mapping]) -> list[tuple[str, str, int]]:
     return [(frm, to, n) for (frm, to), n in routes.items() if n > 0]
 
 
-def tidy_facts(every: Sequence[Mapping], shown: Sequence[Mapping], selected: bool) -> dict:
+def yours_movable(every: Sequence[Mapping]) -> int:
+    """How many of the rows out of place the user put where they are (`yours`) can be moved (have no `skip`)."""
+    return sum(1 for r in every if r["yours"] and not r["skip"])
+
+
+def tidy_facts(every: Sequence[Mapping], shown: Sequence[Mapping], selected: bool, movable_yours: int) -> dict:
     """What the tidy preview says of its rows beyond each row's own fields (`every`: every row out of place, `shown`: the
     rows listed, the chosen ones when `selected`). `tickable`: the shown rows that can be ticked; `count_text`: the line
     over the files the tidy-up moves, the rows ticked by default (a selection: the chosen rows that can move); `empty` /
     `empty_text`: the sentence shown instead of the list when no row is out of place, or only `yours` rows are left
-    (they are not ticked, but the button stays usable); both of every row, whatever is shown."""
-    movable_yours = sum(1 for r in every if r["yours"] and not r["skip"])
+    (they are not ticked, but the button stays usable); both of every row, whatever is shown. `movable_yours`:
+    `yours_movable(every)`, which the caller has already."""
     if not every:
         empty = TIDY_EMPTY
     elif not any(r["ticked"] for r in every) and movable_yours:
-        empty = plural(movable_yours, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
+        empty = tidy_only_yours(movable_yours)
     else:
         empty = None
     moving = [r for r in shown if not r["skip"] and (selected or r["ticked"])]
@@ -3333,10 +3336,12 @@ def tidy_preview(rows: list[TidyRow], state: dict, cover: Url | None = None,
     can move), null when none."""
     every = [tidy_row(r, state["tracks"][r.track_id], cover) for r in rows]
     yours = sum(1 for r in every if r["yours"])
+    movable = yours_movable(every)
     shown = every if chosen is None else [r for r in every if r["file_id"] in chosen]
-    out = {"rows": shown, "ticked": sum(1 for r in shown if r["ticked"]), **tidy_facts(every, shown, chosen is not None),
+    out = {"rows": shown, "ticked": sum(1 for r in shown if r["ticked"]),
+           **tidy_facts(every, shown, chosen is not None, movable),
            "rekordbox": list(REKORDBOX_NOTES), "undo_note": UNDO_NOTE,
-           "yours": {"count": yours, "movable": sum(1 for r in every if r["yours"] and not r["skip"]), "mark": TIDY_YOURS_MARK,
+           "yours": {"count": yours, "movable": movable, "mark": TIDY_YOURS_MARK,
                      "header": TIDY_YOURS_HEADER, "control": TIDY_YOURS_CONTROL} if yours else None}
     if chosen is not None:
         out["items"] = [tidy_item(r) for r in rows if r.file_id in chosen]
@@ -3359,8 +3364,18 @@ def moves_summary(moved: int, skipped: int) -> str:
     return f"{text} · {skipped} not moved" if skipped else text
 
 
-def move_batches(rows: list[BatchRow], total: int, titles: Mapping[int, str] | None = None) -> dict:
-    """`titles`: batch id -> title for undone batches that are not among `rows` (older than the 20 listed)."""
+def batch_undo(moved: int, skipped: int, undoable: int) -> dict:
+    """What a batch of the move log says of its Undo: `summary`, `undo_text` (the summary, or "Nothing left to undo" when
+    no move can go back) and the button's gate (`blocked`, `blocked_text`)."""
+    summary = moves_summary(moved, skipped)
+    return {"summary": summary, "undo_text": summary if undoable else NOTHING_TO_UNDO, "blocked": not undoable,
+            "blocked_text": undo_blocked(undoable > 0)}
+
+
+def move_batches(rows: list[BatchRow], total: int, today: date, titles: Mapping[int, str] | None = None) -> dict:
+    """`titles`: batch id -> title for undone batches that are not among `rows` (older than the 20 listed). `today`: the day
+    `when_text` counts from. Each batch says what Undo can do: `undo_text` is its
+    summary, or "Nothing left to undo" when no move can go back, which also blocks the button (`blocked_text`)."""
     by_id = {b.id: b for b in rows}
 
     def title(b: BatchRow) -> str:
@@ -3369,10 +3384,12 @@ def move_batches(rows: list[BatchRow], total: int, titles: Mapping[int, str] | N
         target = by_id.get(b.undoes)
         return batch_title(b, title(target) if target else (titles or {}).get(b.undoes))
 
-    return {"batches": [{"id": b.id, "at": b.started, "title": title(b),
-                         "moved": b.moved, "skipped": b.skipped, "undoable": b.undoable,
-                         "undone_by": b.undone_by, "summary": moves_summary(b.moved, b.skipped)} for b in rows],
-            "total": total}
+    def batch(b: BatchRow) -> dict:
+        return {"id": b.id, "at": b.started, "when_text": run_when(b.started, today), "title": title(b),
+                "moved": b.moved, "skipped": b.skipped, "undoable": b.undoable, "undone_by": b.undone_by,
+                **batch_undo(b.moved, b.skipped, b.undoable)}
+
+    return {"batches": [batch(b) for b in rows], "total": total}
 
 
 def aiff_batch_row(b: AiffBatchRow) -> dict:
@@ -3438,17 +3455,23 @@ def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> di
     if skipped:
         headline += f" {len(skipped)} not moved:"
     return {"batch_id": r.batch_id, "title": title, "moved": r.moved, "headline": headline,
-            "skipped": skipped, "stopped": r.stopped}
+            "skipped": skipped, "stopped": r.stopped, "undo_blocked_text": undo_blocked(r.batch_id is not None)}
+
+
+def undo_blocked(may: bool) -> str | None:
+    """Why the result's Undo is off: null when it may run (`may`), else "Nothing left to undo"."""
+    return None if may else NOTHING_TO_UNDO
 
 
 def save_outcome(batches: Sequence[Mapping]) -> dict:
     """What a save's `BatchResult`s add up to, for the page that tells the result: `moved` the files moved over all of them,
     `moves_skipped` every batch's skipped moves in batch order, and where Undo goes: `undo_batch` the one batch that moved
-    files, `undo_list` when more than one did (Undo then opens Recent moves). A batch with no id, or in which nothing
-    moved, has nothing to undo."""
+    files, `undo_list` when more than one did (Undo then opens Recent moves), else `undo_blocked_text` says why Undo is off.
+    A batch with no id, or in which nothing moved, has nothing to undo."""
     undoable = [b["batch_id"] for b in batches if b["batch_id"] is not None and b["moved"] > 0]
     return {"moved": sum(b["moved"] for b in batches), "moves_skipped": [m for b in batches for m in b["skipped"]],
-            "undo_batch": undoable[0] if len(undoable) == 1 else None, "undo_list": len(undoable) > 1}
+            "undo_batch": undoable[0] if len(undoable) == 1 else None, "undo_list": len(undoable) > 1,
+            "undo_blocked_text": undo_blocked(bool(undoable))}
 
 
 def chosen_count(items: Mapping[str, Mapping], keys: Sequence[str]) -> str | None:
@@ -3462,6 +3485,12 @@ def undo_counts(rows: list[dict]) -> tuple[int, int]:
     """(rows that go back, rows that can't: `skip` set) of an undo's rows."""
     skipped = sum(1 for r in rows if r["skip"] is not None)
     return len(rows) - skipped, skipped
+
+
+def undo_texts(going: int, moving: int) -> dict:
+    """The undo preview's words that follow its counts: `nothing_left_text` when no row goes back (`going` rows, `moving`
+    files), else the confirm button over the `moving` files."""
+    return {"nothing_left_text": undo_blocked(going > 0), "confirm_text": undo_confirm(moving)}
 
 
 def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str] = (),
@@ -3493,7 +3522,7 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
     going, skipped = undo_counts(rows)
     answer = {"batch_id": batch.id, "title": title if title is not None else batch_title(batch), "rows": rows,
               "moving": moving, "warning": warning, "nothing_left": going == 0, "going": going, "skipped": skipped,
-              "going_text": undo_going(going, len(rows))}
+              "going_text": undo_going(going, len(rows)), **undo_texts(going, moving)}
     if (by := batch.undone_already) is not None:
         answer["undone_by"] = by
     return answer
@@ -3627,7 +3656,8 @@ def _rename_items(pairs: list[tuple[str, str]], rows: list, files: list[str], li
                   else RENAME_DETAIL_ALL.format(files=plural(n, "1 file", "{n} files"),
                                                       songs=plural(songs, "1 of them is a song", "{n} of them are songs")))
         items.append({"from": was, "to": now, "files": n, "offered": why is None,
-                      "why_not": None if why is None else text.get(why), "option": RENAME_OPTION, "detail": detail})
+                      "why_not": None if why is None else text.get(why), "option": RENAME_OPTION, "detail": detail,
+                      "name_text": undo_row_name(was, "folder")})
     return items
 
 

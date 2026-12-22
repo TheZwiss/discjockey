@@ -1,10 +1,11 @@
-Version        aa35c1ea7e33486d05959413fb49004daab37d94d233f4fceba8f6b491b21ac0
-Moved          2
-Moves skipped  none
-Undo batch     1
-Undo list      no
+Version            aa35c1ea7e33486d05959413fb49004daab37d94d233f4fceba8f6b491b21ac0
+Moved              2
+Moves skipped      none
+Undo batch         1
+Undo list          no
+Undo blocked text  none
 
 Batches
-Batch id  Title                                 Moved  Headline        Skipped  Stopped
-moves:1   Renamed Hard_Bounce to Hard_Bounce_2  2      Moved 2 files.  none     no
+Batch id  Title                                 Moved  Headline        Skipped  Stopped  Undo blocked text
+moves:1   Renamed Hard_Bounce to Hard_Bounce_2  2      Moved 2 files.  none     no       none
 1 of 1 shown

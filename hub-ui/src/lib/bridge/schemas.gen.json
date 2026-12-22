@@ -2600,6 +2600,18 @@
           "description": "The batch's title.",
           "type": "string",
           "x-shown": true
+        },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the result's Undo is off: \"Nothing left to undo\" when no batch was kept (`batch_id` null); null when it may run.",
+          "x-shown": true
         }
       },
       "required": [
@@ -2608,7 +2620,8 @@
         "moved",
         "headline",
         "skipped",
-        "stopped"
+        "stopped",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -3748,7 +3761,7 @@
           "x-shown": true
         },
         "headline": {
-          "description": "\"{n} files would sit in a different folder\".",
+          "description": "\"{n} files would sit in a different folder\" over every row. Only a preview with no save question shows it: the save question's own heading follows the person's switches, so the window counts it itself, in the same words (`words.save_headline`, pinned by one case file).",
           "type": "string",
           "x-shown": true
         },
@@ -10259,6 +10272,23 @@
           "type": "string",
           "x-shown": true
         },
+        "blocked": {
+          "description": "No move of the batch can go back: the Undo button is off (`undoable` is 0).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Undo is off (\"Nothing left to undo\"); null when it may run.",
+          "x-shown": true
+        },
         "id": {
           "description": "The batch's id.",
           "type": "integer",
@@ -10284,6 +10314,11 @@
           "type": "string",
           "x-shown": true
         },
+        "undo_text": {
+          "description": "What the row says beside its time: `summary`, or \"Nothing left to undo\" when `blocked`.",
+          "type": "string",
+          "x-shown": true
+        },
         "undoable": {
           "description": "How many moves an undo could still make today; 0: the Undo button reads \"Nothing left to undo\".",
           "type": "integer",
@@ -10300,17 +10335,26 @@
           ],
           "description": "The id of the latest undo of it, else null.",
           "x-shown": false
+        },
+        "when_text": {
+          "description": "`at` in few words: \"Today 21:47\", \"Yesterday 21:47\", else \"Mon 13 Oct\" (with the year when it is not this year's).",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "id",
         "at",
+        "when_text",
         "title",
         "moved",
         "skipped",
         "undoable",
         "undone_by",
-        "summary"
+        "summary",
+        "undo_text",
+        "blocked",
+        "blocked_text"
       ],
       "type": "object"
     },
@@ -10419,6 +10463,18 @@
           "description": "The batch's title.",
           "type": "string",
           "x-shown": true
+        },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the result's Undo is off: \"Nothing left to undo\" when no batch was kept (`batch_id` null); null when it may run.",
+          "x-shown": true
         }
       },
       "required": [
@@ -10427,7 +10483,8 @@
         "moved",
         "headline",
         "skipped",
-        "stopped"
+        "stopped",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -10437,6 +10494,11 @@
       "properties": {
         "batch_id": {
           "description": "The batch the undo is of, `moves:<n>`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "confirm_text": {
+          "description": "The confirm button: \"Move 2 files back\" over `moving`.",
           "type": "string",
           "x-shown": true
         },
@@ -10458,6 +10520,18 @@
         "nothing_left": {
           "description": "No row can go back: the page offers no Undo.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "nothing_left_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"Nothing left to undo\" when no row can go back (`nothing_left`), else null.",
           "x-shown": true
         },
         "rows": {
@@ -10501,6 +10575,8 @@
         "nothing_left",
         "going_text",
         "going",
+        "nothing_left_text",
+        "confirm_text",
         "skipped"
       ],
       "type": "object"
@@ -13404,6 +13480,11 @@
           "type": "string",
           "x-shown": true
         },
+        "name_text": {
+          "description": "The folder's row name: \"{from}, the whole folder\" (an undo's folder row says it the same way).",
+          "type": "string",
+          "x-shown": true
+        },
         "offered": {
           "description": "False: show `why_not` instead of the choice.",
           "type": "boolean",
@@ -13439,7 +13520,8 @@
         "offered",
         "why_not",
         "option",
-        "detail"
+        "detail",
+        "name_text"
       ],
       "type": "object"
     },
@@ -14496,6 +14578,18 @@
           "description": "The one batch Undo goes to when exactly one batch moved files, else null.",
           "x-shown": false
         },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Undo is off: \"Nothing left to undo\" when no batch moved files (`undo_batch` null and `undo_list` false); null when it may run.",
+          "x-shown": true
+        },
         "undo_list": {
           "description": "More than one batch moved files: Undo opens Recent moves.",
           "type": "boolean",
@@ -14513,7 +14607,8 @@
         "moved",
         "moves_skipped",
         "undo_batch",
-        "undo_list"
+        "undo_list",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -14570,6 +14665,18 @@
           "description": "The one batch Undo goes to when exactly one batch moved files, else null.",
           "x-shown": false
         },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Undo is off: \"Nothing left to undo\" when no batch moved files (`undo_batch` null and `undo_list` false); null when it may run.",
+          "x-shown": true
+        },
         "undo_list": {
           "description": "More than one batch moved files: Undo opens Recent moves.",
           "type": "boolean",
@@ -14587,7 +14694,8 @@
         "moved",
         "moves_skipped",
         "undo_batch",
-        "undo_list"
+        "undo_list",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -20422,6 +20530,11 @@
           "type": "integer",
           "x-shown": false
         },
+        "confirm_text": {
+          "description": "The confirm button: \"Move 2 files back\" over `moving`.",
+          "type": "string",
+          "x-shown": true
+        },
         "going": {
           "description": "How many rows go back (those with no `skip`).",
           "type": "integer",
@@ -20440,6 +20553,18 @@
         "nothing_left": {
           "description": "No row can go back: the page offers no Undo.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "nothing_left_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"Nothing left to undo\" when no row can go back (`nothing_left`), else null.",
           "x-shown": true
         },
         "rows": {
@@ -20483,6 +20608,8 @@
         "nothing_left",
         "going_text",
         "going",
+        "nothing_left_text",
+        "confirm_text",
         "skipped"
       ],
       "type": "object"

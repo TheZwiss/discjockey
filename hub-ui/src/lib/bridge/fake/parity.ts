@@ -10,7 +10,8 @@ import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, too
   updateWords } from './settingsWords';
 import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
-import { libraryPlace, saveCount, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs, undoRowName } from './tidy';
+import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
+  undoBlocked, undoRowName, undoTexts } from './tidy';
 import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
@@ -95,6 +96,11 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   tidy_count: (items: { from: string; to: string; n?: number }[]) => tidyCount(tidyPairs(items)),
   save_count: (answer: { items: SaveItem[] }, files: SaveFiles | null) => saveCount(answer.items, files),
   save_outcome: saveOutcome,
+  save_headline: saveHeadline,
+  run_when: runWhenText,
+  batch_undo: batchUndo,
+  undo_texts: undoTexts,
+  undo_blocked: undoBlocked,
   undo_rows: (p: { rows: UndoRow[] }) => p.rows.map((r) => ({ from_text: libraryPlace(r.from), to_text: libraryPlace(r.to),
     name_text: undoRowName(r.label, r.kind) })),
   skip_tone: skipTone,

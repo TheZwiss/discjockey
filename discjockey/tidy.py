@@ -7,7 +7,8 @@ finishes the move in the records itself; a folder move through library.run_op on
 The entry points (tidy_up, rename_folder, undo, after_save) are writers: the caller holds the library lock. Each
 first finishes interrupted steps (recover_pending, which closes open batches), empties .tmp/ and scans, so a file
 moved by hand since the preview is found where it is, not moved from a stale place. undo_preview and rename_offer
-only read. A tidy-up never renames a file and never retries a refused move onto another name: it is skipped."""
+only read. A tidy-up never renames a file and never retries a refused move onto another name: it is skipped. Each
+entry point that moves also makes its `MovesProgress` the job's (`counted`): a caller passes its plain `emit`."""
 from __future__ import annotations
 
 import errno
@@ -237,14 +238,20 @@ def counted(emit: Emit, asked: int = 0) -> Emit:
     """`emit` with every `MovesProgress` made the job's: `job_done` the moves handled over all the batches so far and
     `job_total` the moves `asked` for (a job that runs several batches knows its total from the first event; the total
     is never less than the batches' own, so it does not shrink). With one batch and nothing `asked` they are the batch's
-    own `done` and `total`."""
-    batches: dict[int, tuple[int, int]] = {}  # batch id -> (done, total) of its latest event
+    own `done` and `total`. The entry points (`tidy_up`, `rename_folder`, `undo`, `after_save`) wrap their `emit` in it
+    themselves, so a caller always gets the job's numbers.
+
+    A batch whose last event says `done == total` is finished and folded into the sums: batch ids are not unique over a
+    job (`db.drop_empty_batch` deletes a batch in which nothing moved, and the next one gets its id back), so the sums
+    are not kept by id."""
+    finished = [0, 0]  # done, total of the batches whose last move is handled
 
     def counting(event: object) -> None:
         if isinstance(event, MovesProgress):
-            batches[event.batch_id] = (event.done, event.total)
-            event = replace(event, job_done=sum(d for d, _ in batches.values()),
-                            job_total=max(asked, sum(t for _, t in batches.values())))
+            job_done, job_total = finished[0] + event.done, finished[1] + event.total
+            if event.done >= event.total:
+                finished[:] = job_done, job_total
+            event = replace(event, job_done=job_done, job_total=max(asked, job_total))
         emit(event)
 
     return counting
@@ -255,29 +262,41 @@ def _run(paths: Paths, state: dict, batch_id: int, started_by: str, *, emit: Emi
     """Every planned move of the batch, in order: Stop is checked before each; each one is done (a file's by
     move_files, a folder's by finish_move) or skipped with its reason, and the batch goes on (spec §12); then the
     batch is closed. `state` (the batch's planning snapshot) only names the songs; it is stale after the first move
-    and never saved."""
+    and never saved.
+
+    Progress counts the moves the page listed. A tidy-up's or a save's page lists every move it asked, so a move the
+    batch recorded as skipped at planning (`changed`, a refused folder rename, ...) is handled in its turn and sends
+    its event too: the batch always ends at its total. An undo's page lists only the rows that can go back
+    (`tidyModel.undoItems`), so its moves skipped at planning are not counted."""
     with db.connect(paths.db_file) as conn:
-        planned = [m for m in db.batch_moves(conn, batch_id) if m.state == "planned"]
+        moves = db.batch_moves(conn, batch_id)
+    listed = [m for m in moves if m.state == "planned"] if started_by == "undo" else moves
     keys = _keys_by_file(state)
     try:
-        for n, m in enumerate(planned, 1):
-            token.check()
-            skip = _move_one(paths, keys, m, started_by == "undo")
-            with db.connect(paths.db_file) as conn:
-                if skip is None and m.kind == "folder":
-                    try:
-                        db.finish_move(conn, m.id)
-                    except sqlite3.IntegrityError:
-                        db.skip_move(conn, m.id, "failed", MOVED_NOT_RECORDED)
-                        skip = ("failed", MOVED_NOT_RECORDED)
-                elif skip is not None:
-                    db.skip_move(conn, m.id, *skip)
-            if skip is None and m.kind == "folder" and (warning := _playlist_follows(paths, m)):
-                emit(Message("warning", warning))
-            emit(MovesProgress(batch_id, n, len(planned), n, len(planned)))
+        for n, m in enumerate(listed, 1):
+            if m.state == "planned":
+                token.check()
+                _make(paths, keys, m, started_by, emit)
+            emit(MovesProgress(batch_id, n, len(listed), n, len(listed)))
     except Cancelled:
         raise Stopped(_close(paths, batch_id, started_by, now, stopped=True)) from None
     return _close(paths, batch_id, started_by, now, stopped=False)
+
+
+def _make(paths: Paths, keys: dict, m: MoveRow, started_by: str, emit: Emit) -> None:
+    """One planned move of a batch: made, or skipped with its reason (recorded either way)."""
+    skip = _move_one(paths, keys, m, started_by == "undo")
+    with db.connect(paths.db_file) as conn:
+        if skip is None and m.kind == "folder":
+            try:
+                db.finish_move(conn, m.id)
+            except sqlite3.IntegrityError:
+                db.skip_move(conn, m.id, "failed", MOVED_NOT_RECORDED)
+                skip = ("failed", MOVED_NOT_RECORDED)
+        elif skip is not None:
+            db.skip_move(conn, m.id, *skip)
+    if skip is None and m.kind == "folder" and (warning := _playlist_follows(paths, m)):
+        emit(Message("warning", warning))
 
 
 # --- tidy-up and folder rename ---
@@ -290,6 +309,7 @@ def tidy_up(paths: Paths, moves: Sequence[tuple[int, str]], *, started_by: str =
     move its skip (offline, not_found, name_taken). Every sent move goes into the batch, skipped ones too, so the log
     shows them, unless none of them moved: then no batch is kept (`_close`). Moved files become placed by the app. Stop
     between files: Stopped, carrying the closed batch. `via`: where the batch started (`window` | `terminal`)."""
+    emit = counted(emit)
     state = _begin(paths, emit)
     return _tidy(paths, state, moves, started_by, emit=emit, token=token or CancelToken(), now=now, via=via)
 
@@ -348,6 +368,7 @@ def rename_folder(paths: Paths, old: str, new: str, *, pairs: Collection[tuple[s
     gets its new path in the same step, the other rows of files in it follow in finish_move; placed_by stays (the
     files keep their place inside the folder). Only when rename_offer, asked again now against playlists.txt and
     the disk, is None; else the move is skipped and no batch is kept. `pairs` as rename_offer; `via` as tidy_up."""
+    emit = counted(emit)
     state = _begin(paths, emit)
     return _rename(paths, state, old, new, pairs, emit=emit, token=token or CancelToken(), now=now, via=via)
 
@@ -433,6 +454,7 @@ def undo(paths: Paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToke
     every other one is recorded skipped with its reason. An undone folder rename names the playlist back in
     playlists.txt too (P2). A batch with no done moves, or an undo in which nothing went back, leaves no batch
     (batch_id None; the skipped moves are still in the result). `via` as tidy_up."""
+    emit = counted(emit)
     state = _begin(paths, emit)
     planned = undo_preview(paths, state, batch_id)
     if not planned:
@@ -450,10 +472,12 @@ def after_save(paths: Paths, retargeted: Mapping[str, str], choice: SaveChoice, 
     so targets are current without waiting for a sync. `leave`: their files that the app placed become placed by
     the user (P1), no batch. `move`: each rename on disk (a batch each), then the moves (a batch `save`); the
     results in that order. `all_renames` are every folder rename of the change (rename_offer needs them all, not
-    only the chosen ones); by default the chosen ones. `via` as tidy_up."""
+    only the chosen ones); by default the chosen ones. `via` as tidy_up. The job's progress total is known from the
+    first event: the renames and files asked for."""
     if choice.files not in ("leave", "move"):
         raise ValueError(f"{choice.files!r} is not a choice for the files")
     token = token or CancelToken()
+    emit = counted(emit, len(choice.renames) + len({i for i, _ in choice.moves}))
     state = _begin(paths, emit)
     changed = False
     for key, folder in retargeted.items():

@@ -755,6 +755,44 @@ describe('fake tidy-up', () => {
     }
   });
 
+  it('the job counts what the engine counts (tests/test_tidy.py, the same numbers): a tidy-up every move it was asked, an undo only the rows that go back', async () => {
+    const { f, evs } = make();
+    const old = (await f.move_batches() as { batches: { id: number; title: string }[] }).batches.find((x) => x.title === 'Tidy-up')!;
+    const steps = () => evs.filter((e) => e.type === 'MovesProgress').map((e) => [e.done, e.total, e.job_done, e.job_total]);
+    // a tidy-up of two files, one of which changed since the list: the skipped one is a move of the run, "2 of 2"
+    const [a, b] = (await preview(f)).rows.filter((r) => r.ticked);
+    const t = await f.tidy_up([[a.file_id, a.from_path], [b.file_id, 'Library/Somewhere/else.aiff']]);
+    if (!t.ok) throw new Error();
+    expect((await finished(evs, t.job_id)).result).toMatchObject({ moved: 1, skipped: [{ reason: 'changed' }] });
+    expect(steps()).toEqual([[1, 2, 1, 2], [2, 2, 2, 2]]);
+    // the undo of the seeded tidy-up (three moves, one file moved on by hand): the page lists the two rows that go back
+    evs.length = 0;
+    const u = await f.undo_moves(old.id);
+    if (!u.ok) throw new Error();
+    expect((await finished(evs, u.job_id)).result).toMatchObject({ moved: 2, skipped: [{ reason: 'moved_on' }] });
+    expect(steps()).toEqual([[1, 2, 1, 2], [2, 2, 2, 2]]);
+  });
+
+  it('the log says when a batch ran and what its Undo can do, and a result says why its Undo is off', async () => {
+    const { f, evs } = make();
+    const log = await f.move_batches();
+    if (!log.ok) throw new Error();
+    expect(log.batches.map((b) => [b.title, b.when_text])).toEqual([['Saved playlists', expect.stringMatching(/^(Today|Yesterday) \d\d:\d\d$/)],
+      ['Tidy-up', expect.stringMatching(/^[A-Z][a-z]{2} \d+\s[A-Z][a-z]{2}(\s\d{4})?$/)]]);  // an hour ago, two days ago
+    expect(log.batches.every((b) => b.blocked === !b.undoable && b.undo_text === (b.undoable ? b.summary : 'Nothing left to undo'))).toBe(true);
+    expect(log.batches.map((b) => b.blocked_text)).toEqual(log.batches.map((b) => (b.undoable ? null : 'Nothing left to undo')));
+    const moved = await f.tidy_up([[1, 'Library/Somewhere/else.aiff']]);
+    if (!moved.ok) throw new Error();
+    expect((await finished(evs, moved.job_id)).result).toMatchObject({ batch_id: null, undo_blocked_text: 'Nothing left to undo' });
+    const row = (await preview(f)).rows.find((r) => r.ticked)!;
+    const ok = await f.tidy_up([[row.file_id, row.from_path]]);
+    if (!ok.ok) throw new Error();
+    expect((await finished(evs, ok.job_id)).result).toMatchObject({ undo_blocked_text: null });
+    const undo = await f.undo_preview(log.batches[1].id);
+    if (!undo.ok) throw new Error();
+    expect(undo).toMatchObject({ nothing_left_text: null, confirm_text: `Move ${undo.moving} files back` });
+  });
+
   it('hooks: a failing move, a stopped batch and no rows', async () => {
     const failing = make((s) => { s.tidy.failMove = 1; });
     const rows = (await preview(failing.f)).rows.filter((r) => r.ticked);
@@ -901,7 +939,8 @@ describe('fake tidy-up', () => {
     const after = await f.playlists();
     if (!after.ok) throw new Error();
     expect(after.version).not.toBe(pl.version);
-    expect(done.result).toEqual({ version: after.version, batches: [], moved: 0, moves_skipped: [], undo_batch: null, undo_list: false });
+    expect(done.result).toEqual({ version: after.version, batches: [], moved: 0, moves_skipped: [], undo_batch: null,
+      undo_list: false, undo_blocked_text: 'Nothing left to undo' });
   });
 
   it('save checks folder names by the real rules and undo refuses a batch nobody recorded', async () => {

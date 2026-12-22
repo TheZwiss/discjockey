@@ -862,7 +862,8 @@ def test_a_saved_change_is_logged_with_its_undo_and_history_offers_it(tmp_path, 
     version = api.playlists()["version"]
     f = wait_job(api, rec, api.save_playlists(op=op, loaded_version=version))
     assert f.ok and f.result == {"version": api.playlists()["version"], "batches": [], "moved": 0, "moves_skipped": [],
-                                        "undo_batch": None, "undo_list": False}, f
+                                        "undo_batch": None, "undo_list": False,
+                                 "undo_blocked_text": "Nothing left to undo"}, f
     after = root.playlists_file.read_text()
     assert after != before and (line is None or line in after)
     [logged] = oplog(root)

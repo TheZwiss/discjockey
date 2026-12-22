@@ -206,7 +206,7 @@ class MovesProgress:
     """After each move of a move batch (a tidy-up, a folder rename, an undo): `done` of `total` moves handled in this batch.
     `job_done` / `job_total`: the same over the whole job, which may run several batches (a save: one per folder rename,
     then one for the files); the total is the moves asked, so it never shrinks between batches. The engine emits the
-    batch's own numbers there; `tidy.counted` makes them the job's."""
+    batch's own numbers there; the entry points of `tidy` wrap their `emit` in `tidy.counted`, which makes them the job's."""
     batch_id: int
     done: int
     total: int

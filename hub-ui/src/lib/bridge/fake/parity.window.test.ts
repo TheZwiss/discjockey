@@ -4,6 +4,7 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
+import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -25,6 +26,9 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // undo rows' words and a skipped move's tone are the engine's; MovesPanel, TidyList and ChangePanel read the fields
   // (`save_count` is asked with the answer the person's ticks and switches make)
   'tidy_rows', 'tidy_count', 'save_count', 'save_outcome', 'undo_rows', 'skip_tone',
+  // the move log's words (V6.11/V6.12, E2a): when a batch ran, what its Undo says, the undo preview's and a result's undo words;
+  // the window's reads of them follow in W2a (`save_headline` keeps a window twin: the save question's heading follows the switches)
+  'run_when', 'batch_undo', 'undo_texts', 'undo_blocked',
   // Setup (V6.11/V6.12, window W11d): the strip, Continue's gate and fill, the music folder's ready mark, path words and
   // question, and the Spotify line are the engine's; Page, StepMusic, StepSpotify, FolderField and useFolder read the fields
   'setup_steps', 'music_check', 'music_status', 'setup_spotify', 'setup_spotify_card',
@@ -39,6 +43,8 @@ type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
+  save_headline: saveHeadline,
 };
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not

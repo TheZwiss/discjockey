@@ -4395,6 +4395,8 @@ export type RenameOffer = {
   option: string;
   /** The choice's detail ("One folder move instead of {n} file moves."). */
   detail: string;
+  /** The folder's row name: "{from}, the whole folder" (an undo's folder row says it the same way). */
+  name_text: string;
 };
 /**
  * Which group of the tidy list a row is in: `main` (moves by default), `yours` (the person put it there) or
@@ -4516,6 +4518,11 @@ export type MoveBatch = {
   id: number;
   /** When it started, an ISO time. */
   at: string;
+  /**
+   * `at` in few words: "Today 21:47", "Yesterday 21:47", else "Mon 13 Oct" (with the year when it is not this
+   * year's).
+   */
+  when_text: string;
   /** "Tidy-up", "Saved playlists", "Renamed {old} to {new}" or "Undo of: {title}". */
   title: string;
   /** The files moved (a folder rename counts the files it carried). */
@@ -4528,6 +4535,12 @@ export type MoveBatch = {
   undone_by: number | null;
   /** "{n} files moved" / "1 file moved", plus " · {k} not moved". */
   summary: string;
+  /** What the row says beside its time: `summary`, or "Nothing left to undo" when `blocked`. */
+  undo_text: string;
+  /** No move of the batch can go back: the Undo button is off (`undoable` is 0). */
+  blocked: boolean;
+  /** Why Undo is off ("Nothing left to undo"); null when it may run. */
+  blocked_text: string | null;
 };
 /** `move_batches()`: the 20 newest move batches, newest first; empty while nothing was ever moved. */
 export type MoveBatches = {
@@ -4588,6 +4601,10 @@ export type UndoPreview = {
   going_text: string;
   /** How many rows go back (those with no `skip`). */
   going: number;
+  /** "Nothing left to undo" when no row can go back (`nothing_left`), else null. */
+  nothing_left_text: string | null;
+  /** The confirm button: "Move 2 files back" over `moving`. */
+  confirm_text: string;
   /** How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows. */
   skipped: number;
   /**
@@ -4639,6 +4656,11 @@ export type BatchResult = {
   skipped: SkippedMove[];
   /** The user stopped it. */
   stopped: boolean;
+  /**
+   * Why the result's Undo is off: "Nothing left to undo" when no batch was kept (`batch_id` null); null when
+   * it may run.
+   */
+  undo_blocked_text: string | null;
   /** With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none. */
   new_since_plan?: string[];
 };
@@ -4665,6 +4687,11 @@ export type SavePlaylistsResult = {
   undo_batch: number | null;
   /** More than one batch moved files: Undo opens Recent moves. */
   undo_list: boolean;
+  /**
+   * Why Undo is off: "Nothing left to undo" when no batch moved files (`undo_batch` null and `undo_list`
+   * false); null when it may run.
+   */
+  undo_blocked_text: string | null;
   /**
    * The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent
    * when there are none.
@@ -4712,7 +4739,11 @@ export type ChangeReroute = PlaylistTrack & {
 };
 /** The files this change would put in another folder. */
 export type ChangePreviewTidy = {
-  /** "{n} files would sit in a different folder". */
+  /**
+   * "{n} files would sit in a different folder" over every row. Only a preview with no save question shows it:
+   * the save question's own heading follows the person's switches, so the window counts it itself, in the same
+   * words (`words.save_headline`, pinned by one case file).
+   */
   headline: string;
   /** The files, each with `by_rename` set when a rename on disk would move it. */
   rows: TidyRow[];

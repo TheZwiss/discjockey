@@ -14,7 +14,7 @@ command."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import NamedTuple
 
 from . import convert, rbstep, report
@@ -835,6 +835,7 @@ def preview_words(out: dict) -> dict:
 
 # English month abbreviations, never the locale's (the words are the engine's, the window and the command line say the
 # same thing)
+DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # `date.weekday()` order
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -1790,6 +1791,36 @@ def tidy_count(pairs: Sequence[tuple[str, str, int]]) -> str | None:
 def undo_row_name(label: str, kind: str) -> str:
     """The name of a row of an undo: a folder says so ("Sets_2025, the whole folder"), a file is its "Artist - Title"."""
     return f"{label}, the whole folder" if kind == "folder" else label
+
+
+# --- the tidy-up and the move log (phase 6, V6.12) ---
+
+TIDY_EMPTY = "Every file is where the playlist order puts it."
+TIDY_ONLY_YOURS = "{n} files are where you put them, not where the playlist order puts them."
+TIDY_ONLY_YOURS_ONE = "1 file is where you put it, not where the playlist order puts it."
+NOTHING_TO_UNDO = "Nothing left to undo"  # the Undo button's reason when no move of a batch can go back
+
+
+def tidy_only_yours(n: int) -> str:
+    """The tidy list's text when every file out of place is one you put there (`n` of them can be moved)."""
+    return plural(n, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
+
+
+def run_when(iso: str, today: date) -> str:
+    """When a batch started, in few words: "Today 21:47", "Yesterday 21:47", else "Mon 13 Oct" ("Mon 13 Oct 2025" in
+    another year than `today`'s). The stored time is read as the local clock (`_local`)."""
+    at = _local(iso)
+    clock_time = at.strftime("%H:%M")
+    if at.date() == today:
+        return f"Today {clock_time}"
+    if at.date() == today - timedelta(days=1):
+        return f"Yesterday {clock_time}"
+    return f"{DAY_NAMES[at.weekday()]} {day_month(at.date().isoformat(), today.isoformat())}"
+
+
+def undo_confirm(n: int) -> str:
+    """The confirm button of an undo that puts `n` files back: "Move 2 files back"."""
+    return plural(n, "Move 1 file back", "Move {n} files back")
 
 
 # --- Watched folders and import (phase 6, V6.11) ---

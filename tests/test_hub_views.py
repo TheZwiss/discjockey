@@ -1011,7 +1011,8 @@ def test_change_rename():
     assert (c["kind"], c["headline"]) == ("rename", "3 files would sit in a different folder")
     assert c["renames"] == [{"from": "Hard_Bounce", "to": "Hard Bounce", "files": 3, "offered": True,
                              "why_not": None, "option": "Rename the folder on disk too",
-                             "detail": "One folder move instead of 3 file moves."}]
+                             "detail": "One folder move instead of 3 file moves.",
+                                 "name_text": "Hard_Bounce, the whole folder"}]
     assert [(r["track_id"], r["by_rename"], r["to"]) for r in c["tidy"]["rows"]] == [
         ("a", "Hard_Bounce", "Hard Bounce"), ("b", "Hard_Bounce", "Hard Bounce"),
         ("c", "Hard_Bounce", "Hard Bounce/not_lossless")]
@@ -1786,21 +1787,33 @@ def batch(id=1, by="tidy", moved=3, skipped=0, about=None, undoes=None, **kw):
                     kw.get("undoable", moved), kw.get("undone_by"))
 
 
+LOG_DAY = date(2026, 10, 24)  # the day of `batch()`
+
+
+def test_a_batch_that_nothing_can_undo_says_so_and_blocks_its_button():
+    rows = [batch(2, "tidy", moved=2, undoable=0), batch(1, "tidy", moved=2, skipped=1, undoable=1)]
+    out = views.move_batches(rows, 2, date(2026, 10, 25))
+    assert [b["when_text"] for b in out["batches"]] == ["Yesterday 10:00"] * 2
+    assert [(b["undo_text"], b["blocked"], b["blocked_text"]) for b in out["batches"]] == [
+        ("Nothing left to undo", True, "Nothing left to undo"), ("2 files moved \u00b7 1 not moved", False, None)]
+
+
 def test_batch_titles_and_summaries():
     rows = [batch(4, "undo", undoes=3), batch(3, "rename", about={"from": "Old", "to": "New"}, skipped=2),
             batch(2, "save", moved=1), batch(1, "tidy", moved=0)]
-    out = views.move_batches(rows, 7)
+    out = views.move_batches(rows, 7, LOG_DAY)
     assert out["total"] == 7
     assert [b["title"] for b in out["batches"]] == ["Undo of: Renamed Old to New", "Renamed Old to New",
                                                     "Saved playlists", "Tidy-up"]
     assert [b["summary"] for b in out["batches"]] == ["3 files moved", "3 files moved \u00b7 2 not moved",
                                                        "1 file moved", "0 files moved"]
-    assert out["batches"][0] == {"id": 4, "at": "2026-10-24T10:00:00", "title": "Undo of: Renamed Old to New",
-                                 "moved": 3, "skipped": 0, "undoable": 3, "undone_by": None,
-                                 "summary": "3 files moved"}
-    assert views.move_batches([batch(5, "undo", undoes=1)], 9)["batches"][0]["title"] == "Undo"  # older one not listed
+    assert out["batches"][0] == {"id": 4, "at": "2026-10-24T10:00:00", "when_text": "Today 10:00",
+                                 "title": "Undo of: Renamed Old to New", "moved": 3, "skipped": 0, "undoable": 3,
+                                 "undone_by": None, "summary": "3 files moved", "undo_text": "3 files moved",
+                                 "blocked": False, "blocked_text": None}
+    assert views.move_batches([batch(5, "undo", undoes=1)], 9, LOG_DAY)["batches"][0]["title"] == "Undo"  # older one not listed
     assert views.batch_title(batch(5, "undo", undoes=1), "Tidy-up") == "Undo of: Tidy-up"
-    older = views.move_batches([batch(6, "undo", undoes=1), batch(5, "undo", undoes=4), batch(4, "save")], 9,
+    older = views.move_batches([batch(6, "undo", undoes=1), batch(5, "undo", undoes=4), batch(4, "save")], 9, LOG_DAY,
                                {1: "Tidy-up"})
     assert [b["title"] for b in older["batches"]] == ["Undo of: Tidy-up", "Undo of: Saved playlists",
                                                       "Saved playlists"]
@@ -1815,7 +1828,8 @@ def move_row(id, kind="file", reason=None, detail=None, src="Library/A/x.aiff", 
 def test_batch_result_headlines_and_skips():
     ok = views.batch_result(BatchResult(1, "tidy", 3, (), False), "Tidy-up")
     assert ok == {"batch_id": 1, "title": "Tidy-up", "moved": 3, "headline": "Moved 3 files.", "skipped": [],
-                  "stopped": False}
+                  "stopped": False, "undo_blocked_text": None}
+    assert views.batch_result(BatchResult(None, "tidy", 0, (), False), "Tidy-up")["undo_blocked_text"] == "Nothing left to undo"
     assert views.batch_result(BatchResult(1, "tidy", 1, (), False), "Tidy-up")["headline"] == "Moved 1 file."
     back = views.batch_result(BatchResult(2, "undo", 2, (), False), "Undo of: Tidy-up")
     assert back["headline"] == "Moved 2 files back."

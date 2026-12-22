@@ -2506,9 +2506,8 @@ class HubApi:
 
             if picked is None:
                 return result([])
-            asked = len(picked.renames) + len(picked.moves)  # the moves the job was asked for: its progress total from the start
             try:
-                done = tidy.after_save(self._paths, retargeted, picked, emit=tidy.counted(ctx.emit, asked), token=ctx.token,
+                done = tidy.after_save(self._paths, retargeted, picked, emit=ctx.emit, token=ctx.token,
                                        now=self._svc.now, all_renames=all_renames, via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = result(stopped.results)
@@ -2595,12 +2594,12 @@ class HubApi:
         """The 20 newest move batches (tidy-ups, saves, folder renames, undos), newest first."""
         with self._move_log() as conn:
             if conn is None:
-                return views.move_batches([], 0)
+                return views.move_batches([], 0, self._today())
             rows, total = db.batches(conn)
             known = {b.id for b in rows}
             older = {b.undoes for b in rows if b.undoes is not None and b.undoes not in known}
             titles = {i: self._batch_title(conn, b) for i in older if (b := db.batch(conn, i)) is not None}
-            return views.move_batches(rows, total, titles)
+            return views.move_batches(rows, total, self._today(), titles)
 
     @bridge
     def undo_preview(self, batch_id: int) -> dict:
@@ -2629,7 +2628,7 @@ class HubApi:
 
         def work(ctx) -> dict:
             try:
-                done = tidy.tidy_up(self._paths, sent, emit=tidy.counted(ctx.emit), token=ctx.token, now=self._svc.now,
+                done = tidy.tidy_up(self._paths, sent, emit=ctx.emit, token=ctx.token, now=self._svc.now,
                                     via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = {**self._batch_result(stopped.result, left), **extra}
@@ -2701,7 +2700,7 @@ class HubApi:
 
         def work(ctx) -> dict:
             try:
-                done = tidy.undo(self._paths, batch_id, emit=tidy.counted(ctx.emit), token=ctx.token, now=self._svc.now,
+                done = tidy.undo(self._paths, batch_id, emit=ctx.emit, token=ctx.token, now=self._svc.now,
                                  via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = self._batch_result(stopped.result)

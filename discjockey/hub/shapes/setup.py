@@ -755,6 +755,8 @@ RenameOffer = _record(
                                            "Library.\"); else null.")],
         "option": Annotated[str, F("The choice's label (\"Rename the folder on disk too\").")],
         "detail": Annotated[str, F("The choice's detail (\"One folder move instead of {n} file moves.\").")],
+        "name_text": Annotated[str, F("The folder's row name: \"{from}, the whole folder\" (an undo's folder row says it "
+                                      "the same way).")],
     })
 
 
@@ -850,6 +852,8 @@ class MoveBatch(TypedDict):
     """One batch of moves in the log."""
     id: Annotated[int, F("The batch's id.", shown=False)]
     at: Annotated[str, F("When it started, an ISO time.")]
+    when_text: Annotated[str, F("`at` in few words: \"Today 21:47\", \"Yesterday 21:47\", else \"Mon 13 Oct\" (with the year "
+                                "when it is not this year's).")]
     title: Annotated[str, F("\"Tidy-up\", \"Saved playlists\", \"Renamed {old} to {new}\" or \"Undo of: {title}\".")]
     moved: Annotated[int, F("The files moved (a folder rename counts the files it carried).")]
     skipped: Annotated[int, F("The moves not made.")]
@@ -857,6 +861,9 @@ class MoveBatch(TypedDict):
                                "to undo\".")]
     undone_by: Annotated[int | None, F("The id of the latest undo of it, else null.", shown=False)]
     summary: Annotated[str, F("\"{n} files moved\" / \"1 file moved\", plus \" · {k} not moved\".")]
+    undo_text: Annotated[str, F("What the row says beside its time: `summary`, or \"Nothing left to undo\" when `blocked`.")]
+    blocked: Annotated[bool, F("No move of the batch can go back: the Undo button is off (`undoable` is 0).")]
+    blocked_text: Annotated[str | None, F("Why Undo is off (\"Nothing left to undo\"); null when it may run.")]
 
 
 @shape
@@ -900,6 +907,8 @@ class UndoPreview(TypedDict):
     nothing_left: Annotated[bool, F("No row can go back: the page offers no Undo.")]
     going_text: Annotated[str, F("How many of the rows go back, for the list's head: \"{going} of {rows} go back\".")]
     going: Annotated[int, F("How many rows go back (those with no `skip`).")]
+    nothing_left_text: Annotated[str | None, F("\"Nothing left to undo\" when no row can go back (`nothing_left`), else null.")]
+    confirm_text: Annotated[str, F("The confirm button: \"Move 2 files back\" over `moving`.")]
     skipped: Annotated[int, F("How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the "
                               "rows.")]
     undone_by: NotRequired[Annotated[int, F(
@@ -933,6 +942,8 @@ class BatchResult(TypedDict):
                                "plus \" {k} not moved:\" when some were skipped.")]
     skipped: Annotated[list[SkippedMove], F("The moves not made.")]
     stopped: Annotated[bool, F("The user stopped it.")]
+    undo_blocked_text: Annotated[str | None, F("Why the result's Undo is off: \"Nothing left to undo\" when no batch was kept "
+                                               "(`batch_id` null); null when it may run.")]
     new_since_plan: NotRequired[Annotated[list[str], F(
         "With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none.")]]
 
@@ -952,6 +963,8 @@ class SavePlaylistsResult(TypedDict):
     undo_batch: Annotated[int | None, F("The one batch Undo goes to when exactly one batch moved files, else null.",
                                         shown=False)]
     undo_list: Annotated[bool, F("More than one batch moved files: Undo opens Recent moves.")]
+    undo_blocked_text: Annotated[str | None, F("Why Undo is off: \"Nothing left to undo\" when no batch moved files "
+                                               "(`undo_batch` null and `undo_list` false); null when it may run.")]
     new_since_plan: NotRequired[Annotated[list[str], F(
         "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when "
         "there are none.")]]
@@ -995,7 +1008,10 @@ ChangeReroute = _extend(PlaylistTrack, "ChangeReroute", "A track without a file 
 @shape
 class ChangePreviewTidy(TypedDict):
     """The files this change would put in another folder."""
-    headline: Annotated[str, F("\"{n} files would sit in a different folder\".")]
+    headline: Annotated[str, F("\"{n} files would sit in a different folder\" over every row. Only a preview with no save "
+                               "question shows it: the save question's own heading follows the person's switches, so "
+                               "the window counts it itself, in the same words (`words.save_headline`, pinned by one "
+                               "case file).")]
     rows: Annotated[list[TidyRow], F("The files, each with `by_rename` set when a rename on disk would move it.")]
     rekordbox: Annotated[list[str], F("What to tell the person about rekordbox when the files move (the same notes as "
                                       "the tidy-up preview's).")]

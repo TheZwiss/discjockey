@@ -73,7 +73,7 @@ describe('groups and ticks', () => {
 describe('the save question', () => {
   const offer = (from: string, to: string, offered = true): RenameOffer => ({ from, to, files: 12, offered,
     why_not: offered ? null : `A folder called ${to} is already in your Library.`, option: 'Rename the folder on disk too',
-    detail: 'One folder move instead of 12 file moves.' });
+    detail: 'One folder move instead of 12 file moves.', name_text: `${from}, the whole folder` });
   const p1 = row('Powertrance', 'Powertrance_2026', { by_rename: 'Powertrance' });
   const p2 = row('Powertrance/not_lossless', 'Powertrance_2026/not_lossless', { by_rename: 'Powertrance' });
   const p3 = row('Powertrance', 'Powertrance_2026', { by_rename: 'Powertrance', skip: { reason: 'offline', text: 'Offline, skipped' }, ticked: false });
@@ -152,6 +152,7 @@ const texts = (r: BareUndoRow): UndoRow => ({ ...r, from_text: r.from || 'Librar
 describe('what the moving step lists', () => {
   it('undo lists the sent rows that go back, in order, with the engine\'s words; a row that can\'t go back is recorded skipped before the run', () => {
     const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 8, warning: [], nothing_left: false, going: 2, skipped: 1, going_text: '2 of 3 go back',
+      nothing_left_text: null, confirm_text: 'Move 8 files back',
       rows: ([{ label: 'A - B', kind: 'file', files: null, from: '', to: 'Y', skip: null },
         { label: 'C - D', kind: 'file', files: null, from: 'X', to: 'Z',
           skip: { reason: 'moved_on', text: 'Moved or changed since' } },
