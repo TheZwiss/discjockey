@@ -400,6 +400,14 @@
         },
         "job_total": {
           "type": "integer"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "moved",
+            "skipped",
+            "failed"
+          ]
         }
       },
       "required": [
@@ -408,7 +416,8 @@
         "done",
         "total",
         "job_done",
-        "job_total"
+        "job_total",
+        "outcome"
       ],
       "additionalProperties": false
     },

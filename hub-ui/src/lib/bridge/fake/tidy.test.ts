@@ -3,14 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import type { HubEvent } from '../events';
 import type { SaveItem } from '../types';
-import { counted, fold, runWhenText, saveCount } from './tidy';
+import { counted, fold, outcomeOf, runWhenText, saveCount } from './tidy';
 
 describe('the job counts of a move job', () => {
   const run = (asked: number, ...batches: [id: number, total: number][]) => {
     const out: HubEvent[] = [];
     const emit = counted((e) => out.push(e), asked);
     for (const [batch_id, total] of batches) {
-      for (let n = 1; n <= total; n++) emit({ type: 'MovesProgress', batch_id, done: n, total, job_done: n, job_total: total });
+      for (let n = 1; n <= total; n++) emit({ type: 'MovesProgress', batch_id, done: n, total, job_done: n, job_total: total, outcome: 'moved' });
     }
     return out.map((e) => (e.type === 'MovesProgress' ? [e.done, e.total, e.job_done, e.job_total] : null));
   };
@@ -54,5 +54,12 @@ describe('names compared as the engine compares them', () => {
       from_path: null, ticked: true, by_rename: null, files: 4 }];
     expect(saveCount(items, { choice: 'move', renames: [['Cafe\u0301', 'Caf\u00e9_2026']], moves: [] })).toBe('4 files move from Caf\u00e9 to Caf\u00e9_2026.');
     expect(saveCount(items, { choice: 'move', renames: [['Cafe\u0301', 'Caf\u00e9_2026']] })).toBe('4 files move from Caf\u00e9 to Caf\u00e9_2026.');
+  });
+});
+
+describe('what a move handled came to', () => {
+  it('says moved without a skip reason, failed for a refused move, skipped for every other reason', () => {
+    expect([null, 'failed', 'name_taken', 'changed', 'not_found', 'in_place'].map(outcomeOf))
+      .toEqual(['moved', 'failed', 'skipped', 'skipped', 'skipped', 'skipped']);
   });
 });

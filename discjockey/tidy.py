@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from . import config, db, library, playlists_file as pf
-from .events import Cancelled, CancelToken, Emit, Message, MovesProgress, no_emit
+from .events import Cancelled, CancelToken, Emit, Message, MoveOutcome, MovesProgress, no_emit
 from .library import Paths
 from .models import BatchResult, MoveRow, PlannedMove, SaveChoice, file_missing
 from .names import fold
@@ -276,15 +276,23 @@ def _run(paths: Paths, state: dict, batch_id: int, started_by: str, *, emit: Emi
         for n, m in enumerate(listed, 1):
             if m.state == "planned":
                 token.check()
-                _make(paths, keys, m, started_by, emit)
-            emit(MovesProgress(batch_id, n, len(listed), n, len(listed)))
+                reason = _make(paths, keys, m, started_by, emit)
+            else:  # recorded as skipped at planning: its turn still counts, with the reason it was recorded with
+                reason = m.reason
+            emit(MovesProgress(batch_id, n, len(listed), n, len(listed), _outcome(reason)))
     except Cancelled:
         raise Stopped(_close(paths, batch_id, started_by, now, stopped=True)) from None
     return _close(paths, batch_id, started_by, now, stopped=False)
 
 
-def _make(paths: Paths, keys: dict, m: MoveRow, started_by: str, emit: Emit) -> None:
-    """One planned move of a batch: made, or skipped with its reason (recorded either way)."""
+def _outcome(skip_reason: str | None) -> MoveOutcome:
+    """What `MovesProgress` says of a move handled: `moved` (no skip reason), `failed` (the disk or the records refused
+    it: reason `failed`) or `skipped` (any other reason)."""
+    return "moved" if skip_reason is None else "failed" if skip_reason == "failed" else "skipped"
+
+
+def _make(paths: Paths, keys: dict, m: MoveRow, started_by: str, emit: Emit) -> str | None:
+    """One planned move of a batch: made (None), or skipped with its reason code, returned (recorded either way)."""
     skip = _move_one(paths, keys, m, started_by == "undo")
     with db.connect(paths.db_file) as conn:
         if skip is None and m.kind == "folder":
@@ -297,6 +305,7 @@ def _make(paths: Paths, keys: dict, m: MoveRow, started_by: str, emit: Emit) -> 
             db.skip_move(conn, m.id, *skip)
     if skip is None and m.kind == "folder" and (warning := _playlist_follows(paths, m)):
         emit(Message("warning", warning))
+    return skip[0] if skip else None
 
 
 # --- tidy-up and folder rename ---

@@ -84,8 +84,8 @@ def test_a_batch_moves_the_sent_files_and_their_rows_follow(paths):
     assert [after["tracks"][k]["path"] for k in ("s1", "s2")] == ["Library/A/A - s1.aiff", "Library/A/A - s2.aiff"]
     assert (paths.library / "A" / "A - s2.aiff").read_bytes() == b"audio of s2"  # the same file, the same name
     assert placed(paths, "s2") == "app"  # a file a tidy-up moves follows the order from then on
-    assert [e for e in progress if isinstance(e, MovesProgress)] == [MovesProgress(result.batch_id, 1, 2, 1, 2),
-                                                                     MovesProgress(result.batch_id, 2, 2, 2, 2)]
+    assert [e for e in progress if isinstance(e, MovesProgress)] == [MovesProgress(result.batch_id, 1, 2, 1, 2, "moved"),
+                                                                     MovesProgress(result.batch_id, 2, 2, 2, 2, "moved")]
     log = moves_of(paths, result.batch_id)
     assert [(m.state, m.placed_before, m.placed_after) for m in log] == [("done", "app", "app"),
                                                                          ("done", "user", "app")]
@@ -224,6 +224,23 @@ def test_a_move_skipped_at_planning_is_handled_in_its_turn_and_the_batch_ends_at
     assert result.batch_id is None and progress_numbers(events) == [(1, 1, 1, 1)]
 
 
+def test_each_progress_event_says_what_happened_to_the_move_it_counts(paths, monkeypatch):
+    state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"), ("s3", "A", "B"), ("s4", "A", "B"))
+    touch(paths, "Library/A/A - s1.aiff", b"someone else's file")  # taken since the preview: skipped at its turn
+    real = os.rename
+
+    def rename(src, dst):
+        if str(src).endswith("A - s3.aiff"):
+            raise PermissionError(errno.EACCES, "Permission denied")  # refused by the disk: failed
+        real(src, dst)
+    monkeypatch.setattr(os, "rename", rename)
+    (s1, p1), (s2, p2), (s3, p3), (s4, _) = sent(state, "s1", "s2", "s3", "s4")
+    events = []
+    # s4's path is not where the list saw it: recorded skipped at planning, and its turn still sends its outcome
+    tidy.tidy_up(paths, [(s1, p1), (s2, p2), (s3, p3), (s4, "Library/C/A - s4.aiff")], emit=events.append)
+    assert [e.outcome for e in events if isinstance(e, MovesProgress)] == ["skipped", "moved", "failed", "skipped"]
+
+
 def test_an_undo_counts_only_the_moves_that_can_go_back(paths):
     state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"), ("s3", "A", "B"))
     done = tidy.tidy_up(paths, sent(state, "s1", "s2", "s3"))
@@ -242,7 +259,7 @@ def test_counted_makes_batch_numbers_the_jobs():
         emit = tidy.counted(out.append, asked)
         for batch_id, total in batches:
             for n in range(1, total + 1):
-                emit(MovesProgress(batch_id, n, total, n, total))  # the engine's own: the batch's numbers
+                emit(MovesProgress(batch_id, n, total, n, total, "moved"))  # the engine's own: the batch's numbers
         return progress_numbers(out)
 
     assert run(0, (1, 2)) == [(1, 2, 1, 2), (2, 2, 2, 2)]  # one batch, nothing asked: the batch's own

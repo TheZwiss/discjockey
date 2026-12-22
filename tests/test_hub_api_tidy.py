@@ -1129,6 +1129,11 @@ def progress_of(rec):
     return [(e.batch_id, e.done, e.total, e.job_done, e.job_total) for e in rec.events if type(e).__name__ == "MovesProgress"]
 
 
+def outcomes_of(rec):
+    """What each `MovesProgress` says happened to its move."""
+    return [e.outcome for e in rec.events if type(e).__name__ == "MovesProgress"]
+
+
 def window_picks(change):
     """What the window sends for a change with the folder rename on: the rows that rename carries are not sent."""
     return [m for r in change["tidy"]["rows"] if not r["by_rename"] for m in moves(r)]
@@ -1177,6 +1182,7 @@ def test_a_refused_rename_still_ends_the_job_at_its_total(root):
     # a rename and a file are two moves asked: the refused rename is handled and counted, the batch that held it is dropped (nothing moved)
     # and its id goes to the file batch, whose numbers add to the rename's: the job ends at 2 of 2
     assert progress_of(rec) == [(1, 1, 1, 1, 2), (1, 1, 1, 2, 2)]
+    assert outcomes_of(rec) == ["skipped", "moved"]  # the refused rename is no move made: its row must not show a tick
     assert api._jobs.registry.get(f.job_id).state()["progress"]["line"] == "2 of 2"
 
 
@@ -1189,6 +1195,7 @@ def test_a_tidy_up_counts_the_moves_it_skipped_at_planning(root):
     t = wait_job(api, rec, api.tidy_up(stale))
     assert t.ok and t.result["moved"] == 1 and [m["reason"] for m in t.result["skipped"]] == ["changed"]
     assert progress_of(rec) == [(1, 1, 2, 1, 2), (1, 2, 2, 2, 2)]  # the changed file is a move of the run: 2 of 2
+    assert outcomes_of(rec) == ["moved", "skipped"]
 
 
 def test_an_undo_counts_only_the_moves_that_go_back(root):

@@ -294,7 +294,7 @@ def test_progress_fields_are_reduced_from_the_events(tmp_path):
     reducer(ev.StepChanged("t1", "download"))
     reducer(ev.ActionFinished(None, None))
     reducer(ev.Message("info", "Half way."))
-    reducer(ev.MovesProgress(1, 1, 2, 3, 4))  # the job's numbers, not the batch's
+    reducer(ev.MovesProgress(1, 1, 2, 3, 4, "moved"))  # the job's numbers, not the batch's
     assert files.state()["progress"] == {"step": "download", "done": 3, "total": 4, "item": None, "message": "Half way.",
                                         "line": "3 of 4"}
     files.update(status="running")  # a status change writes at once, with the progress

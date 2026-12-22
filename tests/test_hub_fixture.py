@@ -76,6 +76,7 @@ def test_the_moves_log_carries_the_jobs_numbers_and_the_registry_reduces_them(tm
     progress = [e for e in events if e["type"] == "MovesProgress"]
     assert [(e["batch_id"], e["job_done"], e["job_total"]) for e in progress] == [(1, 1, 2), (2, 2, 2)]
     assert all((e["done"], e["total"]) == (1, 1) for e in progress)  # each batch's own numbers stay beside them
+    assert [e["outcome"] for e in progress] == ["moved", "moved"]  # and what happened to the move each one counts
     files = Registry(tmp_path / "support").create("save", "save playlists", {}, "window",
                                                   {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
     reducer = ProgressReducer(files)

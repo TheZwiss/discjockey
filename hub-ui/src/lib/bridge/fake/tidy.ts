@@ -49,6 +49,9 @@ export const tidyGroup = (yours: boolean, skipped: boolean): TidyGroup => (skipp
 /** A row of an undo, named (`words.undo_row_name`): a folder says so. */
 export const undoRowName = (label: string, kind: string) => (kind === 'folder' ? `${label}, the whole folder` : label);
 /** The colour of a move that was not made (`views.skip_tone`). */
+/** What `MovesProgress.outcome` says of a move handled (`tidy._outcome`): moved (no skip reason), failed, or skipped. */
+export const outcomeOf = (reason: string | null): 'moved' | 'skipped' | 'failed' =>
+  (reason === null ? 'moved' : reason === 'failed' ? 'failed' : 'skipped');
 export const skipTone = (move: { reason: string }): 'problem' | 'warn' => (move.reason === 'failed' ? 'problem' : 'warn');
 
 /** `null` when Undo may run, else why it is off (`views.undo_blocked`). */
@@ -352,7 +355,8 @@ export async function runBatch(s: FakeState, emit: (e: HubEvent) => void, run: M
     }
     if (startedBy === 'undo' && p.skip) continue;
     handled++;
-    emit({ type: 'MovesProgress', batch_id: batch.id, done: handled, total: listed, job_done: handled, job_total: listed });
+    emit({ type: 'MovesProgress', batch_id: batch.id, done: handled, total: listed, job_done: handled, job_total: listed,
+      outcome: outcomeOf(batch.moves[batch.moves.length - 1].reason) });
   }
   if (stopped) {
     for (const p of plan.slice(batch.moves.length)) {

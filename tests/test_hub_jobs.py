@@ -649,7 +649,7 @@ class Gated:
 def a_write(g):
     def hide(self, track_id: str, hidden: bool):
         def work(ctx):
-            ctx.emit(ev.MovesProgress(1, 3, 4, 3, 4))
+            ctx.emit(ev.MovesProgress(1, 3, 4, 3, 4, "moved"))
             g.running.set()
             g.release.wait(10)
             return {"track_id": track_id}

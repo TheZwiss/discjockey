@@ -765,6 +765,7 @@ describe('fake tidy-up', () => {
     if (!t.ok) throw new Error();
     expect((await finished(evs, t.job_id)).result).toMatchObject({ moved: 1, skipped: [{ reason: 'changed' }] });
     expect(steps()).toEqual([[1, 2, 1, 2], [2, 2, 2, 2]]);
+    expect(evs.filter((e) => e.type === 'MovesProgress').map((e) => e.outcome)).toEqual(['moved', 'skipped']);  // the skipped one shows no tick
     // the undo of the seeded tidy-up (three moves, one file moved on by hand): the page lists the two rows that go back
     evs.length = 0;
     const u = await f.undo_moves(old.id);

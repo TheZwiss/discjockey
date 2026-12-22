@@ -29,7 +29,9 @@ export type HubEvent =
   | { type: 'ReadingPlaylist'; index: number; total: number; folder: string }
   | { type: 'MovesProgress'; batch_id: number; done: number; total: number;
       /** the same over the whole job, which may run several batches (a save: a batch per folder rename, then the files); the total is the moves asked, so it never shrinks between batches */
-      job_done: number; job_total: number }
+      job_done: number; job_total: number;
+      /** what happened to the move just handled (the `job_done`th of the job): it moved, was skipped (changed since the list was shown, not found, name taken, ... at its turn or already at planning) or failed (the disk refused it) */
+      outcome: 'moved' | 'skipped' | 'failed' }
   /** an AIFF batch (Same track, Upgrade all): `done` of `total` handled; `track_id`/`name` the one in work (null after the last); `batch_id` 0 for a New track / Discard list (no batch record) */
   | { type: 'BatchProgress'; batch_id: number; done: number; total: number; track_id: string | null; name: string | null;
       /** the phase's words (batches.progress_words): "Upgrading" / "3 of 5 upgraded", "Putting in better versions" / "3 of 5 put in"; empty for a list that has no batch record */
@@ -71,7 +73,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   RunFinished: ['type', 'exit_code', 'report_path'],
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder'],
-  MovesProgress: ['type', 'batch_id', 'done', 'total', 'job_done', 'job_total'],
+  MovesProgress: ['type', 'batch_id', 'done', 'total', 'job_done', 'job_total', 'outcome'],
   BatchProgress: ['type', 'batch_id', 'done', 'total', 'track_id', 'name', 'lead', 'count'],
   ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable', 'text', 'share'],
   JobStarted: ['type', 'job_id', 'kind', 'track_id', 'batch_kind'],
