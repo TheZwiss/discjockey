@@ -35,7 +35,7 @@ To solve (a later agent, after a design round for what is a product choice):
   feature at a time, and list every difference you find in the report.
 - Audit every place that branches on `in_playlists` or `is_own` (`rg "in_playlists|is_own"` in `discjockey/` and
   `hub-ui/src`) and, for each, either remove the difference or write down why an own file must differ (for example
-  "Find a version" has no playlist to take the Qobuz id from; hiding; the dim rule in Library `rowOff`).
+  "Find a version" has no playlist to take the Qobuz id from; hiding; the dim rule in `views.row_state`).
 - Say in the sync's result rows what the check found (nothing better / better version parked / upgraded), not only the old
   file's quality. This is window wording that plan v2 phase 6 owns: check `.claude/scope-check.sh` first.
 - README (To-do), `docs/hub-bridge-contract.md` (the "own songs are on To-do only under …" line) and tests follow.

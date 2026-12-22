@@ -1,11 +1,11 @@
-// Pure helpers for the Library page (sorting, windowing, selection, the filter segments, the columns, the row signals,
+// Pure helpers for the Library page (sorting, windowing, selection, the filter segments, the columns, the cells,
 // the words of the header and the empty states, the inspector). Tested in libraryModel.test.ts.
 import type { Decision } from '$lib/decisions/decisionModel';
 import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Quality, RowRemoval, Sidebar, TrackDetail,
   TrackRow } from '$lib/bridge/types';
 import { resolveTarget, type LibraryTarget } from '$lib/router';
 import type { SegOption } from '$lib/components/segmentedModel';
-import { dayMonth, rowAway } from '$lib/format';
+import { dayMonth } from '$lib/format';
 import { EMPTY } from '$lib/copy';
 import { heldRow, putAt } from '$lib/decisions/hold';
 import {
@@ -96,12 +96,14 @@ export function centerLine(viewport: number, top: number, height: number): numbe
 
 /** The table's lines in order: the main rows, then (a playlist whose folder holds files it doesn't) the main part's
  *  empty line when it has no rows, the `Also in this folder` head and those files. One table, one column grid (D9). */
-export type TableLine = { kind: 'row'; row: LibraryRow; also: boolean } | { kind: 'empty'; text: string } | { kind: 'section' };
+export type TableLine = { kind: 'row'; row: LibraryRow; also: boolean } | { kind: 'empty'; text: string }
+  /** `summary`: the section head's count of the rows under it */
+  | { kind: 'section'; summary: string };
 export function tableLines(rows: LibraryRow[], also: LibraryRow[] | null, emptyLine: string | null): TableLine[] {
   const out: TableLine[] = rows.map((row) => ({ kind: 'row', row, also: false }));
   if (also?.length) {
     if (!rows.length && emptyLine) out.push({ kind: 'empty', text: emptyLine });
-    out.push({ kind: 'section' });
+    out.push({ kind: 'section', summary: String(also.length) });
     for (const row of also) out.push({ kind: 'row', row, also: true });
   }
   return out;
@@ -179,13 +181,6 @@ export function moveSelection(rows: Pick<TrackRow, 'track_id'>[], id: string | n
 export function inTodo(t: Pick<TrackRow, 'status' | 'upgrade_ready' | 'in_playlists' | 'hidden'>): boolean {
   return t.in_playlists && !t.hidden && (t.status !== 'lossless' || t.upgrade_ready);
 }
-/** The same for a table row: a song without a file is on the to-do list only when it was not found (its group there)
- *  and the user didn't hide it there; one still waiting for the next sync isn't. */
-export function rowInTodo(r: Pick<LibraryRow, 'status' | 'upgrade_ready' | 'in_playlists' | 'hidden' | 'file_state' | 'wait' | 'in_missing_files'>): boolean {
-  if (r.in_missing_files) return true;   // the engine says the Missing files group lists it
-  return r.file_state === 'no_file' ? r.wait === 'not_found' && !r.hidden : inTodo(r);
-}
-
 export function todoHref(id: string): string {
   return `/todo?track=${encodeURIComponent(id)}`;
 }
@@ -319,48 +314,10 @@ export function folderCell(r: Pick<LibraryRow, 'place'>): string | null {
 export function subfolderCell(r: Pick<LibraryRow, 'subfolder'>): string | null {
   return r.subfolder || null;
 }
-/** The Playlist cell: the first playlist holding the song (playlists.txt order) as a neutral badge, "+n" for the
- *  others, and every one of them by name as its tooltip; null ("–") for a song in none. */
-export function playlistCell(r: Pick<LibraryRow, 'playlists'>): { name: string; more: number; tip: string } | null {
-  if (!r.playlists.length) return null;
-  return { name: r.playlists[0], more: r.playlists.length - 1, tip: `In ${r.playlists.join(', ')}` };
-}
-/** A playlist's row whose file sits outside the playlist's own folder says where, after its title ("in Techno 2019",
- *  D9); it gives way before the title. Null inside the folder (the engine's `place` is null there) and elsewhere. */
-export function titleNote(r: Pick<LibraryRow, 'place' | 'file_state'>, kind: TableKind): string | null {
-  return kind === 'playlist' && r.place && r.file_state !== 'no_file' ? `in ${r.place}` : null;
-}
 
-// ---------- row signals (D6) ----------
-/** A row reads dimmed when its song left every playlist (a downloaded file nothing holds any more). A file of the
- *  user's own is in no playlist by nature, so it is never dimmed: dimming it would say "gone" about a file that is
- *  exactly where its owner put it. */
-export function rowOff(r: Pick<TrackRow, 'in_playlists' | 'own'>): boolean {
-  return !r.in_playlists && !r.own;
-}
-/** Why a dimmed leftover row is dimmed: the title cell's tooltip says it at every width. */
-export const ROW_OFF_REASON = 'Not in any playlist any more';
-/** The title cell's tooltip: the full name (the cell cuts a long one), and under it, for a dimmed leftover row, why it
- *  is dimmed. An away row (drive or folder not there) and a song without a file keep the name alone: the quality
- *  column says why. */
-export function rowTitleTip(r: Pick<LibraryRow, 'in_playlists' | 'own' | 'file_state'>, name: string): string {
-  return rowOff(r) && rowAway(r) === null && r.file_state !== 'no_file' ? `${name}\n${ROW_OFF_REASON}` : name;
-}
-/** Whether a row's file is there to play: not when its drive is offline or its watched folder isn't found
- *  (`file_state`, decided per folder by the engine), nor for a song with no file yet (`no_file`). Enter, double-click
- *  and the cover play only such a row, and the player's queue holds only these. */
-export function playable(r: Pick<LibraryRow, 'file_state'>): boolean {
-  return r.file_state === 'here';
-}
-/** An away row: dimmed like a leftover one (it can't play), and its `AwayTag` says why (shared with To-do's rows). */
-export { rowAway };
-/** The row's lead (cover and title) is dimmed: a song that left every playlist, a file that is away, or a playlist
- *  song with no file yet (D6). The quality column tells the three apart: nothing, an `AwayTag`, Waiting / NOT FOUND. */
-export function rowDim(r: Pick<LibraryRow, 'in_playlists' | 'own' | 'file_state'>): boolean {
-  return rowOff(r) || r.file_state !== 'here';
-}
-/** A playlist song without a file, in the quality column (D6, I7): "Waiting" in muted words while the next sync will
- *  download it; the red NOT FOUND badge when the sync looked and found nothing usable (To-do's not-found group). */
+// ---------- a song without a file, in the details ----------
+/** "Waiting" in muted words while the next sync will download a playlist song without a file; the red NOT FOUND badge
+ *  when the sync looked and found nothing usable (To-do's not-found group). The table's rows say it with `wait_mark`. */
 export const WAITING_WORD = 'Waiting';
 export const WAITING_TIP = 'Downloads at the next sync';
 /** In a switched-off playlist nothing new downloads, so its songs without a file aren't waiting for anything: they say
@@ -371,24 +328,6 @@ export function waitWords(off: boolean): { word: string; tip: string } {
   return off ? { word: OFF_WORD, tip: OFF_TIP } : { word: WAITING_WORD, tip: WAITING_TIP };
 }
 export const NOT_FOUND_WORD = 'NOT FOUND';
-/** To-do's next-try line for a `next_try` (views.next_due) on `today` (a local ISO day): null when nothing is
- *  looked for again. */
-export function nextTryLine(nextTry: string | null, today: string): string | null {
-  if (nextTry === null) return null;
-  if (nextTry === 'next_sync' || nextTry <= today) return 'tried again at the next sync';
-  const days = Math.round((Date.parse(`${nextTry}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-  return `next try in ${days} day${days === 1 ? '' : 's'}`;
-}
-/** NOT FOUND's tooltip (I7): what happened, when the sync looks again, and where to go meanwhile (To-do, unless the
- *  user hid the song there). */
-export function notFoundTip(r: Pick<LibraryRow, 'next_try' | 'hidden'>, today: string): string {
-  const line = nextTryLine(r.next_try, today);
-  return `Nothing usable found yet${line ? `, ${line}` : ''}. ${r.hidden ? 'You hid it from To-do.' : 'To-do has other ways to get it.'}`;
-}
-/** A day as the engine spells it (YYYY-MM-DD), in local time. */
-export function localDay(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 // ---------- the header ----------
 /** The header's second line (I7, the engine's parts). A read playlist's count is its songs with a file, which is what
@@ -549,7 +488,7 @@ export function targetTitle(t: LibraryTarget): string {
  *  playlist's songs, then the other files of its folder) and, of it, the rows whose file is there. The browser's Play
  *  uses it, so both start the same queue. */
 export function playQueue(lib: Pick<Library, 'rows' | 'also'>): LibraryRow[] {
-  return allRows(lib).filter(playable);
+  return allRows(lib).filter((r) => r.playable);
 }
 
 // ---------- the row's context menu ----------
@@ -580,8 +519,9 @@ export function menuKeys(sel: Selection, id: string, order: string[]): string[] 
  *  a click selects it alone, and ⌘-click, ⇧-click and ⌘A leave it out. Away rows have a file and take part (the
  *  plan leaves them out with their reason). */
 export const FILES_SCOPE = 'files';
-export function tableScope(rows: Pick<LibraryRow, 'track_id' | 'file_state'>[]): ScopeOf {
-  const scopes = new Map(rows.map((r): [string, string | null] => [r.track_id, r.file_state === 'no_file' ? null : FILES_SCOPE]));
+export function tableScope(rows: Pick<LibraryRow, 'track_id' | 'wait_mark'>[]): ScopeOf {
+  // only a song without a file has a wait mark
+  const scopes = new Map(rows.map((r): [string, string | null] => [r.track_id, r.wait_mark ? null : FILES_SCOPE]));
   return (key) => scopes.get(key) ?? null;
 }
 /** ⌘A: every row of the scope on screen (the table's rows after filter and search, in its order). With nothing selected

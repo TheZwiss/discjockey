@@ -5,8 +5,8 @@
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
 import {
-  NOT_FOUND_WORD, aiffHeader, alsoHint, fileName, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, placeLine,
-  playable, playlistCell, playlistsLine, rowDim, rowInTodo, rowTitleTip, segOptions, shortUrl, subtitleParts, titleNote, waitWords,
+  aiffHeader, alsoHint, fileName, hasSubfolders, libraryCalls, noFileNote, pageEmpty, placeLine, playlistsLine, segOptions,
+  shortUrl, subtitleParts,
 } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
@@ -54,17 +54,17 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // text and share, the folder rows, the unreadable list's head and rows, the folders' Settings row and the removal's
   // question are the engine's; ImportCard, WatchedFolderList, UnreadableList, FoldersPanel and the flow read the fields
   'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm',
+  // the Library's rows (V6.1, window W1a): the table's dimming, play, note, playlist cell, To-do membership and what a song
+  // without a file says are the engine's; LibraryTable reads the fields
+  'row_state', 'row_place', 'row_playlists', 'in_todo', 'next_try_text', 'wait_mark',
   // the Library's view state (V6.1, E1a2): Page.svelte computes the facts itself, no model function
   'library_state',
   // the buttons of one song (V6.1, E1b2b): the window has no one list; the details' foot (footAction, aiffShown) and
   // To-do's panel (actionsFor) each decide a part, and put a CDJ file's Convert beside its open check
   'track_actions']);
 
-/** Cases where the engine's rule differs from the window's (V6.1, E1a1): the window's `rowInTodo` reads the row's status and
- *  quality only, so it lists a file whose sound isn't checked, a Download again and a Never download song, and misses an
- *  own file with a better version waiting and a waiting song with no record yet that has an open question. */
-const ENGINE_ONLY_IDS = new Set(['in_todo_own_file_upgrade', 'in_todo_sound_not_checked', 'in_todo_download_again_asked',
-  'in_todo_never_without_file', 'in_todo_open_question_no_record',
+/** Cases where the engine's rule differs from the window's. */
+const ENGINE_ONLY_IDS = new Set([
   // V6.1, E1a3: the window's note says a day that has passed as that day, and never its year (its `next` comes from the
   // track details, where the engine has said "next_sync" already)
   'no_file_not_found_due', 'no_file_not_found_next_year',
@@ -108,29 +108,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { login_block: block ? windowWords(block.kind, block.service) : null,
       blocked_text: block ? `Connect ${PLAYLIST_SERVICE_NAMES[block.service]} first.` : needsSetup ? READ_NEEDS_SETUP : null };
   },
-  // the Library's row fields (V6.1): the table's dimming, play, note and playlist cell; To-do membership
-  row_state: (r: Parameters<typeof rowDim>[0]) => ({ playable: playable(r), dim: rowDim(r), dim_text: rowTitleTip(r, '').split('\n')[1] ?? null }),
-  row_place: (place: string | null, playlist: boolean) => ({ place_text: titleNote({ place, file_state: 'here' }, playlist ? 'playlist' : 'all') }),
-  row_playlists: (playlists: string[]) => {
-    const cell = playlistCell({ playlists });
-    return { playlists_text: cell ? cell.tip.slice(3) : null, playlists_more: cell?.more ?? 0 };
-  },
-  in_todo: (_id: string, e: Obj | null) => rowInTodo({ status: e?.status ?? 'missing', upgrade_ready: !!e?.upgrade,
-    in_playlists: e?.in_playlists ?? true, hidden: !!e?.hidden, file_state: e?.path ? 'here' : 'no_file',
-    wait: e?.status === 'missing' ? 'not_found' : 'waiting', in_missing_files: !!e?.missing_since && !e?.file_gone }),
   // the empty states (V6.1, E1a2): the headline or the playlist's one line, and the second line
   library_empty_words: (lib: Parameters<typeof pageEmpty>[0], query: string, filter: Parameters<typeof pageEmpty>[2]) => {
     const { page, line } = pageEmpty(lib, query, filter);
     return { empty_text: page?.title ?? line, empty_body_text: page?.body ?? null, empty_kind: page?.kind ?? null };
   },
   also_text: alsoHint,
-  // what a song without a file says (V6.1, E1a3): the table's badge and the details' note
-  next_try_text: nextTryLine,
-  wait_mark: (wait: 'waiting' | 'not_found' | null, off: boolean, next_try: string | null, hidden: boolean, today: string) => {
-    if (wait === null) return null;
-    return wait === 'not_found' ? { tone: 'missing', text: NOT_FOUND_WORD, tip_text: notFoundTip({ next_try, hidden }, today) }
-      : { tone: 'quiet', text: waitWords(off).word, tip_text: waitWords(off).tip };
-  },
+  // what a song without a file says in its details (V6.1, E1a3)
   no_file_text: (wait: 'waiting' | 'not_found', next: string | null, off: boolean, hidden: boolean) => noFileNote(wait, next, off, hidden),
   // the header: the engine has `songs` only for a read playlist, the one view whose count the window moves
   header_subtitle: (subtitle: string[], songs: { listed: number; with_file: number } | null, strip: boolean) =>

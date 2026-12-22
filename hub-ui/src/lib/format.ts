@@ -130,6 +130,14 @@ export function signed(n: number): string {
 export function artistTitle(artist: string | null | undefined, title: string | null | undefined): string {
   return [artist, title].filter((x) => x && String(x).trim()).join(' – ');
 }
+/** A tooltip of several facts, one a line; a fact that isn't there takes no line. */
+export function titleLines(...lines: (string | null | undefined)[]): string {
+  return lines.filter(Boolean).join('\n');
+}
+/** A table's Length cell: a song without a file (`noFile`) whose length isn't known shows a dash, not "0:00". */
+export function lengthText(seconds: number, noFile: unknown): string {
+  return noFile && !seconds ? '–' : duration(seconds);
+}
 /** ".../reports/2026-10-16_132430.md" → "2026-10-16_132430". */
 export function runIdFromReport(path: string | null | undefined): string | null {
   if (!path) return null;

@@ -495,7 +495,7 @@
       </Surface>
     {:else}
       <LibraryTable rows={lib.rows} also={lib.also} alsoHint={alsoHint(lib.title, neverRead)} emptyLine={empty.line} {loading} {kind}
-        {subfolders} {playlistColumn} {artistColumn} off={lib.enabled === false} sort={shown} {sel} {playing} {onsort} onselect={choose} onplay={playOrPause}
+        {subfolders} {playlistColumn} {artistColumn} sort={shown} {sel} {playing} {onsort} onselect={choose} onplay={playOrPause}
         onfinder={(id) => void finder(id)} ontodo={todo} ondetails={showDetails} />
     {/if}
   {/if}

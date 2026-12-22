@@ -3,10 +3,9 @@ import type { TrackRow } from '$lib/bridge/types';
 import { NOT_IN_PLAYLIST } from '$lib/bridge/types';
 import {
   centerLine, columnThresholds, columnsAt, defaultSort, fileName, folderCell, footAction, gridColumns, hasSubfolders, inTodo,
-  isSort, keepLine, lineTop, moveSelection, noFileNote, pageEmpty, placeLine, playQueue, playable,
-  playlistCell, playlistsLine, libraryCalls, filterKey, nextTryLine, notFoundTip, localDay, nextSort, offTable, optionalColumns, rowAway, rowDim, rowInTodo, rowOf, rowOff,
-  rowTitleTip, segOptions, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, subtitleParts, tableKind, tableLines,
-  titleNote, viewSort, waitWords, windowSlice, alsoHint, playlistColumnFor, artistColumnFor, shownSort, tooManyFor,
+  isSort, keepLine, lineTop, moveSelection, noFileNote, pageEmpty, placeLine, playQueue,
+  playlistsLine, libraryCalls, filterKey, nextSort, offTable, optionalColumns, rowOf, segOptions, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, subtitleParts, tableKind, tableLines,
+  viewSort, waitWords, windowSlice, alsoHint, playlistColumnFor, artistColumnFor, shownSort, tooManyFor,
   heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, MAKE_AIFF, aiffHeader, inspectorSubject, isBatchSubject,
   keepTableSelection, selectAllRows, tableScope, missingNote, missingTodoHref,
 } from './libraryModel';
@@ -289,45 +288,11 @@ describe('the cells', () => {
     expect(subfolderCell(lr({ subfolder: '' }))).toBeNull();
     expect(subfolderCell(lr({ subfolder: null }))).toBeNull();
   });
-  it('Playlist: the first playlist, +n for the others, all of them by name as the tooltip', () => {
-    expect(playlistCell(lr({ playlists: ['Hard_Bounce', 'Powertrance', 'Bouncy'] })))
-      .toEqual({ name: 'Hard_Bounce', more: 2, tip: 'In Hard_Bounce, Powertrance, Bouncy' });
-    expect(playlistCell(lr({ playlists: ['Hard_Bounce'] }))).toEqual({ name: 'Hard_Bounce', more: 0, tip: 'In Hard_Bounce' });
-    expect(playlistCell(lr({ playlists: [] }))).toBeNull();
-  });
-  it('a playlist row whose file sits elsewhere says where after its title; nowhere else', () => {
-    expect(titleNote(lr({ place: 'Techno 2019' }), 'playlist')).toBe('in Techno 2019');
-    expect(titleNote(lr({ place: null }), 'playlist')).toBeNull();
-    expect(titleNote(lr({ place: 'Techno 2019' }), 'all')).toBeNull();
-    expect(titleNote(lr({ place: 'Techno 2019', file_state: 'no_file' }), 'playlist')).toBeNull();
-  });
 });
 
 const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): LibraryRow => ({ ...r, sound_checked: true, file_state,
   wait: null, next_try: null, next_try_text: null, wait_mark: null, no_file_text: null, position: null, place: null, subfolder: null,
   playlists: [], in_missing_files: false, track_link: null, removal: null, in_todo: false, ...rowState({ ...r, file_state }), ...rowPlace(null, false), ...rowPlaylists([]) });
-
-describe('a dimmed row', () => {
-  it('is a downloaded song that left every playlist', () => {
-    expect(rowOff(row('a'))).toBe(false);
-    expect(rowOff(row('a', { in_playlists: false }))).toBe(true);
-  });
-  it('is never one of the users own files, which no playlist holds', () => {
-    expect(rowOff(row('a', { in_playlists: false, own: true, source_name: 'own file' }))).toBe(false);
-    expect(rowOff(row('a', { in_playlists: true, own: true }))).toBe(false);
-  });
-  it('says why in its title tooltip, under the name, at every width', () => {
-    expect(rowTitleTip(here(row('a', { in_playlists: false })), 'Artist - Title')).toBe('Artist - Title\nNot in any playlist any more');
-  });
-  it('has the name alone in the tooltip when it is in a playlist or the users own file', () => {
-    expect(rowTitleTip(here(row('a')), 'Artist - Title')).toBe('Artist - Title');
-    expect(rowTitleTip(here(row('a', { in_playlists: false, own: true, source_name: 'own file' })), 'Artist - Title')).toBe('Artist - Title');
-  });
-  it('leaves an away row to its own tag: the name alone', () => {
-    expect(rowTitleTip(here(row('a', { in_playlists: false }), 'offline'), 'Artist - Title')).toBe('Artist - Title');
-    expect(rowTitleTip(here(row('a', { in_playlists: false }), 'folder_missing'), 'Artist - Title')).toBe('Artist - Title');
-  });
-});
 
 describe('copy helpers', () => {
   it('short source link, the place line (D11) and the Playlists row', () => {
@@ -338,17 +303,6 @@ describe('copy helpers', () => {
     expect(playlistsLine({ in_playlists: true, playlists: ['Hard_Bounce', 'Bouncy'] })).toBe('Hard_Bounce, Bouncy');
     expect(playlistsLine({ in_playlists: false, playlists: [] })).toBe('–');
     expect(playlistsLine({ in_playlists: true, playlists: null })).toBeNull();
-  });
-});
-
-describe('an away row (library stage 4 fix K)', () => {
-  it('plays only when its file is there, and names why it is not', () => {
-    expect(playable({ file_state: 'here' })).toBe(true);
-    expect(playable({ file_state: 'offline' })).toBe(false);
-    expect(playable({ file_state: 'folder_missing' })).toBe(false);
-    expect(rowAway({ file_state: 'here' })).toBeNull();
-    expect(rowAway({ file_state: 'offline' })).toBe('offline');
-    expect(rowAway({ file_state: 'folder_missing' })).toBe('folder_missing');
   });
 });
 
@@ -414,27 +368,6 @@ describe('which library(view, key, …) call answers the route', () => {
   });
 });
 
-describe("NOT FOUND's tooltip gives To-do's next-try line", () => {
-  it('words the next try against today', () => {
-    expect(nextTryLine('2026-11-10', '2026-11-05')).toBe('next try in 5 days');
-    expect(nextTryLine('2026-11-06', '2026-11-05')).toBe('next try in 1 day');
-    expect(nextTryLine('2026-11-05', '2026-11-05')).toBe('tried again at the next sync');
-    expect(nextTryLine('2026-11-01', '2026-11-05')).toBe('tried again at the next sync');
-    expect(nextTryLine('next_sync', '2026-11-05')).toBe('tried again at the next sync');
-    expect(nextTryLine(null, '2026-11-05')).toBeNull();
-    expect(nextTryLine('2026-04-01', '2026-03-28')).toBe('next try in 4 days'); // across a clock change
-  });
-  it('names To-do, or that the song is hidden there', () => {
-    expect(notFoundTip({ next_try: '2026-11-10', hidden: false }, '2026-11-05'))
-      .toBe('Nothing usable found yet, next try in 5 days. To-do has other ways to get it.');
-    expect(notFoundTip({ next_try: 'next_sync', hidden: true }, '2026-11-05'))
-      .toBe('Nothing usable found yet, tried again at the next sync. You hid it from To-do.');
-    expect(notFoundTip({ next_try: null, hidden: false }, '2026-11-05')).toBe('Nothing usable found yet. To-do has other ways to get it.');
-    expect(localDay(new Date(2026, 0, 3))).toBe('2026-01-03');
-  });
-});
-
-
 describe('a playlist view (D6, D9): its rows, its queue and its count', () => {
   const lr = (id: string, over: Partial<LibraryRow> = {}): LibraryRow => ({ ...here(row(id, { title: id })), ...over });
   const waiting = (id: string, wait: LibraryRow['wait'] = 'waiting'): LibraryRow =>
@@ -446,24 +379,6 @@ describe('a playlist view (D6, D9): its rows, its queue and its count', () => {
     chips: { all: 9, lossless: 0, good_lossy: 0, weak: 0, fake: 0, upgrade_ready: 0 }, rows: [], also: null,
     songs: null, read_at: '2026-10-01', enabled: true, service: 'spotify', ...over }) as never;
 
-  it('a song without a file is dimmed, never plays, and is in To-do only when it was not found', () => {
-    expect(rowDim(waiting('w'))).toBe(true);
-    expect(rowDim(lr('a', { file_state: 'offline' }))).toBe(true);
-    expect(rowDim(lr('a', { in_playlists: false }))).toBe(true);
-    expect(rowDim(lr('a'))).toBe(false);
-    expect(rowDim(lr('a', { in_playlists: false, own: true }))).toBe(false);
-    expect(playable(waiting('w'))).toBe(false);
-    expect(rowAway(waiting('w'))).toBeNull();
-    expect(rowInTodo(waiting('w'))).toBe(false);
-    expect(rowInTodo(waiting('w', 'not_found'))).toBe(true);
-    expect(rowInTodo({ ...waiting('w', 'not_found'), hidden: true })).toBe(false);  // To-do doesn't show a hidden one
-    expect(rowInTodo(lr('a', { status: 'not_lossless' }))).toBe(true);
-    // the engine says whether the Missing files group lists the song: a lossless playlist song and an own song count
-    expect(rowInTodo({ ...here(row('m'), 'here'), in_missing_files: true })).toBe(true);
-    expect(rowInTodo({ ...here(row('m', { in_playlists: false }), 'here'), in_missing_files: true })).toBe(true);
-    expect(rowInTodo({ ...here(row('m'), 'here'), in_missing_files: false })).toBe(false);
-    expect(rowTitleTip({ ...waiting('w'), in_playlists: false }, 'A - w')).toBe('A - w');
-  });
   it('the table lists the songs, then the folder\'s other files under their head; an empty line only beside them', () => {
     const kinds = (l: ReturnType<typeof tableLines>) => l.map((x) => (x.kind === 'row' ? `${x.also ? '+' : ''}${x.row.track_id}` : x.kind));
     expect(kinds(tableLines([lr('a'), waiting('w')], [lr('left')], 'x'))).toEqual(['a', 'w', 'section', '+left']);
@@ -471,11 +386,12 @@ describe('a playlist view (D6, D9): its rows, its queue and its count', () => {
     expect(kinds(tableLines([lr('a')], [], null))).toEqual(['a']);
     expect(kinds(tableLines([lr('a')], null, null))).toEqual(['a']);
     const lines = tableLines([lr('a'), lr('b')], [lr('left')], null);
+    expect(lines[2]).toEqual({ kind: 'section', summary: '1' });
     expect(lineTop(lines, 3, 38, 32)).toBe(2 * 38 + 32);
     expect(lineTop(lines, 99, 38, 32)).toBe(3 * 38 + 32);
   });
   it('the queue (the browser\'s Play too) is the table\'s order: songs, then the other files, only files that are there', () => {
-    const away = lr('away', { file_state: 'offline' });
+    const away = here(row('away'), 'offline');
     expect(playQueue(view({ rows: [lr('b'), waiting('w'), away], also: [lr('a', { in_playlists: false })] })).map((r) => r.track_id))
       .toEqual(['b', 'a']);
     expect(playQueue(view({ rows: [lr('x'), away], also: null, view: 'folder' })).map((r) => r.track_id)).toEqual(['x']);
@@ -681,7 +597,8 @@ describe('rowMenu (the row context menu)', () => {
 
 // ---------- multi-select on the table, the inspector's subject, the header's AIFF button (issue 33 stage D) ----------
 describe('the table\'s multi-select (one scope: the rows with a file, `also` rows included)', () => {
-  const r = (id: string, file_state: LibraryRow['file_state'] = 'here') => ({ track_id: id, file_state } as LibraryRow);
+  const r = (id: string, file_state: LibraryRow['file_state'] = 'here') => ({ track_id: id,
+    wait_mark: file_state === 'no_file' ? { tone: 'quiet', text: 'Waiting', tip_text: '' } : null } as LibraryRow);
   // a playlist: three songs with a file, one without, then two files of its folder (`also`), one of them away
   const walk = [r('a'), r('b'), r('c'), r('n', 'no_file'), r('x'), r('y', 'offline')];
   const order = walk.map((x) => x.track_id);

@@ -136,9 +136,8 @@
    "file": "src/lib/components/ConfirmHost.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "focus",
+   "why": "§8.2 focus: the open question's file list takes Tab and is named by the question's sent title"
   },
   {
    "file": "src/lib/components/ConfirmHost.svelte",
@@ -929,57 +928,50 @@
    "file": "src/lib/components/selectionModel.ts",
    "at": "click",
    "count": 6,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: a click, ⌘-click or ⇧-click changes the live selection"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "drop",
    "count": 3,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: one key leaves the live selection"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "escape",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: Esc goes back to the anchor"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "isSelected",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: whether a row is in the live selection"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "keep",
    "count": 3,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the live selection after the list changed"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "move",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the arrow keys move the anchor"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "only",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the one selected key, if one"
   },
   {
    "file": "src/lib/components/spectrum-data.ts",
@@ -3271,57 +3263,50 @@
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "scroll",
+   "why": "§8.2 scroll: keeps the selected row in view"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "key",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: ↑ ↓, ⌘A and Esc move the selection; Enter plays it"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
-   "at": "onpick",
+   "at": "menuItems",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the open row menu's items and what a pick does; their words are sent with the row or fixed"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "order",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the ids in the order on screen, what a range selection walks"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "playlist",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.3 L D16: whether the # column is drawn, a column set per view"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "sorted",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "view_pref",
+   "why": "§9.3 L D2: the arrow of the saved sort on its column head"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "template",
-   "count": 10,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "player",
+   "why": "§8.2 player: the row of the track the window is playing shows pause"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3484,7 +3469,7 @@
   {
    "file": "src/pages/library/Page.svelte",
    "at": "template",
-   "count": 2,
+   "count": 1,
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
@@ -3565,9 +3550,8 @@
    "file": "src/pages/library/libraryModel.ts",
    "at": "allRows",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 view: the two sent lists (rows, then also) drawn as one table; no row is added or judged"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3647,9 +3631,8 @@
    "file": "src/pages/library/libraryModel.ts",
    "at": "menuKeys",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the songs the open menu acts on, the live selection in the order on screen"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3672,14 +3655,6 @@
    "count": 1,
    "reason": "view_pref",
    "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "nextTryLine",
-   "count": 2,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3714,22 +3689,6 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "playable",
-   "count": 1,
-   "reason": "debt",
-   "row": 17,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "playlistCell",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "playlistColumnFor",
    "count": 1,
    "reason": "layout",
@@ -3745,42 +3704,10 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "rowDim",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "rowInTodo",
-   "count": 1,
-   "reason": "debt",
-   "row": 3,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "rowOf",
    "count": 1,
    "reason": "selection",
    "why": "L D16: the selection kept across answers and the inspector's subject (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "rowOff",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "rowTitleTip",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3845,26 +3772,16 @@
   {
    "file": "src/pages/library/libraryModel.ts",
    "at": "tableLines",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 5,
+   "reason": "layout",
+   "why": "§9.1: the sent rows, empty line, section head (with its count of rows) and also rows as the lines one scroller measures"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
    "at": "tableScope",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "titleNote",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: which rows one multi-selection may span, read from the bare wait_mark"
   },
   {
    "file": "src/pages/library/libraryModel.ts",

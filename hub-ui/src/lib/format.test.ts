@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
+import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, lengthText, rowAway, titleLines, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
   qualityWords, runIdFromReport, runWhen, upgradeLabel } from './format';
 
 describe('format', () => {
@@ -73,6 +73,21 @@ describe('format', () => {
       expect(d).toMatch(/2 Nov/);
     }
     expect(dateShort('2026-11-02')).not.toMatch(/Nov 2026/);   // nor between the month and the year
+  });
+  it('a tooltip of several facts, one a line: a missing one takes no line', () => {
+    expect(titleLines('A – T', 'Not in any playlist any more', 'in Techno 2019')).toBe('A – T\nNot in any playlist any more\nin Techno 2019');
+    expect(titleLines('A – T', null, 'in Techno 2019')).toBe('A – T\nin Techno 2019');
+    expect(titleLines('A – T', null, undefined)).toBe('A – T');
+  });
+  it('a length cell: a song without a file and no known length shows a dash, not 0:00', () => {
+    expect(lengthText(0, { text: 'Waiting' })).toBe('–');
+    expect(lengthText(200, { text: 'Waiting' })).toBe('3:20');
+    expect(lengthText(0, null)).toBe('0:00');
+    expect(lengthText(200, null)).toBe('3:20');
+  });
+  it('rowAway names why a row\'s file is not there; a file here and a song with none are not away', () => {
+    expect([rowAway({ file_state: 'here' }), rowAway({ file_state: 'no_file' })]).toEqual([null, null]);
+    expect([rowAway({ file_state: 'offline' }), rowAway({ file_state: 'folder_missing' })]).toEqual(['offline', 'folder_missing']);
   });
   it('plural, artistTitle, runIdFromReport', () => {
     expect(plural(1, 'track')).toBe('1 track');

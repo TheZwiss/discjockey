@@ -19,31 +19,33 @@
   // keeps the selection; outside it selects that row alone. Double-click and Enter play the anchor.
   // The menu's last item, after a rule, is the row's way out (issue 51), the engine's `removal`: Move to Trash… (its file
   // is here), Don't want it… (its file waits as missing) or Never download (a playlist song the sync would look for).
-  // It acts on the selection when the row is in it, else on the row (libraryModel.menuKeys); the table's one RemovalFlow
+  // It acts on the selection when the row is in it, else on the row (libraryModel.menuKeys, in the table's order, `also`
+  // rows included); the table's one RemovalFlow
   // asks, runs the job and toasts the engine's words, and the item waits, dimmed, while one runs.
-  // Row signals (D6): a dimmed lead is a song that left every playlist, a file that is away (an `AwayTag` in the
-  // quality column says why), or a playlist song without a file (a dashed empty cover; "Waiting" in muted words or the
-  // red NOT FOUND badge in the quality column). Only a row whose file is there plays.
+  // Row signals (D6), all the engine's: `dim` dims the lead (a song that left every playlist, `dim_text` says so in the
+  // tooltip; a file that is away, an `AwayTag` in the quality column says why; a playlist song without a file). A song
+  // without a file has a `wait_mark`: a dashed empty cover, and "Waiting", "Switched off" or the red NOT FOUND badge in
+  // the quality column. Only a `playable` row plays; `in_todo` puts "Open in to-do" in the menu.
   // `playlistColumn` false: no row of the collection's unfiltered answer is in a playlist, so the Playlist column would
   // say "–" on every row and only take room from the cut titles (D10 amended); the page holds it while a search or
   // filter is on.
   import {
     AwayTag, Badge, ContextMenu, Cover, InfoTip, ListLine, ListSection, MiddleText, QualityBadge, Skeleton, SortHeader, Surface, tip,
   } from '$lib/components';
-  import { artistTitle, duration } from '$lib/format';
+  import { artistTitle, lengthText, titleLines } from '$lib/format';
+  import { view } from '$lib/view';
   import { click as clickSelection, escape as escapeSelection, isSelected, single, type Selection } from '$lib/components/selectionModel';
   import type { LibraryRow, LibrarySort } from '$lib/bridge/types';
   import { api } from '$lib/bridge/client';
   import { RemovalFlow } from '$lib/decisions';
   import {
-    NOT_FOUND_WORD, columnsAt, localDay, notFoundTip, folderCell, gridColumns, lineTop, moveSelection,
-    playable, playlistCell, rowAway, rowDim, rowInTodo, rowTitleTip, centerLine, keepLine, selectedIndex, selectAllRows, tableScope,
-    sortColumns, sortState, subfolderCell, tableLines, titleNote, waitWords, windowSlice, type OptionalColumn, type SortColumn,
+    columnsAt, folderCell, gridColumns, lineTop, moveSelection, centerLine, keepLine, selectedIndex, selectAllRows,
+    tableScope, sortColumns, sortState, subfolderCell, tableLines, windowSlice, type OptionalColumn, type SortColumn,
     type TableKind, menuKeys, rowMenu, type RowMenuItem,
   } from './libraryModel';
 
   let { rows, also = null, alsoHint = '', emptyLine = null, loading = false, kind = 'library', subfolders = false,
-    playlistColumn = true, artistColumn = true, off = false, sort,
+    playlistColumn = true, artistColumn = true, sort,
     sel, playing = null, onsort, onselect, onplay, onfinder, ontodo, ondetails }: {
     rows: LibraryRow[];
     /** a playlist's other files of its folder, under their own section head (null elsewhere) */
@@ -59,8 +61,6 @@
     playlistColumn?: boolean;
     /** whether the Artist column can say anything (libraryModel.artistColumnFor) */
     artistColumn?: boolean;
-    /** a switched-off playlist: its songs without a file wait for nothing (libraryModel.waitWords) */
-    off?: boolean;
     sort: LibrarySort;
     /** the selected rows' keys and the anchor (selectionModel): the anchor is the row that scrolls and plays */
     sel: Selection;
@@ -84,7 +84,7 @@
   let viewport = $state(400);
   let rowH = $state(38);
   let otherH = $state(32);
-  let hovered = $state<string | null>(null);
+  let hovered = $state(view<string | null>(null, 'hover'));
   let centred = false;
   // `link`: the row's `track_link` (sources round row 18), so "Open in {Service}" is there when the menu opens
   let menu: { id: string; x: number; y: number; todo: boolean; finder: boolean; link: LibraryRow['track_link'];
@@ -100,9 +100,6 @@
   const extra = $derived(columnsAt(kind, width, subfolders, playlistColumn));
   const grid = $derived(gridColumns(extra, playlist, artistColumn));
   const lines = $derived(tableLines(rows, also, emptyLine));
-  const wait = $derived(waitWords(off));
-  // NOT FOUND's tooltip words the next try against today (the table is drawn again on each answer)
-  const today = $derived.by(() => { void rows; return localDay(new Date()); });
   // what ↑ ↓ walk and a selection is found in: the rows, the section's included, in the table's order
   const walk = $derived(lines.flatMap((l) => (l.kind === 'row' ? [l.row] : [])));
   const order = $derived(walk.map((r) => r.track_id));
@@ -162,7 +159,7 @@
     } else if (e.key === 'Enter' && selected) {
       e.preventDefault();
       const r = walk[selectedIndex(walk, selected)];
-      if (r && playable(r)) onplay(selected);   // an away row's file isn't there, a waiting song has none: nothing to try
+      if (r?.playable) onplay(selected);   // an away row's file isn't there, a waiting song has none: nothing to try
     } else if (e.key === 'Escape' && menu) {
       menu = null;
     }
@@ -175,7 +172,7 @@
     // a row inside the selection keeps it (the menu acts on this row); outside it, the row alone
     if (!isSelected(sel, r.track_id)) onselect(single(r.track_id), false);
     // a file that isn't there can't be shown in Finder (the panel offers it only for a file that is there)
-    menu = { id: r.track_id, x: e.clientX, y: e.clientY, todo: rowInTodo(r), finder: playable(r), link: r.track_link,
+    menu = { id: r.track_id, x: e.clientX, y: e.clientY, todo: r.in_todo, finder: r.playable, link: r.track_link,
       removal: r.removal };
   }
   // a quality badge asks "why is this weak?": it selects its row and opens the details (a double-click on it doesn't
@@ -195,8 +192,13 @@
     if (i.kind === 'details') return () => pick(() => ondetails());
     if (i.kind === 'finder') return () => pick(onfinder);
     if (i.kind === 'open') return () => pick(() => { if (link) void api.open_external(link.url); });
-    if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id, rows.map((r) => r.track_id))); });
+    if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id, order)); });
     return () => pick(ontodo);
+  }
+  /** the open menu's items with what each pick does; the removal item waits while one runs */
+  function menuItems(m: NonNullable<typeof menu>) {
+    return rowMenu(m).map((i) => ({ label: i.label, test: i.test, separator: i.separator, onpick: onpick(i, m.link),
+      disabled: i.kind === 'removal' && removal.busy }));
   }
 </script>
 
@@ -237,46 +239,47 @@
     <div class="spacer" aria-hidden="true" data-test="spacer-above" style:height="{above}px"></div>
     {#each visible as { l, i } (l.kind === 'row' ? l.row.track_id : `${l.kind}-${i}`)}
       {#if l.kind === 'section'}
-        <ListSection label="Also in this folder" summary={String(also?.length ?? 0)} hint={alsoHint} test="library-also" />
+        <ListSection label="Also in this folder" summary={l.summary} hint={alsoHint} test="library-also" />
       {:else if l.kind === 'empty'}
         <ListLine text={l.text} test="library-main-empty" />
       {:else}
         {@const r = l.row}
-        {@const away = rowAway(r)}
-        {@const noFile = r.file_state === 'no_file'}
-        {@const note = titleNote(r, kind)}
+        {@const note = r.place_text}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <div class="tr" style:grid-template-columns={grid} class:sel={isSelected(sel, r.track_id)} class:off={rowDim(r)} role="row"
-          tabindex="-1"  aria-selected={isSelected(sel, r.track_id)} data-test="row-{r.track_id}" data-away={away}
+        <div class="tr" style:grid-template-columns={grid} class:sel={isSelected(sel, r.track_id)} class:off={r.dim} role="row"
+          tabindex="-1"  aria-selected={isSelected(sel, r.track_id)} data-test="row-{r.track_id}"
+          data-away={r.playable || r.wait_mark ? undefined : r.file_state}
           data-wait={r.wait ?? undefined}
           onmousedown={(e) => { if (e.shiftKey) e.preventDefault(); }}
-          onclick={(e) => choose(e, r)} ondblclick={() => { if (playable(r)) onplay(r.track_id); }}
+          onclick={(e) => choose(e, r)} ondblclick={() => { if (r.playable) onplay(r.track_id); }}
           oncontextmenu={(e) => context(e, r)}
           onpointerenter={() => (hovered = r.track_id)} onpointerleave={() => { if (hovered === r.track_id) hovered = null; }}>
           {#if playlist}<span class="td num pos">{r.position ?? ''}</span>{/if}
-          <span class="td title" title={note ? `${rowTitleTip(r, artistTitle(r.artist, r.title))}\n${note}`
-            : rowTitleTip(r, artistTitle(r.artist, r.title))}>
-            <span class="cov" class:nofile={noFile}><Cover url={r.cover_url} seed={r.track_id} size={22} playing={playing === r.track_id}
-              hint={hovered === r.track_id} name={artistTitle(r.artist, r.title)} empty={noFile}
-              onplay={playable(r) ? () => onplay(r.track_id) : undefined} /></span>
+          <span class="td title" title={titleLines(artistTitle(r.artist, r.title), r.dim_text, note)}>
+            {#if r.wait_mark}<span class="cov nofile"><Cover url={r.cover_url} seed={r.track_id} size={22} empty /></span>
+            {:else}<span class="cov"><Cover url={r.cover_url} seed={r.track_id} size={22} playing={playing === r.track_id}
+              hint={hovered === r.track_id} name={artistTitle(r.artist, r.title)}
+              onplay={r.playable ? () => onplay(r.track_id) : undefined} /></span>{/if}
             {#if note}<span class="nm"><span class="cut name">{r.title}</span><span class="cut note"
               data-test="note-{r.track_id}">{note}</span></span>
             {:else}<span class="cut name">{r.title}</span>{/if}
           </span>
           {#if artistColumn}<span class="td cut sub">{r.artist}</span>{/if}
           {#each extra as c (c)}
-            {#if c === 'length'}<span class="td num">{noFile && !r.duration_s ? '–' : duration(r.duration_s)}</span>
+            {#if c === 'length'}<span class="td num">{lengthText(r.duration_s, r.wait_mark)}</span>
             {:else if c === 'folder'}{@render place(folderCell(r))}
             {:else if c === 'subfolder'}{@render place(subfolderCell(r))}
             {:else}
-              {@const pl = playlistCell(r)}
-              {#if pl}<span class="td"><Badge tone="muted" text={pl.name} more={pl.more} tip={pl.tip} /></span>
+              {#if r.playlists_text}<span class="td"><Badge tone="muted" text={r.playlists[0]} more={r.playlists_more}
+                tip="In {r.playlists_text}" /></span>
               {:else}<span class="td sub quiet">–</span>{/if}
             {/if}
           {/each}
-          <span class="td">{#if noFile}{#if r.wait === 'not_found'}<Badge tone="missing" text={NOT_FOUND_WORD} tip={notFoundTip(r, today)}
-              test="wait-{r.track_id}" />{:else}<Badge tone="quiet" text={wait.word} tip={wait.tip} test="wait-{r.track_id}" />{/if}
-            {:else if away}<AwayTag state={away} test="away-{r.track_id}" />{:else}<button type="button"
+          <span class="td">{#if r.wait_mark}<Badge tone={r.wait_mark.tone} text={r.wait_mark.text} tip={r.wait_mark.tip_text}
+              test="wait-{r.track_id}" />
+            {:else if r.file_state === 'offline'}<AwayTag state="offline" test="away-{r.track_id}" />
+            {:else if r.file_state === 'folder_missing'}<AwayTag state="folder_missing" test="away-{r.track_id}" />
+            {:else if r.file_state === 'file_missing'}<AwayTag state="file_missing" test="away-{r.track_id}" />{:else}<button type="button"
             class="qbtn" tabindex="-1" use:tip={'Show details'} onclick={(e) => badge(e, r.track_id)}
             ondblclick={(e) => e.stopPropagation()} data-test="badge-{r.track_id}"><QualityBadge quality={r.quality}
             label={r.quality_label} checked={r.sound_checked} /></button>{/if}</span>
@@ -289,10 +292,7 @@
 </Surface>
 
 {#if menu}
-  {@const link = menu.link}
-  <ContextMenu x={menu.x} y={menu.y} test="library-context-menu" onclose={() => (menu = null)}
-    items={rowMenu(menu).map((i) => ({ label: i.label, test: i.test, separator: i.separator, onpick: onpick(i, link),
-      disabled: i.kind === 'removal' && removal.busy }))} />
+  <ContextMenu x={menu.x} y={menu.y} test="library-context-menu" onclose={() => (menu = null)} items={menuItems(menu)} />
 {/if}
 
 <style>
