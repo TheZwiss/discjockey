@@ -86,15 +86,15 @@ def test_minutes_estimate_is_minutes_below_two_hours_then_half_hours(minutes, sa
 
 def test_a_stored_time_is_read_as_the_local_clock():
     assert words.clock("2026-10-19T21:47:03") == "21:47"
-    assert words.day_month("2026-10-19T23:59:00", "2026-10-20") == "19 Oct"
-    assert words.day_month("2025-12-31T10:00:00", "2026-01-02") == "31 Dec 2025"  # the year only when another
+    assert words.day_month("2026-10-19T23:59:00", "2026-10-20") == "19 Oct"
+    assert words.day_month("2025-12-31T10:00:00", "2026-01-02") == "31 Dec 2025"  # the year only when another
     aware = "2026-10-19T21:47:03+00:00"  # a time with an offset is converted to this Mac's clock
     assert words.clock(aware) == datetime.fromisoformat(aware).astimezone().strftime("%H:%M")
 
 
 def test_last_download_compares_the_local_day_with_today():
     assert words.last_download("2026-10-20T00:05:00", "2026-10-20") == "last download 00:05"
-    assert words.last_download("2026-10-19T23:55:00", "2026-10-20") == "last download 19 Oct"
+    assert words.last_download("2026-10-19T23:55:00", "2026-10-20") == "last download 19 Oct"
 
 
 def test_the_verdict_clamps_its_level():
@@ -149,3 +149,196 @@ def test_a_found_playlist_line_leaves_out_what_is_not_known_and_a_track_note_nee
     assert words.playlist_track_note(False, False, False) == "not downloaded yet"
     assert words.playlist_track_note(True, True, True) is None and words.playlist_track_note(True, False, True) is None
     assert words.playlist_track_note(False, False, True) is None  # a file whose quality is not known says nothing
+
+
+def test_an_account_says_its_state_in_four_forms_and_a_check_of_another_year_says_its_year():
+    rung = {"state": "on", "browser": "chrome", "browser_name": "Chrome", "profile": "Profile 2", "profile_name": "DJ",
+            "last_check": {"ok": True, "problem": None, "kbps": 256, "at": "2025-12-30T09:00:00"}, "tracks": 0}
+    assert words.account_row("youtube", rung, "2026-10-22") == "via Chrome (DJ) · 256 kbps · checked 30 Dec 2025"
+    assert words.account_title("youtube", rung) == "Signed in via Chrome (DJ)"  # the title never says when
+    assert words.account_sub("youtube", rung, "2026-10-22") == "256 kbps · checked 30 Dec 2025"
+    assert words.account_compact("youtube", rung, "2026-10-22") == words.account_row("youtube", rung, "2026-10-22")
+
+
+def test_a_login_not_set_up_says_what_it_gives_in_the_row_and_the_compact_head():
+    rung = {"state": "off", "browser": None, "browser_name": None, "profile": None, "profile_name": None,
+            "last_check": None, "tracks": 0}
+    assert words.account_row("soundcloud", rung, "2026-10-22") == "not set up · about 256 kbps instead of 130"
+    assert words.account_compact("soundcloud", rung, "2026-10-22") == "about 256 kbps instead of 130"
+    assert words.account_title("soundcloud", rung) == "Not set up yet"
+    assert words.account_sub("soundcloud", rung, "2026-10-22") is None
+
+
+def test_the_ladder_says_each_rung_in_the_full_and_the_compact_form():
+    ladder = {"qobuz": "paused", "youtube": "paused", "soundcloud": "off", "accounts": False}
+    assert [words.ladder_rung_text(r, ladder, False) for r in ("qobuz", "own", "premium", "free")] == [
+        "signed in · paused today", "SoundCloud download button · no login needed", "YouTube Premium paused today",
+        "YouTube Music, SoundCloud, YouTube · the last resort"]
+    assert [words.ladder_rung_text(r, ladder, True) for r in ("qobuz", "own", "premium", "free")] == [
+        "paused today", "no login needed", "YouTube paused today", "the last resort"]
+    assert words.ladder_line(ladder) == "Songs Qobuz doesn't have come from free YouTube at about 130 kbps."
+
+
+def test_a_chip_and_the_sign_out_question_name_the_account():
+    assert words.ladder_chip_label("soundcloud", "no_premium") == "SoundCloud Go+: Go+ not confirmed"
+    assert words.ladder_chip_label("youtube", "off") == "YouTube Premium: not set up"
+    assert words.sign_out_title("youtube") == "Sign out of YouTube Premium?"
+    assert words.gain_caption("soundcloud") == "with Go+ · about 130 without"
+    assert words.qobuz_share_text(443) == "lossless from Qobuz · of 443"
+
+
+def test_a_login_offer_says_what_was_found_or_not_and_what_signing_in_does():
+    found = {"kind": "found", "browser": "chrome", "browser_name": "Chrome", "profile_name": "DJ", "searched": []}
+    none = {"kind": "none", "browser": "chrome", "browser_name": "Chrome", "profile_name": None,
+            "searched": ["Chrome", "Firefox", "Brave"]}
+    assert words.login_offer_text("youtube", found) == "Found your YouTube login in Chrome (DJ)."
+    assert words.login_offer_hint("youtube", found, "Chrome") == "Use it, and Discjockey checks one song for the 256 kbps."
+    assert words.login_offer_text("soundcloud", none) == "No SoundCloud login in Chrome, Firefox or Brave."
+    noticed = "Discjockey notices the login by itself."
+    assert words.login_offer_hint("youtube", none, "Chrome") == f"Sign in opens YouTube in Chrome, your default browser. {noticed}"
+    assert words.login_offer_hint("youtube", {**none, "profile_name": "DJ"}, "Chrome") == f"Sign in opens YouTube in Chrome (DJ). {noticed}"
+    assert words.login_offer_hint("youtube", {**none, "browser_name": "Firefox"}, "Chrome") == f"Sign in opens YouTube in Firefox. {noticed}"
+    nobody = {**none, "browser": None, "browser_name": None, "searched": []}
+    assert words.login_offer_text("youtube", nobody) == "No browser Discjockey can read is on this Mac."
+    assert words.login_offer_hint("youtube", nobody, None) == "Install Chrome or Firefox, sign in there, then look again."
+    safari = {"kind": "unreadable", "browser": "safari", "browser_name": "Safari", "profile_name": None, "searched": [],
+              "needs_full_disk_access": True}
+    assert "Full Disk Access" in words.login_offer_hint("youtube", safari, None)
+    assert words.login_offer_text("youtube", safari) == "macOS didn't let Discjockey read Safari's logins."
+    other = {**safari, "browser": "chrome", "browser_name": "Chrome", "needs_full_disk_access": False}
+    assert words.login_offer_text("youtube", other) == "macOS didn't let Discjockey read Chrome's login."
+    assert "Always Allow" in words.login_offer_hint("youtube", other, None)
+    assert [words.or_list(n) for n in ([], ["A"], ["A", "B"])] == ["", "A", "A or B"]
+
+
+def test_the_keychain_warning_names_the_browser_until_it_was_checked_once():
+    assert words.keychain_hint("chrome", False) == "macOS will ask about “Chrome Safe Storage” once. Click Always Allow."
+    assert "Microsoft Edge Safe Storage" in words.keychain_hint("edge", False)
+    assert [words.keychain_hint(b, c) for b, c in (("chrome", True), ("firefox", False), ("safari", False), (None, False))] \
+        == [None] * 4
+
+
+def test_the_browser_menu_marks_a_row_and_a_sign_in_says_where_it_stands():
+    assert words.login_choice_note(True, True, True) == "needs Full Disk Access"
+    assert words.login_choice_note(False, True, True) == "signed in"
+    assert words.login_choice_note(False, False, True) == "default browser"
+    assert words.login_choice_note(False, False, False) is None
+    assert words.login_choice_label("Chrome", "Work") == "Chrome · Work" and words.login_choice_label("Safari", None) == "Safari"
+    assert words.sign_in_phase("waiting", "Chrome") == "Waiting for your sign-in in Chrome…"
+    assert words.sign_in_phase("checking", "Chrome") == "Checking one song…"
+    assert words.sign_in_hint("waiting") == "Use the window that just opened to sign in. Discjockey keeps watching for 10 minutes."
+    assert words.sign_in_hint("checking") is None
+
+
+def test_a_path_shows_the_home_folder_as_a_tilde_and_only_for_that_folder():
+    assert words.short_path("/Users/you/Music/Discjockey", "/Users/you") == "~/Music/Discjockey"
+    assert words.short_path("/Users/you", "/Users/you/") == "~"
+    assert words.short_path("/Users/you/Musical", "/Users/you/Music") == "/Users/you/Musical"  # a sibling folder is no part of home
+    assert words.short_path("/Volumes/DJ SSD/Music", "/Users/you") == "/Volumes/DJ SSD/Music"
+
+
+def test_a_version_drops_a_zero_patch_only_when_it_is_x_y_z():
+    assert [words.short_version(v) for v in ("1.8.0", "1.10.0", "1.8.1", "1.8.0rc1", "odd", "1.8")] \
+        == ["1.8", "1.10", "1.8.1", "1.8.0rc1", "odd", "1.8"]
+    assert words.update_about("available", None) is None and words.update_about("unknown", "1.8.0") is None
+    assert words.update_link("available", "1.8.0", None) is None
+
+
+def test_the_tools_say_what_changed_and_what_waits_for_a_reopen():
+    assert words.tools_change_lines({"yt-dlp": "a", "streamrip": None}, {"yt-dlp": "a", "streamrip": "2"}) \
+        == ["yt-dlp a (already the newest)", "streamrip not installed → 2"]
+    assert words.tool_value("2025.10.22", "updated") == "2025.10.22 (updated)"
+    assert words.tool_value(None, "updated") == "not installed"
+    assert words.tool_line("deno", False) == "missing · helps with YouTube downloads"
+    assert words.reopen_text("2026.1.1", False).startswith("Quit Discjockey") and words.reopen_text("2026.1.1", True).startswith("Open")
+
+
+def test_the_tidy_count_line_says_the_routes_and_how_many_folders():
+    assert words.library_place("") == "Library" and words.library_place("Sets/not_lossless") == "Sets/not_lossless"
+    assert words.tidy_count([]) is None and words.tidy_count([("A", "B", 0)]) is None
+    assert words.tidy_count([("", "Sets", 3)]) == "3 files move from Library to Sets."
+    assert words.tidy_count([("A", "B", 1), ("C", "B", 2)]) == "3 files move: 1 from A to B, 2 from C to B."
+    assert words.tidy_count([("A", "B", 1), ("B", "C", 1), ("C", "D", 1), ("D", "A", 1)]) == "4 files move between 4 folders."
+    assert words.undo_row_name("Sets_2025", "folder") == "Sets_2025, the whole folder"
+    assert words.undo_row_name("A - B", "file") == "A - B"
+
+
+def test_setup_says_why_continue_is_off_for_every_required_step_and_never_for_the_optional_one():
+    assert [words.setup_step_blocked(s) for s in ("music", "tools", "spotify", "downloads", "playlists")] == [
+        "Choose your music folder first.", "Install the missing programs, then Check again.",
+        "Connect Spotify, or choose I don't use Spotify.", "Sign in to Qobuz, or choose I don't have Qobuz.",
+        "Add a playlist first."]
+    with pytest.raises(KeyError):
+        words.setup_step_blocked("existing")
+
+
+def test_the_spotify_line_of_setup_joins_into_its_sentence():
+    line = lambda state, user=None: "".join(p["text"] for p in words.setup_spotify_parts(state, user))
+    assert line("left_out") == "Left out. Connect it here or in Settings when a playlist of yours is on Spotify."
+    assert [p["text"] for p in words.setup_spotify_parts("left_out", None) if p["strong"]] == ["Left out."]
+    assert line("connected", "dj") == "Connected as dj" and line("connected") == "Connected"
+    assert not any(p["strong"] for p in words.setup_spotify_parts("not_set_up", None))
+
+
+def test_counts_carry_their_thousands_and_files_say_one_in_the_singular():
+    assert (words.count(0), words.count(999), words.count(1240), words.count(1234567)) == ("0", "999", "1,240", "1,234,567")
+    assert (words.files_count(0), words.files_count(1), words.files_count(2), words.files_count(12400)) == (
+        "0 files", "1 file", "2 files", "12,400 files")
+
+
+def test_the_import_card_says_each_phase_with_counts_where_it_counts():
+    assert words.import_phase("scan", 0, 0) == "Looking for music files"
+    assert words.import_phase("facts", 12, 40) == "Reading what your files are · 12 of 40"
+    assert words.import_phase("tags", 340, 1500) == "Reading tags · 340 of 1,500"
+    assert words.import_phase("sound", 1, 2) == "Checking the sound · 1 of 2"
+    assert words.import_phase("link", 0, 0) == "Linking to your playlists"
+    assert words.import_share("tags", 375, 1500) == 0.25 and words.import_share("facts", 10, 40) == 0.25
+    assert words.import_share("scan", 0, 0) is None and words.import_share("link", 0, 0) is None
+    assert words.import_share("tags", 0, 0) is None  # no files in the phase: nothing to fill
+    assert words.import_share("sound", 1600, 1500) == 1.0  # a phase never fills past the bar
+
+
+def test_a_stopped_or_finished_import_counts_its_files_in_the_singular_and_with_thousands():
+    assert words.import_stopped(1) == "Import stopped with 1 file to go. It carries on where it stopped."
+    assert words.import_stopped(1160) == "Import stopped with 1,160 files to go. It carries on where it stopped."
+    assert (words.import_done(1), words.import_done(1240)) == ("Imported 1 file.", "Imported 1,240 files.")
+
+
+def test_a_folders_state_line_never_carries_the_imports_run_numbers_only_how_many_of_its_files_wait():
+    assert words.folder_state("library", "scanning", 4) == "Always watched"
+    assert [words.folder_state("import", s, 0) for s in ("online", "offline", "missing", "scanning")] == [
+        "Online", words.OFFLINE_WORDS, words.FOLDER_NOT_FOUND_LINE, "Checking for new files"]
+    assert [words.folder_state("import", "importing", n) for n in (0, 1, 1500)] == [
+        "Importing", "1 file waiting", "Importing · 1,500 waiting"]
+
+
+def test_a_folder_is_named_by_its_short_path_only_when_another_has_its_name():
+    assert words.folder_label("Crates", "/Users/you/Music/Crates", True, "/Users/you") == "Crates (~/Music/Crates)"
+    assert words.folder_label("Crates", "/Users/you/Music/Crates", False, "/Users/you") == "Crates"
+    assert words.folders_count(1) == "1 folder" and words.folders_count(1240) == "1,240 folders"
+
+
+def test_settings_row_of_the_folders_names_the_first_folder_away_else_counts():
+    away = {"state": "offline", "name": "Crates", "path": "/Volumes/D/Crates", "shared": True}
+    assert words.folders_row_line(away, 2, 10, "/Users/you") == "Crates (/Volumes/D/Crates) is offline"
+    assert words.folders_row_line({**away, "state": "missing", "shared": False}, 2, 10, "") == "Crates isn't found"
+    assert words.folders_row_line(None, 0, 0, "") == "Library only"
+    assert words.folders_row_line(None, 2, 1240, "") == "2 folders · 1,240 files"
+    assert words.folders_row_line(None, 1, 1, "") == "1 folder · 1 file"
+
+
+def test_an_unreadable_file_says_where_it_is_and_the_list_heads_with_its_count():
+    assert words.unreadable_label(3) == "Couldn't read (3)" and words.unreadable_label(1240) == "Couldn't read (1,240)"
+    root = ("/Volumes/D/Music", "Music")
+    assert words.unreadable_where("/Volumes/D/Music/Old/Sets/a.wav", *root, "/Users/you") == "Old/Sets"
+    assert words.unreadable_where("/Volumes/D/Music/a.wav", *root, "/Users/you") == "Music"
+    assert words.unreadable_where("/Volumes/D/Musical/a.wav", *root, "/Users/you") == "Music"  # not inside it
+    assert words.unreadable_where("/Users/you/Crates/a.wav", None, None, "/Users/you") == "~/Crates"
+
+
+def test_the_removal_question_names_the_folder_and_leads_with_its_place_when_two_share_a_name():
+    assert words.removal_title("Music") == "Remove Music?"
+    assert words.removal_body(1, 0, None) == "Discjockey forgets its 1 file. The files stay where they are."
+    assert words.removal_body(10, 0, "~/Music").startswith("This is the folder at ~/Music. Discjockey forgets its 10 files.")
+    assert words.removal_body(10, 1200, None).endswith("1,200 songs from your playlists had their only copy there. "
+                                                       "They will be downloaded again at the next sync.")

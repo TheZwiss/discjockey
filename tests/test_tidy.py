@@ -84,8 +84,8 @@ def test_a_batch_moves_the_sent_files_and_their_rows_follow(paths):
     assert [after["tracks"][k]["path"] for k in ("s1", "s2")] == ["Library/A/A - s1.aiff", "Library/A/A - s2.aiff"]
     assert (paths.library / "A" / "A - s2.aiff").read_bytes() == b"audio of s2"  # the same file, the same name
     assert placed(paths, "s2") == "app"  # a file a tidy-up moves follows the order from then on
-    assert [e for e in progress if isinstance(e, MovesProgress)] == [MovesProgress(result.batch_id, 1, 2),
-                                                                     MovesProgress(result.batch_id, 2, 2)]
+    assert [e for e in progress if isinstance(e, MovesProgress)] == [MovesProgress(result.batch_id, 1, 2, 1, 2, "moved"),
+                                                                     MovesProgress(result.batch_id, 2, 2, 2, 2, "moved")]
     log = moves_of(paths, result.batch_id)
     assert [(m.state, m.placed_before, m.placed_after) for m in log] == [("done", "app", "app"),
                                                                          ("done", "user", "app")]
@@ -205,6 +205,72 @@ def test_stop_after_the_first_file_closes_the_batch_with_the_rest_stopped(paths)
     result = stopped.value.result
     assert result.stopped and result.moved == 1 and [m.reason for m in result.skipped] == ["stopped"]
     assert (paths.library / "B" / "A - s2.aiff").exists() and open_batches(paths) == []
+
+
+def progress_numbers(events):
+    """(done, total, job_done, job_total) of every `MovesProgress` among `events`."""
+    return [(e.done, e.total, e.job_done, e.job_total) for e in events if isinstance(e, MovesProgress)]
+
+
+def test_a_move_skipped_at_planning_is_handled_in_its_turn_and_the_batch_ends_at_its_total(paths):
+    state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"))
+    (s1, p1), (s2, _) = sent(state, "s1", "s2")
+    events = []
+    result = tidy.tidy_up(paths, [(s1, p1), (s2, "Library/C/A - s2.aiff")], emit=events.append)  # s2 changed since the list
+    assert [m.reason for m in result.skipped] == ["changed"] and result.moved == 1
+    assert progress_numbers(events) == [(1, 2, 1, 2), (2, 2, 2, 2)]
+    events.clear()
+    result = tidy.tidy_up(paths, [(s2, "Library/C/A - s2.aiff")], emit=events.append)  # nothing but a planning skip
+    assert result.batch_id is None and progress_numbers(events) == [(1, 1, 1, 1)]
+
+
+def test_each_progress_event_says_what_happened_to_the_move_it_counts(paths, monkeypatch):
+    state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"), ("s3", "A", "B"), ("s4", "A", "B"))
+    touch(paths, "Library/A/A - s1.aiff", b"someone else's file")  # taken since the preview: skipped at its turn
+    real = os.rename
+
+    def rename(src, dst):
+        if str(src).endswith("A - s3.aiff"):
+            raise PermissionError(errno.EACCES, "Permission denied")  # refused by the disk: failed
+        real(src, dst)
+    monkeypatch.setattr(os, "rename", rename)
+    (s1, p1), (s2, p2), (s3, p3), (s4, _) = sent(state, "s1", "s2", "s3", "s4")
+    events = []
+    # s4's path is not where the list saw it: recorded skipped at planning, and its turn still sends its outcome
+    tidy.tidy_up(paths, [(s1, p1), (s2, p2), (s3, p3), (s4, "Library/C/A - s4.aiff")], emit=events.append)
+    assert [e.outcome for e in events if isinstance(e, MovesProgress)] == ["skipped", "moved", "failed", "skipped"]
+
+
+def test_an_undo_counts_only_the_moves_that_can_go_back(paths):
+    state = library_with(paths, ("s1", "A", "B"), ("s2", "A", "B"), ("s3", "A", "B"))
+    done = tidy.tidy_up(paths, sent(state, "s1", "s2", "s3"))
+    (paths.root / "Library/A/A - s2.aiff").rename(paths.root / "Library/A/moved by hand.aiff")  # s2 moved on since
+    library.scan_library(paths)
+    events = []
+    result = tidy.undo(paths, done.batch_id, emit=events.append)
+    assert [m.reason for m in result.skipped] == ["moved_on"] and result.moved == 2
+    # the page lists the rows that go back: the skipped one is no move of the run (the fake's undo of its seeded batch, one file moved on)
+    assert progress_numbers(events) == [(1, 2, 1, 2), (2, 2, 2, 2)]
+
+
+def test_counted_makes_batch_numbers_the_jobs():
+    def run(asked, *batches):
+        out = []
+        emit = tidy.counted(out.append, asked)
+        for batch_id, total in batches:
+            for n in range(1, total + 1):
+                emit(MovesProgress(batch_id, n, total, n, total, "moved"))  # the engine's own: the batch's numbers
+        return progress_numbers(out)
+
+    assert run(0, (1, 2)) == [(1, 2, 1, 2), (2, 2, 2, 2)]  # one batch, nothing asked: the batch's own
+    assert run(3, (1, 1), (2, 2)) == [(1, 1, 1, 3), (1, 2, 2, 3), (2, 2, 3, 3)]  # asked from the first event, summed over the batches
+    assert run(1, (1, 2), (2, 2)) == [(1, 2, 1, 2), (2, 2, 2, 2), (1, 2, 3, 4), (2, 2, 4, 4)]  # never fewer than the batches' own
+    # a batch in which nothing moved is dropped and its id given to the next one: the finished one still counts
+    assert run(2, (7, 1), (7, 1)) == [(1, 1, 1, 2), (1, 1, 2, 2)]
+    out = []
+    emit = tidy.counted(out.append)
+    emit("not progress")  # anything else goes through as it is
+    assert out == ["not progress"]
 
 
 # --- 3.2 rename_folder ---

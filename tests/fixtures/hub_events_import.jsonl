@@ -1,0 +1,9 @@
+{"type": "JobStarted", "job_id": "job:00000001", "kind": "import", "track_id": null, "batch_kind": null}
+{"type": "ImportProgress", "phase": "scan", "done": 0, "total": 0, "unreadable": 0, "text": "Looking for music files", "share": null}
+{"type": "Message", "level": "info", "text": "Checked your Library: 3 new files."}
+{"type": "ImportProgress", "phase": "tags", "done": 0, "total": 3, "unreadable": 0, "text": "Reading tags \u00b7 0 of 3", "share": 0.0}
+{"type": "ImportProgress", "phase": "tags", "done": 3, "total": 3, "unreadable": 0, "text": "Reading tags \u00b7 3 of 3", "share": 1.0}
+{"type": "ImportProgress", "phase": "sound", "done": 0, "total": 3, "unreadable": 0, "text": "Checking the sound \u00b7 0 of 3", "share": 0.0}
+{"type": "ImportProgress", "phase": "sound", "done": 3, "total": 3, "unreadable": 0, "text": "Checking the sound \u00b7 3 of 3", "share": 1.0}
+{"type": "ImportProgress", "phase": "link", "done": 0, "total": 0, "unreadable": 0, "text": "Linking to your playlists", "share": null}
+{"type": "JobFinished", "job_id": "job:00000001", "kind": "import", "ok": true, "problem": null, "message": "Imported 3 files.", "result": {"files": 3, "own_songs": 3, "sound_checked": 3, "unreadable": 0, "left": 0, "stopped": false, "link_note": null}, "service": null}

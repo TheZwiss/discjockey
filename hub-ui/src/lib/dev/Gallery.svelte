@@ -7,8 +7,9 @@
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
-  import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsAccount, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
+  import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
+  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -136,11 +137,11 @@
   const BY_Q = { lossless: 226, good_lossy: 49, weak: 24, fake: 3, missing: 4 };
 
   // SourceLadder: the downloads view in the states the ladder shows (Qobuz only is the user's own setup)
-  const dlAcc = (state: DownloadsView['youtube']['state']): DownloadsView['youtube'] => ({ state, browser: state === 'off' ? null : 'chrome',
+  const dlAcc = (state: DownloadsView['youtube']['state']): DownloadsFacts['youtube'] => ({ state, browser: state === 'off' ? null : 'chrome',
     browser_name: state === 'off' ? null : 'Chrome', profile: null, profile_name: null, last_check: null, tracks: 0 });
   const dl = (q: DownloadsView['qobuz']['state'], yt: DownloadsView['youtube']['state'], sc: DownloadsView['soundcloud']['state']): DownloadsView =>
-    ({ qobuz: { state: q, last_check: null, tracks: 0 }, youtube: dlAcc(yt), soundcloud: dlAcc(sc),
-      library: { lossless: 226, account: 31, free: 49 } });
+    withWords({ qobuz: { state: q, last_check: null, tracks: 0 }, youtube: dlAcc(yt), soundcloud: dlAcc(sc),
+      library: { lossless: 226, account: 31, free: 49 } }, dateOnly(now));
   const LADDERS: [string, string, DownloadsView | null][] = [
     ['nothing set up', 'nothing', dl('off', 'off', 'off')],
     ['Qobuz only', 'qobuz', dl('on', 'off', 'off')],
@@ -152,18 +153,27 @@
   // AccountPanel: every phase from props, with a stand-in for the flow that only says what was asked
   const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const checkedAt = `${day(now)}T10:42:00`;
-  const gAcc = (o: Partial<DownloadsAccount> = {}): DownloadsAccount => ({ state: 'off', browser: null, browser_name: null,
-    profile: null, profile_name: null, last_check: null, tracks: 0, ...o });
-  const gDl = (o: Partial<DownloadsView> = {}): DownloadsView => ({ qobuz: { state: 'on', tracks: 412,
+  const gAcc = (o: Partial<DownloadsFacts['youtube']> = {}): DownloadsFacts['youtube'] => ({ state: 'off', browser: null,
+    browser_name: null, profile: null, profile_name: null, last_check: null, tracks: 0, ...o });
+  const gDl = (o: Partial<DownloadsFacts> = {}): DownloadsView => withWords({ qobuz: { state: 'on', tracks: 412,
     last_check: { ok: true, problem: null, kbps: null, at: checkedAt } }, youtube: gAcc(), soundcloud: gAcc(),
-    library: { lossless: 412, account: 0, free: 31 }, ...o });
-  const G_LOGINS: FindLogins = { browsers: [
+    library: { lossless: 412, account: 0, free: 31 }, ...o }, dateOnly(now));
+  const G_BROWSERS: LoginBrowser[] = [
     { id: 'chrome', name: 'Chrome', default: true, readable: true, problem: null,
       profiles: [{ id: 'Default', name: 'Person 1', signed_in: false }, { id: 'Profile 2', name: 'DJ', signed_in: true }] },
     { id: 'firefox', name: 'Firefox', default: false, readable: true, problem: null,
       profiles: [{ id: 'abc.default', name: 'default', signed_in: false }] },
     { id: 'safari', name: 'Safari', default: false, readable: false, problem: 'no_access',
-      profiles: [{ id: null, name: 'Safari', signed_in: false }] }] };
+      profiles: [{ id: null, name: 'Safari', signed_in: false }] }];
+  type LoginService = 'youtube' | 'soundcloud';
+  // every offer and menu entry carries its own service's words, so each panel gets the ones made for its service
+  const gLogins = (service: LoginService): FindLogins => withOffers(service, G_BROWSERS);
+  const gOffers = (service: LoginService) => ({
+    found: gLogins(service).offer,
+    none: withOffers(service, G_BROWSERS.filter((b) => b.id !== 'safari')
+      .map((b) => ({ ...b, profiles: b.profiles.map((p) => ({ ...p, signed_in: false })) }))).offer,
+    safari: withOffers(service, G_BROWSERS.filter((b) => b.id === 'safari')).offer,
+    waiting: signInOffer(service, 'waiting', 'chrome', 'Chrome') });
   let accAsked = $state('');
   const said = (what: string) => async () => { accAsked = what; };
   const G_ACTIONS: AccountActions = {
@@ -176,24 +186,29 @@
   };
   const ytOn = gAcc({ state: 'on', browser: 'chrome', browser_name: 'Chrome', profile: 'Profile 2', profile_name: 'DJ',
     last_check: { ok: true, problem: null, kbps: 256, at: checkedAt }, tracks: 12 });
-  const found: PanelPhase = { kind: 'found', browser: 'chrome', browserName: 'Chrome', profile: 'Profile 2', profileName: 'DJ' };
-  const noneChrome: PanelPhase = { kind: 'none', browser: 'chrome', browserName: 'Chrome', profile: null, profileName: null,
-    searched: ['Chrome', 'Firefox'] };
+  // the offers as the engine sends them: found in Chrome (DJ), no login in Chrome or Firefox, Safari kept shut
+  const ytOffers = gOffers('youtube');
+  const found: PanelPhase = ytOffers.found;
+  const noneChrome: PanelPhase = ytOffers.none;
+  const safariShut: PanelPhase = ytOffers.safari;
+  const waitingChrome = ytOffers.waiting;
   const qOff = { state: 'off' as const, last_check: null, tracks: 0 };
   const ACCOUNT_PANELS: { key: string; cap: string; service: Service; d: DownloadsView | null; phase: PanelPhase;
     why?: string; steps?: boolean; busy?: boolean }[] = [
     { key: 'looking', cap: 'YouTube · looking for a login', service: 'youtube', d: gDl(), phase: { kind: 'looking' } },
     { key: 'found', cap: 'found in Chrome (DJ) → Use this login', service: 'youtube', d: gDl(), phase: found },
     { key: 'none', cap: 'no login → Sign in with the default browser', service: 'youtube', d: gDl(), phase: noneChrome },
+    { key: 'opening', cap: 'Sign in clicked · the browser is opening, no words yet', service: 'youtube', d: gDl(), busy: true,
+      phase: { kind: 'opening' } },
     { key: 'waiting', cap: 'waiting for the browser · Cancel', service: 'youtube', d: gDl(), busy: true,
-      phase: { kind: 'waiting', browser: 'chrome', browserName: 'Chrome' } },
-    { key: 'checking', cap: 'checking one song', service: 'youtube', d: gDl(), busy: true, phase: { kind: 'checking', browserName: 'Chrome' } },
+      phase: { kind: 'waiting', text: waitingChrome.text, hint_text: waitingChrome.hint_text } },
+    { key: 'checking', cap: 'checking one song', service: 'youtube', d: gDl(), busy: true, phase: { kind: 'checking' } },
     { key: 'works', cap: 'works · nothing in the foot', service: 'youtube', d: gDl({ youtube: ytOn }), phase: { kind: 'working' } },
     { key: 'no-premium', cap: 'signed in, no Premium: reads Liked music, downloads stay free', service: 'youtube', phase: { kind: 'no_premium' },
       d: gDl({ youtube: gAcc({ state: 'no_premium', browser: 'chrome', browser_name: 'Chrome',
         last_check: { ok: false, problem: 'no_premium', kbps: 160, at: checkedAt } }) }) },
     { key: 'safari', cap: 'Safari without Full Disk Access → Open System Settings', service: 'youtube', d: gDl(),
-      phase: { kind: 'unreadable', browser: 'safari', browserName: 'Safari', profile: null } },
+      phase: safariShut },
     { key: 'timed-out', cap: 'the sign-in timed out → Sign in again', service: 'youtube', d: gDl(),
       phase: { kind: 'result', tone: 'problem', message: "Didn't see a login in 10 minutes. Sign in again.", retry: noneChrome } },
     { key: 'paused', cap: 'paused today → Download limits', service: 'youtube', phase: { kind: 'working' },
@@ -204,7 +219,7 @@
       why: 'A sync is running in the terminal.' },
     { key: 'error', cap: 'looking failed → Retry', service: 'youtube', d: gDl(),
       phase: { kind: 'error', message: "Discjockey couldn't look at your browsers. Try again." } },
-    { key: 'soundcloud', cap: 'SoundCloud · no login in Chrome or Firefox', service: 'soundcloud', d: gDl(), phase: noneChrome },
+    { key: 'soundcloud', cap: 'SoundCloud · no login in Chrome or Firefox', service: 'soundcloud', d: gDl(), phase: gOffers('soundcloud').none },
     { key: 'qobuz-form', cap: 'Qobuz · sign in', service: 'qobuz', d: gDl({ qobuz: qOff }), phase: { kind: 'form' } },
     { key: 'qobuz-steps', cap: 'Qobuz · Google, Apple or Facebook: the steps', service: 'qobuz', d: gDl({ qobuz: qOff }),
       phase: { kind: 'form' }, steps: true },
@@ -331,8 +346,10 @@
   let folded = $state(false);
   // the sortable table demo (Surface `columns` + SortHeader) and the playable cover
   let gSort = $state<{ col: 'track' | 'length'; desc: boolean }>({ col: 'track', desc: false });
-  const gFolder = (o: Partial<FolderCheck>): FolderCheck =>
-    ({ path: '', exists: true, usable: true, problem: null, kind: 'empty', message: null, ...o });
+  const gFolder = (path_text: string, o: Partial<FolderCheck> = {}): FolderCheck => {
+    const c = { path: '', exists: true, usable: true, problem: null, kind: 'empty' as FolderCheck['kind'], message: null, path_text, needs_yes: false, confirm: null, ...o };
+    return { ...c, ...folderCheckLine(c) };  // the line the engine says (the fake's copy of views.folder_line)
+  };
   const gSortBy = (col: 'track' | 'length') => { gSort = { col, desc: gSort.col === col ? !gSort.desc : false }; };
   const gSorted = (col: 'track' | 'length') => (gSort.col === col ? (gSort.desc ? 'desc' : 'asc') : null);
   let gPlaying = $state<string | null>('c2');
@@ -364,21 +381,33 @@
     void Promise.all([addNeeds?.check(LM_LINK), addTaken?.check(TAKEN_LINK)]).then(() => markReady('gallery'));
     focusMe?.querySelector('button')?.focus();
   });
-  const gFolders: WatchedFolderRow[] = [
+  // the rows as the engine says them (folderTexts is the fake's words; the facts here are what the folders hold)
+  const gHome = '/Users/you';
+  const gFacts: FolderFacts[] = [
     { id: 1, path: '/Users/you/Music/Discjockey/Library', name: 'Library', kind: 'library', state: 'online', files: 412, waiting: 0, unreadable: 0, crates: [], too_many: false },
     { id: 2, path: '/Volumes/Example Drive/Music', name: 'Music', kind: 'import', state: 'importing', files: 1840, waiting: 1500, unreadable: 0, crates: [], too_many: false },
     { id: 3, path: '/Volumes/Old Drive/Music', name: 'Music', kind: 'import', state: 'offline', files: 612, waiting: 0, unreadable: 0, crates: [], too_many: false },
     { id: 4, path: '/Users/you/Music/Crates', name: 'Crates', kind: 'import', state: 'online', files: 1, waiting: 0, unreadable: 0, crates: [], too_many: false },
   ];
+  const gWords = (folders: FolderFacts[], unreadable: UnreadableFacts[] = []) => folderTexts({ folders, unreadable, waiting: 0, stopped: false }, gHome);
+  const gFolders: WatchedFolderRow[] = gWords(gFacts).folders;
+  // the import card as the engine says it (import_status): running in the tags phase, looking for files (its Stop pressed), stopped, done
+  const gRunning = importView({ running: true, job_id: 'job:00000001', stopping: false, phase: 'tags', done: 340, total: 1500, finished: null }, 0, false);
+  const gStopped = importView({ running: false, job_id: null, stopping: false, phase: null, done: 0, total: 0, finished: null }, 1160, true);
+  const gDone = importView({ running: false, job_id: null, stopping: false, phase: null, done: 0, total: 0, finished: { ok: true, problem: null, message: '', files: 1240 } }, 0, false);
+  const gUnreadable = gWords(gFacts, [{ folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Untitled 3.mp3', reason: "Discjockey can't find sound it can read in it" },
+        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT).wav', reason: 'The file is empty' },
+        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]);
+  const gStopping = importView({ running: true, job_id: 'job:00000007', stopping: true, phase: null, done: 0, total: 0, finished: null }, 0, false);
   // Settings: import folders with crates are rows to pick (`onpick`), the picked one washed; `cap` keeps the list to 4 rows and a peek
   const gCrate = (name: string) => ({ path: `/Users/you/Music/Rekordbox Library/${name}`, label: name, name, tip: `Rekordbox Library › ${name}`, files: 4, hidden: false, has_crates: false });
-  const gPickable: WatchedFolderRow[] = [
-    gFolders[0],
+  const gPickable: WatchedFolderRow[] = gWords([
+    gFacts[0],
     { id: 5, path: '/Users/you/Music/Rekordbox Library', name: 'Rekordbox Library', kind: 'import', state: 'online', files: 30, waiting: 0, unreadable: 0, crates: [gCrate('Bounce'), gCrate('Edits')], too_many: false },
     { id: 6, path: '/Volumes/Example Drive/Albums', name: 'Albums', kind: 'import', state: 'online', files: 312, waiting: 0, unreadable: 0, crates: [gCrate('Night Tapes')], too_many: false },
-    gFolders[3],
+    gFacts[3],
     { id: 7, path: '/Users/you/Music/Festival Sets', name: 'Festival Sets', kind: 'import', state: 'online', files: 41, waiting: 0, unreadable: 0, crates: [], too_many: false },
-  ];
+  ]).folders;
 </script>
 
 {#snippet head(name: string, rule: string)}
@@ -909,7 +938,7 @@
       {#each ACCOUNT_PANELS as p (p.key)}
         <div class="col tight"><span class="cap w320">{p.cap}</span>
           <div class="panelbox" style="height: 600px">
-            <AccountPanel service={p.service} downloads={p.d} phase={p.phase} actions={G_ACTIONS} logins={G_LOGINS}
+            <AccountPanel service={p.service} downloads={p.d} phase={p.phase} actions={G_ACTIONS} logins={p.service === 'qobuz' ? null : gLogins(p.service)}
               disabledWhy={p.why ?? null} busy={p.busy} bind:stepsOpen={accSteps[p.key]} test="g-acc-{p.key}" />
           </div>
         </div>
@@ -919,10 +948,10 @@
     <div class="col w520" data-test="g-acc-compact">
       <AccountPanel compact filled service="qobuz" downloads={gDl({ qobuz: qOff })} phase={{ kind: 'form' }} actions={G_ACTIONS}
         test="g-acc-c-qobuz" />
-      <AccountPanel compact service="youtube" downloads={gDl({ qobuz: qOff })} phase={found} actions={G_ACTIONS} logins={G_LOGINS}
+      <AccountPanel compact service="youtube" downloads={gDl({ qobuz: qOff })} phase={found} actions={G_ACTIONS} logins={gLogins('youtube')}
         test="g-acc-c-youtube" />
       <AccountPanel compact service="soundcloud" downloads={gDl({ soundcloud: { ...ytOn } })} phase={{ kind: 'working' }}
-        actions={G_ACTIONS} logins={G_LOGINS} test="g-acc-c-soundcloud" />
+        actions={G_ACTIONS} logins={gLogins('soundcloud')} test="g-acc-c-soundcloud" />
     </div>
     <span class="cap" data-test="g-acc-asked">{accAsked ? `asked: ${accAsked}` : 'the buttons say here what they asked the flow for'}</span>
   </section>
@@ -1359,21 +1388,21 @@
     {@render head('FolderField', "A folder is chosen with the Mac's dialog, never typed: where it is, Choose… beside it, and one line on what is there")}
     <div class="grid3">
       <FolderField path={null} onchoose={() => {}} filled test="g-folder-none" />
-      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ exists: false, kind: 'new' })} onchoose={() => {}} test="g-folder-new" />
-      <FolderField path="/Users/you/Music/DJ Sets" check={gFolder({ kind: 'empty' })} onchoose={() => {}} test="g-folder-empty" />
-      <FolderField path="/Volumes/DJ SSD/Discjockey" check={gFolder({ kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-library" />
-      <FolderField path="/Users/you/Music" check={gFolder({ kind: 'other_files' })} onchoose={() => {}} test="g-folder-other" />
-      <FolderField path="/Users/you" check={gFolder({ usable: false, problem: 'system_folder', kind: null, message: 'That folder belongs to macOS or holds your whole home folder. Choose a folder just for your music, such as Music/Discjockey.' })} onchoose={() => {}} test="g-folder-problem" />
-      <FolderField path="/Users/you/Music/Discjockey" check={gFolder({ kind: 'empty' })} onchoose={() => {}} busy test="g-folder-busy" />
-      <FolderField path="/Users/you/Music/Discjockey" onchoose={() => {}} disabledWhy="A sync is running. Choose a folder when it has finished." test="g-folder-off" />
+      <FolderField path="/Users/you/Music/Discjockey" check={gFolder('~/Music/Discjockey', { exists: false, kind: 'new' })} onchoose={() => {}} test="g-folder-new" />
+      <FolderField path="/Users/you/Music/DJ Sets" check={gFolder('~/Music/DJ Sets', { kind: 'empty' })} onchoose={() => {}} test="g-folder-empty" />
+      <FolderField path="/Volumes/DJ SSD/Discjockey" check={gFolder('/Volumes/DJ SSD/Discjockey', { kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-library" />
+      <FolderField path="/Users/you/Music" check={gFolder('~/Music', { kind: 'other_files' })} onchoose={() => {}} test="g-folder-other" />
+      <FolderField path="/Users/you" check={gFolder('~', { usable: false, problem: 'system_folder', kind: null, message: 'That folder belongs to macOS or holds your whole home folder. Choose a folder just for your music, such as Music/Discjockey.' })} onchoose={() => {}} test="g-folder-problem" />
+      <FolderField path="/Users/you/Music/Discjockey" check={gFolder('~/Music/Discjockey', { kind: 'empty' })} onchoose={() => {}} busy test="g-folder-busy" />
+      <FolderField path="/Users/you/Music/Discjockey" pathText="~/Music/Discjockey" onchoose={() => {}} disabledWhy="A sync is running. Choose a folder when it has finished." test="g-folder-off" />
       <FolderField path="/Volumes/DJ SSD/Discjockey" test="g-folder-shown" />
-      <FolderField path="/Users/you/Music/Discjockey" onchoose={() => {}} disabled label="Choose where…" test="g-folder-disabled" />
+      <FolderField path="/Users/you/Music/Discjockey" pathText="~/Music/Discjockey" onchoose={() => {}} disabled label="Choose where…" test="g-folder-disabled" />
     </div>
     <div class="w240">
-      <FolderField path="/Users/you/Music/Sets and edits/Discjockey" check={gFolder({ kind: 'empty' })} onchoose={() => {}} label="Change…" test="g-folder-narrow" />
+      <FolderField path="/Users/you/Music/Sets and edits/Discjockey" check={gFolder('~/Music/Sets and edits/Discjockey', { kind: 'empty' })} onchoose={() => {}} label="Change…" test="g-folder-narrow" />
     </div>
     <div class="w372">
-      <FolderField path="/Users/you/Music/Sets and edits for the summer season 2026/Discjockey Library" check={gFolder({ kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-long" />
+      <FolderField path="/Users/you/Music/Sets and edits for the summer season 2026/Discjockey Library" check={gFolder('~/Music/Sets and edits for the summer season 2026/Discjockey Library', { kind: 'discjockey_library' })} onchoose={() => {}} test="g-folder-long" />
     </div>
   </section>
 
@@ -1383,13 +1412,11 @@
       <div class="w372"><WatchedFolderList folders={gFolders} onremove={() => {}} test="g-wf-list" /></div>
       <div class="w372"><WatchedFolderList folders={null} test="g-wf-loading" /></div>
       <div class="w372"><WatchedFolderList folders={gPickable} picked={5} cap={4} onpick={() => {}} onremove={() => {}} test="g-wf-picked" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'running', line: 'Reading tags · 340 of 1,500', share: 340 / 1500, stopping: false }} onstop={() => {}} test="g-wf-running" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'running', line: 'Looking for music files', share: null, stopping: true }} onstop={() => {}} test="g-wf-stopping" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'stopped', line: 'Import stopped with 1,160 files to go. It carries on where it stopped.' }} oncontinue={() => {}} test="g-wf-stopped" /></div>
-      <div class="w372"><ImportCard view={{ kind: 'done', line: 'Imported 1,240 files.' }} test="g-wf-done" /></div>
-      <div class="w372"><UnreadableList folders={gFolders} files={[{ folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Untitled 3.mp3', reason: "Discjockey can't find sound it can read in it" },
-        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT).wav', reason: 'The file is empty' },
-        { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]} test="g-wf-unreadable" /></div>
+      <div class="w372"><ImportCard status={gRunning} onstop={() => {}} test="g-wf-running" /></div>
+      <div class="w372"><ImportCard status={gStopping} onstop={() => {}} test="g-wf-stopping" /></div>
+      <div class="w372"><ImportCard status={gStopped} oncontinue={() => {}} test="g-wf-stopped" /></div>
+      <div class="w372"><ImportCard status={gDone} test="g-wf-done" /></div>
+      <div class="w372"><UnreadableList files={gUnreadable.unreadable} label={gUnreadable.unreadable_text} test="g-wf-unreadable" /></div>
     </div>
   </section>
 

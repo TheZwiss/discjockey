@@ -548,7 +548,7 @@ def test_every_mapped_name_is_a_shape_and_every_answered_method_exists():
 
 # Shapes and aliases phase 6's plan (D4.3) declares for later groups: no answer, result or hand-written window file uses
 # them yet. A group that first uses one removes it from this list; one that is not on it and is used by nothing is dead.
-DECLARED_UNUSED = {"TextPart", "Outcome", "OutcomeTone", "Action"}
+DECLARED_UNUSED = {"Outcome", "OutcomeTone", "Action"}
 
 
 def _named_by_the_window() -> set[str]:
@@ -1129,10 +1129,11 @@ def test_a_headline_is_one_str_per_shape():
         make().shape(Number)
 
 
-def test_the_product_marks_the_headlines_of_status_ready_and_rekordbox_status():
+def test_the_product_marks_the_headlines_of_status_ready_rekordbox_status_and_the_folder_check():
     from discjockey.hub import shapes
     assert shapes.headline("StatusData") == shapes.headline("StatusView") == "ready_text"
     assert shapes.headline("RekordboxStatusAnswer") == "state_text"
+    assert shapes.headline("FolderCheck") == "line_text"
     marked = sorted(n for n in shapes.SHAPES if shapes.headline(n) and not any(
         shapes.headline(b.__name__) for b in getattr(shapes.SHAPES[n], "__orig_bases__", ()) if hasattr(b, "__name__")))
-    assert marked == ["RekordboxStatusAnswer", "StatusData"]
+    assert marked == ["FolderCheck", "RekordboxStatusAnswer", "StatusData"]

@@ -3,11 +3,14 @@ import Ajv2020 from 'ajv/dist/2020';
 import schema from '$fixtures/hub_events.schema.json';
 import syncRaw from '$fixtures/hub_events_sync.jsonl?raw';
 import stoppedRaw from '$fixtures/hub_events_stopped.jsonl?raw';
+import movesRaw from '$fixtures/hub_events_moves.jsonl?raw';
+import importRaw from '$fixtures/hub_events_import.jsonl?raw';
 import { ACTION_FIELDS, EVENT_FIELDS, EVENT_TYPES, RESULT_FIELDS, TRACK_FIELDS } from './events';
+import { phaseLine, phaseShare } from './fake/importWords';
 
 const lines = (raw: string) => raw.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
-const streams = { sync: lines(syncRaw), stopped: lines(stoppedRaw) };
-const all = [...streams.sync, ...streams.stopped];
+const streams = { sync: lines(syncRaw), stopped: lines(stoppedRaw), moves: lines(movesRaw), import: lines(importRaw) };
+const all = [...streams.sync, ...streams.stopped, ...streams.import];
 
 describe('event schema', () => {
   it('every fixture line validates against hub_events.schema.json', () => {
@@ -40,6 +43,14 @@ describe('event schema', () => {
       if (e.action) for (const k of Object.keys(e.action)) expect(ACTION_FIELDS as readonly string[]).toContain(k);
       if (e.action?.track) for (const k of Object.keys(e.action.track)) expect(TRACK_FIELDS as readonly string[]).toContain(k);
       if (e.type === 'ActionFinished') for (const k of Object.keys(e.result)) expect(RESULT_FIELDS as readonly string[]).toContain(k);
+    }
+  });
+  it("the fake says an import's phase as the engine recorded it", () => {
+    const progress = streams.import.filter((e) => e.type === 'ImportProgress');
+    expect(progress.length).toBeGreaterThan(0);
+    for (const e of progress) {
+      expect({ text: phaseLine(e.phase, e.done, e.total), share: phaseShare(e.phase, e.done, e.total) }, `${e.phase} ${e.done}`)
+        .toEqual({ text: e.text, share: e.share });
     }
   });
 });

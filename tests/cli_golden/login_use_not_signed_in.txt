@@ -1,10 +1,12 @@
-Service  youtube
-Browser  chrome
-Profile  Profile 2
-Saved    no
+Service     youtube
+Browser     chrome
+Profile     Profile 2
+Saved       no
+Unreadable  none
 
 Check
 Ok       no
 Problem  not_logged_in
 Kbps     none
 Message  You're not logged in to YouTube in Chrome. Log in there, then check again.
+Tone     problem

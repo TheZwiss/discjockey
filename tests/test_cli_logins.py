@@ -333,17 +333,28 @@ def spotify_of(capsys) -> dict:
 def test_login_list_says_how_spotify_stands(lib, capsys):
     """B-1 (design §4.3): the command line shows what Settings shows. The states follow the window's rule."""
     lib.playlists_file.write_text("")  # no playlist line is Spotify's
-    assert spotify_of(capsys) == {"state": "not_set_up", "user": None, "text": words.SPOTIFY_STATE["not_set_up"]}
+    assert spotify_of(capsys) == {"state": "not_set_up", "app": False, "user": None, "text": words.SPOTIFY_STATE["not_set_up"],
+                                  "tone": "problem", "card_tone": "problem", "title_text": "Not set up",
+                                  "note_text": words.SPOTIFY_NOTE["other"], "row_text": "not set up"}
     (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": "a" * 32}))
-    assert spotify_of(capsys) == {"state": "not_connected", "user": None, "text": words.SPOTIFY_STATE["not_connected"]}
+    assert spotify_of(capsys) == {"state": "not_connected", "app": True, "user": None,
+                                  "text": words.SPOTIFY_STATE["not_connected"], "tone": "problem", "card_tone": "problem",
+                                  "title_text": "Not connected", "note_text": words.SPOTIFY_NOTE["other"],
+                                  "row_text": "not connected"}
     save_settings(lib.settings_file, Settings(spotify_skipped=True))
-    assert spotify_of(capsys)["state"] == "left_out"  # chosen not to use it, and no line needs it
+    left_out = spotify_of(capsys)
+    assert (left_out["state"], left_out["tone"], left_out["card_tone"], left_out["row_text"]) == ("left_out", "none", "default", "left out")  # chosen not to use it, and no line needs it
+    assert left_out["note_text"] == words.SPOTIFY_NOTE["left_out"]  # the one state with its own note
     lib.playlists_file.write_text("Hard Bounce = https://open.spotify.com/playlist/0DiscjockeyExampleList\n")
     assert spotify_of(capsys)["state"] == "not_connected"  # a switched-on Spotify line makes the missing login a problem again
     save_spotify(lib.support)
-    assert spotify_of(capsys) == {"state": "connected", "user": "DJ One", "text": "Connected as DJ One."}
+    assert spotify_of(capsys) == {"state": "connected", "app": True, "user": "DJ One", "text": "Connected as DJ One.",
+                                  "tone": "good", "card_tone": "good", "title_text": "Connected as DJ One",
+                                  "note_text": words.SPOTIFY_NOTE["other"], "row_text": "connected as DJ One"}
     (lib.support / ".spotify_app.json").write_text(json.dumps({"client_id": "a" * 32}))  # a login whose account has no saved name
-    assert spotify_of(capsys) == {"state": "connected", "user": None, "text": words.SPOTIFY_STATE_NO_NAME}
+    assert spotify_of(capsys) == {"state": "connected", "app": True, "user": None, "text": words.SPOTIFY_STATE_NO_NAME,
+                                  "tone": "good", "card_tone": "good", "title_text": "Connected",
+                                  "note_text": words.SPOTIFY_NOTE["other"], "row_text": "connected"}
 
 
 def test_login_list_prints_spotify_and_no_secret(lib, capsys):

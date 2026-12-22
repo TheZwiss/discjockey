@@ -86,12 +86,17 @@ def test_a_thread_an_earlier_test_left_running_cannot_decide_this_one(root):
 
 def test_status_says_whether_liked_music_is_on_can_be_turned_on_and_is_listed(root):
     api, _ = make_api(root)
-    assert api.setup_status()["youtube_music"] == {"liked_music": False, "can_turn_on": False, "listed": False}
+    no_login = {"liked_music": False, "can_turn_on": False, "listed": False, "on": False, "can_add": False,
+                "sub_text": "Sign in to YouTube first"}
+    assert api.setup_status()["youtube_music"] == no_login
     settings(root, on=False)
-    assert api.setup_status()["youtube_music"] == {"liked_music": False, "can_turn_on": True, "listed": False}
+    assert api.setup_status()["youtube_music"] == {"liked_music": False, "can_turn_on": True, "listed": False, "on": False,
+                                                   "can_add": False, "sub_text": "uses your YouTube login"}
     settings(root)
+    assert api.setup_status()["youtube_music"]["can_add"] is True  # on, and no Liked music line yet: the panel offers the add
     listed(root, off=True)  # an off line is listed too
-    assert api.setup_status()["youtube_music"] == {"liked_music": True, "can_turn_on": True, "listed": True}
+    assert api.setup_status()["youtube_music"] == {"liked_music": True, "can_turn_on": True, "listed": True, "on": True,
+                                                   "can_add": False, "sub_text": "uses your YouTube login"}
 
 
 def test_turning_it_on_without_a_youtube_account_is_refused(root):
@@ -105,7 +110,8 @@ def test_a_free_youtube_login_turns_it_on_and_reads_liked_music(root):
     free = {"ok": False, "problem": "no_premium", "kbps": 129, "at": "2026-10-20T21:47:00"}
     save_settings(root.settings_file, Settings(accounts={"youtube": Account("chrome", 30, last_check=free)}))
     api, rec = make_api(root)
-    assert api.setup_status()["youtube_music"] == {"liked_music": False, "can_turn_on": True, "listed": False}
+    assert api.setup_status()["youtube_music"] == {"liked_music": False, "can_turn_on": True, "listed": False, "on": False,
+                                                   "can_add": False, "sub_text": "uses your YouTube login"}
     assert wait_job(api, rec, api.set_read_liked_music(True)).ok
     added = api.add_playlist(LM_LINK)
     assert added["ok"] and added["readable"] and added["tracks"] == 3

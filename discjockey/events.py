@@ -201,12 +201,24 @@ class ReadingPlaylist:
     folder: str
 
 
+MoveOutcome = Literal["moved", "skipped", "failed"]
+
+
 @dataclass(frozen=True)
 class MovesProgress:
-    """After each move of a move batch (a tidy-up, a folder rename, an undo): `done` of `total` moves handled."""
+    """After each move of a move batch (a tidy-up, a folder rename, an undo): `done` of `total` moves handled in this batch.
+    `job_done` / `job_total`: the same over the whole job, which may run several batches (a save: one per folder rename,
+    then one for the files); the total is the moves asked, so it never shrinks between batches. The engine emits the
+    batch's own numbers there; the entry points of `tidy` wrap their `emit` in `tidy.counted`, which makes them the job's.
+    `outcome`: what happened to the move just handled, the `job_done`th of the job: it `moved`, it was `skipped` (changed
+    since the list was shown, not found, name taken, ... whether at its turn or already at planning) or it `failed` (the
+    disk refused it, or it moved but the records could not take it)."""
     batch_id: int
     done: int
     total: int
+    job_done: int
+    job_total: int
+    outcome: MoveOutcome
 
 
 @dataclass(frozen=True)
@@ -234,11 +246,15 @@ class ImportProgress:
     """How far the import is (importer.run_import, plan library stage 4 I8): `phase` one of IMPORT_PHASES (looking
     for music files, reading what the files are (the audio facts), reading tags, checking the sound, linking to the
     playlists); `done` of `total` files of that
-    phase (0 of 0 for scan and link); `unreadable`: the files this import couldn't read so far."""
+    phase (0 of 0 for scan and link); `unreadable`: the files this import couldn't read so far; `text`: the phase's
+    line as the card says it (`words.import_phase`); `share`: how far the phase got, 0..1, None while there is nothing
+    to count (`words.import_share`). The importer fills both (`importer.progress`): no front end words a phase."""
     phase: ImportPhase
     done: int
     total: int
     unreadable: int
+    text: str
+    share: float | None
 
 
 @dataclass(frozen=True)

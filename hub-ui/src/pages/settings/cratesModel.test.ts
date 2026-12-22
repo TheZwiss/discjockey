@@ -9,7 +9,8 @@ const crate = (rel: string, over: Partial<Crate> = {}): Crate => ({ path: `${W}/
   has_crates: false, ...over });
 const folder = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2, path: W, name: 'Rekordbox Library',
   kind: 'import', state: 'online', files: 30, waiting: 0, unreadable: 0,
-  crates: [crate('Bounce'), crate('Edits', { hidden: true }), crate('Hardtechno/2019')], too_many: false, ...over });
+  crates: [crate('Bounce'), crate('Edits', { hidden: true }), crate('Hardtechno/2019')], too_many: false,
+  state_text: '', tone: null, files_text: '', label_text: '', remove_text: null, path_text: '', crate_switches: false, ...over });
 const lib = folder({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', crates: [] });
 const albums = folder({ id: 3, path: '/Volumes/Example Drive/Albums', name: 'Albums', too_many: true,
   crates: [crate('Aphex/Night Tapes', { label: 'Night Tapes', hidden: true })] });

@@ -3,6 +3,7 @@ Title         Tidy-up
 Rows          none
 Moving        0
 Warning       none
-Nothing left  yes
 Skipped       0
 Going         0 of 0 go back
+Nothing left  Nothing left to undo
+Confirm text  Move 0 files back

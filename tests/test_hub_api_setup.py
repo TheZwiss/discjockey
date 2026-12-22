@@ -9,7 +9,7 @@ from hub_helpers import make_api, make_root, make_unbound_api, wait_job
 from tools_helpers import CheckRun, FakePyPI
 
 import discjockey
-from discjockey import qobuz, tool_updates, tools, words
+from discjockey import library, qobuz, tool_updates, tools, words
 from discjockey.sources import soundcloud, spotify
 from discjockey.library import run_lock
 from discjockey.settings import Account, Settings, load_settings, save_settings
@@ -28,9 +28,29 @@ def test_check_tools(root):
     assert t["missing"] == ["deno"] and t["hints"] == {"deno": "brew install deno"}
     assert t["redirect_uri"] == "http://127.0.0.1:8888/callback"
     assert "versions" not in t and t["download_tools_problem"] is None
-    assert t["download_tools"]["yt-dlp"] == {"version": yt_dlp.version.__version__, "source": "built_in",
-                                             "waiting": None, "previous": None}
-    assert t["download_tools"]["streamrip"]["version"] and t["download_tools"]["streamrip"]["source"] == "built_in"
+    tools_by_name = {t_["name"]: t_ for t_ in t["download_tools"]}
+    assert list(tools_by_name) == ["yt-dlp", "streamrip"]  # in the card's order
+    assert tools_by_name["yt-dlp"] == {"name": "yt-dlp", "version": yt_dlp.version.__version__, "source": "built_in",
+                                       "waiting": None, "previous": None,
+                                       "value_text": f"{yt_dlp.version.__version__} (built in)"}
+    assert [(p["name"], p["found"], p["tone"], p["line_text"]) for p in t["programs"]] == [
+        ("ffmpeg", True, "good", words.TOOL_PURPOSE["ffmpeg"]), ("ffprobe", True, "good", words.TOOL_PURPOSE["ffprobe"]),
+        ("deno", False, "problem", "missing · helps with YouTube downloads")]
+    assert t["tone"] == "problem"  # the card's mark: one program is missing
+    assert t["fix_text"] == words.TOOLS_FIX_TEXT  # what to do with the lines, while one is missing
+    assert [p["fix"] for p in t["programs"]] == [None, None, "brew install deno"]  # the line to type, only under a missing one
+    assert (t["needs_reopen"], t["reopen_title"], t["reopen_text"], t["reopen_quit_text"]) == (False, None, None, None)
+    assert (t["back_text"], t["back_confirm"]) == (None, None)
+    assert tools_by_name["streamrip"]["version"] and tools_by_name["streamrip"]["source"] == "built_in"
+
+
+def test_a_missing_ffmpeg_and_ffprobe_show_one_install_line_under_ffmpeg(root):
+    api, _ = make_api(root, which=lambda tool: None)
+    assert {p["name"]: p["fix"] for p in api.setup_check_tools()["programs"]} == {
+        "ffmpeg": "brew install ffmpeg", "ffprobe": None, "deno": "brew install deno"}
+    api, _ = make_api(root, which=lambda tool: None if tool == "ffprobe" else "/opt/homebrew/bin/" + tool)
+    assert {p["name"]: p["fix"] for p in api.setup_check_tools()["programs"]} == {
+        "ffmpeg": None, "ffprobe": "brew install ffmpeg", "deno": None}
 
 
 def test_save_client_id(root):
@@ -176,6 +196,133 @@ def test_setup_status_says_the_version(tmp_path):
     assert status["version"] == discjockey.__version__ and "app_created" not in status
 
 
+def test_setup_status_without_a_music_folder_says_the_settings_rows(tmp_path):
+    api, _ = make_unbound_api(tmp_path / "support")
+    status = api.setup_status()
+    rows = {r["id"]: r for r in status["rows"]}
+    assert [r["id"] for r in status["rows"]] == ["qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music",
+                                                  "upgrades", "programs", "about", "reports"]  # no `folders`: its line is live
+    assert (rows["music"]["line_text"], rows["music"]["tone"]) == ("not chosen", "none")
+    assert rows["reports"]["line_text"] == "no reports yet" and rows["reports"]["tone"] is None
+    assert status["reports_text"] == "No reports yet"
+    assert rows["about"]["line_text"].startswith(discjockey.__version__)
+    assert status["attention"] == "spotify"  # a Spotify that is not set up needs the user first
+
+
+def test_setup_status_says_the_six_steps_and_keeps_the_five_required_ones_for_next_step(tmp_path):
+    api, _ = make_unbound_api(tmp_path / "support")
+    status = api.setup_status()
+    assert [(s["id"], s["reachable"], s["blocked"]) for s in status["steps"]] == [
+        ("music", True, True), ("existing", False, False), ("tools", False, False), ("spotify", False, True),
+        ("downloads", False, True), ("playlists", False, True)]  # no folder: only the first step opens
+    assert status["steps"][0]["blocked_text"] == "Choose your music folder first." and status["next_step"] == "music"
+
+
+def test_the_steps_follow_the_library_and_the_settings(root, monkeypatch):
+    api, _ = make_api(root, which=lambda tool: None if tool == "deno" else f"/opt/homebrew/bin/{tool}")
+    steps = {s["id"]: s for s in api.setup_status()["steps"]}
+    assert (steps["tools"]["done"], steps["tools"]["blocked_text"]) == (False, "Install the missing programs, then Check again.")
+    assert steps["music"]["done"] and steps["music"]["continue_filled"] and steps["playlists"]["done"]
+    assert not steps["spotify"]["reachable"] and steps["existing"]["reachable"]  # the open step locks the later ones, not "existing"
+    api._svc.which = lambda tool: f"/opt/homebrew/bin/{tool}"
+    save_settings(root.settings_file, Settings(import_skipped=True))
+    status = api.setup_status()
+    assert {s["id"]: s["done"] for s in status["steps"]}["existing"] and status["next_step"] == "spotify"
+    assert [s["id"] for s in status["steps"] if s["blocked"]] == ["spotify", "downloads"]
+
+
+def test_the_optional_step_never_changes_next_step_or_complete(root):
+    api, _ = make_api(root)
+    root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
+    root.spotify_token.write_text(json.dumps({"access_token": "a", "refresh_token": "r"}))
+    save_settings(root.settings_file, Settings(qobuz_skipped=True))
+    status = api.setup_status()
+    assert status["complete"] and status["next_step"] is None and not status["existing"]
+    assert all(s["done"] for s in status["steps"] if not s["optional"])
+    assert [s["id"] for s in status["steps"] if s["optional"]] == ["existing"]
+
+
+def test_the_spotify_step_follows_the_state_settings_shows(root):
+    """One rule decides "Spotify is done" (`spotify.state` connected or left_out), for the Setup step and Settings' row."""
+    api, _ = make_api(root)
+    steps = lambda: {s["id"]: s for s in api.setup_status()["steps"]}  # noqa: E731
+    root.spotify_token.write_text(json.dumps({"refresh_token": "r"}))  # a login without a Client ID file
+    status = api.setup_status()
+    assert (status["spotify"]["state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
+        "connected", True, "good", False)
+    root.spotify_token.unlink()
+    save_settings(root.settings_file, Settings(spotify_skipped=True))
+    status = api.setup_status()  # the root's playlists.txt lists Spotify playlists. Left out, but a switched-on playlist is Spotify's: Settings says "not set up", Setup agrees
+    assert (status["spotify"]["state"], steps()["spotify"]["done"], status["spotify_can_skip"]) == ("not_set_up", False, False)
+    assert steps()["spotify"]["blocked_text"] == "Connect Spotify, or choose I don't use Spotify."
+    root.playlists_file.write_text("")
+    status = api.setup_status()
+    assert (status["spotify"]["state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
+        "left_out", True, "none", False)
+
+
+def test_a_refresh_reads_the_setup_facts_once_and_counts_reports_without_parsing_them(root, monkeypatch):
+    from discjockey.hub import api as hub_api
+    api, _ = make_api(root)
+    root.reports.mkdir(parents=True, exist_ok=True)
+    (root.reports / "2026-01-02_030405.json").write_text("{}")
+    (root.reports / "2026-01-03_030405.json").write_text("not json")  # damaged: the row counts the file, the runs list skips it
+    (root.reports / "notes.json").write_text("{}")
+    calls = {"status": 0, "music": 0}
+    real_status, real_music = hub_api.setup_status, api._music_status
+    monkeypatch.setattr(hub_api, "setup_status", lambda *a, **k: calls.__setitem__("status", calls["status"] + 1) or real_status(*a, **k))
+    monkeypatch.setattr(api, "_music_status", lambda *a, **k: calls.__setitem__("music", calls["music"] + 1) or real_music(*a, **k))
+    monkeypatch.setattr(api, "_reports", lambda: pytest.fail("the reports row counts the files, it parses none"))
+    status = api.setup_status()
+    assert status["reports_text"] == "2 sync reports"
+    assert calls == {"status": 1, "music": 1}
+
+
+def test_setup_status_says_where_spotify_stands_as_downloads_view_does(root):
+    api, _ = make_api(root)
+    for facts in ({}, {"client_id": "0" * 32}, {"client_id": "0" * 32, "user": "DJ One"}):
+        root.spotify_app.write_text(json.dumps(facts))
+        status = api.setup_status()
+        assert status["spotify"]["state"] == api.downloads_view()["spotify"]["state"]
+    assert status["spotify"]["state"] == "not_connected"
+    assert status["spotify_parts"] == [{"text": "Your Spotify app is ready. Connect to log in.", "strong": False}]
+    root.spotify_token.write_text(json.dumps({"refresh_token": "r"}))
+    status = api.setup_status()
+    assert (status["spotify"]["state"], status["spotify_parts"]) == ("connected", [{"text": "Connected as DJ One", "strong": True}])
+    root.spotify_token.unlink()
+    save_settings(root.settings_file, Settings(spotify_skipped=True))
+    assert api.setup_status()["spotify"]["state"] == "not_connected"  # skipped, but a playlist of the file is Spotify's
+    root.playlists_file.write_text("")
+    status = api.setup_status()
+    assert status["spotify"]["state"] == "left_out" and status["spotify_parts"][0] == {"text": "Left out.", "strong": True}
+
+
+def test_setup_status_rows_follow_the_library_and_the_settings(root):
+    api, _ = make_api(root, which=lambda tool: None if tool == "deno" else f"/opt/homebrew/bin/{tool}")
+    status = api.setup_status()
+    rows = {r["id"]: r for r in status["rows"]}
+    assert rows["music"]["line_text"].startswith("/") or rows["music"]["line_text"].startswith("~")
+    assert (rows["programs"]["line_text"], rows["programs"]["tone"]) == ("deno missing", "problem")
+    assert (rows["upgrades"]["line_text"], rows["upgrades"]["tone"]) == ("Automatic at the end of each sync", "good")
+    assert rows["youtube_music"]["line_text"] == "public playlists · Liked music off"
+    # the rows say what `downloads_view` says of the same sources, as sent
+    downloads = api.downloads_view()
+    for service in ("qobuz", "youtube", "soundcloud"):
+        assert rows[service]["line_text"] == downloads["downloads"][service]["row_text"]
+        assert rows[service]["card_tone"] == downloads["downloads"][service]["card_tone"]
+    assert rows["spotify"]["line_text"] == downloads["spotify"]["row_text"]
+
+
+def test_setup_status_still_answers_when_the_records_cannot_be_read(root):
+    api, _ = make_api(root)
+    def unreadable():
+        raise library.StateError("library.db can't be read")
+
+    api._shown_state = unreadable
+    status = api.setup_status()
+    assert status["ok"] and status["attention"] in {r["id"] for r in status["rows"]}
+
+
 def test_open_licenses_opens_the_folder(tmp_path, monkeypatch):
     folder = tmp_path / "licenses"
     folder.mkdir()
@@ -202,9 +349,19 @@ def test_update_tools(root):
     api, rec = make_api(root, fetch=FakePyPI("2999.1.1"), run=CheckRun())  # newer than any installed yt-dlp
     f = wait_job(api, rec, api.update_tools())
     assert f.ok and f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
-    assert api.setup_check_tools()["download_tools"]["yt-dlp"]["waiting"] == "2999.1.1"
+    assert f.result["lines_text"] == [f"yt-dlp {f.result['before']['yt-dlp']} → 2999.1.1"]
+    checked = api.setup_check_tools()
+    yt = {t["name"]: t for t in checked["download_tools"]}["yt-dlp"]
+    assert yt["waiting"] == "2999.1.1"
+    # the reopen note follows `waiting`, which `restart` equals right after a change (they differ only when a version is unreadable)
+    assert checked["needs_reopen"] is True and checked["reopen_text"] == words.reopen_text("2999.1.1", False)
+    assert checked["reopen_quit_text"] == words.reopen_text("2999.1.1", True)
+    assert checked["reopen_title"] == words.REOPEN_TITLE
+    # Go back would only cancel the waiting version: it is offered once the person has reopened
+    assert (checked["back_text"], checked["back_confirm"]) == (None, None)
     f = wait_job(api, rec, api.update_tools())  # the same newest again: nothing downloaded, the reopen still waits
     assert f.ok and f.result["before"] == f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
+    assert f.result["lines_text"] == ["yt-dlp 2999.1.1 (already the newest)"]
     offline, rec2 = make_api(root)  # the default fetch: no network in tests
     f = wait_job(offline, rec2, offline.update_tools())
     assert (f.ok, f.problem, f.message) == (False, "offline", tool_updates.OFFLINE)
@@ -252,10 +409,13 @@ def test_update_tools_disk_problem_is_plain(root, monkeypatch):
 def test_rollback_tools(root):
     api, rec = make_api(root, fetch=FakePyPI("2999.1.1"), run=CheckRun())
     assert wait_job(api, rec, api.update_tools()).ok
-    previous = api.setup_check_tools()["download_tools"]["yt-dlp"]["previous"]
+    checked = api.setup_check_tools()
+    previous = {t["name"]: t for t in checked["download_tools"]}["yt-dlp"]["previous"]
     f = wait_job(api, rec, api.rollback_tools())
     assert f.ok and f.result["before"] == {"yt-dlp": "2999.1.1"} and f.result["after"] == {"yt-dlp": previous}
     assert f.result["restart"] is False  # this window never used 2999.1.1
+    assert f.result["lines_text"] == [f"yt-dlp 2999.1.1 → {previous}"]
+    assert api.setup_check_tools()["needs_reopen"] is False
     assert tools.current_folder(root.support) is None
     f = wait_job(api, rec, api.rollback_tools())
     assert (f.ok, f.problem, f.message) == (False, "refused", tool_updates.NOTHING_TO_UNDO)
@@ -308,6 +468,18 @@ def test_check_tools_survives_a_failing_download_tools_read(root, monkeypatch, c
     assert t["missing"] == ["deno"] and t["download_tools"] is None
     assert t["download_tools_problem"] == api_mod.DOWNLOAD_TOOLS_UNREADABLE and "secret" not in t["download_tools_problem"]
     assert "secret detail" in caplog.text
+    # the versions are the Programs card's own read: the Settings row still says what `which` found (D11a divergence)
+    rows = {r["id"]: r["line_text"] for r in api.setup_status()["rows"]}
+    assert rows["programs"] == "deno missing"
+    assert (t["reopen_title"], t["reopen_text"], t["back_text"], t["back_confirm"]) == (None, None, None, None)
+
+
+def test_a_status_that_comes_back_empty_has_the_same_problem_as_one_that_fails(root, monkeypatch):
+    """`download_tools` is null exactly when `download_tools_problem` says why: no card is left without a sentence."""
+    monkeypatch.setattr(tool_updates, "current_status", lambda support: {})
+    api, _ = make_api(root)
+    t = api.setup_check_tools()
+    assert t["download_tools"] is None and t["download_tools_problem"] == api_mod.DOWNLOAD_TOOLS_UNREADABLE
 
 
 def test_the_whole_contract_is_there(root):
@@ -453,7 +625,7 @@ def test_downloads_view_shows_each_source_and_the_library(root):
     d = api.downloads_view()["downloads"]
     assert d["qobuz"]["state"] in ("on", "off") and d["youtube"]["state"] == "on"
     assert d["youtube"]["profile"] == "Profile 2" and d["youtube"]["profile_name"] == "Profile 2"  # no browser files
-    assert d["soundcloud"]["state"] == "off" and set(d["library"]) == {"lossless", "account", "free"}
+    assert d["soundcloud"]["state"] == "off" and set(d["library"]) == {"lossless", "account", "free", "total"}
 
 
 # --- signing in through the browser (spec settings-setup §5, §7, §13) ---
@@ -497,6 +669,64 @@ def test_find_logins_lists_installed_browsers_with_their_profiles(root, chrome_h
     assert chrome["profiles"] == [{"id": "Default", "name": "Person 1", "signed_in": False},
                                   {"id": "Profile 2", "name": "DJ", "signed_in": True}]
     assert api.find_logins("qobuz")["ok"] is False
+
+
+def test_find_logins_offers_the_first_login_and_the_browser_menu(root, chrome_home):
+    api, _ = make_api(root, home=chrome_home)
+    r = api.find_logins("youtube")
+    assert r["offer"]["kind"] == "found" and r["offer"]["text"] == "Found your YouTube login in Chrome (DJ)."
+    assert r["offer"]["hint_text"] == "Use it, and Discjockey checks one song for the 256 kbps."
+    assert "keychain_text" not in r["offer"] and "checked_before" not in r["offer"]  # the hint is `downloads_view`'s
+    assert [(c["key"], c["label"], c["note_text"]) for c in r["menu"]] == [
+        ("chrome:Default", "Chrome · Person 1", "default browser"), ("chrome:Profile 2", "Chrome · DJ", "signed in"),
+        ("safari:#0", "Safari", None)]
+    assert [c["offer"]["kind"] for c in r["menu"]] == ["none", "found", "none"]
+
+
+CHROME_KEYCHAIN = "macOS will ask about “Chrome Safe Storage” once. Click Always Allow."
+
+
+def test_the_keychain_warning_is_downloads_views_and_leaves_with_the_first_check_in_that_browser(root, chrome_home):
+    api, _ = make_api(root, home=chrome_home)
+    hints = api.downloads_view()["downloads"]["keychain_text"]
+    assert hints["chrome"] == CHROME_KEYCHAIN and set(hints) == {"chrome", "brave", "edge"}  # never Safari or Firefox
+    assert "Microsoft Edge Safe Storage" in hints["edge"]
+    save_settings(root.settings_file, Settings(75, accounts={"youtube": Account("chrome", 30, last_check={
+        "ok": True, "problem": None, "kbps": 256, "at": "2026-10-20T21:47:00"})}))
+    after = api.downloads_view()["downloads"]["keychain_text"]  # the same api, read again: as current as the saved check
+    assert set(after) == {"brave", "edge"}
+    save_settings(root.settings_file, Settings(75, accounts={"youtube": Account("chrome", 30)}))  # saved, never checked
+    assert "chrome" in api.downloads_view()["downloads"]["keychain_text"]
+
+
+def test_sign_in_phase_words(root, chrome_home, monkeypatch):
+    polls = iter([NO_LOGIN, NO_LOGIN, NO_LOGIN, {"readable": True, "problem": None, "profiles": ["Profile 2"]}])
+    monkeypatch.setattr(browsers, "logins", lambda s, b, h: next(polls))
+    monkeypatch.setattr(api_mod, "_SIGN_IN_POLL", 0.01)
+    api, rec = make_api(root, home=chrome_home, fallback=CheckingFallback)
+    done = wait_sign_in(api, rec, api.account_sign_in("youtube", "chrome"))
+    waiting, checking = [e for e in rec.events if isinstance(e, jobs.SignInPhase)]
+    assert (waiting.text, checking.text) == ("Waiting for your sign-in in Chrome…", "Checking one song…")
+    assert waiting.offer["kind"] == "none" and waiting.offer["searched"] == ["Chrome"]
+    assert waiting.offer["text"] == "No YouTube login in Chrome."
+    assert waiting.offer["hint_text"] == ("Sign in opens YouTube in Chrome, your default browser. "
+                                          "Discjockey notices the login by itself.")
+    assert waiting.hint_text == ("Use the window that just opened to sign in. "
+                                 "Discjockey keeps watching for 10 minutes.") and checking.hint_text is None
+    assert done.result["check"]["tone"] == "good" and done.result["unreadable"] is None
+
+
+@pytest.mark.parametrize("problem, tone, unreadable", [(None, "good", False), ("no_premium", "warn", False),
+                                                       ("not_logged_in", "problem", False), ("cookies_unreadable", "problem", True)])
+def test_a_check_says_its_tone_and_safari_offers_full_disk_access(root, problem, tone, unreadable):
+    CheckingFallback.answer = {"ok": problem is None, "problem": problem, "kbps": 160, "detail": ""}
+    try:
+        api, rec = make_api(root, fallback=CheckingFallback)
+        done = wait_job(api, rec, api.setup_account("youtube", "safari"))
+    finally:
+        CheckingFallback.answer = {"ok": True, "problem": None, "kbps": 256, "detail": ""}
+    assert done.result["check"]["tone"] == tone
+    assert (done.result["unreadable"] or {}).get("kind") == ("unreadable" if unreadable else None)
 
 
 def test_sign_in_opens_the_page_waits_then_checks_and_saves_the_profile(root, chrome_home, monkeypatch):
@@ -816,7 +1046,10 @@ def test_skip_spotify_and_connect_it_later(root, monkeypatch):
     assert api.setup_status()["next_step"] == "spotify" and not api.setup_status()["spotify_skipped"]
     assert wait_job(api, rec, api.setup_skip_spotify()).ok
     st = api.setup_status()
-    assert st["spotify_skipped"] and not st["spotify_login"] and st["next_step"] != "spotify"
+    assert st["spotify_skipped"] and not st["spotify_login"]
+    assert st["next_step"] == "spotify"  # "I don't use Spotify", yet a switched-on playlist is Spotify's: the login is still needed
+    root.playlists_file.write_text("")
+    assert api.setup_status()["next_step"] != "spotify"
     assert load_settings(root.settings_file).spotify_skipped
     root.spotify_app.write_text(json.dumps({"client_id": "0" * 32}))
     monkeypatch.setattr(spotify, "login", lambda *a, **k: None)
@@ -846,6 +1079,26 @@ def test_the_existing_music_step_is_done_by_a_folder_or_a_skip_and_never_blocks(
     st = api.setup_status()
     assert (st["existing"], st["import_folders"], st["import_skipped"]) == (True, 1, False)
     assert (st["complete"], st["next_step"]) == required
+
+
+def test_skipping_the_existing_music_step_changes_nothing_while_a_folder_is_watched(tmp_path):
+    from datetime import date, datetime
+    from hub_helpers import import_folder, music_root
+    from discjockey import db
+    """The engine decides what a skip means (Continue calls it whatever the page last read): a watched folder does the
+    step already, so no flag is saved, and removing the last folder later leaves the step open."""
+    paths = music_root(tmp_path)
+    api, rec = make_api(paths)
+    with db.connect(paths.db_file) as conn:
+        folder_id = db.add_watched_folder(conn, import_folder(tmp_path, 1), datetime(2026, 10, 20)).id
+    assert api.setup_skip_import() == {"ok": True}
+    assert load_settings(paths.settings_file).import_skipped is False
+    with db.connect(paths.db_file) as conn:
+        db.remove_watched_folder(conn, folder_id, date(2026, 10, 21))
+    assert api.setup_status()["existing"] is False
+    assert api.setup_skip_import() == {"ok": True}
+    assert load_settings(paths.settings_file).import_skipped is True
+    assert api.setup_skip_import() == {"ok": True} and api.setup_status()["existing"] is True  # twice: still one skip
 
 
 def test_the_existing_music_step_without_a_music_folder_and_while_a_job_writes(tmp_path):

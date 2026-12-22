@@ -5,12 +5,11 @@
 // The Qobuz password is read out of its element with takeSecret as the call goes out; it is never kept here.
 import { api, runJob, type JobOutcome } from '../bridge/client';
 import { onEvent, type EventOf } from '../bridge/events';
-import type { AccountCheck, Browser, DownloadsAccount, DownloadsView, FindLogins, Service } from '../bridge/types';
+import type { AccountSaved, Browser, DownloadsAccount, DownloadsView, LoginChoice, Service } from '../bridge/types';
 import { waitForJob } from '../stores/jobs';
-import { confirm } from './confirm';
+import { confirm, confirmOptions } from './confirm';
 import {
-  QOBUZ_PASSWORD_URL, SERVICE_TITLES, accountPhase, checkPhase, pickedPhase, qobuzPhase, takeSecret,
-  type MenuChoice, type Offer, type PanelPhase,
+  QOBUZ_PASSWORD_URL, accountPhase, checkPhase, pickedPhase, qobuzPhase, takeSecret, type LoginsAnswer, type Offer, type PanelPhase,
 } from './accountModel';
 
 /** What the panel can ask for. AccountFlow implements it; the gallery passes a stand-in. */
@@ -25,11 +24,11 @@ export interface AccountActions {
   cancel(): Promise<void>;
   /** the saved login checked again (accounts: setup_account with its browser and profile; Qobuz: qobuz_check_login) */
   checkAgain(a?: DownloadsAccount | null): Promise<void>;
-  /** forget the saved login after asking (setup_forget_account) */
-  signOut(): Promise<void>;
+  /** forget the saved login after asking the engine's question (`sign_out_confirm`; setup_forget_account) */
+  signOut(a: DownloadsAccount): Promise<void>;
   openPrivacySettings(): Promise<void>;
   /** a "Use another browser" pick: the panel then offers that profile */
-  pick(choice: MenuChoice): void;
+  pick(choice: LoginChoice): void;
   /** leave a picked browser, a result (its OK) or the Qobuz form over a working login */
   back(): void;
   /** Qobuz: sign in with the email and the password in its element */
@@ -47,8 +46,8 @@ const QUIET = { quiet: true, success: false } as const;
 
 export class AccountFlow implements AccountActions {
   readonly service: Service;
-  /** find_logins' answer (accounts); null until it came */
-  logins = $state<FindLogins | null>(null);
+  /** find_logins' answer (accounts: the first offer and the menu); null until it came */
+  logins = $state<LoginsAnswer | null>(null);
   /** find_logins failed: the panel shows a compact problem with Retry */
   loadError = $state<string | null>(null);
   /** a phase the flow is in (waiting, checking, a result, a pick); null: the account's own state shows */
@@ -58,6 +57,8 @@ export class AccountFlow implements AccountActions {
   #onchanged: () => void;
   /** where to go back to when a sign-in is cancelled */
   #before: PanelPhase | null = null;
+  /** the engine's offer of the sign-in that runs (its SignInPhase event): what Try again repeats when the menu doesn't name the profile */
+  #signInOffer: Offer | null = null;
 
   constructor(service: Service, onchanged: () => void) {
     this.service = service;
@@ -83,25 +84,26 @@ export class AccountFlow implements AccountActions {
     if (this.service === 'qobuz') return;
     this.loadError = null;
     const r = await api.find_logins(this.service);
-    if (r.ok) this.logins = { browsers: r.browsers };
+    if (r.ok) this.logins = { offer: r.offer, menu: r.menu };
     else this.loadError = r.message;
   }
 
   async useLogin(browser: Browser, profile: string | null): Promise<void> {
     if (this.service === 'qobuz' || this.busy) return;
-    const retry = this.#offerFor(browser, profile);
-    this.#start({ kind: 'checking', browserName: retry.browserName });
-    const r = await runJob<{ check: AccountCheck }>(api.setup_account(this.service, browser, profile), QUIET);
+    const retry = this.#retryFor(browser, profile);
+    this.#start({ kind: 'checking' });
+    const r = await runJob<AccountSaved>(api.setup_account(this.service, browser, profile), QUIET);
     this.#settle(r, retry);
   }
 
   async signIn(browser: Browser, profile: string | null = null): Promise<void> {
     if (this.service === 'qobuz' || this.busy) return;
-    const retry = this.#offerFor(browser, profile);
-    const browserName = retry.browserName ?? browser;
-    this.#start({ kind: 'waiting', browser, browserName });
-    const r = await runJob<{ check: AccountCheck }>(api.account_sign_in(this.service, browser, profile), QUIET);
-    this.#settle(r, retry);
+    const retry = this.#retryFor(browser, profile);
+    // the waiting phase comes with the engine's first SignInPhase event (its words), a moment after the browser opens;
+    // until then the panel says it is opening, with no sentence of its own
+    this.#start({ kind: 'opening' });
+    const r = await runJob<AccountSaved>(api.account_sign_in(this.service, browser, profile), QUIET);
+    this.#settle(r, retry ?? this.#signInOffer);
   }
 
   async cancel(): Promise<void> {
@@ -111,7 +113,7 @@ export class AccountFlow implements AccountActions {
   async checkAgain(a?: DownloadsAccount | null): Promise<void> {
     if (this.service === 'qobuz') {
       if (this.busy) return;
-      this.#start({ kind: 'checking', browserName: null });
+      this.#start({ kind: 'checking' });
       // a failed check brings the fields back under its words: that is when the user needs to sign in again
       this.#settle(await runJob(api.qobuz_check_login(), QUIET), { kind: 'form' });
       return;
@@ -119,13 +121,9 @@ export class AccountFlow implements AccountActions {
     if (a?.browser) await this.useLogin(a.browser, a.profile);
   }
 
-  async signOut(): Promise<void> {
+  async signOut(a: DownloadsAccount): Promise<void> {
     if (this.service === 'qobuz' || this.busy) return;
-    const name = SERVICE_TITLES[this.service];
-    const yes = await confirm({ title: `Sign out of ${name}?`, body: 'Discjockey forgets which browser holds the login. '
-      + 'Downloads use the free streams until you sign in again; your browser stays signed in.',
-      confirmLabel: 'Sign out', tone: 'danger' });
-    if (!yes) return;
+    if (!(await confirm(confirmOptions(a.sign_out_confirm)))) return;
     this.#start(null);
     this.#settle(await runJob(api.setup_forget_account(this.service), QUIET), null);
   }
@@ -135,7 +133,7 @@ export class AccountFlow implements AccountActions {
     if (!r.ok) this.active = { kind: 'result', message: r.message, tone: 'problem', retry: null };
   }
 
-  pick(choice: MenuChoice): void {
+  pick(choice: LoginChoice): void {
     if (this.busy) return;
     this.active = pickedPhase(choice);
   }
@@ -151,7 +149,7 @@ export class AccountFlow implements AccountActions {
     if (!mail) { this.active = { kind: 'result', message: 'Type your e-mail and password.', tone: 'problem', retry: { kind: 'form' } }; return; }
     const pw = takeSecret(password);
     if (!pw) { this.active = { kind: 'result', message: 'Type your e-mail and password.', tone: 'problem', retry: { kind: 'form' } }; return; }
-    this.#start({ kind: 'checking', browserName: null });
+    this.#start({ kind: 'checking' });
     this.#settle(await runJob(api.setup_qobuz_login(mail, pw), QUIET), { kind: 'form' });
   }
 
@@ -172,19 +170,29 @@ export class AccountFlow implements AccountActions {
 
   // ---- inside ----
 
-  /** The offer a browser profile stands for (what Try again repeats), named from find_logins. */
-  #offerFor(browser: Browser, profile: string | null): Offer {
-    const b = this.logins?.browsers.find((x) => x.id === browser);
-    const p = b?.profiles.find((x) => x.id === profile);
-    const profileName = b && p && b.profiles.length > 1 ? p.name : null;
-    const browserName = b?.name ?? browser;
-    return p?.signed_in
-      ? { kind: 'found', browser, browserName, profile, profileName }
-      : { kind: 'none', browser, browserName, profile, profileName, searched: [browserName] };
+  /** The offer a browser profile stands for (what Try again repeats): the engine's own, found by the ids in the menu
+   *  and then in the first offer (which names a browser with no profile); else the first menu row of that browser (a
+   *  login saved through Sign in has no profile where the menu names one). null without find_logins' answer or a
+   *  row of that browser: the result then has no Try again, only its OK. */
+  #offerFor(browser: Browser, profile: string | null): Offer | null {
+    const l = this.logins;
+    if (!l) return null;
+    const hit = (o: Offer) => o.browser === browser && o.profile === profile;
+    return l.menu.find((c) => hit(c.offer))?.offer ?? (hit(l.offer) ? l.offer : null)
+      ?? l.menu.find((c) => c.offer.browser === browser)?.offer ?? null;
+  }
+
+  /** The offer a Try again repeats: `#offerFor`, still marked picked when the run was started from a "Use another
+   *  browser" pick (its Cancel then stays on the retry). */
+  #retryFor(browser: Browser, profile: string | null): Offer | null {
+    const offer = this.#offerFor(browser, profile);
+    const a = this.active;
+    return offer && a && 'picked' in a && a.picked ? { ...offer, picked: true } : offer;
   }
 
   #start(phase: PanelPhase | null): void {
     this.#before = this.active;
+    this.#signInOffer = null;
     this.busy = true;
     if (phase) this.active = phase;
   }
@@ -193,8 +201,9 @@ export class AccountFlow implements AccountActions {
   #settle(r: JobOutcome<unknown>, retry: Offer | { kind: 'form' } | null): void {
     this.busy = false;
     if (r.ok) {
-      const check = (r.result as { check?: AccountCheck } | null)?.check;
-      this.active = check && retry && retry.kind !== 'form' ? checkPhase(check, retry) : null;
+      const saved = r.result as Partial<Pick<AccountSaved, 'check' | 'unreadable'>> | null;
+      this.active = saved?.check
+        ? checkPhase({ check: saved.check, unreadable: saved.unreadable ?? null }, retry?.kind === 'form' ? null : retry) : null;
     } else if (r.kind === 'stopped') {
       this.active = this.#before?.kind === 'waiting' || this.#before?.kind === 'checking' ? null : this.#before;
     } else {
@@ -206,8 +215,8 @@ export class AccountFlow implements AccountActions {
 
   #phaseEvent(e: SignInPhaseEvent): void {
     if (e.service !== this.service || !this.busy) return;
-    this.active = e.phase === 'waiting' ? { kind: 'waiting', browser: e.browser, browserName: e.browser_name }
-      : { kind: 'checking', browserName: e.browser_name };
+    this.#signInOffer = e.offer;
+    this.active = e.phase === 'waiting' ? { kind: 'waiting', text: e.text, hint_text: e.hint_text } : { kind: 'checking' };
   }
 
   /** A sign-in for this service still waiting from before (job_status().sign_in): show it and wait for its end. */
@@ -219,8 +228,7 @@ export class AccountFlow implements AccountActions {
     if (!job || !job.running || job.kind !== 'account_sign_in' || last?.service !== this.service || this.busy) return;
     this.#start(null);
     this.#phaseEvent(last);
-    const retry: Offer = { kind: 'none', browser: last.browser, browserName: last.browser_name, profile: null,
-      profileName: null, searched: [last.browser_name] };
+    const retry: Offer = last.offer;
     const fin = await waitForJob(job.id);
     const outcome: JobOutcome<unknown> = fin.ok ? { ok: true, job_id: job.id, result: fin.result }
       : { ok: false, job_id: job.id, kind: fin.problem ?? 'crashed', message: fin.message };

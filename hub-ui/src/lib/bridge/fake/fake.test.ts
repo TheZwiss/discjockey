@@ -5,7 +5,7 @@ import { minutesByDownloads } from './minutes';
 import { checkText, playlistRef } from './data';
 import { LIBRARY_METHODS } from '../contract';
 import type { HubEvent } from '../events';
-import type { SyncPreview } from '../types';
+import { SETUP_STEPS, type DownloadsView, type SaveFiles, type SyncPreview } from '../types';
 
 const until = (evs: HubEvent[], pred: (e: HubEvent) => boolean, ms = 3000) => new Promise<HubEvent>((resolve, reject) => {
   const t0 = Date.now();
@@ -341,6 +341,42 @@ describe('fake backend', () => {
     expect(d.youtube).toMatchObject({ state: 'off', browser: null, tracks: 0 });
     expect(d.library.lossless + d.library.account + d.library.free).toBeGreaterThan(0);
     expect(d.qobuz.tracks).toBeGreaterThan(0);
+    expect(d.library.total).toBe(d.library.lossless + d.library.account + d.library.free);
+    expect(d.ladder.map((r) => [r.rung, r.lit])).toEqual([['qobuz', true], ['own', true], ['premium', false], ['free', true]]);
+    expect(d.qobuz).toMatchObject({ name: 'Qobuz', tone: 'good', works: true });
+  });
+  it('downloads_view: a YouTube login kept for Liked music only is no download account, so the ladder leaves it out', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    f._ctx.accountResult('youtube', 'chrome', null, { ok: true, problem: null, kbps: 256, message: '✓' });
+    f._ctx.s.accounts.youtube!.likedOnly = true;
+    const r = await f.downloads_view();
+    if (!r.ok) throw new Error();
+    const premium = r.downloads.ladder[2];
+    expect(r.downloads.youtube).toMatchObject({ state: 'on', download_account: false });
+    expect(premium.lit).toBe(false);
+    expect(premium.chips[0]).toMatchObject({ service: 'youtube', state: 'off', tone: 'none' });
+  });
+  it('downloads_view: a login kept for Liked music stays no download account through a later failed check (Settings.with_check)', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    const check = (problem: 'no_premium' | 'cookies_unreadable') => ({ ok: false, problem, kbps: null, message: '' });
+    f._ctx.accountResult('youtube', 'chrome', null, check('no_premium'));
+    f._ctx.accountResult('youtube', 'chrome', null, check('cookies_unreadable'));  // recorded on the saved login: its no_premium mark is gone
+    const r = await f.downloads_view();
+    if (!r.ok) throw new Error();
+    expect(r.downloads.youtube).toMatchObject({ state: 'unreadable', download_account: false });
+    f._ctx.accountResult('youtube', 'chrome', null, { ok: true, problem: null, kbps: 256, message: '' });  // Premium found: a download account
+    expect(((await f.downloads_view()) as { downloads: DownloadsView }).downloads.youtube.download_account).toBe(true);
+  });
+  it('downloads_view: the keychain warning of a Chromium browser leaves with the first saved check in it', async () => {
+    const f = createFakeBridge('normal', { speed: 50 });
+    const hints = async () => {
+      const r = await f.downloads_view();
+      if (!r.ok) throw new Error();
+      return Object.keys(r.downloads.keychain_text);
+    };
+    expect(await hints()).toEqual(['chrome', 'brave', 'edge']);
+    f._ctx.accountResult('soundcloud', 'chrome', null, { ok: true, problem: null, kbps: 256, message: '' });
+    expect(await hints()).toEqual(['brave', 'edge']);
   });
   it('downloads_view carries Spotify as the engine does: connected; left out when skipped and no line uses it; else by the Client ID', async () => {
     const spotify = async (f: ReturnType<typeof createFakeBridge>) => {
@@ -349,13 +385,17 @@ describe('fake backend', () => {
       return r.spotify;
     };
     expect(await spotify(createFakeBridge('normal', { speed: 50 }))).toEqual({
-      state: 'connected', user: 'DJ One', text: 'Connected as DJ One.' });
+      state: 'connected', app: true, user: 'DJ One', text: 'Connected as DJ One.', tone: 'good', card_tone: 'good',
+      title_text: 'Connected as DJ One', note_text: 'Discjockey reads your playlists from Spotify; it never changes them.',
+      row_text: 'connected as DJ One' });
     const first = createFakeBridge('first_run', { speed: 50 });
     expect(await spotify(first)).toMatchObject({ state: 'not_connected', user: null });
     const start = await first.setup_skip_spotify();
     if (!start.ok) throw new Error();
     await new Promise((r) => setTimeout(r, 200));
-    expect(await spotify(first)).toMatchObject({ state: 'left_out', text: expect.stringContaining('Left out:') });
+    expect(await spotify(first)).toMatchObject({ state: 'left_out', text: expect.stringContaining('Left out:'), tone: 'none',
+      card_tone: 'default', title_text: 'Left out', row_text: 'left out',
+      note_text: expect.stringContaining("You chose I don't use Spotify") });
   });
   it('setup_account names an unknown browser with the words of the command line', async () => {
     const f = createFakeBridge('normal', { speed: 50 });
@@ -369,19 +409,29 @@ describe('fake backend', () => {
       const t = await f.setup_check_tools();
       if (!t.ok) throw new Error();
       if (!t.download_tools) throw new Error();
-      return t.download_tools['yt-dlp'];
+      return t.download_tools.find((x) => x.name === 'yt-dlp');
     };
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null });
+    expect(await tools()).toEqual({ name: 'yt-dlp', version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
+      value_text: '2026.10.21 (built in)' });
     const up = await f.update_tools();
     if (!up.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === up.job_id)).toMatchObject(
-      { ok: true, result: { before: { 'yt-dlp': '2026.10.21' }, after: { 'yt-dlp': '2026.10.28' }, restart: true } });
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: '2026.10.28', previous: '2026.10.21' });
+      { ok: true, result: { before: { 'yt-dlp': '2026.10.21' }, after: { 'yt-dlp': '2026.10.28' }, restart: true,
+        lines_text: ['yt-dlp 2026.10.21 → 2026.10.28'] } });
+    expect(await tools()).toEqual({ name: 'yt-dlp', version: '2026.10.21', source: 'built_in', waiting: '2026.10.28', previous: '2026.10.21',
+      value_text: '2026.10.21 (built in)' });
+    const waiting = await f.setup_check_tools();
+    expect(waiting).toMatchObject({ needs_reopen: true, reopen_title: 'Open Discjockey again', reopen_text: 'Quit Discjockey and open it again to start using yt-dlp 2026.10.28.',
+      reopen_quit_text: 'Open Discjockey again to start using yt-dlp 2026.10.28.',
+      back_text: null, back_confirm: null });  // Go back would only cancel the waiting version
     const back = await f.rollback_tools();
     if (!back.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === back.job_id)).toMatchObject(
-      { ok: true, result: { before: { 'yt-dlp': '2026.10.28' }, after: { 'yt-dlp': '2026.10.21' }, restart: false } });
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null });
+      { ok: true, result: { before: { 'yt-dlp': '2026.10.28' }, after: { 'yt-dlp': '2026.10.21' }, restart: false,
+        lines_text: ['yt-dlp 2026.10.28 → 2026.10.21'] } });
+    expect(await tools()).toEqual({ name: 'yt-dlp', version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
+      value_text: '2026.10.21 (built in)' });
+    expect(await f.setup_check_tools()).toMatchObject({ needs_reopen: false, reopen_text: null, reopen_quit_text: null, back_confirm: null });
     const again = await f.rollback_tools();
     if (!again.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === again.job_id))
@@ -492,11 +542,14 @@ describe('fake backend', () => {
 describe('update notice', () => {
   it('app_update: up to date in normal, a newer version in update_available', async () => {
     expect(await createFakeBridge('normal').app_update())
-      .toEqual({ ok: true, state: 'up_to_date', current: '1.0.0', latest: null, url: null, ran_check: false, checked_at: expect.any(String), message: null });
+      .toEqual({ ok: true, state: 'up_to_date', current: '1.0.0', latest: null, url: null, about_text: 'up to date', link_text: null,
+        panel_text: 'Up to date', ran_check: false, checked_at: expect.any(String), message: null });
     const r = await createFakeBridge('update_available').app_update();
-    expect(r).toMatchObject({ ok: true, state: 'available', latest: '1.1.0' });
+    expect(r).toMatchObject({ ok: true, state: 'available', latest: '1.1.0', about_text: '1.1 is available',
+      link_text: 'Discjockey 1.1 is available' });
     expect(await createFakeBridge('offline').app_update())
-      .toEqual({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, ran_check: false, checked_at: null, message: null });
+      .toEqual({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, about_text: null, link_text: null,
+        panel_text: null, ran_check: false, checked_at: null, message: null });
     expect(await createFakeBridge('normal').app_update(true)).toMatchObject({ ok: true, ran_check: true, message: null });
     expect(await createFakeBridge('offline').app_update(true)).toMatchObject({ ok: true, ran_check: true, message: 'No answer: GitHub could not be reached.' });
     expect((r as { url: string }).url).toMatch(/^https:\/\/github\.com\/TheZwiss\/discjockey\/releases\/tag\//);
@@ -536,9 +589,10 @@ describe('music folder', () => {
   });
   it('binds another folder while the chosen one is missing, and counts nothing until then', async () => {
     const f = createFakeBridge('music_missing');
-    expect(await f.setup_status()).toMatchObject({ playlists: false, complete: false, next_step: 'music' });
+    // the reports are not counted without a music folder, as the engine does (`runs` still holds the scenario's reports)
+    expect(await f.setup_status()).toMatchObject({ playlists: false, complete: false, next_step: 'music', reports_text: 'No reports yet' });
     const d = await f.downloads_view();
-    expect(d.ok && d.downloads.library).toEqual({ lossless: 0, account: 0, free: 0 });
+    expect(d.ok && d.downloads.library).toEqual({ lossless: 0, account: 0, free: 0, total: 0 });
     expect(await f.set_music_folder('/Users/you/Music/Back')).toMatchObject({ ok: true, restart: false,
       music: { state: 'ok', path: '/Users/you/Music/Back' } });
   });
@@ -558,6 +612,15 @@ describe('music folder', () => {
     expect(await f.set_music_folder('/Users/you/e')).toMatchObject({ ok: false, kind: 'refused',
       message: "Discjockey can't write in that folder. Choose one of your own folders." });
     expect(await f.check_music_folder('~/Music/X')).toMatchObject({ path: '/Users/you/Music/X', kind: 'new' });
+    // the engine's question: the open folder (normal has one) closes the window; with other files the sentence leads
+    expect(await f.check_music_folder('/Users/you/a')).toMatchObject({ path_text: '~/a', needs_yes: true,
+      confirm: { title: 'Discjockey closes to use the new folder', confirm_label: 'Close and use it', tone: 'primary' } });
+    expect(await f.check_music_folder('/Users/you/c')).toMatchObject({ needs_yes: true,
+      confirm: { body: expect.stringMatching(/^Other files are in it\..* Your music stays where it is\./) } });
+    expect(await f.check_music_folder('/Users/you/d')).toMatchObject({ needs_yes: false, confirm: null });
+    expect(await f.setup_status()).toMatchObject({ music: { ready: true, path_text: '~/Music/Discjockey' } });
+    expect(await createFakeBridge('no_music').setup_status()).toMatchObject({ music: { ready: false, path_text: null } });
+    expect(await createFakeBridge('no_music').check_music_folder('/Users/you/Other')).toMatchObject({ needs_yes: false, confirm: null });
   });
   it('shows the music folder itself with reveal(".")', async () => {
     expect(await createFakeBridge('normal').reveal('.')).toMatchObject({ ok: true });
@@ -607,10 +670,25 @@ describe('fake tidy-up', () => {
     expect(p.rows.every((r) => !r.skip || !r.ticked)).toBe(true);
     expect(p.yours).toMatchObject({ header: 'You put these here', control: 'Put these in playlist order too' });
     expect(p.rows[0]).toMatchObject({ from_path: p.rows[0].path, by_rename: null });
-    expect(p.empty).toBeNull();
+    expect([p.empty, p.empty_text]).toEqual([false, null]);
+    expect(p.rows.map((r) => r.group)).toEqual(p.rows.map((r) => (r.skip ? 'skipped' : r.yours ? 'yours' : 'main')));
+    expect(p.tickable).toBe(p.rows.filter((r) => !r.skip).length);
+    expect(p.count_text).toMatch(/^\d+ files? moves?\b/);
     const pl = await f.playlists();
     if (!pl.ok) throw new Error();
     expect(pl.tidy.waiting).toBe(p.ticked);
+  });
+
+  it('a selection (the window\'s ticks) lists only those rows and counts only those; an empty one is refused', async () => {
+    const { f } = make();
+    const all = await preview(f);
+    const one = all.rows.find((r) => r.ticked)!;
+    const sel = await f.tidy_preview([[one.file_id, one.from_path]]);
+    if (!sel.ok) throw new Error();
+    expect(sel.rows.map((r) => r.file_id)).toEqual([one.file_id]);
+    expect([sel.ticked, sel.tickable, sel.count_text]).toEqual([1, 1, `1 file moves from ${one.from_text} to ${one.to_text}.`]);
+    expect(sel.yours?.count).toBe(all.yours?.count);   // `yours` and `empty` stay those of every row
+    expect(await f.tidy_preview([])).toMatchObject({ ok: false, message: 'No files were chosen to move.' });
   });
 
   it('a tidy-up moves the ticked files, logs a batch and the undo puts them back (one file moved on)', async () => {
@@ -635,7 +713,9 @@ describe('fake tidy-up', () => {
     expect(done.ok).toBe(true);
     expect(done.result).toMatchObject({ title: 'Tidy-up', moved: rows.length, stopped: false, skipped: [],
       headline: `Moved ${rows.length} files.` });
-    expect(evs.filter((e) => e.type === 'MovesProgress')).toHaveLength(rows.length);
+    const progress = evs.filter((e) => e.type === 'MovesProgress');
+    expect(progress).toHaveLength(rows.length);  // one batch: the job's numbers are the batch's
+    expect(progress.map((e) => [e.job_done, e.job_total])).toEqual(progress.map((e) => [e.done, e.total]));
     expect((await preview(f)).rows.filter((r) => r.ticked)).toHaveLength(0);
     const log = await f.move_batches();
     if (!log.ok) throw new Error();
@@ -675,6 +755,45 @@ describe('fake tidy-up', () => {
     }
   });
 
+  it('the job counts what the engine counts (tests/test_tidy.py, the same numbers): a tidy-up every move it was asked, an undo only the rows that go back', async () => {
+    const { f, evs } = make();
+    const old = (await f.move_batches() as { batches: { id: number; title: string }[] }).batches.find((x) => x.title === 'Tidy-up')!;
+    const steps = () => evs.filter((e) => e.type === 'MovesProgress').map((e) => [e.done, e.total, e.job_done, e.job_total]);
+    // a tidy-up of two files, one of which changed since the list: the skipped one is a move of the run, "2 of 2"
+    const [a, b] = (await preview(f)).rows.filter((r) => r.ticked);
+    const t = await f.tidy_up([[a.file_id, a.from_path], [b.file_id, 'Library/Somewhere/else.aiff']]);
+    if (!t.ok) throw new Error();
+    expect((await finished(evs, t.job_id)).result).toMatchObject({ moved: 1, skipped: [{ reason: 'changed' }] });
+    expect(steps()).toEqual([[1, 2, 1, 2], [2, 2, 2, 2]]);
+    expect(evs.filter((e) => e.type === 'MovesProgress').map((e) => e.outcome)).toEqual(['moved', 'skipped']);  // the skipped one shows no tick
+    // the undo of the seeded tidy-up (three moves, one file moved on by hand): the page lists the two rows that go back
+    evs.length = 0;
+    const u = await f.undo_moves(old.id);
+    if (!u.ok) throw new Error();
+    expect((await finished(evs, u.job_id)).result).toMatchObject({ moved: 2, skipped: [{ reason: 'moved_on' }] });
+    expect(steps()).toEqual([[1, 2, 1, 2], [2, 2, 2, 2]]);
+  });
+
+  it('the log says when a batch ran and what its Undo can do, and a result says why its Undo is off', async () => {
+    const { f, evs } = make();
+    const log = await f.move_batches();
+    if (!log.ok) throw new Error();
+    expect(log.batches.map((b) => [b.title, b.when_text])).toEqual([['Saved playlists', expect.stringMatching(/^(Today|Yesterday) \d\d:\d\d$/)],
+      ['Tidy-up', expect.stringMatching(/^[A-Z][a-z]{2} \d+\s[A-Z][a-z]{2}(\s\d{4})?$/)]]);  // an hour ago, two days ago
+    expect(log.batches.every((b) => b.blocked === !b.undoable && b.undo_text === (b.undoable ? b.summary : 'Nothing left to undo'))).toBe(true);
+    expect(log.batches.map((b) => b.blocked_text)).toEqual(log.batches.map((b) => (b.undoable ? null : 'Nothing left to undo')));
+    const moved = await f.tidy_up([[1, 'Library/Somewhere/else.aiff']]);
+    if (!moved.ok) throw new Error();
+    expect((await finished(evs, moved.job_id)).result).toMatchObject({ batch_id: null, undo_blocked_text: 'Nothing left to undo' });
+    const row = (await preview(f)).rows.find((r) => r.ticked)!;
+    const ok = await f.tidy_up([[row.file_id, row.from_path]]);
+    if (!ok.ok) throw new Error();
+    expect((await finished(evs, ok.job_id)).result).toMatchObject({ undo_blocked_text: null });
+    const undo = await f.undo_preview(log.batches[1].id);
+    if (!undo.ok) throw new Error();
+    expect(undo).toMatchObject({ nothing_left_text: null, confirm_text: `Move ${undo.moving} files back` });
+  });
+
   it('hooks: a failing move, a stopped batch and no rows', async () => {
     const failing = make((s) => { s.tidy.failMove = 1; });
     const rows = (await preview(failing.f)).rows.filter((r) => r.ticked);
@@ -691,7 +810,8 @@ describe('fake tidy-up', () => {
     expect(cut.result).toMatchObject({ stopped: true, moved: 1 });
     expect(cut.result.skipped[0].text).toBe('Not moved: the moves were stopped first');
     const none = make((s) => { s.tidy.noRows = true; });
-    expect(await preview(none.f)).toMatchObject({ rows: [], ticked: 0, empty: 'Every file is where the playlist order puts it.' });
+    expect(await preview(none.f)).toMatchObject({ rows: [], ticked: 0, tickable: 0, count_text: null, empty: true,
+      empty_text: 'Every file is where the playlist order puts it.' });
   });
 
   it('only your own placements left: the preview says so and the button stays usable', async () => {
@@ -700,7 +820,8 @@ describe('fake tidy-up', () => {
     for (const r of rows) if (!r.yours) f._ctx.s.tidy.placed[r.track_id] = 'user';
     const p = await preview(f);
     expect(p.ticked).toBe(0);
-    expect(p.empty).toMatch(/files are where you put them, not where the playlist order puts them\.$/);
+    expect(p.empty).toBe(true);
+    expect(p.empty_text).toMatch(/files are where you put them, not where the playlist order puts them\.$/);
   });
 
   it('the save preview sends tidy rows and rename offers, and the save asks the question', async () => {
@@ -732,6 +853,16 @@ describe('fake tidy-up', () => {
     expect(r.items[0]).toMatchObject({ kind: 'rename', from: 'Hard_Bounce', to: 'Hard_New', file_id: null, ticked: true, by_rename: null });
     expect(r.items[1]).toMatchObject({ kind: 'move', from_path: r.tidy!.rows[0].from_path, by_rename: r.tidy!.rows[0].by_rename, files: null });
     expect(c.items.every((i) => i.kind === 'move')).toBe(true);  // a change with no rename offers only files
+    // the count line is the answer's to the save question: the default save, the window's own answer, or none (leave)
+    expect(r.tidy!.count_text).toMatch(/^\d+ files? moves?\b/);
+    const sentRows = r.tidy!.rows.map((x): [number, string] => [x.file_id, x.from_path]);
+    const asked = async (files: SaveFiles) => { const x = await f.preview_playlist_change(renamed, null, false, files); if (!x.ok) throw new Error(); return x.tidy!.count_text; };
+    expect(await asked({ choice: 'move' })).toBe(r.tidy!.count_text);
+    expect(await asked({ choice: 'leave' })).toBeNull();
+    expect(await asked({ choice: 'move', renames: [['Hard_Bounce', 'Hard_New']], moves: sentRows.filter((_, i) => r.tidy!.rows[i].ticked && !r.tidy!.rows[i].by_rename) })).toBe(r.tidy!.count_text);
+    expect(await asked({ choice: 'move', renames: [], moves: sentRows.filter((_, i) => r.tidy!.rows[i].ticked) }))
+      .toBe(await asked({ choice: 'move', no_rename: true }));
+    expect(await asked({ choice: 'move', renames: [], moves: [] })).toBeNull();
     const v = pl.version;
     const save = await f.save_playlists(renamed, v, { choice: 'move', renames: [['Hard_Bounce', 'Hard_New']], moves: [] });
     if (!save.ok) throw new Error();
@@ -749,7 +880,11 @@ describe('fake tidy-up', () => {
     expect(log.batches.find((b) => b.id === done.result.batches[0].batch_id)!.summary).toBe(`${carried} files moved`);
     const undo = await f.undo_preview(done.result.batches[0].batch_id);
     if (!undo.ok) throw new Error();
-    expect(undo.rows).toMatchObject([{ kind: 'folder', files: carried }]);
+    expect(undo.rows).toMatchObject([{ kind: 'folder', files: carried, name_text: 'Hard_Bounce, the whole folder', from_text: 'Hard_New', to_text: 'Hard_Bounce' }]);
+    // the job's numbers over the batches of the save, and the sums of its result
+    const steps = evs.filter((e) => e.type === 'MovesProgress');
+    expect(steps.map((e) => [e.job_done, e.job_total])).toEqual([[1, 1]]);  // the one rename is the one move asked
+    expect(done.result).toMatchObject({ moved: carried, undo_batch: done.result.batches[0].batch_id, undo_list: false });
     expect(undo.moving).toBe(carried);
   });
 
@@ -805,7 +940,8 @@ describe('fake tidy-up', () => {
     const after = await f.playlists();
     if (!after.ok) throw new Error();
     expect(after.version).not.toBe(pl.version);
-    expect(done.result).toEqual({ version: after.version, batches: [] });
+    expect(done.result).toEqual({ version: after.version, batches: [], moved: 0, moves_skipped: [], undo_batch: null,
+      undo_list: false, undo_blocked_text: 'Nothing left to undo' });
   });
 
   it('save checks folder names by the real rules and undo refuses a batch nobody recorded', async () => {
@@ -1145,5 +1281,82 @@ describe('freezeLine and a frozen replay', () => {
     r.start();
     r.cancel();
     expect(states).toEqual(['heading', null]);
+  });
+});
+
+describe('setup_status: the steps and the Spotify line', () => {
+  const status = async (scenario: string) => {
+    const r = await createFakeBridge(scenario, { speed: 50 }).setup_status();
+    if (!r.ok) throw new Error();
+    return r;
+  };
+  it('says the six steps in order while next_step names only the five', async () => {
+    const r = await status('setup:new');
+    expect(r.steps.map((x) => x.id)).toEqual(SETUP_STEPS);
+    expect(r.steps.map((x) => [x.id, x.done, x.reachable, x.blocked])).toEqual([
+      ['music', true, true, false], ['existing', true, true, false], ['tools', true, true, false], ['spotify', false, true, true],
+      ['downloads', false, false, true], ['playlists', false, false, true]]);
+    expect(r.steps[3]).toMatchObject({ blocked_text: "Connect Spotify, or choose I don't use Spotify.", continue_filled: false });
+    expect(r.next_step).toBe('spotify');
+  });
+  it('opens only the music folder while none is chosen, and says what is missing under Programs', async () => {
+    expect((await status('setup:music-new')).steps.filter((x) => x.reachable).map((x) => x.id)).toEqual(['music']);
+    expect((await status('setup:tools-missing')).steps.find((x) => x.id === 'tools'))
+      .toMatchObject({ done: false, blocked: true, blocked_text: 'Install the missing programs, then Check again.' });
+  });
+  it('says Your existing music done once a folder is watched or the step was skipped', async () => {
+    const f = createFakeBridge('setup_existing_empty', { speed: 50 });
+    const existing = async () => { const r = await f.setup_status(); if (!r.ok) throw new Error(); return r.steps[1]; };
+    expect(await existing()).toMatchObject({ done: false, continue_filled: false });
+    await f.setup_skip_import();
+    expect(await existing()).toMatchObject({ done: true, optional: true, continue_filled: true });
+  });
+  it('says the Reports panel headline and each Setup card frame as the engine does', async () => {
+    const r = await status('normal');
+    expect(r.reports_text).toMatch(/^(No reports yet|1 sync report|[\d,]+ sync reports)$/);
+    expect(r.steps.map((x) => [x.id, x.card_tone])).toEqual([['music', 'good'], ['existing', 'good'], ['tools', 'default'],  // normal watches an import folder
+      ['spotify', 'good'], ['downloads', 'default'], ['playlists', 'default']]);
+  });
+  it('refuses a Client ID with the engine\'s sentence', async () => {
+    expect(await createFakeBridge('normal', { speed: 50 }).setup_save_client_id('nope')).toMatchObject({ ok: false, kind: 'refused',
+      message: 'That does not look like a Client ID (32 letters and digits).' });
+  });
+  it('says where Spotify stands as downloads_view does, with the line for it', async () => {
+    for (const scenario of ['normal', 'setup:new', 'setup:no-qobuz']) {
+      const f = createFakeBridge(scenario, { speed: 50 });
+      const r = await f.setup_status(), d = await f.downloads_view();
+      if (!r.ok || !d.ok) throw new Error();
+      expect(r.spotify).toEqual(d.spotify);  // one source for the Spotify panel
+    }
+    const r = await status('normal');
+    expect(r.spotify_parts).toEqual([{ text: 'Connected as DJ One', strong: true }]);
+    expect((await status('setup:new')).spotify_parts).toEqual([{ text: 'Not set up. It needs a free Spotify app, once (about 2 minutes).', strong: false }]);
+  });
+  it('says the line to type under a missing program, once per command', async () => {
+    const t = await createFakeBridge('setup:tools-missing', { speed: 50 }).setup_check_tools();
+    if (!t.ok) throw new Error();
+    expect(t.programs.map((p) => [p.name, p.fix])).toEqual([['ffmpeg', 'brew install ffmpeg'], ['ffprobe', null], ['deno', null]]);
+    expect(t.hints).toEqual({ ffmpeg: 'brew install ffmpeg', ffprobe: 'brew install ffmpeg' });
+  });
+});
+
+describe('setup_status: the Settings list', () => {
+  const status = async (scenario: string) => {
+    const r = await createFakeBridge(scenario, { speed: 50 }).setup_status();
+    if (!r.ok) throw new Error();
+    return r;
+  };
+  it('says every row but the watched folders, with the page opening at Qobuz while nothing needs the user', async () => {
+    const r = await status('normal');
+    expect(r.rows.map((x) => x.id)).toEqual(['qobuz', 'youtube', 'soundcloud', 'spotify', 'youtube_music', 'music', 'upgrades',
+      'programs', 'about', 'reports']);
+    expect(r.rows.find((x) => x.id === 'spotify')).toEqual({ id: 'spotify', tone: 'good', line_text: 'connected as DJ One', card_tone: 'good' });
+    expect(r.rows.find((x) => x.id === 'music')).toMatchObject({ tone: 'good', line_text: '~/Music/Discjockey', card_tone: 'good' });
+    expect(r.rows.find((x) => x.id === 'about')).toMatchObject({ tone: null, line_text: '1.0.0 · up to date' });
+    expect(r.attention).toBe('qobuz');
+  });
+  it('opens at the first row that needs the user', async () => {
+    expect((await status('music_missing')).attention).toBe('music');
+    expect((await status('update_available')).rows.find((x) => x.id === 'about')?.line_text).toBe('1.0.0 · 1.1 is available');
   });
 });

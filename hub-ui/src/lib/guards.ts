@@ -70,3 +70,20 @@ export function unexcusedMarkers(file: string, found: string[]): string[] {
     return n === 0;
   });
 }
+
+/** Where a `.svelte` block edge carries a blank on the same line as its text: `{#if n} · {n} files{/if}`. Svelte 5
+ *  trims whitespace at the start and the end of a block's text, so the page shows "· 9 files" glued to the word before
+ *  (shots E-S2 `2026· 9 files`, third time). The blank belongs outside the block, or is written `{' '}` inside it
+ *  (`{#if n}{' '}· {n} files{/if}`). Returns each offending line, trimmed. A blank before a tag (`<b>`), or one that ends
+ *  its line, is markup layout and not flagged. */
+export function blockEdgeBlanks(src: string): string[] {
+  const out: string[] = [];
+  const markup = src.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');   // a comment in the script that names a block is no block
+  for (const line of markup.split('\n')) {
+    // the edge's own tag may hold braces (`{#each rows as { f } (f.id)}`): match to the last `}` that closes it
+    const starts = /\{(?:#(?:if|each|key|await)\b|:(?:else|then|catch)\b)(?:[^{}]|\{[^{}]*\})*\} +(?=[^\s<{]|\{[^#:/@])/;
+    const ends = /(?:[^\s>}]|\{[^{}]*\}) +\{(?:\/(?:if|each|key|await)|:(?:else|then|catch)\b)/;
+    if (starts.test(line) || ends.test(line)) out.push(line.trim());
+  }
+  return out;
+}

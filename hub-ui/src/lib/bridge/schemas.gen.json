@@ -2,7 +2,7 @@
   "$defs": {
     "AccountCheck": {
       "additionalProperties": false,
-      "description": "A login checked again.",
+      "description": "A YouTube or SoundCloud login checked again. Qobuz's check answers nothing of its own: its tone is the Qobuz state's (`downloads_view().downloads.qobuz.tone`) and a failure is the answer's problem.",
       "properties": {
         "kbps": {
           "anyOf": [
@@ -42,13 +42,23 @@
           ],
           "description": "What is wrong, else null.",
           "x-shown": true
+        },
+        "tone": {
+          "description": "The mark: `good` when it works, `warn` without Premium or Go+, else `problem`.",
+          "enum": [
+            "good",
+            "warn",
+            "problem"
+          ],
+          "x-shown": true
         }
       },
       "required": [
         "ok",
         "problem",
         "kbps",
-        "message"
+        "message",
+        "tone"
       ],
       "type": "object"
     },
@@ -102,6 +112,18 @@
           "$ref": "#/$defs/Service",
           "description": "The service.",
           "x-shown": true
+        },
+        "unreadable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoginOffer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the panel offers when Safari's cookies could not be read (Full Disk Access), else null.",
+          "x-shown": true
         }
       },
       "required": [
@@ -109,7 +131,8 @@
         "browser",
         "profile",
         "saved",
-        "check"
+        "check",
+        "unreadable"
       ],
       "type": "object"
     },
@@ -1162,8 +1185,20 @@
     },
     "AppUpdate": {
       "additionalProperties": false,
-      "description": "`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields); without `check` it never touches the network.",
+      "description": "`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and the three texts); without `check` it never touches the network.",
       "properties": {
+        "about_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The About row's state after the version (words.update_about): \"up to date\", \"1.8 is available\", or null without an answer.",
+          "x-shown": true
+        },
         "checked_at": {
           "anyOf": [
             {
@@ -1193,6 +1228,18 @@
           "description": "The newest version; only for `available`.",
           "x-shown": true
         },
+        "link_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The link's words (words.update_link): \"Discjockey 1.8 is available\" while `available` with `latest` and `url`, else null.",
+          "x-shown": true
+        },
         "message": {
           "anyOf": [
             {
@@ -1203,6 +1250,18 @@
             }
           ],
           "description": "Why a check that ran has no answer (a developer's version asks nobody; GitHub could not be reached); null otherwise.",
+          "x-shown": true
+        },
+        "panel_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The About panel's word for an app that is the newest (words.update_panel): \"Up to date\" while `up_to_date`, else null.",
           "x-shown": true
         },
         "ran_check": {
@@ -1239,7 +1298,10 @@
         "url",
         "ran_check",
         "checked_at",
-        "message"
+        "message",
+        "about_text",
+        "link_text",
+        "panel_text"
       ],
       "type": "object"
     },
@@ -2538,6 +2600,18 @@
           "description": "The batch's title.",
           "type": "string",
           "x-shown": true
+        },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the result's Undo is off: \"Nothing left to undo\" when no batch was kept (`batch_id` null); null when it may run.",
+          "x-shown": true
         }
       },
       "required": [
@@ -2546,7 +2620,8 @@
         "moved",
         "headline",
         "skipped",
-        "stopped"
+        "stopped",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -3217,7 +3292,7 @@
     },
     "ChangePreview": {
       "additionalProperties": false,
-      "description": "`preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error. Without it nothing is read: such a line is in `unknown`.",
+      "description": "`preview_playlist_change(lines, op, read_unread, files)`: what saving the playlist lines (or making the change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an error. Without it nothing is read: such a line is in `unknown`. `files` (the save's answer to the save question) changes nothing but the `tidy` part's `count_text`.",
       "properties": {
         "changed": {
           "anyOf": [
@@ -3673,8 +3748,20 @@
       "additionalProperties": false,
       "description": "The files this change would put in another folder.",
       "properties": {
+        "count_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"{n} files move from A to B.\" over the files the answer to the save question moves: with no `files` the default save (every offered rename as one route of its files, then the ticked rows no offered rename carries), else that answer; null when it moves nothing (`leave`).",
+          "x-shown": true
+        },
         "headline": {
-          "description": "\"{n} files would sit in a different folder\".",
+          "description": "\"{n} files would sit in a different folder\" over every row. Only a preview with no save question shows it: the save question's own heading follows the person's switches, so the window counts it itself, in the same words (`words.save_headline`, pinned by one case file).",
           "type": "string",
           "x-shown": true
         },
@@ -3704,7 +3791,8 @@
         "headline",
         "rows",
         "rekordbox",
-        "undo_note"
+        "undo_note",
+        "count_text"
       ],
       "type": "object"
     },
@@ -4989,6 +5077,14 @@
       "additionalProperties": false,
       "description": "One download tool in Settings → This Mac.",
       "properties": {
+        "name": {
+          "description": "The tool.",
+          "enum": [
+            "yt-dlp",
+            "streamrip"
+          ],
+          "x-shown": true
+        },
         "previous": {
           "anyOf": [
             {
@@ -5007,6 +5103,11 @@
             "built_in",
             "updated"
           ],
+          "x-shown": true
+        },
+        "value_text": {
+          "description": "The tool as the Programs card says it: \"2025.10.22 (updated)\", \"(built in)\" or \"not installed\" (words.tool_value).",
+          "type": "string",
           "x-shown": true
         },
         "version": {
@@ -5035,18 +5136,13 @@
         }
       },
       "required": [
+        "name",
         "version",
         "source",
         "waiting",
-        "previous"
+        "previous",
+        "value_text"
       ],
-      "type": "object"
-    },
-    "DownloadTools": {
-      "additionalProperties": {
-        "$ref": "#/$defs/DownloadTool"
-      },
-      "description": "The two download tools by name: `yt-dlp`, and `streamrip` (always `built_in` with null `waiting` and `previous`). Keyed by name because `yt-dlp` is no identifier.",
       "type": "object"
     },
     "DownloadsAccount": {
@@ -5077,6 +5173,65 @@
           "description": "The browser's name, null when not set up.",
           "x-shown": true
         },
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The panel card's frame: the state's `tone`, `default` for `none`.",
+          "x-shown": false
+        },
+        "compact_text": {
+          "description": "The state as Setup's compact card head says it; what the login gives while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "download_account": {
+          "description": "Downloads go through this login (`Settings.download_accounts`): false for a YouTube login kept only to read Liked music. The ladder lights its Premium rung from this.",
+          "type": "boolean",
+          "x-shown": false
+        },
+        "gain_caption_text": {
+          "description": "What the account lifts a stream's quality from (\"with Premium · about 130 without\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "gain_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"N of your tracks came from free streams at about 130 kbps.\"; null at zero.",
+          "x-shown": true
+        },
+        "gain_with_kbps": {
+          "description": "The stream quality through the account, in kbps (256).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "gain_without_kbps": {
+          "description": "The free stream's quality, in kbps (130).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "gain_without_share": {
+          "description": "The free stream's bar against the account's full one, in whole percent (51).",
+          "type": "integer",
+          "x-shown": false
+        },
+        "href_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HrefKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`limits` while paused or used up, else null.",
+          "x-shown": false
+        },
         "last_check": {
           "anyOf": [
             {
@@ -5087,6 +5242,16 @@
             }
           ],
           "description": "The last login check; null when never checked since it was saved.",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The source's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "plan_text": {
+          "description": "The plan's name: \"Premium\" (YouTube) or \"Go+\" (SoundCloud).",
+          "type": "string",
           "x-shown": true
         },
         "profile": {
@@ -5113,6 +5278,16 @@
           "description": "The profile's display name; null when it can't be read.",
           "x-shown": true
         },
+        "row_text": {
+          "description": "The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "sign_out_confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "The question before Sign out forgets the login.",
+          "x-shown": true
+        },
         "state": {
           "description": "`on`; `off` (not set up, or its last check found no login / failed); `no_premium` (YouTube: a free login, used only for Liked music); `unreadable` (macOS did not let Discjockey read the browser's login); `paused`; `used_up`.",
           "enum": [
@@ -5125,9 +5300,48 @@
           ],
           "x-shown": true
         },
+        "sub_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quieter line under the panel's headline; null without one.",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The state as the panel's headline.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/StateTone",
+          "description": "The state's mark.",
+          "x-shown": true
+        },
         "tracks": {
           "description": "The library's live lossy tracks this account brought in at about 256 kbps.",
           "type": "integer",
+          "x-shown": true
+        },
+        "unreadable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoginOffer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the panel offers while `state` is `unreadable` (macOS keeps the browser's login shut), else null.",
+          "x-shown": true
+        },
+        "works": {
+          "description": "The source downloads now or comes back by itself (`on`, `paused`, `used_up`).",
+          "type": "boolean",
           "x-shown": true
         }
       },
@@ -5138,14 +5352,53 @@
         "profile",
         "profile_name",
         "last_check",
-        "tracks"
+        "tracks",
+        "name",
+        "tone",
+        "card_tone",
+        "works",
+        "href_kind",
+        "row_text",
+        "compact_text",
+        "title_text",
+        "sub_text",
+        "gain_text",
+        "download_account",
+        "gain_caption_text",
+        "plan_text",
+        "gain_with_kbps",
+        "gain_without_kbps",
+        "gain_without_share",
+        "sign_out_confirm",
+        "unreadable"
       ],
       "type": "object"
     },
     "DownloadsView": {
       "additionalProperties": false,
-      "description": "The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download source's state and the library counted by rung. Without a music folder the library counts are zero.",
+      "description": "The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download source's state and words, the ladder and the library counted by rung. Without a music folder the library counts are zero.",
       "properties": {
+        "keychain_text": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The warning macOS's question comes with, by Chromium browser (`chrome`, `brave`, `edge`): \"macOS will ask about “Chrome Safe Storage” once. Click Always Allow.\" Only a browser macOS has not asked about yet has an entry: it asks at the first check of a saved login read from that browser, so a saved login with a check there takes its entry away. Safari and Firefox never have one.",
+          "type": "object",
+          "x-shown": true
+        },
+        "ladder": {
+          "description": "The four rungs, best first (`RungId` order).",
+          "items": {
+            "$ref": "#/$defs/LadderRung"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "ladder_text": {
+          "description": "The one line under the ladder: what this setup means.",
+          "type": "string",
+          "x-shown": true
+        },
         "library": {
           "$ref": "#/$defs/DownloadsViewLibrary",
           "description": "The library counted by rung.",
@@ -5171,7 +5424,10 @@
         "qobuz",
         "youtube",
         "soundcloud",
-        "library"
+        "library",
+        "ladder",
+        "ladder_text",
+        "keychain_text"
       ],
       "type": "object"
     },
@@ -5214,19 +5470,59 @@
           "description": "Lossless tracks (an artist's lossless original counts here).",
           "type": "integer",
           "x-shown": true
+        },
+        "total": {
+          "description": "Lossless, account and free tracks together.",
+          "type": "integer",
+          "x-shown": true
         }
       },
       "required": [
         "lossless",
         "account",
-        "free"
+        "free",
+        "total"
       ],
       "type": "object"
     },
     "DownloadsViewQobuz": {
       "additionalProperties": false,
-      "description": "The Qobuz rung of the ladder.",
+      "description": "The Qobuz rung of the ladder and its panel.",
       "properties": {
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The panel card's frame: the state's `tone`, `default` for `none`.",
+          "x-shown": false
+        },
+        "compact_text": {
+          "description": "The state as Setup's compact card head says it; what the login gives while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "gain_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"N of your tracks came from Qobuz.\"; null at zero.",
+          "x-shown": true
+        },
+        "href_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HrefKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`limits` while paused or used up, else null.",
+          "x-shown": false
+        },
         "last_check": {
           "anyOf": [
             {
@@ -5237,6 +5533,33 @@
             }
           ],
           "description": "The last login check; null when never checked since it was saved.",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The source's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "row_text": {
+          "description": "The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.",
+          "type": "string",
+          "x-shown": true
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Qobuz's tracks over all the library's live tracks, at most 1; null while the library is empty.",
+          "x-shown": true
+        },
+        "share_text": {
+          "description": "The stat card's label: \"lossless from Qobuz · of N\", or \"lossless from Qobuz · 16-bit AIFF\" while the library is empty.",
+          "type": "string",
           "x-shown": true
         },
         "state": {
@@ -5250,36 +5573,100 @@
           ],
           "x-shown": true
         },
+        "sub_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quieter line under the panel's headline; null without one.",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The state as the panel's headline.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/StateTone",
+          "description": "The state's mark.",
+          "x-shown": true
+        },
         "tracks": {
           "description": "Live tracks from Qobuz.",
           "type": "integer",
+          "x-shown": true
+        },
+        "works": {
+          "description": "The source downloads now or comes back by itself (`on`, `paused`, `used_up`).",
+          "type": "boolean",
           "x-shown": true
         }
       },
       "required": [
         "state",
         "last_check",
-        "tracks"
+        "tracks",
+        "name",
+        "tone",
+        "card_tone",
+        "works",
+        "href_kind",
+        "row_text",
+        "compact_text",
+        "title_text",
+        "sub_text",
+        "gain_text",
+        "share",
+        "share_text"
       ],
       "type": "object"
     },
     "DownloadsViewSpotify": {
       "additionalProperties": false,
-      "description": "Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`).",
+      "description": "Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same).",
       "properties": {
+        "app": {
+          "description": "The Spotify Client ID is saved: the panel offers its form while it is, and sends the person to Setup to make the Spotify app while it is not.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The panel card's frame: `good` connected, `default` left out, else `problem`.",
+          "x-shown": false
+        },
+        "note_text": {
+          "description": "The line under the headline (words.spotify_note): what Spotify is for, or, left out, how to bring it back.",
+          "type": "string",
+          "x-shown": true
+        },
+        "row_text": {
+          "description": "The state as Settings' row says it (words.spotify_row).",
+          "type": "string",
+          "x-shown": true
+        },
         "state": {
-          "description": "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).",
-          "enum": [
-            "connected",
-            "left_out",
-            "not_connected",
-            "not_set_up"
-          ],
+          "$ref": "#/$defs/SpotifyState",
+          "description": "Where Spotify stands.",
           "x-shown": true
         },
         "text": {
           "description": "The sentence for the state (words.SPOTIFY_STATE).",
           "type": "string",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The state as the panel's headline (words.spotify_title).",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/StateTone",
+          "description": "The state's mark: `good` connected, `none` left out, else `problem`.",
           "x-shown": true
         },
         "user": {
@@ -5297,8 +5684,14 @@
       },
       "required": [
         "state",
+        "app",
         "user",
-        "text"
+        "text",
+        "tone",
+        "card_tone",
+        "title_text",
+        "note_text",
+        "row_text"
       ],
       "type": "object"
     },
@@ -6353,10 +6746,25 @@
           },
           "type": "array",
           "x-shown": true
+        },
+        "menu": {
+          "description": "The browser menu: every browser and profile, the default browser first.",
+          "items": {
+            "$ref": "#/$defs/LoginChoice"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "offer": {
+          "$ref": "#/$defs/LoginOffer",
+          "description": "The login offered first: the first signed-in profile of a readable browser (default first, then by name); else the browsers looked in; all shut: the first.",
+          "x-shown": true
         }
       },
       "required": [
-        "browsers"
+        "browsers",
+        "offer",
+        "menu"
       ],
       "type": "object"
     },
@@ -6396,6 +6804,18 @@
       "additionalProperties": false,
       "description": "What `check_music_folder(path)` found; it changes nothing.",
       "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The question to ask when `needs_yes`, as the window asks it: closing the window (led by the other-files sentence when both hold) or the other files alone; null otherwise. `setup music`'s own question on the command line is a different, fixed one.",
+          "x-shown": true
+        },
         "exists": {
           "description": "Whether the folder is there.",
           "type": "boolean",
@@ -6413,6 +6833,17 @@
           "description": "What a usable folder holds; null when it is not usable.",
           "x-shown": true
         },
+        "line_text": {
+          "description": "The one line under the checked folder, in the engine's words: what a usable folder holds (`kind`), or `message` when it cannot be used. `setup music --dry-run` prints it as the page's headline.",
+          "type": "string",
+          "x-headline": true,
+          "x-shown": true
+        },
+        "line_tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The mark of that line: `good` (new, empty or a Discjockey library), `warn` (other files are in it), `problem` (cannot be used).",
+          "x-shown": true
+        },
         "message": {
           "anyOf": [
             {
@@ -6422,11 +6853,21 @@
               "type": "null"
             }
           ],
-          "description": "The refusal in plain words; null when usable.",
+          "description": "The refusal in plain words; given whenever `usable` is false, null when usable.",
+          "x-shown": true
+        },
+        "needs_yes": {
+          "description": "Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), or this process has another music folder open (setting it closes the window). A command line process has no folder open: there it is the other-files case only.",
+          "type": "boolean",
           "x-shown": true
         },
         "path": {
           "description": "The resolved folder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "path_text": {
+          "description": "`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other path whole.",
           "type": "string",
           "x-shown": true
         },
@@ -6450,11 +6891,16 @@
       },
       "required": [
         "path",
+        "path_text",
         "exists",
         "usable",
         "problem",
         "kind",
-        "message"
+        "message",
+        "line_text",
+        "line_tone",
+        "needs_yes",
+        "confirm"
       ],
       "type": "object"
     },
@@ -6753,6 +7199,10 @@
       ],
       "type": "object"
     },
+    "HrefKind": {
+      "const": "limits",
+      "description": "Where a state links to: `limits` (Download limits explains a pause or a used-up day and can lift it; the window builds `#/limits/<service>` from it)."
+    },
     "ImportFolderCheck": {
       "additionalProperties": false,
       "description": "What `check_import_folder(path)` found; it changes nothing.",
@@ -6919,6 +7369,109 @@
         "left",
         "stopped",
         "link_note"
+      ],
+      "type": "object"
+    },
+    "ImportStatus": {
+      "additionalProperties": false,
+      "description": "`import_status()`: the import card as data, for Settings' Watched folders, Setup's Your existing music and `import status`.",
+      "properties": {
+        "can_continue": {
+          "description": "\"Continue import\" is offered: files wait and no import runs.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The running import's job id (this window's or another process's: `stop` with it ends it); null while none runs.",
+          "x-shown": false
+        },
+        "mark_tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The colour of the card's mark: `good` when done, `problem` when failed, else `warn` (running, stopped; idle has no mark).",
+          "x-shown": true
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImportPhase"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The running import's phase; null while none runs.",
+          "x-shown": true
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The bar's fill, 0 to 1, while the phase counts files (`facts`, `tags`, `sound`); null for looking for files, linking, or no files in the phase.",
+          "x-shown": true
+        },
+        "state": {
+          "description": "`running` while an import job runs (in any process); else `stopped` (the user stopped one and files wait); else `done` or `failed` (this process's own last import ended well / with a message, not stopped: a command line process has none); else `idle`.",
+          "enum": [
+            "idle",
+            "running",
+            "stopped",
+            "done",
+            "failed"
+          ],
+          "x-shown": true
+        },
+        "state_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The card's line for its state (\"Reading tags · 340 of 1,500\", \"Import stopped with 12 files to go. It carries on where it stopped.\", \"Imported 1,240 files.\", a failure's message); null when idle.",
+          "x-shown": true
+        },
+        "stopping": {
+          "description": "A stop was asked and the running import has not ended yet (its current step finishes first); false while none runs.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "`good` when done, `problem` when failed, else `default`.",
+          "x-shown": true
+        },
+        "waiting": {
+          "description": "The files an import would work through now.",
+          "type": "integer",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "state",
+        "job_id",
+        "stopping",
+        "phase",
+        "state_text",
+        "share",
+        "waiting",
+        "can_continue",
+        "tone",
+        "mark_tone"
       ],
       "type": "object"
     },
@@ -7379,6 +7932,104 @@
         "keep",
         "moves",
         "words"
+      ],
+      "type": "object"
+    },
+    "LadderChip": {
+      "additionalProperties": false,
+      "description": "An account's chip on the ladder's Premium rung.",
+      "properties": {
+        "href_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HrefKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`limits` while the account is paused or used up, else null.",
+          "x-shown": false
+        },
+        "label_text": {
+          "description": "The chip's state in words, for screen readers and its tooltip.",
+          "type": "string",
+          "x-shown": true
+        },
+        "service": {
+          "description": "Which account.",
+          "enum": [
+            "youtube",
+            "soundcloud"
+          ],
+          "x-shown": true
+        },
+        "state": {
+          "description": "The account's state as downloads see it: `off` for a login that is no download account (`DownloadsAccount.download_account` false), whatever its login says.",
+          "enum": [
+            "on",
+            "off",
+            "no_premium",
+            "unreadable",
+            "paused",
+            "used_up"
+          ],
+          "x-shown": false
+        },
+        "tone": {
+          "$ref": "#/$defs/StateTone",
+          "description": "The chip's mark: `good` (signed in), `warn` (no Premium confirmed, paused, used up), `none` (nothing).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "service",
+        "state",
+        "tone",
+        "label_text",
+        "href_kind"
+      ],
+      "type": "object"
+    },
+    "LadderRung": {
+      "additionalProperties": false,
+      "description": "One rung of the source ladder.",
+      "properties": {
+        "chips": {
+          "description": "The two account chips on the Premium rung, none on the others.",
+          "items": {
+            "$ref": "#/$defs/LadderChip"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "compact_text": {
+          "description": "The same line in the compact ladder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "lit": {
+          "description": "The rung is there: Qobuz signed in (also paused or used up: it comes back by itself); the artist's own file and free streams always; Premium streams when a download account works.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "rung": {
+          "$ref": "#/$defs/RungId",
+          "description": "Which rung.",
+          "x-shown": false
+        },
+        "text": {
+          "description": "The line under the rung's name in the full ladder.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "rung",
+        "lit",
+        "text",
+        "compact_text",
+        "chips"
       ],
       "type": "object"
     },
@@ -8524,6 +9175,203 @@
       ],
       "type": "object"
     },
+    "LoginChoice": {
+      "additionalProperties": false,
+      "description": "One row of the \"Use another browser\" menu: a browser and one of its profiles.",
+      "properties": {
+        "browser": {
+          "$ref": "#/$defs/Browser",
+          "description": "The browser.",
+          "x-shown": false
+        },
+        "browser_name": {
+          "description": "Its name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "good": {
+          "description": "The row holds a login.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "key": {
+          "description": "`<browser>:<profile id or #index>`, unique in the menu.",
+          "type": "string",
+          "x-shown": false
+        },
+        "label": {
+          "description": "The browser, with the profile's name when it has several.",
+          "type": "string",
+          "x-shown": true
+        },
+        "no_access": {
+          "description": "macOS keeps this browser's logins shut.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The mark: `needs Full Disk Access`, `signed in`, `default browser`; else null.",
+          "x-shown": true
+        },
+        "offer": {
+          "$ref": "#/$defs/LoginOffer",
+          "description": "What the panel offers when this row is picked.",
+          "x-shown": true
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's folder; null: the default one.",
+          "x-shown": false
+        },
+        "profile_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's display name; only when the browser has several.",
+          "x-shown": true
+        },
+        "signed_in": {
+          "description": "The profile holds a login (never for a browser macOS keeps shut).",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "note_text",
+        "good",
+        "browser",
+        "browser_name",
+        "profile",
+        "profile_name",
+        "signed_in",
+        "no_access",
+        "offer"
+      ],
+      "type": "object"
+    },
+    "LoginOffer": {
+      "additionalProperties": false,
+      "description": "The login an account panel offers, with its words.",
+      "properties": {
+        "browser": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Browser"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The browser offered; null when no browser on this Mac can be read.",
+          "x-shown": false
+        },
+        "browser_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The browser's name, null with `browser`.",
+          "x-shown": true
+        },
+        "hint_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quieter line: what Use it does (`found`: it checks one song), what Sign in does (`none`), what to do about a shut login (`unreadable`); null for a `none` offer without a browser name.",
+          "x-shown": true
+        },
+        "kind": {
+          "$ref": "#/$defs/OfferKind",
+          "description": "`found`, `none` (no login in `searched`; `browser` is null when no browser on this Mac can be read) or `unreadable`.",
+          "x-shown": false
+        },
+        "needs_full_disk_access": {
+          "description": "macOS keeps Safari's logins shut (`unreadable`, Safari): only the person can give Discjockey Full Disk Access, so the panel's button opens System Settings.",
+          "type": "boolean",
+          "x-shown": false
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's folder; null: the default one.",
+          "x-shown": false
+        },
+        "profile_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile's display name; only when the browser has more than one.",
+          "x-shown": true
+        },
+        "searched": {
+          "description": "The browsers looked in (a `none` offer); one name for a browser picked by hand.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "text": {
+          "description": "The sentence: \"Found your YouTube login in Chrome (DJ).\", \"No YouTube login in Chrome, Firefox or Safari.\" or what macOS refused.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "kind",
+        "browser",
+        "browser_name",
+        "profile",
+        "profile_name",
+        "searched",
+        "text",
+        "hint_text",
+        "needs_full_disk_access"
+      ],
+      "type": "object"
+    },
     "MarkTone": {
       "description": "The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose mark has no other colour, so the window passes it to the mark as sent.",
       "enum": [
@@ -9449,6 +10297,23 @@
           "type": "string",
           "x-shown": true
         },
+        "blocked": {
+          "description": "No move of the batch can go back: the Undo button is off (`undoable` is 0).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Undo is off (\"Nothing left to undo\"); null when it may run.",
+          "x-shown": true
+        },
         "id": {
           "description": "The batch's id.",
           "type": "integer",
@@ -9474,6 +10339,11 @@
           "type": "string",
           "x-shown": true
         },
+        "undo_text": {
+          "description": "What the row says beside its time: `summary`, or \"Nothing left to undo\" when `blocked`.",
+          "type": "string",
+          "x-shown": true
+        },
         "undoable": {
           "description": "How many moves an undo could still make today; 0: the Undo button reads \"Nothing left to undo\".",
           "type": "integer",
@@ -9490,17 +10360,26 @@
           ],
           "description": "The id of the latest undo of it, else null.",
           "x-shown": false
+        },
+        "when_text": {
+          "description": "`at` in few words: \"Today 21:47\", \"Yesterday 21:47\", else \"Mon 13 Oct\" (with the year when it is not this year's).",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "id",
         "at",
+        "when_text",
         "title",
         "moved",
         "skipped",
         "undoable",
         "undone_by",
-        "summary"
+        "summary",
+        "undo_text",
+        "blocked",
+        "blocked_text"
       ],
       "type": "object"
     },
@@ -9609,6 +10488,18 @@
           "description": "The batch's title.",
           "type": "string",
           "x-shown": true
+        },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the result's Undo is off: \"Nothing left to undo\" when no batch was kept (`batch_id` null); null when it may run.",
+          "x-shown": true
         }
       },
       "required": [
@@ -9617,7 +10508,8 @@
         "moved",
         "headline",
         "skipped",
-        "stopped"
+        "stopped",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -9627,6 +10519,11 @@
       "properties": {
         "batch_id": {
           "description": "The batch the undo is of, `moves:<n>`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "confirm_text": {
+          "description": "The confirm button: \"Move 2 files back\" over `moving`.",
           "type": "string",
           "x-shown": true
         },
@@ -9648,6 +10545,18 @@
         "nothing_left": {
           "description": "No row can go back: the page offers no Undo.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "nothing_left_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"Nothing left to undo\" when no row can go back (`nothing_left`), else null.",
           "x-shown": true
         },
         "rows": {
@@ -9691,6 +10600,8 @@
         "nothing_left",
         "going_text",
         "going",
+        "nothing_left_text",
+        "confirm_text",
         "skipped"
       ],
       "type": "object"
@@ -9755,6 +10666,23 @@
           "description": "The bound or missing folder; null while none is chosen.",
           "x-shown": true
         },
+        "path_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other path whole; null while `path` is null.",
+          "x-shown": true
+        },
+        "ready": {
+          "description": "The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page shows the folder instead of the chooser.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "state": {
           "$ref": "#/$defs/MusicState",
           "description": "Where the folder stands.",
@@ -9764,14 +10692,30 @@
           "description": "The default to offer (`~/Music/Discjockey`).",
           "type": "string",
           "x-shown": true
+        },
+        "suggested_text": {
+          "description": "`suggested` as the page says it (words.short_path): the first screen shows it before any folder is checked.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "state",
         "path",
-        "suggested"
+        "path_text",
+        "suggested",
+        "suggested_text",
+        "ready"
       ],
       "type": "object"
+    },
+    "OfferKind": {
+      "description": "What the account panel offers first: `found` (a profile holds a login), `none` (no login in the browsers looked in), `unreadable` (macOS keeps the browser's logins shut).",
+      "enum": [
+        "found",
+        "none",
+        "unreadable"
+      ]
     },
     "OpResult": {
       "additionalProperties": false,
@@ -12490,7 +13434,40 @@
     },
     "RemovalPreview": {
       "additionalProperties": false,
-      "description": "`removal_preview(folder_id)`, and the result of `remove_watched_folder` (job `folders`).",
+      "description": "`removal_preview(folder_id)`: what removing the folder takes away, and the question before it.",
+      "properties": {
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "The question the window asks (`removal_title`, `removal_body`: the folder's short path leads the body when another watched folder has the same name), tone `danger`.",
+          "x-shown": true
+        },
+        "files": {
+          "description": "The folder's file count.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The folder's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "redownload": {
+          "description": "The playlist songs whose only file is there (they download again at the next sync).",
+          "type": "integer",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "name",
+        "files",
+        "redownload",
+        "confirm"
+      ],
+      "type": "object"
+    },
+    "RemovedFolder": {
+      "additionalProperties": false,
+      "description": "The result of `remove_watched_folder` (job `folders`): what it took away.",
       "properties": {
         "files": {
           "description": "The folder's file count.",
@@ -12529,8 +13506,18 @@
           "type": "integer",
           "x-shown": true
         },
+        "files_text": {
+          "description": "`files` as the folder's row says it (words.files_count): \"1 file\", \"1,240 files\".",
+          "type": "string",
+          "x-shown": true
+        },
         "from": {
           "description": "The playlist folder's old name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "name_text": {
+          "description": "The folder's row name: \"{from}, the whole folder\" (an undo's folder row says it the same way).",
           "type": "string",
           "x-shown": true
         },
@@ -12566,10 +13553,12 @@
         "from",
         "to",
         "files",
+        "files_text",
         "offered",
         "why_not",
         "option",
-        "detail"
+        "detail",
+        "name_text"
       ],
       "type": "object"
     },
@@ -13345,6 +14334,15 @@
       ],
       "type": "object"
     },
+    "RungId": {
+      "description": "The source ladder's rungs, best first: Qobuz, the artist's own file, Premium streams (YouTube Premium or SoundCloud Go+), free streams. The window keeps their fixed names, badges and colours by this id.",
+      "enum": [
+        "qobuz",
+        "own",
+        "premium",
+        "free"
+      ]
+    },
     "Runs": {
       "additionalProperties": false,
       "description": "The run history.",
@@ -13576,6 +14574,19 @@
           "type": "array",
           "x-shown": true
         },
+        "moved": {
+          "description": "The files moved over all the `batches`.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "moves_skipped": {
+          "description": "The moves not made in every batch, in batch order (the `skipped` above are the ones left out before it ran).",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "new_since_plan": {
           "description": "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when there are none.",
           "items": {
@@ -13592,6 +14603,35 @@
           "type": "array",
           "x-shown": true
         },
+        "undo_batch": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one batch Undo goes to when exactly one batch moved files, else null.",
+          "x-shown": false
+        },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Undo is off: \"Nothing left to undo\" when no batch moved files (`undo_batch` null and `undo_list` false); null when it may run.",
+          "x-shown": true
+        },
+        "undo_list": {
+          "description": "More than one batch moved files: Undo opens Recent moves.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "version": {
           "description": "The playlists' new version.",
           "type": "string",
@@ -13600,7 +14640,12 @@
       },
       "required": [
         "version",
-        "batches"
+        "batches",
+        "moved",
+        "moves_skipped",
+        "undo_batch",
+        "undo_list",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -13616,6 +14661,19 @@
           "type": "array",
           "x-shown": true
         },
+        "moved": {
+          "description": "The files moved over all the `batches`.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "moves_skipped": {
+          "description": "The moves not made in every batch, in batch order (the `skipped` above are the ones left out before it ran).",
+          "items": {
+            "$ref": "#/$defs/SkippedMove"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "new_since_plan": {
           "description": "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when there are none.",
           "items": {
@@ -13632,6 +14690,35 @@
           "type": "array",
           "x-shown": true
         },
+        "undo_batch": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The one batch Undo goes to when exactly one batch moved files, else null.",
+          "x-shown": false
+        },
+        "undo_blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Undo is off: \"Nothing left to undo\" when no batch moved files (`undo_batch` null and `undo_list` false); null when it may run.",
+          "x-shown": true
+        },
+        "undo_list": {
+          "description": "More than one batch moved files: Undo opens Recent moves.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "version": {
           "description": "The playlists' new version.",
           "type": "string",
@@ -13640,7 +14727,12 @@
       },
       "required": [
         "version",
-        "batches"
+        "batches",
+        "moved",
+        "moves_skipped",
+        "undo_batch",
+        "undo_list",
+        "undo_blocked_text"
       ],
       "type": "object"
     },
@@ -14086,6 +15178,62 @@
       ],
       "type": "object"
     },
+    "SettingsRowId": {
+      "description": "The Settings list's rows, in order.",
+      "enum": [
+        "qobuz",
+        "youtube",
+        "soundcloud",
+        "spotify",
+        "youtube_music",
+        "music",
+        "folders",
+        "upgrades",
+        "programs",
+        "about",
+        "reports"
+      ]
+    },
+    "SettingsRowLine": {
+      "additionalProperties": false,
+      "description": "One row of the Settings list: its mark, its line and the colour of its panel's card.",
+      "properties": {
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The colour of the row's panel card; `default` where the panel has no state card.",
+          "x-shown": false
+        },
+        "id": {
+          "$ref": "#/$defs/SettingsRowId",
+          "description": "The row.",
+          "x-shown": true
+        },
+        "line_text": {
+          "description": "The one line the row says about its state (words.settings_row_line).",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateTone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The row's mark; `none` is the dashed ring of something not set up; null: the row has no mark (About, Reports, a running import).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "id",
+        "tone",
+        "line_text",
+        "card_tone"
+      ],
+      "type": "object"
+    },
     "SettingsView": {
       "additionalProperties": false,
       "description": "`settings show`: what Settings holds, in the window's words where it has them. It needs no music folder (the settings file is the support folder's). A file that cannot be read is `config_invalid`.",
@@ -14203,6 +15351,11 @@
           "description": "The YouTube and SoundCloud accounts.",
           "x-shown": true
         },
+        "attention": {
+          "$ref": "#/$defs/SettingsRowId",
+          "description": "The row `#/settings` opens: the first row (not `folders`) whose mark is `problem` or `warn`, else `qobuz`.",
+          "x-shown": true
+        },
         "auto_upgrade": {
           "description": "\"Upgrade automatically when I sync\" (Settings, Setup's Downloads step): on by default; false too when settings.json can't be read.",
           "type": "boolean",
@@ -14272,8 +15425,31 @@
           "type": "boolean",
           "x-shown": true
         },
+        "reports_text": {
+          "description": "The Reports panel's headline (words.reports_text): \"No reports yet\", \"1 sync report\", \"1,240 sync reports\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "rows": {
+          "description": "The Settings list's rows in order, each with its mark and line. `folders` is not among them: its line counts a running import live (`watched_folders`).",
+          "items": {
+            "$ref": "#/$defs/SettingsRowLine"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "spotify": {
+          "$ref": "#/$defs/DownloadsViewSpotify",
+          "description": "Spotify's state with its words, marks and buttons' facts, from the same read as `spotify_app`, `spotify_login` and `spotify_user`: the Spotify panel of Settings reads it all from here (`downloads_view` says the same).",
+          "x-shown": true
+        },
         "spotify_app": {
           "description": "The Spotify Client ID is saved.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "spotify_can_skip": {
+          "description": "\"I don't use Spotify\" is offered: Spotify is not connected and was not left out already.",
           "type": "boolean",
           "x-shown": true
         },
@@ -14282,9 +15458,22 @@
           "type": "boolean",
           "x-shown": true
         },
+        "spotify_parts": {
+          "description": "Setup's Spotify line (words.setup_spotify_parts): the state in words, its first words strong where the line leads with them.",
+          "items": {
+            "$ref": "#/$defs/TextPart"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "spotify_skipped": {
-          "description": "\"I don't use Spotify\": the Spotify step counts as done; connecting Spotify clears it.",
+          "description": "\"I don't use Spotify\": the choice itself (connecting Spotify clears it). The step counts as done only while `spotify.state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "spotify_tone": {
+          "$ref": "#/$defs/StateTone",
+          "description": "The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step still to do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.",
           "x-shown": true
         },
         "spotify_user": {
@@ -14297,6 +15486,14 @@
             }
           ],
           "description": "The Spotify account's display name saved at login; null when not connected or not known.",
+          "x-shown": true
+        },
+        "steps": {
+          "description": "Setup's six steps in `SETUP_STEPS` order, each with where it stands. `next_step` and `complete` stay the five required ones.",
+          "items": {
+            "$ref": "#/$defs/SetupStepRow"
+          },
+          "type": "array",
           "x-shown": true
         },
         "tools": {
@@ -14334,7 +15531,15 @@
         "import_skipped",
         "qobuz_last_check",
         "spotify_user",
-        "accounts"
+        "accounts",
+        "rows",
+        "attention",
+        "steps",
+        "spotify_tone",
+        "spotify_can_skip",
+        "spotify_parts",
+        "spotify",
+        "reports_text"
       ],
       "type": "object"
     },
@@ -14404,6 +15609,11 @@
       "additionalProperties": false,
       "description": "YouTube Music's Liked music.",
       "properties": {
+        "can_add": {
+          "description": "\"Add Liked music to my playlists\" is offered: the choice is on and no Liked music line is listed yet.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "can_turn_on": {
           "description": "A YouTube account is set up.",
           "type": "boolean",
@@ -14418,12 +15628,25 @@
           "description": "A Liked music line is in playlists.txt, switched on or off.",
           "type": "boolean",
           "x-shown": true
+        },
+        "on": {
+          "description": "The Liked music switch as shown: `liked_music` and `can_turn_on`.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "sub_text": {
+          "description": "The switch's second line (words.liked_music_sub): what it uses, or why it can't be turned on.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "liked_music",
         "can_turn_on",
-        "listed"
+        "listed",
+        "on",
+        "can_add",
+        "sub_text"
       ],
       "type": "object"
     },
@@ -14437,20 +15660,122 @@
         "playlists"
       ]
     },
-    "SetupTools": {
+    "SetupStepId": {
+      "description": "Setup's six steps, in order: the five required ones (`SetupStep`) and \"Your existing music\", which is never required.",
+      "enum": [
+        "music",
+        "existing",
+        "tools",
+        "spotify",
+        "downloads",
+        "playlists"
+      ]
+    },
+    "SetupStepRow": {
       "additionalProperties": false,
-      "description": "What `setup_check_tools()` found, and the download tools of Settings → This Mac.",
+      "description": "One step of Setup: where it stands and what its Continue button does.",
       "properties": {
-        "download_tools": {
+        "blocked": {
+          "description": "Continue is off on this step; `blocked_text` says why.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "blocked_text": {
           "anyOf": [
             {
-              "$ref": "#/$defs/DownloadTools"
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "description": "The download tools; null when reading them failed unexpectedly (`download_tools_problem` says so).",
+          "description": "Why Continue is off (words.setup_step_blocked), null when it is not.",
+          "x-shown": true
+        },
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The frame of the step's card: `good` once the thing itself is set up (the music folder is there, an import folder is watched, Spotify is connected), else `default`: a step still to do is not wrong, so Setup's Spotify card stays `default` where Settings' is `problem` (words skipped or left out do not count as set up).",
+          "x-shown": true
+        },
+        "continue_filled": {
+          "description": "Continue is the screen's filled button: not blocked and, on an optional step, done (before that its own main action is the filled one).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "done": {
+          "description": "The step is done.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "id": {
+          "$ref": "#/$defs/SetupStepId",
+          "description": "The step.",
+          "x-shown": true
+        },
+        "optional": {
+          "description": "The step is never required: \"Your existing music\" never blocks Continue and never locks a later step.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "reachable": {
+          "description": "The strip can open the step: with no music folder only the first step; then every step up to the first required one not done, and \"Your existing music\" always.",
+          "type": "boolean",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "id",
+        "done",
+        "reachable",
+        "optional",
+        "blocked",
+        "blocked_text",
+        "continue_filled",
+        "card_tone"
+      ],
+      "type": "object"
+    },
+    "SetupTools": {
+      "additionalProperties": false,
+      "description": "What `setup_check_tools()` found, and the download tools of Settings → This Mac.",
+      "properties": {
+        "back_confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The question before Go back puts the earlier yt-dlp in place. Null when there is nothing to go back to, and while a yt-dlp waits for a reopen: Go back would only cancel that one, so the person reopens first.",
+          "x-shown": true
+        },
+        "back_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Go back link's words (words.tools_back_text): \"Go back to yt-dlp 2025.1\"; null when Go back is not offered (views.tools_back).",
+          "x-shown": true
+        },
+        "download_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DownloadTool"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The download tools in order: `yt-dlp`, then `streamrip` (always `built_in` with null `waiting` and `previous`); null when reading them failed unexpectedly (`download_tools_problem` says so).",
           "x-shown": true
         },
         "download_tools_problem": {
@@ -14462,7 +15787,19 @@
               "type": "null"
             }
           ],
-          "description": "A plain sentence when `download_tools` is null, else null.",
+          "description": "A plain sentence exactly when `download_tools` is null, else null.",
+          "x-shown": true
+        },
+        "fix_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What to do with the Terminal lines under the missing programs (words.TOOLS_FIX_TEXT): paste them, press Return, check again; null while none is missing.",
           "x-shown": true
         },
         "hints": {
@@ -14481,10 +15818,64 @@
           "type": "array",
           "x-shown": true
         },
+        "needs_reopen": {
+          "description": "A yt-dlp update or step back waits for Discjockey to be opened again (yt-dlp's `waiting` is set).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "programs": {
+          "description": "The programs in order: ffmpeg, ffprobe, deno.",
+          "items": {
+            "$ref": "#/$defs/ToolRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "redirect_uri": {
           "description": "The Spotify redirect address to enter in the Spotify app.",
           "type": "string",
           "x-shown": false
+        },
+        "reopen_quit_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The same once Quit was pressed: \"Open Discjockey again to start using yt-dlp X.\"; null while nothing waits.",
+          "x-shown": true
+        },
+        "reopen_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"Quit Discjockey and open it again to start using yt-dlp X.\"; null while nothing waits (words.reopen_text).",
+          "x-shown": true
+        },
+        "reopen_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The title of the card that says so (words.REOPEN_TITLE); null while nothing waits.",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The programs' mark as a whole (views.tools_tone): `problem` while any is missing, else `good`; Settings' Programs row says the same.",
+          "x-shown": true
         },
         "tools": {
           "$ref": "#/$defs/SetupToolsTools",
@@ -14494,11 +15885,20 @@
       },
       "required": [
         "tools",
+        "programs",
+        "tone",
+        "fix_text",
         "missing",
         "hints",
         "redirect_uri",
         "download_tools",
-        "download_tools_problem"
+        "download_tools_problem",
+        "needs_reopen",
+        "reopen_title",
+        "reopen_text",
+        "reopen_quit_text",
+        "back_text",
+        "back_confirm"
       ],
       "type": "object"
     },
@@ -14778,6 +16178,11 @@
           "description": "Where it would have gone.",
           "type": "string",
           "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "`problem` for `failed`, else `warn`.",
+          "x-shown": true
         }
       },
       "required": [
@@ -14785,6 +16190,7 @@
         "from",
         "to",
         "reason",
+        "tone",
         "text"
       ],
       "type": "object"
@@ -14909,6 +16315,24 @@
         "user"
       ],
       "type": "object"
+    },
+    "SpotifyState": {
+      "description": "Where Spotify stands: `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).",
+      "enum": [
+        "connected",
+        "left_out",
+        "not_connected",
+        "not_set_up"
+      ]
+    },
+    "StateTone": {
+      "description": "The colour of a state's mark when `none` (no mark) is one of them: `good`, `warn`, `problem` or `none`. A subset of `Tone` for the marks of an account, a ladder chip, a Settings row and Spotify, so the window draws only what the engine sends.",
+      "enum": [
+        "good",
+        "warn",
+        "problem",
+        "none"
+      ]
     },
     "Status": {
       "description": "What the sound check made of a file.",
@@ -16186,6 +17610,14 @@
       ],
       "type": "object"
     },
+    "TidyGroup": {
+      "description": "Which group of the tidy list a row is in: `main` (moves by default), `yours` (the person put it there) or `skipped` (can't be moved).",
+      "enum": [
+        "main",
+        "yours",
+        "skipped"
+      ]
+    },
     "TidyItem": {
       "additionalProperties": false,
       "description": "One file of a tidy-up's plan (`tidy_preview` with a selection): what `tidy run --plan` holds a file against.",
@@ -16242,7 +17674,24 @@
       "additionalProperties": false,
       "description": "`tidy_preview()`: every file the playlist order puts somewhere else (\"Tidy up files\").",
       "properties": {
+        "count_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"{n} files move from A to B.\" over the files this answer moves: the rows ticked by default, with a selection the chosen rows that can move; null when none moves.",
+          "x-shown": true
+        },
         "empty": {
+          "description": "True exactly when `empty_text` is set.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "empty_text": {
           "anyOf": [
             {
               "type": "string"
@@ -16291,6 +17740,11 @@
           "type": "array",
           "x-shown": true
         },
+        "tickable": {
+          "description": "How many of the `rows` can be ticked (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
         "ticked": {
           "description": "How many rows are ticked by default.",
           "type": "integer",
@@ -16317,9 +17771,12 @@
       "required": [
         "rows",
         "ticked",
+        "tickable",
+        "count_text",
         "rekordbox",
         "undo_note",
         "empty",
+        "empty_text",
         "yours"
       ],
       "type": "object"
@@ -16328,7 +17785,24 @@
       "additionalProperties": false,
       "description": "`tidy run --dry-run`: with files chosen (`--all`, `--with-yours` or named files) the chosen rows and their plan, and the id `--plan` runs it by; with none, the whole list and the dry runs to say next (no plan).",
       "properties": {
+        "count_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"{n} files move from A to B.\" over the files this answer moves: the rows ticked by default, with a selection the chosen rows that can move; null when none moves.",
+          "x-shown": true
+        },
         "empty": {
+          "description": "True exactly when `empty_text` is set.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "empty_text": {
           "anyOf": [
             {
               "type": "string"
@@ -16382,6 +17856,11 @@
           "type": "array",
           "x-shown": true
         },
+        "tickable": {
+          "description": "How many of the `rows` can be ticked (those with no `skip`).",
+          "type": "integer",
+          "x-shown": true
+        },
         "ticked": {
           "description": "How many rows are ticked by default.",
           "type": "integer",
@@ -16408,9 +17887,12 @@
       "required": [
         "rows",
         "ticked",
+        "tickable",
+        "count_text",
         "rekordbox",
         "undo_note",
         "empty",
+        "empty_text",
         "yours"
       ],
       "type": "object"
@@ -16496,6 +17978,16 @@
           "description": "The snapshot path the page sends back to `tidy_up` and `save_playlists`.",
           "type": "string",
           "x-shown": false
+        },
+        "from_text": {
+          "description": "`from` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "group": {
+          "$ref": "#/$defs/TidyGroup",
+          "description": "The group of the list it is in: `skipped` when `skip` is set, else `yours` when `yours`, else `main`.",
+          "x-shown": true
         },
         "hidden": {
           "description": "Whether the user hid the song.",
@@ -16616,6 +18108,11 @@
           "type": "string",
           "x-shown": true
         },
+        "to_text": {
+          "description": "`to` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
+        },
         "track_id": {
           "description": "The song's id.",
           "type": "string",
@@ -16656,10 +18153,13 @@
         "file_id",
         "from",
         "to",
+        "from_text",
+        "to_text",
         "from_path",
         "placed_by",
         "ticked",
         "yours",
+        "group",
         "skip",
         "by_rename"
       ],
@@ -17703,6 +19203,62 @@
         "primary"
       ]
     },
+    "ToolRow": {
+      "additionalProperties": false,
+      "description": "One program Discjockey needs from this Mac.",
+      "properties": {
+        "fix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Terminal line under a missing program, once per command (views.tool_fixes): `brew install ffmpeg` only under ffmpeg while ffmpeg and ffprobe are both missing, under ffprobe when only it is; null when the program is found.",
+          "x-shown": true
+        },
+        "found": {
+          "description": "The program is found.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "line_text": {
+          "description": "Setup's line for it: `purpose_text`, with \"missing · \" in front while it isn't found (words.tool_line).",
+          "type": "string",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The program.",
+          "enum": [
+            "ffmpeg",
+            "ffprobe",
+            "deno"
+          ],
+          "x-shown": true
+        },
+        "purpose_text": {
+          "description": "What it does for Discjockey (words.tool_purpose).",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The program's mark: `good` found, `problem` missing (views.tool_rows).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "name",
+        "found",
+        "tone",
+        "purpose_text",
+        "line_text",
+        "fix"
+      ],
+      "type": "object"
+    },
     "ToolsChange": {
       "additionalProperties": false,
       "description": "The result of `update_tools` and `rollback_tools`: the version the next start uses before and after.",
@@ -17737,6 +19293,14 @@
           "type": "object",
           "x-shown": true
         },
+        "lines_text": {
+          "description": "The outcome, one line per tool: \"yt-dlp 2025.1 → 2025.2\", or \"yt-dlp 2025.2 (already the newest)\" (words.tools_change_lines).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "restart": {
           "description": "True when that is not the version this window runs: ask to reopen, then `quit()`.",
           "type": "boolean",
@@ -17746,7 +19310,8 @@
       "required": [
         "before",
         "after",
-        "restart"
+        "restart",
+        "lines_text"
       ],
       "type": "object"
     },
@@ -19016,6 +20581,11 @@
           "type": "integer",
           "x-shown": false
         },
+        "confirm_text": {
+          "description": "The confirm button: \"Move 2 files back\" over `moving`.",
+          "type": "string",
+          "x-shown": true
+        },
         "going": {
           "description": "How many rows go back (those with no `skip`).",
           "type": "integer",
@@ -19034,6 +20604,18 @@
         "nothing_left": {
           "description": "No row can go back: the page offers no Undo.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "nothing_left_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"Nothing left to undo\" when no row can go back (`nothing_left`), else null.",
           "x-shown": true
         },
         "rows": {
@@ -19077,6 +20659,8 @@
         "nothing_left",
         "going_text",
         "going",
+        "nothing_left_text",
+        "confirm_text",
         "skipped"
       ],
       "type": "object"
@@ -19285,6 +20869,11 @@
           "type": "string",
           "x-shown": true
         },
+        "from_text": {
+          "description": "`from` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
+        },
         "kind": {
           "description": "`folder`: a folder rename going back.",
           "enum": [
@@ -19295,6 +20884,11 @@
         },
         "label": {
           "description": "The file's or folder's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "name_text": {
+          "description": "The row's name: a folder row \"{label}, the whole folder\", a file row its label.",
           "type": "string",
           "x-shown": true
         },
@@ -19314,6 +20908,11 @@
           "description": "Where it goes back to.",
           "type": "string",
           "x-shown": true
+        },
+        "to_text": {
+          "description": "`to` as the page says it: \"Library\" for `\"\"`, else the folder.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
@@ -19322,6 +20921,9 @@
         "files",
         "from",
         "to",
+        "from_text",
+        "to_text",
+        "name_text",
         "skip"
       ],
       "type": "object"
@@ -19405,6 +21007,11 @@
           "description": "The id of its folder.",
           "x-shown": false
         },
+        "name": {
+          "description": "The file's own name (the last part of `path`).",
+          "type": "string",
+          "x-shown": true
+        },
         "path": {
           "description": "The file's path.",
           "type": "string",
@@ -19414,11 +21021,18 @@
           "description": "Why, in words (\"macOS doesn't let Discjockey read it\", \"Discjockey can't find sound it can read in it\", \"The file is empty\").",
           "type": "string",
           "x-shown": true
+        },
+        "where_text": {
+          "description": "Where it is, not its name again (words.unreadable_where): its folder inside the watched folder, the watched folder's name when it lies at its top or outside it, the short path of its own folder when the watched folder is not known.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
         "folder_id",
         "path",
+        "name",
+        "where_text",
         "reason"
       ],
       "type": "object"
@@ -20549,6 +22163,11 @@
       "additionalProperties": false,
       "description": "A watched folder: the Library (always `online`, `scanning` while an import looks for files) or an import folder.",
       "properties": {
+        "crate_switches": {
+          "description": "An import folder with at least one crate: Settings opens its crate switches on a pick.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "crates": {
           "description": "All the folder's crates in label order, hidden ones too, with the user's switches applied (Settings' switches); the Library row has none.",
           "items": {
@@ -20560,6 +22179,11 @@
         "files": {
           "description": "The tracks the folder lists, the same number the sidebar shows for it.",
           "type": "integer",
+          "x-shown": true
+        },
+        "files_text": {
+          "description": "`files` as the row says it (words.files_count): \"1 file\", \"1,240 files\".",
+          "type": "string",
           "x-shown": true
         },
         "id": {
@@ -20575,6 +22199,11 @@
           ],
           "x-shown": true
         },
+        "label_text": {
+          "description": "The folder as a sentence names it (words.folder_label): `name`, with its short path when another watched folder has the same name, case-blind (\"Crates (~/Music/Crates)\").",
+          "type": "string",
+          "x-shown": true
+        },
         "name": {
           "description": "Its name (\"Library\" for the Library).",
           "type": "string",
@@ -20583,6 +22212,23 @@
         "path": {
           "description": "The folder's path.",
           "type": "string",
+          "x-shown": true
+        },
+        "path_text": {
+          "description": "`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other path whole.",
+          "type": "string",
+          "x-shown": true
+        },
+        "remove_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Remove button's name and tooltip (words.remove_row_text): \"Remove \" and `label_text`; null for the Library, which is never removed.",
           "x-shown": true
         },
         "state": {
@@ -20595,6 +22241,23 @@
             "importing"
           ],
           "x-shown": true
+        },
+        "state_text": {
+          "description": "The state in words (words.folder_state): \"Always watched\" for the Library, \"Online\", \"Offline: connect the drive\", \"Importing · 1,240 waiting\"; an import never puts its run's numbers here, only how many of this folder's files wait.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MarkTone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The row's mark: `good` readable, `warn` offline or not found (it keeps its files, it only waits); null while an import works on it (the window draws a spinner).",
+          "x-shown": false
         },
         "too_many": {
           "description": "More than 25 crates, so they start hidden.",
@@ -20615,14 +22278,21 @@
       "required": [
         "id",
         "path",
+        "path_text",
         "name",
+        "label_text",
+        "remove_text",
         "kind",
         "state",
+        "state_text",
+        "tone",
         "files",
+        "files_text",
         "waiting",
         "unreadable",
         "crates",
-        "too_many"
+        "too_many",
+        "crate_switches"
       ],
       "type": "object"
     },
@@ -20638,6 +22308,11 @@
           "type": "array",
           "x-shown": true
         },
+        "row": {
+          "$ref": "#/$defs/SettingsRowLine",
+          "description": "Settings' `folders` row (words.folders_row_line): a folder away says so (`warn`: \"Music is offline\", \"Music isn't found\"), none watched says \"Library only\" (`none`), else the count and the files (`good`: \"2 folders · 1,240 files\"). While an import runs the window says the live event's `text` instead.",
+          "x-shown": true
+        },
         "stopped": {
           "description": "The user stopped an import (kept in library.db until Continue import): offer Continue import.",
           "type": "boolean",
@@ -20651,9 +22326,26 @@
           "type": "array",
           "x-shown": true
         },
+        "unreadable_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The head of the list of unreadable files (words.unreadable_label): \"Couldn't read (3)\"; null when there are none.",
+          "x-shown": true
+        },
         "waiting": {
           "description": "The files an import would work through now (offline drives' left out).",
           "type": "integer",
+          "x-shown": true
+        },
+        "watching": {
+          "description": "At least one import folder is watched (Setup's Your existing music is done).",
+          "type": "boolean",
           "x-shown": true
         }
       },
@@ -20661,7 +22353,10 @@
         "folders",
         "unreadable",
         "waiting",
-        "stopped"
+        "stopped",
+        "watching",
+        "unreadable_text",
+        "row"
       ],
       "type": "object"
     },
@@ -20794,6 +22489,7 @@
     "freshness": "Freshness",
     "hide": "SwitchResult",
     "history": "History",
+    "import_status": "ImportStatus",
     "job_events": "JobEvents",
     "job_status": "JobStatus",
     "keep_duplicates": "Empty",
@@ -20830,7 +22526,7 @@
     "rekordbox_restore_preview": "RestorePreview",
     "rekordbox_status": "RekordboxStatusAnswer",
     "removal_preview": "RemovalPreview",
-    "remove_watched_folder": "RemovalPreview",
+    "remove_watched_folder": "RemovedFolder",
     "rename": "AiffBatchResult",
     "rescan_library": "ScanResult",
     "retry_music_folder": "MusicFolderAnswer",
@@ -20921,7 +22617,7 @@
     "batch_resume": "AiffBatchResult",
     "batch_undo": "UndoResult",
     "facts": "FactsResult",
-    "folders": "RemovalPreview",
+    "folders": "RemovedFolder",
     "hide": "SwitchResult",
     "import": "ImportResult",
     "mark_warnings_seen": "WarningsSeenResult",

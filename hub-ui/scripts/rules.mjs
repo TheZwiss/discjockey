@@ -104,16 +104,24 @@ async function selfTest() {
 // (strings, attributes a site left to the payload, list orders) against the fixed text of the source and the fake's
 // recorded answers (trace.mjs). Node adds the baseline (rendered-allow.json) and the checker-miss test.
 
-// Self-contained, injected into the page as text (see renderedScript): no import, no module-level name. Its four
-// arguments are `collectInPage`, `fmtAtoms`, `trace` and `resolveAttrs`, each of them self-contained too.
-function renderedInPage(collect, fmtAtoms, trace, resolveAttrs) {
-  return async ({ fixed, meaning, root }) => {
+// What a shot's strings may come from besides the source: the fake's recorded answers and events (an answer that is not
+// data, or hidden, is no payload). A gallery shot (`gallery`: its route is under #/dev/) also gets what the gallery built
+// with the fake's builders (`window.__fakeBuilt`, src/lib/dev/galleryWords.ts): props with no bridge call to record.
+// A real page never reads that log. Self-contained like the others (injected as text).
+export function poolInPage(win, gallery) {
+  return [
+    ...(win.__fakeCalls ?? []).map((call) => call.answer).filter((answer) => answer !== undefined && answer !== '[hidden]'),
+    ...(win.__fakeEvents ?? []),
+    ...(gallery ? win.__fakeBuilt ?? [] : []),
+  ];
+}
+
+// Self-contained, injected into the page as text (see renderedScript): no import, no module-level name. Its five
+// arguments are `collectInPage`, `fmtAtoms`, `trace`, `resolveAttrs` and `poolInPage`, each of them self-contained too.
+function renderedInPage(collect, fmtAtoms, trace, resolveAttrs, poolOf) {
+  return async ({ fixed, meaning, root, gallery }) => {
     const c = collect();
-    // the pool: the fake's recorded answers and events (an answer that is not data, or hidden, is no payload)
-    const pool = [
-      ...(window.__fakeCalls ?? []).map((call) => call.answer).filter((answer) => answer !== undefined && answer !== '[hidden]'),
-      ...(window.__fakeEvents ?? []),
-    ];
+    const pool = poolOf(window, gallery);
     const fmt = await import('/src/lib/format.ts');   // the window's own formatters: dates use the shot's clock and zone
     const atoms = fmtAtoms(fixed.fmtCalls, pool, fmt);
     // one attribute at a time, so a key with no record can name the attribute that reached it
@@ -139,7 +147,7 @@ function renderedInPage(collect, fmtAtoms, trace, resolveAttrs) {
 }
 
 // ONE classic-script source per run: no eval, no module URL, no CSP in the dev page.
-const renderedScript = `window.__rendered = (${renderedInPage})(${collectInPage}, ${fmtAtoms}, ${trace}, ${resolveAttrs});`;
+export const renderedScript = `window.__rendered = (${renderedInPage})(${collectInPage}, ${fmtAtoms}, ${trace}, ${resolveAttrs}, ${poolInPage});`;
 
 // What the page and Node need of one fixedText() result: the page gets the fixed text and the meaning of the sites,
 // Node keeps the files and tags it read for the checker-miss test.
@@ -173,13 +181,14 @@ function fixedSets(shots) {
 // The rendered pass of one shot: its FAIL lines (empty when it is clean or when it only collects for the baseline).
 export async function renderedPass(state, page, shot, label) {
   const { a, sets, baseline, seen, incomplete, unsafe, tally } = state;
-  const set = (shot.route ?? '').startsWith('#/dev/') ? sets.dev : sets.app;
+  const gallery = (shot.route ?? '').startsWith('#/dev/');
+  const set = gallery ? sets.dev : sets.app;
   const found = (seen[shot.page] ??= emptySeen());
   const t0 = performance.now();
   let res;
   try {
     await page.addScriptTag({ content: renderedScript });
-    res = await page.evaluate((arg) => window.__rendered(arg), { fixed: set.fixed, meaning: set.meaning, root });
+    res = await page.evaluate((arg) => window.__rendered(arg), { fixed: set.fixed, meaning: set.meaning, root, gallery });
   } catch (e) {
     tally.ms += performance.now() - t0;
     incomplete.add(shot.page);

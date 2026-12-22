@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import library, words
+from discjockey import db, library, words
 from discjockey.cli import bind, parser
 from discjockey.hub import catalog, outcomes, windows
 from discjockey.hub.api import LIKED_NEEDS_LOGIN
@@ -317,7 +317,7 @@ def test_the_dry_run_of_a_new_folder_checks_it_and_makes_nothing(lib, tmp_path, 
     folder = elsewhere(tmp_path)
     env = check([str(folder)], capsys)
     assert (env["data"]["usable"], env["data"]["kind"], env["data"]["path"]) == (True, "new", str(folder))
-    assert env["message"] is None and "plan_id" not in env["data"]
+    assert env["data"]["line_text"] == words.FOLDER_CHECK_LINES["new"] and "plan_id" not in env["data"]
     assert not folder.exists() and not (lib.support / "plans").exists() and not jobs_folder(lib).exists()
 
 
@@ -326,7 +326,7 @@ def test_the_dry_run_of_a_folder_with_other_files_says_so(lib, tmp_path, capsys)
     folder.mkdir()
     (folder / "notes.txt").write_text("mine")
     env = check([str(folder)], capsys)
-    assert (env["data"]["kind"], env["message"]) == ("other_files", words.MUSIC_FOLDER_OTHER_FILES)
+    assert (env["data"]["kind"], env["data"]["line_text"]) == ("other_files", words.OTHER_FILES_BODY)
 
 
 def test_a_relative_path_is_the_callers(lib, tmp_path, capsys):
@@ -433,6 +433,18 @@ def test_skip_import_counts_the_step_as_done_and_starts_no_job(lib, capsys):
     code, env = run_json(["setup", "skip-import"], capsys)
     assert (code, env["outcome"], env["command"], env["message"]) == (OK, "ok", "setup skip-import", words.IMPORT_SKIPPED), env
     assert load_settings(lib.settings_file).import_skipped is True and not jobs_folder(lib).exists()
+
+
+def test_skip_import_is_a_no_op_while_a_folder_is_watched_and_after_an_earlier_skip(lib, tmp_path, capsys):
+    """The engine decides what a skip means: a watched folder already does the step, and a flag saved then would keep it
+    done after the last folder is removed."""
+    watched = tmp_path / "Watched"
+    watched.mkdir()
+    with db.connect(lib.db_file) as conn:
+        db.add_watched_folder(conn, watched, datetime(2026, 11, 20, 9, 0))
+    code, env = run_json(["setup", "skip-import"], capsys)
+    assert (code, env["outcome"]) == (OK, "ok"), env
+    assert load_settings(lib.settings_file).import_skipped is False
 
 
 def test_skip_import_works_without_a_music_folder(tmp_path, monkeypatch, capsys, inline_workers):

@@ -1,6 +1,7 @@
 Went back from yt-dlp 2999.1.1 to 2026.10.24, the version before the last update. Discjockey's next command uses it.
 
-Restart  no
+Restart     no
+Lines text  yt-dlp 2999.1.1 → 2026.10.24
 
 Before
 Yt-dlp  2999.1.1

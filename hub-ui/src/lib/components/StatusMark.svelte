@@ -4,8 +4,11 @@
   // passed among ones that didn't (Download limits' warning signs). `none` is the neutral "nothing here yet": an empty
   // dashed circle of the same size (the source ladder's account not set up). `back` is a neutral ↩ in a grey ring: a
   // move that will be undone (Playlists' undo confirmation). Decorative: the words beside it carry the state.
-  let { tone, quiet = false }: { tone: 'good' | 'warn' | 'problem' | 'none' | 'back'; quiet?: boolean } = $props();
-  const GLYPH = { good: '✓', warn: '!', problem: '▪', none: '', back: '↩' } as const;
+  // `tone` is a mark tone as the engine sends it (`StateTone`: good, warn, problem or none) or `back`; a tone with no
+  // mark here is a type error, so an engine tone the window cannot draw shows at build time, not as an empty mark.
+  import type { StateTone } from '../bridge/types';
+  let { tone, quiet = false }: { tone: StateTone | 'back'; quiet?: boolean } = $props();
+  const GLYPH: Record<StateTone | 'back', string> = { good: '✓', warn: '!', problem: '▪', none: '', back: '↩' };
 </script>
 
 <span class="mark {tone}" class:quiet aria-hidden="true" data-tone={tone}>{GLYPH[tone]}</span>

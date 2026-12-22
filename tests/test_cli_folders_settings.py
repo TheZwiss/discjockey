@@ -107,7 +107,8 @@ def test_folder_remove_without_yes_is_needs_yes_with_the_removal_preview_in_data
     add(folder, capsys)
     code, env = run_json(["folder", "remove", str(folder)], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["data"] == {"name": "Music", "files": 3, "redownload": 0}
+    assert {k: env["data"][k] for k in ("name", "files", "redownload")} == {"name": "Music", "files": 3, "redownload": 0}
+    assert env["data"]["confirm"]["title"] == "Remove Music?"
     assert env["message"].startswith("Stop watching this folder?")
     assert ("import", folder) in watched(paths)  # nothing was changed
 
@@ -117,7 +118,9 @@ def test_folder_remove_dry_run_is_the_preview_in_the_windows_words(music, capsys
     add(folder, capsys)
     for word in (str(folder), f"folder:{folder}"):
         code, env = run_json(["folder", "remove", word, "--dry-run"], capsys)
-        assert (code, env["outcome"], env["data"]) == (OK, "ok", {"name": "Music", "files": 3, "redownload": 0}), word
+        assert (code, env["outcome"]) == (OK, "ok") and env["data"]["confirm"] == {
+            "title": "Remove Music?", "body": "Discjockey forgets its 3 files. The files stay where they are.",
+            "confirm_label": "Remove folder", "tone": "danger"}, word
         assert env["message"] == "Discjockey forgets its 3 files. The files stay where they are."
     assert ("import", folder) in watched(paths)
 

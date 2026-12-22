@@ -2,43 +2,46 @@
   // The import of the user's own music as one card (plan library stage 4, W6), shared by Settings → Watched folders
   // and Setup's "Your existing music": while it runs, its phase line over a live bar with Stop at the card head's
   // end; once stopped, how many files are left; at its end, how many came in. The import starts by itself (D14);
-  // this card only follows it. Presentational: `view` from `importView`, the actions from the page's flow.
+  // this card only follows it. Presentational: `status` is the engine's `import_status` (its state, line, bar and
+  // card tone, mark tone and stopping as sent); `job` is the hub's write job, whose last `ImportProgress` event says
+  // the phase between two reads while this window's own import runs (`importCardView`, pinned by a table test).
+  // Another process's import is shown as read; Stop ends it by its `job_id` (the flow's `stop`).
   // `oncontinue`: Continue import inside the card (Setup, whose step actions sit in their cards); Settings keeps it in
   // its panel foot instead and passes none.
+  import type { ImportStatus, JobSnap } from '$lib/bridge/types';
+  import { importCardView } from './importCardModel';
   import Button from './Button.svelte';
   import ProgressBar from './ProgressBar.svelte';
   import StatusMark from './StatusMark.svelte';
   import Surface from './Surface.svelte';
   import WriteButton from './WriteButton.svelte';
-  import type { ImportView } from './watchedFoldersModel';
 
-  let { view, onstop, oncontinue, continueFilled = false, starting = false, test = 'import-card' }: {
-    view: ImportView; onstop?: () => void; oncontinue?: () => void; continueFilled?: boolean; starting?: boolean;
-    test?: string;
+  let { status, job = null, onstop, oncontinue, continueFilled = false, starting = false, test = 'import-card' }: {
+    status: ImportStatus; job?: JobSnap | null; onstop?: () => void; oncontinue?: () => void; continueFilled?: boolean;
+    starting?: boolean; test?: string;
   } = $props();
 
-  const tone = $derived(view.kind === 'done' ? 'good' : view.kind === 'failed' ? 'problem' : 'default');
+  const view = $derived(importCardView(status, job));
 </script>
 
-<Surface kind="card" label="Import" {tone} data-test={test} data-kind={view.kind}>
+<Surface kind="card" label="Import" tone={status.tone} data-test={test} data-kind={status.state}>
   {#snippet header()}
-    {#if view.kind === 'running' && onstop}
+    {#if status.state === 'running' && onstop}
       <Button size="sm" busy={view.stopping} busyLabel="Stopping" disabled={view.stopping} onclick={onstop}
         data-test="{test}-stop">Stop</Button>
     {/if}
   {/snippet}
-  {#if view.kind === 'running'}
+  {#if status.state === 'running'}
     <div class="run">
       <span class="line" data-test="{test}-line">{view.line}</span>
       <ProgressBar value={view.share} pace="live" label={view.line} />
     </div>
   {:else}
     <div class="state">
-      {#if view.kind === 'done'}<StatusMark tone="good" />{:else if view.kind === 'failed'}<StatusMark tone="problem" />
-      {:else}<StatusMark tone="warn" />{/if}
+      <StatusMark tone={view.markTone} />
       <span class="text" data-test="{test}-line">{view.line}</span>
     </div>
-    {#if view.kind === 'stopped' && oncontinue}
+    {#if view.continueOffered && oncontinue}
       <div><WriteButton variant={continueFilled ? 'filled' : 'primary'} size="sm" busy={starting} onclick={oncontinue}
         data-test="{test}-continue">Continue import</WriteButton></div>
     {/if}

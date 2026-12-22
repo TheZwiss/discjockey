@@ -30,17 +30,29 @@ from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
 from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
-                     CHECK_NO_DOWNLOADS, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
-                     PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SPOTIFY_STATE,
-                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
-                     UNKNOWN_HEADLINE, add_headline, backlog_line, backlog_unit, card_status_text, check_downloads,
-                     checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
-                     downloads_count, estimate_text, extra_label, folders_change, instead_of, last_download,
-                     limit_suggestion, minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps,
-                     playlist_found_line, playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line,
-                     playlist_remove_body, playlist_setup_line, playlist_track_note, plural, rename_headline,
-                     reroute_headline, rows_text, save_headline, short_day, signal_latest, signal_title, today_line, tracks_move,
-                     undo_going, unknown_text, verdict_sub, verdict_title, watched_text, zone_range)
+                     CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_LABEL,
+                     CLOSE_TITLE, GAIN_KBPS, NO_CHANGE_HEADLINE, NOTHING_TO_UNDO, OTHER_FILES_BODY, OTHER_FILES_LABEL,
+                     OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
+                     REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
+                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
+                     TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
+                     account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text,
+                     check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
+                     days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_check_line,
+                     folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
+                     import_done, import_phase, import_share, import_stopped, instead_of, keychain_hint,
+                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_place, liked_music_sub,
+                     limit_suggestion, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
+                     minutes_estimate, music_close_body, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
+                     playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
+                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
+                     remove_row_text, rename_headline, reopen_text, reroute_headline, rows_text, run_when, save_headline, settings_row_line,
+                     setup_step_blocked, short_day, short_path, sign_in_hint, sign_in_phase, sign_out_title,
+                     signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
+                     tidy_only_yours, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
+                     undo_confirm, undo_going,
+                     undo_row_name, unknown_text, unreadable_label, unreadable_where, update_about, update_link,
+                     update_panel, verdict_sub, verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -559,11 +571,16 @@ def _card_state(card: dict) -> str | None:
     return None
 
 
+SPOTIFY_DONE_STATES = ("connected", "left_out")  # the states in which Setup counts the Spotify step done
+
+
 def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: bool) -> dict:
     """Spotify's state for Settings and `login list`: `connected` (a token with a refresh token), else `left_out`
     ("I don't use Spotify" was chosen, and no switched-on playlists.txt line is Spotify's: then the missing login is the
     problem it is), else `not_connected` (a Client ID is saved), else `not_set_up`. `used`: a switched-on Spotify line.
-    `user`: the saved account name, only shown while connected."""
+    `user`: the saved account name, only shown while connected. Its words and marks: the sentence, the panel's headline,
+    Settings' row line, the mark, the card's frame and the note under the headline. `app`: the Client ID is saved (the panel
+    offers its form, or sends the person to Setup, by it)."""
     if login:
         state = "connected"
     elif skipped and not used:
@@ -572,7 +589,141 @@ def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: 
         state = "not_connected" if app else "not_set_up"
     name = user if login else None
     text = (SPOTIFY_STATE["connected"].format(user=name) if name else SPOTIFY_STATE_NO_NAME) if login else SPOTIFY_STATE[state]
-    return {"state": state, "user": name, "text": text}
+    return {"state": state, "app": app, "user": name, "text": text,
+            "tone": {"connected": "good", "left_out": "none"}.get(state, "problem"),
+            "card_tone": {"connected": "good", "left_out": "default"}.get(state, "problem"),
+            "title_text": spotify_title(state, name), "note_text": spotify_note(state), "row_text": spotify_row(state, name)}
+
+
+def liked_music_panel(youtube_music: Mapping) -> dict:
+    """What the YouTube Music panel shows of Liked music: the switch (on only with a YouTube login to read it with), whether
+    "Add Liked music to my playlists" is offered (on, and no line listed yet) and the switch's second line. `youtube_music`:
+    `liked_music`, `can_turn_on` and `listed` as `setup_status` says them."""
+    can = youtube_music["can_turn_on"]
+    return {"on": can and youtube_music["liked_music"], "can_add": can and youtube_music["liked_music"] and not youtube_music["listed"],
+            "sub_text": liked_music_sub(can)}
+
+
+def update_words(update: Mapping) -> dict:
+    """The words of the update check's answer: the About row's state, the link's text and the panel's word for an app that
+    is the newest (None without them)."""
+    return {"about_text": update_about(update["state"], update["latest"]),
+            "link_text": update_link(update["state"], update["latest"], update["url"]),
+            "panel_text": update_panel(update["state"])}
+
+
+def download_tools_words(download_tools: Mapping) -> list[dict]:
+    """The download tools as `setup_check_tools` answers them, in order, each with its name and how the Programs card says
+    its version (`download_tools`: name -> the tool, as `tool_updates.status` says it)."""
+    return [{"name": name, **tool, "value_text": tool_value(tool["version"], tool["source"])}
+            for name, tool in download_tools.items()]
+
+
+def tool_fixes(found: Mapping[str, bool], hints: Mapping[str, str]) -> dict[str, str | None]:
+    """The Terminal line under each missing program, once per command: ffprobe comes with ffmpeg, so a missing pair shows
+    `brew install ffmpeg` only under ffmpeg. A hint is cut to its `brew install ...` when it has one, else it is the line
+    itself; null for a program that is found or has no hint. `found`: name -> found, in order; `hints`: name -> how to get it."""
+    seen: set[str] = set()
+    out: dict[str, str | None] = {}
+    for name, ok in found.items():
+        hint = hints.get(name)
+        out[name] = None
+        if ok or not hint:
+            continue
+        line = (re.search(r"brew install \S+", hint) or [hint])[0]
+        if line not in seen:
+            out[name] = line
+            seen.add(line)
+    return out
+
+
+def tools_tone(tools: Mapping[str, bool]) -> str:
+    """The programs' mark as a whole (Settings' Programs row, Setup's card): `problem` while any is missing, else `good`."""
+    return "good" if all(tools.values()) else "problem"
+
+
+def tools_fix_text(tools: Mapping[str, bool]) -> str | None:
+    """What to do with the Terminal lines under the missing programs (Settings' Programs card, Setup's Programs step):
+    the sentence while any program is missing, else None."""
+    return None if all(tools.values()) else TOOLS_FIX_TEXT
+
+
+def tool_rows(tools: Mapping[str, bool], hints: Mapping[str, str]) -> list[dict]:
+    """The programs Discjockey needs, in order, each with its mark (`good` found, `problem` missing), what it does, Setup's
+    line and the line to type while it is missing (`tools`: name -> found; `hints`: name -> how to get it, as
+    `setup_check_tools` says them)."""
+    fixes = tool_fixes(tools, hints)
+    return [{"name": name, "found": found, "tone": tools_tone({name: found}), "purpose_text": tool_purpose(name),
+             "line_text": tool_line(name, found), "fix": fixes[name]} for name, found in tools.items()]
+
+
+def _yt_dlp(download_tools: Mapping | None) -> Mapping:
+    return (download_tools or {}).get("yt-dlp") or {}
+
+
+def tools_waiting(download_tools: Mapping | None) -> dict:
+    """What the Programs card says while a yt-dlp waits for Discjockey to be opened again (`waiting` is set): the card's
+    title and its two notes (before and after Quit); nothing when none waits or the download tools can't be read.
+    `download_tools`: name -> the tool, as `tool_updates.status` says it."""
+    waiting = _yt_dlp(download_tools).get("waiting")
+    return {"needs_reopen": waiting is not None, "reopen_title": REOPEN_TITLE if waiting is not None else None,
+            "reopen_text": reopen_text(waiting, False) if waiting is not None else None,
+            "reopen_quit_text": reopen_text(waiting, True) if waiting is not None else None}
+
+
+def tools_back(download_tools: Mapping | None) -> dict:
+    """Go back to the earlier yt-dlp: its link's words and the question before it. Offered (`back_confirm`) only while one is
+    there to go back to (`previous` is set) and no yt-dlp waits for a reopen: Go back would only cancel that one, so the
+    person reopens first. Nothing when the download tools can't be read."""
+    yt = _yt_dlp(download_tools)
+    previous = yt.get("previous")
+    offered = previous is not None and yt.get("waiting") is None
+    return {"back_text": tools_back_text(previous) if offered else None,
+            "back_confirm": {"title": tools_back_title(previous), "body": TOOLS_BACK_BODY, "confirm_label": TOOLS_BACK_LABEL,
+                             "tone": "primary"} if offered else None}
+
+
+SETTINGS_ROW_ORDER = ("qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music", "folders", "upgrades",
+                      "programs", "about", "reports")  # the Settings list, top to bottom (`SettingsRowId`)
+
+
+def settings_rows(status: Mapping, downloads: Mapping, spotify: Mapping, update: Mapping, reports: int, home: str) -> dict:
+    """The Settings list: each row's mark, line and card frame, and the row `#/settings` opens (the first whose mark is
+    `problem` or `warn`, else Qobuz). `status`: `setup_status`'s own facts (`music`, `tools`, `auto_upgrade`, `version`,
+    `youtube_music`); `downloads` and `spotify`: `downloads_view`'s two parts; `update`: the update check's answer;
+    `reports`: how many sync reports there are (a count of the files in the reports folder: a damaged one counts, the runs
+    list leaves it out); `home`: the home folder (`~` in a path). No `folders` row: its line counts a running import
+    live, so the window reads it from the watched folders itself."""
+    missing = [name for name, found in status["tools"].items() if not found]
+    music = status["music"]
+    facts = {
+        "spotify": {"state": spotify["state"], "user": spotify["user"]},
+        "youtube_music": {"liked_music": status["youtube_music"]["liked_music"]},
+        "music": {"state": music["state"], "path": music["path"], "home": home},
+        "upgrades": {"auto_upgrade": status["auto_upgrade"]},
+        "programs": {"missing": missing},
+        "about": {"version": status["version"], "about_text": update_words(update)["about_text"]},
+        "reports": {"count": reports},
+    }
+    marks = {
+        "spotify": (spotify["tone"], spotify["card_tone"]),
+        "youtube_music": ("good", "default"),
+        "music": {"ok": ("good", "good"), "missing": ("problem", "default")}.get(music["state"], ("none", "default")),
+        "upgrades": ("good" if status["auto_upgrade"] else "none", "default"),
+        "programs": (tools_tone(status["tools"]), "default"),
+        "about": (None, "default"),  # no state to mark, unlike `none`, which draws the ring of "not set up"
+        "reports": (None, "default"),
+    }
+    rows = []
+    for row in SETTINGS_ROW_ORDER:
+        if row == "folders":
+            continue
+        if row in downloads:
+            facts[row], marks[row] = downloads[row], (downloads[row]["tone"], downloads[row]["card_tone"])
+        tone, card_tone = marks[row]
+        rows.append({"id": row, "tone": tone, "line_text": settings_row_line(row, facts[row]), "card_tone": card_tone})
+    attention = next((r["id"] for r in rows if r["tone"] in ("problem", "warn")), "qobuz")
+    return {"rows": rows, "attention": attention}
 
 
 def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_names: dict, today: date) -> dict:
@@ -580,6 +731,7 @@ def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_na
     Settings and Setup (spec settings-setup §4, §6.4). `profile_names`: service -> the display name of its saved
     browser profile (None when it has none or it can't be read)."""
     cards = {c["service"]: c for c in limit_cards(state, settings, today)}
+    iso_today = today.isoformat()
     live = [e for e in state["tracks"].values() if e.get("in_playlists") and not e.get("hidden")]
     lossy = [e for e in live if e.get("status") == "not_lossless" and e.get("source") in STREAM_SOURCES]
 
@@ -611,7 +763,195 @@ def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_na
     out["library"] = {"lossless": sum(1 for e in live if e.get("status") == "lossless"),
                       "account": sum(1 for e in lossy if premium(e)),
                       "free": sum(1 for e in lossy if not premium(e))}
+    share = qobuz_share(out)
+    out["library"]["total"] = share["total"]
+    out["qobuz"].update(account_view("qobuz", out["qobuz"], out, iso_today), share=share["share"],
+                        share_text=share["share_text"])
+    for service in ACCOUNTS:
+        out[service]["download_account"] = service in settings.download_accounts
+        out[service]["sign_out_confirm"] = sign_out_confirm(service)
+        out[service]["unreadable"] = (
+            unreadable_offer(service, out[service]["browser"], out[service]["profile"])
+            if out[service]["state"] == "unreadable" and out[service]["browser"] else None)
+        out[service].update(account_view(service, out[service], out, iso_today))
+    out["keychain_text"] = keychain_texts(out[service] for service in ACCOUNTS)
+    out.update(ladder(out))
     return out
+
+
+def _account_tone(service: str, rung: Mapping) -> str:
+    """The mark of a download source's state: `good` signed in, `warn` something to look at (paused, used up, Go+ not
+    confirmed), `problem` the login is gone or can't be read, `none` nothing to say (not set up, left out, YouTube
+    without Premium: it never downloads, so no tick)."""
+    state = rung["state"]
+    if state == "on":
+        return "good"
+    if state in ("paused", "used_up"):
+        return "warn"
+    if state == "no_premium":
+        return "none" if service == "youtube" else "warn"
+    if state == "unreadable":
+        return "problem"
+    if state == "skipped":
+        return "none"
+    if service == "qobuz":
+        return "problem" if rung["last_check"] and not rung["last_check"]["ok"] else "none"
+    return "problem" if rung["browser"] else "none"  # a login saved and lost, or none ever
+
+
+def account_view(service: str, rung: Mapping, downloads: Mapping, today: str) -> dict:
+    """What a download source's panel, Settings' row and Setup's card say of its state: the name, the mark and the card's
+    frame, whether it works, where it links, its four lines and what it brought in. `rung`: the source's own part of
+    `downloads` (as built, before these fields), `downloads` the whole (the library counts), `today` an ISO date."""
+    state = rung["state"]
+    tone = _account_tone(service, rung)
+    out = {"name": SERVICE_TITLES[service], "tone": tone,
+           "card_tone": tone if tone in ("good", "warn", "problem") else "default",
+           "works": state in ("on", "paused", "used_up"), "href_kind": "limits" if state in ("paused", "used_up") else None,
+           "row_text": account_row(service, rung, today), "compact_text": account_compact(service, rung, today),
+           "title_text": account_title(service, rung), "sub_text": account_sub(service, rung, today),
+           "gain_text": gain_line(service, downloads)}
+    if service != "qobuz":
+        out.update(gain_caption_text=gain_caption(service), plan_text=PLAN[service], gain_with_kbps=GAIN_KBPS["with"],
+                   gain_without_kbps=GAIN_KBPS["without"], gain_without_share=gain_without_share())
+    return out
+
+
+def qobuz_share(downloads: Mapping) -> dict:
+    """Qobuz's share of the library: the live tracks counted by rung (`total`), the part from Qobuz (at most all of
+    them; None while the library is empty) and the stat card's label."""
+    lib = downloads["library"]
+    total = lib["lossless"] + lib["account"] + lib["free"]
+    return {"share": min(1, downloads["qobuz"]["tracks"] / total) if total else None, "total": total,
+            "share_text": qobuz_share_text(total)}
+
+
+def sign_out_confirm(service: str) -> dict:
+    """The question before Sign out forgets an account's login."""
+    return {"title": sign_out_title(service), "body": SIGN_OUT_BODY, "confirm_label": SIGN_OUT_LABEL, "tone": "danger"}
+
+
+# --- the login the account panel offers (find_logins, the sign-in) ---
+
+def keychain_texts(accounts: Iterable[Mapping]) -> dict[str, str]:
+    """The keychain warning of each Chromium browser macOS has not asked about yet, by browser id: it is asked once,
+    at the first check of a saved YouTube or SoundCloud login read from that browser, so a browser with such a
+    check (`accounts`: each saved account's `browser` and `last_check`) has no entry. Built at every `downloads`, so
+    it is as current as the saved checks, whichever offer the panel holds."""
+    checked = {a["browser"] for a in accounts if a["browser"] and a["last_check"]}
+    return {b: hint for b in CHROMIUM if (hint := keychain_hint(b, b in checked))}
+
+
+def _offer(service: str, kind: str, browser: str | None, browser_name: str | None, profile: str | None,
+           profile_name: str | None, searched: list[str], default_name: str | None) -> dict:
+    """One offer with its words; `default_name` is the Mac's default browser. An `unreadable` Safari needs Full Disk
+    Access (only the person can give it): the one fact the words and the panel's main button both go by."""
+    offer = {"kind": kind, "browser": browser, "browser_name": browser_name, "profile": profile,
+             "profile_name": profile_name, "searched": searched,
+             "needs_full_disk_access": kind == "unreadable" and browser == "safari"}
+    return {**offer, "text": login_offer_text(service, offer), "hint_text": login_offer_hint(service, offer, default_name)}
+
+
+def unreadable_offer(service: str, browser: str, profile: str | None) -> dict:
+    """The offer while macOS keeps a browser's logins shut."""
+    return _offer(service, "unreadable", browser, BROWSERS[browser], profile, None, [], None)
+
+
+def browser_order(b: Mapping) -> tuple[bool, str]:
+    """The order browsers are offered in: the Mac's default first, then by name."""
+    return (not b["default"], b["name"])
+
+
+def login_offer(service: str, browsers: list[dict]) -> dict:
+    """The login offered first (`find_logins`' `browsers`): the first signed-in profile of a readable browser; else a
+    `none` offer naming the browsers looked in (the first of them is the one Sign in opens); when macOS keeps every
+    browser shut, the first of them; with no browser at all, a `none` offer without one."""
+    order = sorted(browsers, key=browser_order)
+    default = next((b["name"] for b in order if b["default"]), None)
+    readable = [b for b in order if b["problem"] != "no_access"]
+    for b in readable:
+        p = next((p for p in b["profiles"] if p["signed_in"]), None)
+        if p:
+            return _offer(service, "found", b["id"], b["name"], p["id"], p["name"] if len(b["profiles"]) > 1 else None,
+                          [], default)
+    if readable:
+        return _offer(service, "none", readable[0]["id"], readable[0]["name"], None, None,
+                      [b["name"] for b in readable], default)
+    if order:
+        return _offer(service, "unreadable", order[0]["id"], order[0]["name"], None, None, [], default)
+    return _offer(service, "none", None, None, None, None, [], default)
+
+
+def login_menu(service: str, browsers: list[dict]) -> list[dict]:
+    """The "Use another browser" menu: a row for every browser and profile (a browser without profiles gives one row
+    named by the browser), the default browser first; each row with the offer picking it makes."""
+    default = next((b["name"] for b in browsers if b["default"]), None)
+    out = []
+    for b in sorted(browsers, key=browser_order):
+        no_access = b["problem"] == "no_access"
+        profiles = b["profiles"] or [{"id": None, "name": b["name"], "signed_in": False}]
+        many = len(profiles) > 1
+        for i, p in enumerate(profiles):
+            signed_in = not no_access and p["signed_in"]
+            name = p["name"] if many else None
+            if no_access:
+                offer = _offer(service, "unreadable", b["id"], b["name"], p["id"], None, [], default)
+            elif signed_in:
+                offer = _offer(service, "found", b["id"], b["name"], p["id"], name, [], default)
+            else:
+                offer = _offer(service, "none", b["id"], b["name"], p["id"], name,
+                               [browser_label(b["name"], name)], default)
+            out.append({"key": f"{b['id']}:{p['id'] if p['id'] is not None else f'#{i}'}",
+                        "label": login_choice_label(b["name"], name),
+                        "note_text": login_choice_note(no_access, signed_in, b["default"]), "good": signed_in,
+                        "browser": b["id"], "browser_name": b["name"], "profile": p["id"], "profile_name": name,
+                        "signed_in": signed_in, "no_access": no_access, "offer": offer})
+    return out
+
+
+def sign_in_offer(service: str, phase: str, browser: str, default_name: str | None) -> dict:
+    """What a sign-in event carries: the words of its phase and the `none` offer for its browser, which the panel shows
+    if the sign-in ends without a login."""
+    name = BROWSERS[browser]
+    return {"text": sign_in_phase(phase, name), "hint_text": sign_in_hint(phase),
+            "offer": _offer(service, "none", browser, name, None, None, [name], default_name)}
+
+
+def check_tone(check: Mapping) -> str:
+    """The mark of a login check: `good` when it works, `warn` without Premium or Go+, else `problem`."""
+    return "good" if check["ok"] else "warn" if check["problem"] == "no_premium" else "problem"
+
+
+def check_unreadable(service: str, browser: str, profile: str | None, check: Mapping) -> dict | None:
+    """The offer after a check macOS refused for Safari (the panel offers Full Disk Access); None otherwise."""
+    if check["ok"] or check["problem"] != "cookies_unreadable" or browser != "safari":
+        return None
+    return unreadable_offer(service, browser, profile)
+
+
+def _chip_tone(state: str) -> str:
+    return "good" if state == "on" else "warn" if state in ("no_premium", "paused", "used_up") else "none"
+
+
+def ladder(downloads: Mapping) -> dict:
+    """The source ladder: four rungs, best first, each with whether it is there and what it says (full and compact), and
+    the one line under it. Downloads decide the Premium rung: an account that is no download account
+    (`download_account` false: a YouTube login kept only for Liked music) is `off` there, whatever its login says; one
+    that is lights the rung when it is signed in, or (SoundCloud) saved without confirmed Go+, which the engine still
+    uses. Qobuz is there while signed in, also paused or used up (it comes back by itself)."""
+    chips = [{"service": s, "state": downloads[s]["state"] if downloads[s]["download_account"] else "off"}
+             for s in ACCOUNTS]
+    state = {c["service"]: c["state"] for c in chips}
+    seen = {"qobuz": downloads["qobuz"]["state"], **state,
+            "accounts": any(state[s] == "on" or (s == "soundcloud" and state[s] == "no_premium") for s in ACCOUNTS)}
+    for c in chips:
+        c.update(tone=_chip_tone(c["state"]), label_text=ladder_chip_label(c["service"], c["state"]),
+                 href_kind="limits" if c["state"] in ("paused", "used_up") else None)
+    lit = {"qobuz": seen["qobuz"] in ("on", "paused", "used_up"), "own": True, "premium": seen["accounts"], "free": True}
+    return {"ladder": [{"rung": r, "lit": lit[r], "text": ladder_rung_text(r, seen, False),
+                        "compact_text": ladder_rung_text(r, seen, True), "chips": chips if r == "premium" else []}
+                       for r in ("qobuz", "own", "premium", "free")],
+            "ladder_text": ladder_line(seen)}
 
 
 def _acquisitions(prep, state: dict) -> int | None:
@@ -2670,15 +3010,33 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
 AWAY_STATE = {"unmounted": "offline", "missing": "missing"}  # scanner.away_reason -> a watched folder row's state
 
 
+def folder_name(folder: WatchedFolder) -> str:
+    """A watched folder's name as the lists and sentences say it: the Library's own, else the last part of its path."""
+    return "Library" if folder.kind == "library" else PurePosixPath(str(folder.path)).name or str(folder.path)
+
+
+def named_apart(names: Iterable[str], name: str) -> bool:
+    """Another folder in `names` (every watched folder's name, `name`'s own among them) has the same name, case aside:
+    then its short path is said with it. The one rule behind `label_text`, the row of the folders and the removal
+    question."""
+    return sum(n.lower() == name.lower() for n in names) > 1
+
+
+def folder_named_apart(folders: Iterable[WatchedFolder], folder: WatchedFolder) -> bool:
+    """`named_apart` for `folder` among `folders` (db.watched_folders), without building the folders' answer."""
+    return named_apart((folder_name(f) for f in folders), folder_name(folder))
+
+
 def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, ImportCounts], away: Mapping[int, str],
                     listed: Mapping[int, int], unreadable: Sequence[tuple[PurePosixPath, str]], waiting: int, stopped: bool,
-                    phase: str | None, crates: Mapping[str, dict] | None = None) -> dict:
+                    phase: str | None, home: str, crates: Mapping[str, dict] | None = None) -> dict:
     """The watched folders and how far their import is. `folders`: db.watched_folders (the Library first); `counts`:
     db.import_counts; `away`: folder id -> why its path isn't there now ("unmounted" |
     "missing", scanner.away_reason); `listed`: `listed_counts`' answer,
     the tracks each folder lists (the sidebar's number: one definition for both); `unreadable`: db.import_unreadable (path, reason); `waiting`: db.import_left, the files an import would work
     through now (offline drives' left out); `stopped`: the user stopped an import (kept in library.db until Continue import);
-    `phase`: the running import's phase (ImportProgress.phase), None when none runs; `crates`: `crates()`' answer by
+    `phase`: the running import's phase (ImportProgress.phase), None when none runs; `home`: the home folder (`~` in a
+    path); `crates`: `crates()`' answer by
     folder path (Settings' switches): each import row gets `crates` (all of them, label order) and `too_many`, the
     Library row none ([], False).
 
@@ -2695,14 +3053,14 @@ def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, Impor
         c = counts.get(f.id) or ImportCounts(0, 0, 0, 0)
         left = c.waiting + c.identified
         if f.kind == "library":
-            rows.append({"id": f.id, "path": str(f.path), "name": "Library", "kind": "library",
+            rows.append({"id": f.id, "path": str(f.path), "name": folder_name(f), "kind": "library",
                          "state": "scanning" if phase == "scan" else "online", "files": listed.get(f.id, 0),
                          "waiting": left, "unreadable": c.unreadable, "crates": [], "too_many": False})
             continue
         state = (AWAY_STATE[away[f.id]] if f.id in away else "scanning" if phase == "scan"
                  else "importing" if phase is not None and left else "online")
         found = (crates or {}).get(str(f.path)) or {}
-        rows.append({"id": f.id, "path": str(f.path), "name": roots[f.id].name or str(f.path), "kind": "import",
+        rows.append({"id": f.id, "path": str(f.path), "name": folder_name(f), "kind": "import",
                      "state": state, "files": listed.get(f.id, 0), "waiting": left, "unreadable": c.unreadable,
                      "crates": found.get("crates", []), "too_many": found.get("too_many", False)})
 
@@ -2710,10 +3068,98 @@ def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, Impor
         inside = [i for i, root in roots.items() if path.is_relative_to(root)]
         return max(inside, key=lambda i: len(roots[i].parts), default=None)
 
-    return {"folders": rows,
-            "unreadable": [{"folder_id": owner(PurePosixPath(str(p))), "path": str(p), "reason": reason}
-                           for p, reason in unreadable],
-            "waiting": waiting, "stopped": stopped}
+    return folder_texts({"folders": rows,
+                         "unreadable": [{"folder_id": owner(PurePosixPath(str(p))), "path": str(p), "reason": reason}
+                                        for p, reason in unreadable],
+                         "waiting": waiting, "stopped": stopped}, home)
+
+
+def beside_facts(row: Mapping, words: Mapping[str, Mapping[str, object]]) -> dict:
+    """`row` with the fields of `words[fact]` put right after `fact`: a `<fact>_text` sits next to its fact (D4.2), and the
+    command line's page prints in payload order. A fact the row does not have takes its words nowhere."""
+    out: dict = {}
+    for fact, value in row.items():
+        out[fact] = value
+        out.update(words.get(fact, {}))
+    return out
+
+
+def folder_texts(answer: Mapping, home: str) -> dict:
+    """`watched_folders`' answer with its words and marks: each row's `state_text`, `tone`, `files_text`, `label_text`,
+    `path_text`, `remove_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
+    `unreadable_text` and Settings' `row`. `answer`: the rows and files as the facts give them (`folders`, `unreadable`,
+    `waiting`, `stopped`); `home`: the home folder."""
+    rows = answer["folders"]
+    names = [r["name"] for r in rows]  # a name two folders have: their short paths tell them apart
+
+    def label(r: Mapping) -> str:
+        return folder_label(r["name"], r["path"], named_apart(names, r["name"]), home)
+
+    def tone(r: Mapping) -> str | None:
+        if r["state"] in ("offline", "missing"):
+            return "warn"
+        return None if r["state"] in ("scanning", "importing") else "good"
+
+    shown = [{**beside_facts(r, {"path": {"path_text": short_path(r["path"], home)}, "name": {"label_text": label(r),
+                                                                     "remove_text": remove_row_text(label(r)) if r["kind"] == "import" else None},
+                                 "state": {"state_text": folder_state(r["kind"], r["state"], r["waiting"]), "tone": tone(r)},
+                                 "files": {"files_text": files_count(r["files"])}}),
+              "crate_switches": r["kind"] == "import" and bool(r["crates"])} for r in rows]
+    imports = [r for r in rows if r["kind"] == "import"]
+    first_away = next((r for r in imports if r["state"] in ("offline", "missing")), None)
+    away = None if first_away is None else {"state": first_away["state"], "name": first_away["name"],
+                                            "path": first_away["path"], "shared": named_apart(names, first_away["name"])}
+    line = folders_row_line(away, len(imports), sum(r["files"] for r in imports), home)
+    by_id = {r["id"]: r for r in rows}
+    files = []
+    for u in answer["unreadable"]:
+        root = by_id.get(u["folder_id"])
+        parts = [part for part in u["path"].split("/") if part]
+        files.append(beside_facts(u, {"path": {"name": parts[-1] if parts else u["path"],
+                                               "where_text": unreadable_where(u["path"], root["path"] if root else None,
+                                                                              root["name"] if root else None, home)}}))
+    return {**answer, "folders": shown, "unreadable": files, "watching": bool(imports),
+            "unreadable_text": unreadable_label(len(files)) if files else None,
+            "row": {"id": "folders", "tone": "warn" if away else "none" if not imports else "good", "line_text": line,
+                    "card_tone": "default"}}
+
+
+def removal_confirm(preview: Mapping, where: str | None) -> dict:
+    """The question before a watched folder is removed. `preview`: `name`, `files`, `redownload`; `where`: the folder's
+    short path when another watched folder has its name (the body leads with it), else None."""
+    return {"title": removal_title(preview["name"]), "body": removal_body(preview["files"], preview["redownload"], where),
+            "confirm_label": REMOVAL_LABEL, "tone": "danger"}
+
+
+def import_status(job: Mapping, waiting: int, stopped: bool) -> dict:
+    """The import card (`ImportStatus`) from the import job's facts and two counts. `job`: `running` (an import job
+    runs, in any process), `job_id` (that job's id, None when none runs), `stopping` (a stop was asked and it has not
+    ended), `phase`, `done`, `total` (its newest progress: None before its first), and `finished`, this process's own
+    last import as `{ok, problem, message, files}` or None. `waiting`: db.import_left, the files an import would work
+    through now; `stopped`: the user stopped an import (db.import_stopped_at).
+
+    A running import shows its phase. Else files left by a stop show the stopped line. Else this process's own last import
+    that was not stopped: done (its message, or the files it brought in) or, with a message and not ok, failed. Else idle.
+    Continue import is offered whenever files wait and no import runs, whether or not one was stopped (a drive that
+    came back leaves files waiting without a stop). `mark_tone` is the card's mark: good when done, problem when failed,
+    else warn."""
+    running, fin = job["running"], job["finished"]
+    status = {"state": "idle", "job_id": None, "stopping": False, "phase": None, "state_text": None, "share": None,
+              "waiting": waiting, "can_continue": waiting > 0 and not running, "tone": "default", "mark_tone": "warn"}
+    if running:
+        phase = job["phase"] or "scan"
+        done, total = job["done"] or 0, job["total"] or 0
+        return {**status, "state": "running", "job_id": job["job_id"], "stopping": job["stopping"], "phase": phase,
+                "state_text": import_phase(phase, done, total), "share": import_share(phase, done, total)}
+    if stopped and waiting > 0:
+        return {**status, "state": "stopped", "state_text": import_stopped(waiting)}
+    if fin and fin["problem"] != "stopped":
+        if fin["ok"]:
+            return {**status, "state": "done", "state_text": fin["message"] or import_done(fin["files"]),
+                    "tone": "good", "mark_tone": "good"}
+        if fin["message"]:
+            return {**status, "state": "failed", "state_text": fin["message"], "tone": "problem", "mark_tone": "problem"}
+    return status
 
 
 # --- playlists ---
@@ -2768,9 +3214,6 @@ def info_dict(info) -> dict | None:
 # --- tidy-up: the words of the preview, the move log and the results (plan library stage 2, I5, I6) ---
 
 RENAME_OPTION = "Rename the folder on disk too"
-TIDY_EMPTY = "Every file is where the playlist order puts it."
-TIDY_ONLY_YOURS = "{n} files are where you put them, not where the playlist order puts them."
-TIDY_ONLY_YOURS_ONE = "1 file is where you put it, not where the playlist order puts it."
 TIDY_YOURS_MARK = "You put this here"
 TIDY_YOURS_HEADER = "You put these here"
 TIDY_YOURS_CONTROL = "Put these in playlist order too"
@@ -2801,10 +3244,6 @@ def _rel(path: str) -> str:
     return path.removeprefix("Library/")
 
 
-def _where(folder: str) -> str:
-    return folder or "Library"
-
-
 def skip_text(reason: str | None, detail: str | None, *, to: str, old: str | None = None,
               new: str | None = None, frm: str | None = None) -> str:
     """The words for a skip reason. `to` is the target folder (relative to `Library/`); a folder move passes the
@@ -2820,7 +3259,7 @@ def skip_text(reason: str | None, detail: str | None, *, to: str, old: str | Non
     if reason == "not_found":
         return "Not where Discjockey last saw it"
     if reason == "name_taken":
-        return f"A file with this name is already in {_where(to)}"
+        return f"A file with this name is already in {library_place(to)}"
     if reason == "in_place":
         return "Nothing to move: the playlist order doesn't put it anywhere else now"
     if reason == "changed":
@@ -2857,11 +3296,19 @@ def _skip_words(kind: str, src: str, dst: str, reason: str | None, detail: str |
 def tidy_row(row: TidyRow, e: dict, cover: Url | None = None, by_rename: str | None = None) -> dict:
     """One row of the tidy preview (I5 `TidyRowJSON`). `yours`: placed by the user or by an import."""
     frm, to = folder_of(row.src), folder_of(row.dst)
+    yours = row.placed_by in ("user", "import")
     return {**track_row(row.track_id, e, cover), "key": fmt_id("file", row.file_id), "file_id": row.file_id,
-            "from": frm, "to": to, "from_path": row.src, "placed_by": row.placed_by, "ticked": row.ticked,
-            "yours": row.placed_by in ("user", "import"),
+            "from": frm, "to": to, "from_text": library_place(frm), "to_text": library_place(to),
+            "from_path": row.src, "placed_by": row.placed_by, "ticked": row.ticked, "yours": yours,
+            "group": tidy_group(yours, row.skip is not None),
             "skip": {"reason": row.skip, "text": skip_text(row.skip, None, to=to)} if row.skip else None,
             "by_rename": by_rename}
+
+
+def tidy_group(yours: bool, skipped: bool) -> str:
+    """The group of the tidy list a row is in: `skipped` (it can't be moved) whatever `yours` says, else `yours` (the person
+    put it there), else `main` (it moves by default)."""
+    return "skipped" if skipped else "yours" if yours else "main"
 
 
 def tidy_item(row: TidyRow) -> dict:
@@ -2871,26 +3318,55 @@ def tidy_item(row: TidyRow) -> dict:
     return {"key": fmt_id("file", row.file_id), "file_id": row.file_id, "from_path": row.src, "to": folder_of(row.dst)}
 
 
+def tidy_pairs(items: Iterable[Mapping]) -> list[tuple[str, str, int]]:
+    """The routes of `items` (each has `from` and `to`, and `n` files, default 1) as `(from, to, files)`, one route once, in
+    the order they first appear; a route of no file is left out. What `words.tidy_count` says a tidy-up or a save moves."""
+    routes: dict[tuple[str, str], int] = {}
+    for item in items:
+        route = (item["from"], item["to"])
+        routes[route] = routes.get(route, 0) + item.get("n", 1)
+    return [(frm, to, n) for (frm, to), n in routes.items() if n > 0]
+
+
+def yours_movable(every: Sequence[Mapping]) -> int:
+    """How many of the rows out of place the user put where they are (`yours`) can be moved (have no `skip`)."""
+    return sum(1 for r in every if r["yours"] and not r["skip"])
+
+
+def tidy_facts(every: Sequence[Mapping], shown: Sequence[Mapping], selected: bool, movable_yours: int) -> dict:
+    """What the tidy preview says of its rows beyond each row's own fields (`every`: every row out of place, `shown`: the
+    rows listed, the chosen ones when `selected`). `tickable`: the shown rows that can be ticked; `count_text`: the line
+    over the files the tidy-up moves, the rows ticked by default (a selection: the chosen rows that can move); `empty` /
+    `empty_text`: the sentence shown instead of the list when no row is out of place, or only `yours` rows are left
+    (they are not ticked, but the button stays usable); both of every row, whatever is shown. `movable_yours`:
+    `yours_movable(every)`, which the caller has already."""
+    if not every:
+        empty = TIDY_EMPTY
+    elif not any(r["ticked"] for r in every) and movable_yours:
+        empty = tidy_only_yours(movable_yours)
+    else:
+        empty = None
+    moving = [r for r in shown if not r["skip"] and (selected or r["ticked"])]
+    return {"tickable": sum(1 for r in shown if not r["skip"]), "count_text": tidy_count(tidy_pairs(moving)),
+            "empty": empty is not None, "empty_text": empty}
+
+
 def tidy_preview(rows: list[TidyRow], state: dict, cover: Url | None = None,
                  chosen: Collection[int] | None = None) -> dict:
     """The "Tidy up files" preview. Rows ticked by default are those a tidy-up moves for sure; `yours` rows
     (the user's own placement) are listed apart, with one control that ticks them all (plan P1). With `chosen` (file
     ids: a selection of the command line's `tidy run`) `rows` lists only those rows, `ticked` counts them and `items`
-    holds one per row, the dry run's plan; `empty` and `yours` are still those of every row."""
+    holds one per row, the dry run's plan; `empty` and `yours` are still those of every row. `tickable`: the shown rows
+    that can be ticked; `count_text`: what the tidy-up moves, the default-ticked rows (with `chosen` the chosen rows that
+    can move), null when none."""
     every = [tidy_row(r, state["tracks"][r.track_id], cover) for r in rows]
-    ticked_all = sum(1 for r in every if r["ticked"])
-    movable_yours = sum(1 for r in every if r["yours"] and not r["skip"])
-    if not every:
-        empty = TIDY_EMPTY
-    elif not ticked_all and movable_yours:
-        empty = plural(movable_yours, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
-    else:
-        empty = None
     yours = sum(1 for r in every if r["yours"])
+    movable = yours_movable(every)
     shown = every if chosen is None else [r for r in every if r["file_id"] in chosen]
-    out = {"rows": shown, "ticked": sum(1 for r in shown if r["ticked"]), "rekordbox": list(REKORDBOX_NOTES),
-           "undo_note": UNDO_NOTE, "empty": empty,
-           "yours": {"count": yours, "movable": movable_yours, "mark": TIDY_YOURS_MARK,
+    out = {"rows": shown, "ticked": sum(1 for r in shown if r["ticked"]),
+           **tidy_facts(every, shown, chosen is not None, movable),
+           "rekordbox": list(REKORDBOX_NOTES), "undo_note": UNDO_NOTE,
+           "yours": {"count": yours, "movable": movable, "mark": TIDY_YOURS_MARK,
                      "header": TIDY_YOURS_HEADER, "control": TIDY_YOURS_CONTROL} if yours else None}
     if chosen is not None:
         out["items"] = [tidy_item(r) for r in rows if r.file_id in chosen]
@@ -2913,8 +3389,18 @@ def moves_summary(moved: int, skipped: int) -> str:
     return f"{text} · {skipped} not moved" if skipped else text
 
 
-def move_batches(rows: list[BatchRow], total: int, titles: Mapping[int, str] | None = None) -> dict:
-    """`titles`: batch id -> title for undone batches that are not among `rows` (older than the 20 listed)."""
+def batch_undo(moved: int, skipped: int, undoable: int) -> dict:
+    """What a batch of the move log says of its Undo: `summary`, `undo_text` (the summary, or "Nothing left to undo" when
+    no move can go back) and the button's gate (`blocked`, `blocked_text`)."""
+    summary = moves_summary(moved, skipped)
+    return {"summary": summary, "undo_text": summary if undoable else NOTHING_TO_UNDO, "blocked": not undoable,
+            "blocked_text": undo_blocked(undoable > 0)}
+
+
+def move_batches(rows: list[BatchRow], total: int, today: date, titles: Mapping[int, str] | None = None) -> dict:
+    """`titles`: batch id -> title for undone batches that are not among `rows` (older than the 20 listed). `today`: the day
+    `when_text` counts from. Each batch says what Undo can do: `undo_text` is its
+    summary, or "Nothing left to undo" when no move can go back, which also blocks the button (`blocked_text`)."""
     by_id = {b.id: b for b in rows}
 
     def title(b: BatchRow) -> str:
@@ -2923,10 +3409,12 @@ def move_batches(rows: list[BatchRow], total: int, titles: Mapping[int, str] | N
         target = by_id.get(b.undoes)
         return batch_title(b, title(target) if target else (titles or {}).get(b.undoes))
 
-    return {"batches": [{"id": b.id, "at": b.started, "title": title(b),
-                         "moved": b.moved, "skipped": b.skipped, "undoable": b.undoable,
-                         "undone_by": b.undone_by, "summary": moves_summary(b.moved, b.skipped)} for b in rows],
-            "total": total}
+    def batch(b: BatchRow) -> dict:
+        return {"id": b.id, "at": b.started, "when_text": run_when(b.started, today), "title": title(b),
+                "moved": b.moved, "skipped": b.skipped, "undoable": b.undoable, "undone_by": b.undone_by,
+                **batch_undo(b.moved, b.skipped, b.undoable)}
+
+    return {"batches": [batch(b) for b in rows], "total": total}
 
 
 def aiff_batch_row(b: AiffBatchRow) -> dict:
@@ -2959,18 +3447,27 @@ def batch_moves(moves: list[MoveRow]) -> list[dict]:
             for m in moves]
 
 
+def skip_tone(move: Mapping) -> str:
+    """The colour of a move that was not made: `problem` when it failed, else `warn` (it was held back, not broken)."""
+    return "problem" if move["reason"] == "failed" else "warn"
+
+
+def _skipped_move(label: str, frm: str, to: str, reason: str, text: str) -> dict:
+    """A `SkippedMove`: the one maker of the three places that say a move was not made."""
+    move = {"label": label, "from": frm, "to": to, "reason": reason, "text": text}
+    return {**move, "tone": skip_tone(move)}
+
+
 def _skipped_item(m: MoveRow) -> dict:
     frm, to, _, _ = _ends(m.kind, m.src, m.dst)
-    return {"label": m.label, "from": frm, "to": to, "reason": m.reason,
-            "text": _skip_words(m.kind, m.src, m.dst, m.reason, m.detail)}
+    return _skipped_move(m.label, frm, to, m.reason, _skip_words(m.kind, m.src, m.dst, m.reason, m.detail))
 
 
 def tidy_left(item: Mapping, label: str) -> dict:
     """The `SkippedMove` of a planned file (`tidy_item`) that a run with a plan did not move because its answer is
     another now: `changed`, with the folders the plan saw."""
     to = item["to"]
-    return {"label": label, "from": folder_of(item["from_path"]), "to": to, "reason": "changed",
-            "text": skip_text("changed", None, to=to)}
+    return _skipped_move(label, folder_of(item["from_path"]), to, "changed", skip_text("changed", None, to=to))
 
 
 def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> dict:
@@ -2983,13 +3480,42 @@ def batch_result(r: BatchResult, title: str, left: Sequence[Mapping] = ()) -> di
     if skipped:
         headline += f" {len(skipped)} not moved:"
     return {"batch_id": r.batch_id, "title": title, "moved": r.moved, "headline": headline,
-            "skipped": skipped, "stopped": r.stopped}
+            "skipped": skipped, "stopped": r.stopped, "undo_blocked_text": undo_blocked(r.batch_id is not None)}
+
+
+def undo_blocked(may: bool) -> str | None:
+    """Why the result's Undo is off: null when it may run (`may`), else "Nothing left to undo"."""
+    return None if may else NOTHING_TO_UNDO
+
+
+def save_outcome(batches: Sequence[Mapping]) -> dict:
+    """What a save's `BatchResult`s add up to, for the page that tells the result: `moved` the files moved over all of them,
+    `moves_skipped` every batch's skipped moves in batch order, and where Undo goes: `undo_batch` the one batch that moved
+    files, `undo_list` when more than one did (Undo then opens Recent moves), else `undo_blocked_text` says why Undo is off.
+    A batch with no id, or in which nothing moved, has nothing to undo."""
+    undoable = [b["batch_id"] for b in batches if b["batch_id"] is not None and b["moved"] > 0]
+    return {"moved": sum(b["moved"] for b in batches), "moves_skipped": [m for b in batches for m in b["skipped"]],
+            "undo_batch": undoable[0] if len(undoable) == 1 else None, "undo_list": len(undoable) > 1,
+            "undo_blocked_text": undo_blocked(bool(undoable))}
+
+
+def chosen_count(items: Mapping[str, Mapping], keys: Sequence[str]) -> str | None:
+    """The line over what a save moves: the chosen `keys` of the save question's `items` (`save_items`, by key), a folder
+    rename as one route of all the files it carries, a file move as one file. Null when nothing moves."""
+    return tidy_count(tidy_pairs({"from": i["from"], "to": i["to"], "n": i["files"] if i["kind"] == "rename" else 1}
+                                 for i in (items[k] for k in keys)))
 
 
 def undo_counts(rows: list[dict]) -> tuple[int, int]:
     """(rows that go back, rows that can't: `skip` set) of an undo's rows."""
     skipped = sum(1 for r in rows if r["skip"] is not None)
     return len(rows) - skipped, skipped
+
+
+def undo_texts(going: int, moving: int) -> dict:
+    """The undo preview's words that follow its counts: `nothing_left_text` when no row goes back (`going` rows, `moving`
+    files), else the confirm button over the `moving` files."""
+    return {"nothing_left_text": undo_blocked(going > 0), "confirm_text": undo_confirm(moving)}
 
 
 def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str] = (),
@@ -3006,6 +3532,8 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
         reason, detail = m.skip or (None, None)
         inside = sum(1 for f in on_disk if f.startswith(f"{m.src}/")) if m.kind == "folder" else 0
         rows.append({"label": m.label, "kind": m.kind, "from": frm, "to": to,
+                     "from_text": library_place(frm), "to_text": library_place(to),
+                     "name_text": undo_row_name(m.label, m.kind),
                      "files": (inside or m.files) if m.kind == "folder" else None,
                      "skip": {"reason": reason, "text": _skip_words(m.kind, m.src, m.dst, reason, detail)}
                      if reason else None})
@@ -3019,7 +3547,7 @@ def undo_preview(batch: BatchRow, moves: list[PlannedMove], files: Iterable[str]
     going, skipped = undo_counts(rows)
     answer = {"batch_id": batch.id, "title": title if title is not None else batch_title(batch), "rows": rows,
               "moving": moving, "warning": warning, "nothing_left": going == 0, "going": going, "skipped": skipped,
-              "going_text": undo_going(going, len(rows))}
+              "going_text": undo_going(going, len(rows)), **undo_texts(going, moving)}
     if (by := batch.undone_already) is not None:
         answer["undone_by"] = by
     return answer
@@ -3152,8 +3680,9 @@ def _rename_items(pairs: list[tuple[str, str]], rows: list, files: list[str], li
         detail = (plural(n, RENAME_DETAIL_ONE, RENAME_DETAIL) if songs in (None, n)
                   else RENAME_DETAIL_ALL.format(files=plural(n, "1 file", "{n} files"),
                                                       songs=plural(songs, "1 of them is a song", "{n} of them are songs")))
-        items.append({"from": was, "to": now, "files": n, "offered": why is None,
-                      "why_not": None if why is None else text.get(why), "option": RENAME_OPTION, "detail": detail})
+        items.append({"from": was, "to": now, "files": n, "files_text": files_count(n), "offered": why is None,
+                      "why_not": None if why is None else text.get(why), "option": RENAME_OPTION, "detail": detail,
+                      "name_text": undo_row_name(was, "folder")})
     return items
 
 
@@ -3179,8 +3708,7 @@ def skipped_item(item: Mapping) -> dict:
     """The `SkippedMove` of a chosen offer (`save_items`' item) whose answer is another by the time it would run:
     `changed`. The folder's name for a rename, the file's for a move; where the offer said it was and would go."""
     label = item["from"] if item["kind"] == "rename" else PurePosixPath(item["from_path"]).name
-    return {"label": label, "from": item["from"], "to": item["to"], "reason": "changed",
-            "text": skip_text("changed", None, to=item["to"])}
+    return _skipped_move(label, item["from"], item["to"], "changed", skip_text("changed", None, to=item["to"]))
 
 
 def _by_rename(row: TidyRow, pairs: list[tuple[str, str]]) -> str | None:
@@ -3281,3 +3809,103 @@ def move_routes(reroutes: list[dict]) -> list[dict]:
         routes.setdefault((r["from"], r["to"]), []).append(r)
     return [{"from": frm, "to": to, "tracks": tracks}
             for (frm, to), tracks in sorted(routes.items(), key=lambda kv: -len(kv[1]))]
+
+
+# --- Setup (phase 6, V6.11) ---
+
+SETUP_STEP_ORDER = ("music", "existing", "tools", "spotify", "downloads", "playlists")  # `SetupStepId`
+OPTIONAL_STEPS = ("existing",)  # never required: they block nothing and lock nothing
+
+
+def setup_done(status: Mapping) -> dict[str, bool]:
+    """Which Setup steps are done, from `setup_status`'s facts (`music`, `tools`, `spotify_state` (the state of
+    `spotify`), `qobuz`, `qobuz_skipped`, `existing`, `playlists`): the music folder is there, a folder is watched or the step was skipped, every program is
+    found, Spotify is connected or left out (`spotify_view`'s states: one rule for Setup and Settings, so a saved login
+    without a Client ID is connected, and "I don't use Spotify" is not done while a switched-on playlists.txt line is
+    Spotify's), Qobuz is signed in or left out."""
+    return {"music": status["music"]["state"] == "ok", "existing": bool(status["existing"]),
+            "tools": all(status["tools"].values()),
+            "spotify": status["spotify_state"] in SPOTIFY_DONE_STATES,
+            "downloads": status["qobuz"] or status["qobuz_skipped"], "playlists": status["playlists"]}
+
+
+def setup_spotify_card(state: str, skipped: bool) -> dict:
+    """What Setup's Spotify card needs of the state beside `setup_done`: `tone` of the line's mark (`good` once connected,
+    else `none`: a step still to do is not a problem in Setup, where Settings' mark is `problem`) and `can_skip` (the
+    "I don't use Spotify" link is offered until Spotify is connected or was already left out). `state`: `spotify_view`'s;
+    `skipped`: the choice itself, which stays set while a Spotify playlist needs the login."""
+    return {"tone": "good" if state == "connected" else "none", "can_skip": state != "connected" and not skipped}
+
+
+def setup_set_up(status: Mapping) -> list[str]:
+    """The Setup steps whose card is framed `good`: the thing itself is set up, not merely left out or skipped. Music: the
+    folder is there; Your existing music: a folder is watched; Spotify: a login is saved. The other cards have no frame.
+    `status`: `music`, `import_folders` and `spotify_login`, as `setup_status` says them. (Settings' Spotify card is
+    `problem` while it is not set up: there it is a state to fix, in Setup it is a step still to do.)"""
+    return [step for step, set_up in (("music", status["music"]["state"] == "ok"),
+                                      ("existing", status["import_folders"] > 0),
+                                      ("spotify", bool(status["spotify_login"]))) if set_up]
+
+
+def setup_steps(done: Mapping[str, bool], set_up: Collection[str] = ()) -> list[dict]:
+    """Setup's six steps with where each stands (`done`: step -> done, as `setup_done` says it; `set_up`: the steps whose
+    card is `good`, as `setup_set_up` says them). Reachable: with no music folder only that step; then the done steps, every
+    optional step and the steps up to the first required one not done. Continue is blocked on a required step that is not
+    done (`blocked_text` says why); it is the filled button once it is not blocked, and on an optional step only once the
+    step is done."""
+    first_open = next((i for i, k in enumerate(SETUP_STEP_ORDER) if not done[k] and k not in OPTIONAL_STEPS), None)
+    rows = []
+    for i, step in enumerate(SETUP_STEP_ORDER):
+        optional = step in OPTIONAL_STEPS
+        blocked = not optional and not done[step]
+        rows.append({
+            "id": step, "done": done[step], "optional": optional,
+            "reachable": step == "music" if not done["music"]
+            else optional or done[step] or first_open is None or i <= first_open,
+            "blocked": blocked, "blocked_text": setup_step_blocked(step) if blocked else None,
+            "continue_filled": not blocked and (not optional or done[step]),
+            "card_tone": "good" if step in set_up else "default"})
+    return rows
+
+
+# --- The music folder (phase 6, V6.11) ---
+
+def music_status(state: str, path: str | None, suggested: str, home: str) -> dict:
+    """`MusicStatus`: the folder's state and path, `ready` (chosen and there), `path_text` (the path as the page says
+    it, `~` for the home folder; null while no path) and `suggested_text` (the same for the suggested folder)."""
+    return {"state": state, "path": path, "path_text": short_path(path, home) if path is not None else None,
+            "suggested": suggested, "suggested_text": short_path(suggested, home), "ready": state == "ok"}
+
+
+def closes_window(path: str, open_path: str | None) -> bool:
+    """Whether using `path` as the music folder closes the window: this process has a music folder open (`open_path`) and
+    it is another one. The one place that decides it (`music_confirm` asks, `HubApi.set_music_folder` closes)."""
+    return open_path is not None and path != open_path
+
+
+# the tone of the line under a usable folder, by what it holds (`words.FOLDER_CHECK_LINES` says it)
+FOLDER_LINE_TONES = {"new": "good", "empty": "good", "discjockey_library": "good", "other_files": "warn"}
+
+
+def folder_line(check: Mapping) -> dict:
+    """`line_text` and `line_tone` of a `FolderCheck`: the one line under the folder. A usable folder says what it holds;
+    one that cannot be used says why (`message`, which the engine always gives then)."""
+    if check["problem"] or not check["usable"]:
+        return {"line_text": check["message"], "line_tone": "problem"}
+    return {"line_text": folder_check_line(check["kind"]), "line_tone": FOLDER_LINE_TONES[check["kind"]]}
+
+
+def music_confirm(check: Mapping, open_path: str | None) -> dict:
+    """`needs_yes` and `confirm` of a `FolderCheck`: setting a usable folder needs a yes when it holds other files, or when
+    this process has another music folder open (`open_path`; the set then closes the window). One question for both: the
+    closing one, led by the other-files sentence when both hold. An unusable folder asks nothing."""
+    usable = bool(check["usable"]) and not check["problem"]
+    other = usable and check["kind"] == "other_files"
+    if usable and closes_window(check["path"], open_path):
+        confirm = {"title": CLOSE_TITLE, "body": music_close_body(other), "confirm_label": CLOSE_LABEL, "tone": "primary"}
+    elif other:
+        confirm = {"title": OTHER_FILES_TITLE, "body": OTHER_FILES_BODY, "confirm_label": OTHER_FILES_LABEL,
+                   "tone": "primary"}
+    else:
+        confirm = None
+    return {"needs_yes": confirm is not None, "confirm": confirm}

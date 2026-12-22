@@ -7,7 +7,7 @@
   import { Button, FolderField, Hint, PageHeader, Surface } from '../components';
   import { api } from '../bridge/client';
   import { bumpData } from '../stores/hub';
-  import { SAVED_MESSAGE, chooseFolder, isFail, useFolder } from '../musicFolderFlow';
+  import { SAVED_MESSAGE, chooseFolder, useFolder } from '../musicFolderFlow';
   import type { MusicStatus } from '../bridge/types';
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
@@ -24,18 +24,18 @@
     const r = await api.retry_music_folder();
     busy = null;
     if (!r.ok) { reply = { text: r.message, tone: 'problem' }; return; }
-    if (r.music.state === 'ok') { bumpData(); return; }
+    if (r.music.ready) { bumpData(); return; }
     reply = { text: 'Still not there.', tone: 'problem' };
   }
 
   async function chooseAnother() {
     busy = 'choose'; reply = null;
-    const path = await chooseFolder(music.suggested);
-    if (isFail(path)) reply = { text: path.message, tone: 'problem' };
-    else if (path) {
-      const r = await useFolder(path, { bound: false });
-      if (isFail(r)) reply = { text: r.message, tone: 'problem' };
-      else if (r === 'saved') reply = { text: SAVED_MESSAGE, tone: 'muted' };
+    const picked = await chooseFolder(music.suggested);
+    if (!picked.ok) reply = { text: picked.message, tone: 'problem' };
+    else if (picked.path) {
+      const r = await useFolder(picked.path);
+      if (!r.ok) reply = { text: r.message, tone: 'problem' };
+      else if (r.result === 'saved') reply = { text: SAVED_MESSAGE, tone: 'muted' };
       // 'restart': the folder is saved and Discjockey closes; the next start uses it
     }
     busy = null;
@@ -46,7 +46,7 @@
   <PageHeader title="Your music folder isn't there" />
   <Surface tone="problem" label="Music folder" data-test="music-missing-card">
     <div class="body">
-      <FolderField path={music.path} test="music-missing-folder" />
+      <FolderField path={music.path} pathText={music.path_text} test="music-missing-folder" />
       <Hint text="If it is on an external drive, connect the drive." />
     </div>
   </Surface>

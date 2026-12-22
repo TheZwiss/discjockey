@@ -112,6 +112,72 @@ describe('fake watched folders', () => {
     expect(must(await f.watched_folders())).toMatchObject({ stopped: false, waiting: 0 });
   });
 
+  it('says the import card through import_status: idle, running with the phase line, stopped with Continue, done', async () => {
+    const { f, evs } = fake('folders_library_only', 20);
+    expect(must(await f.import_status())).toMatchObject({ state: 'idle', state_text: null, can_continue: false, tone: 'default' });
+    const start = must(await f.add_watched_folder('/Volumes/Other/Crates'));
+    const live = await until(evs, (e) => e.type === 'ImportProgress' && e.phase === 'tags' && e.done > 0) as
+      Extract<HubEvent, { type: 'ImportProgress' }>;
+    expect(live.text).toMatch(/^Reading tags · \d+ of \d+$/);
+    const running = must(await f.import_status());
+    expect(running).toMatchObject({ state: 'running', job_id: start.job_id, stopping: false, mark_tone: 'warn', phase: 'tags', can_continue: false });
+    expect(running.state_text).toMatch(/^Reading tags · /);
+    expect(running.share).toBeGreaterThan(0);
+    expect(must(await f.stop(start.job_id)).stopped).toBe(true);   // the card's Stop sends the job's id: the window's own job stops
+    expect(must(await f.import_status())).toMatchObject({ state: 'running', stopping: true });
+    await finished(evs, start.job_id);
+    const stopped = must(await f.import_status());
+    expect(stopped).toMatchObject({ state: 'stopped', can_continue: true, tone: 'default' });
+    expect(stopped.state_text).toBe(`Import stopped with ${stopped.waiting} files to go. It carries on where it stopped.`);
+    const again = must(await f.start_import());
+    await finished(evs, again.job_id);
+    const done = must(await f.import_status());
+    expect(done).toMatchObject({ state: 'done', job_id: null, stopping: false, tone: 'good', mark_tone: 'good', waiting: 0,
+      can_continue: false, state_text: expect.stringMatching(/^Imported [\d,]+ files?\.$/) });
+    must(await f.hide(['t1'], true));   // another write job replaces the newest job; the import's end stays
+    await new Promise((r) => setTimeout(r, 50));
+    expect(must(await f.import_status())).toEqual(done);
+  });
+
+  it('says each row and the list in the engine words: states, marks, files, short paths, the unreadable files and the Settings row', async () => {
+    const offline = must(await fake('folders_offline').f.watched_folders());
+    expect(offline.folders.map((r) => [r.state_text, r.tone, r.files_text, r.label_text, r.path_text])).toEqual([
+      ['Always watched', 'good', '40 files', 'Library', '~/Music/Discjockey/Library'],
+      ['Online', 'good', '1,240 files', 'Music (/Volumes/Example Drive/Music)', '/Volumes/Example Drive/Music'],
+      ['Offline: connect the drive', 'warn', '612 files', 'Music (/Volumes/Old Drive/Music)', '/Volumes/Old Drive/Music']]);
+    // Remove's name and tooltip: the Library has none, an import folder's carries its label (words.remove_row_text)
+    expect(offline.folders.map((r) => r.remove_text)).toEqual([null, 'Remove Music (/Volumes/Example Drive/Music)',
+      'Remove Music (/Volumes/Old Drive/Music)']);
+    expect(offline).toMatchObject({ watching: true, unreadable_text: null,
+      row: { id: 'folders', tone: 'warn', line_text: 'Music (/Volumes/Old Drive/Music) is offline', card_tone: 'default' } });
+    const normal = must(await fake('normal').f.watched_folders());
+    expect(normal.row).toMatchObject({ tone: 'good', line_text: '1 folder · 24 files' });
+    const bad = must(await fake('folders_couldnt_read').f.watched_folders());
+    expect(bad.unreadable_text).toBe("Couldn't read (3)");
+    expect(bad.unreadable.map((u) => [u.name, u.where_text])).toEqual([['Neon Riot - Strobe Light.aiff', 'Crates'],
+      ['Rave Kollektiv - Hyperdrive.wav', 'Old'], ['Untitled 3.mp3', 'Old']]);
+    const only = must(await fake('folders_library_only').f.watched_folders());
+    expect(only).toMatchObject({ watching: false, row: { tone: 'none', line_text: 'Library only' } });
+    expect(only.folders[0]).toMatchObject({ state_text: 'Always watched', crate_switches: false });
+  });
+
+  it('asks the removal in the engine words, leading with the path when another folder has the name', async () => {
+    const { f } = fake('normal');
+    const rows = must(await f.watched_folders()).folders;
+    expect(must(await f.removal_preview(rows[1].id)).confirm).toEqual({ title: 'Remove Music?',
+      body: 'Discjockey forgets its 24 files. The files stay where they are.', confirm_label: 'Remove folder', tone: 'danger' });
+    const shared = fake('folders_offline').f;   // two folders called Music
+    const both = must(await shared.watched_folders()).folders;
+    expect(must(await shared.removal_preview(both[2].id)).confirm.body)
+      .toMatch(/^This is the folder at \/Volumes\/Old Drive\/Music\. Discjockey forgets its 612 files\./);
+  });
+
+  it('folders_importing: import_status says what the held import is reading', async () => {
+    const { f } = fake('folders_importing');
+    expect(must(await f.import_status())).toMatchObject({ state: 'running', phase: 'tags', state_text: 'Reading tags · 340 of 1,500',
+      waiting: 1500, can_continue: false });
+  });
+
   it('holdImport stands the import still after that many files are read, until Stop (a screenshot does not race the timer)', async () => {
     const evs: HubEvent[] = [];
     const f = createFakeBridge('folders_library_only', { speed: 200, holdImport: 24, emit: (e) => evs.push(e) });

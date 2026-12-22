@@ -10,7 +10,7 @@
 // missing_files_preview and missing_files (issue 43): +2; select gone with the engine's memory of the window (issue 39 V2.5): -1;
 // media_url and setup_check_account gone (no caller), sync_scope and set_sync_scope (issue 39 V2.5b): -2 +2;
 // job_events (issue 39 E4a, the window's follow of another process's job): +1;
-// move_to_trash_preview and move_to_trash (issue 51): +2.)
+// move_to_trash_preview and move_to_trash (issue 51): +2; import_status (issue 39 V6.11, the import card as data): +1.)
 export const CONTRACT_METHODS = [
   // read, any time
   'dashboard', 'sidebar', 'sync_preview', 'refresh', 'stop_refresh', 'job_status', 'job_events', 'library', 'track', 'todo',
@@ -18,7 +18,7 @@ export const CONTRACT_METHODS = [
   'rekordbox_status',
   // what Make all, a selection's Convert and the CDJ group's Convert all would do (issue 33 stage D)
   'aiff_plan',
-  'tidy_preview', 'move_batches', 'undo_preview', 'watched_folders', 'check_import_folder', 'removal_preview',
+  'tidy_preview', 'move_batches', 'undo_preview', 'watched_folders', 'import_status', 'check_import_folder', 'removal_preview',
   // what Download again or Don't want it would do for songs whose file is missing (issue 43)
   'missing_files_preview',
   // what Move to Trash would do for songs whose file is there (issue 51)
@@ -65,7 +65,7 @@ export const LIBRARY_METHODS = [
   'rename', 'make_aiff', 'rescan_library',
   'show_in_finder', 'reveal', 'open_report',
   'tidy_preview', 'move_batches', 'undo_preview', 'tidy_up', 'undo_moves',
-  'watched_folders', 'set_favourites', 'set_crate_shown', 'set_crates_shown', 'check_import_folder', 'removal_preview',
+  'watched_folders', 'import_status', 'set_favourites', 'set_crate_shown', 'set_crates_shown', 'check_import_folder', 'removal_preview',
   'add_watched_folder', 'remove_watched_folder', 'start_import', 'answer_same_song', 'keep_duplicates', 'keep_file',
   'add_liked_music', 'missing_files_preview', 'missing_files', 'move_to_trash_preview', 'move_to_trash',
 ] as const satisfies readonly ContractMethod[];

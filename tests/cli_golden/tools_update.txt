@@ -1,6 +1,7 @@
 Updated yt-dlp from 2026.10.24 to 2999.1.1. Discjockey's next command uses it.
 
-Restart  no
+Restart     no
+Lines text  yt-dlp 2026.10.24 → 2999.1.1
 
 Before
 Yt-dlp  2026.10.24

@@ -233,8 +233,6 @@ export function fitMiddle(text: string, fits: (text: string) => boolean, sep?: s
 
 /** What a watched folder's state line and a file's picture say when its drive is away (library stage 4, W3). */
 export const OFFLINE_WORDS = 'Offline: connect the drive';
-/** A watched folder's row when the folder isn't found (moved, renamed or deleted; the row keeps its ×). */
-export const FOLDER_NOT_FOUND_LINE = 'Folder not found: moved, renamed or deleted? Put it back or remove it here.';
 /** What a file's picture says in the Library and To-do panels when the file isn't there, by why. */
 export const FILE_STATE_WORDS: Record<Exclude<FileState, 'here'>, string> = {
   offline: OFFLINE_WORDS,

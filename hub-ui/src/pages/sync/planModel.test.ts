@@ -7,7 +7,7 @@ import {
   FULL_SCOPE, type Scope, dayBarInput, downloadsInScope, inScope, folderLabel, foldText, howManyOptions, inRunOrder, isKindKey, kindShares, weeklyItems, planCounts, switchTip, dayBarEmpty, leftOutBody, stripLine,
   choiceFor, kindOf, matches, mayWaitToday, nextSyncSet, presetN, presetSelected, enginePresets, howManyOfKey, readHowMany, runCount,
   minutesFor, runsNothingToday, runTime, runTotals, scopeSet, sectionCounts, sections, sectionSummary, serviceRows, shouldAutoRead, shownPreset,
-  readBlockLine, leftOutTitle, startLabel, tagOf, whyOf, toggleScope, waitsWhole, whyColumn,
+  readBlockLine, leftOutCount, startLabel, tagOf, whyOf, toggleScope, waitsWhole, whyColumn,
   DOWNLOAD_AGAIN, DOWNLOAD_AGAIN_LABEL, KINDS, KIND_SHARE, WHY,
   WAITING_ANSWERS_HREF, deferredChecksLine, waitingAnswersLine, startNote, rekordboxOpenLine, autoPlanLine, NOTHING_TODAY,
 } from './planModel';
@@ -87,9 +87,9 @@ describe("the weekly checks' switches (issues 35, 36)", () => {
     expect(weeklyItems(plan, { off: [P('Y')], kinds: [] })[1].count).toBe(1);
   });
   it('say "more" in the left-out note only when rows stand above it', () => {
-    expect(leftOutTitle(4, 0)).toBe('4 tracks left out');
-    expect(leftOutTitle(1, 0)).toBe('1 track left out');
-    expect(leftOutTitle(4, 12)).toBe('4 more tracks left out');
+    expect(leftOutCount(4, 0)).toBe('4 tracks');
+    expect(leftOutCount(1, 0)).toBe('1 track');
+    expect(leftOutCount(4, 12)).toBe('4 more tracks');
   });
   it('point the left-out note at the switches that did it', () => {
     expect(leftOutBody({ off: [P('A')], kinds: [] })).toBe('Playlists you switched off on the left.');

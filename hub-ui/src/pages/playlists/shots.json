@@ -448,7 +448,7 @@
     "click": "[data-test=tidy-move]"
    },
    {
-    "wait": "[data-test=moving-row][data-done]"
+    "wait": "[data-test=moving-row][data-outcome=moved]"
    },
    {
     "sleep": 1200

@@ -6,6 +6,7 @@ twin (`hub-ui/src/lib/bridge/fake/parity.test.ts`) and, where the window still h
 A case names a function of `REGISTRY` below; a name that is not there fails, and so does a function no case uses. A
 later area adds its file and its functions here and in `fake/parity.ts`."""
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -13,9 +14,17 @@ import pytest
 from discjockey import accounts, words
 from discjockey import playlists_file as pf
 from discjockey.hub import views
-from discjockey.hub.api import rows_from
+from discjockey.hub.api import rows_from, save_count as api_save_count
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
+
+
+def _folder_rows(answer: dict) -> dict:
+    """The words of `views.folder_texts`' answer, as the cases pin them (not the facts the case gave)."""
+    keys = ("state_text", "tone", "files_text", "label_text", "path_text", "crate_switches")
+    return {"rows": [{k: r[k] for k in keys} for r in answer["folders"]], "watching": answer["watching"],
+            "unreadable_text": answer["unreadable_text"], "row": answer["row"]}
+
 
 REGISTRY = {
     "zone_index": accounts.zone_index,
@@ -69,6 +78,65 @@ REGISTRY = {
     "days_used": views.days_used,
     "usage_day": views.usage_day,
     "zone_rows": views.zone_rows,
+    "account_view": views.account_view,
+    "qobuz_share": views.qobuz_share,
+    "ladder": views.ladder,
+    "sign_out_confirm": views.sign_out_confirm,
+    "login_offer": views.login_offer,
+    "login_menu": views.login_menu,
+    "sign_in_phase": views.sign_in_offer,
+    "keychain_text": views.keychain_texts,
+    # Settings (V6.11, E11b): the rows and where the page opens, the update words, Spotify's panel, the Liked music panel, the
+    # programs and the download tools' words
+    "settings_rows": views.settings_rows,
+    "update_words": views.update_words,
+    "spotify_panel": views.spotify_view,
+    "liked_music_panel": views.liked_music_panel,
+    "tool_rows": views.tool_rows,
+    "tool_value": lambda tool: words.tool_value(tool["version"], tool["source"]),
+    "tools_change_lines": words.tools_change_lines,
+    "reports_text": words.reports_text,
+    "tools_fix_text": views.tools_fix_text,
+    "tools_waiting": views.tools_waiting,
+    "tools_back": views.tools_back,
+    # Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone
+    "tidy_rows": lambda preview: {
+        "rows": [{"group": views.tidy_group(r["yours"], r["skip"] is not None), "from_text": words.library_place(r["from"]),
+                  "to_text": words.library_place(r["to"])} for r in preview["rows"]],
+        **views.tidy_facts(preview["rows"], preview["rows"], "items" in preview, views.yours_movable(preview["rows"]))},
+    "tidy_count": lambda items: words.tidy_count(views.tidy_pairs(items)),
+    "save_count": api_save_count,
+    "save_outcome": views.save_outcome,
+    "save_headline": words.save_headline,
+    "run_when": lambda iso, today: words.run_when(iso, date.fromisoformat(today)),
+    "batch_undo": views.batch_undo,
+    "undo_texts": views.undo_texts,
+    "undo_blocked": views.undo_blocked,
+    "undo_rows": lambda preview: [{"from_text": words.library_place(r["from"]), "to_text": words.library_place(r["to"]),
+                                   "name_text": words.undo_row_name(r["label"], r["kind"])} for r in preview["rows"]],
+    "skip_tone": views.skip_tone,
+    # the music folder (V6.11, E11d1): a folder check's path and question (`open` the music status or null), the status's marks
+    "music_check": lambda check, music, home: {
+        "path_text": words.short_path(check["path"], home), **views.folder_line(check),
+        **views.music_confirm(check, music["path"] if music and music["state"] == "ok" else None)},
+    "music_status": lambda music, home: views.music_status(music["state"], music["path"], music["suggested"], home),
+    # Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
+    "setup_steps": lambda status: views.setup_steps(views.setup_done(status), views.setup_set_up(status)),
+    "setup_spotify": words.setup_spotify_parts,
+    "setup_spotify_card": views.setup_spotify_card,
+    # the import card (V6.11, E11d2a): the card from the job's facts and the folders' answer; a running phase's line and fill
+    "import_status": views.import_status,
+    "import_phase": lambda phase, done, total: {"text": words.import_phase(phase, done, total),
+                                                "share": words.import_share(phase, done, total)},
+    # the watched folders (V6.11, E11d2b): each row's words and marks and the list's, the unreadable files' name and place,
+    # the question before a removal
+    "folder_rows": lambda answer, home: _folder_rows(views.folder_texts(answer, home)),
+    "unreadable_files": lambda answer, home: [{k: u[k] for k in ("name", "where_text")}
+                                               for u in views.folder_texts(answer, home)["unreadable"]],
+    "removal_confirm": views.removal_confirm,
+    # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
+    "check_tone": lambda service, browser, profile, check: {
+        "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},
 }
 
 

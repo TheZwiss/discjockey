@@ -15,17 +15,15 @@
   } from '$lib/components';
   import { ListPanelFrame } from '$lib/frames';
   import { go } from '$lib/router';
-  import { bumpData, dataVersion, hub, writeBlockedReason } from '$lib/stores/hub';
+  import { bumpData, dataVersion, hub, refreshHub, writeBlockedReason } from '$lib/stores/hub';
   import { markReady } from '$lib/ready';
   import { sayInBody } from '$lib/stores/shell';
   import FoldersPanel from './FoldersPanel.svelte';
   import RowPanel from './RowPanel.svelte';
   import UpgradesPanel from './UpgradesPanel.svelte';
   import YouTubeMusicPanel from './YouTubeMusicPanel.svelte';
-  import {
-    ROW_GROUPS, ROW_LEADS, ROW_NAMES, firstAttention, isAccountRow, isSettingsRow, rowLine, spotifyUsed, type RowContext,
-    type SettingsRow,
-  } from './settingsModel';
+  import { ROW_GROUPS, ROW_LEADS, ROW_NAMES, foldersRowLine, isAccountRow, isSettingsRow, rowLine, type RowLine, type SettingsRow }
+    from './settingsModel';
 
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
 
@@ -35,21 +33,19 @@
   let downloadsError = $state<{ kind: ProblemKind; message: string } | null>(null);
   let tools = $state<SetupTools | null>(null);
   let toolsError = $state<{ kind: ProblemKind; message: string } | null>(null);
-  let reports = $state<number | null>(null);
   let retry = $state(0);
   let ready = false;
 
   // only the newest answer of each read counts
   let turn = 0;
-  function load() {
+  function load(): Promise<void> {
     const t = ++turn;
     if (!tools) toolsError = null;  // Try again shows the skeleton until it answers
-    void Promise.all([api.downloads_view(), api.setup_check_tools(), api.runs()]).then(([d, tl, r]) => {
+    return Promise.all([api.downloads_view(), api.setup_check_tools()]).then(([d, tl]) => {
       if (t !== turn) return;
       if (d.ok) { downloads = d.downloads; downloadsError = null; } else downloadsError = { kind: d.kind, message: d.message };
       if (tl.ok) { const { ok: _ok, ...rest } = tl; tools = rest; toolsError = null; }
       else toolsError = { kind: tl.kind, message: tl.message };
-      if (r.ok) reports = r.runs.length;
       if (!ready) { ready = true; markReady('settings'); }
     });
   }
@@ -75,20 +71,23 @@
   const folders = new WatchedFoldersFlow();
   $effect(() => untrack(() => folders.mount()));
 
-  const ctx = $derived<RowContext>({ downloads, status: $hub.setup, tools, reports, now: new Date(), toolsFailed: !tools && !!toolsError,
-    spotifyUsed: spotifyUsed($hub.read_status),
-    update: $hub.app_update, folders: folders.data, job: $hub.job });
-  // #/settings: the first row that needs the user, once everything it depends on has answered
+  // each row's mark and line are the engine's (`setup_status`' `rows`); the Watched folders row follows the import card:
+  // while the engine says an import runs it says the running import's words (foldersRowLine), else the watched
+  // folders' own row
+  const sentRow = (r: SettingsRow) => $hub.setup?.rows.find((l) => l.id === r);
+  const lineOf = (r: SettingsRow): RowLine => r === 'folders'
+    ? foldersRowLine($hub.job, folders.status, folders.data?.row) : rowLine(sentRow(r));
+  // #/settings: the row the engine says needs the user first, once the setup status is there
   $effect(() => {
-    if (row) return;
-    const c = ctx;
-    const known = (c.downloads || downloadsError) && c.status && (c.tools || toolsError);
-    if (known) untrack(() => void go(`/settings/${firstAttention(c)}`, { replace: true }));
+    const attention = $hub.setup?.attention;
+    if (!row && attention) untrack(() => void go(`/settings/${attention}`, { replace: true }));
   });
 
   // the Spotify panel says Spotify's state and offers Connect itself, so the shell's banner stays off there
   $effect(() => { if (row === 'spotify') return sayInBody({ readStatus: true }); });
 
+  // Check again and a finished change read the programs again; the Programs row is the setup status', so that is read too
+  const recheck = () => Promise.all([refreshHub(), load()]).then(() => {});
   const blockedAccount = $derived(accountBlocked($hub));
   const open = (r: SettingsRow) => { if (r !== row) void go(`/settings/${r}`); };
 </script>
@@ -100,11 +99,15 @@
   {:else}
     <SourceLadder {downloads} onpick={open} test="settings-ladder" />
   {/if}
+  {#if !$hub.setup && $hub.setup_error}
+    <ProblemCard kind={$hub.setup_error.kind} message={$hub.setup_error.message} onretry={() => void refreshHub()}
+      hint="Discjockey couldn't read your settings, so most of this list stays empty." />
+  {/if}
   <Surface kind="list" style="--row-cols: 20px minmax(0, 1fr) 16px" data-test="settings-list">
     {#each ROW_GROUPS as g (g.label)}
       <ListSection label={g.label} test="settings-group-{g.label}" />
       {#each g.rows as r (r)}
-        {@const line = rowLine(r, ctx)}
+        {@const line = lineOf(r)}
         <ListRow height={52} selected={r === row} onclick={() => open(r)} test="settings-row-{r}">
           {#snippet lead()}{@const l = ROW_LEADS[r]}{#if 'logo' in l}<ServiceMark service={l.logo}
             label={ROW_NAMES[r]} />{:else}<span class="glyph" class:heavy={'heavy' in l && l.heavy}>{l.glyph}</span>{/if}{/snippet}
@@ -131,8 +134,8 @@
   {:else if row === 'upgrades'}
     <UpgradesPanel status={$hub.setup} disabledWhy={$writeBlockedReason} onchanged={changed} />
   {:else if row}
-    <RowPanel {row} status={$hub.setup} {tools} {toolsError} {reports} disabledWhy={$writeBlockedReason} onchanged={changed}
-      onrecheck={load} />
+    <RowPanel {row} status={$hub.setup} cardTone={sentRow(row)?.card_tone} {tools} {toolsError}
+      disabledWhy={$writeBlockedReason} onchanged={changed} onrecheck={recheck} />
   {/if}
 {/snippet}
 

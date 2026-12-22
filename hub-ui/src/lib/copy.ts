@@ -165,12 +165,16 @@ export const PLAN_COUNT_WORDS: [keyof PlanCounts, string, string][] = [
   ['weekly_checks', 'weekly check', 'weekly checks'],
 ];
 
+/** A headline said in other words, as a message may open: the engine's crash message (jobs.UNEXPECTED) has to stand
+ *  alone on the command line, so it restates the `crashed` headline. */
+const RESTATED: Record<string, string> = { 'Something went wrong': 'Something unexpected went wrong' };
+
 /** The backend message as the detail line under a problem headline, without a repeat of the headline
  *  ("Your Spotify login has expired." twice → nothing; "Something went wrong. Try again." → "Try again."). */
 export function detailLine(message: string | null | undefined, title: string): string {
   const m = (message ?? '').trim();
   const t = title.trim().replace(/[.…]+$/, '');
   if (!m || !t) return m;
-  if (m.toLowerCase().startsWith(t.toLowerCase())) return m.slice(t.length).replace(/^[.…:;,\s–-]+/, '').trim();
-  return m;
+  const said = [t, RESTATED[t]].find((s) => s && m.toLowerCase().startsWith(s.toLowerCase()));
+  return said ? m.slice(said.length).replace(/^[.…:;,\s–-]+/, '').trim() : m;
 }

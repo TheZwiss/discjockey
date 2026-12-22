@@ -3,13 +3,14 @@
 // and honours Stop. Paths: a folder named "Missing" is not there, one named "Locked" can't be read.
 import type {
   DuplicateItem, Fail, FileSide, ImportFolderCheck, ImportFolderProblem, ImportPhase, ImportResult, JobStart,
-  QuestionItem, QuestionWhy, RemovalPreview, Result, TrackRow, WatchedFolderRow, WatchedFolders,
+  QuestionItem, QuestionWhy, RemovalPreview, Result, TrackRow, WatchedFolders,
 } from '../types';
-import { FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type FakeFolder, type FakeQuestion, type FakeState, type FakeTrack } from './data';
+import { FAKE_HOME, FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type FakeFolder, type FakeQuestion, type FakeState, type FakeTrack } from './data';
 import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
 import { cratesIn, listedCounts } from './library';
+import { doneLine, folderTexts, type FolderFacts, phaseLine, phaseShare, removeWords, stoppedLine } from './importWords';
 
 // ---------- the engine's words ----------
 export const IMPORTING_BUSY = 'Discjockey is importing your music. Stop the import in Settings → Watched folders to do '
@@ -38,9 +39,6 @@ const MERGE_HINT = (name: string) => `${name} is inside it and becomes part of i
 const NO_ACCESS = "macOS doesn't let Discjockey read it";
 const NO_SOUND = "Discjockey can't find sound it can read in it";
 const EMPTY = 'The file is empty';
-const DONE = (files: number) => (files === 1 ? 'Imported 1 file.' : `Imported ${files} files.`);
-const STOPPED = (left: number) => `Import stopped with ${left === 1 ? '1 file' : `${left} files`} to go. `
-  + 'It carries on where it stopped.';
 const QUESTION_WORDS = (why: QuestionWhy, delta: number | null): string => {
   if (why === 'artist') return 'Same title, different artist';
   if (why === 'no_artist') return 'Same title, no artist in your file';
@@ -61,7 +59,7 @@ export function checkImportFolder(s: FakeState, path: string): ImportFolderCheck
   const refuse = (p: string, problem: ImportFolderProblem, other = '', exists = true) =>
     base(p, { exists, problem, message: PROBLEM_WORDS(other)[problem] });
   if (typeof path !== 'string' || !(path.startsWith('/') || path.startsWith('~'))) return refuse(String(path), 'not_absolute', '', false);
-  const full = (path === '~' || path.startsWith('~/') ? '/Users/you' + path.slice(1) : path).replace(/\/+$/, '') || '/';
+  const full = (path === '~' || path.startsWith('~/') ? FAKE_HOME + path.slice(1) : path).replace(/\/+$/, '') || '/';
   if (name(full) === 'Missing') return refuse(full, 'not_found', '', false);
   if (name(full) === 'Locked') return refuse(full, 'not_readable');
   if (full === FAKE_MUSIC || full.startsWith(FAKE_MUSIC + '/')) return refuse(full, 'music');
@@ -81,7 +79,7 @@ export function watchedFolders(s: FakeState): WatchedFolders {
   const phase = s.imp.phase;
   const crates = cratesIn(s);
   const listed = listedCounts(s);
-  const rows: WatchedFolderRow[] = s.imp.folders.map((f) => ({
+  const rows: FolderFacts[] = s.imp.folders.map((f) => ({
     id: f.id, path: f.path, name: f.kind === 'library' ? 'Library' : name(f.path), kind: f.kind,
     state: f.kind === 'library' ? (phase === 'scan' ? 'scanning' : 'online')
       : f.offline ? 'offline' : f.missing ? 'missing' : phase === 'scan' ? 'scanning' : phase !== null && f.waiting > 0 ? 'importing' : 'online',
@@ -89,15 +87,18 @@ export function watchedFolders(s: FakeState): WatchedFolders {
     unreadable: s.imp.unreadable.filter((u) => u.folder_id === f.id).length,
     crates: crates[f.path]?.crates ?? [], too_many: crates[f.path]?.too_many ?? false,
   }));
-  return { folders: rows, unreadable: s.imp.unreadable.map((u) => ({ ...u })),
-    waiting: importFolders(s).filter((f) => !f.offline && !f.missing).reduce((n, f) => n + f.waiting, 0), stopped: s.imp.stopped };
+  return folderTexts({ folders: rows, unreadable: s.imp.unreadable.map((u) => ({ ...u })),
+    waiting: importFolders(s).filter((f) => !f.offline && !f.missing).reduce((n, f) => n + f.waiting, 0), stopped: s.imp.stopped }, FAKE_HOME);
 }
 export function folderOf(s: FakeState, id: unknown): FakeFolder | undefined {
   return typeof id === 'number' && Number.isInteger(id) ? importFolders(s).find((f) => f.id === id) : undefined;
 }
 export function removalPreview(s: FakeState, id: unknown): RemovalPreview | Fail {
   const f = folderOf(s, id);
-  return f ? { name: name(f.path), files: f.imported, redownload: f.redownload } : fail('refused', NO_FOLDER);
+  if (!f) return fail('refused', NO_FOLDER);
+  const preview = { name: name(f.path), files: f.imported, redownload: f.redownload };
+  const row = watchedFolders(s).folders.find((r) => r.id === f.id);  // another folder with its name: its path leads the question
+  return { ...preview, confirm: removeWords(preview, row && row.label_text !== row.name ? row.path_text : null) };
 }
 export function removeFolder(s: FakeState, f: FakeFolder): { name: string; files: number; redownload: number } {
   s.imp.folders = s.imp.folders.filter((x) => x !== f);
@@ -231,7 +232,8 @@ export async function runImport(ctx: FakeContext, run: ImportRun, finish: Finish
   const progress = (phase: ImportPhase, done: number, total: number) => {
     s.imp.phase = phase;
     s.imp.onStep?.(phase, done, total);
-    emit({ type: 'ImportProgress', phase, done, total, unreadable: s.imp.unreadable.length });
+    emit({ type: 'ImportProgress', phase, done, total, unreadable: s.imp.unreadable.length, text: phaseLine(phase, done, total),
+      share: phaseShare(phase, done, total) });
   };
   const resumed = opts.resume;
   if (!resumed) {
@@ -250,9 +252,9 @@ export async function runImport(ctx: FakeContext, run: ImportRun, finish: Finish
     s.imp.phase = null;
     if (stopped) {
       s.imp.stopped = true;
-      return finish(false, result(true), 'stopped', STOPPED(total - judged));
+      return finish(false, result(true), 'stopped', stoppedLine(total - judged));
     }
-    finish(true, result(false), null, DONE(read));
+    finish(true, result(false), null, doneLine(read));
   };
   const step = Math.max(1, Math.ceil(total / 24));
   if (run.stopped) return end(true);

@@ -13,11 +13,14 @@ the USB step where the check has one: `report.usb_step`). The track's name is it
 command."""
 from __future__ import annotations
 
-from collections.abc import Mapping
-from datetime import date, datetime
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime, timedelta
+from typing import NamedTuple
 
 from . import convert, rbstep, report
+from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import person_step
+from .hub.shapes.common import TextPart
 from .rekordbox.preview import REASON_WORDS
 
 
@@ -40,6 +43,16 @@ def estimate_text(minutes: int | None) -> str:
     return " ".join(part for part in minutes_estimate(minutes) if part)
 
 
+def count(n: int) -> str:
+    """A count as people read it, with its thousands: "1,240" (the engine's counts are never negative)."""
+    return f"{n:,}"
+
+
+def files_count(n: int) -> str:
+    """"1 file", "1,240 files"."""
+    return "1 file" if n == 1 else f"{count(n)} files"
+
+
 def days_count(n: int) -> str:
     """"1 day", "3 days"."""
     return plural(n, "1 day", "{n} days")
@@ -58,9 +71,10 @@ def _local(iso: str) -> datetime:
 
 
 def day_month(iso: str, today: str) -> str:
-    """The day of an ISO date or time in few words ("18 Oct"; the year only for another year than `today`'s)."""
+    """The day of an ISO date or time in few words ("18 Oct"; the year only for another year than `today`'s). A no-break
+    space joins day and month, so a line never splits a date between them."""
     day = date.fromisoformat(iso) if len(iso) == 10 else _local(iso).date()
-    return short_day(day, date.fromisoformat(today))
+    return short_day(day, date.fromisoformat(today)).replace(" ", "\u00a0", 1)
 
 
 def clock(iso: str) -> str:
@@ -481,7 +495,6 @@ BROWSER_MISSING = "{browser} isn't installed on this Mac."
 SIGN_IN_WHY = "opens the {site} sign-in page in {browser} and waits until you have signed in"
 PRIVACY_WHY = "opens System Settings at Full Disk Access"
 MUSIC_FOLDER_SET = "Your music folder is {path} now."
-MUSIC_FOLDER_OTHER_FILES = "Other files are in it. Discjockey adds its folders next to them."  # `setup music --dry-run`
 # `library favourites add|remove|move` (the Favourites of the Library's sidebar; a favourite's name is its playlist's
 # folder name, else the last part of its folder's path)
 FAVOURITE_WORDS = "Say a playlist (playlist:<name>) or a folder (folder:<path>): favourites hold those."
@@ -562,9 +575,9 @@ REMOVED = "Stopped watching {name}."
 def removal_words(files: int, redownload: int) -> str:
     """What removing a watched folder takes away: its files (they stay on disk) and the playlist songs that download
     again (the window's `removeWords` body)."""
-    out = [REMOVAL_FORGETS.format(files=f"{files:,} file{'s' if files != 1 else ''}")]
+    out = [REMOVAL_FORGETS.format(files=files_count(files))]
     if redownload > 0:
-        out.append(REMOVAL_AGAIN[1] if redownload == 1 else REMOVAL_AGAIN[None].format(n=f"{redownload:,}"))
+        out.append(REMOVAL_AGAIN[1] if redownload == 1 else REMOVAL_AGAIN[None].format(n=count(redownload)))
     return " ".join(out)
 
 
@@ -822,6 +835,7 @@ def preview_words(out: dict) -> dict:
 
 # English month abbreviations, never the locale's (the words are the engine's, the window and the command line say the
 # same thing)
+DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # `date.weekday()` order
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -1244,3 +1258,733 @@ def folders_change(n: int) -> str | None:
 def undo_going(going: int, total: int) -> str:
     """The head of an undo's rows: how many of them go back ("2 of 3 go back")."""
     return f"{going} of {total} go back"
+
+
+# --- Accounts and the source ladder (phase 6, V6.11) ---
+
+SITE = {"youtube": "YouTube", "soundcloud": "SoundCloud"}  # where a sentence talks about its login ("the YouTube login")
+PLAN = {"youtube": "Premium", "soundcloud": "Go+"}  # the plan's name ("with Premium")
+WHAT_IT_GIVES = {"qobuz": "lossless for most songs", "youtube": "about 256 kbps instead of 130",
+                 "soundcloud": "about 256 kbps instead of 130"}  # what a login gives, while it isn't set up
+GAIN_KBPS = {"with": 256, "without": 130}  # a stream's quality with an account and without one
+SIGN_IN_MINUTES = 10  # how long a sign-in through the browser waits for the login
+SIGN_OUT_BODY = ("Discjockey forgets which browser holds the login. Downloads use the free streams until you sign in "
+                 "again; your browser stays signed in.")
+SIGN_OUT_LABEL = "Sign out"
+
+
+def _join(*parts: str | None) -> str:
+    return " · ".join(p for p in parts if p)
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def browser_label(browser_name: str, profile_name: str | None) -> str:
+    """"Chrome (DJ)": the browser, with the profile's name when there is one to tell apart."""
+    return f"{browser_name} ({profile_name})" if profile_name else browser_name
+
+
+def _checked(rung: Mapping, today: str | None) -> str:
+    """"checked today" / "checked 21 Oct" for a saved check; "" without one, and without a `today` (the panel's title
+    never says when)."""
+    at = (rung.get("last_check") or {}).get("at")
+    if not at or today is None:
+        return ""
+    return "checked today" if at[:10] == today else f"checked {day_month(at, today)}"
+
+
+class Said(NamedTuple):
+    """A source's state in three forms (and whether it is not set up at all, which the row and the compact card say
+    differently: what the login would give)."""
+    row: str  # the Settings row's line
+    title: str  # the panel's headline
+    sub: str | None  # its second line; None for none
+    unset: bool = False  # the source is not set up
+
+
+def _account_said(service: str, rung: Mapping, today: str | None) -> Said:
+    """The state of a YouTube or SoundCloud account in its three forms."""
+    where = browser_label(rung["browser_name"], rung["profile_name"]) if rung["browser_name"] else None
+    via = f"via {where}" if where else None
+    check = rung["last_check"] or {}
+    kbps = f"{check['kbps']} kbps" if check.get("kbps") else None
+    checked = _checked(rung, today)
+    state = rung["state"]
+    if state == "on":
+        return Said(_join(via, kbps, checked), f"Signed in {via}" if via else "Signed in", _join(kbps, checked) or None)
+    if state == "no_premium":
+        if service == "youtube":  # kept only to read Liked music: nothing here works as a Premium account would
+            return Said("no Premium · signed in for your Liked music", "Signed in, no Premium",
+                        f"Reads your Liked music; downloads stay at about {GAIN_KBPS['without']} kbps")
+        return Said("signed in · Go+ not confirmed", "Signed in · Go+ not confirmed",
+                    _join("Discjockey still downloads with it", checked))
+    if state == "unreadable":
+        text = f"can't read the login in {rung['browser_name'] or 'the browser'}"
+        return Said(text, _capital(text), checked or None)
+    if state == "paused":
+        return Said("paused today", "Paused today", f"Signed in {via}" if via else None)
+    if state == "used_up":
+        return Said("today's downloads used up", "Today's downloads used up", f"Signed in {via}" if via else None)
+    if not rung["browser"]:
+        return Said("not set up", "Not set up yet", None, unset=True)
+    in_browser = f" in {rung['browser_name']}" if rung["browser_name"] else ""
+    text = f"not signed in any more{in_browser}"
+    return Said(text, _capital(text), checked or None)
+
+
+def _qobuz_said(rung: Mapping, today: str | None) -> Said:
+    """The state of Qobuz in the same forms."""
+    checked = _checked(rung, today)
+    state = rung["state"]
+    if state == "on":
+        return Said(_join("signed in", checked), "Signed in", checked or None)
+    if state == "skipped":
+        return Said("left out", "Left out", "Discjockey starts at the other sources")
+    if state == "paused":
+        return Said("paused today", "Paused today", "Signed in")
+    if state == "used_up":
+        return Said("today's downloads used up", "Today's downloads used up", "Signed in")
+    if rung["last_check"] and not rung["last_check"]["ok"]:
+        return Said("Qobuz didn't accept the login", "Qobuz didn't accept the login", checked or None)
+    return Said("not set up", "Not set up yet", None, unset=True)
+
+
+def _said(service: str, rung: Mapping, today: str | None) -> Said:
+    return _qobuz_said(rung, today) if service == "qobuz" else _account_said(service, rung, today)
+
+
+def account_row(service: str, rung: Mapping, today: str) -> str:
+    """The state of a download source as Settings' row says it ("via Chrome (DJ) · 256 kbps · checked today"); a login
+    not set up says what it would give ("not set up · about 256 kbps instead of 130"). `rung`: the DownloadsAccount
+    or DownloadsViewQobuz as built."""
+    said = _said(service, rung, today)
+    return f"not set up · {WHAT_IT_GIVES[service]}" if said.unset else said.row
+
+
+def account_title(service: str, rung: Mapping) -> str:
+    """The state in the panel's headline ("Signed in via Chrome (DJ)"); the dates stay in the sub line."""
+    return _said(service, rung, None).title
+
+
+def account_sub(service: str, rung: Mapping, today: str) -> str | None:
+    """The quieter second line under the panel's headline ("256 kbps · checked today"); None without one."""
+    return _said(service, rung, today).sub
+
+
+def account_compact(service: str, rung: Mapping, today: str) -> str:
+    """Setup's compact card head: the state when there is one, else what the login gives."""
+    said = _said(service, rung, today)
+    return WHAT_IT_GIVES[service] if said.unset else said.row
+
+
+def gain_line(service: str, downloads: Mapping) -> str | None:
+    """What the source brought in, from the library numbers; None when it brought none."""
+    if service == "qobuz":
+        tracks = downloads["qobuz"]["tracks"]
+        return f"{count(tracks)} of your tracks came from Qobuz." if tracks > 0 else None
+    free = downloads["library"]["free"]
+    return (f"{count(free)} of your tracks came from free streams at about {GAIN_KBPS['without']} kbps."
+            if free > 0 else None)
+
+
+def gain_caption(service: str) -> str:
+    """What an account lifts a stream's quality from ("with Premium · about 130 without")."""
+    return f"with {PLAN[service]} · about {GAIN_KBPS['without']} without"
+
+
+def gain_without_share() -> int:
+    """The free stream's bar against the account's, as a whole percent (the Premium bar is the full 100)."""
+    return int(GAIN_KBPS["without"] * 100 / GAIN_KBPS["with"] + 0.5)
+
+
+def qobuz_share_text(total: int) -> str:
+    """The label of Qobuz's stat card: what share of the library is lossless from Qobuz, of how many tracks."""
+    return f"lossless from Qobuz · of {count(total)}" if total else "lossless from Qobuz · 16-bit AIFF"
+
+
+def sign_out_title(service: str) -> str:
+    """The question before a login is forgotten."""
+    return f"Sign out of {SERVICE_TITLES[service]}?"
+
+
+def _chip_state_words(service: str, state: str) -> str:
+    return {"on": "signed in", "no_premium": f"{PLAN[service]} not confirmed",
+            "paused": "paused today, see Download limits", "used_up": "used up today, see Download limits",
+            "unreadable": "the login can't be read"}.get(state, "not set up")
+
+
+def ladder_chip_label(service: str, state: str) -> str:
+    """An account chip's state in words, for screen readers and its tooltip ("YouTube Premium: signed in")."""
+    return f"{SERVICE_TITLES[service]}: {_chip_state_words(service, state)}"
+
+
+def _qobuz_rung_text(state: str, compact: bool) -> str:
+    if state == "on":
+        return "signed in"
+    if state in ("paused", "used_up"):
+        what = "paused today" if state == "paused" else "used up today"
+        return what if compact else f"signed in · {what}"
+    return "not used" if state == "skipped" else "not signed in"
+
+
+def _premium_rung_text(ladder: Mapping, compact: bool) -> str:
+    accounts = ("youtube", "soundcloud")
+    on = [a for a in accounts if ladder[a] == "on"]
+    if len(on) == 2:
+        return "through Premium and Go+" if compact else f"through {SERVICE_TITLES['youtube']} and {SERVICE_TITLES['soundcloud']}"
+    if on:
+        return f"through {SERVICE_TITLES[on[0]]}"
+    if ladder["accounts"]:
+        return "Go+ not confirmed" if compact else "through SoundCloud · Go+ not confirmed"
+    for a in accounts:
+        state = ladder[a]
+        if state in ("paused", "used_up"):
+            what = "paused today" if state == "paused" else "used up today"
+            return f"{SITE[a] if compact else SERVICE_TITLES[a]} {what}"
+        if state == "unreadable":
+            return f"can't read the {SITE[a]} login"
+    return "needs Premium or Go+" if compact else f"needs {SERVICE_TITLES['youtube']} or {SERVICE_TITLES['soundcloud']}"
+
+
+def ladder_rung_text(rung: str, ladder: Mapping, compact: bool) -> str:
+    """The line under a rung's name, in the full ladder and in the compact one. `ladder`: each source's state as the
+    ladder sees it (an account that is no download account is `off`) and `accounts`, whether the Premium rung is lit."""
+    if rung == "qobuz":
+        return _qobuz_rung_text(ladder["qobuz"], compact)
+    if rung == "premium":
+        return _premium_rung_text(ladder, compact)
+    if rung == "own":
+        return "no login needed" if compact else "SoundCloud download button · no login needed"
+    return "the last resort" if compact else "YouTube Music, SoundCloud, YouTube · the last resort"
+
+
+def ladder_line(ladder: Mapping) -> str:
+    """The one line under the ladder: what this setup means (exactly four sentences)."""
+    qobuz = ladder["qobuz"] in ("on", "paused", "used_up")  # paused or used up, it comes back by itself
+    if qobuz and ladder["accounts"]:
+        name = SERVICE_TITLES["youtube" if ladder["youtube"] == "on" else "soundcloud"]
+        return f"Songs Qobuz doesn't have come in at about {GAIN_KBPS['with']} kbps through {name}."
+    if qobuz:
+        return f"Songs Qobuz doesn't have come from free YouTube at about {GAIN_KBPS['without']} kbps."
+    if ladder["accounts"]:
+        return "Without Qobuz nothing comes in lossless, except the artists' own files."
+    return f"Without Qobuz or an account, most songs come in at about {GAIN_KBPS['without']} kbps."
+
+
+# the Chromium browsers macOS asks a keychain question about, with the name in that question
+CHROMIUM = {"chrome": "Chrome", "brave": "Brave", "edge": "Microsoft Edge"}
+NO_READABLE_BROWSER = "No browser Discjockey can read is on this Mac."
+INSTALL_HINT = "Install Chrome or Firefox, sign in there, then look again."
+SIGN_IN_NOTICED = "Discjockey notices the login by itself."  # said after what Sign in does: nothing to click afterwards
+
+
+def or_list(names: list[str]) -> str:
+    """"A, B or C": the names a sentence lists."""
+    if len(names) <= 1:
+        return names[0] if names else ""
+    return f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+def login_offer_text(service: str, offer: Mapping) -> str:
+    """The sentence of a login the panel offers (`offer`: kind, browser, browser_name, profile_name, searched,
+    needs_full_disk_access): found ("Found your YouTube login in Chrome (DJ)."), none ("No YouTube login in Chrome,
+    Firefox or Safari.") or one macOS keeps shut."""
+    where = offer["browser_name"]
+    if offer["kind"] == "found":
+        return f"Found your {SITE[service]} login in {browser_label(where, offer['profile_name'])}."
+    if offer["kind"] == "unreadable":
+        return "macOS didn't let Discjockey read Safari's logins." if offer["needs_full_disk_access"] \
+            else f"macOS didn't let Discjockey read {where}'s login."
+    if not offer["browser"]:
+        return NO_READABLE_BROWSER
+    return f"No {SITE[service]} login in {or_list(offer['searched'] or [where or ''])}."
+
+
+def login_offer_hint(service: str, offer: Mapping, default_name: str | None) -> str | None:
+    """The quieter line under an offer: what Use it does for a found one (it checks one song), what Sign in does for a
+    none offer (the default browser's form only without a profile; it notices the login by itself), what to do for one
+    macOS keeps shut (`offer`: kind, browser, browser_name, profile_name, needs_full_disk_access)."""
+    if offer["kind"] == "found":
+        return f"Use it, and Discjockey checks one song for the {GAIN_KBPS['with']} kbps."
+    if offer["kind"] == "unreadable":
+        return "Turn on Discjockey under Full Disk Access, then come back." if offer["needs_full_disk_access"] \
+            else "Use this login again and click Always Allow."
+    if not offer["browser"]:
+        return INSTALL_HINT
+    if not offer["browser_name"]:
+        return None
+    where = browser_label(offer["browser_name"], offer["profile_name"])
+    opens = f"Sign in opens {SITE[service]} in {where}"
+    opens += ", your default browser." if offer["browser_name"] == default_name and not offer["profile_name"] else "."
+    return f"{opens} {SIGN_IN_NOTICED}"
+
+
+def keychain_hint(browser: str | None, checked_before: bool) -> str | None:
+    """The one-line warning before the first check of a Chromium browser; None for Safari and Firefox, and once that
+    browser has been checked before (macOS asked already)."""
+    name = CHROMIUM.get(browser or "")
+    if not name or checked_before:
+        return None
+    return f"macOS will ask about “{name} Safe Storage” once. Click Always Allow."
+
+
+def login_choice_label(browser_name: str, profile_name: str | None) -> str:
+    """A row of the browser menu: "Chrome · DJ" (the profile only for a browser with several)."""
+    return _join(browser_name, profile_name)
+
+
+def login_choice_note(no_access: bool, signed_in: bool, default: bool) -> str | None:
+    """The mark on a row of the browser menu; the first that applies: needs Full Disk Access, signed in, default
+    browser."""
+    if no_access:
+        return "needs Full Disk Access"
+    if signed_in:
+        return "signed in"
+    return "default browser" if default else None
+
+
+def sign_in_phase(phase: str, browser_name: str) -> str:
+    """Where a sign-in through the browser stands: `waiting` for the login, or `checking` it."""
+    return f"Waiting for your sign-in in {browser_name}…" if phase == "waiting" else "Checking one song…"
+
+
+def sign_in_hint(phase: str) -> str | None:
+    """The quieter line under a sign-in phase: while it waits, where to sign in and for how long Discjockey watches;
+    None while it checks."""
+    if phase != "waiting":
+        return None
+    return f"Use the window that just opened to sign in. Discjockey keeps watching for {SIGN_IN_MINUTES} minutes."
+
+
+# --- Settings (phase 6, V6.11) ---
+
+TOOL_PURPOSE = {"ffmpeg": "converts files to AIFF", "ffprobe": "checks length and quality (comes with ffmpeg)",
+                "deno": "helps with YouTube downloads"}  # what each program does for Discjockey
+LIKED_NO_LOGIN = "Sign in to YouTube first"  # the Liked music switch's sub line while no YouTube login is saved
+LIKED_USES_LOGIN = "uses your YouTube login"
+AUTO_UPGRADE_LINE = {True: "Automatic at the end of each sync",
+                     False: "Off: upgrades wait for you in To-do"}  # Settings' Upgrades row, by the switch
+TOOLS_BACK_BODY = ("Use this when downloads got worse after the last update. Discjockey uses the earlier version once "
+                   "you open it again.")  # the question before Go back puts the earlier yt-dlp in place
+TOOLS_BACK_LABEL = "Go back"
+UPDATE_UP_TO_DATE = "Up to date"  # the About panel's word for an app that is the newest
+SPOTIFY_NOTE = {  # the line under the Spotify panel's headline: what Spotify is for, or why it is left out
+    "left_out": "You chose I don't use Spotify in Setup. Connect it when a playlist of yours is on Spotify.",
+    "other": "Discjockey reads your playlists from Spotify; it never changes them.",
+}
+REOPEN_TITLE = "Open Discjockey again"  # the card that says a yt-dlp waits for a reopen
+MISSING_TOOL = "missing · {purpose}"  # Setup's line for a program that is not found
+TOOL_NOT_INSTALLED = "not installed"  # a download tool or version that is not there
+
+
+def short_version(v: str) -> str:
+    """"1.8.0" -> "1.8" (a patch of 0 is dropped); "1.8.1" and anything that is not x.y.z stay as they are."""
+    parts = v.split(".")
+    if len(parts) == 3 and all(p.isascii() and p.isdigit() for p in parts) and parts[2] == "0":
+        return f"{parts[0]}.{parts[1]}"
+    return v
+
+
+def update_about(state: str, latest: str | None) -> str | None:
+    """The About row's state after the version: "up to date", "1.8 is available", or None without an answer."""
+    if state == "up_to_date":
+        return "up to date"
+    return f"{short_version(latest)} is available" if state == "available" and latest else None
+
+
+def update_panel(state: str) -> str | None:
+    """The About panel's word for an answer that needs no link: "Up to date" while the app is the newest, else None."""
+    return UPDATE_UP_TO_DATE if state == "up_to_date" else None
+
+
+def update_link(state: str, latest: str | None, url: str | None) -> str | None:
+    """The link's text while a newer version is out and its page is known ("Discjockey 1.8 is available"), else
+    None."""
+    if state != "available" or not latest or not url:
+        return None
+    return f"Discjockey {short_version(latest)} is available"
+
+
+def short_path(path: str, home: str) -> str:
+    """A path for the user's eyes: the home folder as `~`; a path outside it stays as it is."""
+    home = home.rstrip("/")
+    if home and path == home:
+        return "~"
+    return f"~{path[len(home):]}" if home and path.startswith(home + "/") else path
+
+
+def spotify_title(state: str, user: str | None) -> str:
+    """Spotify's state as its panel's headline (`user` only while connected)."""
+    if state == "connected":
+        return f"Connected as {user}" if user else "Connected"
+    return {"left_out": "Left out", "not_connected": "Not connected"}.get(state, "Not set up")
+
+
+def spotify_note(state: str) -> str:
+    """The line under the Spotify panel's headline."""
+    return SPOTIFY_NOTE["left_out" if state == "left_out" else "other"]
+
+
+def spotify_row(state: str, user: str | None) -> str:
+    """Spotify's state as Settings' row says it."""
+    if state == "connected":
+        return f"connected as {user}" if user else "connected"
+    return {"left_out": "left out", "not_connected": "not connected"}.get(state, "not set up")
+
+
+def _music_row(facts: Mapping) -> str:
+    if facts["state"] == "ok" and facts["path"]:
+        return short_path(facts["path"], facts["home"])
+    return "not found" if facts["state"] == "missing" else "not chosen"
+
+
+def _programs_row(facts: Mapping) -> str:
+    return f"{', '.join(facts['missing'])} missing" if facts["missing"] else "all there"
+
+
+def _about_row(facts: Mapping) -> str:
+    return _join(facts["version"], facts["about_text"])
+
+
+def _reports_row(facts: Mapping) -> str:
+    return _reports_phrase(facts["count"])
+
+
+def _reports_phrase(reports: int) -> str:
+    return "no reports yet" if reports == 0 else "1 sync report" if reports == 1 else f"{count(reports)} sync reports"
+
+
+def reports_text(reports: int) -> str:
+    """The Reports panel's headline, the row's words with a capital: "No reports yet", "1 sync report", "1,240 sync
+    reports"."""
+    phrase = _reports_phrase(reports)
+    return phrase[0].upper() + phrase[1:]
+
+
+def settings_row_line(row: str, facts: Mapping) -> str:
+    """The one line a Settings row says about its state. `facts` by row: a download source its `row_text` (E11a's, as
+    sent); spotify `state`, `user`; youtube_music `liked_music`; music `state`, `path`, `home`; upgrades `auto_upgrade`;
+    programs `missing` (the programs not found); about `version`, `about_text`; reports `count`."""
+    if row in SERVICE_TITLES:
+        return facts["row_text"]
+    if row == "spotify":
+        return spotify_row(facts["state"], facts["user"])
+    if row == "youtube_music":
+        return f"public playlists · Liked music {ON_OFF[facts['liked_music']]}"
+    if row == "upgrades":
+        return AUTO_UPGRADE_LINE[facts["auto_upgrade"]]
+    return {"music": _music_row, "programs": _programs_row, "about": _about_row, "reports": _reports_row}[row](facts)
+
+
+def liked_music_sub(can_turn_on: bool) -> str:
+    """The Liked music switch's second line: what it uses, or why it can't be turned on."""
+    return LIKED_USES_LOGIN if can_turn_on else LIKED_NO_LOGIN
+
+
+def tool_purpose(name: str) -> str:
+    """What a program does for Discjockey."""
+    return TOOL_PURPOSE[name]
+
+
+def tool_line(name: str, found: bool) -> str:
+    """Setup's line for a program: what it does, with "missing · " in front while it isn't found."""
+    return TOOL_PURPOSE[name] if found else MISSING_TOOL.format(purpose=TOOL_PURPOSE[name])
+
+
+TOOLS_FIX_TEXT = "Paste the line into the Terminal app, press Return, then Check again."
+
+
+def tool_value(version: str | None, source: str) -> str:
+    """A download tool as the Programs card says it: "2025.10.22 (updated)", "(built in)", or "not installed"."""
+    if not version:
+        return TOOL_NOT_INSTALLED
+    return f"{version} ({'updated' if source == 'updated' else 'built in'})"
+
+
+def tools_change_lines(before: Mapping[str, str | None], after: Mapping[str, str | None]) -> list[str]:
+    """What an update or a step back did, one line per tool (those of `before`, then the new ones of `after`):
+    "yt-dlp 2025.1 → 2025.2", or "yt-dlp 2025.2 (already the newest)" when the version didn't change."""
+    lines = []
+    for name in dict.fromkeys([*before, *after]):
+        was, now = before.get(name) or TOOL_NOT_INSTALLED, after.get(name) or TOOL_NOT_INSTALLED
+        lines.append(f"{name} {now} (already the newest)" if was == now else f"{name} {was} → {now}")
+    return lines
+
+
+def reopen_text(waiting: str, quitting: bool) -> str:
+    """The note while a yt-dlp waits for Discjockey to be opened again: Quit first, then (`quitting`) open it."""
+    what = f"yt-dlp {waiting}"
+    return f"Open Discjockey again to start using {what}." if quitting \
+        else f"Quit Discjockey and open it again to start using {what}."
+
+
+def tools_back_text(version: str) -> str:
+    """The Go back link: which yt-dlp it goes back to."""
+    return f"Go back to yt-dlp {version}"
+
+
+def tools_back_title(version: str) -> str:
+    """The question before Go back: which yt-dlp it goes back to."""
+    return f"Go back to yt-dlp {version}?"
+
+
+# --- Setup (phase 6, V6.11) ---
+
+# why Continue is off on a step (`SetupStepRow.blocked_text`); "Your existing music" never blocks
+SETUP_STEP_BLOCKED = {
+    "music": "Choose your music folder first.",
+    "tools": "Install the missing programs, then Check again.",
+    "spotify": "Connect Spotify, or choose I don't use Spotify.",
+    "downloads": "Sign in to Qobuz, or choose I don't have Qobuz.",
+    "playlists": "Add a playlist first.",
+}
+SETUP_SPOTIFY = {  # Setup's Spotify line by state: (strong lead, rest); `connected` is built from the account
+    "left_out": ("Left out.", " Connect it here or in Settings when a playlist of yours is on Spotify."),
+    "not_connected": ("", "Your Spotify app is ready. Connect to log in."),
+    "not_set_up": ("", "Not set up. It needs a free Spotify app, once (about 2 minutes)."),
+}
+
+
+def setup_step_blocked(step: str) -> str:
+    """Why Continue is off on a Setup step that blocks it."""
+    return SETUP_STEP_BLOCKED[step]
+
+
+def setup_spotify_parts(state: str, user: str | None) -> list[TextPart]:
+    """Setup's Spotify line as pieces, the strong ones marked: "Connected as dj" (just "Connected" without a name) while
+    connected, "Left out." in front of what to do when it is left out, else one plain sentence."""
+    if state == "connected":
+        return [TextPart(text=f"Connected as {user}" if user else "Connected", strong=True)]
+    lead, rest = SETUP_SPOTIFY[state]
+    return ([TextPart(text=lead, strong=True)] if lead else []) + [TextPart(text=rest, strong=False)]
+
+
+# --- Tidy-up (phase 6, V6.11) ---
+
+LIBRARY_PLACE = "Library"  # the Library folder itself, where a path relative to `Library/` is ""
+
+
+def library_place(folder: str) -> str:
+    """A folder as the page says it: `""` (the Library folder itself) is "Library", any other is its own name."""
+    return folder or LIBRARY_PLACE
+
+
+def tidy_count(pairs: Sequence[tuple[str, str, int]]) -> str | None:
+    """The line over the files a tidy-up or a save moves, from `(from, to, how many)` of each route in order of
+    appearance, or None when no file moves. One route: "8 files move from A to B."; two or three: "2 files move: 1 from
+    A to B, 1 from C to D."; more: "4 files move between 5 folders." (the folders are counted by name, once each)."""
+    n = sum(files for _, _, files in pairs)
+    if not n:
+        return None
+    verb = plural(n, "1 file moves", f"{count(n)} files move")
+
+    def route(frm: str, to: str) -> str:
+        return f"from {library_place(frm)} to {library_place(to)}"
+
+    if len(pairs) == 1:
+        return f"{verb} {route(pairs[0][0], pairs[0][1])}."
+    if len(pairs) <= 3:
+        return f"{verb}: " + ", ".join(f"{count(files)} {route(frm, to)}" for frm, to, files in pairs) + "."
+    folders = {folder for frm, to, _ in pairs for folder in (frm, to)}
+    return f"{verb} between {len(folders)} folders."
+
+
+def undo_row_name(label: str, kind: str) -> str:
+    """The name of a row of an undo: a folder says so ("Sets_2025, the whole folder"), a file is its "Artist - Title"."""
+    return f"{label}, the whole folder" if kind == "folder" else label
+
+
+# --- the tidy-up and the move log (phase 6, V6.12) ---
+
+TIDY_EMPTY = "Every file is where the playlist order puts it."
+TIDY_ONLY_YOURS = "{n} files are where you put them, not where the playlist order puts them."
+TIDY_ONLY_YOURS_ONE = "1 file is where you put it, not where the playlist order puts it."
+NOTHING_TO_UNDO = "Nothing left to undo"  # the Undo button's reason when no move of a batch can go back
+
+
+def tidy_only_yours(n: int) -> str:
+    """The tidy list's text when every file out of place is one you put there (`n` of them can be moved)."""
+    return plural(n, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
+
+
+def run_when(iso: str, today: date) -> str:
+    """When a batch started, in few words: "Today 21:47", "Yesterday 21:47", else "Mon 13 Oct" ("Mon 13 Oct 2025" in
+    another year than `today`'s). The stored time is read as the local clock (`_local`)."""
+    at = _local(iso)
+    clock_time = at.strftime("%H:%M")
+    if at.date() == today:
+        return f"Today {clock_time}"
+    if at.date() == today - timedelta(days=1):
+        return f"Yesterday {clock_time}"
+    return f"{DAY_NAMES[at.weekday()]} {day_month(at.date().isoformat(), today.isoformat())}"
+
+
+def undo_confirm(n: int) -> str:
+    """The confirm button of an undo that puts `n` files back: "Move 2 files back"."""
+    return plural(n, "Move 1 file back", "Move {n} files back")
+
+
+# --- Watched folders and import (phase 6, V6.11) ---
+
+# the music folder's questions (`check_music_folder`'s `confirm`; `setup music --dry-run` says OTHER_FILES_BODY alone)
+CLOSE_TITLE = "Discjockey closes to use the new folder"
+CLOSE_BODY = "Your music stays where it is. To move it, move the folder in Finder first, then choose it here."
+CLOSE_LABEL = "Close and use it"
+OTHER_FILES_TITLE = "Use a folder with other files in it?"
+OTHER_FILES_BODY = "Other files are in it. Discjockey adds its folders next to them."
+OTHER_FILES_LABEL = "Use this folder"
+# the one line under a checked, usable folder (`FolderCheck.line_text`), by what the folder holds
+FOLDER_CHECK_LINES = {
+    "new": "Discjockey makes this folder.",
+    "empty": "An empty folder.",
+    "discjockey_library": "Your Discjockey library is here; it is used as it is.",
+    "other_files": OTHER_FILES_BODY,
+}
+
+
+def folder_check_line(kind: str) -> str:
+    """The line under a usable folder: what is there (`kind`)."""
+    return FOLDER_CHECK_LINES[kind]
+
+
+def music_close_body(other: bool) -> str:
+    """The body of the question before the window closes to use another music folder; `other`: the folder holds other
+    files, so its sentence leads."""
+    return f"{OTHER_FILES_BODY} {CLOSE_BODY}" if other else CLOSE_BODY
+
+# the import card's lines (importer.py's progress and end; the window's `ImportProgress.text` and `ImportStatus.state_text`)
+IMPORT_PHASE_LINES = {
+    "scan": "Looking for music files",
+    "facts": "Reading what your files are · {done} of {total}",
+    "tags": "Reading tags · {done} of {total}",
+    "sound": "Checking the sound · {done} of {total}",
+    "link": "Linking to your playlists",
+}
+IMPORT_STOPPED = "Import stopped with {files} to go. It carries on where it stopped."
+IMPORT_DONE = "Imported {files}."
+
+
+def import_phase(phase: str, done: int, total: int) -> str:
+    """The line of a running import's phase ("Reading tags · 340 of 1,500"); looking for files and linking count nothing."""
+    return IMPORT_PHASE_LINES[phase].format(done=count(done), total=count(total))
+
+
+def import_share(phase: str, done: int, total: int) -> float | None:
+    """How far the phase got, 0..1, for the card's bar; None while there is nothing to count (looking for files, linking,
+    a phase with no files)."""
+    if phase in ("scan", "link") or total <= 0:
+        return None
+    return max(0.0, min(1.0, done / total))
+
+
+def import_stopped(left: int) -> str:
+    """What a stopped import says: the files still to go."""
+    return IMPORT_STOPPED.format(files=files_count(left))
+
+
+def import_done(files: int) -> str:
+    """What a finished import says: the files it brought in."""
+    return IMPORT_DONE.format(files=files_count(files))
+
+IMPORT_LINK_LATER = "Your playlists couldn't be read, so the imported files are linked to them at the next sync."
+IMPORT_LINK_FAILED = "Your playlists couldn't be linked yet: {reason}."  # playlists.txt or the settings need fixing
+
+
+def import_link_later() -> str:
+    """The end of an import whose playlists couldn't be read: its files are linked at the next sync."""
+    return IMPORT_LINK_LATER
+
+
+def import_link_failed(reason: str) -> str:
+    """The end of an import whose playlists couldn't be linked (playlists.txt or the settings stand in the way); `reason`
+    is the problem's own words, with no closing full stop."""
+    return IMPORT_LINK_FAILED.format(reason=reason)
+
+
+# the watched folders' rows and lists (`WatchedFolderRow`, `WatchedFolders`, `UnreadableFile`, `RemovalPreview`)
+OFFLINE_WORDS = "Offline: connect the drive"  # a folder whose drive is away; also the state line of a file's picture
+FOLDER_NOT_FOUND_LINE = "Folder not found: moved, renamed or deleted? Put it back or remove it here."
+LIBRARY_LINE = "Always watched"
+FOLDER_STATE_LINES = {"online": "Online", "offline": OFFLINE_WORDS, "missing": FOLDER_NOT_FOUND_LINE,
+                      "scanning": "Checking for new files"}
+FOLDER_IMPORTING = "Importing"
+FOLDER_WAITING_ONE = "1 file waiting"
+FOLDER_WAITING_MANY = "Importing · {n} waiting"
+FOLDER_AWAY_ROW = {"offline": "{label} is offline", "missing": "{label} isn't found"}
+FOLDERS_LIBRARY_ONLY = "Library only"
+FOLDERS_ROW = "{folders} · {files}"
+UNREADABLE_LABEL = "Couldn't read ({n})"
+REMOVAL_TITLE = "Remove {name}?"
+REMOVE_ROW = "Remove {label}"
+REMOVAL_LABEL = "Remove folder"
+REMOVAL_WHERE = "This is the folder at {where}. "
+
+
+def folders_count(n: int) -> str:
+    """"1 folder", "2 folders"."""
+    return "1 folder" if n == 1 else f"{count(n)} folders"
+
+
+def folder_state(kind: str, state: str, waiting: int) -> str:
+    """A watched folder's state line. The Library is always watched; an import runs through its files, so a folder says
+    how many of its own wait (never the run's numbers: the import card has those)."""
+    if kind == "library":
+        return LIBRARY_LINE
+    if state != "importing":
+        return FOLDER_STATE_LINES[state]
+    if waiting <= 0:
+        return FOLDER_IMPORTING
+    return FOLDER_WAITING_ONE if waiting == 1 else FOLDER_WAITING_MANY.format(n=count(waiting))
+
+
+def folder_label(name: str, path: str, shared: bool, home: str) -> str:
+    """The folder as a sentence names it: its name, with its short path when another watched folder has the same name
+    (`~/Music/Crates` and `/Volumes/Drive/Crates`)."""
+    return f"{name} ({short_path(path, home)})" if shared else name
+
+
+def folders_row_line(away: Mapping | None, imports: int, files: int, home: str) -> str:
+    """The Settings row of the watched folders. `away`: the first import folder whose drive or folder is away, as
+    `{state, name, path, shared}`, else None; `imports`: the import folders; `files`: the tracks they list."""
+    if away is not None:
+        label = folder_label(away["name"], away["path"], away["shared"], home)
+        return FOLDER_AWAY_ROW[away["state"]].format(label=label)
+    if not imports:
+        return FOLDERS_LIBRARY_ONLY
+    return FOLDERS_ROW.format(folders=folders_count(imports), files=files_count(files))
+
+
+def unreadable_label(n: int) -> str:
+    """The head of the list of files the import could not read."""
+    return UNREADABLE_LABEL.format(n=count(n))
+
+
+def unreadable_where(path: str, root_path: str | None, root_name: str | None, home: str) -> str:
+    """Where an unreadable file is, not its name again: its folder inside the watched folder, that folder's name when the
+    file lies at its top or outside it, the short path of its own folder when the watched folder is not known."""
+    where = path.rsplit("/", 1)[0] if "/" in path else ""
+    if root_path is None or root_name is None:
+        return short_path(where, home)
+    base = root_path.rstrip("/")
+    if where == base or not where.startswith(base + "/"):
+        return root_name
+    return where[len(base) + 1:]
+
+
+def remove_row_text(label: str) -> str:
+    """A watched folder's Remove button, for its tooltip and screen readers: `label` is `folder_label`."""
+    return REMOVE_ROW.format(label=label)
+
+
+def removal_title(name: str) -> str:
+    """The question before a watched folder is removed."""
+    return REMOVAL_TITLE.format(name=name)
+
+
+def removal_body(files: int, redownload: int, where: str | None) -> str:
+    """What the removal question says: which folder it is when another has the same name (`where`, its short path), what
+    goes and what stays (`removal_words`)."""
+    lead = REMOVAL_WHERE.format(where=where) if where else ""
+    return lead + removal_words(files, redownload)

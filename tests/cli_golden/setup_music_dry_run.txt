@@ -1,6 +1,11 @@
-Path     <tmp>/Elsewhere/Discjockey
-Exists   no
-Usable   yes
-Problem  none
-Kind     new
-Message  none
+Discjockey makes this folder.
+
+Path       <tmp>/Elsewhere/Discjockey
+Exists     no
+Usable     yes
+Problem    none
+Kind       new
+Message    none
+Line tone  good
+Needs yes  no
+Confirm    none

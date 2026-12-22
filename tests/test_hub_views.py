@@ -1009,9 +1009,10 @@ def test_change_reorder():
 def test_change_rename():
     c = change([Row("Hard Bounce", OLD[0].link), OLD[1]])
     assert (c["kind"], c["headline"]) == ("rename", "3 files would sit in a different folder")
-    assert c["renames"] == [{"from": "Hard_Bounce", "to": "Hard Bounce", "files": 3, "offered": True,
+    assert c["renames"] == [{"from": "Hard_Bounce", "to": "Hard Bounce", "files": 3, "files_text": "3 files", "offered": True,
                              "why_not": None, "option": "Rename the folder on disk too",
-                             "detail": "One folder move instead of 3 file moves."}]
+                             "detail": "One folder move instead of 3 file moves.",
+                                 "name_text": "Hard_Bounce, the whole folder"}]
     assert [(r["track_id"], r["by_rename"], r["to"]) for r in c["tidy"]["rows"]] == [
         ("a", "Hard_Bounce", "Hard Bounce"), ("b", "Hard_Bounce", "Hard Bounce"),
         ("c", "Hard_Bounce", "Hard Bounce/not_lossless")]
@@ -1482,7 +1483,7 @@ def test_limits_page_fields():
     rows = {r["kind"]: r for r in u["signals_by_kind"]}
     assert [r["kind"] for r in u["signals_by_kind"]][:2] == ["auto_stop", "bot_check"]  # newest first
     assert rows["auto_stop"]["tone"] == "problem" and rows["bot_check"]["tone"] == "warn"
-    assert rows["auto_stop"]["latest_text"] == "20 Oct 10:01 · y" and rows["auto_stop"]["clears_text"] == "clears in 14 days"
+    assert rows["auto_stop"]["latest_text"] == "20 Oct 10:01 · y" and rows["auto_stop"]["clears_text"] == "clears in 14 days"
     assert rows["refused"] == {"kind": "refused", "ok": True, "title": "No refused requests", "count": 0,
                                "latest_text": None, "new": False, "clears_in": None, "clears_text": None, "tone": "good"}
     assert u["watched_text"].startswith("Browser login always readable · No “not a bot” checks") and u["watched_text"].endswith(".")
@@ -1495,8 +1496,8 @@ def test_limits_page_fields():
     assert [d["today"] for d in u["days"]] == [False] * 13 + [True]
     assert (u["days"][-1]["label_text"], u["days"][-2]["label_text"], u["days"][-2]["zone"], u["days"][-2]["tone"]) == (
         "today", "19", "normal", "good")
-    assert u["days"][-2]["tooltip_text"] == "19 Oct · 30 downloads · normal"
-    assert (u["days"][0]["zone"], u["days"][0]["tooltip_text"]) == ("careful", "7 Oct · 0 downloads")
+    assert u["days"][-2]["tooltip_text"] == "19 Oct · 30 downloads · normal"
+    assert (u["days"][0]["zone"], u["days"][0]["tooltip_text"]) == ("careful", "7 Oct · 0 downloads")
     assert (u["days_used"], u["days_used_text"]) == (33, "33 downloads")
     # two new pace signs above the careful top (20): a tie of one each, so not the auto-stop names it
     assert u["suggestion"] == {"limit": 20, "text": "YouTube Premium asked once whether you're a bot this week.",
@@ -1581,10 +1582,63 @@ def test_downloads_counts_the_library_by_rung():
               g=e(source="qobuz", in_playlists=False),
               h=e("not_lossless", source="youtube", source_kbps=130, hidden=True))
     d = views.downloads(s, Settings(), True, {}, TODAY)
-    assert d["library"] == {"lossless": 2, "account": 1, "free": 2}
-    assert d["qobuz"] == {"state": "on", "last_check": None, "tracks": 1}
-    assert d["youtube"] == {"state": "off", "browser": None, "browser_name": None, "profile": None,
-                            "profile_name": None, "last_check": None, "tracks": 1}
+    assert d["library"] == {"lossless": 2, "account": 1, "free": 2, "total": 5}
+    assert (d["qobuz"]["state"], d["qobuz"]["last_check"], d["qobuz"]["tracks"]) == ("on", None, 1)
+    yt = d["youtube"]
+    assert (yt["state"], yt["browser"], yt["browser_name"], yt["profile"], yt["profile_name"], yt["last_check"],
+            yt["tracks"]) == ("off", None, None, None, None, None, 1)
+    assert d["qobuz"]["share"] == 1 / 5 and d["qobuz"]["gain_text"] == "1 of your tracks came from Qobuz."
+    assert yt["gain_text"] == "2 of your tracks came from free streams at about 130 kbps."
+
+
+def test_downloads_carries_the_words_of_each_source_and_the_ladder():
+    yt = Account("chrome", 30, profile="Profile 2", last_check={"ok": True, "problem": None, "kbps": 256,
+                                                                "at": "2026-10-20T09:00:00"})
+    d = views.downloads(state(), Settings(accounts={"youtube": yt}), True, {"youtube": "DJ"}, TODAY)
+    assert d["youtube"]["row_text"] == "via Chrome (DJ) · 256 kbps · checked today"
+    assert (d["youtube"]["tone"], d["youtube"]["card_tone"], d["youtube"]["works"], d["youtube"]["download_account"]) == (
+        "good", "good", True, True)
+    assert d["youtube"]["sign_out_confirm"]["title"] == "Sign out of YouTube Premium?"
+    assert d["soundcloud"]["row_text"] == "not set up · about 256 kbps instead of 130"
+    assert d["soundcloud"]["download_account"] is False and d["qobuz"]["name"] == "Qobuz"
+    assert [r["rung"] for r in d["ladder"]] == ["qobuz", "own", "premium", "free"]
+    assert [r["lit"] for r in d["ladder"]] == [True, True, True, True]
+    assert d["ladder"][2]["text"] == "through YouTube Premium"
+    assert d["ladder_text"] == "Songs Qobuz doesn't have come in at about 256 kbps through YouTube Premium."
+
+
+def test_a_non_qobuz_source_carries_its_plan_and_the_two_stream_qualities_once():
+    d = views.downloads(state(), Settings(), True, {}, TODAY)
+    assert [(d[s]["plan_text"], d[s]["gain_with_kbps"], d[s]["gain_without_kbps"], d[s]["gain_without_share"])
+            for s in ("youtube", "soundcloud")] == [("Premium", 256, 130, 51), ("Go+", 256, 130, 51)]
+    assert "plan_text" not in d["qobuz"]
+
+
+def test_downloads_keychain_text_follows_the_saved_checks():
+    """The hint is built at every `downloads`, so it is as current as the saved check (the panel's offers are copies)."""
+    checked = Account("chrome", 30, last_check={"ok": True, "problem": None, "kbps": 256, "at": "2026-10-20T09:00:00"})
+    assert set(views.downloads(state(), Settings(), True, {}, TODAY)["keychain_text"]) == {"chrome", "brave", "edge"}
+    d = views.downloads(state(), Settings(accounts={"soundcloud": checked}), True, {}, TODAY)
+    assert set(d["keychain_text"]) == {"brave", "edge"}  # a check of either account's login in Chrome counts
+
+
+def test_the_ladder_follows_the_download_accounts_not_the_login_state():
+    """A YouTube login kept only for Liked music is no download account: its chip is `off` and it lights nothing, also
+    when its login says `on` (the engine's rule, `Settings.download_accounts`)."""
+    liked = Account("chrome", 30, liked_only=True)
+    d = views.downloads(state(), Settings(accounts={"youtube": liked}), True, {}, TODAY)
+    assert d["youtube"]["state"] == "on" and d["youtube"]["download_account"] is False
+    premium = d["ladder"][2]
+    assert premium["lit"] is False and premium["text"] == "needs YouTube Premium or SoundCloud Go+"
+    assert premium["chips"][0]["state"] == "off" and premium["chips"][0]["tone"] == "none"
+    assert premium["chips"][0]["label_text"] == "YouTube Premium: not set up"
+
+
+def test_downloads_reads_nothing_from_the_library_database():
+    """`doctor` reads `downloads` without records: an empty state gives zero counts and still every field."""
+    d = views.downloads({"tracks": {}}, Settings(), True, {}, TODAY)
+    assert d["library"]["total"] == 0 and d["qobuz"]["share"] is None
+    assert d["qobuz"]["share_text"] == "lossless from Qobuz · 16-bit AIFF"
 
 
 def test_downloads_states_from_settings_and_checks():
@@ -1603,7 +1657,7 @@ def test_downloads_states_from_settings_and_checks():
 
 def test_downloads_qobuz_off_when_not_signed_in_or_rejected():
     assert views.downloads(state(), Settings(), False, {}, TODAY)["qobuz"]["state"] == "off"
-    rejected = Settings(qobuz_last_check={"ok": False, "problem": "login_failed", "kbps": None, "at": "x"})
+    rejected = Settings(qobuz_last_check={"ok": False, "problem": "login_failed", "kbps": None, "at": "2026-10-19T09:00:00"})
     assert views.downloads(state(), rejected, True, {}, TODAY)["qobuz"]["state"] == "off"
 
 
@@ -1670,7 +1724,9 @@ def test_tidy_preview_ticks_follow_placed_by_and_yours_is_marked():
         1, "Old", "New", "Library/Old/a.aiff", None)
     assert by["a"]["skip"] is None and by["a"]["title"] == "A"
     assert by["d"]["skip"] == {"reason": "offline", "text": "Offline, skipped"}
-    assert p["ticked"] == 1 and p["empty"] is None
+    assert p["ticked"] == 1 and p["empty"] is False and p["empty_text"] is None
+    assert [r["group"] for r in p["rows"]] == ["main", "yours", "yours", "skipped"]  # skip first, then yours
+    assert p["tickable"] == 3 and p["count_text"] == "1 file moves from Old to New."  # only the default-ticked row
     assert p["rekordbox"] == ["rekordbox may show the moved tracks as missing.",
                               "Its Relocate finds them again by file name: Discjockey never renames them."]
     assert p["undo_note"] == "You can undo this afterwards."
@@ -1679,16 +1735,19 @@ def test_tidy_preview_ticks_follow_placed_by_and_yours_is_marked():
 
 
 def test_tidy_preview_empty_and_only_yours():
-    assert views.tidy_preview([], state())["empty"] == "Every file is where the playlist order puts it."
+    nothing = views.tidy_preview([], state())
+    assert (nothing["empty"], nothing["empty_text"]) == (True, "Every file is where the playlist order puts it.")
+    assert (nothing["tickable"], nothing["count_text"]) == (0, None)
     assert views.tidy_preview([], state())["yours"] is None
     st = tidy_state()
     del st["tracks"]["a"]
     del st["tracks"]["d"]
     p = tidy_of(st)
     assert p["ticked"] == 0
-    assert p["empty"] == "2 files are where you put them, not where the playlist order puts them."
+    assert p["empty"] is True and p["count_text"] is None  # the button stays usable: yours rows are still tickable
+    assert p["empty_text"] == "2 files are where you put them, not where the playlist order puts them."
     del st["tracks"]["c"]
-    assert tidy_of(st)["empty"] == "1 file is where you put it, not where the playlist order puts it."
+    assert tidy_of(st)["empty_text"] == "1 file is where you put it, not where the playlist order puts it."
 
 
 def test_tidy_preview_with_only_rows_that_cannot_move_has_no_empty_text():
@@ -1696,7 +1755,8 @@ def test_tidy_preview_with_only_rows_that_cannot_move_has_no_empty_text():
     for k in "abc":
         del st["tracks"][k]
     p = tidy_of(st)
-    assert p["ticked"] == 0 and p["empty"] is None and p["rows"][0]["skip"]["reason"] == "offline"
+    assert p["ticked"] == 0 and p["empty"] is False and p["empty_text"] is None
+    assert p["rows"][0]["skip"]["reason"] == "offline" and (p["rows"][0]["group"], p["tickable"]) == ("skipped", 0)
 
 
 def test_tidy_preview_with_a_selection_lists_only_the_chosen_rows_and_their_plan_items():
@@ -1709,7 +1769,10 @@ def test_tidy_preview_with_a_selection_lists_only_the_chosen_rows_and_their_plan
                           {"key": "file:2", "file_id": 2, "from_path": "Library/Old/b.aiff", "to": "New"}]
     assert p["items"][0] == views.tidy_item(rows[0])
     whole = views.tidy_preview(rows, st)
-    assert (p["empty"], p["yours"]) == (whole["empty"], whole["yours"]) and p["yours"]["count"] == 2  # of every row
+    assert (p["empty_text"], p["yours"]) == (whole["empty_text"], whole["yours"]) and p["yours"]["count"] == 2  # of every row
+    # a selection counts the chosen rows that can move, ticked or not; the whole preview those ticked by default
+    assert (p["tickable"], p["count_text"]) == (2, "2 files move from Old to New.")
+    assert whole["count_text"] == "1 file moves from Old to New."
     assert "items" not in whole and [r["key"] for r in whole["rows"]] == ["file:1", "file:2", "file:3", "file:4"]
     nothing = views.tidy_preview(rows, st, None, set())
     assert (nothing["rows"], nothing["items"], nothing["ticked"]) == ([], [], 0)
@@ -1724,21 +1787,33 @@ def batch(id=1, by="tidy", moved=3, skipped=0, about=None, undoes=None, **kw):
                     kw.get("undoable", moved), kw.get("undone_by"))
 
 
+LOG_DAY = date(2026, 10, 24)  # the day of `batch()`
+
+
+def test_a_batch_that_nothing_can_undo_says_so_and_blocks_its_button():
+    rows = [batch(2, "tidy", moved=2, undoable=0), batch(1, "tidy", moved=2, skipped=1, undoable=1)]
+    out = views.move_batches(rows, 2, date(2026, 10, 25))
+    assert [b["when_text"] for b in out["batches"]] == ["Yesterday 10:00"] * 2
+    assert [(b["undo_text"], b["blocked"], b["blocked_text"]) for b in out["batches"]] == [
+        ("Nothing left to undo", True, "Nothing left to undo"), ("2 files moved \u00b7 1 not moved", False, None)]
+
+
 def test_batch_titles_and_summaries():
     rows = [batch(4, "undo", undoes=3), batch(3, "rename", about={"from": "Old", "to": "New"}, skipped=2),
             batch(2, "save", moved=1), batch(1, "tidy", moved=0)]
-    out = views.move_batches(rows, 7)
+    out = views.move_batches(rows, 7, LOG_DAY)
     assert out["total"] == 7
     assert [b["title"] for b in out["batches"]] == ["Undo of: Renamed Old to New", "Renamed Old to New",
                                                     "Saved playlists", "Tidy-up"]
     assert [b["summary"] for b in out["batches"]] == ["3 files moved", "3 files moved \u00b7 2 not moved",
                                                        "1 file moved", "0 files moved"]
-    assert out["batches"][0] == {"id": 4, "at": "2026-10-24T10:00:00", "title": "Undo of: Renamed Old to New",
-                                 "moved": 3, "skipped": 0, "undoable": 3, "undone_by": None,
-                                 "summary": "3 files moved"}
-    assert views.move_batches([batch(5, "undo", undoes=1)], 9)["batches"][0]["title"] == "Undo"  # older one not listed
+    assert out["batches"][0] == {"id": 4, "at": "2026-10-24T10:00:00", "when_text": "Today 10:00",
+                                 "title": "Undo of: Renamed Old to New", "moved": 3, "skipped": 0, "undoable": 3,
+                                 "undone_by": None, "summary": "3 files moved", "undo_text": "3 files moved",
+                                 "blocked": False, "blocked_text": None}
+    assert views.move_batches([batch(5, "undo", undoes=1)], 9, LOG_DAY)["batches"][0]["title"] == "Undo"  # older one not listed
     assert views.batch_title(batch(5, "undo", undoes=1), "Tidy-up") == "Undo of: Tidy-up"
-    older = views.move_batches([batch(6, "undo", undoes=1), batch(5, "undo", undoes=4), batch(4, "save")], 9,
+    older = views.move_batches([batch(6, "undo", undoes=1), batch(5, "undo", undoes=4), batch(4, "save")], 9, LOG_DAY,
                                {1: "Tidy-up"})
     assert [b["title"] for b in older["batches"]] == ["Undo of: Tidy-up", "Undo of: Saved playlists",
                                                       "Saved playlists"]
@@ -1753,7 +1828,8 @@ def move_row(id, kind="file", reason=None, detail=None, src="Library/A/x.aiff", 
 def test_batch_result_headlines_and_skips():
     ok = views.batch_result(BatchResult(1, "tidy", 3, (), False), "Tidy-up")
     assert ok == {"batch_id": 1, "title": "Tidy-up", "moved": 3, "headline": "Moved 3 files.", "skipped": [],
-                  "stopped": False}
+                  "stopped": False, "undo_blocked_text": None}
+    assert views.batch_result(BatchResult(None, "tidy", 0, (), False), "Tidy-up")["undo_blocked_text"] == "Nothing left to undo"
     assert views.batch_result(BatchResult(1, "tidy", 1, (), False), "Tidy-up")["headline"] == "Moved 1 file."
     back = views.batch_result(BatchResult(2, "undo", 2, (), False), "Undo of: Tidy-up")
     assert back["headline"] == "Moved 2 files back."
@@ -1764,8 +1840,8 @@ def test_batch_result_headlines_and_skips():
     assert r["headline"] == "Moved 1 file. 2 not moved:" and r["stopped"]
     assert r["skipped"] == [
         {"label": "Artist - Song", "from": "A", "to": "B", "reason": "failed",
-         "text": "Couldn't move it: the drive is full"},
-        {"label": "Artist - Song", "from": "A", "to": "", "reason": "name_taken",
+         "tone": "problem", "text": "Couldn't move it: the drive is full"},
+        {"label": "Artist - Song", "from": "A", "to": "", "reason": "name_taken", "tone": "warn",
          "text": "A file with this name is already in Library"}]
 
 
@@ -1775,7 +1851,7 @@ def test_batch_result_counts_the_moves_a_plan_left_out_after_the_batchs_own():
     r = views.batch_result(BatchResult(3, "tidy", 1, (own,), False), "Tidy-up", left)
     assert r["headline"] == "Moved 1 file. 2 not moved:"
     assert [(s["label"], s["reason"]) for s in r["skipped"]] == [("Artist - Song", "failed"), ("A - a", "changed")]
-    assert r["skipped"][1] == {"label": "A - a", "from": "Old", "to": "New", "reason": "changed",
+    assert r["skipped"][1] == {"label": "A - a", "from": "Old", "to": "New", "reason": "changed", "tone": "warn",
                                "text": "Changed since the list was shown"}
     alone = views.batch_result(BatchResult(None, "tidy", 0, (), False), "Tidy-up", left)
     assert alone["headline"] == "Moved 0 files. 1 not moved:" and len(alone["skipped"]) == 1
@@ -1825,7 +1901,8 @@ def test_undo_preview_of_a_folder_rename():
                             "finds them by file name.",
                             "The folder goes back to its old name Old, with everything in it, and the playlist is "
                             "called Old again."]
-    assert p["rows"] == [{"label": "New", "kind": "folder", "from": "New", "to": "Old", "files": 2, "skip": None}]
+    assert p["rows"] == [{"label": "New", "kind": "folder", "from": "New", "to": "Old", "files": 2, "skip": None,
+                          "from_text": "New", "to_text": "Old", "name_text": "New, the whole folder"}]
     gone = views.undo_preview(b, [pm("folder", src="Library/New", dst="Library/Old", label="New",
                                      skip=("playlist_renamed", None))], inside)
     assert gone["nothing_left"] and gone["warning"] == []
@@ -2148,6 +2225,35 @@ def test_sync_preview_counts_the_songs_waiting_for_an_answer_and_the_checks_left
     assert (none["waiting_answers"], none["deferred_checks"]) == (0, 0)
 
 
+HOME = "/Users/you"
+FOLDER_FACTS = ("id", "path", "name", "kind", "state", "files", "waiting", "unreadable", "crates", "too_many")  # a row before its words
+
+
+def facts(rows):
+    """The rows of `views.watched_folders` as the facts give them, without the words they carry."""
+    return [{k: r[k] for k in FOLDER_FACTS} for r in rows]
+
+
+def test_a_folder_is_named_apart_when_another_watched_folder_has_its_name_case_aside():
+    lib = WatchedFolder(1, Path("/m/Library"), "library")
+    mine = WatchedFolder(2, Path("/Users/you/Music/Crates"), "import")
+    drive = WatchedFolder(3, Path("/Volumes/Drive/crates"), "import")
+    other = WatchedFolder(4, Path("/Volumes/Drive/Other"), "import")
+    rows = [lib, mine, drive, other]
+    assert [views.folder_named_apart(rows, f) for f in rows] == [False, True, True, False]
+    assert [views.folder_name(f) for f in rows] == ["Library", "Crates", "crates", "Other"]
+    # the Library's own name counts: an import folder called Library is told from it
+    clash = WatchedFolder(5, Path("/Volumes/Drive/library"), "import")
+    assert views.folder_named_apart([lib, clash], clash) and views.folder_named_apart([lib, clash], lib)
+    # the same rule gives `label_text`
+    out = views.watched_folders(rows, {}, {}, {}, [], 0, False, None, HOME)
+    assert [r["label_text"] for r in out["folders"]] == [
+        "Library", "Crates (~/Music/Crates)", "crates (/Volumes/Drive/crates)", "Other"]
+    # the Remove button's name says the same label; the Library is never removed
+    assert [r["remove_text"] for r in out["folders"]] == [
+        None, "Remove Crates (~/Music/Crates)", "Remove crates (/Volumes/Drive/crates)", "Remove Other"]
+
+
 def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
     lib = WatchedFolder(1, Path("/m/Library"), "library")
     one = WatchedFolder(2, Path("/Volumes/Example/Music"), "import")
@@ -2156,10 +2262,10 @@ def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
     unreadable = [(Path("/Volumes/Example/Music/Sub/bad.aiff"), "macOS doesn't let Discjockey read it")]
 
     def view(phase, stopped=False, away={3: "unmounted"}):
-        return views.watched_folders([lib, one, two], counts, away, {1: 500, 2: 120, 3: 0}, unreadable, 25, stopped, phase)
+        return views.watched_folders([lib, one, two], counts, away, {1: 500, 2: 120, 3: 0}, unreadable, 25, stopped, phase, HOME)
 
     out = view(None)
-    assert out["folders"] == [
+    assert facts(out["folders"]) == [
         {"id": 1, "path": "/m/Library", "name": "Library", "kind": "library", "state": "online", "files": 500,
          "waiting": 0, "unreadable": 0, "crates": [], "too_many": False},
         {"id": 2, "path": "/Volumes/Example/Music", "name": "Music", "kind": "import", "state": "online",
@@ -2167,7 +2273,7 @@ def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
         {"id": 3, "path": "/Volumes/Gone", "name": "Gone", "kind": "import", "state": "offline", "files": 0,
          "waiting": 7, "unreadable": 0, "crates": [], "too_many": False}]
     assert out["unreadable"] == [{"folder_id": 2, "path": "/Volumes/Example/Music/Sub/bad.aiff",
-                                  "reason": "macOS doesn't let Discjockey read it"}]
+                                  "reason": "macOS doesn't let Discjockey read it", "name": "bad.aiff", "where_text": "Sub"}]
     assert (out["waiting"], out["stopped"]) == (25, False)
     assert [r["state"] for r in view("scan")["folders"]] == ["scanning", "scanning", "offline"]
     assert [r["state"] for r in view("tags")["folders"]] == ["online", "importing", "offline"]
@@ -2176,7 +2282,7 @@ def test_the_watched_folders_with_their_states_counts_and_unreadable_files():
     assert [r["state"] for r in view("tags", away={2: "missing", 3: "unmounted"})["folders"]] == [
         "online", "missing", "offline"]
     assert view(None, stopped=True)["stopped"] is True
-    done = views.watched_folders([lib, one], {2: ImportCounts(120, 0, 0, 0)}, {}, {1: 500, 2: 120}, [], 0, False, "link")
+    done = views.watched_folders([lib, one], {2: ImportCounts(120, 0, 0, 0)}, {}, {1: 500, 2: 120}, [], 0, False, "link", HOME)
     assert [r["state"] for r in done["folders"]] == ["online", "online"]  # nothing of it left to import
 
 
@@ -2225,8 +2331,8 @@ def test_the_library_row_counts_its_own_waiting_and_unreadable_files():
     counts = {1: ImportCounts(500, 3, 1, 2), 2: ImportCounts(120, 20, 5, 0)}
     unreadable = [(Path("/m/Library/House/bad.aiff"), "macOS doesn't let Discjockey read it"),
                   (Path("/m/Library/worse.wav"), "Discjockey can't find sound it can read in it")]
-    out = views.watched_folders([lib, one], counts, (), {1: 500, 2: 120}, unreadable, 29, False, None)
-    assert out["folders"][0] == {"id": 1, "path": "/m/Library", "name": "Library", "kind": "library",
+    out = views.watched_folders([lib, one], counts, (), {1: 500, 2: 120}, unreadable, 29, False, None, HOME)
+    assert facts(out["folders"])[0] == {"id": 1, "path": "/m/Library", "name": "Library", "kind": "library",
                                  "state": "online", "files": 500, "waiting": 4, "unreadable": 2, "crates": [],
                                  "too_many": False}
     assert out["folders"][1]["waiting"] == 25 and out["folders"][1]["unreadable"] == 0
@@ -3346,3 +3452,133 @@ def test_sync_preview_gives_every_action_an_id_and_the_presets_of_the_scope():
     assert (gone["presets"], gone["default_how_many"]) == ([], None) and gone["groups"]
     none = views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)
     assert (none["plan_id"], none["presets"], none["default_how_many"]) == (None, [], None)
+
+
+def test_the_settings_list_leaves_out_the_watched_folders_and_opens_at_the_first_row_that_needs_the_user():
+    status = {"music": {"state": "ok", "path": "/Users/you/Music", "suggested": ""},
+              "tools": {"ffmpeg": True, "ffprobe": True, "deno": False}, "auto_upgrade": True, "version": "1.0.0",
+              "youtube_music": {"liked_music": False, "can_turn_on": False, "listed": False}}
+    source = {"row_text": "not set up", "tone": "none", "card_tone": "default"}
+    downloads = {"qobuz": source, "youtube": source, "soundcloud": {**source, "tone": "warn", "card_tone": "warn"}}
+    spotify = views.spotify_view(True, True, "DJ One", False, False)
+    update = {"state": "up_to_date", "latest": None, "url": None}
+    got = views.settings_rows(status, downloads, spotify, update, 3, "/Users/you")
+    assert "folders" not in [r["id"] for r in got["rows"]]
+    assert got["attention"] == "soundcloud"  # before Programs, which is missing too
+    assert {r["id"]: r["line_text"] for r in got["rows"]}["programs"] == "deno missing"
+    assert {r["id"]: r["tone"] for r in got["rows"]}["programs"] == views.tools_tone(status["tools"]) == "problem"
+    marks = {r["id"]: r["tone"] for r in got["rows"]}
+    assert (marks["qobuz"], marks["about"], marks["reports"]) == ("none", None, None)  # a ring for "not set up", no mark else
+    assert got["rows"][-1] == {"id": "reports", "tone": None, "line_text": "3 sync reports", "card_tone": "default"}
+    quiet = views.settings_rows({**status, "tools": {**status["tools"], "deno": True}}, {**downloads, "soundcloud": source},
+                                spotify, update, 0, "/Users/you")
+    assert quiet["attention"] == "qobuz"
+
+
+def test_go_back_asks_only_while_there_is_an_earlier_yt_dlp_and_no_version_waits_for_a_reopen():
+    tool = {"version": "1", "source": "built_in", "waiting": None, "previous": None}
+    assert views.tools_back({"yt-dlp": tool}) == {"back_text": None, "back_confirm": None}
+    earlier = views.tools_back({"yt-dlp": {**tool, "previous": "1"}})
+    assert earlier["back_text"] == "Go back to yt-dlp 1" and earlier["back_confirm"] == {
+        "title": "Go back to yt-dlp 1?", "body": words.TOOLS_BACK_BODY, "confirm_label": "Go back", "tone": "primary"}
+    # a version waits for a reopen: Go back would only cancel it, so the person reopens first
+    assert views.tools_back({"yt-dlp": {**tool, "waiting": "2", "previous": "1"}}) == {"back_text": None, "back_confirm": None}
+    assert views.tools_back(None) == {"back_text": None, "back_confirm": None}
+
+
+def test_the_reopen_card_follows_what_waits():
+    tool = {"version": "1", "source": "built_in", "waiting": None, "previous": "0"}
+    waiting = views.tools_waiting({"yt-dlp": {**tool, "waiting": "2"}})
+    assert waiting == {"needs_reopen": True, "reopen_title": words.REOPEN_TITLE,
+                       "reopen_text": "Quit Discjockey and open it again to start using yt-dlp 2.",
+                       "reopen_quit_text": "Open Discjockey again to start using yt-dlp 2."}
+    nothing = {"needs_reopen": False, "reopen_title": None, "reopen_text": None, "reopen_quit_text": None}
+    assert views.tools_waiting({"yt-dlp": tool}) == nothing and views.tools_waiting(None) == nothing
+
+
+def test_the_download_tools_come_in_order_each_named():
+    got = views.download_tools_words({"yt-dlp": {"version": "2026.1", "source": "updated", "waiting": None, "previous": None},
+                                      "streamrip": {"version": None, "source": "built_in", "waiting": None, "previous": None}})
+    assert [(t["name"], t["value_text"]) for t in got] == [("yt-dlp", "2026.1 (updated)"), ("streamrip", "not installed")]
+
+
+def test_the_settings_rows_are_the_shape_s_in_its_order():
+    from typing import get_args
+    from discjockey.hub.shapes.setup import SettingsRowId
+    assert views.SETTINGS_ROW_ORDER == get_args(get_args(SettingsRowId)[0])
+
+
+def test_every_program_says_what_it_does_and_how_to_get_it():
+    from discjockey import tools
+    assert set(words.TOOL_PURPOSE) == set(tools.TOOL_HINTS)  # a new tool needs both, or tool_rows would fail
+
+
+def test_a_step_s_card_is_good_only_where_the_thing_itself_is_set_up():
+    status = {"music": {"state": "ok"}, "import_folders": 0, "spotify_login": False}
+    assert views.setup_set_up(status) == ["music"]
+    assert views.setup_set_up({"music": {"state": "missing"}, "import_folders": 2, "spotify_login": True}) == ["existing", "spotify"]
+    done = dict.fromkeys(views.SETUP_STEP_ORDER, True)
+    framed = {r["id"]: r["card_tone"] for r in views.setup_steps(done, views.setup_set_up(status))}
+    assert framed == {"music": "good", "existing": "default", "tools": "default", "spotify": "default",
+                      "downloads": "default", "playlists": "default"}  # done by being skipped is not set up
+    assert {r["card_tone"] for r in views.setup_steps(done)} == {"default"}
+
+
+def test_the_setup_steps_are_the_shape_s_six_in_its_order():
+    from typing import get_args
+    from discjockey.hub.shapes.setup import SetupStepId
+    assert views.SETUP_STEP_ORDER == get_args(get_args(SetupStepId)[0])
+    assert [r["id"] for r in views.setup_steps(dict.fromkeys(views.SETUP_STEP_ORDER, False))] == list(views.SETUP_STEP_ORDER)
+
+
+def test_a_step_blocks_continue_only_while_it_is_required_and_not_done():
+    done = dict.fromkeys(views.SETUP_STEP_ORDER, False)
+    rows = {r["id"]: r for r in views.setup_steps(done)}
+    assert [r["id"] for r in rows.values() if r["blocked"]] == ["music", "tools", "spotify", "downloads", "playlists"]
+    assert not rows["existing"]["blocked"] and rows["existing"]["blocked_text"] is None
+    assert not rows["existing"]["continue_filled"]  # Continue skips it: its own button is the filled one
+    assert all(not r["continue_filled"] for r in rows.values())
+    rows = {r["id"]: r for r in views.setup_steps({**done, "existing": True})}
+    assert rows["existing"]["continue_filled"] and not rows["existing"]["blocked"]
+
+
+def test_the_first_open_required_step_locks_the_later_ones_but_not_the_optional_one():
+    done = {"music": True, "existing": False, "tools": True, "spotify": False, "downloads": True, "playlists": False}
+    reach = {r["id"]: r["reachable"] for r in views.setup_steps(done)}
+    assert reach == {"music": True, "existing": True, "tools": True, "spotify": True, "downloads": True, "playlists": False}
+    reach = {r["id"]: r["reachable"] for r in views.setup_steps({**done, "music": False})}
+    assert [k for k, v in reach.items() if v] == ["music"]  # no folder: nothing else opens, done or not
+
+
+def test_setup_done_reads_the_status_facts():
+    status = {"music": {"state": "missing"}, "tools": {"ffmpeg": True, "ffprobe": True, "deno": False}, "spotify_state": "left_out",
+              "qobuz": False, "qobuz_skipped": False, "existing": 0, "playlists": True}
+    assert views.setup_done(status) == {"music": False, "existing": False, "tools": False, "spotify": True,
+                                        "downloads": False, "playlists": True}
+
+
+@pytest.mark.parametrize("state, done", [("connected", True), ("left_out", True), ("not_connected", False), ("not_set_up", False)])
+def test_the_spotify_step_is_done_in_the_states_settings_calls_connected_or_left_out(state, done):
+    status = {"music": {"state": "ok"}, "tools": {"ffmpeg": True}, "spotify_state": state, "qobuz": True,
+              "qobuz_skipped": False, "existing": 0, "playlists": True}
+    assert views.setup_done(status)["spotify"] is done
+
+
+@pytest.mark.parametrize("state, skipped, card", [
+    ("connected", False, {"tone": "good", "can_skip": False}),
+    ("not_set_up", False, {"tone": "none", "can_skip": True}),
+    ("not_connected", False, {"tone": "none", "can_skip": True}),
+    ("left_out", True, {"tone": "none", "can_skip": False}),
+    ("not_connected", True, {"tone": "none", "can_skip": False}),  # skipped, but a Spotify playlist needs the login
+])
+def test_setup_spotify_card_marks_the_line_and_offers_the_skip(state, skipped, card):
+    assert views.setup_spotify_card(state, skipped) == card
+
+
+def test_a_tool_fix_is_the_brew_line_of_a_hint_once_per_command():
+    hints = {"ffmpeg": "Run: brew install ffmpeg", "ffprobe": "brew install ffmpeg (ffprobe comes with it)", "deno": "get deno"}
+    assert views.tool_fixes({"ffmpeg": False, "ffprobe": False, "deno": False}, hints) == {
+        "ffmpeg": "brew install ffmpeg", "ffprobe": None, "deno": "get deno"}
+    assert views.tool_fixes({"ffmpeg": True, "ffprobe": False, "deno": True}, hints) == {
+        "ffmpeg": None, "ffprobe": "brew install ffmpeg", "deno": None}
+    assert views.tool_fixes({"ffmpeg": False, "ffprobe": True, "deno": True}, {}) == {"ffmpeg": None, "ffprobe": None, "deno": None}

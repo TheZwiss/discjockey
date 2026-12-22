@@ -83,6 +83,11 @@ MarkTone = alias(
     "MarkTone", Literal["good", "warn", "problem"],
     doc="The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose "
         "mark has no other colour, so the window passes it to the mark as sent.")
+StateTone = alias(
+    "StateTone", Literal["good", "warn", "problem", "none"],
+    doc="The colour of a state's mark when `none` (no mark) is one of them: `good`, `warn`, `problem` or `none`. A subset "
+        "of `Tone` for the marks of an account, a ladder chip, a Settings row and Spotify, so the window draws only "
+        "what the engine sends.")
 CardTone = alias(
     "CardTone", Literal["good", "warn", "problem", "default"],
     doc="The colour of a card's frame: a `MarkTone`, or `default` for the plain look. A subset of `Tone`.")

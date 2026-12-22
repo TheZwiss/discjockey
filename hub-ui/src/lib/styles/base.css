@@ -40,7 +40,6 @@ button:active:not([aria-disabled]) { transform: scale(.97); }
 }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-muted); }
-.dim { color: var(--text-label); }
 .strong { color: var(--text-strong); }
 
 /* chrome is not selectable; file paths and messages are */

@@ -183,6 +183,12 @@ export const TONES: readonly Tone[] = [
  * whose mark has no other colour, so the window passes it to the mark as sent.
  */
 export type MarkTone = 'good' | 'warn' | 'problem';
+/**
+ * The colour of a state's mark when `none` (no mark) is one of them: `good`, `warn`, `problem` or `none`. A
+ * subset of `Tone` for the marks of an account, a ladder chip, a Settings row and Spotify, so the window draws
+ * only what the engine sends.
+ */
+export type StateTone = 'good' | 'warn' | 'problem' | 'none';
 /** The colour of a card's frame: a `MarkTone`, or `default` for the plain look. A subset of `Tone`. */
 export type CardTone = 'good' | 'warn' | 'problem' | 'default';
 /**
@@ -3376,19 +3382,57 @@ export type FolderProblem =
   | 'not_writable';
 /** The required step `setup_status` names next; `downloads` is Qobuz signed in or left out. */
 export type SetupStep = 'music' | 'tools' | 'spotify' | 'downloads' | 'playlists';
+/**
+ * Setup's six steps, in order: the five required ones (`SetupStep`) and "Your existing music", which is never
+ * required.
+ */
+export type SetupStepId = 'music' | 'existing' | 'tools' | 'spotify' | 'downloads' | 'playlists';
+export const SETUP_STEPS: readonly SetupStepId[] = [
+  'music',
+  'existing',
+  'tools',
+  'spotify',
+  'downloads',
+  'playlists',
+];
+/**
+ * Where Spotify stands: `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line
+ * is Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).
+ */
+export type SpotifyState = 'connected' | 'left_out' | 'not_connected' | 'not_set_up';
 /** The music folder (spec public-release §4). */
 export type MusicStatus = {
   /** Where the folder stands. */
   state: MusicState;
   /** The bound or missing folder; null while none is chosen. */
   path: string | null;
+  /**
+   * `path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other
+   * path whole; null while `path` is null.
+   */
+  path_text: string | null;
   /** The default to offer (`~/Music/Discjockey`). */
   suggested: string;
+  /**
+   * `suggested` as the page says it (words.short_path): the first screen shows it before any folder is
+   * checked.
+   */
+  suggested_text: string;
+  /**
+   * The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page shows the folder
+   * instead of the chooser.
+   */
+  ready: boolean;
 };
 /** What `check_music_folder(path)` found; it changes nothing. */
 export type FolderCheck = {
   /** The resolved folder. */
   path: string;
+  /**
+   * `path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other
+   * path whole.
+   */
+  path_text: string;
   /** Whether the folder is there. */
   exists: boolean;
   /** Whether it can be the music folder; false: `problem` names why. */
@@ -3397,8 +3441,30 @@ export type FolderCheck = {
   problem: FolderProblem | null;
   /** What a usable folder holds; null when it is not usable. */
   kind: FolderKind | null;
-  /** The refusal in plain words; null when usable. */
+  /** The refusal in plain words; given whenever `usable` is false, null when usable. */
   message: string | null;
+  /**
+   * The one line under the checked folder, in the engine's words: what a usable folder holds (`kind`), or
+   * `message` when it cannot be used. `setup music --dry-run` prints it as the page's headline.
+   */
+  line_text: string;
+  /**
+   * The mark of that line: `good` (new, empty or a Discjockey library), `warn` (other files are in it),
+   * `problem` (cannot be used).
+   */
+  line_tone: MarkTone;
+  /**
+   * Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), or this process has
+   * another music folder open (setting it closes the window). A command line process has no folder open: there
+   * it is the other-files case only.
+   */
+  needs_yes: boolean;
+  /**
+   * The question to ask when `needs_yes`, as the window asks it: closing the window (led by the other-files
+   * sentence when both hold) or the other files alone; null otherwise. `setup music`'s own question on the
+   * command line is a different, fixed one.
+   */
+  confirm: Confirm | null;
 };
 /** The answer of `retry_music_folder`: the status after the try. */
 export type MusicFolderAnswer = {
@@ -3416,8 +3482,8 @@ export type MusicFolderSet = {
   restart: boolean;
 };
 /**
- * `app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields);
- * without `check` it never touches the network.
+ * `app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and
+ * the three texts); without `check` it never touches the network.
  */
 export type AppUpdate = {
   /** `unknown`: no answer yet (offline, rate limit, or a version that is not plain); the page shows nothing. */
@@ -3439,6 +3505,21 @@ export type AppUpdate = {
    * otherwise.
    */
   message: string | null;
+  /**
+   * The About row's state after the version (words.update_about): "up to date", "1.8 is available", or null
+   * without an answer.
+   */
+  about_text: string | null;
+  /**
+   * The link's words (words.update_link): "Discjockey 1.8 is available" while `available` with `latest` and
+   * `url`, else null.
+   */
+  link_text: string | null;
+  /**
+   * The About panel's word for an app that is the newest (words.update_panel): "Up to date" while
+   * `up_to_date`, else null.
+   */
+  panel_text: string | null;
 };
 /** A saved login check (settings.json): when it ran and what it found. */
 export type LastCheck = {
@@ -3493,6 +3574,108 @@ export type SetupStatusYoutubeMusic = {
   can_turn_on: boolean;
   /** A Liked music line is in playlists.txt, switched on or off. */
   listed: boolean;
+  /** The Liked music switch as shown: `liked_music` and `can_turn_on`. */
+  on: boolean;
+  /** "Add Liked music to my playlists" is offered: the choice is on and no Liked music line is listed yet. */
+  can_add: boolean;
+  /** The switch's second line (words.liked_music_sub): what it uses, or why it can't be turned on. */
+  sub_text: string;
+};
+/** The Settings list's rows, in order. */
+export type SettingsRowId =
+  | 'qobuz'
+  | 'youtube'
+  | 'soundcloud'
+  | 'spotify'
+  | 'youtube_music'
+  | 'music'
+  | 'folders'
+  | 'upgrades'
+  | 'programs'
+  | 'about'
+  | 'reports';
+export const SETTINGS_ROWS: readonly SettingsRowId[] = [
+  'qobuz',
+  'youtube',
+  'soundcloud',
+  'spotify',
+  'youtube_music',
+  'music',
+  'folders',
+  'upgrades',
+  'programs',
+  'about',
+  'reports',
+];
+/** One row of the Settings list: its mark, its line and the colour of its panel's card. */
+export type SettingsRowLine = {
+  /** The row. */
+  id: SettingsRowId;
+  /**
+   * The row's mark; `none` is the dashed ring of something not set up; null: the row has no mark (About,
+   * Reports, a running import).
+   */
+  tone: StateTone | null;
+  /** The one line the row says about its state (words.settings_row_line). */
+  line_text: string;
+  /** The colour of the row's panel card; `default` where the panel has no state card. */
+  card_tone: CardTone;
+};
+/** One step of Setup: where it stands and what its Continue button does. */
+export type SetupStepRow = {
+  /** The step. */
+  id: SetupStepId;
+  /** The step is done. */
+  done: boolean;
+  /**
+   * The strip can open the step: with no music folder only the first step; then every step up to the first
+   * required one not done, and "Your existing music" always.
+   */
+  reachable: boolean;
+  /** The step is never required: "Your existing music" never blocks Continue and never locks a later step. */
+  optional: boolean;
+  /** Continue is off on this step; `blocked_text` says why. */
+  blocked: boolean;
+  /** Why Continue is off (words.setup_step_blocked), null when it is not. */
+  blocked_text: string | null;
+  /**
+   * Continue is the screen's filled button: not blocked and, on an optional step, done (before that its own
+   * main action is the filled one).
+   */
+  continue_filled: boolean;
+  /**
+   * The frame of the step's card: `good` once the thing itself is set up (the music folder is there, an import
+   * folder is watched, Spotify is connected), else `default`: a step still to do is not wrong, so Setup's
+   * Spotify card stays `default` where Settings' is `problem` (words skipped or left out do not count as set
+   * up).
+   */
+  card_tone: CardTone;
+};
+/** Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same). */
+export type DownloadsViewSpotify = {
+  /** Where Spotify stands. */
+  state: SpotifyState;
+  /**
+   * The Spotify Client ID is saved: the panel offers its form while it is, and sends the person to Setup to
+   * make the Spotify app while it is not.
+   */
+  app: boolean;
+  /** The account's name while connected, else null. */
+  user: string | null;
+  /** The sentence for the state (words.SPOTIFY_STATE). */
+  text: string;
+  /** The state's mark: `good` connected, `none` left out, else `problem`. */
+  tone: StateTone;
+  /** The panel card's frame: `good` connected, `default` left out, else `problem`. */
+  card_tone: CardTone;
+  /** The state as the panel's headline (words.spotify_title). */
+  title_text: string;
+  /**
+   * The line under the headline (words.spotify_note): what Spotify is for, or, left out, how to bring it back.
+   */
+  note_text: string;
+  /** The state as Settings' row says it (words.spotify_row). */
+  row_text: string;
 };
 /**
  * What is set up (`setup_status()`): open the wizard while `complete` is false. It never carries a secret,
@@ -3520,7 +3703,10 @@ export type SetupStatus = {
   version: string;
   /** "I don't have Qobuz": the Downloads step counts as done. */
   qobuz_skipped: boolean;
-  /** "I don't use Spotify": the Spotify step counts as done; connecting Spotify clears it. */
+  /**
+   * "I don't use Spotify": the choice itself (connecting Spotify clears it). The step counts as done only
+   * while `spotify.state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.
+   */
   spotify_skipped: boolean;
   /** YouTube Music's Liked music. */
   youtube_music: SetupStatusYoutubeMusic;
@@ -3541,6 +3727,43 @@ export type SetupStatus = {
   spotify_user: string | null;
   /** The YouTube and SoundCloud accounts. */
   accounts: SetupStatusAccounts;
+  /**
+   * The Settings list's rows in order, each with its mark and line. `folders` is not among them: its line
+   * counts a running import live (`watched_folders`).
+   */
+  rows: SettingsRowLine[];
+  /**
+   * The row `#/settings` opens: the first row (not `folders`) whose mark is `problem` or `warn`, else `qobuz`.
+   */
+  attention: SettingsRowId;
+  /**
+   * Setup's six steps in `SETUP_STEPS` order, each with where it stands. `next_step` and `complete` stay the
+   * five required ones.
+   */
+  steps: SetupStepRow[];
+  /**
+   * The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step
+   * still to do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.
+   */
+  spotify_tone: StateTone;
+  /** "I don't use Spotify" is offered: Spotify is not connected and was not left out already. */
+  spotify_can_skip: boolean;
+  /**
+   * Setup's Spotify line (words.setup_spotify_parts): the state in words, its first words strong where the
+   * line leads with them.
+   */
+  spotify_parts: TextPart[];
+  /**
+   * Spotify's state with its words, marks and buttons' facts, from the same read as `spotify_app`,
+   * `spotify_login` and `spotify_user`: the Spotify panel of Settings reads it all from here (`downloads_view`
+   * says the same).
+   */
+  spotify: DownloadsViewSpotify;
+  /**
+   * The Reports panel's headline (words.reports_text): "No reports yet", "1 sync report", "1,240 sync
+   * reports".
+   */
+  reports_text: string;
 };
 /** rekordbox on this Mac now: its library's state and whether it runs; the window's pair. */
 export type RekordboxStatus = {
@@ -3600,12 +3823,125 @@ export type LoginBrowser = {
   /** Its profiles and which hold a login. */
   profiles: LoginBrowserProfile[];
 };
+/**
+ * What the account panel offers first: `found` (a profile holds a login), `none` (no login in the browsers
+ * looked in), `unreadable` (macOS keeps the browser's logins shut).
+ */
+export type OfferKind = 'found' | 'none' | 'unreadable';
+/** The login an account panel offers, with its words. */
+export type LoginOffer = {
+  /**
+   * `found`, `none` (no login in `searched`; `browser` is null when no browser on this Mac can be read) or
+   * `unreadable`.
+   */
+  kind: OfferKind;
+  /** The browser offered; null when no browser on this Mac can be read. */
+  browser: Browser | null;
+  /** The browser's name, null with `browser`. */
+  browser_name: string | null;
+  /** The profile's folder; null: the default one. */
+  profile: string | null;
+  /** The profile's display name; only when the browser has more than one. */
+  profile_name: string | null;
+  /** The browsers looked in (a `none` offer); one name for a browser picked by hand. */
+  searched: string[];
+  /**
+   * The sentence: "Found your YouTube login in Chrome (DJ).", "No YouTube login in Chrome, Firefox or Safari."
+   * or what macOS refused.
+   */
+  text: string;
+  /**
+   * The quieter line: what Use it does (`found`: it checks one song), what Sign in does (`none`), what to do
+   * about a shut login (`unreadable`); null for a `none` offer without a browser name.
+   */
+  hint_text: string | null;
+  /**
+   * macOS keeps Safari's logins shut (`unreadable`, Safari): only the person can give Discjockey Full Disk
+   * Access, so the panel's button opens System Settings.
+   */
+  needs_full_disk_access: boolean;
+};
+/** One row of the "Use another browser" menu: a browser and one of its profiles. */
+export type LoginChoice = {
+  /** `<browser>:<profile id or #index>`, unique in the menu. */
+  key: string;
+  /** The browser, with the profile's name when it has several. */
+  label: string;
+  /** The mark: `needs Full Disk Access`, `signed in`, `default browser`; else null. */
+  note_text: string | null;
+  /** The row holds a login. */
+  good: boolean;
+  /** The browser. */
+  browser: Browser;
+  /** Its name. */
+  browser_name: string;
+  /** The profile's folder; null: the default one. */
+  profile: string | null;
+  /** The profile's display name; only when the browser has several. */
+  profile_name: string | null;
+  /** The profile holds a login (never for a browser macOS keeps shut). */
+  signed_in: boolean;
+  /** macOS keeps this browser's logins shut. */
+  no_access: boolean;
+  /** What the panel offers when this row is picked. */
+  offer: LoginOffer;
+};
 /** `find_logins(service)`: the installed browsers, the default first, and which profiles hold a login. */
 export type FindLogins = {
   /** The installed browsers, the default one first. */
   browsers: LoginBrowser[];
+  /**
+   * The login offered first: the first signed-in profile of a readable browser (default first, then by name);
+   * else the browsers looked in; all shut: the first.
+   */
+  offer: LoginOffer;
+  /** The browser menu: every browser and profile, the default browser first. */
+  menu: LoginChoice[];
 };
-/** The Qobuz rung of the ladder. */
+/**
+ * The source ladder's rungs, best first: Qobuz, the artist's own file, Premium streams (YouTube Premium or
+ * SoundCloud Go+), free streams. The window keeps their fixed names, badges and colours by this id.
+ */
+export type RungId = 'qobuz' | 'own' | 'premium' | 'free';
+export const RUNG_IDS: readonly RungId[] = ['qobuz', 'own', 'premium', 'free'];
+/**
+ * Where a state links to: `limits` (Download limits explains a pause or a used-up day and can lift it; the
+ * window builds `#/limits/<service>` from it).
+ */
+export type HrefKind = 'limits';
+/** An account's chip on the ladder's Premium rung. */
+export type LadderChip = {
+  /** Which account. */
+  service: 'youtube' | 'soundcloud';
+  /**
+   * The account's state as downloads see it: `off` for a login that is no download account
+   * (`DownloadsAccount.download_account` false), whatever its login says.
+   */
+  state: 'on' | 'off' | 'no_premium' | 'unreadable' | 'paused' | 'used_up';
+  /** The chip's mark: `good` (signed in), `warn` (no Premium confirmed, paused, used up), `none` (nothing). */
+  tone: StateTone;
+  /** The chip's state in words, for screen readers and its tooltip. */
+  label_text: string;
+  /** `limits` while the account is paused or used up, else null. */
+  href_kind: HrefKind | null;
+};
+/** One rung of the source ladder. */
+export type LadderRung = {
+  /** Which rung. */
+  rung: RungId;
+  /**
+   * The rung is there: Qobuz signed in (also paused or used up: it comes back by itself); the artist's own
+   * file and free streams always; Premium streams when a download account works.
+   */
+  lit: boolean;
+  /** The line under the rung's name in the full ladder. */
+  text: string;
+  /** The same line in the compact ladder. */
+  compact_text: string;
+  /** The two account chips on the Premium rung, none on the others. */
+  chips: LadderChip[];
+};
+/** The Qobuz rung of the ladder and its panel. */
 export type DownloadsViewQobuz = {
   /**
    * `on`; `off` (not signed in, or its last login check failed); `skipped` ("I don't have Qobuz"); `paused`
@@ -3616,6 +3952,33 @@ export type DownloadsViewQobuz = {
   last_check: LastCheck | null;
   /** Live tracks from Qobuz. */
   tracks: number;
+  /** The source's name. */
+  name: string;
+  /** The state's mark. */
+  tone: StateTone;
+  /** The panel card's frame: the state's `tone`, `default` for `none`. */
+  card_tone: CardTone;
+  /** The source downloads now or comes back by itself (`on`, `paused`, `used_up`). */
+  works: boolean;
+  /** `limits` while paused or used up, else null. */
+  href_kind: HrefKind | null;
+  /** The state as Settings' row says it; "not set up · <what it gives>" while not set up. */
+  row_text: string;
+  /** The state as Setup's compact card head says it; what the login gives while not set up. */
+  compact_text: string;
+  /** The state as the panel's headline. */
+  title_text: string;
+  /** The quieter line under the panel's headline; null without one. */
+  sub_text: string | null;
+  /** "N of your tracks came from Qobuz."; null at zero. */
+  gain_text: string | null;
+  /** Qobuz's tracks over all the library's live tracks, at most 1; null while the library is empty. */
+  share: number | null;
+  /**
+   * The stat card's label: "lossless from Qobuz · of N", or "lossless from Qobuz · 16-bit AIFF" while the
+   * library is empty.
+   */
+  share_text: string;
 };
 /** A YouTube or SoundCloud rung of the ladder and its account panel. */
 export type DownloadsAccount = {
@@ -3637,6 +4000,45 @@ export type DownloadsAccount = {
   last_check: LastCheck | null;
   /** The library's live lossy tracks this account brought in at about 256 kbps. */
   tracks: number;
+  /** The source's name. */
+  name: string;
+  /** The state's mark. */
+  tone: StateTone;
+  /** The panel card's frame: the state's `tone`, `default` for `none`. */
+  card_tone: CardTone;
+  /** The source downloads now or comes back by itself (`on`, `paused`, `used_up`). */
+  works: boolean;
+  /** `limits` while paused or used up, else null. */
+  href_kind: HrefKind | null;
+  /** The state as Settings' row says it; "not set up · <what it gives>" while not set up. */
+  row_text: string;
+  /** The state as Setup's compact card head says it; what the login gives while not set up. */
+  compact_text: string;
+  /** The state as the panel's headline. */
+  title_text: string;
+  /** The quieter line under the panel's headline; null without one. */
+  sub_text: string | null;
+  /** "N of your tracks came from free streams at about 130 kbps."; null at zero. */
+  gain_text: string | null;
+  /**
+   * Downloads go through this login (`Settings.download_accounts`): false for a YouTube login kept only to
+   * read Liked music. The ladder lights its Premium rung from this.
+   */
+  download_account: boolean;
+  /** What the account lifts a stream's quality from ("with Premium · about 130 without"). */
+  gain_caption_text: string;
+  /** The plan's name: "Premium" (YouTube) or "Go+" (SoundCloud). */
+  plan_text: string;
+  /** The stream quality through the account, in kbps (256). */
+  gain_with_kbps: number;
+  /** The free stream's quality, in kbps (130). */
+  gain_without_kbps: number;
+  /** The free stream's bar against the account's full one, in whole percent (51). */
+  gain_without_share: number;
+  /** The question before Sign out forgets the login. */
+  sign_out_confirm: Confirm;
+  /** What the panel offers while `state` is `unreadable` (macOS keeps the browser's login shut), else null. */
+  unreadable: LoginOffer | null;
 };
 /** The library's live tracks (in a playlist, not hidden) counted by rung. */
 export type DownloadsViewLibrary = {
@@ -3646,10 +4048,13 @@ export type DownloadsViewLibrary = {
   account: number;
   /** The lower or unknown ones. */
   free: number;
+  /** Lossless, account and free tracks together. */
+  total: number;
 };
 /**
  * The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download
- * source's state and the library counted by rung. Without a music folder the library counts are zero.
+ * source's state and words, the ladder and the library counted by rung. Without a music folder the library
+ * counts are zero.
  */
 export type DownloadsView = {
   /** The Qobuz rung. */
@@ -3660,21 +4065,17 @@ export type DownloadsView = {
   soundcloud: DownloadsAccount;
   /** The library counted by rung. */
   library: DownloadsViewLibrary;
-};
-/**
- * Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from
- * `setup_status`).
- */
-export type DownloadsViewSpotify = {
+  /** The four rungs, best first (`RungId` order). */
+  ladder: LadderRung[];
+  /** The one line under the ladder: what this setup means. */
+  ladder_text: string;
   /**
-   * `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's);
-   * `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).
+   * The warning macOS's question comes with, by Chromium browser (`chrome`, `brave`, `edge`): "macOS will ask
+   * about “Chrome Safe Storage” once. Click Always Allow." Only a browser macOS has not asked about yet has an
+   * entry: it asks at the first check of a saved login read from that browser, so a saved login with a check
+   * there takes its entry away. Safari and Firefox never have one.
    */
-  state: 'connected' | 'left_out' | 'not_connected' | 'not_set_up';
-  /** The account's name while connected, else null. */
-  user: string | null;
-  /** The sentence for the state (words.SPOTIFY_STATE). */
-  text: string;
+  keychain_text: Record<string, string>;
 };
 /** The answer of `downloads_view()`. */
 export type DownloadsViewAnswer = {
@@ -3683,7 +4084,10 @@ export type DownloadsViewAnswer = {
   /** Spotify, which is no rung of the ladder: playlists only, never audio. */
   spotify: DownloadsViewSpotify;
 };
-/** A login checked again. */
+/**
+ * A YouTube or SoundCloud login checked again. Qobuz's check answers nothing of its own: its tone is the Qobuz
+ * state's (`downloads_view().downloads.qobuz.tone`) and a failure is the answer's problem.
+ */
 export type AccountCheck = {
   /** Whether the login is usable. */
   ok: boolean;
@@ -3693,9 +4097,13 @@ export type AccountCheck = {
   kbps: number | null;
   /** The sentence to show. */
   message: string;
+  /** The mark: `good` when it works, `warn` without Premium or Go+, else `problem`. */
+  tone: 'good' | 'warn' | 'problem';
 };
 /** One download tool in Settings → This Mac. */
 export type DownloadTool = {
+  /** The tool. */
+  name: 'yt-dlp' | 'streamrip';
   /** What this window runs; null: not installed. */
   version: string | null;
   /** `built_in` came with Discjockey, `updated` was brought by Update download tools. */
@@ -3704,12 +4112,12 @@ export type DownloadTool = {
   waiting: string | null;
   /** What Go back would use; null: nothing to go back to. */
   previous: string | null;
+  /**
+   * The tool as the Programs card says it: "2025.10.22 (updated)", "(built in)" or "not installed"
+   * (words.tool_value).
+   */
+  value_text: string;
 };
-/**
- * The two download tools by name: `yt-dlp`, and `streamrip` (always `built_in` with null `waiting` and
- * `previous`). Keyed by name because `yt-dlp` is no identifier.
- */
-export type DownloadTools = Record<string, DownloadTool>;
 /** Which tools are found. */
 export type SetupToolsTools = {
   /** ffmpeg is found. */
@@ -3719,20 +4127,78 @@ export type SetupToolsTools = {
   /** deno is found. */
   deno: boolean;
 };
+/** One program Discjockey needs from this Mac. */
+export type ToolRow = {
+  /** The program. */
+  name: 'ffmpeg' | 'ffprobe' | 'deno';
+  /** The program is found. */
+  found: boolean;
+  /** The program's mark: `good` found, `problem` missing (views.tool_rows). */
+  tone: MarkTone;
+  /** What it does for Discjockey (words.tool_purpose). */
+  purpose_text: string;
+  /** Setup's line for it: `purpose_text`, with "missing · " in front while it isn't found (words.tool_line). */
+  line_text: string;
+  /**
+   * The Terminal line under a missing program, once per command (views.tool_fixes): `brew install ffmpeg` only
+   * under ffmpeg while ffmpeg and ffprobe are both missing, under ffprobe when only it is; null when the
+   * program is found.
+   */
+  fix: string | null;
+};
 /** What `setup_check_tools()` found, and the download tools of Settings → This Mac. */
 export type SetupTools = {
   /** Which tools are found. */
   tools: SetupToolsTools;
+  /** The programs in order: ffmpeg, ffprobe, deno. */
+  programs: ToolRow[];
+  /**
+   * The programs' mark as a whole (views.tools_tone): `problem` while any is missing, else `good`; Settings'
+   * Programs row says the same.
+   */
+  tone: MarkTone;
+  /**
+   * What to do with the Terminal lines under the missing programs (words.TOOLS_FIX_TEXT): paste them, press
+   * Return, check again; null while none is missing.
+   */
+  fix_text: string | null;
   /** The tools not found. */
   missing: string[];
   /** For each missing tool, how to get it. */
   hints: Record<string, string>;
   /** The Spotify redirect address to enter in the Spotify app. */
   redirect_uri: string;
-  /** The download tools; null when reading them failed unexpectedly (`download_tools_problem` says so). */
-  download_tools: DownloadTools | null;
-  /** A plain sentence when `download_tools` is null, else null. */
+  /**
+   * The download tools in order: `yt-dlp`, then `streamrip` (always `built_in` with null `waiting` and
+   * `previous`); null when reading them failed unexpectedly (`download_tools_problem` says so).
+   */
+  download_tools: DownloadTool[] | null;
+  /** A plain sentence exactly when `download_tools` is null, else null. */
   download_tools_problem: string | null;
+  /** A yt-dlp update or step back waits for Discjockey to be opened again (yt-dlp's `waiting` is set). */
+  needs_reopen: boolean;
+  /** The title of the card that says so (words.REOPEN_TITLE); null while nothing waits. */
+  reopen_title: string | null;
+  /**
+   * "Quit Discjockey and open it again to start using yt-dlp X."; null while nothing waits
+   * (words.reopen_text).
+   */
+  reopen_text: string | null;
+  /**
+   * The same once Quit was pressed: "Open Discjockey again to start using yt-dlp X."; null while nothing
+   * waits.
+   */
+  reopen_quit_text: string | null;
+  /**
+   * The Go back link's words (words.tools_back_text): "Go back to yt-dlp 2025.1"; null when Go back is not
+   * offered (views.tools_back).
+   */
+  back_text: string | null;
+  /**
+   * The question before Go back puts the earlier yt-dlp in place. Null when there is nothing to go back to,
+   * and while a yt-dlp waits for a reopen: Go back would only cancel that one, so the person reopens first.
+   */
+  back_confirm: Confirm | null;
 };
 /** The result of `update_tools` and `rollback_tools`: the version the next start uses before and after. */
 export type ToolsChange = {
@@ -3742,6 +4208,11 @@ export type ToolsChange = {
   after: Record<string, string | null>;
   /** True when that is not the version this window runs: ask to reopen, then `quit()`. */
   restart: boolean;
+  /**
+   * The outcome, one line per tool: "yt-dlp 2025.1 → 2025.2", or "yt-dlp 2025.2 (already the newest)"
+   * (words.tools_change_lines).
+   */
+  lines_text: string[];
 };
 /**
  * The result of `setup_account` and `account_sign_in`: the login checked and saved (a login without Premium or
@@ -3758,6 +4229,8 @@ export type AccountSaved = {
   saved: boolean;
   /** What the check found. */
   check: AccountCheck;
+  /** What the panel offers when Safari's cookies could not be read (Full Disk Access), else null. */
+  unreadable: LoginOffer | null;
 };
 /** The result of `setup_forget_account`. */
 export type AccountForgotten = {
@@ -3925,6 +4398,8 @@ export type RenameOffer = {
   to: string;
   /** How many files are in the folder. */
   files: number;
+  /** `files` as the folder's row says it (words.files_count): "1 file", "1,240 files". */
+  files_text: string;
   /** False: show `why_not` instead of the choice. */
   offered: boolean;
   /** Why the rename is not offered ("A folder called {new} is already in your Library."); else null. */
@@ -3933,7 +4408,14 @@ export type RenameOffer = {
   option: string;
   /** The choice's detail ("One folder move instead of {n} file moves."). */
   detail: string;
+  /** The folder's row name: "{from}, the whole folder" (an undo's folder row says it the same way). */
+  name_text: string;
 };
+/**
+ * Which group of the tidy list a row is in: `main` (moves by default), `yours` (the person put it there) or
+ * `skipped` (can't be moved).
+ */
+export type TidyGroup = 'main' | 'yours' | 'skipped';
 /** Why a file can't be moved. */
 export type TidySkip = {
   /** The code. */
@@ -3954,6 +4436,10 @@ export type TidyRow = TrackRow & {
   from: string;
   /** The folder the playlist order puts it in, relative to `Library/`. */
   to: string;
+  /** `from` as the page says it: "Library" for `""`, else the folder. */
+  from_text: string;
+  /** `to` as the page says it: "Library" for `""`, else the folder. */
+  to_text: string;
   /** The snapshot path the page sends back to `tidy_up` and `save_playlists`. */
   from_path: string;
   /** Who put the file where it is. */
@@ -3962,6 +4448,8 @@ export type TidyRow = TrackRow & {
   ticked: boolean;
   /** Placed by the user or an import: the page marks it "You put this here" and lists it apart. */
   yours: boolean;
+  /** The group of the list it is in: `skipped` when `skip` is set, else `yours` when `yours`, else `main`. */
+  group: TidyGroup;
   /** Why it can't be moved, else null. */
   skip: TidySkip | null;
   /**
@@ -4007,15 +4495,24 @@ export type TidyPreview = {
   rows: TidyRow[];
   /** How many rows are ticked by default. */
   ticked: number;
+  /** How many of the `rows` can be ticked (those with no `skip`). */
+  tickable: number;
+  /**
+   * "{n} files move from A to B." over the files this answer moves: the rows ticked by default, with a
+   * selection the chosen rows that can move; null when none moves.
+   */
+  count_text: string | null;
   /** Two lines for the confirmation. */
   rekordbox: string[];
   /** "You can undo this afterwards." */
   undo_note: string;
+  /** True exactly when `empty_text` is set. */
+  empty: boolean;
   /**
    * Null, or the text shown instead of the list (nothing out of place, or only `yours` rows left: the button
    * then stays usable).
    */
-  empty: string | null;
+  empty_text: string | null;
   /** The "You put these here" group; null when no row is `yours`. */
   yours: TidyYours | null;
   /** With a selection: one per chosen row, the dry run's plan. */
@@ -4034,6 +4531,11 @@ export type MoveBatch = {
   id: number;
   /** When it started, an ISO time. */
   at: string;
+  /**
+   * `at` in few words: "Today 21:47", "Yesterday 21:47", else "Mon 13 Oct" (with the year when it is not this
+   * year's).
+   */
+  when_text: string;
   /** "Tidy-up", "Saved playlists", "Renamed {old} to {new}" or "Undo of: {title}". */
   title: string;
   /** The files moved (a folder rename counts the files it carried). */
@@ -4046,6 +4548,12 @@ export type MoveBatch = {
   undone_by: number | null;
   /** "{n} files moved" / "1 file moved", plus " · {k} not moved". */
   summary: string;
+  /** What the row says beside its time: `summary`, or "Nothing left to undo" when `blocked`. */
+  undo_text: string;
+  /** No move of the batch can go back: the Undo button is off (`undoable` is 0). */
+  blocked: boolean;
+  /** Why Undo is off ("Nothing left to undo"); null when it may run. */
+  blocked_text: string | null;
 };
 /** `move_batches()`: the 20 newest move batches, newest first; empty while nothing was ever moved. */
 export type MoveBatches = {
@@ -4076,6 +4584,12 @@ export type UndoRow = {
   from: string;
   /** Where it goes back to. */
   to: string;
+  /** `from` as the page says it: "Library" for `""`, else the folder. */
+  from_text: string;
+  /** `to` as the page says it: "Library" for `""`, else the folder. */
+  to_text: string;
+  /** The row's name: a folder row "{label}, the whole folder", a file row its label. */
+  name_text: string;
   /** Why it can't go back, else null. */
   skip: UndoSkip | null;
 };
@@ -4100,6 +4614,10 @@ export type UndoPreview = {
   going_text: string;
   /** How many rows go back (those with no `skip`). */
   going: number;
+  /** "Nothing left to undo" when no row can go back (`nothing_left`), else null. */
+  nothing_left_text: string | null;
+  /** The confirm button: "Move 2 files back" over `moving`. */
+  confirm_text: string;
   /** How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the rows. */
   skipped: number;
   /**
@@ -4118,6 +4636,8 @@ export type SkippedMove = {
   to: string;
   /** The code. */
   reason: string;
+  /** `problem` for `failed`, else `warn`. */
+  tone: MarkTone;
   /**
    * The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` "Nothing to move:
    * the playlist order doesn't put it anywhere else now", `changed` "Changed since the list was shown",
@@ -4149,6 +4669,11 @@ export type BatchResult = {
   skipped: SkippedMove[];
   /** The user stopped it. */
   stopped: boolean;
+  /**
+   * Why the result's Undo is off: "Nothing left to undo" when no batch was kept (`batch_id` null); null when
+   * it may run.
+   */
+  undo_blocked_text: string | null;
   /** With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none. */
   new_since_plan?: string[];
 };
@@ -4164,6 +4689,22 @@ export type SavePlaylistsResult = {
    * moves that failed when run. Absent when there are none; the outcome is then `partial`.
    */
   skipped?: SkippedMove[];
+  /** The files moved over all the `batches`. */
+  moved: number;
+  /**
+   * The moves not made in every batch, in batch order (the `skipped` above are the ones left out before it
+   * ran).
+   */
+  moves_skipped: SkippedMove[];
+  /** The one batch Undo goes to when exactly one batch moved files, else null. */
+  undo_batch: number | null;
+  /** More than one batch moved files: Undo opens Recent moves. */
+  undo_list: boolean;
+  /**
+   * Why Undo is off: "Nothing left to undo" when no batch moved files (`undo_batch` null and `undo_list`
+   * false); null when it may run.
+   */
+  undo_blocked_text: string | null;
   /**
    * The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent
    * when there are none.
@@ -4211,7 +4752,11 @@ export type ChangeReroute = PlaylistTrack & {
 };
 /** The files this change would put in another folder. */
 export type ChangePreviewTidy = {
-  /** "{n} files would sit in a different folder". */
+  /**
+   * "{n} files would sit in a different folder" over every row. Only a preview with no save question shows it:
+   * the save question's own heading follows the person's switches, so the window counts it itself, in the same
+   * words (`words.save_headline`, pinned by one case file).
+   */
   headline: string;
   /** The files, each with `by_rename` set when a rename on disk would move it. */
   rows: TidyRow[];
@@ -4219,6 +4764,12 @@ export type ChangePreviewTidy = {
   rekordbox: string[];
   /** That the move can be undone afterwards. */
   undo_note: string;
+  /**
+   * "{n} files move from A to B." over the files the answer to the save question moves: with no `files` the
+   * default save (every offered rename as one route of its files, then the ticked rows no offered rename
+   * carries), else that answer; null when it moves nothing (`leave`).
+   */
+  count_text: string | null;
 };
 /**
  * One choice the save question offers: a folder rename or a file move, with the id `--rename`, `--move`,
@@ -4291,10 +4842,11 @@ export type MoveRoute = {
   tracks: ChangeReroute[];
 };
 /**
- * `preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op`
- * to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once
- * through its service's reader; a service that is not connected, or a playlist its service won't show, is
- * skipped without an error. Without it nothing is read: such a line is in `unknown`.
+ * `preview_playlist_change(lines, op, read_unread, files)`: what saving the playlist lines (or making the
+ * change `op` to the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet
+ * is read once through its service's reader; a service that is not connected, or a playlist its service won't
+ * show, is skipped without an error. Without it nothing is read: such a line is in `unknown`. `files` (the
+ * save's answer to the save question) changes nothing but the `tidy` part's `count_text`.
  */
 export type ChangePreview = {
   /** What the edit does. */
@@ -4388,8 +4940,23 @@ export type WatchedFolderRow = {
   id: number;
   /** The folder's path. */
   path: string;
+  /**
+   * `path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` under it, any other
+   * path whole.
+   */
+  path_text: string;
   /** Its name ("Library" for the Library). */
   name: string;
+  /**
+   * The folder as a sentence names it (words.folder_label): `name`, with its short path when another watched
+   * folder has the same name, case-blind ("Crates (~/Music/Crates)").
+   */
+  label_text: string;
+  /**
+   * The Remove button's name and tooltip (words.remove_row_text): "Remove " and `label_text`; null for the
+   * Library, which is never removed.
+   */
+  remove_text: string | null;
   /** The Library or an import folder. */
   kind: 'library' | 'import';
   /**
@@ -4398,8 +4965,21 @@ export type WatchedFolderRow = {
    * has not finished.
    */
   state: 'online' | 'offline' | 'missing' | 'scanning' | 'importing';
+  /**
+   * The state in words (words.folder_state): "Always watched" for the Library, "Online", "Offline: connect the
+   * drive", "Importing · 1,240 waiting"; an import never puts its run's numbers here, only how many of this
+   * folder's files wait.
+   */
+  state_text: string;
+  /**
+   * The row's mark: `good` readable, `warn` offline or not found (it keeps its files, it only waits); null
+   * while an import works on it (the window draws a spinner).
+   */
+  tone: MarkTone | null;
   /** The tracks the folder lists, the same number the sidebar shows for it. */
   files: number;
+  /** `files` as the row says it (words.files_count): "1 file", "1,240 files". */
+  files_text: string;
   /** Files the import still works through (not read yet, or not sound-checked). */
   waiting: number;
   /** Files it could not read. */
@@ -4411,6 +4991,8 @@ export type WatchedFolderRow = {
   crates: Crate[];
   /** More than 25 crates, so they start hidden. */
   too_many: boolean;
+  /** An import folder with at least one crate: Settings opens its crate switches on a pick. */
+  crate_switches: boolean;
 };
 /** A file the import could not read. */
 export type UnreadableFile = {
@@ -4418,6 +5000,14 @@ export type UnreadableFile = {
   folder_id: number | null;
   /** The file's path. */
   path: string;
+  /** The file's own name (the last part of `path`). */
+  name: string;
+  /**
+   * Where it is, not its name again (words.unreadable_where): its folder inside the watched folder, the
+   * watched folder's name when it lies at its top or outside it, the short path of its own folder when the
+   * watched folder is not known.
+   */
+  where_text: string;
   /**
    * Why, in words ("macOS doesn't let Discjockey read it", "Discjockey can't find sound it can read in it",
    * "The file is empty").
@@ -4437,6 +5027,64 @@ export type WatchedFolders = {
   waiting: number;
   /** The user stopped an import (kept in library.db until Continue import): offer Continue import. */
   stopped: boolean;
+  /** At least one import folder is watched (Setup's Your existing music is done). */
+  watching: boolean;
+  /**
+   * The head of the list of unreadable files (words.unreadable_label): "Couldn't read (3)"; null when there
+   * are none.
+   */
+  unreadable_text: string | null;
+  /**
+   * Settings' `folders` row (words.folders_row_line): a folder away says so (`warn`: "Music is offline",
+   * "Music isn't found"), none watched says "Library only" (`none`), else the count and the files (`good`: "2
+   * folders · 1,240 files"). While an import runs the window says the live event's `text` instead.
+   */
+  row: SettingsRowLine;
+};
+/**
+ * `import_status()`: the import card as data, for Settings' Watched folders, Setup's Your existing music and
+ * `import status`.
+ */
+export type ImportStatus = {
+  /**
+   * `running` while an import job runs (in any process); else `stopped` (the user stopped one and files wait);
+   * else `done` or `failed` (this process's own last import ended well / with a message, not stopped: a
+   * command line process has none); else `idle`.
+   */
+  state: 'idle' | 'running' | 'stopped' | 'done' | 'failed';
+  /**
+   * The running import's job id (this window's or another process's: `stop` with it ends it); null while none
+   * runs.
+   */
+  job_id: string | null;
+  /**
+   * A stop was asked and the running import has not ended yet (its current step finishes first); false while
+   * none runs.
+   */
+  stopping: boolean;
+  /** The running import's phase; null while none runs. */
+  phase: ImportPhase | null;
+  /**
+   * The card's line for its state ("Reading tags · 340 of 1,500", "Import stopped with 12 files to go. It
+   * carries on where it stopped.", "Imported 1,240 files.", a failure's message); null when idle.
+   */
+  state_text: string | null;
+  /**
+   * The bar's fill, 0 to 1, while the phase counts files (`facts`, `tags`, `sound`); null for looking for
+   * files, linking, or no files in the phase.
+   */
+  share: number | null;
+  /** The files an import would work through now. */
+  waiting: number;
+  /** "Continue import" is offered: files wait and no import runs. */
+  can_continue: boolean;
+  /** `good` when done, `problem` when failed, else `default`. */
+  tone: CardTone;
+  /**
+   * The colour of the card's mark: `good` when done, `problem` when failed, else `warn` (running, stopped;
+   * idle has no mark).
+   */
+  mark_tone: MarkTone;
 };
 /** What `check_import_folder(path)` found; it changes nothing. */
 export type ImportFolderCheck = {
@@ -4457,7 +5105,16 @@ export type ImportFolderCheck = {
   /** One line each ("{name} is inside it and becomes part of it."). */
   merge_hints: string[];
 };
-/** `removal_preview(folder_id)`, and the result of `remove_watched_folder` (job `folders`). */
+/** The result of `remove_watched_folder` (job `folders`): what it took away. */
+export type RemovedFolder = {
+  /** The folder's name. */
+  name: string;
+  /** The folder's file count. */
+  files: number;
+  /** The playlist songs whose only file is there (they download again at the next sync). */
+  redownload: number;
+};
+/** `removal_preview(folder_id)`: what removing the folder takes away, and the question before it. */
 export type RemovalPreview = {
   /** The folder's name. */
   name: string;
@@ -4465,6 +5122,11 @@ export type RemovalPreview = {
   files: number;
   /** The playlist songs whose only file is there (they download again at the next sync). */
   redownload: number;
+  /**
+   * The question the window asks (`removal_title`, `removal_body`: the folder's short path leads the body when
+   * another watched folder has the same name), tone `danger`.
+   */
+  confirm: Confirm;
 };
 /**
  * The result of the `import` job (`add_watched_folder`, `start_import`), also of a stopped one (`stopped`

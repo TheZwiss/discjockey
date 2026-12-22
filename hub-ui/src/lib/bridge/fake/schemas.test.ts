@@ -77,7 +77,7 @@ const SAMPLE_ARGS: Record<string, Args> = {
   use_link: ['t2', 'https://www.youtube.com/watch?v=abcdefghijk'], reject_current: ['t2'],
   // E7d: setup, settings, the music folder, watched folders and the import, tidy-up, reads with network, AIFF
   setup_status: [], check_music_folder: ['/Users/you/Music/Discjockey'], retry_music_folder: [], rekordbox_status: [],
-  app_update: [], downloads_view: [], find_logins: ['youtube'], setup_check_tools: [], watched_folders: [],
+  app_update: [], downloads_view: [], find_logins: ['youtube'], setup_check_tools: [], watched_folders: [], import_status: [],
   check_import_folder: ['/Volumes/Example Drive/Music'], removal_preview: [2], tidy_preview: [], move_batches: [],
   undo_preview: [1], search_candidates: ['t2'], preview: ['t2', { ...CANDIDATE, source: 'youtube_music', can_preview: true }],
   add_playlist: ['https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M'], preview_playlist_change: [LINES],
@@ -111,7 +111,7 @@ const ONLY_REFUSED: Record<string, string> = {};
 
 /** A scenario that holds one answer back for ever, to show the page's loading state (the fake's own, by design). */
 const HELD: Record<string, string[]> = {
-  'limits:loading': ['limits'],
+  'limits:loading': ['limits'], 'settings:loading': ['downloads_view', 'setup_check_tools', 'watched_folders'],
   // a waiting sign-in and a running tool update never finish, to show the busy line
   'settings:yt-waiting': ['account_sign_in'], 'setup:downloads-waiting': ['account_sign_in'],
   'setup:downloads-cancelled': ['account_sign_in'], 'setup:spotify-waits': ['setup_spotify_login'],

@@ -1,124 +1,60 @@
 {
  "derive": [
   {
-   "file": "src/lib/appUpdate.ts",
-   "at": "aboutLine",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/appUpdate.ts",
-   "at": "shortVersion",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/appUpdate.ts",
-   "at": "updateLink",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/autoUpgrade.ts",
-   "at": "autoUpgradeOn",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
-   "at": "defaultName",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "formShown",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: the Qobuz form shows in the form phase or a result that retries it"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "isQ",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the panel is Qobuz's (form body) or an account's (browser body), from the service the page opened"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
-   "at": "limits",
+   "at": "items",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent menu rows as the menu's items: note_text as the note, a test id on each"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
-   "at": "name",
+   "at": "keychain",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: picks the sent keychain line of the browser the shown offer names (downloads.keychain_text); no fact is made"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "resultHeads",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: a failed result takes the card's head place while the panel's result phase is open; tone as sent"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "row",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: picks the sent account object by the panel's service; no fact is made"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
-   "at": "service,downloads,phase,actions,logins,compact,filled,busy,disabledWhy,stepsOpen,now,test",
+   "at": "service,downloads,phase,actions,logins,compact,filled,busy,disabledWhy,stepsOpen,test",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the data-test id pattern account-{service}; the props carry no fact"
   },
   {
    "file": "src/lib/components/AccountPanel.svelte",
    "at": "template",
-   "count": 3,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
-   "at": "tone",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/AccountPanel.svelte",
-   "at": "works",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the risk note behind the ⓘ is fixed words per service (RISK_NOTE)"
   },
   {
    "file": "src/lib/components/AddRow.svelte",
@@ -297,17 +233,15 @@
    "file": "src/lib/components/FolderField.svelte",
    "at": "cut",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: where the shown path splits into head and tail, so its middle gives way in the width"
   },
   {
    "file": "src/lib/components/FolderField.svelte",
    "at": "template",
    "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: the path's head/tail split for the width fit and the hint's look from the sent line tone"
   },
   {
    "file": "src/lib/components/Hint.svelte",
@@ -316,14 +250,6 @@
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/components/ImportCard.svelte",
-   "at": "tone",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
   },
   {
    "file": "src/lib/components/LinkGuide.svelte",
@@ -641,27 +567,31 @@
   },
   {
    "file": "src/lib/components/SourceLadder.svelte",
+   "at": "loading",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: the chain is aria-busy until the ladder has loaded"
+  },
+  {
+   "file": "src/lib/components/SourceLadder.svelte",
    "at": "pickable",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: rungs are buttons only once the ladder has loaded (and the page gave an onpick)"
   },
   {
    "file": "src/lib/components/SourceLadder.svelte",
    "at": "rungs",
-   "count": 4,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: each fixed rung (RUNG_IDS) beside the sent rung with its id; names, badges and colours are the window's"
   },
   {
    "file": "src/lib/components/SourceLadder.svelte",
    "at": "template",
    "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: a lit rung's badge shows its quality colour; each fixed chip takes the sent chip of its service"
   },
   {
    "file": "src/lib/components/Spectrum.svelte",
@@ -772,35 +702,24 @@
   },
   {
    "file": "src/lib/components/UnreadableList.svelte",
-   "at": "fileName",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/UnreadableList.svelte",
    "at": "template",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: the list starts open while it is short and folded when long (the fold's first state)"
   },
   {
    "file": "src/lib/components/WatchedFolderList.svelte",
    "at": "pickable",
    "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: a row picks when the page offers a pick and the engine says its folder has crate switches"
   },
   {
    "file": "src/lib/components/WatchedFolderList.svelte",
    "at": "template",
-   "count": 6,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "count": 4,
+   "reason": "layout",
+   "why": "§9.1 layout: grow rows, picked-row wash, quiet good mark, tooltip (the blocked reason, else the sent remove_text), button off while blocked or removing"
   },
   {
    "file": "src/lib/components/WriteButton.svelte",
@@ -821,42 +740,37 @@
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.#offerFor",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 2,
+   "reason": "selection",
+   "why": "§9.3 the offer for the browser and profile the user picked is the engine's, found by the ids it sent; nothing is made"
   },
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.#phaseEvent",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 the panel follows only the SignInPhase event of its own service; the words and the offer are the engine's"
   },
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.#restore",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 a sign-in still waiting from before is this panel's when its job and service are; the words and the offer are the engine's"
+  },
+  {
+   "file": "src/lib/components/accountFlow.svelte.ts",
+   "at": "AccountFlow.#retryFor",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 a Try again keeps the \"Use another browser\" pick it started from (the picked marker is view state); the offer is the engine's"
   },
   {
    "file": "src/lib/components/accountFlow.svelte.ts",
    "at": "AccountFlow.phase",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountFlow.svelte.ts",
-   "at": "AccountFlow.signOut",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: which phase machine (Qobuz form or browser flow) the open panel runs; its facts are sent"
   },
   {
    "file": "src/lib/components/accountModel.ts",
@@ -864,183 +778,14 @@
    "count": 1,
    "reason": "debt",
    "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "accountSaid",
-   "count": 4,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "browserLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "browserMenu",
-   "count": 5,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "byDefaultThenName",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "checkPhase",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "checkedBefore",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "checkedWhen",
-   "count": 3,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "chromiumHint",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "compactLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/components/accountModel.ts",
    "at": "dismissable",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "firstFound",
-   "count": 5,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "foundText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "gainCaption",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "gainLine",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "isWorking",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "noneText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "orList",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "qobuzShare",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "said",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "signInHint",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "unreadableText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/accountModel.ts",
-   "at": "waitingText",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel phases stay: a result with nothing to do again gets an OK back to the account's own state"
   },
   {
    "file": "src/lib/components/addRowModel.ts",
@@ -1110,9 +855,8 @@
    "file": "src/lib/components/clipboard.ts",
    "at": "copyText",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: copies a sent command line to the clipboard (browser API); its true/false is that click's own outcome"
   },
   {
    "file": "src/lib/components/confirm.ts",
@@ -1131,36 +875,11 @@
    "group": "V6.7/V6.8"
   },
   {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "limitsHref",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "premiumWords",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "qobuzLit",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/ladderModel.ts",
-   "at": "working",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "file": "src/lib/components/importCardModel.ts",
+   "at": "importCardView",
+   "count": 5,
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: the own import's newest ImportProgress is fresher than the last read; Continue waits for the read after its start"
   },
   {
    "file": "src/lib/components/linkGuideModel.ts",
@@ -1318,114 +1037,16 @@
   {
    "file": "src/lib/components/watchedFoldersFlow.svelte.ts",
    "at": "WatchedFoldersFlow.mount",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "canContinue",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "count",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "filesText",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "folderLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "folderLine",
-   "count": 2,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "importView",
-   "count": 9,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "pathParts",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "phaseShare",
-   "count": 2,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "removeWords",
    "count": 3,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.3 refresh wiring (D37/U38): read again as an import starts, at a phase change, and when another process's holder appears (ConsoleBusy)"
   },
   {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "settingsLine",
-   "count": 6,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "sharesName",
+   "file": "src/lib/components/watchedFoldersFlow.svelte.ts",
+   "at": "followsForeign",
    "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "unreadableSub",
-   "count": 1,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/components/watchedFoldersModel.ts",
-   "at": "unreadableWhere",
-   "count": 3,
-   "reason": "debt",
-   "row": 15,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: a running import whose job is not this window's own sends no event, so the flow reads it again"
   },
   {
    "file": "src/lib/copy.ts",
@@ -1474,6 +1095,27 @@
    "reason": "debt",
    "row": 18,
    "group": "V6.1/V6.2"
+  },
+  {
+   "file": "src/lib/countLine.ts",
+   "at": "choiceKey",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the person's choices as the key the bridge is sent, so an unchanged choice is told from a changed one"
+  },
+  {
+   "file": "src/lib/countLine.ts",
+   "at": "countLine",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the count line is asked again once the person's choice rests, unless the line shown already answers it"
+  },
+  {
+   "file": "src/lib/countLine.ts",
+   "at": "isOld",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the count line shown answers an older choice than the person's now; it is dimmed from that moment"
   },
   {
    "file": "src/lib/days.ts",
@@ -2623,51 +2265,17 @@
   },
   {
    "file": "src/lib/musicFolder.ts",
-   "at": "needsConfirm",
-   "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/musicFolder.ts",
    "at": "newFolderPath",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the new folder's path the person is choosing (picked parent + the new folder) before the engine checks it"
   },
   {
    "file": "src/lib/musicFolder.ts",
    "at": "parentOf",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/musicFolder.ts",
-   "at": "shortPath",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/musicFolderFlow.ts",
-   "at": "isFail",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/lib/musicFolderFlow.ts",
-   "at": "useFolder",
-   "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the folder dialog starts in the suggested folder's parent; the choice is the person's draft until checked"
   },
   {
    "file": "src/lib/prefs.ts",
@@ -3544,9 +3152,8 @@
    "file": "src/main.ts",
    "at": "boot",
    "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the page that opens first: Setup opens at the step `setup status` names as `next_step`"
   },
   {
    "file": "src/pages/dashboard/Page.svelte",
@@ -4416,6 +4023,13 @@
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
+   "at": "countOld",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the count line is dimmed while the person's choices are newer than its answer; the old line is never shown as current"
+  },
+  {
+   "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "hasFill",
    "count": 1,
    "reason": "layout",
@@ -4459,17 +4073,9 @@
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "template",
-   "count": 7,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/MovesPanel.svelte",
-   "at": "followSave",
-   "count": 1,
-   "reason": "open_panel",
-   "why": "§9.1 open panel: after the save's answer the result step opens when files moved, else the panel closes"
+   "count": 4,
+   "reason": "draft",
+   "why": "§9.1 draft: the save question's own switches: has it renames, is a rename on, is its row greyed; Save and move is off while nothing is ticked"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
@@ -4480,25 +4086,31 @@
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
-   "at": "moveTicked",
-   "count": 1,
-   "reason": "selection",
-   "why": "§9.1 selection: sends the ticked rows' sent moves to tidy_up and shows its outcome"
+   "at": "progress",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: the moving step's unit says 'moved' while a folder rename is among the moves; the bar fills with the last job_done of job_total"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "shows",
-   "count": 7,
+   "count": 8,
    "reason": "layout",
    "why": "§9.1 layout: whether a part of the sent answer has content to show, and the rows a list gives its height by"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "template",
-   "count": 14,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: a moving row shows the outcome the run's events sent for its place in the run; before its event it shows the unhandled mark"
+  },
+  {
+   "file": "src/pages/playlists/MovesPanel.svelte",
+   "at": "tick",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 U4/U5: how many rows the person ticked (the Move button's label, its off state, its words) and whether the shown count line answers older ticks"
   },
   {
    "file": "src/pages/playlists/Page.svelte",
@@ -4553,17 +4165,29 @@
    "file": "src/pages/playlists/TidyList.svelte",
    "at": "count",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: how many rows the list grows to (rows, folder rows and the section heads)"
+  },
+  {
+   "file": "src/pages/playlists/TidyList.svelte",
+   "at": "g",
+   "count": 3,
+   "reason": "layout",
+   "why": "§9.1 layout: the list's three sections are the sent rows by their `group`, in the order they came"
+  },
+  {
+   "file": "src/pages/playlists/TidyList.svelte",
+   "at": "heads",
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the number of rows a section lists, shown on its head"
   },
   {
    "file": "src/pages/playlists/TidyList.svelte",
    "at": "template",
-   "count": 8,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 U4: a row shows ticked when the person's ticks hold its file"
   },
   {
    "file": "src/pages/playlists/changeModel.ts",
@@ -4667,289 +4291,162 @@
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "carryOver",
    "count": 5,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: the save question keeps the person's ticks and switches across a newer answer for the same draft"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
-   "at": "countLine",
+   "at": "folderParts",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "files",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "folderName",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "layout",
+   "why": "§9.1 layout: where a shown folder name may break (after a '/', never inside a name)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "folderRows",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: the renames the person left switched on in the save question; each offer's facts are sent"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "groupState",
    "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "groups",
-   "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: how many of the yours group the person ticked (none, some or all) for the group's tick"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "initialQuestion",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: the save question's draft starts from the sent `ticked` and `offered`"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "initialTicks",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: the ticks start as the rows whose sent `ticked` is true (the engine's default)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "itemOfFolder",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: the moving list's folder-row key (like itemOfRow's); its words are the sent name_text"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "itemOfRow",
-   "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "outcomeOf",
-   "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "pairsOf",
-   "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "progressDone",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: the moving list's row key; its words are the sent texts"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
-   "at": "progressStep",
+   "at": "resultOfSave",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "progressTotal",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "renameDetail",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "resultUndo",
-   "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.1 open panel: the result step opens when the save ran (ok) or one batch ran, even one that moved nothing; else the panel closes"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "saveFileCount",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the heading counts the files the list shows for the person's rename switches (sent `files` of each folder on); words.save_headline pins its sentence"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "saveMoving",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "skipTone",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "tickable",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the files Save and move would move for the person's switches and ticks; 0 turns the button off"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "tickedRows",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "count": 3,
+   "reason": "selection",
+   "why": "§9.3 U5: the rows the person ticked, main group first then the ones they put there, as the keys sent to tidy_up and the selection's dry run"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "toggleGroup",
    "count": 3,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: ticks or unticks the yours group's movable rows (a skipped row is never ticked)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "toggleRename",
    "count": 2,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: a rename offer switched on or off in the save question (offered ones only, as sent)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "toggleTick",
    "count": 4,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 U4: one row ticked or unticked (a skipped row has no tick)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "undoItems",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
-   "at": "undoRowName",
-   "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: the moving step lists the sent undo rows that go back (no skip) while the job runs"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
    "at": "visibleRows",
    "count": 1,
-   "reason": "debt",
-   "row": 16,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.3 U4: rows a switched-on rename carries are hidden from the question's list"
+  },
+  {
+   "file": "src/pages/settings/FoldersPanel.svelte",
+   "at": "canContinue",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: the panel foot's Continue follows the card's rule (not while this window's own import has started and no read says so yet)"
   },
   {
    "file": "src/pages/settings/FoldersPanel.svelte",
    "at": "template",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 3,
+   "reason": "layout",
+   "why": "§9.1 layout: a picked folder caps the list at 4 and opens its switches; the note's hint tone follows the flow's own note"
   },
   {
    "file": "src/pages/settings/Page.svelte",
-   "at": "ctx",
+   "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the panel that opens first: `#/settings` goes to the row `setup status` names as `attention`"
   },
   {
    "file": "src/pages/settings/Page.svelte",
-   "at": "load",
+   "at": "sentRow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: picks the sent row line by the row the list draws; no fact is made"
   },
   {
-   "file": "src/pages/settings/RowPanel.svelte",
-   "at": "goBack",
+   "file": "src/pages/settings/UpgradesPanel.svelte",
+   "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/RowPanel.svelte",
-   "at": "template",
-   "count": 6,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the switch's pending flip clears once the sent value equals it"
   },
   {
    "file": "src/pages/settings/YouTubeMusicPanel.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/YouTubeMusicPanel.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the switch's pending flip clears once the sent value equals it"
   },
   {
    "file": "src/pages/settings/cratesModel.ts",
@@ -4995,265 +4492,78 @@
    "file": "src/pages/settings/settingsModel.ts",
    "at": "cardJob",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: which card's button spins is the live job whose kind is the card's; its outcome words are sent"
   },
   {
    "file": "src/pages/settings/settingsModel.ts",
-   "at": "firstAttention",
+   "at": "foldersRowLine",
    "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "likedPanel",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "needsReopen",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "reopenNote",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "rowLine",
-   "count": 7,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "spotifyUsed",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "toolValue",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "toolsCard",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: while the window's own import runs, its newest event's text is fresher than the last import_status read (as in ImportCard)"
   },
   {
    "file": "src/pages/settings/settingsModel.ts",
    "at": "updateOutcome",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: a job the user stopped says nothing (its failure kind is `stopped`); the lines and failure words are sent"
   },
   {
-   "file": "src/pages/settings/settingsModel.ts",
-   "at": "versions",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "file": "src/pages/setup/StepDownloads.svelte",
+   "at": "effect",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the Upgrades switch's pending flip clears once the sent value equals it"
   },
   {
    "file": "src/pages/setup/StepExisting.svelte",
    "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the note's hint tone follows the flow's own note"
   },
   {
-   "file": "src/pages/setup/StepExisting.svelte",
-   "at": "watched",
+   "file": "src/pages/setup/StepFooter.svelte",
+   "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepMusic.svelte",
-   "at": "bound",
-   "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepMusic.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
+   "reason": "loading",
+   "why": "§9.1 loading: Continue is off while the engine says so (`blocked`) or while the step on screen waits for what it started"
   },
   {
    "file": "src/pages/setup/StepMusic.svelte",
    "at": "pickFirst",
    "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepMusic.svelte",
-   "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepMusic.svelte",
-   "at": "usable",
-   "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "askId",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "connectFilled",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "connected",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "skipped",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepTools.svelte",
-   "at": "missing",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepTools.svelte",
-   "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: \"A folder I already have\" with nothing picked yet fills the choose button"
   },
   {
    "file": "src/pages/setup/setupModel.ts",
-   "at": "continueFilled",
+   "at": "needsClientId",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the Client ID form shows while none is saved (`spotify_app`) or the person asked for another one"
   },
   {
    "file": "src/pages/setup/setupModel.ts",
-   "at": "mustChooseMusic",
+   "at": "setupRoute",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the page that opens first: a bare #/setup opens at the step `setup status` names as `next_step`, and with no music folder at the music step"
   },
   {
    "file": "src/pages/setup/setupModel.ts",
-   "at": "nextRule",
+   "at": "stepRow",
    "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.1 selection: picks the step's sent row by the step on screen; no fact is made"
   },
   {
    "file": "src/pages/setup/setupModel.ts",
-   "at": "reachable",
-   "count": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "skipsExisting",
+   "at": "stripFrom",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "stepsDone",
-   "count": 5,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "stripSteps",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/setupModel.ts",
-   "at": "toolFixes",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
+   "reason": "selection",
+   "why": "§9.3 the strip marks the step on screen (the route's) and opens the steps the engine says are done or reachable"
   },
   {
    "file": "src/pages/sync/BeforeStart.svelte",
@@ -7149,9 +6459,8 @@
    "file": "src/pages/setup/StepSpotify.svelte",
    "at": "connect",
    "writes": 2,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: Connect first saves the Client ID the person pasted (while none is saved, or another is asked), then starts the login the engine runs"
   },
   {
    "file": "src/pages/sync/BeforeStart.svelte",

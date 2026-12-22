@@ -146,10 +146,10 @@ export function sectionOf(a: PreviewAction, s: Scope, names: Readonly<Record<str
 /** What a playlist or folder is called on the page: never blank, even when an action arrives without a folder name. */
 export const folderLabel = (folder: string): string => folder.trim() || 'Your own music';
 
-/** The plan's note on what the switches leave out: "4 more tracks left out" under rows, but "4 tracks left out" when
- *  every track is left out and no row is above it (issue 35: weekly checks switched off, nothing else). */
-export const leftOutTitle = (hidden: number, shown: number): string =>
-  `${plural(hidden, shown > 0 ? 'more track' : 'track')} left out`;
+/** The count in the plan's note on what the switches leave out ("… left out"): "4 more tracks" under rows, but "4 tracks"
+ *  when every track is left out and no row is above it (issue 35: weekly checks switched off, nothing else). */
+export const leftOutCount = (hidden: number, shown: number): string =>
+  plural(hidden, shown > 0 ? 'more track' : 'track');
 /** The note's line: where the switches that leave them out are (issue 36: playlists and folders in the column on the
  *  left, the weekly checks in the panel on the right). */
 export function leftOutBody(s: Scope): string {

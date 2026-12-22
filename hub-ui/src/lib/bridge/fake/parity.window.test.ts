@@ -2,9 +2,9 @@
 // calls the window function with its signature and says its answer in the engine's field names; only the fields the
 // window function makes are compared (`subset`). Cases of an engine-only function are listed in ENGINE_ONLY_FNS by
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
-// ADAPTERS is empty while no window function has a case: the finished clusters (Download limits, Playlists) left none.
-// The harness stays for the clusters still to come (V6.1-V6.8), which add their adapters here as they keep a function.
+// The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
+import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -15,14 +15,37 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   'signal_title', 'limit_suggestion', 'signals_card', 'left_today', 'days_used', 'usage_day', 'zone_rows',
   'change_folders', 'folder_problem', 'listed', 'move_routes', 'overlap_cards', 'playlist_found_line', 'playlist_info',
   'playlist_lossless', 'playlist_read_line', 'playlist_remove_confirm', 'playlist_setup', 'playlist_track_marks', 'tracks_move',
-  'undo_counts', 'rows_text', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text']);
+  'undo_counts', 'rows_text', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text',
+  // the accounts and the ladder (V6.11, window W11a): AccountPanel, SourceLadder and AccountFlow read the engine's fields
+  'account_view', 'qobuz_share', 'ladder', 'login_offer', 'login_menu', 'sign_in_phase', 'keychain_text', 'check_tone', 'sign_out_confirm',
+  // Settings (V6.11/V6.12, window W11b): the rows, the Spotify and Liked music panels, the programs, the reopen note, the
+  // tools card and the update words are the engine's; the page, RowPanel, YouTubeMusicPanel and StepTools read the fields
+  'settings_rows', 'update_words', 'spotify_panel', 'liked_music_panel', 'tool_rows', 'tool_value', 'tools_change_lines', 'tools_waiting',
+  'tools_back', 'reports_text', 'tools_fix_text',
+  // the tidy-up and save windows (V6.11/V6.12, window W11c): the groups, the places, the count lines, the save's results, the
+  // undo rows' words and a skipped move's tone are the engine's; MovesPanel, TidyList and ChangePanel read the fields
+  // (`save_count` is asked with the answer the person's ticks and switches make)
+  'tidy_rows', 'tidy_count', 'save_count', 'save_outcome', 'undo_rows', 'skip_tone',
+  // the move log's words (V6.11/V6.12, E2a): when a batch ran, what its Undo says, the undo preview's and a result's undo words;
+  // the window's reads of them follow in W2a (`save_headline` keeps a window twin: the save question's heading follows the switches)
+  'run_when', 'batch_undo', 'undo_texts', 'undo_blocked',
+  // Setup (V6.11/V6.12, window W11d): the strip, Continue's gate and fill, the music folder's ready mark, path words and
+  // question, and the Spotify line are the engine's; Page, StepMusic, StepSpotify, FolderField and useFolder read the fields
+  'setup_steps', 'music_check', 'music_status', 'setup_spotify', 'setup_spotify_card',
+  // the import and the watched folders (V6.11/V6.12, window W11e): the import card's state, line and bar, the live phase's
+  // text and share, the folder rows, the unreadable list's head and rows, the folders' Settings row and the removal's
+  // question are the engine's; ImportCard, WatchedFolderList, UnreadableList, FoldersPanel and the flow read the fields
+  'import_status', 'import_phase', 'folder_rows', 'unreadable_files', 'removal_confirm']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/** fn → the window's function on the case's arguments, in the engine's field names; none is left on this page. */
-const ADAPTERS: Record<string, (...args: any[]) => unknown> = {}; // eslint-disable-line @typescript-eslint/no-explicit-any
+/** fn → the window's function on the case's arguments, in the engine's field names. */
+const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
+  save_headline: saveHeadline,
+};
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not
  * the window's to say). */

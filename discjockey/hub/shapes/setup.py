@@ -7,7 +7,8 @@ those of `docs/hub-bridge-contract.md` ("Tidy-up and the move log", "Read with n
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import Empty, FailNext, PlaylistLine, PlaylistService, Result, Tone, TrackRow
+from .common import (CardTone, Confirm, Empty, FailNext, MarkTone, PlaylistLine, PlaylistService, Result, StateTone,
+                     TextPart, Tone, TrackRow)
 from .kernel import F, alias, shape
 from .library import Browser, Crate, LibraryView, PlaylistInfo, PlaylistTrack, Service
 from .todo import AiffBatchResult, CdjWords, UndoResult
@@ -44,6 +45,14 @@ FolderProblem = alias(
 SetupStep = alias(
     "SetupStep", Literal["music", "tools", "spotify", "downloads", "playlists"],
     doc="The required step `setup_status` names next; `downloads` is Qobuz signed in or left out.")
+SetupStepId = alias(
+    "SetupStepId", Literal["music", "existing", "tools", "spotify", "downloads", "playlists"], const="SETUP_STEPS",
+    doc="Setup's six steps, in order: the five required ones (`SetupStep`) and \"Your existing music\", which is never "
+        "required.")
+SpotifyState = alias(
+    "SpotifyState", Literal["connected", "left_out", "not_connected", "not_set_up"],
+    doc="Where Spotify stands: `connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is "
+        "Spotify's); `not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).")
 
 
 @shape
@@ -51,18 +60,38 @@ class MusicStatus(TypedDict):
     """The music folder (spec public-release §4)."""
     state: Annotated[MusicState, F("Where the folder stands.")]
     path: Annotated[str | None, F("The bound or missing folder; null while none is chosen.")]
+    path_text: Annotated[str | None, F("`path` as the page says it (words.short_path): `~` for the home folder, "
+                                       "`~/Music/X` under it, any other path whole; null while `path` is null.")]
     suggested: Annotated[str, F("The default to offer (`~/Music/Discjockey`).")]
+    suggested_text: Annotated[str, F("`suggested` as the page says it (words.short_path): the first screen shows it before "
+                                     "any folder is checked.")]
+    ready: Annotated[bool, F("The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page "
+                             "shows the folder instead of the chooser.")]
 
 
 @shape
 class FolderCheck(TypedDict):
     """What `check_music_folder(path)` found; it changes nothing."""
     path: Annotated[str, F("The resolved folder.")]
+    path_text: Annotated[str, F("`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` "
+                                "under it, any other path whole.")]
     exists: Annotated[bool, F("Whether the folder is there.")]
     usable: Annotated[bool, F("Whether it can be the music folder; false: `problem` names why.")]
     problem: Annotated[FolderProblem | None, F("Why it is not usable, else null.")]
     kind: Annotated[FolderKind | None, F("What a usable folder holds; null when it is not usable.")]
-    message: Annotated[str | None, F("The refusal in plain words; null when usable.")]
+    message: Annotated[str | None, F("The refusal in plain words; given whenever `usable` is false, null when usable.")]
+    line_text: Annotated[str, F("The one line under the checked folder, in the engine's words: what a usable folder holds "
+                                "(`kind`), or `message` when it cannot be used. `setup music --dry-run` prints it as the "
+                                "page's headline.", headline=True)]
+    line_tone: Annotated[MarkTone, F("The mark of that line: `good` (new, empty or a Discjockey library), `warn` (other "
+                                     "files are in it), `problem` (cannot be used).")]
+    needs_yes: Annotated[bool, F("Setting it needs a yes: a usable folder with other files in it (`kind` `other_files`), "
+                                 "or this process has another music folder open (setting it closes the window). A "
+                                 "command line process has no folder open: there it is the other-files case only.")]
+    confirm: Annotated[Confirm | None, F("The question to ask when `needs_yes`, as the window asks it: closing the "
+                                          "window (led by the other-files sentence when both hold) or the other files "
+                                          "alone; null otherwise. `setup music`'s own question on the command line is "
+                                          "a different, fixed one.")]
 
 
 @shape
@@ -82,7 +111,7 @@ class MusicFolderSet(TypedDict):
 
 @shape
 class AppUpdate(TypedDict):
-    """`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields); without
+    """`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and the three texts); without
     `check` it never touches the network."""
     state: Annotated[Literal["available", "up_to_date", "unknown"], F(
         "`unknown`: no answer yet (offline, rate limit, or a version that is not plain); the page shows nothing.")]
@@ -94,6 +123,12 @@ class AppUpdate(TypedDict):
     checked_at: Annotated[str | None, F("When the last answer was fetched; null when it never was.")]
     message: Annotated[str | None, F("Why a check that ran has no answer (a developer's version asks nobody; GitHub could "
                                      "not be reached); null otherwise.")]
+    about_text: Annotated[str | None, F("The About row's state after the version (words.update_about): \"up to date\", "
+                                        "\"1.8 is available\", or null without an answer.")]
+    link_text: Annotated[str | None, F("The link's words (words.update_link): \"Discjockey 1.8 is available\" while "
+                                       "`available` with `latest` and `url`, else null.")]
+    panel_text: Annotated[str | None, F("The About panel's word for an app that is the newest (words.update_panel): "
+                                        "\"Up to date\" while `up_to_date`, else null.")]
 
 
 @shape
@@ -139,6 +174,66 @@ class SetupStatusYoutubeMusic(TypedDict):
                                    "forgetting that login turns it off for good).")]
     can_turn_on: Annotated[bool, F("A YouTube account is set up.")]
     listed: Annotated[bool, F("A Liked music line is in playlists.txt, switched on or off.")]
+    on: Annotated[bool, F("The Liked music switch as shown: `liked_music` and `can_turn_on`.")]
+    can_add: Annotated[bool, F("\"Add Liked music to my playlists\" is offered: the choice is on and no Liked music line "
+                               "is listed yet.")]
+    sub_text: Annotated[str, F("The switch's second line (words.liked_music_sub): what it uses, or why it can't be "
+                               "turned on.")]
+
+
+SettingsRowId = alias(
+    "SettingsRowId",
+    Literal["qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music", "folders", "upgrades", "programs",
+            "about", "reports"],
+    const="SETTINGS_ROWS",
+    doc="The Settings list's rows, in order.")
+
+
+@shape
+class SettingsRowLine(TypedDict):
+    """One row of the Settings list: its mark, its line and the colour of its panel's card."""
+    id: Annotated[SettingsRowId, F("The row.")]
+    tone: Annotated[StateTone | None, F("The row's mark; `none` is the dashed ring of something not set up; null: the row "
+                                        "has no mark (About, Reports, a running import).")]
+    line_text: Annotated[str, F("The one line the row says about its state (words.settings_row_line).")]
+    card_tone: Annotated[CardTone, F("The colour of the row's panel card; `default` where the panel has no state card.",
+                                     shown=False)]
+
+
+@shape
+class SetupStepRow(TypedDict):
+    """One step of Setup: where it stands and what its Continue button does."""
+    id: Annotated[SetupStepId, F("The step.")]
+    done: Annotated[bool, F("The step is done.")]
+    reachable: Annotated[bool, F("The strip can open the step: with no music folder only the first step; then every step "
+                                 "up to the first required one not done, and \"Your existing music\" always.")]
+    optional: Annotated[bool, F("The step is never required: \"Your existing music\" never blocks Continue and never locks a "
+                                "later step.")]
+    blocked: Annotated[bool, F("Continue is off on this step; `blocked_text` says why.")]
+    blocked_text: Annotated[str | None, F("Why Continue is off (words.setup_step_blocked), null when it is not.")]
+    continue_filled: Annotated[bool, F("Continue is the screen's filled button: not blocked and, on an optional step, "
+                                       "done (before that its own main action is the filled one).")]
+    card_tone: Annotated[CardTone, F(
+        "The frame of the step's card: `good` once the thing itself is set up (the music folder is there, an import "
+        "folder is watched, Spotify is connected), else `default`: a step still to do is not wrong, so Setup's Spotify "
+        "card stays `default` where Settings' is `problem` (words skipped or left out do not count as set up).")]
+
+
+@shape
+class DownloadsViewSpotify(TypedDict):
+    """Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same)."""
+    state: Annotated[SpotifyState, F("Where Spotify stands.")]
+    app: Annotated[bool, F("The Spotify Client ID is saved: the panel offers its form while it is, and sends the person to "
+                           "Setup to make the Spotify app while it is not.")]
+    user: Annotated[str | None, F("The account's name while connected, else null.")]
+    text: Annotated[str, F("The sentence for the state (words.SPOTIFY_STATE).")]
+    tone: Annotated[StateTone, F("The state's mark: `good` connected, `none` left out, else `problem`.")]
+    card_tone: Annotated[CardTone, F("The panel card's frame: `good` connected, `default` left out, else `problem`.",
+                                     shown=False)]
+    title_text: Annotated[str, F("The state as the panel's headline (words.spotify_title).")]
+    note_text: Annotated[str, F("The line under the headline (words.spotify_note): what Spotify is for, or, left out, how "
+                                "to bring it back.")]
+    row_text: Annotated[str, F("The state as Settings' row says it (words.spotify_row).")]
 
 
 @shape
@@ -156,8 +251,9 @@ class SetupStatus(TypedDict):
     next_step: Annotated[SetupStep | None, F("The first required step not done, null when none.")]
     version: Annotated[str, F("`discjockey.__version__` (Settings → About shows it).")]
     qobuz_skipped: Annotated[bool, F("\"I don't have Qobuz\": the Downloads step counts as done.")]
-    spotify_skipped: Annotated[bool, F("\"I don't use Spotify\": the Spotify step counts as done; connecting Spotify "
-                                       "clears it.")]
+    spotify_skipped: Annotated[bool, F("\"I don't use Spotify\": the choice itself (connecting Spotify clears it). The "
+                                       "step counts as done only while `spotify.state` is `left_out`: a switched-on "
+                                       "Spotify playlist needs the login, so it stays to do.")]
     youtube_music: Annotated[SetupStatusYoutubeMusic, F("YouTube Music's Liked music.")]
     auto_upgrade: Annotated[bool, F("\"Upgrade automatically when I sync\" (Settings, Setup's Downloads step): on by "
                                     "default; false too when settings.json can't be read.")]
@@ -169,6 +265,25 @@ class SetupStatus(TypedDict):
     spotify_user: Annotated[str | None, F("The Spotify account's display name saved at login; null when not "
                                           "connected or not known.")]
     accounts: Annotated[SetupStatusAccounts, F("The YouTube and SoundCloud accounts.")]
+    rows: Annotated[list[SettingsRowLine], F(
+        "The Settings list's rows in order, each with its mark and line. `folders` is not among them: its line counts a "
+        "running import live (`watched_folders`).")]
+    attention: Annotated[SettingsRowId, F("The row `#/settings` opens: the first row (not `folders`) whose mark is "
+                                          "`problem` or `warn`, else `qobuz`.")]
+    steps: Annotated[list[SetupStepRow], F("Setup's six steps in `SETUP_STEPS` order, each with where it stands. "
+                                           "`next_step` and `complete` stay the five required ones.")]
+    spotify_tone: Annotated[StateTone, F(
+        "The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step still to "
+        "do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.")]
+    spotify_can_skip: Annotated[bool, F(
+        "\"I don't use Spotify\" is offered: Spotify is not connected and was not left out already.")]
+    spotify_parts: Annotated[list[TextPart], F("Setup's Spotify line (words.setup_spotify_parts): the state in words, its "
+                                               "first words strong where the line leads with them.")]
+    spotify: Annotated[DownloadsViewSpotify, F(
+        "Spotify's state with its words, marks and buttons' facts, from the same read as `spotify_app`, `spotify_login` "
+        "and `spotify_user`: the Spotify panel of Settings reads it all from here (`downloads_view` says the same).")]
+    reports_text: Annotated[str, F("The Reports panel's headline (words.reports_text): \"No reports yet\", \"1 sync "
+                                   "report\", \"1,240 sync reports\".")]
 
 
 @shape
@@ -220,26 +335,123 @@ class LoginBrowser(TypedDict):
     profiles: Annotated[list[LoginBrowserProfile], F("Its profiles and which hold a login.")]
 
 
+OfferKind = alias(
+    "OfferKind", Literal["found", "none", "unreadable"],
+    doc="What the account panel offers first: `found` (a profile holds a login), `none` (no login in the browsers "
+        "looked in), `unreadable` (macOS keeps the browser's logins shut).")
+
+
+@shape
+class LoginOffer(TypedDict):
+    """The login an account panel offers, with its words."""
+    kind: Annotated[OfferKind, F("`found`, `none` (no login in `searched`; `browser` is null when no browser on this "
+                                 "Mac can be read) or `unreadable`.", shown=False)]
+    browser: Annotated[Browser | None, F("The browser offered; null when no browser on this Mac can be read.", shown=False)]
+    browser_name: Annotated[str | None, F("The browser's name, null with `browser`.")]
+    profile: Annotated[str | None, F("The profile's folder; null: the default one.", shown=False)]
+    profile_name: Annotated[str | None, F("The profile's display name; only when the browser has more than one.")]
+    searched: Annotated[list[str], F("The browsers looked in (a `none` offer); one name for a browser picked by hand.")]
+    text: Annotated[str, F("The sentence: \"Found your YouTube login in Chrome (DJ).\", \"No YouTube login in Chrome, "
+                           "Firefox or Safari.\" or what macOS refused.")]
+    hint_text: Annotated[str | None, F("The quieter line: what Use it does (`found`: it checks one song), what Sign in "
+                                       "does (`none`), what to do about a shut login (`unreadable`); null for a `none` "
+                                       "offer without a browser name.")]
+    needs_full_disk_access: Annotated[bool, F("macOS keeps Safari's logins shut (`unreadable`, Safari): only the "
+                                              "person can give Discjockey Full Disk Access, so the panel's button "
+                                              "opens System Settings.", shown=False)]
+
+
+@shape
+class LoginChoice(TypedDict):
+    """One row of the \"Use another browser\" menu: a browser and one of its profiles."""
+    key: Annotated[str, F("`<browser>:<profile id or #index>`, unique in the menu.", shown=False)]
+    label: Annotated[str, F("The browser, with the profile's name when it has several.")]
+    note_text: Annotated[str | None, F("The mark: `needs Full Disk Access`, `signed in`, `default browser`; else null.")]
+    good: Annotated[bool, F("The row holds a login.")]
+    browser: Annotated[Browser, F("The browser.", shown=False)]
+    browser_name: Annotated[str, F("Its name.")]
+    profile: Annotated[str | None, F("The profile's folder; null: the default one.", shown=False)]
+    profile_name: Annotated[str | None, F("The profile's display name; only when the browser has several.")]
+    signed_in: Annotated[bool, F("The profile holds a login (never for a browser macOS keeps shut).")]
+    no_access: Annotated[bool, F("macOS keeps this browser's logins shut.")]
+    offer: Annotated[LoginOffer, F("What the panel offers when this row is picked.")]
+
+
 @shape
 class FindLogins(TypedDict):
     """`find_logins(service)`: the installed browsers, the default first, and which profiles hold a login."""
     browsers: Annotated[list[LoginBrowser], F("The installed browsers, the default one first.")]
+    offer: Annotated[LoginOffer, F("The login offered first: the first signed-in profile of a readable browser (default "
+                                   "first, then by name); else the browsers looked in; all shut: the first.")]
+    menu: Annotated[list[LoginChoice], F("The browser menu: every browser and profile, the default browser first.")]
+
+
+RungId = alias(
+    "RungId", Literal["qobuz", "own", "premium", "free"], const="RUNG_IDS",
+    doc="The source ladder's rungs, best first: Qobuz, the artist's own file, Premium streams (YouTube Premium or "
+        "SoundCloud Go+), free streams. The window keeps their fixed names, badges and colours by this id.")
+HrefKind = alias(
+    "HrefKind", Literal["limits"],
+    doc="Where a state links to: `limits` (Download limits explains a pause or a used-up day and can lift it; the "
+        "window builds `#/limits/<service>` from it).")
+
+# the state of a YouTube or SoundCloud account, as `DownloadsAccount.state` and the ladder's chips say it
+_ACCOUNT_STATE = Literal["on", "off", "no_premium", "unreadable", "paused", "used_up"]
+
+
+@shape
+class LadderChip(TypedDict):
+    """An account's chip on the ladder's Premium rung."""
+    service: Annotated[Literal["youtube", "soundcloud"], F("Which account.")]
+    state: Annotated[_ACCOUNT_STATE, F(
+        "The account's state as downloads see it: `off` for a login that is no download account "
+        "(`DownloadsAccount.download_account` false), whatever its login says.", shown=False)]
+    tone: Annotated[StateTone, F("The chip's mark: `good` (signed in), `warn` (no Premium confirmed, paused, used up), "
+                                 "`none` (nothing).")]
+    label_text: Annotated[str, F("The chip's state in words, for screen readers and its tooltip.")]
+    href_kind: Annotated[HrefKind | None, F("`limits` while the account is paused or used up, else null.", shown=False)]
+
+
+@shape
+class LadderRung(TypedDict):
+    """One rung of the source ladder."""
+    rung: Annotated[RungId, F("Which rung.", shown=False)]
+    lit: Annotated[bool, F("The rung is there: Qobuz signed in (also paused or used up: it comes back by itself); the "
+                           "artist's own file and free streams always; Premium streams when a download account works.")]
+    text: Annotated[str, F("The line under the rung's name in the full ladder.")]
+    compact_text: Annotated[str, F("The same line in the compact ladder.")]
+    chips: Annotated[list[LadderChip], F("The two account chips on the Premium rung, none on the others.")]
 
 
 @shape
 class DownloadsViewQobuz(TypedDict):
-    """The Qobuz rung of the ladder."""
+    """The Qobuz rung of the ladder and its panel."""
     state: Annotated[Literal["on", "off", "skipped", "paused", "used_up"], F(
         "`on`; `off` (not signed in, or its last login check failed); `skipped` (\"I don't have Qobuz\"); `paused` "
         "(stopped itself today); `used_up` (today's allowance used).")]
     last_check: Annotated[LastCheck | None, F("The last login check; null when never checked since it was saved.")]
     tracks: Annotated[int, F("Live tracks from Qobuz.")]
+    name: Annotated[str, F("The source's name.")]
+    tone: Annotated[StateTone, F("The state's mark.")]
+    card_tone: Annotated[CardTone, F("The panel card's frame: the state's `tone`, `default` for `none`.", shown=False)]
+    works: Annotated[bool, F("The source downloads now or comes back by itself (`on`, `paused`, `used_up`).")]
+    href_kind: Annotated[HrefKind | None, F("`limits` while paused or used up, else null.", shown=False)]
+    row_text: Annotated[str, F("The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.")]
+    compact_text: Annotated[str, F("The state as Setup's compact card head says it; what the login gives while not "
+                                   "set up.")]
+    title_text: Annotated[str, F("The state as the panel's headline.")]
+    sub_text: Annotated[str | None, F("The quieter line under the panel's headline; null without one.")]
+    gain_text: Annotated[str | None, F("\"N of your tracks came from Qobuz.\"; null at zero.")]
+    share: Annotated[float | None, F("Qobuz's tracks over all the library's live tracks, at most 1; null while the "
+                                     "library is empty.")]
+    share_text: Annotated[str, F("The stat card's label: \"lossless from Qobuz · of N\", or \"lossless from Qobuz · "
+                                 "16-bit AIFF\" while the library is empty.")]
 
 
 @shape
 class DownloadsAccount(TypedDict):
     """A YouTube or SoundCloud rung of the ladder and its account panel."""
-    state: Annotated[Literal["on", "off", "no_premium", "unreadable", "paused", "used_up"], F(
+    state: Annotated[_ACCOUNT_STATE, F(
         "`on`; `off` (not set up, or its last check found no login / failed); `no_premium` (YouTube: a free login, "
         "used only for Liked music); `unreadable` (macOS did not let Discjockey read the browser's login); `paused`; "
         "`used_up`.")]
@@ -249,6 +461,31 @@ class DownloadsAccount(TypedDict):
     profile_name: Annotated[str | None, F("The profile's display name; null when it can't be read.")]
     last_check: Annotated[LastCheck | None, F("The last login check; null when never checked since it was saved.")]
     tracks: Annotated[int, F("The library's live lossy tracks this account brought in at about 256 kbps.")]
+    name: Annotated[str, F("The source's name.")]
+    tone: Annotated[StateTone, F("The state's mark.")]
+    card_tone: Annotated[CardTone, F("The panel card's frame: the state's `tone`, `default` for `none`.", shown=False)]
+    works: Annotated[bool, F("The source downloads now or comes back by itself (`on`, `paused`, `used_up`).")]
+    href_kind: Annotated[HrefKind | None, F("`limits` while paused or used up, else null.", shown=False)]
+    row_text: Annotated[str, F("The state as Settings' row says it; \"not set up · <what it gives>\" while not set up.")]
+    compact_text: Annotated[str, F("The state as Setup's compact card head says it; what the login gives while not "
+                                   "set up.")]
+    title_text: Annotated[str, F("The state as the panel's headline.")]
+    sub_text: Annotated[str | None, F("The quieter line under the panel's headline; null without one.")]
+    gain_text: Annotated[str | None, F("\"N of your tracks came from free streams at about 130 kbps.\"; null at "
+                                       "zero.")]
+    download_account: Annotated[bool, F(
+        "Downloads go through this login (`Settings.download_accounts`): false for a YouTube login kept only to read "
+        "Liked music. The ladder lights its Premium rung from this.", shown=False)]
+    gain_caption_text: Annotated[str, F("What the account lifts a stream's quality from (\"with Premium · about 130 "
+                                        "without\").")]
+    plan_text: Annotated[str, F("The plan's name: \"Premium\" (YouTube) or \"Go+\" (SoundCloud).")]
+    gain_with_kbps: Annotated[int, F("The stream quality through the account, in kbps (256).")]
+    gain_without_kbps: Annotated[int, F("The free stream's quality, in kbps (130).")]
+    gain_without_share: Annotated[int, F("The free stream's bar against the account's full one, in whole percent (51).",
+                                         shown=False)]
+    sign_out_confirm: Annotated[Confirm, F("The question before Sign out forgets the login.")]
+    unreadable: Annotated[LoginOffer | None, F("What the panel offers while `state` is `unreadable` (macOS keeps the "
+                                               "browser's login shut), else null.")]
 
 
 @shape
@@ -257,26 +494,25 @@ class DownloadsViewLibrary(TypedDict):
     lossless: Annotated[int, F("Lossless tracks (an artist's lossless original counts here).")]
     account: Annotated[int, F("Lossy stream downloads at 200 kbps or more.")]
     free: Annotated[int, F("The lower or unknown ones.")]
+    total: Annotated[int, F("Lossless, account and free tracks together.")]
 
 
 @shape
 class DownloadsView(TypedDict):
     """The source ladder and the account panels of Settings and Setup (spec settings-setup §6.4): each download
-    source's state and the library counted by rung. Without a music folder the library counts are zero."""
+    source's state and words, the ladder and the library counted by rung. Without a music folder the library counts
+    are zero."""
     qobuz: Annotated[DownloadsViewQobuz, F("The Qobuz rung.")]
     youtube: Annotated[DownloadsAccount, F("The YouTube account.")]
     soundcloud: Annotated[DownloadsAccount, F("The SoundCloud account.")]
     library: Annotated[DownloadsViewLibrary, F("The library counted by rung.")]
-
-
-@shape
-class DownloadsViewSpotify(TypedDict):
-    """Spotify's state beside the ladder (`login list` shows it; Settings' own row computes the same from `setup_status`)."""
-    state: Annotated[Literal["connected", "left_out", "not_connected", "not_set_up"], F(
-        "`connected` (a login is saved); `left_out` (skipped, and no switched-on playlist line is Spotify's); "
-        "`not_connected` (the Client ID is saved, the sign-in is not); `not_set_up` (no Client ID).")]
-    user: Annotated[str | None, F("The account's name while connected, else null.")]
-    text: Annotated[str, F("The sentence for the state (words.SPOTIFY_STATE).")]
+    ladder: Annotated[list[LadderRung], F("The four rungs, best first (`RungId` order).")]
+    ladder_text: Annotated[str, F("The one line under the ladder: what this setup means.")]
+    keychain_text: Annotated[dict[str, str], F(
+        "The warning macOS's question comes with, by Chromium browser (`chrome`, `brave`, `edge`): \"macOS will ask "
+        "about “Chrome Safe Storage” once. Click Always Allow.\" Only a browser macOS has not asked about yet has an "
+        "entry: it asks at the first check of a saved login read from that browser, so a saved login with a check "
+        "there takes its entry away. Safari and Firefox never have one.")]
 
 
 @shape
@@ -288,30 +524,29 @@ class DownloadsViewAnswer(TypedDict):
 
 @shape
 class AccountCheck(TypedDict):
-    """A login checked again."""
+    """A YouTube or SoundCloud login checked again. Qobuz's check answers nothing of its own: its tone is the Qobuz
+    state's (`downloads_view().downloads.qobuz.tone`) and a failure is the answer's problem."""
     ok: Annotated[bool, F("Whether the login is usable.")]
     problem: Annotated[Literal["cookies_unreadable", "not_logged_in", "no_premium", "failed"] | None,
                        F("What is wrong, else null.")]
     kbps: Annotated[int | None, F("The stream quality found, else null.")]
     message: Annotated[str, F("The sentence to show.")]
+    tone: Annotated[Literal["good", "warn", "problem"], F("The mark: `good` when it works, `warn` without Premium or "
+                                                          "Go+, else `problem`.")]
 
 
 @shape
 class DownloadTool(TypedDict):
     """One download tool in Settings → This Mac."""
+    name: Annotated[Literal["yt-dlp", "streamrip"], F("The tool.")]
     version: Annotated[str | None, F("What this window runs; null: not installed.")]
     source: Annotated[Literal["built_in", "updated"], F("`built_in` came with Discjockey, `updated` was brought by "
                                                          "Update download tools.")]
     waiting: Annotated[str | None, F("The version the next start uses, when it differs: an update or a step back "
                                      "waits for a reopen.")]
     previous: Annotated[str | None, F("What Go back would use; null: nothing to go back to.")]
-
-
-# `yt-dlp` is no Python name, so the shape is written in the functional form
-DownloadTools = alias(
-    "DownloadTools", dict[str, DownloadTool],
-    doc="The two download tools by name: `yt-dlp`, and `streamrip` (always `built_in` with null `waiting` and "
-        "`previous`). Keyed by name because `yt-dlp` is no identifier.")
+    value_text: Annotated[str, F("The tool as the Programs card says it: \"2025.10.22 (updated)\", \"(built in)\" or "
+                                 "\"not installed\" (words.tool_value).")]
 
 
 @shape
@@ -323,15 +558,48 @@ class SetupToolsTools(TypedDict):
 
 
 @shape
+class ToolRow(TypedDict):
+    """One program Discjockey needs from this Mac."""
+    name: Annotated[Literal["ffmpeg", "ffprobe", "deno"], F("The program.")]
+    found: Annotated[bool, F("The program is found.")]
+    tone: Annotated[MarkTone, F("The program's mark: `good` found, `problem` missing (views.tool_rows).")]
+    purpose_text: Annotated[str, F("What it does for Discjockey (words.tool_purpose).")]
+    line_text: Annotated[str, F("Setup's line for it: `purpose_text`, with \"missing · \" in front while it isn't found "
+                                "(words.tool_line).")]
+    fix: Annotated[str | None, F("The Terminal line under a missing program, once per command (views.tool_fixes): "
+                                 "`brew install ffmpeg` only under ffmpeg while ffmpeg and ffprobe are both missing, "
+                                 "under ffprobe when only it is; null when the program is found.")]
+
+
+@shape
 class SetupTools(TypedDict):
     """What `setup_check_tools()` found, and the download tools of Settings → This Mac."""
     tools: Annotated[SetupToolsTools, F("Which tools are found.")]
+    programs: Annotated[list[ToolRow], F("The programs in order: ffmpeg, ffprobe, deno.")]
+    tone: Annotated[MarkTone, F("The programs' mark as a whole (views.tools_tone): `problem` while any is missing, else "
+                                "`good`; Settings' Programs row says the same.")]
+    fix_text: Annotated[str | None, F("What to do with the Terminal lines under the missing programs (words.TOOLS_FIX_TEXT): "
+                                      "paste them, press Return, check again; null while none is missing.")]
     missing: Annotated[list[str], F("The tools not found.")]
     hints: Annotated[dict[str, str], F("For each missing tool, how to get it.")]
     redirect_uri: Annotated[str, F("The Spotify redirect address to enter in the Spotify app.", shown=False)]
-    download_tools: Annotated[DownloadTools | None, F(
-        "The download tools; null when reading them failed unexpectedly (`download_tools_problem` says so).")]
-    download_tools_problem: Annotated[str | None, F("A plain sentence when `download_tools` is null, else null.")]
+    download_tools: Annotated[list[DownloadTool] | None, F(
+        "The download tools in order: `yt-dlp`, then `streamrip` (always `built_in` with null `waiting` and `previous`); "
+        "null when reading them failed unexpectedly (`download_tools_problem` says so).")]
+    download_tools_problem: Annotated[str | None, F("A plain sentence exactly when `download_tools` is null, else null.")]
+    needs_reopen: Annotated[bool, F("A yt-dlp update or step back waits for Discjockey to be opened again "
+                                    "(yt-dlp's `waiting` is set).")]
+    reopen_title: Annotated[str | None, F("The title of the card that says so (words.REOPEN_TITLE); null while nothing "
+                                          "waits.")]
+    reopen_text: Annotated[str | None, F("\"Quit Discjockey and open it again to start using yt-dlp X.\"; null while "
+                                         "nothing waits (words.reopen_text).")]
+    reopen_quit_text: Annotated[str | None, F("The same once Quit was pressed: \"Open Discjockey again to start using "
+                                              "yt-dlp X.\"; null while nothing waits.")]
+    back_text: Annotated[str | None, F("The Go back link's words (words.tools_back_text): \"Go back to yt-dlp 2025.1\"; "
+                                       "null when Go back is not offered (views.tools_back).")]
+    back_confirm: Annotated[Confirm | None, F("The question before Go back puts the earlier yt-dlp in place. Null when "
+                                              "there is nothing to go back to, and while a yt-dlp waits for a reopen: "
+                                              "Go back would only cancel that one, so the person reopens first.")]
 
 
 @shape
@@ -340,6 +608,8 @@ class ToolsChange(TypedDict):
     before: Annotated[dict[str, str | None], F("The version the next start uses before, per tool.")]
     after: Annotated[dict[str, str | None], F("The version the next start uses after, per tool.")]
     restart: Annotated[bool, F("True when that is not the version this window runs: ask to reopen, then `quit()`.")]
+    lines_text: Annotated[list[str], F("The outcome, one line per tool: \"yt-dlp 2025.1 → 2025.2\", or \"yt-dlp 2025.2 "
+                                       "(already the newest)\" (words.tools_change_lines).")]
 
 
 @shape
@@ -351,6 +621,8 @@ class AccountSaved(TypedDict):
     profile: Annotated[str | None, F("The profile whose login was found; null: the default one.", shown=False)]
     saved: Annotated[bool, F("Whether the login was saved.")]
     check: Annotated[AccountCheck, F("What the check found.")]
+    unreadable: Annotated[LoginOffer | None, F("What the panel offers when Safari's cookies could not be read (Full Disk "
+                                               "Access), else null.")]
 
 
 @shape
@@ -482,15 +754,23 @@ RenameOffer = _record(
         "from": Annotated[str, F("The playlist folder's old name.")],
         "to": Annotated[str, F("The new folder name.")],
         "files": Annotated[int, F("How many files are in the folder.")],
+        "files_text": Annotated[str, F("`files` as the folder's row says it (words.files_count): \"1 file\", \"1,240 files\".")],
         "offered": Annotated[bool, F("False: show `why_not` instead of the choice.")],
         "why_not": Annotated[str | None, F("Why the rename is not offered (\"A folder called {new} is already in your "
                                            "Library.\"); else null.")],
         "option": Annotated[str, F("The choice's label (\"Rename the folder on disk too\").")],
         "detail": Annotated[str, F("The choice's detail (\"One folder move instead of {n} file moves.\").")],
+        "name_text": Annotated[str, F("The folder's row name: \"{from}, the whole folder\" (an undo's folder row says it "
+                                      "the same way).")],
     })
 
 
 # --- the move log and the tidy-up (the ones the tidy preview and the playlist-change preview share) ---
+
+TidyGroup = alias("TidyGroup", Literal["main", "yours", "skipped"],
+                  doc="Which group of the tidy list a row is in: `main` (moves by default), `yours` (the person put it "
+                      "there) or `skipped` (can't be moved).")
+
 
 @shape
 class TidySkip(TypedDict):
@@ -506,12 +786,16 @@ TidyRow = _extend(TrackRow, "TidyRow", "One file a tidy-up could move: a track r
     "from": Annotated[str, F("The folder it is in, relative to `Library/` (`\"\"` is `Library` itself, shown "
                              "\"Library\").")],
     "to": Annotated[str, F("The folder the playlist order puts it in, relative to `Library/`.")],
+    "from_text": Annotated[str, F("`from` as the page says it: \"Library\" for `\"\"`, else the folder.")],
+    "to_text": Annotated[str, F("`to` as the page says it: \"Library\" for `\"\"`, else the folder.")],
     "from_path": Annotated[str, F("The snapshot path the page sends back to `tidy_up` and `save_playlists`.",
                                   shown=False)],
     "placed_by": Annotated[Literal["app", "user", "import"], F("Who put the file where it is.")],
     "ticked": Annotated[bool, F("Moves by default: no `skip` and placed by the app.")],
     "yours": Annotated[bool, F("Placed by the user or an import: the page marks it \"You put this here\" and lists "
                                "it apart.")],
+    "group": Annotated[TidyGroup, F("The group of the list it is in: `skipped` when `skip` is set, else `yours` when "
+                                    "`yours`, else `main`.")],
     "skip": Annotated[TidySkip | None, F("Why it can't be moved, else null.")],
     "by_rename": Annotated[str | None, F("Save preview only: the old folder name whose rename on disk would put the "
                                          "file at its target; null in `tidy_preview`.")],
@@ -550,10 +834,15 @@ class TidyPreview(TypedDict):
     """`tidy_preview()`: every file the playlist order puts somewhere else (\"Tidy up files\")."""
     rows: Annotated[list[TidyRow], F("The files a tidy-up could move; with a selection only the chosen rows.")]
     ticked: Annotated[int, F("How many rows are ticked by default.")]
+    tickable: Annotated[int, F("How many of the `rows` can be ticked (those with no `skip`).")]
+    count_text: Annotated[str | None, F("\"{n} files move from A to B.\" over the files this answer moves: the rows ticked by "
+                                        "default, with a selection the chosen rows that can move; null when none "
+                                        "moves.")]
     rekordbox: Annotated[list[str], F("Two lines for the confirmation.")]
     undo_note: Annotated[str, F("\"You can undo this afterwards.\"")]
-    empty: Annotated[str | None, F("Null, or the text shown instead of the list (nothing out of place, or only `yours` "
-                                   "rows left: the button then stays usable).")]
+    empty: Annotated[bool, F("True exactly when `empty_text` is set.")]
+    empty_text: Annotated[str | None, F("Null, or the text shown instead of the list (nothing out of place, or only "
+                                        "`yours` rows left: the button then stays usable).")]
     yours: Annotated[TidyYours | None, F("The \"You put these here\" group; null when no row is `yours`.")]
     items: NotRequired[Annotated[list[TidyItem], F("With a selection: one per chosen row, the dry run's plan.")]]
     next: NotRequired[Annotated[list[FailNext], F("Without a selection: the dry runs that make a plan, for the files a "
@@ -568,6 +857,8 @@ class MoveBatch(TypedDict):
     """One batch of moves in the log."""
     id: Annotated[int, F("The batch's id.", shown=False)]
     at: Annotated[str, F("When it started, an ISO time.")]
+    when_text: Annotated[str, F("`at` in few words: \"Today 21:47\", \"Yesterday 21:47\", else \"Mon 13 Oct\" (with the year "
+                                "when it is not this year's).")]
     title: Annotated[str, F("\"Tidy-up\", \"Saved playlists\", \"Renamed {old} to {new}\" or \"Undo of: {title}\".")]
     moved: Annotated[int, F("The files moved (a folder rename counts the files it carried).")]
     skipped: Annotated[int, F("The moves not made.")]
@@ -575,6 +866,9 @@ class MoveBatch(TypedDict):
                                "to undo\".")]
     undone_by: Annotated[int | None, F("The id of the latest undo of it, else null.", shown=False)]
     summary: Annotated[str, F("\"{n} files moved\" / \"1 file moved\", plus \" · {k} not moved\".")]
+    undo_text: Annotated[str, F("What the row says beside its time: `summary`, or \"Nothing left to undo\" when `blocked`.")]
+    blocked: Annotated[bool, F("No move of the batch can go back: the Undo button is off (`undoable` is 0).")]
+    blocked_text: Annotated[str | None, F("Why Undo is off (\"Nothing left to undo\"); null when it may run.")]
 
 
 @shape
@@ -599,6 +893,9 @@ UndoRow = _record("UndoRow", "One move an undo would make.", {
                                      "carried; null for a file row.")],
     "from": Annotated[str, F("Where it is now.")],
     "to": Annotated[str, F("Where it goes back to.")],
+    "from_text": Annotated[str, F("`from` as the page says it: \"Library\" for `\"\"`, else the folder.")],
+    "to_text": Annotated[str, F("`to` as the page says it: \"Library\" for `\"\"`, else the folder.")],
+    "name_text": Annotated[str, F("The row's name: a folder row \"{label}, the whole folder\", a file row its label.")],
     "skip": Annotated[UndoSkip | None, F("Why it can't go back, else null.")],
 })
 
@@ -615,6 +912,8 @@ class UndoPreview(TypedDict):
     nothing_left: Annotated[bool, F("No row can go back: the page offers no Undo.")]
     going_text: Annotated[str, F("How many of the rows go back, for the list's head: \"{going} of {rows} go back\".")]
     going: Annotated[int, F("How many rows go back (those with no `skip`).")]
+    nothing_left_text: Annotated[str | None, F("\"Nothing left to undo\" when no row can go back (`nothing_left`), else null.")]
+    confirm_text: Annotated[str, F("The confirm button: \"Move 2 files back\" over `moving`.")]
     skipped: Annotated[int, F("How many rows can't go back (those with a `skip`); `going` and `skipped` add up to the "
                               "rows.")]
     undone_by: NotRequired[Annotated[int, F(
@@ -627,6 +926,7 @@ SkippedMove = _record("SkippedMove", "A move that was not made.", {
     "from": Annotated[str, F("Where it is.")],
     "to": Annotated[str, F("Where it would have gone.")],
     "reason": Annotated[str, F("The code.")],
+    "tone": Annotated[MarkTone, F("`problem` for `failed`, else `warn`.")],
     "text": Annotated[str, F("The plain words: those of `tidy_preview`'s and `undo_preview`'s `skip`, plus `in_place` "
                              "\"Nothing to move: the playlist order doesn't put it anywhere else now\", `changed` "
                              "\"Changed since the list was shown\", `failed` \"Couldn't move it: {why}\" and `stopped` "
@@ -647,6 +947,8 @@ class BatchResult(TypedDict):
                                "plus \" {k} not moved:\" when some were skipped.")]
     skipped: Annotated[list[SkippedMove], F("The moves not made.")]
     stopped: Annotated[bool, F("The user stopped it.")]
+    undo_blocked_text: Annotated[str | None, F("Why the result's Undo is off: \"Nothing left to undo\" when no batch was kept "
+                                               "(`batch_id` null); null when it may run.")]
     new_since_plan: NotRequired[Annotated[list[str], F(
         "With `--plan`: the files (`file:<id>`) the plan had not seen, not moved. Absent when there are none.")]]
 
@@ -660,6 +962,14 @@ class SavePlaylistsResult(TypedDict):
         "The folder renames and file moves the save was told to make that changed since the plan (or, without a plan, "
         "since the command began): `reason` `changed`, none of them made; the batches' own `skipped` are the moves "
         "that failed when run. Absent when there are none; the outcome is then `partial`.")]]
+    moved: Annotated[int, F("The files moved over all the `batches`.")]
+    moves_skipped: Annotated[list[SkippedMove], F("The moves not made in every batch, in batch order (the `skipped` "
+                                                  "above are the ones left out before it ran).")]
+    undo_batch: Annotated[int | None, F("The one batch Undo goes to when exactly one batch moved files, else null.",
+                                        shown=False)]
+    undo_list: Annotated[bool, F("More than one batch moved files: Undo opens Recent moves.")]
+    undo_blocked_text: Annotated[str | None, F("Why Undo is off: \"Nothing left to undo\" when no batch moved files "
+                                               "(`undo_batch` null and `undo_list` false); null when it may run.")]
     new_since_plan: NotRequired[Annotated[list[str], F(
         "The offers (item keys) the plan, or without a plan the command's start, had not seen: not done. Absent when "
         "there are none.")]]
@@ -703,11 +1013,18 @@ ChangeReroute = _extend(PlaylistTrack, "ChangeReroute", "A track without a file 
 @shape
 class ChangePreviewTidy(TypedDict):
     """The files this change would put in another folder."""
-    headline: Annotated[str, F("\"{n} files would sit in a different folder\".")]
+    headline: Annotated[str, F("\"{n} files would sit in a different folder\" over every row. Only a preview with no save "
+                               "question shows it: the save question's own heading follows the person's switches, so "
+                               "the window counts it itself, in the same words (`words.save_headline`, pinned by one "
+                               "case file).")]
     rows: Annotated[list[TidyRow], F("The files, each with `by_rename` set when a rename on disk would move it.")]
     rekordbox: Annotated[list[str], F("What to tell the person about rekordbox when the files move (the same notes as "
                                       "the tidy-up preview's).")]
     undo_note: Annotated[str, F("That the move can be undone afterwards.")]
+    count_text: Annotated[str | None, F("\"{n} files move from A to B.\" over the files the answer to the save question "
+                                        "moves: with no `files` the default save (every offered rename as one route of "
+                                        "its files, then the ticked rows no offered rename carries), else that answer; "
+                                        "null when it moves nothing (`leave`).")]
 
 
 SaveItem = _record("SaveItem", "One choice the save question offers: a folder rename or a file move, with the id "
@@ -761,10 +1078,11 @@ MoveRoute = _record("MoveRoute", "The tracks without a file that land in another
 
 @shape
 class ChangePreview(TypedDict):
-    """`preview_playlist_change(lines, op, read_unread)`: what saving the playlist lines (or making the change `op` to
+    """`preview_playlist_change(lines, op, read_unread, files)`: what saving the playlist lines (or making the change `op` to
     the file's lines) would do. With `read_unread` (the window) a switched-on line not read yet is read once through
     its service's reader; a service that is not connected, or a playlist its service won't show, is skipped without an
-    error. Without it nothing is read: such a line is in `unknown`."""
+    error. Without it nothing is read: such a line is in `unknown`. `files` (the save's answer to the save question) changes
+    nothing but the `tidy` part's `count_text`."""
     kind: Annotated[ChangeKind, F("What the edit does.")]
     headline: Annotated[str, F("Ready to show.")]
     folders: Annotated[list[ChangePreviewFolder], F("The folders the change touches, each with its counts; `shown` says "
@@ -822,18 +1140,33 @@ class WatchedFolderRow(TypedDict):
     folder."""
     id: Annotated[int, F("The folder's id.", shown=False)]
     path: Annotated[str, F("The folder's path.")]
+    path_text: Annotated[str, F("`path` as the page says it (words.short_path): `~` for the home folder, `~/Music/X` "
+                                "under it, any other path whole.")]
     name: Annotated[str, F("Its name (\"Library\" for the Library).")]
+    label_text: Annotated[str, F("The folder as a sentence names it (words.folder_label): `name`, with its short path "
+                                 "when another watched folder has the same name, case-blind (\"Crates (~/Music/Crates)\").")]
+    remove_text: Annotated[str | None, F("The Remove button's name and tooltip (words.remove_row_text): \"Remove \" and "
+                                         "`label_text`; null for the Library, which is never removed.")]
     kind: Annotated[Literal["library", "import"], F("The Library or an import folder.")]
     state: Annotated[Literal["online", "offline", "missing", "scanning", "importing"], F(
         "`offline`: its drive is not connected; `missing`: the folder is not a folder now (moved, renamed or "
         "deleted); `scanning`: an import is looking for files; `importing`: one runs and this folder has files it "
         "has not finished.")]
+    state_text: Annotated[str, F("The state in words (words.folder_state): \"Always watched\" for the Library, \"Online\", "
+                                 "\"Offline: connect the drive\", \"Importing · 1,240 waiting\"; an import never puts its "
+                                 "run's numbers here, only how many of this folder's files wait.")]
+    tone: Annotated[MarkTone | None, F("The row's mark: `good` readable, `warn` offline or not found (it keeps its "
+                                       "files, it only waits); null while an import works on it (the window draws a "
+                                       "spinner).", shown=False)]
     files: Annotated[int, F("The tracks the folder lists, the same number the sidebar shows for it.")]
+    files_text: Annotated[str, F("`files` as the row says it (words.files_count): \"1 file\", \"1,240 files\".")]
     waiting: Annotated[int, F("Files the import still works through (not read yet, or not sound-checked).")]
     unreadable: Annotated[int, F("Files it could not read.")]
     crates: Annotated[list[Crate], F("All the folder's crates in label order, hidden ones too, with the user's "
                                      "switches applied (Settings' switches); the Library row has none.")]
     too_many: Annotated[bool, F("More than 25 crates, so they start hidden.")]
+    crate_switches: Annotated[bool, F("An import folder with at least one crate: Settings opens its crate switches on "
+                                      "a pick.", shown=False)]
 
 
 @shape
@@ -841,6 +1174,10 @@ class UnreadableFile(TypedDict):
     """A file the import could not read."""
     folder_id: Annotated[int | None, F("The id of its folder.", shown=False)]
     path: Annotated[str, F("The file's path.")]
+    name: Annotated[str, F("The file's own name (the last part of `path`).")]
+    where_text: Annotated[str, F("Where it is, not its name again (words.unreadable_where): its folder inside the "
+                                 "watched folder, the watched folder's name when it lies at its top or outside it, the "
+                                 "short path of its own folder when the watched folder is not known.")]
     reason: Annotated[str, F("Why, in words (\"macOS doesn't let Discjockey read it\", \"Discjockey can't find sound "
                              "it can read in it\", \"The file is empty\").")]
 
@@ -854,6 +1191,38 @@ class WatchedFolders(TypedDict):
                                                   "folder.")]
     waiting: Annotated[int, F("The files an import would work through now (offline drives' left out).")]
     stopped: Annotated[bool, F("The user stopped an import (kept in library.db until Continue import): offer Continue import.")]
+    watching: Annotated[bool, F("At least one import folder is watched (Setup's Your existing music is done).")]
+    unreadable_text: Annotated[str | None, F("The head of the list of unreadable files (words.unreadable_label): "
+                                             "\"Couldn't read (3)\"; null when there are none.")]
+    row: Annotated[SettingsRowLine, F("Settings' `folders` row (words.folders_row_line): a folder away says so (`warn`: "
+                                      "\"Music is offline\", \"Music isn't found\"), none watched says \"Library only\" "
+                                      "(`none`), else the count and the files (`good`: \"2 folders · 1,240 files\"). "
+                                      "While an import runs the window says the live event's `text` instead.")]
+
+
+@shape
+class ImportStatus(TypedDict):
+    """`import_status()`: the import card as data, for Settings' Watched folders, Setup's Your existing music and
+    `import status`."""
+    state: Annotated[Literal["idle", "running", "stopped", "done", "failed"], F(
+        "`running` while an import job runs (in any process); else `stopped` (the user stopped one and files wait); "
+        "else `done` or `failed` (this process's own last import ended well / with a message, not stopped: a command "
+        "line process has none); else `idle`.")]
+    job_id: Annotated[str | None, F("The running import's job id (this window's or another process's: `stop` with it ends "
+                                    "it); null while none runs.", shown=False)]
+    stopping: Annotated[bool, F("A stop was asked and the running import has not ended yet (its current step finishes "
+                                "first); false while none runs.")]
+    phase: Annotated[ImportPhase | None, F("The running import's phase; null while none runs.")]
+    state_text: Annotated[str | None, F("The card's line for its state (\"Reading tags · 340 of 1,500\", \"Import stopped "
+                                        "with 12 files to go. It carries on where it stopped.\", \"Imported 1,240 "
+                                        "files.\", a failure's message); null when idle.")]
+    share: Annotated[float | None, F("The bar's fill, 0 to 1, while the phase counts files (`facts`, `tags`, `sound`); "
+                                     "null for looking for files, linking, or no files in the phase.")]
+    waiting: Annotated[int, F("The files an import would work through now.")]
+    can_continue: Annotated[bool, F("\"Continue import\" is offered: files wait and no import runs.")]
+    tone: Annotated[CardTone, F("`good` when done, `problem` when failed, else `default`.")]
+    mark_tone: Annotated[MarkTone, F("The colour of the card's mark: `good` when done, `problem` when failed, else "
+                                     "`warn` (running, stopped; idle has no mark).")]
 
 
 @shape
@@ -871,12 +1240,23 @@ class ImportFolderCheck(TypedDict):
 
 
 @shape
-class RemovalPreview(TypedDict):
-    """`removal_preview(folder_id)`, and the result of `remove_watched_folder` (job `folders`)."""
+class RemovedFolder(TypedDict):
+    """The result of `remove_watched_folder` (job `folders`): what it took away."""
     name: Annotated[str, F("The folder's name.")]
     files: Annotated[int, F("The folder's file count.")]
     redownload: Annotated[int, F("The playlist songs whose only file is there (they download again at the next "
                                  "sync).")]
+
+
+@shape
+class RemovalPreview(TypedDict):
+    """`removal_preview(folder_id)`: what removing the folder takes away, and the question before it."""
+    name: Annotated[str, F("The folder's name.")]
+    files: Annotated[int, F("The folder's file count.")]
+    redownload: Annotated[int, F("The playlist songs whose only file is there (they download again at the next "
+                                 "sync).")]
+    confirm: Annotated[Confirm, F("The question the window asks (`removal_title`, `removal_body`: the folder's short "
+                                  "path leads the body when another watched folder has the same name), tone `danger`.")]
 
 
 @shape
@@ -1040,14 +1420,14 @@ ANSWERS: dict[str, str] = {
     "setup_status": "SetupStatus", "check_music_folder": "FolderCheck", "retry_music_folder": "MusicFolderAnswer",
     "set_music_folder": "MusicFolderSet", "rekordbox_status": "RekordboxStatusAnswer", "app_update": "AppUpdate",
     "downloads_view": "DownloadsViewAnswer", "find_logins": "FindLogins", "setup_check_tools": "SetupTools",
-    "watched_folders": "WatchedFolders", "check_import_folder": "ImportFolderCheck",
+    "watched_folders": "WatchedFolders", "import_status": "ImportStatus", "check_import_folder": "ImportFolderCheck",
     "removal_preview": "RemovalPreview", "tidy_preview": "TidyPreview", "move_batches": "MoveBatches",
     "undo_preview": "UndoPreview", "search_candidates": "Candidates", "preview": "PreviewAnswer",
     "add_playlist": "AddedPlaylist", "preview_playlist_change": "ChangePreview", "aiff_plan": "AiffPlanAnswer",
     "setup_skip_import": "Empty",
     # J methods: the shape of the job's result
     "save_playlists": "SavePlaylistsResult", "tidy_up": "BatchResult", "undo_moves": "BatchResult",
-    "add_watched_folder": "ImportResult", "remove_watched_folder": "RemovalPreview", "start_import": "ImportResult",
+    "add_watched_folder": "ImportResult", "remove_watched_folder": "RemovedFolder", "start_import": "ImportResult",
     "answer_same_song": "Empty", "keep_duplicates": "Empty", "keep_file": "KeepFileResult",
     "set_read_liked_music": "LikedMusicSet", "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet",
     "setup_account": "AccountSaved", "account_sign_in": "AccountSaved", "qobuz_check_login": "Empty",
@@ -1058,7 +1438,7 @@ ANSWERS: dict[str, str] = {
     "batch_resume": "AiffBatchResult", "batch_undo": "UndoResult",
 }
 RESULTS: dict[str, str] = {
-    "import": "ImportResult", "folders": "RemovalPreview", "answer": "Empty", "supersede": "KeepFileResult",
+    "import": "ImportResult", "folders": "RemovedFolder", "answer": "Empty", "supersede": "KeepFileResult",
     "save_playlists": "SavePlaylistsResult", "tidy": "BatchResult", "undo_moves": "BatchResult",
     "setup_skip_qobuz": "Empty", "setup_skip_spotify": "Empty", "set_read_liked_music": "LikedMusicSet",
     "add_liked_music": "LikedMusicAdded", "set_auto_upgrade": "AutoUpgradeSet", "setup_account": "AccountSaved",

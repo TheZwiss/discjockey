@@ -36,20 +36,20 @@ Remaining   80
 
 Usage › Days
 Date        Used  Zone     Tone  Today  Label text  Tooltip text
-2026-10-07  0     careful  good  no     7           7 Oct · 0 downloads
-2026-10-08  0     careful  good  no     8           8 Oct · 0 downloads
-2026-10-09  0     careful  good  no     9           9 Oct · 0 downloads
-2026-10-10  0     careful  good  no     10          10 Oct · 0 downloads
-2026-10-11  0     careful  good  no     11          11 Oct · 0 downloads
-2026-10-12  0     careful  good  no     12          12 Oct · 0 downloads
-2026-10-13  0     careful  good  no     13          13 Oct · 0 downloads
-2026-10-14  0     careful  good  no     14          14 Oct · 0 downloads
-2026-10-15  0     careful  good  no     15          15 Oct · 0 downloads
-2026-10-16  0     careful  good  no     16          16 Oct · 0 downloads
-2026-10-17  0     careful  good  no     17          17 Oct · 0 downloads
-2026-10-18  0     careful  good  no     18          18 Oct · 0 downloads
-2026-10-19  0     careful  good  no     19          19 Oct · 0 downloads
-2026-10-20  0     careful  good  yes    today       20 Oct · 0 downloads
+2026-10-07  0     careful  good  no     7           7 Oct · 0 downloads
+2026-10-08  0     careful  good  no     8           8 Oct · 0 downloads
+2026-10-09  0     careful  good  no     9           9 Oct · 0 downloads
+2026-10-10  0     careful  good  no     10          10 Oct · 0 downloads
+2026-10-11  0     careful  good  no     11          11 Oct · 0 downloads
+2026-10-12  0     careful  good  no     12          12 Oct · 0 downloads
+2026-10-13  0     careful  good  no     13          13 Oct · 0 downloads
+2026-10-14  0     careful  good  no     14          14 Oct · 0 downloads
+2026-10-15  0     careful  good  no     15          15 Oct · 0 downloads
+2026-10-16  0     careful  good  no     16          16 Oct · 0 downloads
+2026-10-17  0     careful  good  no     17          17 Oct · 0 downloads
+2026-10-18  0     careful  good  no     18          18 Oct · 0 downloads
+2026-10-19  0     careful  good  no     19          19 Oct · 0 downloads
+2026-10-20  0     careful  good  yes    today       20 Oct · 0 downloads
 14 of 14 shown
 
 Usage › Still to load

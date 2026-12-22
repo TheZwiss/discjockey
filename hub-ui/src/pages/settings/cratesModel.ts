@@ -4,7 +4,7 @@
 // when the save is refused.
 import type { WatchedFolderRow } from '$lib/bridge/types';
 import type { ToggleItem } from '$lib/components/toggleModel';
-import { count } from '$lib/components/watchedFoldersModel';
+import { count } from '$lib/format';
 import { crateShownValue } from '$lib/shell/browserModel';
 
 /** More crates than this and All needs a search first (D8's limit: past it the sidebar shows the folder as one row). */

@@ -5,6 +5,14 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   signalLatest, todayLine, verdictSub, verdictTitle, zoneIndex, zoneRange, zoneTone, backlog, compareDays, compareRun,
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
   zoneRows } from './limitsWords';
+import { accountView, checkResult, keychainTexts, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
+import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, toolValue, toolsBack, toolsFixText, toolsChangeLines, toolsWaiting,
+  updateWords } from './settingsWords';
+import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
+import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
+import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
+  undoBlocked, undoRowName, undoTexts } from './tidy';
+import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -62,4 +70,61 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   days_used: daysUsed,
   usage_day: usageDay,
   zone_rows: zoneRows,
+  account_view: accountView,
+  qobuz_share: qobuzShare,
+  ladder,
+  sign_out_confirm: signOutConfirm,
+  login_offer: loginOffer,
+  login_menu: loginMenu,
+  sign_in_phase: signInOffer,
+  keychain_text: keychainTexts,
+  check_tone: checkResult,
+  settings_rows: settingsRows,
+  update_words: updateWords,
+  spotify_panel: spotifyPanel,
+  liked_music_panel: likedMusicPanel,
+  tool_rows: toolRows,
+  tool_value: (t: { version: string | null; source: string }) => toolValue(t.version, t.source),
+  tools_change_lines: toolsChangeLines,
+  reports_text: reportsText,
+  tools_fix_text: toolsFixText,
+  tools_waiting: toolsWaiting,
+  tools_back: toolsBack,
+  // Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone
+  tidy_rows: (p: { rows: TidyRow[]; items?: unknown }) => ({
+    rows: p.rows.map((r) => ({ group: tidyGroup(r.yours, r.skip !== null), from_text: libraryPlace(r.from), to_text: libraryPlace(r.to) })),
+    ...tidyFacts(p.rows, p.rows, 'items' in p) }),
+  tidy_count: (items: { from: string; to: string; n?: number }[]) => tidyCount(tidyPairs(items)),
+  save_count: (answer: { items: SaveItem[] }, files: SaveFiles | null) => saveCount(answer.items, files),
+  save_outcome: saveOutcome,
+  save_headline: saveHeadline,
+  run_when: runWhenText,
+  batch_undo: batchUndo,
+  undo_texts: undoTexts,
+  undo_blocked: undoBlocked,
+  undo_rows: (p: { rows: UndoRow[] }) => p.rows.map((r) => ({ from_text: libraryPlace(r.from), to_text: libraryPlace(r.to),
+    name_text: undoRowName(r.label, r.kind) })),
+  skip_tone: skipTone,
+  // the music folder (V6.11, E11d1): a folder check's path and question, the status's marks
+  music_check: musicCheck,
+  music_status: musicStatus,
+  // Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
+  setup_steps: (status: Parameters<typeof setupDone>[0] & Parameters<typeof setupSetUp>[0]) => setupSteps(setupDone(status), setupSetUp(status)),
+  setup_spotify: setupSpotifyParts,
+  setup_spotify_card: setupSpotifyCard,
+  // the import card (V6.11, E11d2a): the card from the job's facts and the two counts; a running phase's line and fill
+  import_status: importView,
+  import_phase: (phase: Parameters<typeof phaseLine>[0], done: number, total: number) => ({ text: phaseLine(phase, done, total),
+    share: phaseShare(phase, done, total) }),
+  // the watched folders (V6.11, E11d2b): each row's words and marks and the list's, the unreadable files' name and place, the
+  // question before a removal
+  folder_rows: (answer: Parameters<typeof folderTexts>[0], home: string) => {
+    const out = folderTexts(answer, home);
+    return { rows: out.folders.map(({ state_text, tone, files_text, label_text, path_text, crate_switches }) =>
+      ({ state_text, tone, files_text, label_text, path_text, crate_switches })),
+    watching: out.watching, unreadable_text: out.unreadable_text, row: out.row };
+  },
+  unreadable_files: (answer: Parameters<typeof folderTexts>[0], home: string) =>
+    folderTexts(answer, home).unreadable.map(({ name, where_text }) => ({ name, where_text })),
+  removal_confirm: (preview: Pick<RemovalPreview, 'name' | 'files' | 'redownload'>, where: string | null) => removeWords(preview, where),
 };

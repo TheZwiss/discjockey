@@ -2,9 +2,10 @@
 import { derived, get, writable, type Readable } from 'svelte/store';
 import { onEvent } from '../bridge/events';
 import { api, onNoLibrary } from '../bridge/client';
-import type { ConsoleHolder, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
+import type { AppUpdate, ConsoleHolder, ProblemKind, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
-import type { UpdateNotice } from '../appUpdate';
+/** The update check's last answer as the window keeps it: what the AppUpdate event carries (the sidebar's link, About). */
+export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text' | 'panel_text'>;
 
 export type HubState = {
   booted: boolean; fake: boolean;
@@ -18,6 +19,8 @@ export type HubState = {
    *  (`text`, "Sync running in the Terminal · 4 of 60") next to what they name; null while none does */
   console: ConsoleState | null;
   read_status: ReadStatus | null;  setup: SetupStatus | null;  sidebar: Sidebar | null;
+  /** why the last `setup_status` read failed (null: it answered), so a page can tell "not read yet" from "could not be read" */
+  setup_error: { kind: ProblemKind; message: string } | null;
   /** while Spotify is read (a refresh or a sync's start): which playlist, from ReadingPlaylist */
   read_progress: ReadProgress | null;
   /** the last playlist read was stopped (until the next one starts): ReadStatus says so */
@@ -37,7 +40,7 @@ const consoleOf = (c: ConsoleHolder | null): ConsoleState | null =>
   c ? { job: c.job, kind: c.kind, line: c.line, text: c.text, where: c.where } : null;
 export type ReadProgress = { index: number; total: number; folder: string };
 export const EMPTY_HUB: HubState = { booted: false, fake: false, job: null, sign_in: null, last_sync: null, refresh_running: false,
-  console_running: false, console: null, read_status: null, setup: null, sidebar: null, read_progress: null, read_stopped: false, app_update: null,
+  console_running: false, console: null, read_status: null, setup: null, setup_error: null, sidebar: null, read_progress: null, read_stopped: false, app_update: null,
   app_update_seq: 0, console_seq: 0 };
 
 const state = writable<HubState>({ ...EMPTY_HUB });
@@ -140,8 +143,8 @@ export function reduceHub(s: HubState, e: Parameters<Parameters<typeof onEvent>[
       return { ...s, console_running: e.running, console_seq: s.console_seq + 1,
         console: e.running && e.text !== null ? { job: e.job, kind: e.kind, line: e.line, text: e.text, where: e.where } : null };
     case 'AppUpdate':
-      return { ...s, app_update: { state: e.state, current: e.current, latest: e.latest, url: e.url },
-        app_update_seq: s.app_update_seq + 1 };
+      return { ...s, app_update: { state: e.state, current: e.current, latest: e.latest, url: e.url,
+        about_text: e.about_text, link_text: e.link_text, panel_text: e.panel_text }, app_update_seq: s.app_update_seq + 1 };
     default:
       return s;
   }
@@ -149,7 +152,7 @@ export function reduceHub(s: HubState, e: Parameters<Parameters<typeof onEvent>[
 
 // The sidebar is read again (refreshHub) after every JobFinished (a refresh, a sync and an import change what it
 // counts and lists, so do a tidy-up or a folder change), after ConsoleBusy {running: false} and after DrivesChanged
-// (a folder's state: here, offline, not found). No event was added for the sidebar (plan library stage 5, B2.4).
+// (a folder's state: here, offline, not found), and after AppUpdate (the About row's line). No event was added for the sidebar (plan library stage 5, B2.4).
 onEvent((e) => {
   const before = get(state).console?.job ?? null;
   state.update((s) => reduceHub(s, e));
@@ -160,6 +163,8 @@ onEvent((e) => {
     // a Terminal job that starts while the window is open: `last_sync` (what the live view names its songs from) is
     // read from job_status, which the event does not carry
     void refreshHub();
+  } else if (e.type === 'AppUpdate') {
+    void refreshHub();  // Settings' About row says the update answer in the setup status' rows
   } else if (e.type === 'DrivesChanged') {
     drives.update((v) => v + 1);
     void refreshHub();  // the sidebar's To-do count leaves out a duplicate whose file just went away
@@ -178,8 +183,8 @@ let sidebarTurn = 0;
  *  no_library too) and not once the gate already knows. */
 export function refreshOnNoLibrary(): void {
   if (inflight) return;
-  const music = get(state).setup?.music?.state;
-  if (music && music !== 'ok') return;
+  const music = get(state).setup?.music;
+  if (music && !music.ready) return;
   void refreshHub();
 }
 onNoLibrary(refreshOnNoLibrary);
@@ -200,6 +205,7 @@ export function refreshHub(): Promise<void> {
           read_status: js.read_status, last_sync: js.last_sync ?? null,
           sign_in: js.sign_in ?? (s.sign_in && !s.sign_in.running ? s.sign_in : null) } : {}),
         setup: setup.ok ? stripOk(setup) : s.setup,
+        setup_error: setup.ok ? null : { kind: setup.kind, message: setup.message },
         sidebar: side.ok && turn === sidebarTurn ? stripOk(side) : s.sidebar,
         app_update: upd.ok && s.app_update_seq === updateSeq ? stripOk(upd) : s.app_update,
       }));

@@ -15,7 +15,7 @@
   import { confirmOptions } from '$lib/components/confirm';
   import { ListPanelFrame } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
-  import type { AddedPlaylist, BatchResult, PlaylistLine, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
+  import type { AddedPlaylist, PlaylistLine, Playlists, ProblemKind, SaveFiles, SavePlaylistsResult } from '$lib/bridge/types';
   import { dataVersion } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
   import { problemCopy, detailLine } from '$lib/copy';
@@ -98,7 +98,7 @@
   async function save(files: SaveFiles | null, items: MoveItem[]) {
     if (!loaded || !dirty) return;
     saving = true;
-    const job = runJob<{ version: string; batches: BatchResult[] }>(
+    const job = runJob<SavePlaylistsResult>(
       api.save_playlists(lines(draft), loaded.version, files), { quiet: true });
     if (files?.choice === 'move') { movesBusy = true; openFlow({ kind: 'save', items, outcome: job }); }
     const out = await job;

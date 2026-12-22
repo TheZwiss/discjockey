@@ -1,20 +1,22 @@
 // Fake mode only: an in-memory Discjockey state shaped like the contract. Reads are computed from it, writes change it.
 import type {
-  FileState, LibraryRow,
+  AppUpdate, FileState, LibraryRow,
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
-  DownloadTools, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
-  PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy, UnreadableFile,
+  DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
+  PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy,
   RekordboxCheckView,
 } from '../types';
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
-import type { UpdateNotice } from '../../appUpdate';
 import { cutoffStat } from '../../format';
+import type { MusicFacts, UnreadableFacts } from './importWords';
 
 /** the fake's newest yt-dlp on PyPI */
 export const FAKE_NEWEST_YT_DLP = '2026.10.28';
 
-export function builtInTools(): DownloadTools {
+/** The download tools as the fake keeps them: the facts (`value_text` is the engine's words, added when they are read). */
+export type FakeDownloadTools = Record<'yt-dlp' | 'streamrip', Omit<DownloadTool, 'name' | 'value_text'>>;
+export function builtInTools(): FakeDownloadTools {
   return { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null },
     streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null } };
 }
@@ -25,7 +27,9 @@ export type FakeService = { limit: number; extra_today: number; carry_over: numb
   /** "Got it": the time up to which its warning signs were seen (settings.json warnings_seen) */
   seen?: string | null };
 export type FakeAccount = FakeService & { browser: Browser; profile?: string | null; profileName?: string | null;
-  lastCheck?: LastCheck | null };
+  lastCheck?: LastCheck | null;
+  /** a YouTube login kept only to read Liked music: no download account, whatever its checks say since (`Account.liked_only`) */
+  likedOnly?: boolean };
 
 /** As the state's `rekordbox_check`: an added_as_new and a swapped one also keep what the two files measured as, a
  *  swapped one whether the file moved up out of not_lossless/, and both the undo (here: the fields as they were). */
@@ -149,7 +153,7 @@ export type FakeDuplicate = { group_id: string; why: DuplicateWhy; files: FileSi
 export type FakeImport = {
   folders: FakeFolder[]; nextId: number;
   /** the files the import couldn't read, with their reason's words */
-  unreadable: UnreadableFile[];
+  unreadable: UnreadableFacts[];
   /** the user stopped an import (kept in library.db until Continue import) */
   stopped: boolean;
   /** Setup's "Your existing music" was skipped */
@@ -169,7 +173,7 @@ export type FakePlaylist = { folder: string; link: string; enabled: boolean; inf
 export type FakeState = {
   scenario: string;
   /** what check_music_folder answers per path; a path not in it is `new` and usable (unless it isn't absolute) */
-  folders: Record<string, Omit<FolderCheck, 'path'>>;
+  folders: Record<string, Omit<FolderCheck, 'path' | 'path_text' | 'line_text' | 'line_tone' | 'needs_yes' | 'confirm'>>;
   /** what the folder dialog (pick_folder) returns; null: the user cancelled */
   pick: string | null;
   now: Date;
@@ -204,9 +208,9 @@ export type FakeState = {
   /** bridge methods the engine doesn't answer: they come back `crashed`, as client.ts makes a call that throws */
   unanswered?: string[];
   spotifyUser?: string | null;
-  setup: SetupStatus;
+  setup: FakeSetup;
   /** setup_check_tools' download_tools; update_tools / rollback_tools change it as the engine would */
-  downloadTools: DownloadTools;
+  downloadTools: FakeDownloadTools;
   /** open_licenses is refused: the licences folder is missing from this copy */
   licensesMissing?: boolean;
   read_status: ReadStatus;
@@ -238,7 +242,7 @@ export type FakeState = {
   undoRefuse?: Record<string, string>;
   offline: boolean;
   /** app_update(): the update check's answer (scenario update_available: a newer version) */
-  appUpdate: UpdateNotice;
+  appUpdate: Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url'>;
   previewRead: boolean;          // false → sync_preview empty 'no_preview'
   errors: boolean;               // every write ends with a problem
   errorTurn: number;
@@ -876,18 +880,20 @@ export function sampleCandidates(t: FakeTrack): Candidate[] {
 
 // ---------- the state per scenario ----------
 export const FAKE_MUSIC = '/Users/you/Music/Discjockey';
-export function setupComplete(): SetupStatus {
+/** the fake Mac's home folder, for `~` */
+export const FAKE_HOME = '/Users/you';
+/** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words, the music folder's `ready` and
+ *  `path_text`, the steps and Spotify's state and line are the engine's to say (`setup_status` builds them with settingsWords,
+ *  importWords and setupWords); so are `next_step` and `complete`, from the steps (`setupProgress`). */
+export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_tone' | 'spotify_can_skip' | 'spotify_parts' | 'spotify' | 'reports_text'
+  | 'next_step' | 'complete'>
+  & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'>; music: MusicFacts };
+export function setupComplete(): FakeSetup {
   return { music: { state: 'ok', path: FAKE_MUSIC, suggested: FAKE_MUSIC }, tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true, spotify_login: true, qobuz: true,
-    playlists: true, complete: true, next_step: null, version: '1.0.0', qobuz_skipped: false,
+    playlists: true, version: '1.0.0', qobuz_skipped: false,
     spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
     qobuz_last_check: null, spotify_user: null, accounts: { youtube: null, soundcloud: null },
     youtube_music: { liked_music: false, can_turn_on: false, listed: false }, auto_upgrade: true };
-}
-export function nextStep(s: SetupStatus): SetupStatus {
-  const missingTools = !s.tools.ffmpeg || !s.tools.ffprobe || !s.tools.deno;
-  const next = s.music.state !== 'ok' ? 'music' : missingTools ? 'tools' : !(s.spotify_app && s.spotify_login || s.spotify_skipped) ? 'spotify' : !(s.qobuz || s.qobuz_skipped) ? 'downloads'
-    : !s.playlists ? 'playlists' : null;
-  return { ...s, next_step: next, complete: next === null };
 }
 /** The read status's services: the playlist services the fake's playlists.txt uses, in line order. */
 export const readServices = (qobuzConnected = true): ReadStatus['services'] => [
@@ -957,17 +963,17 @@ export function makeState(scenario: string, now = new Date()): FakeState {
   if (scenario === 'first_run' || scenario === 'no_music' || scenario.startsWith('setup_existing')) {
     s.tracks = []; s.newTracks = []; s.playlists = []; s.runs = []; s.extraFolders = []; s.previewRead = false;
     s.qobuz = { ...s.qobuz, used_today: 0, carry_over: 0, days: Array(14).fill(0), signals: [], last_download: null };
-    s.setup = nextStep({ ...setupComplete(), spotify_login: false, qobuz: false, playlists: false });
+    s.setup = { ...setupComplete(), spotify_login: false, qobuz: false, playlists: false };
     s.read_status = { read_at: null, minutes_ago: null, problem: 'not_set_up', problem_service: null,
       services: [], message: 'Spotify is not set up yet.',
       lines_changed: false, reading: false, offline: false, auto_read: false };
   }
   if (scenario === 'no_music') {
-    s.setup = nextStep({ ...s.setup, music: { state: 'not_chosen', path: null, suggested: FAKE_MUSIC } });
+    s.setup = { ...s.setup, music: { state: 'not_chosen', path: null, suggested: FAKE_MUSIC } };
   }
   if (scenario === 'music_missing') {
-    s.setup = nextStep({ ...s.setup, music: { state: 'missing', path: '/Volumes/DJ SSD/Discjockey', suggested: FAKE_MUSIC },
-      playlists: false });  // no library to read playlists.txt from
+    s.setup = { ...s.setup, music: { state: 'missing', path: '/Volumes/DJ SSD/Discjockey', suggested: FAKE_MUSIC },
+      playlists: false };  // no library to read playlists.txt from
   }
   if (scenario === 'offline') {
     s.offline = true;

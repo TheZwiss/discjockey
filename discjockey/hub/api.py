@@ -136,7 +136,7 @@ LIBRARY_METHODS = frozenset((
     "rekordbox_checked", "upgrade", "upgrade_all", "undo_upgrade", "batch_resume", "batch_undo", "aiff_plan", "convert",
     "rename", "make_aiff", "rescan_library", "show_in_finder", "reveal", "open_report",
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
-    "watched_folders", "set_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
+    "watched_folders", "import_status", "set_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash",
 ))
@@ -219,7 +219,7 @@ _SIGN_IN_URLS = {
 _SIGN_IN_POLL = 3.0
 _UPDATE_TICK = 3600.0  # s: the update check looks at its day-old cache this often
 _DRIVES_TICK = 2.0  # s: the drives watch looks at the watched folders this often (a drive plugged in or ejected)
-_SIGN_IN_TIMEOUT = 600.0
+_SIGN_IN_TIMEOUT = engine_words.SIGN_IN_MINUTES * 60.0
 DOWNLOAD_TOOLS_UNREADABLE = "Couldn't read the download tools' versions. The other checks above are still correct."
 log = logging.getLogger(__name__)
 # One line of `history` that a settings change makes: `(operation, message, undo words, the words that made the
@@ -424,11 +424,29 @@ def spotify_files(support: SupportPaths) -> tuple[bool, bool, str | None]:
     return app, login, user
 
 
+def _playlist_rows(paths: Paths | None) -> list[pf.Row]:
+    """The rows of playlists.txt, as written (on or off); none for no library or a file that can't be read: a status
+    check must never fail on it."""
+    if paths is None:
+        return []
+    try:
+        return pf.load(paths.playlists_file).rows
+    except Exception:  # noqa: BLE001 - a file that can't be read or a library that is gone: no rows, never a failed poll
+        return []
+
+
+def _spotify_line_used(rows: list[pf.Row]) -> bool:
+    """A switched-on playlists.txt line is Spotify's: the playlist needs the login (`views.spotify_view`'s `used`)."""
+    return any(r.enabled and r.service == "spotify" for r in rows)
+
+
 def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which: Callable[[str], str | None],
                  home: Path | None = None) -> dict:
     """What is set up (spec 6.9; the music folder first, spec public-release §4). Never returns any secret, only
     whether it is there. `paths`: the bound library (None: no music folder yet, so no playlists); `music`:
-    HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read)."""
+    HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read).
+    Spotify is read once here (`spotify_files`, playlists.txt, the settings): `spotify` is `views.spotify_view`'s answer,
+    whose state the Spotify step's `done` reads too."""
     tools = {tool: which(tool) is not None for tool in TOOL_HINTS}
     spotify_app, spotify_login, spotify_user = spotify_files(support)
     playlists_ok = False
@@ -443,30 +461,33 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
     except SettingsError:
         settings = Settings(auto_upgrade=False)  # a settings file the sync can't read starts no sync, so no upgrades
     import_folders = _import_folders(paths)
-    liked_listed = False
-    if paths is not None:
-        try:
-            liked_listed = pf.lists_liked_music(pf.load(paths.playlists_file).rows)
-        except OSError:
-            pass
-    steps = [("music", music["state"] == "ok"), ("tools", all(tools.values())),
-             ("spotify", (spotify_app and spotify_login) or settings.spotify_skipped), ("downloads", qobuz_ok or settings.qobuz_skipped),
-             ("playlists", playlists_ok)]
+    rows = _playlist_rows(paths)
+    liked_listed = pf.lists_liked_music(rows)
+    spotify = views.spotify_view(spotify_app, spotify_login, spotify_user, settings.spotify_skipped, _spotify_line_used(rows))
+    card = views.setup_spotify_card(spotify["state"], settings.spotify_skipped)
+    liked = {"liked_music": settings.reads_liked_music, "can_turn_on": "youtube" in settings.accounts, "listed": liked_listed}
+    facts = {"music": music, "tools": tools, "spotify_state": spotify["state"], "qobuz": qobuz_ok,
+             "playlists": playlists_ok, "qobuz_skipped": settings.qobuz_skipped, "spotify_skipped": settings.spotify_skipped,
+             # "Your existing music" (plan library stage 4 I11): done once a folder is watched or the step was skipped;
+             # a step of `steps`, but never a required one: it never blocks Continue and is never `next_step`
+             "existing": import_folders > 0 or settings.import_skipped}
+    done = views.setup_done(facts)
+    steps = views.setup_steps(done, views.setup_set_up({"music": music, "import_folders": import_folders,
+                                                        "spotify_login": spotify_login}))
+    required = [(row["id"], row["done"]) for row in steps if not row["optional"]]
     return {"music": music, "tools": tools, "spotify_app": spotify_app, "spotify_login": spotify_login,
             "qobuz": qobuz_ok,
-            "playlists": playlists_ok, "complete": all(ok for _, ok in steps),
-            "next_step": next((name for name, ok in steps if not ok), None),
+            "playlists": playlists_ok, "complete": all(ok for _, ok in required),
+            "next_step": next((name for name, ok in required if not ok), None), "steps": steps,
             "version": __version__, "qobuz_skipped": settings.qobuz_skipped,
-            "spotify_skipped": settings.spotify_skipped,
+            "spotify_skipped": settings.spotify_skipped, "spotify": spotify,
+            "spotify_tone": card["tone"], "spotify_can_skip": card["can_skip"],
             # YouTube Music's Liked music (sources-round D5, I3): the choice, whether it can be turned on (a YouTube
             # account is set up) and whether a Liked music line is in playlists.txt (on or off)
-            "youtube_music": {"liked_music": settings.reads_liked_music, "can_turn_on": "youtube" in settings.accounts,
-                              "listed": liked_listed},
+            "youtube_music": {**liked, **views.liked_music_panel(liked)},
             # Auto-upgrade (issue 33 stage C): "Upgrade automatically when I sync", on by default (Setup, Settings)
             "auto_upgrade": settings.auto_upgrade,
-            # "Your existing music" (plan library stage 4 I11): done once a folder is watched or the step was skipped;
-            # not among `steps`, so it never blocks Continue
-            "existing": import_folders > 0 or settings.import_skipped, "import_folders": import_folders,
+            "existing": facts["existing"], "import_folders": import_folders,
             "import_skipped": settings.import_skipped,
             "qobuz_last_check": dict(settings.qobuz_last_check) if settings.qobuz_last_check else None,
             "spotify_user": spotify_user if spotify_login else None,
@@ -564,13 +585,17 @@ class HubApi:
     def _need_library(self) -> None:
         self._paths  # noqa: B018 - raises NoLibrary while unbound
 
-    def _music_status(self) -> dict:
+    def _music_status(self, saved: Path | None = None) -> dict:
+        """`MusicStatus`. `saved`: the folder just saved while the open window keeps its library (`set_music_folder`
+        asks to restart): it is what the status then names, chosen and there."""
         bound, missing = self._bound, self._missing
         gone = bound is not None and not bound.root.is_dir()  # bound at start, the folder left since
         state = ("missing" if gone else "ok") if bound is not None else "missing" if missing is not None else "not_chosen"
         path = bound.root if bound is not None else missing
-        return {"state": state, "path": str(path) if path is not None else None,
-                "suggested": str(self._svc.home / "Music" / "Discjockey")}
+        if saved is not None:
+            state, path = "ok", saved
+        return views.music_status(state, str(path) if path is not None else None,
+                                  str(self._svc.home / "Music" / "Discjockey"), str(self._svc.home))
 
     def _attach(self, paths: Paths) -> None:
         """Points the hub at a library without starting anything (_bind uses it; so do tests and the recorder)."""
@@ -738,14 +763,23 @@ class HubApi:
         except config.ConfigError:
             return []
 
+    def _report_files(self) -> list[Path]:
+        """The report files of the reports folder (a run's `<id>.json`), oldest first; nothing is read."""
+        reports = self._paths.reports
+        return [f for f in sorted(reports.glob("*.json")) if RUN_ID.fullmatch(f.stem)] if reports.is_dir() else []
+
+    def _report_count(self) -> int:
+        """How many report files there are, for Settings' Reports row: a damaged one counts (the runs list leaves it
+        out), so a refresh of the page parses no report."""
+        return len(self._report_files())
+
     def _reports(self) -> list[tuple[str, dict]]:
         out = []
-        for f in sorted(self._paths.reports.glob("*.json")) if self._paths.reports.is_dir() else []:
-            if RUN_ID.fullmatch(f.stem):
-                try:
-                    out.append((f.stem, json.loads(f.read_text(encoding="utf-8"))))
-                except (OSError, ValueError):
-                    continue
+        for f in self._report_files():
+            try:
+                out.append((f.stem, json.loads(f.read_text(encoding="utf-8"))))
+            except (OSError, ValueError):
+                continue
         return out
 
     def _today(self):
@@ -1560,6 +1594,50 @@ class HubApi:
         """The watched folders (the Library first, then the import folders) with how far their import is, the files
         it couldn't read, how many wait, and whether the user stopped the import (kept in library.db until Continue import; plan library stage 4
         I11)."""
+        return self._watched_folders()
+
+    @bridge
+    def import_status(self) -> dict:
+        """The import card as data: `state` (`running` while an import job runs, in this process or another, with its
+        `job_id` and whether a stop was asked, `stopping`; `stopped` when files wait after a Stop; `done` / `failed`
+        for this process's own last import that was not stopped, however many jobs ran since; else `idle`), the
+        running `phase`, its line `state_text` and the bar's `share`, how many files `waiting`, whether Continue import
+        is offered (`can_continue`) and the mark's tone (`mark_tone`). Read only; it reads the job and two counts, not
+        the watched folders' answer."""
+        waiting, stopped = self._import_counts()
+        return views.import_status(self._import_job_facts(), waiting, stopped)
+
+    def _import_counts(self) -> tuple[int, bool]:
+        """(the files an import would work through now, whether the user stopped the import): the two numbers the import
+        card needs, read from library.db alone (0 and False before there is one)."""
+        with self._move_log() as conn:
+            return (db.import_left(conn), db.import_stopped_at(conn) is not None) if conn is not None else (0, False)
+
+    def _import_job_facts(self) -> dict:
+        """The import job's facts for `views.import_status`: whether one runs (this process's own job, or another's in the
+        registry: a Terminal `import run`) with its id, whether it is stopping, its newest phase and counts, and this
+        process's own last import's end (`Jobs.last_ended`: later jobs of other kinds do not replace it)."""
+        facts = {"running": False, "job_id": None, "stopping": False, "phase": None, "done": 0, "total": 0,
+                 "finished": None}
+        own = self._jobs.running()
+        if own is not None and own.kind == "import":
+            progress = own.last.get("ImportProgress") or {}
+            return {**facts, "running": True, "job_id": own.id, "stopping": own.token.cancelled,
+                    "phase": progress.get("phase"), "done": progress.get("done", 0), "total": progress.get("total", 0)}
+        for state in self._jobs.foreign_states():
+            if state.get("kind") == "import" and state.get("status") in ("running", "stopping"):
+                step = state.get("progress") or {}
+                return {**facts, "running": True, "job_id": state.get("id"), "stopping": state.get("status") == "stopping",
+                        "phase": step.get("step"), "done": step.get("done") or 0, "total": step.get("total") or 0}
+        fin = self._jobs.last_ended.get("import")
+        if fin is not None:
+            files = (fin.get("result") or {}).get("files", 0)
+            return {**facts, "finished": {"ok": fin["ok"], "problem": fin["problem"], "message": fin["message"],
+                                          "files": files}}
+        return facts
+
+    def _watched_folders(self) -> dict:
+        """`watched_folders`' answer."""
         paths = self._paths
         state = self._state()
         job = self._jobs.running()
@@ -1582,7 +1660,7 @@ class HubApi:
         files = [e["path"] for e in views.tracks_with_file(state)]
         crates = views.crates(files, [str(f.path) for f in rows if f.kind == "import"], overrides)
         return views.watched_folders(rows, counts, self._away_folders(rows), views.listed_counts(files, rows), unreadable,
-                                     waiting, stopped, phase, crates)
+                                     waiting, stopped, phase, str(self._svc.home), crates)
 
     def _brief_write(self, write: Callable[[sqlite3.Connection], None]) -> None:
         """A write to the records the hub keeps beside the library (Favourites, crate switches; plan library stage 5
@@ -1692,10 +1770,15 @@ class HubApi:
 
     @bridge
     def removal_preview(self, folder_id: int) -> dict:
-        """What removing the folder takes away (W4): its files, and the playlist songs that download again."""
+        """What removing the folder takes away (W4): its files, and the playlist songs that download again, with the
+        question the window asks before it (`confirm`; its short path leads when another watched folder has the name)."""
         folder = self._import_folder(folder_id)
         counts = folders_mod.removal(self._paths, folder.id)
-        return {"name": folder.path.name or str(folder.path), "files": counts.files, "redownload": counts.redownload}
+        preview = {"name": views.folder_name(folder), "files": counts.files, "redownload": counts.redownload}
+        with self._move_log() as conn:
+            rows = db.watched_folders(conn) if conn is not None else []
+        where = engine_words.short_path(str(folder.path), str(self._svc.home)) if views.folder_named_apart(rows, folder) else None
+        return {**preview, "confirm": views.removal_confirm(preview, where)}
 
     def _service(self, service: str, set_up: bool = False) -> str:
         if service not in SERVICES:
@@ -1769,25 +1852,47 @@ class HubApi:
 
     @bridge
     def setup_status(self) -> dict:
-        return setup_status(self._support, self._bound, self._music_status(), self._svc.which, self._svc.home)
+        """What is set up, and the Settings list: `rows` (each row's mark and line) and `attention` (the row the page opens)
+        say the download sources' states from the same read `downloads_view` makes. A library whose records can't be read
+        counts as empty here, as in `doctor`: the status still answers (the boot route reads it). Every refresh of the hub
+        asks this: each file is read once (the music folder, the Spotify and Qobuz files, playlists.txt, the settings), the
+        reports are counted not parsed, and the one thing read in full is the library's records (the rows' paused and
+        used-up states count them)."""
+        music = self._music_status()
+        status = setup_status(self._support, self._bound, music, self._svc.which, self._svc.home)
+        try:
+            downloads = self._downloads(records=music["state"] == "ok")
+        except (StateError, NoLibrary):  # unreadable records, or the folder left since `music` was read
+            downloads = self._downloads(records=False)
+        try:
+            reports = self._report_count() if music["state"] == "ok" else 0
+        except NoLibrary:
+            reports = 0
+        spotify = status["spotify"]
+        return {**status, **views.settings_rows(status, downloads, spotify, self.app_update(), reports, str(self._svc.home)),
+                "spotify_parts": engine_words.setup_spotify_parts(spotify["state"], spotify["user"]),
+                "reports_text": engine_words.reports_text(reports)}
 
     @bridge
     def downloads_view(self) -> dict:
         """The source ladder and the account panels (Settings, Setup): each source's state and the library by rung.
         Without a music folder the library counts are zero. `spotify`: Spotify's state, which is no rung (`login list`)."""
+        return {"downloads": self._downloads(), "spotify": self._spotify()}
+
+    def _spotify(self) -> dict:
+        """Spotify's state with its words and marks (`views.spotify_view`): `used` is a switched-on Spotify line of
+        playlists.txt."""
         app, login, user = spotify_files(self._support)
-        used = any(service == "spotify" for service, _ in self._logins())
-        return {"downloads": self._downloads(),
-                "spotify": views.spotify_view(app, login, user, self._settings().spotify_skipped, used)}
+        used = _spotify_line_used(_playlist_rows(self._bound))
+        return views.spotify_view(app, login, user, self._settings().spotify_skipped, used)
 
     def _downloads(self, records: bool = True) -> dict:
         """`views.downloads` for the settings as they are now (`downloads_view`'s answer and `doctor`'s read).
         `records` False: counted on an empty library, for `doctor` while library.db cannot be read."""
         settings = self._settings()
         names = {s: profile_name(a.browser, a.profile, self._svc.home) for s, a in settings.accounts.items()}
-        qobuz_ok = setup_status(self._support, self._bound, self._music_status(), self._svc.which)["qobuz"]
         state = self._shown_state() if self._bound is not None and records else library.empty_state()
-        return views.downloads(state, settings, qobuz_ok, names, self._today())
+        return views.downloads(state, settings, qobuz_login_saved(self._support), names, self._today())
 
     # --- other ---
 
@@ -1870,7 +1975,8 @@ class HubApi:
         message = None
         if check and status["state"] == "unknown":
             message = engine_words.UPDATE_NO_ANSWER_DEV if self._update.developer_version else engine_words.UPDATE_NO_ANSWER_OFFLINE
-        return {**status, "ran_check": bool(check), "checked_at": self._update.cached_at(), "message": message}
+        return {**status, **views.update_words(status), "ran_check": bool(check), "checked_at": self._update.cached_at(),
+                "message": message}
 
     def _watch_app_update(self, interval: float = _UPDATE_TICK) -> threading.Thread:
         """The update check at start, then every `interval` while the window is open: the cached answer, or GitHub's
@@ -1880,7 +1986,8 @@ class HubApi:
         def tick() -> None:
             try:
                 if self._update.check():
-                    self._emit(AppUpdate(**self._update.status()))
+                    status = self._update.status()
+                    self._emit(AppUpdate(**status, **views.update_words(status)))
             except Exception:  # a bug here must never end the window's session; Checker itself never raises
                 log.warning("update check failed", exc_info=True)
 
@@ -2106,13 +2213,15 @@ class HubApi:
 
     @bridge
     def preview_playlist_change(self, lines: list | None = None, op: PlaylistOp | None = None,
-                                read_unread: bool = False) -> dict:
+                                read_unread: bool = False, files: SaveFiles | None = None) -> dict:
         """"What this change does": the pure planner on the last playlists read, for edited (unsaved) `lines` or, with
         `lines` None, for the file's rows now; with `op` (one change, `PlaylistOp`) the rows after that change. No file
         changes. Only with `read_unread` (the window) a switched-on line not read yet is read once and stored, and a
         running sync refuses the preview; without it nothing goes to the network, library.db is not written, and the
         lines not read yet are named in `unknown` and `next`. The answer is `_change_answer`'s; a change `op` on the file's
-        own rows adds `plan_extra` (`{version, change}`), what the plan of its dry run keeps beside the answer's `items`."""
+        own rows adds `plan_extra` (`{version, change}`), what the plan of its dry run keeps beside the answer's `items`.
+        `files` is the save's answer to the save question (as `save_playlists` takes it): only the `tidy` part's
+        `count_text` follows it, the line over the files that answer moves."""
         if read_unread:
             self._no_sync_running()
         loaded = pf.load(self._paths.playlists_file)
@@ -2122,7 +2231,7 @@ class HubApi:
         if read_unread:
             self._read_unread(rows)
         answer = self._change_answer(loaded.rows, rows, loaded.version,
-                                     None if filled is None else pf.written(base, rows, filled))
+                                     None if filled is None else pf.written(base, rows, filled), files)
         if filled is not None and lines is None:  # the file's own change: what its plan keeps beside its items
             answer["plan_extra"] = {"version": loaded.version, "change": change_of(rows)}
             if answer["problem"] is None:  # the line that makes this change, guarded
@@ -2174,13 +2283,14 @@ class HubApi:
             self._record_signs(signs)
 
     def _change_answer(self, old: list[pf.Row], rows: list[pf.Row], version: str,
-                       written: pf.Row | None = None) -> dict:
+                       written: pf.Row | None = None, files: SaveFiles | None = None) -> dict:
         """The answer of a change preview (`ChangePreview`), also what a save that needs a choice hands back: what the
         change from `old` (the file's rows, whose `version` it is) to `rows` does to the library on the last playlists
         read, with `problem` (what would make the save refuse), `lines` (the rows after the change), `changed` (the row
         `written` by the change `op`, if there was one) and, when a line's playlist is not read yet, `next`: the command
-        that reads it. `items` are the choices the save question offers (`views.save_items`), each with its id.
-        Each placement (the old rows', the new rows') is worked out once."""
+        that reads it. `items` are the choices the save question offers (`views.save_items`), each with its id, and the
+        `tidy` part's `count_text` is the line over what the answer `files` to that question moves (`save_count`; none: the
+        default save). Each placement (the old rows', the new rows') is worked out once."""
         tracks = self._tracks_by_id()
         problem = None
         try:
@@ -2194,6 +2304,8 @@ class HubApi:
                                        rename_offer=tidy.rename_offer, before=pf.placement(old, tracks, state),
                                        after=pf.placement(rows, tracks, state), written=written)
         answer = {**change, "problem": problem, "version": version, "items": views.save_items(change)}
+        if answer["tidy"] is not None:
+            answer["tidy"] = {**answer["tidy"], "count_text": save_count(answer, files)}
         if change["unknown"]:
             link_of: dict[str, str] = {}
             for r in rows:
@@ -2324,8 +2436,7 @@ class HubApi:
         stale entry as `changed`)."""
         if choice is None or choice.files != "move":
             return None, None
-        if window and files.get("renames") is not None and files.get("moves") is not None \
-                and files.get("no_rename") is None and files.get("no_moves") is None:
+        if window and taken_as_sent(files):
             return None, None
         offers = plan.items if plan is not None else {i["key"]: i for i in views.save_items(change_now())}
         return offers, save_keys(offers, files)
@@ -2398,18 +2509,22 @@ class HubApi:
                     self._prune_copies(Path(copy))
             elif copy is not None:  # nothing changed: nothing to undo
                 Path(copy).unlink(missing_ok=True)
+            def result(done: list[BatchResult]) -> dict:  # every result, a failed or stopped one too, carries the sums
+                batches = self._batch_results(done)
+                return {"version": version, "batches": batches, **views.save_outcome(batches), **left}
+
             if picked is None:
-                return {"version": version, "batches": []}
+                return result([])
             try:
                 done = tidy.after_save(self._paths, retargeted, picked, emit=ctx.emit, token=ctx.token,
                                        now=self._svc.now, all_renames=all_renames, via=self._via)
             except tidy.Stopped as stopped:
-                ctx.failed_result = {"version": version, "batches": self._batch_results(stopped.results), **left}
+                ctx.failed_result = result(stopped.results)
                 raise
             except Exception:  # the file is saved: the page needs the new version, whatever else went wrong
-                ctx.failed_result = {"version": version, "batches": [], **left}
+                ctx.failed_result = result([])
                 raise
-            return {"version": version, "batches": self._batch_results(done), **left}
+            return result(done)
 
         return {"job_id": self._jobs.start("save_playlists", work).id}
 
@@ -2488,12 +2603,12 @@ class HubApi:
         """The 20 newest move batches (tidy-ups, saves, folder renames, undos), newest first."""
         with self._move_log() as conn:
             if conn is None:
-                return views.move_batches([], 0)
+                return views.move_batches([], 0, self._today())
             rows, total = db.batches(conn)
             known = {b.id for b in rows}
             older = {b.undoes for b in rows if b.undoes is not None and b.undoes not in known}
             titles = {i: self._batch_title(conn, b) for i in older if (b := db.batch(conn, i)) is not None}
-            return views.move_batches(rows, total, titles)
+            return views.move_batches(rows, total, self._today(), titles)
 
     @bridge
     def undo_preview(self, batch_id: int) -> dict:
@@ -2522,7 +2637,8 @@ class HubApi:
 
         def work(ctx) -> dict:
             try:
-                done = tidy.tidy_up(self._paths, sent, emit=ctx.emit, token=ctx.token, now=self._svc.now, via=self._via)
+                done = tidy.tidy_up(self._paths, sent, emit=ctx.emit, token=ctx.token, now=self._svc.now,
+                                    via=self._via)
             except tidy.Stopped as stopped:
                 ctx.failed_result = {**self._batch_result(stopped.result, left), **extra}
                 raise
@@ -2765,7 +2881,8 @@ class HubApi:
         """Stop safely: the running write job (a sync, a download, a Spotify login) ends after its current step. With a
         `job_id` (any job of this support folder, the Terminal's too): writes that job's stop file, what `job stop` does,
         when it is queued, running or stopping; `stopped` is false for one that has ended."""
-        if job_id is None:
+        own = self._jobs.running()
+        if job_id is None or (own is not None and job_id == own.id):  # the window's own job stops through its token
             return {"stopped": self._jobs.stop()}
         files = registry.Registry(self._support.support).get(job_id)
         if files.state().get("status") not in registry.ACTIVE:
@@ -3766,15 +3883,17 @@ class HubApi:
         """ffmpeg/ffprobe/deno and the download tools' versions. An unexpected error reading the versions only
         empties `download_tools` (with `download_tools_problem`); the rest of the check still answers."""
         tools_ = self._tool_presence()
-        download_tools, problem = None, None
+        download_tools = None
         try:
-            download_tools = tool_updates.current_status(self._support.support)
+            download_tools = tool_updates.current_status(self._support.support) or None
         except Exception:  # noqa: BLE001 - one unreadable folder must not blank the whole tool check
             log.warning("download tools: could not read their status", exc_info=True)
-            problem = DOWNLOAD_TOOLS_UNREADABLE
-        return {"tools": tools_, "missing": [t for t, ok in tools_.items() if not ok],
-                "hints": {t: TOOL_HINTS[t] for t, ok in tools_.items() if not ok}, "redirect_uri": REDIRECT_URI,
-                "download_tools": download_tools, "download_tools_problem": problem}
+        hints = {t: TOOL_HINTS[t] for t, ok in tools_.items() if not ok}
+        return {"tools": tools_, "programs": views.tool_rows(tools_, hints), "tone": views.tools_tone(tools_),
+                "fix_text": views.tools_fix_text(tools_), "missing": [t for t, ok in tools_.items() if not ok], "hints": hints, "redirect_uri": REDIRECT_URI,
+                "download_tools": views.download_tools_words(download_tools) if download_tools else None,
+                "download_tools_problem": DOWNLOAD_TOOLS_UNREADABLE if download_tools is None else None,
+                **views.tools_waiting(download_tools), **views.tools_back(download_tools)}
 
     @bridge
     def setup_save_client_id(self, client_id: str) -> dict:
@@ -4208,8 +4327,13 @@ class HubApi:
     @bridge
     def setup_skip_import(self) -> dict:
         """"Skip" on Setup's "Your existing music": the step counts as done. A brief save, not a job (one writer at a
-        time: busy while a job writes, console while a terminal run does)."""
-        self._update_settings(lambda s: replace(s, import_skipped=True))
+        time: busy while a job writes, console while a terminal run does). It changes nothing while a folder is watched
+        (the step is done by that, and a skip saved then would keep it done after the last folder is removed) or after
+        an earlier skip: Continue may call it whatever the page last read."""
+        def skip(s: Settings) -> Settings:
+            return s if s.import_skipped or _import_folders(self._bound) > 0 else replace(s, import_skipped=True)
+
+        self._update_settings(skip)
         return {}
 
     @bridge
@@ -4246,7 +4370,8 @@ class HubApi:
             self._clear_read_problem("soundcloud", frozenset({"playlist_unreadable"}), soundcloud.LIKES_HINT)
         return {"service": service, "browser": browser, "profile": profile, "saved": saved,
                 "check": {**{k: check[k] for k in ("ok", "problem", "kbps")},
-                          "message": check_message(service, browser, check)}}
+                          "message": check_message(service, browser, check), "tone": views.check_tone(check)},
+                "unreadable": views.check_unreadable(service, browser, profile, check)}
 
     @bridge
     def find_logins(self, service: str) -> dict:
@@ -4261,8 +4386,8 @@ class HubApi:
                         "problem": scan["problem"],
                         "profiles": [{**p, "signed_in": p["id"] in scan["profiles"]}
                                      for p in browsers.profiles(b, home)]})
-        out.sort(key=lambda x: (not x["default"], x["name"]))
-        return {"browsers": out}
+        out.sort(key=views.browser_order)
+        return {"browsers": out, "offer": views.login_offer(service, out), "menu": views.login_menu(service, out)}
 
     @bridge
     def account_sign_in(self, service: str, browser: str, profile: str | None = None) -> dict:
@@ -4294,7 +4419,7 @@ class HubApi:
             if first["problem"] == "no_access":
                 raise unreadable()
             self._svc.open_in(browser, _SIGN_IN_URLS[service], profile)
-            ctx.emit(SignInPhase(service, "waiting", browser, name))
+            ctx.emit(self._sign_in_phase(service, "waiting", browser))
             ctx.set_person_steps([outcomes.person_step("sign_in", site=SITE_NAMES[service], browser=name, job=ctx.job_id)])
             start = time.monotonic()
             while True:
@@ -4306,7 +4431,7 @@ class HubApi:
                 if hits:
                     break
                 if time.monotonic() - start >= _SIGN_IN_TIMEOUT:
-                    raise OpProblem("Didn't see a login in 10 minutes. Sign in again.", "failed")
+                    raise OpProblem(f"Didn't see a login in {engine_words.SIGN_IN_MINUTES} minutes. Sign in again.", "failed")
                 ctx.token.sleep(_SIGN_IN_POLL)
             found = profile if profile in hits else hits[0]
             try:  # a sync (the hub's or the console's) started while the user signed in: no unpaced check beside it
@@ -4314,7 +4439,7 @@ class HubApi:
             except Busy:
                 raise OpProblem("A sync started while you signed in. Check again after the sync.",
                                 "sync_running") from None
-            ctx.emit(SignInPhase(service, "checking", browser, name))
+            ctx.emit(self._sign_in_phase(service, "checking", browser))
             ctx.set_person_steps([])  # the person has signed in
             with self._keychain_step(ctx, browser):
                 check = self._svc.fallback(emit=ctx.emit, check=ctx.token.check).check_account(
@@ -4330,6 +4455,13 @@ class HubApi:
                                 "the sync.", e.kind) from None
 
         return {"job_id": self._jobs.start_sign_in("account_sign_in", work).id}
+
+    def _sign_in_phase(self, service: str, phase: str, browser: str) -> SignInPhase:
+        """The event of a sign-in phase: its words and the offer if it ends without a login."""
+        default = browsers.default_browser(self._svc.home)
+        sign_in = views.sign_in_offer(service, phase, browser, BROWSERS.get(default))
+        return SignInPhase(service, phase, browser, BROWSERS[browser], sign_in["text"], sign_in["hint_text"],
+                           sign_in["offer"])
 
     @bridge
     def stop_sign_in(self) -> dict:
@@ -4682,14 +4814,8 @@ class HubApi:
             return out
         if method in TOOL_JOBS and isinstance(result.get("before"), dict):
             return self._tools_words(method, result)
-        if method == "check_music_folder":
-            if result.get("message"):  # a folder that cannot be the music folder says why
-                return {"message": result["message"]}
-            if result.get("usable") and result.get("kind") == "other_files":
-                return {"message": engine_words.MUSIC_FOLDER_OTHER_FILES}
-            return {}
-        if method == "removal_preview" and "files" in result:
-            return {"message": engine_words.removal_words(result["files"], result["redownload"])}
+        if method == "removal_preview" and "confirm" in result:
+            return {"message": result["confirm"]["body"]}
         if method == "remove_watched_folder" and "files" in result:
             return {"message": f"{engine_words.REMOVED.format(name=result['name'])} "
                                f"{engine_words.removal_words(result['files'], result['redownload'])}"}
@@ -4938,7 +5064,7 @@ class HubApi:
                                                              run=self._svc.run, check=ctx.token.check)
             except tool_updates.ToolsError as e:
                 raise OpProblem(str(e), e.kind) from None
-            return {"before": before, "after": after, "restart": restart}
+            return {"before": before, "after": after, "restart": restart, "lines_text": engine_words.tools_change_lines(before, after)}
 
         return {"job_id": self._support_job("update_tools", work).id}
 
@@ -4951,7 +5077,7 @@ class HubApi:
                 before, after, restart = tool_updates.rollback(self._support.support)
             except tool_updates.ToolsError as e:
                 raise OpProblem(str(e), e.kind) from None
-            return {"before": before, "after": after, "restart": restart}
+            return {"before": before, "after": after, "restart": restart, "lines_text": engine_words.tools_change_lines(before, after)}
 
         return {"job_id": self._support_job("rollback_tools", work).id}
 
@@ -4969,22 +5095,34 @@ class HubApi:
 
     @bridge
     def pick_folder(self, start: str | None = None) -> dict:
-        """The Mac's folder dialog (Setup's music folder, Settings' Change…, the missing-folder screen). {"path"}:
-        the chosen folder, null when the user cancelled. Opens at `start`, else ~/Music (the nearest folder that
-        exists)."""
+        """The Mac's folder dialog (Setup's music folder, Settings' Change…, the missing-folder screen). {"path",
+        "path_text"}: the chosen folder and the way a page says it (words.short_path), both null when the user
+        cancelled. Opens at `start`, else ~/Music (the nearest folder that exists)."""
         if self._svc.pick_folder is None:
             raise OpProblem("The folder dialog can't open here.", "refused")
         begin = Path(start).expanduser() if start else self._svc.home / "Music"
         while not begin.is_dir() and begin != begin.parent:
             begin = begin.parent
-        return {"path": self._svc.pick_folder(str(begin))}
+        path = self._svc.pick_folder(str(begin))
+        return {"path": path, "path_text": engine_words.short_path(path, str(self._svc.home)) if path is not None else None}
 
     @bridge
     def check_music_folder(self, path: str) -> dict:
         """What the folder would be as the music folder; changes nothing."""
         c = self._check_folder(path)
-        return {"path": str(c.path), "exists": c.exists, "usable": c.usable, "problem": c.problem, "kind": c.kind,
-                "message": library.FOLDER_PROBLEMS.get(c.problem) if c.problem else None}
+        check = {"path": str(c.path), "exists": c.exists, "usable": c.usable, "problem": c.problem, "kind": c.kind,
+                 "message": library.FOLDER_PROBLEMS[c.problem] if c.problem else None}
+        # only the window has a folder open that a set closes: a command line process asks the other-files question alone
+        bound = self._bound if self._via == "window" else None
+        return {**views.beside_facts(check, {"path": {"path_text": engine_words.short_path(check["path"], str(self._svc.home))}}),
+                **views.folder_line(check),
+                **views.music_confirm(check, str(bound.root) if bound is not None else None)}
+
+    def _closes_window(self, path: Path) -> bool:
+        """Whether using `path` as the music folder closes the window (`views.closes_window`: a library is bound and
+        `path` is another folder), whatever `via`: `set_music_folder` saves the choice and asks for the restart for any
+        caller. `check_music_folder` asks the question only of the window (a command line process shows no window)."""
+        return views.closes_window(str(path), str(self._bound.root) if self._bound is not None else None)
 
     def _music_folder_checked(self, path: str) -> library.FolderCheck:
         """`set_music_folder`'s refusal: a folder that cannot be the music folder is `refused` with the check's words.
@@ -5015,8 +5153,7 @@ class HubApi:
             if bound is not None:
                 # another folder: restart on it; the open one again (config pointed elsewhere after an earlier
                 # change): config is right now, nothing to restart
-                return {"music": {**self._music_status(), "state": "ok", "path": str(c.path)},
-                        "restart": c.path != bound.root}
+                return {"music": self._music_status(saved=c.path), "restart": self._closes_window(c.path)}
             self._bind(Paths(c.path, support=self._support.support))
             music = self._music_status()
         self._first_read()  # after the lock is released: it starts a job of its own
@@ -5209,6 +5346,30 @@ def _offered_rename(renames: list[dict], old: str, new: str) -> dict:
     if found is None:
         raise BadId("unknown_id", playlist_words.SAVE_RENAME_NOT_OFFERED.format(old=old, new=new))
     return found
+
+
+def taken_as_sent(files: Mapping) -> bool:
+    """Whether `files` is the window's own answer to the save question: both lists sent and no `no_*` key. It is taken as
+    sent (what the person ticked on a page), not held against the offers."""
+    return (files.get("renames") is not None and files.get("moves") is not None
+            and files.get("no_rename") is None and files.get("no_moves") is None)
+
+
+def save_count(answer: Mapping, files: SaveFiles | None) -> str | None:
+    """The line over the files a save moves ("8 files move from A to B."), from a change preview's `answer` (its `items`) and
+    the answer to the save question: no `files` is the default save (`save_keys` with no picks), `leave` moves nothing (None),
+    the window's own answer is counted as sent (a rename or a file it names that the offers lack counts nothing), any other
+    `move` is `save_keys`' choice. None when nothing moves. Refuses as `save_choice` and `save_keys` do."""
+    choice = save_choice(files)
+    if choice is not None and choice.files == "leave":
+        return None
+    items = {i["key"]: i for i in answer["items"]}
+    if files is not None and taken_as_sent(files):
+        sent = {fold(f"rename:{old}") for old, _ in choice.renames} | {fmt_id("file", i) for i, _ in choice.moves}
+        keys = [k for k in items if fold(k) in sent]
+    else:
+        keys = save_keys(items, files or {})
+    return views.chosen_count(items, keys)
 
 
 def change_of(rows: list[pf.Row]) -> str:

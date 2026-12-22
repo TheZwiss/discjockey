@@ -28,7 +28,7 @@ def updates(rec):
 def test_app_update_answers_before_any_check_and_without_a_music_folder(tmp_path):
     api, _ = make_unbound_api(tmp_path / "support")
     assert api.app_update() == {"ok": True, "state": "unknown", "current": __version__, "latest": None, "url": None,
-                                "ran_check": False, "checked_at": None, "message": None}
+                                "about_text": None, "link_text": None, "panel_text": None, "ran_check": False, "checked_at": None, "message": None}
 
 
 def test_the_watch_checks_at_start_and_sends_the_answer_once(tmp_path):
@@ -44,7 +44,9 @@ def test_the_watch_checks_at_start_and_sends_the_answer_once(tmp_path):
     assert not thread.is_alive() and len(urls) == 1
     assert [(e.state, e.latest) for e in updates(rec)] == [("available", "999.0.0")]
     assert updates(rec)[0].url == "https://github.com/TheZwiss/discjockey/releases/tag/v999.0.0"
+    assert (updates(rec)[0].about_text, updates(rec)[0].link_text) == ("999.0 is available", "Discjockey 999.0 is available")
     assert api.app_update()["state"] == "available"
+    assert api.app_update()["about_text"] == "999.0 is available"  # the answer says the same words as the event
     assert (tmp_path / "support" / "cache" / "app_update.json").exists()
 
 

@@ -1,5 +1,5 @@
 // Engine and hub events, exactly as tests/fixtures/hub_events.schema.json (spec §6.4, contract "Events").
-import type { AppUpdate, Browser, PlannedAction, PlaylistService, ProblemKind, Result } from './types';
+import type { AppUpdate, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, Result } from './types';
 
 export type SourceTrack = { id: string; title: string; artists: string[]; album: string; image_url: string | null;
   duration_ms: number; isrc: string | null; service: string; link: string | null; streamable: boolean;
@@ -10,6 +10,8 @@ export type Action = { kind: 'acquire' | 'adopt_bought' | 'upgrade' | string; tr
   aliases: string[]; reason: string; qobuz_id: string | null;
   /** the playlist's own SoundCloud / YouTube Music upload of the song, tried after Qobuz (null: none) */
   upload: SourceTrack | null };
+/** What happened to a move a job handled (`MovesProgress.outcome`). */
+export type MoveOutcome = 'moved' | 'skipped' | 'failed';
 export type Step = 'search' | 'download' | 'check' | 'convert' | 'analyse' | 'compare';
 export type HubEvent =
   | { type: 'RunStarted'; total: number; actions: PlannedAction[] }
@@ -27,12 +29,16 @@ export type HubEvent =
   | { type: 'RunFinished'; exit_code: number; report_path: string }
   | { type: 'Message'; level: 'info' | 'warning' | 'debug'; text: string }
   | { type: 'ReadingPlaylist'; index: number; total: number; folder: string }
-  | { type: 'MovesProgress'; batch_id: number; done: number; total: number }
+  | { type: 'MovesProgress'; batch_id: number; done: number; total: number;
+      /** the same over the whole job, which may run several batches (a save: a batch per folder rename, then the files); the total is the moves asked, so it never shrinks between batches */
+      job_done: number; job_total: number;
+      /** what happened to the move just handled (the `job_done`th of the job): it moved, was skipped (changed since the list was shown, not found, name taken, ... at its turn or already at planning) or failed (the disk refused it) */
+      outcome: MoveOutcome }
   /** an AIFF batch (Same track, Upgrade all): `done` of `total` handled; `track_id`/`name` the one in work (null after the last); `batch_id` 0 for a New track / Discard list (no batch record) */
   | { type: 'BatchProgress'; batch_id: number; done: number; total: number; track_id: string | null; name: string | null;
       /** the phase's words (batches.progress_words): "Upgrading" / "3 of 5 upgraded", "Putting in better versions" / "3 of 5 put in"; empty for a list that has no batch record */
       lead: string; count: string }
-  | { type: 'ImportProgress'; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link'; done: number; total: number; unreadable: number }
+  | { type: 'ImportProgress'; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link'; done: number; total: number; unreadable: number; text: string; share: number | null }
   | { type: 'JobStarted'; job_id: string; kind: string; track_id: string | null; batch_kind: 'upgrade' | 'convert' | 'mixed' | null }
   | { type: 'JobFinished'; job_id: string; kind: string; ok: boolean; problem: ProblemKind | null; message: string;
       result: any | null; service?: PlaylistService | null }
@@ -40,9 +46,12 @@ export type HubEvent =
   | { type: 'ConsoleBusy'; running: boolean; job: string | null; kind: string | null; line: string | null; text: string | null;
       where: string | null }
   | { type: 'FileDropped'; name: string; path: string | null; readable: boolean; message: string }
+  /** `text`: what the panel says meanwhile (the engine's words); `hint_text`: its quieter line while it waits (where to sign in, how long Discjockey watches), null while it checks; `offer`: the `none` offer for the browser, what the panel offers if the sign-in ends without a login */
   | { type: 'SignInPhase'; service: 'youtube' | 'soundcloud'; phase: 'waiting' | 'checking'; browser: Browser;
-      browser_name: string }
-  | { type: 'AppUpdate'; state: AppUpdate['state']; current: string; latest: string | null; url: string | null }
+      browser_name: string; text: string; hint_text: string | null; offer: LoginOffer }
+  /** `about_text`, `link_text`, `panel_text`: the About row's state, the link's words and the panel's "Up to date" (the engine's) */
+  | { type: 'AppUpdate'; state: AppUpdate['state']; current: string; latest: string | null; url: string | null;
+      about_text: string | null; link_text: string | null; panel_text: string | null }
   /** a watched folder came or went while the window is open (a drive plugged in or ejected): `away` folders now */
   | { type: 'DrivesChanged'; away: number };
 export type EventOf<T extends HubEvent['type']> = Extract<HubEvent, { type: T }>;
@@ -66,15 +75,15 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   RunFinished: ['type', 'exit_code', 'report_path'],
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder'],
-  MovesProgress: ['type', 'batch_id', 'done', 'total'],
+  MovesProgress: ['type', 'batch_id', 'done', 'total', 'job_done', 'job_total', 'outcome'],
   BatchProgress: ['type', 'batch_id', 'done', 'total', 'track_id', 'name', 'lead', 'count'],
-  ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable'],
+  ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable', 'text', 'share'],
   JobStarted: ['type', 'job_id', 'kind', 'track_id', 'batch_kind'],
   JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service'],
   ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where'],
   FileDropped: ['type', 'name', 'path', 'readable', 'message'],
-  SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name'],
-  AppUpdate: ['type', 'state', 'current', 'latest', 'url'],
+  SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name', 'text', 'hint_text', 'offer'],
+  AppUpdate: ['type', 'state', 'current', 'latest', 'url', 'about_text', 'link_text', 'panel_text'],
   DrivesChanged: ['type', 'away'],
 };
 export const ACTION_FIELDS: readonly (keyof Action)[] = ['kind', 'track_id', 'folder', 'track', 'order', 'src',

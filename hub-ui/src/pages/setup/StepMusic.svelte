@@ -9,8 +9,9 @@
   import type { FolderCheck, SetupStatus } from '$lib/bridge/types';
   import { Button, FolderField, Hint, Segmented, StatusMark, Surface } from '$lib/components';
   import { newFolderPath, parentOf } from '$lib/musicFolder';
-  import { checkFolder, chooseFolder, isFail, useFolder } from '$lib/musicFolderFlow';
+  import { checkFolder, chooseFolder, useFolder } from '$lib/musicFolderFlow';
   import { writeBlockedReason } from '$lib/stores/hub';
+  import { stepRow } from './setupModel';
 
   let { status }: { status: SetupStatus } = $props();
 
@@ -19,15 +20,21 @@
   let parent = $state<string | null>(null);   // new: the folder Discjockey goes into (null: the suggested one)
   let picked = $state<string | null>(null);   // existing: the folder chosen
   let check = $state<FolderCheck | null>(null);
+  /** how the engine says the folder on screen until its check answers: the suggested one at first, then a dialog's pick
+   *  (existing folder) or the last check's own text (a new folder's parent changes the folder, so the text of the
+   *  last answer stays until the next one arrives) */
+  let pathText = $state<string | null>(untrack(() => status.music.suggested_text));
+  /** the folder's check could not be asked: its message is shown and Choose is the filled button (nothing to use) */
+  let checkFailed = $state(false);
   let error = $state<string | null>(null);
   let choosing = $state(false);
   let setting = $state(false);
 
-  const bound = $derived(status.music.state === 'ok');
+  const bound = $derived(status.music.ready);
   const path = $derived(mode === 'new' ? (parent ? newFolderPath(parent) : status.music.suggested) : picked);
-  const usable = $derived(!!check && check.usable && !check.problem);
   const blocked = $derived($writeBlockedReason);
   const pickFirst = $derived(mode === 'existing' && !picked);
+  const card = $derived(stepRow(status, 'music'));
 
   // what is in the folder on screen; only the newest answer counts
   let turn = 0;
@@ -36,54 +43,67 @@
     untrack(() => {
       const t = ++turn;
       check = null;
+      error = null;
+      checkFailed = false;
       if (!p || bound) return;
       void checkFolder(p).then((r) => {
         if (t !== turn) return;
-        if (isFail(r)) { error = r.message; return; }
-        check = r;
+        if (!r.ok) { error = r.message; checkFailed = true; return; }
+        const { ok: _ok, ...answer } = r;
+        pathText = answer.path_text;
+        check = answer;
       });
     });
   });
 
-  function setMode(m: Mode) { mode = m; error = null; }
+  function setMode(m: Mode) {
+    mode = m;
+    error = null;
+    if (m === 'new' && !parent) pathText = status.music.suggested_text;
+  }
   async function choose() {
     error = null;
     choosing = true;
     const start = mode === 'new' ? (parent ?? parentOf(status.music.suggested)) : picked;
     const r = await chooseFolder(start);
     choosing = false;
-    if (r === null) return;
-    if (isFail(r)) { error = r.message; return; }
-    if (mode === 'new') parent = r; else picked = r;
+    if (!r.ok) { error = r.message; return; }
+    if (r.path === null) return;
+    if (mode === 'new') parent = r.path;
+    else { picked = r.path; pathText = r.path_text; }
   }
   async function use() {
     if (!path) return;
     error = null;
     setting = true;
-    const r = await useFolder(path, { bound: false });
+    const r = await useFolder(path);
     setting = false;
-    if (isFail(r)) error = r.message;
+    if (!r.ok) error = r.message;
     // 'bound': the hub reads everything again and the page shows this step done
   }
 </script>
 
 <Surface kind="card" label="Music folder" summary="Your music, its playlist folders and the sync reports live here."
-  tone={bound ? 'good' : 'default'} data-test="music-card">
+  tone={card?.card_tone} data-test="music-card">
   {#if bound}
     <div class="col" data-test="music-done">
-      <FolderField path={status.music.path} test="music-folder" />
+      <FolderField path={status.music.path} pathText={status.music.path_text} test="music-folder" />
       <div class="line"><StatusMark tone="good" /><Hint text="Change it later in Settings → Music folder." wrap /></div>
     </div>
   {:else}
     <div class="col" data-test="music-choose" data-mode={mode}>
       <Segmented label="Music folder" value={mode} onchange={setMode} test="music-mode"
         options={[{ key: 'new', label: 'A new folder' }, { key: 'existing', label: 'A folder I already have' }]} />
-      <FolderField {path} {check} onchoose={choose} busy={choosing} disabled={!!blocked && !setting}
-        label={mode === 'new' ? 'Choose where…' : 'Choose…'} filled={pickFirst || (!!check && !usable)} test="music-folder" />
+      <FolderField {path} {pathText} {check} onchoose={choose} busy={choosing} disabled={!!blocked && !setting}
+        label={mode === 'new' ? 'Choose where…' : 'Choose…'} filled={pickFirst || checkFailed} test="music-folder" />
       {#if error}<Hint tone="problem" text={error} wrap data-test="music-error" />{/if}
       <div class="actions">
-        <Button variant={usable ? 'filled' : 'secondary'} busy={setting} disabled={!usable || !!blocked || choosing}
-          title={blocked ?? undefined} onclick={use} data-test="music-use">Use this folder</Button>
+        {#if check?.usable}
+          <Button variant="filled" busy={setting} disabled={!!blocked || choosing} title={blocked ?? undefined} onclick={use}
+            data-test="music-use">Use this folder</Button>
+        {:else}
+          <Button variant="secondary" disabled data-test="music-use">Use this folder</Button>
+        {/if}
       </div>
     </div>
   {/if}

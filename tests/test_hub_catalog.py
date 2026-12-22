@@ -34,9 +34,9 @@ BRIDGE = bridge_methods()
 EXISTING = [e for e in catalog.ENTRIES if not e.cli_first]
 
 
-def test_the_bridge_has_99_methods_and_each_has_an_entry():
+def test_the_bridge_has_100_methods_and_each_has_an_entry():
     # a dropped method (kind `dropped`) keeps its row for the command line's refusal; the bridge has none of them
-    assert len(BRIDGE) == 99
+    assert len(BRIDGE) == 100
     assert not set(BRIDGE) & catalog.DROPPED
     assert set(BRIDGE) == {e.method for e in EXISTING if e.kind != "dropped"}
 
@@ -141,7 +141,8 @@ def test_a_dict_parameters_typeddict_keys_are_mapped():
     assert catalog.typed_dict_of("list | None") is None and catalog.typed_dict_of("Scope | None") is None
     assert catalog._type_of("PlaylistOp | None") == "dict" and catalog._type_of(Scope) == "dict"
     # the bridge's TypedDict parameters: when a method gets one, its entries map its keys as "<param>.<key>"
-    assert typed_dict_parameters() == {("save_playlists", "op"), ("save_playlists", "files"), ("preview_playlist_change", "op")}
+    assert typed_dict_parameters() == {("save_playlists", "op"), ("save_playlists", "files"), ("preview_playlist_change", "op"),
+                                         ("preview_playlist_change", "files")}
     for method, pname in typed_dict_parameters():
         keys = catalog.typed_dict_keys(BRIDGE[method].parameters[pname].annotation)
         commands = [e for e in catalog.by_method(method) if e.command and not e.planned]
@@ -163,7 +164,7 @@ def test_the_words_of_an_entry_with_a_typeddict_parameter_come_at_its_place_in_t
     assert list(effective(plain)) == ["loaded_version", "files", "op", "plan_id"]
     assert effective(plain)["op"] == Arg(type="dict")
     keyless = catalog._e("preview_playlist_change", "", "R", built=True, fixed={"op.op": "add"})
-    assert list(effective(keyless)) == ["lines", "read_unread"]  # `op` is named through fixed keys alone: no word
+    assert list(effective(keyless)) == ["lines", "read_unread", "files"]  # `op` is named through fixed keys alone: no word
 
 
 def test_required_is_the_entrys_word_or_a_parameter_without_a_default():

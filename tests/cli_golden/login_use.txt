@@ -1,12 +1,14 @@
 ✓ YouTube Premium works (256 kbps).
 
-Service  youtube
-Browser  chrome
-Profile  none
-Saved    yes
+Service     youtube
+Browser     chrome
+Profile     none
+Saved       yes
+Unreadable  none
 
 Check
 Ok       yes
 Problem  none
 Kbps     256
 Message  ✓ YouTube Premium works (256 kbps).
+Tone     good

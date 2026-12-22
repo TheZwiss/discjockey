@@ -4,7 +4,7 @@
 // writes them. `Options.room`: the width the path may take when it is not the element's own (a label in a head
 // shares the line with its summary and buttons; the label itself only takes what its text needs).
 import { fitMiddle } from '$lib/format';
-import { fitPath } from './watchedFoldersModel';
+import { fitPath } from './fitPath';
 
 /** `wrapRoom`: the width the path may take on a line of its own. Given, a path that doesn't fit whole in `room` is
  *  tried against it, because its element's neighbours wrap below it when it takes that much (a head's link). */

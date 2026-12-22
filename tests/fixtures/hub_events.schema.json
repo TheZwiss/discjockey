@@ -394,13 +394,30 @@
         },
         "total": {
           "type": "integer"
+        },
+        "job_done": {
+          "type": "integer"
+        },
+        "job_total": {
+          "type": "integer"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "moved",
+            "skipped",
+            "failed"
+          ]
         }
       },
       "required": [
         "type",
         "batch_id",
         "done",
-        "total"
+        "total",
+        "job_done",
+        "job_total",
+        "outcome"
       ],
       "additionalProperties": false
     },
@@ -474,6 +491,15 @@
         },
         "unreadable": {
           "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "share": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -481,7 +507,9 @@
         "phase",
         "done",
         "total",
-        "unreadable"
+        "unreadable",
+        "text",
+        "share"
       ],
       "additionalProperties": false
     },
@@ -667,6 +695,18 @@
         },
         "browser_name": {
           "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "hint_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offer": {
+          "type": "object"
         }
       },
       "required": [
@@ -674,7 +714,10 @@
         "service",
         "phase",
         "browser",
-        "browser_name"
+        "browser_name",
+        "text",
+        "hint_text",
+        "offer"
       ],
       "additionalProperties": false
     },
@@ -701,6 +744,24 @@
             "string",
             "null"
           ]
+        },
+        "about_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "panel_text": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -708,7 +769,10 @@
         "state",
         "current",
         "latest",
-        "url"
+        "url",
+        "about_text",
+        "link_text",
+        "panel_text"
       ],
       "additionalProperties": false
     },

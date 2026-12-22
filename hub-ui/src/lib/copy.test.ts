@@ -8,6 +8,10 @@ describe('detailLine', () => {
   it('keeps what the detail adds after the headline', () => {
     expect(detailLine('Something went wrong. Try again.', 'Something went wrong')).toBe('Try again.');
   });
+  it("drops the engine's crash message's opening, which says the headline again", () => {
+    expect(detailLine('Something unexpected went wrong. Try again, and if it keeps happening, restart Discjockey.',
+      problemCopy('crashed').title)).toBe('Try again, and if it keeps happening, restart Discjockey.');
+  });
   it('shows any other message verbatim', () => {
     expect(detailLine('The playlist changed on Spotify.', 'Something went wrong')).toBe('The playlist changed on Spotify.');
     expect(detailLine(null, 'Something went wrong')).toBe('');

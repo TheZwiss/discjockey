@@ -80,20 +80,18 @@ export { tip, type TipOptions, type TipParams } from './tip';
 export { default as Toast } from './Toast.svelte';
 export { default as TrackRow } from './TrackRow.svelte';
 export { default as WriteButton } from './WriteButton.svelte';
-export { confirm } from './confirm';
+export { confirm, confirmOptions } from './confirm';
 export { envelope } from './spectrum-data';
 export { default as ContextMenu } from './ContextMenu.svelte';
 export { default as TrackHead } from './TrackHead.svelte';
 export { SEARCH_FROM, filterItems, groupSummary, setOn, visibleKeys, type ToggleItem } from './toggleModel';
 export { splitOptions, tabStop, type SegOption } from './segmentedModel';
 export { dayBar, type DayBarInput, type DaySeg } from './dayBarModel';
-export { ladderLine, ladderState, type Ladder, type RungState } from './ladderModel';
 export { AccountFlow, type AccountActions } from './accountFlow.svelte';
 export {
-  accountBlocked, accountPhase, browserMenu, mainAction, qobuzPhase, type MenuChoice, type Offer, type PanelPhase,
+  accountBlocked, accountPhase, mainAction, qobuzPhase, type Offer, type PanelPhase,
 } from './accountModel';
 export { WatchedFoldersFlow, type AddNote } from './watchedFoldersFlow.svelte';
-export { canContinue, importView, settingsLine, type ImportView } from './watchedFoldersModel';
 export {
   NONE as NO_SELECTION, click as clickSelect, drop as dropSelected, escape as escapeSelection, isSelected, keep as keepSelected,
   move as moveSelected, only as onlySelected, scopeOfSel, selectAll, selectScope, single as selectOne,

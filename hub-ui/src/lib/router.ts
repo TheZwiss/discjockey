@@ -1,6 +1,8 @@
 // Hash routes (plan 64.7). Pages get `params` and `query` as props.
 import { readable, type Readable } from 'svelte/store';
 import { NOT_IN_PLAYLIST, type Sidebar } from './bridge/types';
+// Setup's six step ids: one list, `STEPS` of setupModel (pinned by its test to the engine's `SETUP_STEPS`)
+import { isStep } from '../pages/setup/setupModel';
 
 export type Route = { name: string; params: Record<string, string>; query: URLSearchParams; path: string };
 type Pattern = { name: string; re: RegExp; keys: string[]; fixed?: Record<string, string> };
@@ -33,7 +35,6 @@ export const ROUTES: Pattern[] = [
   P('settings', '/settings/:row/:folder'),
   P('gallery', '/dev/gallery'),
 ];
-export const SETUP_STEPS = ['music', 'existing', 'tools', 'spotify', 'downloads', 'playlists'];
 /** Setup's retired steps (Qobuz and More sources became Downloads, spec settings-setup §8) → the step they are now. */
 const RETIRED_SETUP_STEPS = new Map([['qobuz', 'downloads'], ['sources', 'downloads']]);
 /** Settings' rows (`#/settings/<row>`), in the page's order. */
@@ -53,7 +54,7 @@ export function parseHash(hash: string): Route {
       try { params[k] = decodeURIComponent(m[i + 1]); } catch { params[k] = m[i + 1]; }
     });
     if (r.name === 'setup' && params.step) params.step = RETIRED_SETUP_STEPS.get(params.step) ?? params.step;
-    if (r.name === 'setup' && params.step && !SETUP_STEPS.includes(params.step)) break;
+    if (r.name === 'setup' && params.step && !isStep(params.step)) break;
     if (r.name === 'settings' && params.row && !(SETTINGS_ROWS as readonly string[]).includes(params.row)) break;
     if (r.name === 'settings' && params.folder !== undefined && params.row !== 'folders') break;
     return { name: r.name, params, query, path };
@@ -69,6 +70,10 @@ export function buildHash(pattern: string, params: Record<string, string> = {},
   for (const [k, v] of Object.entries(query)) if (v !== null && v !== undefined && v !== '') q.set(k, v);
   const qs = q.toString();
   return `#${path}${qs ? `?${qs}` : ''}`;
+}
+/** Download limits for one service (an account state with `href_kind` `limits` links here): `#/limits/youtube`. */
+export function limitsRoute(service: string): string {
+  return buildHash('/limits/:service', { service });
 }
 /** href('/todo?filter=weak') → '#/todo?filter=weak' */
 export function href(path: string): string {

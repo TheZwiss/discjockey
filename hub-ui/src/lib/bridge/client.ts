@@ -4,7 +4,7 @@ import type {
   Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
-  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
+  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
   AiffPlanAnswer, PreviewAnswer, DownloadsViewAnswer, MusicFolderSet, MusicFolderAnswer,
 } from './types';
 import { CONTRACT_METHODS } from './contract';
@@ -31,6 +31,7 @@ export interface Bridge {
   undo_preview(batch_id: number): Promise<Res<UndoPreview>>;
   // watched folders and the import (library stage 4)
   watched_folders(): Promise<Res<WatchedFolders>>;
+  import_status(): Promise<Res<ImportStatus>>;
   check_import_folder(path: string): Promise<Res<ImportFolderCheck>>;
   removal_preview(folder_id: number): Promise<Res<RemovalPreview>>;
   /** What Download again (`download_again`) or Don't want it (`dont_want`) would do for songs whose file is missing
@@ -63,8 +64,10 @@ export interface Bridge {
   preview(track_id: string, candidate: Candidate): Promise<Res<PreviewAnswer>>;
   add_playlist(url: string, lines?: PlaylistLine[] | null): Promise<Res<AddedPlaylist>>;
   /** The window sends its lines and `read_unread` true (a switched-on line not read yet is read once); `lines` null is the
-   *  file's own lines, `op` one change to them: the command line's ways, which read nothing without `read_unread` */
-  preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean): Promise<Res<ChangePreview>>;
+   *  file's own lines, `op` one change to them: the command line's ways, which read nothing without `read_unread`.
+   *  `files` is the save question's answer (`SaveFiles`: the folder renames and file moves the save would do); with it
+   *  the answer's tidy part carries the save's file count (`ChangePreviewTidy.count_text`, `headline`) */
+  preview_playlist_change(lines: PlaylistLine[] | null, op?: PlaylistOp | null, read_unread?: boolean, files?: SaveFiles | null): Promise<Res<ChangePreview>>;
   // write jobs (outcome = JobFinished with the same job_id)
   /** the window always sends its ticks; `how_many` (5, 10, 25, 50, `fits`, `all` or a number) is the command line's
    *  other way to choose, in place of `selected` */
@@ -166,7 +169,7 @@ export interface Bridge {
   qobuz_check_login(): Promise<JobStart>;
   spotify_sign_out(): Promise<JobStart>;
   // the music folder
-  pick_folder(start?: string | null): Promise<Res<{ path: string | null }>>;
+  pick_folder(start?: string | null): Promise<Res<{ path: string | null; path_text: string | null }>>;
   check_music_folder(path: string): Promise<Res<FolderCheck>>;
   set_music_folder(path: string): Promise<Res<MusicFolderSet>>;
   retry_music_folder(): Promise<Res<MusicFolderAnswer>>;

@@ -7,10 +7,11 @@
   // follow the list and take the growing part, the list then keeping its rows' height (one grow group per Panel). The
   // foot holds the panel's one filled button: Continue import while files wait and nothing imports, else
   // Add folder…, and under the buttons why they are off while another change runs. The page owns the flow, so the row's line follows the import while another row is open.
-  import { Hint, ImportCard, ProblemCard, UnreadableList, WatchedFolderList, WriteButton, canContinue, importView,
+  import { Hint, ImportCard, ProblemCard, UnreadableList, WatchedFolderList, WriteButton,
     type WatchedFoldersFlow } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { go, settingsFolderHref } from '$lib/router';
+  import { importCardView } from '$lib/components/importCardModel';
   import { hub, writeBlockedReason } from '$lib/stores/hub';
   import CrateSwitches from './CrateSwitches.svelte';
   import { pickedFolder } from './cratesModel';
@@ -19,8 +20,9 @@
 
   const picked = $derived(pickedFolder(flow.data?.folders, folder));
 
-  const view = $derived(importView($hub.job, flow.data));
-  const offerContinue = $derived(canContinue($hub.job, flow.data));
+  const status = $derived(flow.status);
+  // the card's own rule: not while this window's own import has started and no read says so yet
+  const canContinue = $derived(!!status && importCardView(status, $hub.job).continueOffered);
   const blocked = $derived($writeBlockedReason);
 </script>
 
@@ -29,8 +31,8 @@
   {#if flow.error}
     <ProblemCard kind={flow.error.kind} message={flow.error.message} onretry={() => void flow.load()} />
   {/if}
-  {#if view}
-    <ImportCard {view} onstop={() => void flow.stop()} test="folders-import" />
+  {#if status && status.state !== 'idle'}
+    <ImportCard {status} job={$hub.job} onstop={() => void flow.stop()} test="folders-import" />
   {/if}
 {/snippet}
 
@@ -42,7 +44,7 @@
 {/snippet}
 
 {#snippet after()}
-  <UnreadableList files={flow.data?.unreadable ?? []} folders={flow.data?.folders ?? []} test="folders-unreadable" />
+  <UnreadableList files={flow.data?.unreadable ?? []} label={flow.data?.unreadable_text ?? null} test="folders-unreadable" />
   {#if flow.note}
     <div class="note" data-test="folders-note" data-tone={flow.note.tone}>
       {#each flow.note.lines as line (line)}<Hint text={line} tone={flow.note.tone === 'problem' ? 'problem' : 'muted'} wrap />{/each}
@@ -51,7 +53,7 @@
 {/snippet}
 
 {#snippet foot()}
-  {#if offerContinue}
+  {#if canContinue}
     <WriteButton wide busy={flow.adding} onclick={() => void flow.add()} data-test="folders-add">Add folder…</WriteButton>
     <WriteButton variant="filled" wide busy={flow.starting} onclick={() => void flow.continueImport()}
       data-test="folders-continue">Continue import</WriteButton>
@@ -64,8 +66,8 @@
   {#if blocked && !flow.adding}<Hint text={blocked} data-test="folders-why" />{/if}
 {/snippet}
 
-<Panel head={flow.error || view ? head : undefined} {fill}
-  after={flow.data?.unreadable.length || flow.note ? after : undefined} {foot} />
+<Panel head={flow.error || (status && status.state !== 'idle') ? head : undefined} {fill}
+  after={flow.data?.unreadable_text || flow.note ? after : undefined} {foot} />
 
 <style>
   .note { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
