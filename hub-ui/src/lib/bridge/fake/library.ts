@@ -3,7 +3,7 @@
 // engine keeps: files with a path, the playlists' read records (here derived from each song's `playlists`), the
 // Favourites and the user's crate switches. Words and rules are the engine's; a rule that changes there changes here.
 import type {
-  Crate, Favourite, FolderRef, FolderState, Library, LibraryEmptyKind, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
+  Crate, Favourite, FavouritesEdited, FolderRef, FolderState, Library, LibraryEmptyKind, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
   PlaylistRow, PreviewAction, Quality, Sidebar, TodoGroupKey, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
@@ -374,6 +374,66 @@ export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): 
     not_in_playlist: files.filter((t) => !t.in_playlists).length, limits_warning, limits_warning_text: limitsSignal(limits_warning),
     favourites: [...new Set(s.favourites)].filter((k) => targets.has(k)).map((key) => ({ key, ...targets.get(key)! })),
     playlists, watched, library_folders };
+}
+
+// words.FAVOURITE_*: the refusals of `edit_favourites`
+export const FAVOURITE_OP = 'Say add, remove or move; remove takes no place (--to N).';
+export const FAVOURITE_MOVE_ONE = 'Move one favourite at a time: name one playlist or folder, and --to N.';
+export const FAVOURITE_TO = '--to counts from 1, the first favourite.';
+const notAPlace = (name: string): string =>
+  `${name} can't be a favourite: a favourite is a playlist, a Library folder that no playlist uses, a watched folder or a folder inside one.`;
+const notStored = (name: string): string => `${name} is not one of your favourites.`;
+const favouriteAway = (name: string): string =>
+  `${name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is away), so it has no place to move to. \`library favourites remove\` takes it out.`;
+
+/** A favourite list operation refused: `unknown_id` (bad_args) or `refused`, with the engine's words. */
+export type FavouriteRefusal = { refusal: 'unknown_id' | 'refused'; message: string };
+
+/** A favourite's name as the refusals say it (api._scope_namer): the playlist's folder name, else the folder's last part. */
+export function favouriteName(playlists: readonly { folder: string; link: string }[], key: string): string {
+  const playlist = playlists.find((p) => `playlist:${playlistRef(p.link)}` === key);
+  if (playlist) return playlist.folder;
+  return (key.startsWith('folder:') && key.slice('folder:'.length).replace(/\/+$/, '').split('/').pop()) || key;
+}
+
+/** api.HubApi._favourite_placed: `stored` with `key` (in it or not) at place `to`, counted among the favourites the
+ *  Library lists, past the end being the last; and that place. The keys that are gone keep their places. */
+function favouritePlaced(stored: readonly string[], key: string, to: number, resolving: ReadonlySet<string>): [string[], number] {
+  const others = stored.filter((k) => k !== key);
+  const listed = others.filter((k) => resolving.has(k));
+  const place = Math.min(to, listed.length + 1);
+  if (stored.includes(key) && stored.filter((k) => resolving.has(k)).indexOf(key) + 1 === place) return [[...stored], place];
+  const at = place <= listed.length ? others.indexOf(listed[place - 1]) : listed.length ? others.indexOf(listed[listed.length - 1]) + 1 : others.length;
+  return [[...others.slice(0, at), key, ...others.slice(at)], place];
+}
+
+/** api.HubApi._favourites_edited: `add` (with `to`: one key put at that place), `remove` and `move` on the `stored` list,
+ *  `keys` without repeats: `[the new list, the keys changed, the keys that were so already, the place]`. `resolving`:
+ *  the keys that exist right now; `name` and `playlistOf` (the playlist whose Library folder a key is) word a refusal. */
+export function editedFavourites(op: FavouritesEdited['op'], stored: readonly string[], keys: readonly string[], to: number | null,
+  resolving: ReadonlySet<string> | readonly string[], name: (key: string) => string = (k) => k,
+  playlistOf: (key: string) => string | null = () => null,
+): [string[], string[], string[], number | null] | FavouriteRefusal {
+  const there = new Set(resolving);
+  if (op === 'remove') {
+    const taken = keys.filter((k) => stored.includes(k));
+    return [stored.filter((k) => !taken.includes(k)), taken, keys.filter((k) => !stored.includes(k)), null];
+  }
+  if (op === 'add') {
+    const fresh = keys.filter((k) => !stored.includes(k));
+    const bad = fresh.find((k) => !there.has(k));
+    if (bad !== undefined) {
+      const playlist = playlistOf(bad);
+      return { refusal: 'unknown_id', message: notAPlace(name(bad)) + (playlist === null ? '' : ` Say playlist:${playlist} for it.`) };
+    }
+    if (to === null) return [[...stored, ...fresh], fresh, keys.filter((k) => stored.includes(k)), null];
+  }
+  const key = keys[0];
+  if (op === 'move' && !stored.includes(key)) return { refusal: 'unknown_id', message: notStored(name(key)) };
+  if (!there.has(key)) return { refusal: 'refused', message: favouriteAway(name(key)) };
+  const [next, place] = favouritePlaced(stored, key, to!, there);
+  const same = next.length === stored.length && next.every((k, i) => k === stored[i]);
+  return [next, same ? [] : [key], same ? [key] : [], place];
 }
 
 /** db.set_favourites: the request replaces the list, but a stored key that is absent from it and whose target is

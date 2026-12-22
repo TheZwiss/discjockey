@@ -4,7 +4,7 @@ import type {
   Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
-  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesSaved, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
+  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesSaved, FavouritesEdited, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
   AiffPlanAnswer, PreviewAnswer, DownloadsViewAnswer, MusicFolderSet, MusicFolderAnswer,
 } from './types';
 import { CONTRACT_METHODS } from './contract';
@@ -44,6 +44,9 @@ export interface Bridge {
   // Favourites and crate switches: brief saves in library.db, no job and no engine lock (D15); `busy` when a running
   // job's write holds the file for too long
   set_favourites(keys: string[]): Promise<Res<FavouritesSaved>>;
+  /** the engine's list operations on the stored Favourites: `to` (a place among the listed favourites, from 1) for `move`,
+   *  optional for `add` (one key then); a stored key that is gone keeps its place */
+  edit_favourites(op: FavouritesEdited['op'], keys: string[], to?: number | null): Promise<Res<FavouritesEdited>>;
   set_crate_shown(path: string, shown: boolean | null): Promise<Res<CrateSaved>>;
   /** several crates in one save (Settings' All / None): all or none; every path must be a crate of a watched folder */
   set_crates_shown(paths: string[], shown: boolean | null): Promise<Res<CratesSaved>>;

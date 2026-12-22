@@ -3,7 +3,7 @@
 The library is the hub fixture's two playlists (Hard_Bounce, Powertrance) plus a watched import folder `Crate/` under
 `tmp_path` with `House/` and `Techno/` holding a file each (the import's readers faked); the favourites stored first
 are Powertrance's and Hard_Bounce's playlist keys, so every example answers `ok` (add says "Already", move moves,
-remove removes). The tests of the engine (`CliApi.edit_favourites`, its resolvers) come first, the command line's
+remove removes). The tests of the engine (`HubApi.edit_favourites`, its resolvers) come first, the command line's
 end to end after them. The window's own saves are pinned by tests/test_hub_api_write.py."""
 from __future__ import annotations
 
@@ -133,6 +133,42 @@ def test_a_move_to_the_place_a_favourite_has_already_writes_nothing(lib, api, mo
             True, [], [key], min(to, 2), 2)
 
 
+# --- edit_favourites: add at a place ---
+
+def test_add_with_a_place_puts_a_new_or_stored_key_there_in_one_save(lib, api):
+    paths, rows = lib
+    power, bounce = rows["Powertrance"], rows["Hard_Bounce"]
+    house = f"folder:{paths.root.parent}/Crate/House"
+    gone = "folder:/Volumes/Away/Old"
+    stored(paths, [power, gone, bounce])
+    new = edit(api, "add", house, to=2)  # before the favourite now at place 2
+    assert (new["changed"], new["unchanged"], new["place"], new["total"]) == ([house], [], 2, 3)
+    assert stored(paths) == [power, gone, house, bounce] == new["favourites"]
+    moved = edit(api, "add", bounce, to=1)  # a key that is stored already moves there
+    assert (moved["changed"], moved["place"]) == ([bounce], 1) and stored(paths) == [bounce, power, gone, house]
+    last = edit(api, "add", bounce, to=99)
+    assert (last["changed"], last["place"]) == ([bounce], 3) and stored(paths) == [power, gone, house, bounce]
+
+
+def test_add_to_the_place_a_favourite_has_already_writes_nothing(lib, api, monkeypatch):
+    paths, rows = lib
+    power, bounce = rows["Powertrance"], rows["Hard_Bounce"]
+    stored(paths, [power, bounce])
+    monkeypatch.setattr(db, "set_favourites", lambda *a, **k: pytest.fail("an unchanged list was written"))
+    answer = edit(api, "add", bounce, to=5)
+    assert (answer["ok"], answer["changed"], answer["unchanged"], answer["place"]) == (True, [], [bounce], 2)
+    assert said(api, "edit_favourites", answer) == "Hard_Bounce is favourite 2 of 2 already. Nothing was changed."
+
+
+def test_add_with_a_place_when_no_other_favourite_is_listed_puts_it_after_the_gone_ones(lib, api):
+    paths, rows = lib
+    gone = "folder:/Volumes/Away/Old"
+    stored(paths, [gone])
+    answer = edit(api, "add", rows["Powertrance"], to=1)
+    assert (answer["place"], answer["total"]) == (1, 1) and stored(paths) == [gone, rows["Powertrance"]]
+    assert said(api, "edit_favourites", answer) == "Powertrance is now favourite 1 of 1."
+
+
 def test_every_refusal_of_a_favourites_edit_has_its_words_and_reason(lib, api):
     paths, rows = lib
     power, bounce = rows["Powertrance"], rows["Hard_Bounce"]
@@ -144,7 +180,12 @@ def test_every_refusal_of_a_favourites_edit_has_its_words_and_reason(lib, api):
         assert stored(paths) == before
 
     refused(edit(api, "swap", power), "bad_args", "usage", engine_words.FAVOURITE_OP)
-    refused(edit(api, "add", power, to=1), "bad_args", "usage", engine_words.FAVOURITE_OP)
+    refused(edit(api, "add", power, bounce, to=1), "bad_args", "usage", engine_words.FAVOURITE_MOVE_ONE)
+    refused(edit(api, "add", power, to=0), "bad_args", "usage", engine_words.FAVOURITE_TO)
+    refused(edit(api, "add", "folder:Library/Nope", to=1), "bad_args", "unknown_id",
+            engine_words.FAVOURITE_NOT_A_PLACE.format(name="Nope"))
+    refused(edit(api, "add", "folder:/Volumes/Away/Old", to=1), "refused", "refused",
+            engine_words.FAVOURITE_AWAY.format(name="Old"))
     refused(edit(api, "remove", power, to=1), "bad_args", "usage", engine_words.FAVOURITE_OP)
     refused(edit(api, "move", power, bounce, to=1), "bad_args", "usage", engine_words.FAVOURITE_MOVE_ONE)
     refused(edit(api, "move", power), "bad_args", "usage", engine_words.FAVOURITE_TO)
@@ -282,6 +323,7 @@ def test_a_favourites_edit_says_what_it_changed_then_what_was_so_already(lib, ap
     assert said(api, "edit_favourites", edit(api, "remove", house, rows["Hard_Bounce"], "folder:Library/Nope")) == (
         "Removed from your favourites: House, Hard_Bounce. Not in your favourites: Nope.")
     assert said(api, "edit_favourites", edit(api, "remove", house)) == "Not in your favourites: House. Nothing was changed."
+    assert said(api, "edit_favourites", edit(api, "add", house, to=1)) == "House is now favourite 1 of 2."
 
 
 def test_the_windows_whole_list_save_says_the_list_in_order(lib, api):
@@ -339,6 +381,8 @@ def test_favourites_are_edited_from_the_command_line_in_the_engines_words(lib, c
     assert (code, env["message"], env["data"]["place"], env["data"]["total"]) == (OK, "House is now favourite 1 of 3.", 1, 3)
     code, env = run_json(["library", "favourites", "move", house, "--to", "1"], capsys)
     assert (code, env["message"]) == (OK, "House is favourite 1 of 3 already. Nothing was changed.")
+    code, env = run_json(["library", "favourites", "add", house, "--to", "2"], capsys)
+    assert (code, env["message"], env["data"]["place"]) == (OK, "House is now favourite 2 of 3.", 2)
     code, env = run_json(["library", "favourites", "remove", "House", "Powertrance"], capsys)
     assert code == BAD_ARGS and env["reason"] == "unknown_id"  # a bare word is a playlist's name, never a folder's
     code, env = run_json(["library", "favourites", "remove", house, "playlist:powertrance"], capsys)

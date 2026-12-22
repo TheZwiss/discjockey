@@ -519,7 +519,7 @@ FAVOURITE_TO = "--to counts from 1, the first favourite."
 FAVOURITE_NOT_STORED = "{name} is not one of your favourites."
 FAVOURITE_AWAY = ("{name} isn't there right now (a playlist taken out of playlists.txt, or a folder on a drive that is "
                   "away), so it has no place to move to. `library favourites remove` takes it out.")
-FAVOURITE_OP = "Say add, remove or move; only move takes a place (--to N)."
+FAVOURITE_OP = "Say add, remove or move; remove takes no place (--to N)."
 FAVOURITES_ADDED = "Added to your favourites: {names}."
 FAVOURITES_ALREADY = "Already in your favourites: {names}."
 FAVOURITES_REMOVED = "Removed from your favourites: {names}."

@@ -41,5 +41,15 @@
   {"id": "nav_signal_one", "fn": "todo_signal", "args": [1], "expect": "1 to look at"},
   {"id": "nav_signal_none", "fn": "todo_signal", "args": [0], "expect": null},
   {"id": "nav_signal_limits", "fn": "limits_signal", "args": [true], "expect": "a warning sign to look at, or a service paused today"},
-  {"id": "nav_signal_limits_none", "fn": "limits_signal", "args": [false], "expect": null}
+  {"id": "nav_signal_limits_none", "fn": "limits_signal", "args": [false], "expect": null},
+  {"id": "favourites_edit_add", "fn": "favourites_edit", "args": ["add", ["playlist:a"], ["playlist:b", "playlist:a"], null, ["playlist:a", "playlist:b"]], "expect": [["playlist:a", "playlist:b"], ["playlist:b"], ["playlist:a"], null]},
+  {"id": "favourites_edit_add_at", "fn": "favourites_edit", "args": ["add", ["playlist:a", "playlist:b"], ["playlist:c"], 2, ["playlist:a", "playlist:b", "playlist:c"]], "expect": [["playlist:a", "playlist:c", "playlist:b"], ["playlist:c"], [], 2]},
+  {"id": "favourites_edit_add_stored_at", "fn": "favourites_edit", "args": ["add", ["playlist:a", "playlist:b", "playlist:c"], ["playlist:a"], 3, ["playlist:a", "playlist:b", "playlist:c"]], "expect": [["playlist:b", "playlist:c", "playlist:a"], ["playlist:a"], [], 3]},
+  {"id": "favourites_edit_add_stored_at_its_place", "fn": "favourites_edit", "args": ["add", ["playlist:a", "folder:/Volumes/Away/Old", "playlist:b"], ["playlist:b"], 2, ["playlist:a", "playlist:b"]], "expect": [["playlist:a", "folder:/Volumes/Away/Old", "playlist:b"], [], ["playlist:b"], 2]},
+  {"id": "favourites_edit_add_at_with_nothing_else_listed", "fn": "favourites_edit", "args": ["add", ["folder:/Volumes/Away/Old"], ["playlist:a"], 1, ["playlist:a"]], "expect": [["folder:/Volumes/Away/Old", "playlist:a"], ["playlist:a"], [], 1]},
+  {"id": "favourites_edit_remove", "fn": "favourites_edit", "args": ["remove", ["playlist:a", "folder:/Volumes/Away/Old", "playlist:b"], ["folder:/Volumes/Away/Old", "playlist:c"], null, ["playlist:a", "playlist:b"]], "expect": [["playlist:a", "playlist:b"], ["folder:/Volumes/Away/Old"], ["playlist:c"], null]},
+  {"id": "favourites_edit_move_up", "fn": "favourites_edit", "args": ["move", ["playlist:a", "playlist:b", "playlist:c"], ["playlist:c"], 2, ["playlist:a", "playlist:b", "playlist:c"]], "expect": [["playlist:a", "playlist:c", "playlist:b"], ["playlist:c"], [], 2]},
+  {"id": "favourites_edit_move_down", "fn": "favourites_edit", "args": ["move", ["playlist:a", "playlist:b", "playlist:c"], ["playlist:a"], 2, ["playlist:a", "playlist:b", "playlist:c"]], "expect": [["playlist:b", "playlist:a", "playlist:c"], ["playlist:a"], [], 2]},
+  {"id": "favourites_edit_past_end", "fn": "favourites_edit", "args": ["move", ["playlist:a", "playlist:b", "playlist:c"], ["playlist:a"], 99, ["playlist:a", "playlist:b", "playlist:c"]], "expect": [["playlist:b", "playlist:c", "playlist:a"], ["playlist:a"], [], 3]},
+  {"id": "favourites_edit_around_gone", "fn": "favourites_edit", "args": ["move", ["playlist:a", "folder:/Volumes/Away/Old", "playlist:b", "playlist:c"], ["playlist:c"], 2, ["playlist:a", "playlist:b", "playlist:c"]], "expect": [["playlist:a", "folder:/Volumes/Away/Old", "playlist:c", "playlist:b"], ["playlist:c"], [], 2]}
 ]}

@@ -114,7 +114,7 @@ NEEDS_FULL_PATH = "Give the full path of the file: it starts with /. {path} is n
 NO_PATH = "A bought file needs the path of the file."
 CLIENT_ID = re.compile(r"[0-9a-fA-F]{32}")
 NO_FOLDER = "That folder isn't one of the watched folders."
-FAVOURITE_OPS = ("add", "remove", "move")  # `CliApi.edit_favourites`
+FAVOURITE_OPS = ("add", "remove", "move")  # `HubApi.edit_favourites`
 FAVOURITE_KEYS = ("playlist:", "folder:")  # what a Favourite's key starts with (plan library stage 5, D3)
 ONE_READ_SERVICES = ("soundcloud", "youtube_music")  # a pasted link: their fetch also gives the page facts (want_info)
 BAD_FAVOURITES = "That list of favourites isn't one Discjockey can keep."
@@ -136,7 +136,7 @@ LIBRARY_METHODS = frozenset((
     "rekordbox_checked", "upgrade", "upgrade_all", "undo_upgrade", "batch_resume", "batch_undo", "aiff_plan", "convert",
     "rename", "make_aiff", "rescan_library", "show_in_finder", "reveal", "open_report",
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
-    "watched_folders", "import_status", "set_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
+    "watched_folders", "import_status", "set_favourites", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash",
 ))
@@ -148,8 +148,7 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
                                  "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
                                  "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
-                                 "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash",
-                                 "edit_favourites"))  # `settings_view` needs none
+                                 "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash"))  # `settings_view` needs none
 TOOL_JOBS = ("update_tools", "rollback_tools")  # the support-only jobs of `HubApi._support_job`: one at a time per support folder
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
@@ -1739,6 +1738,92 @@ class HubApi:
 
         self._brief_write(save)
         return {"favourites": stored}
+
+    @bridge
+    def edit_favourites(self, op: str, keys: list[str], to: int | None = None) -> dict:
+        """Edits the Favourites list itself (the engine's list operations, D26; `library favourites add|remove|move`, and
+        the window's `set_favourites` replaces the whole list). A brief save, not a job: the list is read and written in
+        one save. `add` appends the keys not stored yet (one that is stored already, even one whose place is gone right
+        now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args` and nothing is saved), and
+        with `to` puts one key at that place instead, stored already or not; `remove` takes the stored ones out (a gone
+        one too); `move` puts one stored key at place `to`. A place counts among the favourites the Library lists (stored
+        and there right now), from 1, past the end being the last; the keys that are gone keep their places. A list that
+        comes out as it was is not written. Answers `FavouritesEdited`."""
+        if op not in FAVOURITE_OPS or (to is not None and op == "remove"):
+            raise BadId("usage", engine_words.FAVOURITE_OP)
+        if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
+            raise ValueError(BAD_FAVOURITES)
+        if op == "move" or to is not None:
+            if len(keys) != 1:
+                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE)
+            if isinstance(to, bool) or not isinstance(to, int) or to < 1:
+                raise BadId("usage", engine_words.FAVOURITE_TO)
+        if not self._paths.db_file.exists():
+            raise OpProblem(NO_RECORDS, "refused")
+        resolving = self._sidebar_targets()[0]
+        name = self._scope_namer()
+        rows = [r for r in self._listed_rows() if r.ref]
+
+        def playlist_of(key: str) -> str | None:
+            """The playlist whose folder `key` is (a favourite is that playlist, never its folder)."""
+            return next((r.folder for r in rows if fold(key) == fold(f"folder:Library/{r.folder}")), None)
+        answer: dict = {}
+
+        def save(conn):
+            stored = db.favourites(conn)
+            new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
+                                                                    resolving, name, playlist_of)
+            if new != stored:
+                db.set_favourites(conn, new)
+            answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
+                           "total": sum(1 for k in new if k in resolving)})
+
+        self._brief_write(save)
+        return answer
+
+    @staticmethod
+    def _favourites_edited(op: str, stored: list[str], keys: list[str], to: int | None, resolving: Collection[str],
+                           name: Callable[[str], str], playlist_of: Callable[[str], str | None],
+                           ) -> tuple[list[str], list[str], list[str], int | None]:
+        """`edit_favourites`' list operations on the `stored` list (`keys` without repeats): `(the new list, the keys
+        changed, the keys that were so already, the place `to` gave the one key among the listed favourites)`; raises the
+        refusals of `edit_favourites`, before anything is written."""
+        if op == "remove":
+            taken = [k for k in keys if k in stored]
+            return [k for k in stored if k not in taken], taken, [k for k in keys if k not in stored], None
+        if op == "add":
+            fresh = [k for k in keys if k not in stored]
+            for key in fresh:
+                if key not in resolving:
+                    words = engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key))
+                    if (playlist := playlist_of(key)) is not None:
+                        words += engine_words.FAVOURITE_SAY_PLAYLIST.format(playlist=playlist)
+                    raise BadId("unknown_id", words)
+            if to is None:
+                return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
+        key = keys[0]
+        if op == "move" and key not in stored:
+            raise BadId("unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name=name(key)))
+        if key not in resolving:
+            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused")
+        new, place = HubApi._favourite_placed(stored, key, to, resolving)
+        return new, [key] if new != stored else [], [] if new != stored else [key], place
+
+    @staticmethod
+    def _favourite_placed(stored: list[str], key: str, to: int, resolving: Collection[str]) -> tuple[list[str], int]:
+        """`stored` with `key` (in it or not) at place `to`, counted among the favourites the Library lists, past the end
+        being the last; and that place. The keys that are gone keep their places; the list comes back as it was when the
+        key stands there already."""
+        others = [k for k in stored if k != key]
+        listed = [k for k in others if k in resolving]  # the favourites the Library lists, without this one
+        place = min(to, len(listed) + 1)
+        if key in stored and [k for k in stored if k in resolving].index(key) + 1 == place:
+            return stored, place
+        if place <= len(listed):
+            at = others.index(listed[place - 1])
+        else:
+            at = others.index(listed[-1]) + 1 if listed else len(others)
+        return [*others[:at], key, *others[at:]], place
 
     def _sidebar_targets(self) -> tuple[set[str], set[str]]:
         """(the Favourites keys that exist right now, the crates' paths): `views.sidebar_targets` for the library as it
@@ -4718,7 +4803,7 @@ class HubApi:
         name = self._scope_namer()
         changed, unchanged = ([", ".join(name(k) for k in result[part]) for part in ("changed", "unchanged")])
         sentences = []
-        if result["op"] == "move":
+        if result["place"] is not None:  # `move`, and `add --to`
             if result["changed"]:
                 sentences.append(engine_words.FAVOURITE_MOVED.format(name=changed, place=result["place"], total=result["total"]))
             if result["unchanged"]:
@@ -5905,79 +5990,6 @@ class CliApi(HubApi):
             if stale:
                 return [{"run": "library scan", "why": SCAN_OLDER if planned else SCAN_OLDER_ANSWER}]
         return []
-
-    @cli_first
-    def edit_favourites(self, op: str, keys: list[str], to: int | None = None) -> dict:
-        """`library favourites add|remove|move`: edits the Favourites list itself (the engine's list operations, D26;
-        the window's `set_favourites` replaces the whole list). A brief save, not a job: the list is read and written in
-        one save. `add` appends the keys not stored yet (one that is stored already, even one whose place is gone right
-        now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args` and nothing is saved),
-        `remove` takes the stored ones out (a gone one too), `move` puts one stored key at place `to`, counted among the
-        favourites the Library lists (stored and there right now), past the end being the last place; the keys that are
-        gone keep their places. A list that comes out as it was is not written. Answers `FavouritesEdited`."""
-        if op not in FAVOURITE_OPS or (to is not None and op != "move"):
-            raise BadId("usage", engine_words.FAVOURITE_OP)
-        if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
-            raise ValueError(BAD_FAVOURITES)
-        if op == "move":
-            if len(keys) != 1:
-                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE)
-            if isinstance(to, bool) or not isinstance(to, int) or to < 1:
-                raise BadId("usage", engine_words.FAVOURITE_TO)
-        if not self._paths.db_file.exists():
-            raise OpProblem(NO_RECORDS, "refused")
-        resolving = self._sidebar_targets()[0]
-        name = self._scope_namer()
-        rows = [r for r in self._listed_rows() if r.ref]
-
-        def playlist_of(key: str) -> str | None:
-            """The playlist whose folder `key` is (a favourite is that playlist, never its folder)."""
-            return next((r.folder for r in rows if fold(key) == fold(f"folder:Library/{r.folder}")), None)
-        answer: dict = {}
-
-        def save(conn):
-            stored = db.favourites(conn)
-            new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
-                                                                    resolving, name, playlist_of)
-            if new != stored:
-                db.set_favourites(conn, new)
-            answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
-                           "total": sum(1 for k in new if k in resolving)})
-
-        self._brief_write(save)
-        return answer
-
-    @staticmethod
-    def _favourites_edited(op: str, stored: list[str], keys: list[str], to: int | None, resolving: Collection[str],
-                           name: Callable[[str], str], playlist_of: Callable[[str], str | None],
-                           ) -> tuple[list[str], list[str], list[str], int | None]:
-        """`edit_favourites`' list operations on the `stored` list (`keys` without repeats): `(the new list, the keys
-        changed, the keys that were so already, the moved key's place among the listed favourites)`; raises the
-        refusals of `edit_favourites`, before anything is written."""
-        if op == "add":
-            fresh = [k for k in keys if k not in stored]
-            for key in fresh:
-                if key not in resolving:
-                    words = engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key))
-                    if (playlist := playlist_of(key)) is not None:
-                        words += engine_words.FAVOURITE_SAY_PLAYLIST.format(playlist=playlist)
-                    raise BadId("unknown_id", words)
-            return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
-        if op == "remove":
-            taken = [k for k in keys if k in stored]
-            return [k for k in stored if k not in taken], taken, [k for k in keys if k not in stored], None
-        key = keys[0]
-        if key not in stored:
-            raise BadId("unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name=name(key)))
-        if key not in resolving:
-            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused")
-        others = [k for k in stored if k != key]
-        listed = [k for k in others if k in resolving]  # the favourites the Library lists, without this one
-        place = min(to, len(listed) + 1)
-        if [k for k in stored if k in resolving].index(key) + 1 == place:
-            return stored, [], [key], place
-        at = others.index(listed[place - 1]) if place <= len(listed) else others.index(listed[-1]) + 1
-        return [*others[:at], key, *others[at:]], [key], [], place
 
     @cli_first
     def resolve(self, kind: str, values: list[str], song: str | None = None) -> dict:

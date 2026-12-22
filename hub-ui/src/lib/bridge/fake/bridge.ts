@@ -3,7 +3,7 @@ import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
   BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
-  AccountCheck, Browser, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
+  AccountCheck, Browser, FavouritesEdited, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -212,9 +212,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     emitRaw(e);
   };
   /** The engine's answer for a word only the command line sends (api.py: `kind` and `outcome` `bad_args`, `reason` `usage`):
-   *  a `CliFail`. The window's `Res` has no `bad_args` kind (it never sends one), so it is typed as the `Fail` it stands for. */
-  const badArgs = (message: string): Fail => {
-    const answer: CliFail = { ok: false, kind: 'bad_args', message, outcome: 'bad_args', reason: 'usage' };
+   *  a `CliFail`. The window's `Res` has no `bad_args` kind (it never sends one), so it is typed as the `Fail` it stands for.
+   *  `reason` `unknown_id`: a word that names nothing. */
+  const badArgs = (message: string, reason: 'usage' | 'unknown_id' = 'usage'): Fail => {
+    const answer: CliFail = { ok: false, kind: 'bad_args', message, outcome: 'bad_args', reason };
     return answer as unknown as Fail;
   };
   /** `bad_args`, reason `unknown_id`: a job the registry has no folder for (a `CliFail`, as `badArgs`) */
@@ -1398,6 +1399,24 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const resolving = new Set(sidebarOf({ ...s, favourites: [...s.favourites, ...keys] }, 0, false).favourites.map((f) => f.key));
       s.favourites = mergedFavourites(s.favourites, keys, resolving);
       return ok({ favourites: [...s.favourites] });
+    },
+    async edit_favourites(op: FavouritesEdited['op'], keys: string[], to: number | null = null) {
+      if (!['add', 'remove', 'move'].includes(op) || (to !== null && op === 'remove')) return badArgs(FAVOURITE_OP);
+      if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string' && /^(playlist|folder):/.test(k))) {
+        return fail('refused', BAD_FAVOURITES);
+      }
+      if (op === 'move' || to !== null) {
+        if (keys.length !== 1) return badArgs(FAVOURITE_MOVE_ONE);
+        if (to === null || !Number.isInteger(to) || to < 1) return badArgs(FAVOURITE_TO);
+      }
+      if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
+      const resolving = new Set(sidebarOf({ ...s, favourites: [...s.favourites, ...keys] }, 0, false).favourites.map((f) => f.key));
+      const edited = editedFavourites(op, s.favourites, [...new Set(keys)], to, resolving,
+        (key) => favouriteName(s.playlists, key), (key) => s.playlists.find((p) => fold(`folder:Library/${p.folder}`) === fold(key))?.folder ?? null);
+      if ('refusal' in edited) return edited.refusal === 'refused' ? fail('refused', edited.message) : badArgs(edited.message, 'unknown_id');
+      const [next, changed, unchanged, place] = edited;
+      s.favourites = next;
+      return ok({ op, favourites: [...next], changed, unchanged, place, total: next.filter((k) => resolving.has(k)).length });
     },
     async set_crates_shown(paths: string[], shown: boolean | null) {
       if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === 'string' && p)

@@ -218,6 +218,25 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
     expect(must(await f.set_favourites([])).favourites).toEqual([g0, g1]);  // an empty sidebar wipes none of them
     expect(must(await f.set_favourites([g1])).favourites).toEqual([g0, g1]);
   });
+  it('edit_favourites adds at a place, moves and removes, and a refusal stores nothing', async () => {
+    const f = fake('library:crates');
+    const keys = () => f.sidebar().then((r) => must(r).favourites.map((x) => x.key));
+    const [a, b, c, ...rest] = await keys();
+    expect(must(await f.edit_favourites('add', [c], 1))).toMatchObject({ changed: [c], place: 1 });
+    expect(await keys()).toEqual([c, a, b, ...rest]);
+    expect(must(await f.edit_favourites('add', [c], 1))).toMatchObject({ changed: [], unchanged: [c] });
+    must(await f.edit_favourites('move', [c], 99));
+    expect(await keys()).toEqual([a, b, ...rest, c]);
+    must(await f.edit_favourites('remove', [b]));
+    expect(await keys()).toEqual([a, ...rest, c]);
+    expect(await f.edit_favourites('add', [a, c], 1)).toMatchObject({ ok: false, kind: 'bad_args', reason: 'usage' });
+    expect(await f.edit_favourites('move', [a], 0)).toMatchObject({ ok: false, kind: 'bad_args', reason: 'usage' });
+    expect(await f.edit_favourites('move', [b], 1)).toMatchObject({ ok: false, kind: 'bad_args', reason: 'unknown_id' });
+    expect(await f.edit_favourites('add', ['folder:Library/Nope'])).toMatchObject({ ok: false, reason: 'unknown_id' });
+    expect(await keys()).toEqual([a, ...rest, c]);
+    f._ctx.s.briefBusy = true;
+    expect(await f.edit_favourites('remove', [a])).toMatchObject({ ok: false, kind: 'busy' });
+  });
   it('refuses what is no list of keys', async () => {
     const f = fake('normal');
     expect(await f.set_favourites(['nonsense'])).toMatchObject({ ok: false, kind: 'refused' });

@@ -6468,12 +6468,12 @@ export type FavouritesEdited = {
   changed: string[];
   /**
    * The keys it named that were so already: already favourites (add), no favourites (remove), or already in
-   * the asked place (move).
+   * the asked place (move, add with `to`).
    */
   unchanged: string[];
   /**
-   * `move`: the key's place among the favourites `library collections` lists, after the call; null for add and
-   * remove.
+   * `move`, and `add` with `to`: the key's place among the favourites `library collections` lists, after the
+   * call; null for remove and for add without `to`.
    */
   place: number | null;
   /** How many favourites `library collections` lists after the call. */

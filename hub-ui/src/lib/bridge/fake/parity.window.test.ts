@@ -38,6 +38,8 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // tools card and the update words are the engine's; the page, RowPanel, YouTubeMusicPanel and StepTools read the fields
   'settings_rows', 'update_words', 'spotify_panel', 'liked_music_panel', 'tool_rows', 'tool_value', 'tools_change_lines', 'tools_waiting',
   'tools_back', 'reports_text', 'tools_fix_text',
+  // the Favourites' list operations (V6.1, E1c3): the window sends `edit_favourites`, the engine edits the stored list
+  'favourites_edit',
   // the tidy-up and save windows (V6.11/V6.12, window W11c): the groups, the places, the count lines, the save's results, the
   // undo rows' words and a skipped move's tone are the engine's; MovesPanel, TidyList and ChangePanel read the fields
   // (`save_count` is asked with the answer the person's ticks and switches make)

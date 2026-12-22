@@ -427,14 +427,15 @@ def _crate_entries() -> list[Entry]:
 
 def _favourite_entries() -> list[Entry]:
     """`library favourites add|remove|move`: the engine applies the edit to the list (`edit_favourites`, D26); the
-    window's whole-list save `set_favourites` keeps a commandless row (`call set_favourites`)."""
+    window's whole-list save `set_favourites` keeps a commandless row (`call set_favourites`). `--to N` says the place:
+    `move` needs it, `add` may (one key then)."""
     examples = {"add": "library favourites add playlist:Hard_Bounce",
                 "remove": "library favourites remove playlist:Hard_Bounce",
                 "move": "library favourites move playlist:Hard_Bounce --to 1"}
     out = [_e("edit_favourites", f"library favourites {op}", "B", example,
               params={"keys": _positional("favourite", many=True),
-                      **({"to": Arg("--to", type="int", required=True, word="N")} if op == "move" else {})},
-              fixed={"op": op}, without=() if op == "move" else ("to",), cli_first=True, built=True,
+                      **({"to": Arg("--to", type="int", required=op == "move", word="N")} if op != "remove" else {})},
+              fixed={"op": op}, without=("to",) if op == "remove" else (), built=True,
               answers=("refused", "library_lock"))
            for op, example in examples.items()]
     out.append(_e("set_favourites", "", "B", built=True, answers=("refused", "library_lock")))

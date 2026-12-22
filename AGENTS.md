@@ -332,7 +332,7 @@ rekordbox (Discjockey says so after a batch and never writes to sticks).
 | Everything about one song (the detail view the window shows) | `track show TRACK` |
 | A file's spectrum (the measurement behind the quality verdict); `--which current\|upgrade` | `track spectrum TRACK` |
 | What sits in `Superseded/`, with its size and whether rekordbox still points at it | `library superseded` |
-| **W** Favourites: add, remove, or move one to place N (the order `library collections` lists) | `library favourites add\|remove C…`, `library favourites move C --to N` |
+| **W** Favourites: add, remove, or move one to place N (the order `library collections` lists; `add --to N` adds one right there) | `library favourites add\|remove C…`, `library favourites add\|move C --to N` |
 | Read the library's files again (after files moved outside Discjockey) | **W** `library scan` |
 | Read the facts of the person's own files (needed before big AIFF plans) | **W** `library facts [--dry-run]` |
 | What changed, newest first (changes to `playlists.txt` too), and the command that undoes each (of the playlist changes only the newest one not yet undone offers one, and only while the file is as that change left it; running an undo closes that change, so the undos can be run newest first, one after the other) | `history [--since today\|yesterday\|3d\|12h\|2026-11-20]` |

@@ -20,7 +20,7 @@ import {
 } from './playlists';
 import type { FakeTrack } from './data';
 import {
-  alsoHint, limitsSignal, todoSignal, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, editedFavourites, limitsSignal, todoSignal, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
@@ -84,6 +84,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
     folders: Parameters<typeof sidebarRows>[2]) => sidebarRows(playlists, watched, folders).targets.get(key)!.around,
   crate_search_words: (watched: string, path: string) =>
     cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates[0].search_words,
+  // the Favourites' list operations (V6.1, E1c3): api.HubApi._favourites_edited
+  favourites_edit: editedFavourites,
   // the page signals and the note over a folder's crate switches (V6.2, E1c3)
   todo_signal: todoSignal,
   limits_signal: limitsSignal,

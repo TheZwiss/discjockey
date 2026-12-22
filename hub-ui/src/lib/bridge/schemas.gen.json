@@ -6764,7 +6764,7 @@
               "type": "null"
             }
           ],
-          "description": "`move`: the key's place among the favourites `library collections` lists, after the call; null for add and remove.",
+          "description": "`move`, and `add` with `to`: the key's place among the favourites `library collections` lists, after the call; null for remove and for add without `to`.",
           "x-shown": true
         },
         "total": {
@@ -6773,7 +6773,7 @@
           "x-shown": true
         },
         "unchanged": {
-          "description": "The keys it named that were so already: already favourites (add), no favourites (remove), or already in the asked place (move).",
+          "description": "The keys it named that were so already: already favourites (add), no favourites (remove), or already in the asked place (move, add with `to`).",
           "items": {
             "type": "string"
           },

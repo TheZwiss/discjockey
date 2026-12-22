@@ -14,7 +14,7 @@ import pytest
 from discjockey import accounts, words
 from discjockey import playlists_file as pf
 from discjockey.hub import actions, views
-from discjockey.hub.api import rows_from, save_count as api_save_count
+from discjockey.hub.api import HubApi, rows_from, save_count as api_save_count
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
 
@@ -177,6 +177,9 @@ REGISTRY = {
         views.sidebar_rows(playlists, watched, folders)[3][key]["around"],
     "crate_search_words": lambda watched, path:
         views.crates([f"{path}/x.mp3"], [watched], {})[watched]["crates"][0]["search_words"],
+    # the Favourites' list operations (V6.1, E1c3): `add`, `add --to`, `remove` and `move` on a stored list
+    "favourites_edit": lambda op, stored, keys, to, resolving:
+        HubApi._favourites_edited(op, stored, keys, to, set(resolving), lambda k: k, lambda k: None),
     # the page signals and the note over a folder's crate switches (V6.2, E1c3)
     "todo_signal": words.todo_signal,
     "limits_signal": words.limits_signal,
