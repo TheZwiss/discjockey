@@ -5,9 +5,11 @@
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
 import {
-  NOT_FOUND_WORD, alsoHint, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, playable, playlistCell,
-  rowDim, rowInTodo, rowTitleTip, segOptions, subtitleParts, titleNote, waitWords,
+  NOT_FOUND_WORD, alsoHint, fileName, hasSubfolders, libraryCalls, nextTryLine, noFileNote, notFoundTip, pageEmpty, placeLine,
+  playable, playlistCell, playlistsLine, rowDim, rowInTodo, rowTitleTip, segOptions, shortUrl, subtitleParts, titleNote, waitWords,
 } from '../../../pages/library/libraryModel';
+import { sourceHowWords } from '../../copy';
+import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -98,6 +100,19 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   library_target: (view: 'all' | 'playlist' | 'folder', key: string | null, playlists: string[], folders: string[]) =>
     libraryCalls(view === 'all' ? { kind: 'all' } : view === 'playlist' ? { kind: 'playlist', name: key! } : { kind: 'folder', path: key! },
       { playlists: playlists.map((name) => ({ name })), library_folders: folders.map((name) => ({ name, path: `Library/${name}` })) } as never)[0],
+  // the words of one song's details (V6.1, E1a4): the window says "" for a fact that isn't there, the engine null; the
+  // window's "–" for a song in no playlist is its own (the engine says null and `in_playlists` tells)
+  track_words: (t: Obj) => ({
+    place_text: placeLine(t.place) || null,
+    playlists_text: playlistsLine({ in_playlists: true, playlists: t.playlists }),
+    file_name: fileName(t.path) || null,
+    source_url_text: shortUrl(t.source_url) || null,
+    source_how_text: sourceHowWords(t.source_how),
+    quality_text: qualityWords(t.quality, t.quality_label, t.sound_checked),
+    file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
+  }),
+  source_how_text: sourceHowWords,
+  short_url: (url: string | null) => shortUrl(url) || null,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

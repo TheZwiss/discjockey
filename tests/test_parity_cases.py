@@ -152,6 +152,10 @@ REGISTRY = {
     "library_filters": views.library_filters,
     "folder_crates": views.folder_crates,
     "library_target": views.library_target,
+    # the words of one song's details (E1a4): the panel's eight from the answer's facts, how a source was found, a short link
+    "track_words": views.track_words,
+    "source_how_text": words.source_how_text,
+    "short_url": words.short_url,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},

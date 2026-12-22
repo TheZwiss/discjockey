@@ -248,6 +248,20 @@ class TrackDetail(TrackRow):
     upgrade: Annotated[Upgrade | None, F("The parked better version, or null.")]
     aiff: Annotated[TrackAiff | None, F("What Convert and the clean name can do for this file, or null.")]
     missing: Annotated[MissingDetail | None, F("The song's file waits as missing (issue 43), or null.")]
+    in_todo: Annotated[bool, F("The song is on the To-do list, so \"Open in To-do\" lands on it: as on a Library row.")]
+    place_text: Annotated[str | None, F("`place` as the head says it: \"in Techno 2019\"; null without a file.")]
+    playlists_text: Annotated[str | None, F("The names of `playlists`, joined; null when no playlist holds the song, or "
+                                            "while the playlists weren't read (`playlists` tells the two apart).")]
+    file_name: Annotated[str | None, F("The file's name without its folders; null without a file.")]
+    source_url_text: Annotated[str | None, F("`source_url` cut short for a line (\"youtube.com/watch?v=…\"); null "
+                                             "without one.")]
+    source_how_text: Annotated[str | None, F("How the source was found, in words (\"found by ISRC\"); null when "
+                                             "`source_how` is.")]
+    quality_text: Annotated[str | None, F("What the quality class means, beside the badge (\"hard to hear\" where the "
+                                          "badge already says LOSSY, \"sound not checked yet\"); null for a class "
+                                          "without words.")]
+    file_state_text: Annotated[str | None, F("Why the file isn't there (\"Offline: connect the drive\"); null when it "
+                                             "is, or without one.")]
 
 
 @shape

@@ -19834,6 +19834,18 @@
           "type": "number",
           "x-shown": true
         },
+        "file_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file's name without its folders; null without a file.",
+          "x-shown": true
+        },
         "file_state": {
           "description": "Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null, its `status` is `missing`).",
           "enum": [
@@ -19843,6 +19855,18 @@
             "file_missing",
             "no_file"
           ],
+          "x-shown": true
+        },
+        "file_state_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the file isn't there (\"Offline: connect the drive\"); null when it is, or without one.",
           "x-shown": true
         },
         "folder": {
@@ -19889,6 +19913,11 @@
         },
         "in_playlists": {
           "description": "Whether a playlist still holds the song.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "in_todo": {
+          "description": "The song is on the To-do list, so \"Open in To-do\" lands on it: as on a Library row.",
           "type": "boolean",
           "x-shown": true
         },
@@ -19957,6 +19986,18 @@
           "description": "Where the file sits, as the Folder column says it; null without a file.",
           "x-shown": true
         },
+        "place_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`place` as the head says it: \"in Techno 2019\"; null without a file.",
+          "x-shown": true
+        },
         "playlists": {
           "anyOf": [
             {
@@ -19970,6 +20011,18 @@
             }
           ],
           "description": "The playlist folders holding the song, null until the playlists were read.",
+          "x-shown": true
+        },
+        "playlists_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The names of `playlists`, joined; null when no playlist holds the song, or while the playlists weren't read (`playlists` tells the two apart).",
           "x-shown": true
         },
         "quality": {
@@ -19992,6 +20045,18 @@
             }
           ],
           "description": "The file's source and quality (\"YouTube OPUS · cutoff 16.0 kHz\"); null without a file.",
+          "x-shown": true
+        },
+        "quality_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the quality class means, beside the badge (\"hard to hear\" where the badge already says LOSSY, \"sound not checked yet\"); null for a class without words.",
           "x-shown": true
         },
         "rejected_sources": {
@@ -20067,6 +20132,18 @@
           "description": "How the source was found; null for an own or bought file and for a file from before this was stored.",
           "x-shown": true
         },
+        "source_how_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the source was found, in words (\"found by ISRC\"); null when `source_how` is.",
+          "x-shown": true
+        },
         "source_name": {
           "anyOf": [
             {
@@ -20090,6 +20167,18 @@
           ],
           "description": "The source's page; null when it is the song's own page (`track_link`).",
           "x-shown": false
+        },
+        "source_url_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`source_url` cut short for a line (\"youtube.com/watch?v=…\"); null without one.",
+          "x-shown": true
         },
         "status": {
           "$ref": "#/$defs/Status",
@@ -20178,7 +20267,15 @@
         "audio_url",
         "upgrade",
         "aiff",
-        "missing"
+        "missing",
+        "in_todo",
+        "place_text",
+        "playlists_text",
+        "file_name",
+        "source_url_text",
+        "source_how_text",
+        "quality_text",
+        "file_state_text"
       ],
       "type": "object"
     },

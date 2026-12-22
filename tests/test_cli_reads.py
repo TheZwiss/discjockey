@@ -10,6 +10,7 @@ from rekordbox_helpers import make_master
 
 import discjockey.cli as cli
 from discjockey import library, words
+from discjockey.cli.render import layout, track as track_page
 from discjockey.hub import views
 from discjockey.hub.api import CliApi
 
@@ -171,6 +172,18 @@ def test_the_payload_carries_the_cutoff_sentence_the_window_words_itself(rich, c
     assert env["data"]["track"]["cutoff_text"] == "16.0 kHz · where the highs end · lossless reaches about 22 kHz"
     _, env = data_of(["track", "show", LOSSLESS], capsys)
     assert env["data"]["track"]["cutoff_text"] is None  # a lossless file has no cutoff to show
+
+
+def test_track_page_says_an_away_file_in_words_and_keeps_what_the_window_cuts_short():
+    """The window shows a short link, the file's name and "in Techno 2019"; the terminal prints each whole, once."""
+    answer = {"track_id": "t", "artist": "A", "title": "B", "file_state": "offline",
+              "file_state_text": "Offline: connect the drive", "source_how": "isrc", "source_how_text": "found by ISRC",
+              "place": "Techno 2019", "place_text": "in Techno 2019", "path": "Library/A/b.aiff", "file_name": "b.aiff",
+              "source_url": "https://open.qobuz.com/track/112233", "source_url_text": "open.qobuz.com/track/11…"}
+    text = layout.render(track_page.page({"track": answer}))
+    assert "Offline: connect the drive" in text and "found by ISRC" in text and answer["source_url"] in text
+    assert answer["source_url_text"] not in text and "in Techno 2019" not in text and "isrc" not in text
+    assert answer["source_url_text"] in layout.render(track_page.page({"track": answer}, verbose=True))
 
 
 @pytest.mark.parametrize("e, expected", [

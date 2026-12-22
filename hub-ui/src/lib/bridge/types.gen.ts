@@ -755,6 +755,28 @@ export type TrackDetail = TrackRow & {
   aiff: TrackAiff | null;
   /** The song's file waits as missing (issue 43), or null. */
   missing: MissingDetail | null;
+  /** The song is on the To-do list, so "Open in To-do" lands on it: as on a Library row. */
+  in_todo: boolean;
+  /** `place` as the head says it: "in Techno 2019"; null without a file. */
+  place_text: string | null;
+  /**
+   * The names of `playlists`, joined; null when no playlist holds the song, or while the playlists weren't
+   * read (`playlists` tells the two apart).
+   */
+  playlists_text: string | null;
+  /** The file's name without its folders; null without a file. */
+  file_name: string | null;
+  /** `source_url` cut short for a line ("youtube.com/watch?v=…"); null without one. */
+  source_url_text: string | null;
+  /** How the source was found, in words ("found by ISRC"); null when `source_how` is. */
+  source_how_text: string | null;
+  /**
+   * What the quality class means, beside the badge ("hard to hear" where the badge already says LOSSY, "sound
+   * not checked yet"); null for a class without words.
+   */
+  quality_text: string | null;
+  /** Why the file isn't there ("Offline: connect the drive"); null when it is, or without one. */
+  file_state_text: string | null;
 };
 /** The answer of `track`. */
 export type TrackAnswer = {

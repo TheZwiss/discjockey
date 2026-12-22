@@ -2,6 +2,7 @@ Armin Hermann - Get Naughty
 
 Id       t2
 Rating   16.0 kHz
+Meaning  lossy, audible
 Verdict  YouTube OPUS · cutoff 16.0 kHz
 Cutoff   16.0 kHz · where the highs end · lossless reaches about 22 kHz
 
@@ -32,6 +33,7 @@ Free downloads     none
 Bought name        Library/Hard_Bounce/Armin Hermann - Get Naughty.wav
 Audio url          none
 Missing            none
+In todo            yes
 Aiff               none
 
 More › Track link

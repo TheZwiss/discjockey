@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from . import convert, rbstep, report
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
@@ -2009,6 +2010,54 @@ def in_place(place: str | None) -> str | None:
 def names_text(names: Sequence[str]) -> str | None:
     """The playlists that hold a song, by name; None when none does."""
     return ", ".join(names) or None
+
+
+# The details of one song (V6.1)
+# a fallback search is a name search, so it says the same as `name`
+SOURCE_HOW = {"exact": "exact Qobuz track", "isrc": "found by ISRC", "name": "found by name",
+              "fallback": "found by name", "chosen": "picked by you", "upload": "the playlist's own upload"}
+QUALITY_TEXT = {"lossless": "verified lossless", "good_lossy": "lossy, hard to hear", "weak": "lossy, audible",
+                "fake": "fake lossless", "missing": "no file yet"}
+FILE_STATE_TEXT = {"offline": OFFLINE_WORDS, "folder_missing": "Folder not found",
+                   "file_missing": "This file isn't there any more."}
+SHORT_URL_REST = 9  # characters of a link's path and query a line keeps
+
+
+def source_how_text(how: str | None) -> str | None:
+    """How a download's source was found, in words; None without one (a file from before it was stored, an own or bought
+    file)."""
+    return SOURCE_HOW.get(how)
+
+
+def quality_text(quality: str, label: str, checked: bool) -> str | None:
+    """What a quality class means, beside its badge (whose label may already say "LOSSY"); `checked` False: the sound
+    isn't judged yet. None for a class without words."""
+    if not checked:
+        return "sound not checked yet"
+    if label == "LOSSY" and quality == "good_lossy":
+        return "hard to hear"
+    return QUALITY_TEXT.get(quality)
+
+
+def file_state_text(state: str) -> str | None:
+    """Why a song's file isn't there; None when it is, and for a song without a file."""
+    return FILE_STATE_TEXT.get(state)
+
+
+def short_url(url: str | None) -> str | None:
+    """A link cut short for a line ("youtube.com/watch?v=…"): the host without "www.", then the start of its path and
+    query. What isn't a URL with a host stays as it is; None without one."""
+    if not url:
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # a bracket that never closes, say
+        return url
+    if not parts.scheme or not parts.hostname:
+        return url
+    host = parts.hostname.removeprefix("www.")
+    rest = ("" if parts.path == "/" else parts.path) + (f"?{parts.query}" if parts.query else "")
+    return f"{host}{rest[:SHORT_URL_REST]}…" if len(rest) > SHORT_URL_REST else f"{host}{rest}"
 
 
 # The empty states of a Library view (the window keeps its own copy of the first one, copy.ts `EMPTY`, until phase 6)

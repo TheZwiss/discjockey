@@ -526,6 +526,28 @@ def test_track_detail():
     assert d["track_link"] == {"url": "https://open.spotify.com/track/t1", "label": "Open in Spotify", "service": "spotify"}
 
 
+def test_track_detail_says_its_words_and_whether_to_do_lists_the_song():
+    path = "Library/A/not_lossless/x.aiff"
+    entry = e("not_lossless", cutoff=16000, source="youtube", source_id="abcdefghijk", source_format="opus",
+              source_how="fallback", path=path)
+    fetched = [FetchedPlaylist(PlaylistLine("A", "p1", 1), [t("t1")], [])]
+    d = views.track_detail("t1", entry, fetched, TODAY, place="Techno 2019")
+    assert {k: d[k] for k in ("in_todo", "place_text", "playlists_text", "file_name", "source_url_text",
+                              "source_how_text", "quality_text", "file_state_text")} == {
+        "in_todo": True, "place_text": "in Techno 2019", "playlists_text": "A", "file_name": "x.aiff",
+        "source_url_text": "youtube.com/watch?v=…", "source_how_text": "found by name",
+        "quality_text": "lossy, audible", "file_state_text": None}
+    gone = views.track_detail("t1", entry, fetched, TODAY, exists=False)
+    assert gone["file_state_text"] == "This file isn't there any more." and gone["place_text"] is None
+    # the same rule as the row's: an open "same song" question puts a lossless song on the list, a hidden one stays off it
+    fine = e("lossless", path=path)
+    assert not views.track_detail("t1", fine, [], TODAY)["in_todo"]
+    assert views.track_detail("t1", fine, [], TODAY, held={"t1"})["in_todo"]
+    assert not views.track_detail("t1", {**entry, "hidden": True}, [], TODAY)["in_todo"]
+    never = views.track_detail("t1", e("missing"), [], TODAY, records=state(t1=e("missing")) | {"never": {"t1": {}}})
+    assert not never["in_todo"] and never["file_name"] is None and never["playlists_text"] is None
+
+
 def test_track_detail_says_why_the_file_is_not_there():
     there = e("lossless", path="/Volumes/Example Drive/x.wav", online=True)
     away = e("lossless", path="/Volumes/Example Drive/x.wav", online=False)

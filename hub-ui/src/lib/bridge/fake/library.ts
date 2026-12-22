@@ -4,10 +4,11 @@
 // Favourites and the user's crate switches. Words and rules are the engine's; a rule that changes there changes here.
 import type {
   Crate, Favourite, FolderState, Library, LibraryEmptyKind, LibraryFilter, LibraryRow, LibrarySort, LibraryView, PlaylistService,
-  PlaylistRow, PreviewAction, Quality, Sidebar, TrackLink, WatchedEntry,
+  PlaylistRow, PreviewAction, Quality, Sidebar, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES } from '../types';
-import { foldText } from '../../format';
+import { fileAwayWords, foldText, qualityWords } from '../../format';
+import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
@@ -319,6 +320,34 @@ function hasStateToDo(t: FakeTrack | null, asked: ReadonlySet<string>, never: re
 /** views.in_todo: the song `key` is on the To-do list, for its own state or as an open question. */
 export function inTodo(key: string, t: FakeTrack | null, asked: ReadonlySet<string>, never: readonly string[]): boolean {
   return asked.has(key) || hasStateToDo(t, asked, never);
+}
+
+// ---------- the words of one song's details (views.track_words) ----------
+/** words.short_url: the host without "www.", then the start of the path and query; what isn't a URL stays as it is */
+export function shortUrl(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (!u.hostname) return url;
+    const host = u.hostname.replace(/^www\./, '');
+    const rest = `${u.pathname === '/' ? '' : u.pathname}${u.search}`;
+    return rest.length > 9 ? `${host}${rest.slice(0, 9)}…` : `${host}${rest}`;
+  } catch {
+    return url;
+  }
+}
+export type TrackWordsFacts = Pick<TrackDetail, 'status' | 'path' | 'place' | 'playlists' | 'source_url' | 'source_how' | 'quality'
+  | 'quality_label' | 'sound_checked' | 'file_state'>;
+export function trackWords(t: TrackWordsFacts) {
+  return {
+    place_text: rowPlace(t.place, true).place_text,
+    playlists_text: t.playlists ? rowPlaylists(t.playlists).playlists_text : null,
+    file_name: t.path ? base(t.path) : null,
+    source_url_text: shortUrl(t.source_url),
+    source_how_text: sourceHowWords(t.source_how),
+    quality_text: qualityWords(t.quality, t.quality_label, t.sound_checked),
+    file_state_text: fileAwayWords(t),
+  };
 }
 
 // ---------- the view's state and its empty words (views.library_state, library_empty_words; words.also_text) ----------

@@ -1508,7 +1508,12 @@ class HubApi:
                                       if t.get("aliases")},
                              aiff_stopped=views.stopped_batch(self._aiff_batches(), scope="library:"),
                              in_plan=frozenset(a.track_id for a in prep.plan.actions) if prep else frozenset(),
-                             held=views.held_songs(state, prep.plan.questions) if prep else ())
+                             held=self._held(state, prep))
+
+    @staticmethod
+    def _held(state: dict, prep) -> set[str]:
+        """The songs an open "same song" question of the last read waits on; none before a read."""
+        return views.held_songs(state, prep.plan.questions) if prep else set()
 
     @bridge
     def track(self, track_id: str) -> dict:
@@ -1528,7 +1533,7 @@ class HubApi:
         rb = self._rekordbox_status()
         detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(),
                                     self._cover(self._images(prep)), self._audio, self._away_by_root(folders), exists, where,
-                                    rb, self._auto_upgrade_on(), state, place_of)
+                                    rb, self._auto_upgrade_on(), state, place_of, self._held(state, prep))
         # what Convert and Rename would do for this file (null: no file, a download, a better version waiting)
         detail["aiff"] = plans.file_answer(self._paths, state, track_id, rb=rb, tags=self._tags) if exists else None
         return {"track": detail}

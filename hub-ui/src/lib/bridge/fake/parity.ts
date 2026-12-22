@@ -21,8 +21,9 @@ import {
 import type { FakeTrack } from './data';
 import {
   alsoHint, folderCrates, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
-  noFileText, rowPlace, rowPlaylists, rowState, waitMark,
+  noFileText, rowPlace, rowPlaylists, rowState, shortUrl, trackWords, waitMark,
 } from './library';
+import { sourceHowWords } from '../../copy';
 
 /** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
 type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
@@ -51,6 +52,10 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   library_filters: libraryFilters,
   folder_crates: folderCrates,
   library_target: libraryTarget,
+  // the words of one song's details (V6.1, E1a4)
+  track_words: trackWords,
+  source_how_text: sourceHowWords,
+  short_url: shortUrl,
   zone_index: zoneIndex,
   assessment,
   zone_tone: zoneTone,

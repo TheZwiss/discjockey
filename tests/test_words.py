@@ -344,6 +344,12 @@ def test_the_removal_question_names_the_folder_and_leads_with_its_place_when_two
                                                        "They will be downloaded again at the next sync.")
 
 
+def test_a_link_cut_short_stays_whole_where_it_is_no_link():
+    assert words.short_url(None) is None and words.short_url("") is None
+    assert words.short_url("mailto:someone") == "mailto:someone" and words.short_url("https://[bad") == "https://[bad"
+    assert words.short_url("https://WWW.Example.com/?q=1") == "example.com?q=1"
+
+
 def test_the_librarys_row_words():
     assert words.row_dim_text(off=True, here=True) == "Not in any playlist any more"
     assert words.row_dim_text(off=True, here=False) is None and words.row_dim_text(off=False, here=True) is None

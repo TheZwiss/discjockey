@@ -38,7 +38,8 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, also_text, backlog_line, backlog_unit, browser_label, card_status_text,
                      check_downloads, checklist_text, clears_text, crates_too_many, day_label, day_tooltip, day_unit, days_count,
-                     days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, files_count, folder_check_line,
+                     days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, file_state_text, files_count,
+                     folder_check_line,
                      folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
                      import_done, import_phase, import_share, import_stopped, in_place, instead_of, keychain_hint,
                      ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_empty_body, library_empty_text,
@@ -47,10 +48,10 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      minutes_estimate, music_close_body, names_text, next_try_text, no_file_text, overlap_hint, overlap_text, overlap_unit, person_steps,
                      playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
-                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
+                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, quality_text, removal_body, removal_title,
                      remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
                      save_headline, settings_row_line,
-                     setup_step_blocked, short_day, short_path, sign_in_hint, sign_in_phase, sign_out_title,
+                     setup_step_blocked, short_day, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
                      tidy_only_yours, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
                      undo_confirm, undo_going,
@@ -1518,37 +1519,54 @@ def file_online(e: dict, away: Mapping[str, str] | None = None) -> bool:
 def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url | None = None,
                  media: Url | None = None, away: Mapping[str, str] | None = None, exists: bool = True,
                  place: str | None = None, rb: RekordboxStatus | None = None, auto_on: bool = True,
-                 records: Mapping | None = None, where: Callable[[str], str] | None = None) -> dict:
+                 records: Mapping | None = None, where: Callable[[str], str] | None = None,
+                 held: Collection[str] = ()) -> dict:
     """`rb`: rekordbox's cached state (HubApi._rekordbox_status; None: taken as readable), for the upgrade block's
     Same track answer. `auto_on`: Settings' Auto-upgrade switch (the block's `auto_waits` shows only while it is on).
     `away`, `exists`: see file_state (HubApi._away_roots; whether the file is at its path). Whatever the state but
     "here", there is no `audio_url`: nothing to play. `records` (the state), `where` (Sites.place): the song's waiting
     file as `missing` (issue 43, `missing.detail_view`; null when its file isn't marked missing). `place`: where the
     file sits (Sites.place, D11), the same words
-    as the Folder column; None for a track without a file."""
+    as the Folder column; None for a track without a file. `held`: the songs with an open "same song" question
+    (`held_songs`), for `in_todo`, as on a Library row. The words of the panel come from `track_words`."""
     folders = in_playlists(track_id, e, fetched)
     state = file_state(e, away, exists) if e.get("path") else "no_file"  # a song without a file is not "here"
     has_file = e["status"] != "missing" and e.get("source")
     link = track_link(track_id, e, fetched)
-    return {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
-            "file_state": state, "place": place, "cutoff_text": cutoff_text(e),
-            "playlists": folders, "in_playlist_count": len(folders) if folders is not None else None,
-            "quality_line": quality_line(e["source"], e.get("source_format") or "?", e["status"], e.get("cutoff_hz"),
-                                         e.get("source_kbps"), own=is_own_file(e),
-                                         checked=sound_checked(e)) if has_file else None,
-            "format_line": file_format_line(e) if has_file else None,
-            "source_format_line": source_format_line(e) if has_file and e["source"] != "manual" else None,
-            "source_how": e.get("source_how") if has_file else None,
-            "source_full": ((OWN_FILE if is_own_file(e) else "bought" if e["source"] == "manual"
-                             else SOURCE_NAMES.get(e["source"])) if has_file else None),
-            "source_url": own_page_dropped(source_url(e.get("source"), e.get("source_id")), link),
-            "track_link": link,
-            "next_qobuz_check": next_check(e, today), "rejected_sources": list(e.get("rejected_sources") or []),
-            "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
-            "bought_name": f"Library/{e['folder']}/{expected_stem(e['artist'], e['title'])}.wav",
-            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
-            "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
-            "missing": missing_rule.detail_view(track_id, e, records or {}, where, today)}
+    out = {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
+           "file_state": state, "place": place, "cutoff_text": cutoff_text(e),
+           "playlists": folders, "in_playlist_count": len(folders) if folders is not None else None,
+           "quality_line": quality_line(e["source"], e.get("source_format") or "?", e["status"], e.get("cutoff_hz"),
+                                        e.get("source_kbps"), own=is_own_file(e),
+                                        checked=sound_checked(e)) if has_file else None,
+           "format_line": file_format_line(e) if has_file else None,
+           "source_format_line": source_format_line(e) if has_file and e["source"] != "manual" else None,
+           "source_how": e.get("source_how") if has_file else None,
+           "source_full": ((OWN_FILE if is_own_file(e) else "bought" if e["source"] == "manual"
+                            else SOURCE_NAMES.get(e["source"])) if has_file else None),
+           "source_url": own_page_dropped(source_url(e.get("source"), e.get("source_id")), link),
+           "track_link": link,
+           "next_qobuz_check": next_check(e, today), "rejected_sources": list(e.get("rejected_sources") or []),
+           "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
+           "bought_name": f"Library/{e['folder']}/{expected_stem(e['artist'], e['title'])}.wav",
+           "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
+           "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
+           "missing": missing_rule.detail_view(track_id, e, records or {}, where, today)}
+    return {**out, "in_todo": in_todo(track_id, e, held, (records or {}).get("never") or {}), **track_words(out)}
+
+
+def track_words(track: Mapping) -> dict:
+    """The words of the details panel, from the facts of a `track` answer (`path`, `place`, `playlists`, `source_url`,
+    `source_how`, `quality`, `quality_label`, `sound_checked`, `file_state`): each is null when its fact is, or says
+    nothing."""
+    path, playlists = track["path"], track["playlists"]
+    return {"place_text": in_place(track["place"]),
+            "playlists_text": names_text(playlists) if playlists is not None else None,
+            "file_name": PurePosixPath(path).name if path else None,
+            "source_url_text": short_url(track["source_url"]),
+            "source_how_text": source_how_text(track["source_how"]),
+            "quality_text": quality_text(track["quality"], track["quality_label"], track["sound_checked"]),
+            "file_state_text": file_state_text(track["file_state"])}
 
 
 # --- library ---
@@ -1588,7 +1606,6 @@ def _matches(row: dict, filt: str) -> bool:
 
 
 LIBRARY_VIEWS = ("all", "unlisted", "playlist", "folder")
-AWAY_WORDS = {"offline": "Offline: connect the drive", "folder_missing": "Folder not found"}
 
 
 def _nfc(text: str) -> str:
@@ -1869,7 +1886,7 @@ def _folder_rows(key: str, with_file: Mapping[str, dict], found: Sites, away: Ma
         sum(1 for c in found.crates if c.startswith(nkey + "/"))
     name = PurePosixPath(nkey).name
     gone = folder_kind is None or (folder_kind != "watched" and not inside)
-    away_part = [AWAY_WORDS[s]] if (s := _folder_state(away, nkey)) != "here" else []
+    away_part = [file_state_text(s)] if (s := _folder_state(away, nkey)) != "here" else []
     rows = []
     for k, e in inside:
         between = _nfc(e["path"])[len(nkey) + 1:].split("/")[:-1]  # the folders from the folder to the file
