@@ -3,6 +3,18 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 55. The derive checker misses a sum or count over a window-typed list built from payload (found by the V6.11/V6.12 review RV11 E1-14, 2026-12-22)
+
+`hub-ui/scripts/logic/derive.mjs` sees no finding in `tidyModel.ts` `saveFileCount` / `saveMoving`:
+`folderRows(q).reduce((a, f) => a + f.files, 0)` adds up a number that came from the payload (`RenameOffer.files`) because the
+list `folderRows` builds with `.map((r) => ({ ..., files: r.files }))` is of the window's own type `FolderRow`, and the
+climb does not make `f.files` a payload carrier through that `.map` callback's returned literal (the `.map` itself is
+flagged, the sum after it is not). A minimal repro: `held(q).reduce((a, f) => a + f.files, 0)` over `q.rows.map((r) => ({ files: r.n }))`
+gives one `method` finding (the `.map`), no `arith`. So "debt gone" in a file cannot be read as "the window decides nothing"
+until the carriers reach a read of a property of a literal a callback returns. Fix in `derive.mjs` (`commitsOf` c4/c6) with a fixture
+`bad-arith--...`; the two counts then show up as findings and are judged again (the draft's own counts of a switch the person
+flips, pinned to the engine's words by `parity.window.test.ts`, E1-4) with their entries.
+
 ## 53. A context menu opened with the mouse doesn't take the arrow keys (found by issue 51's fix round F2, 2026-12-09)
 
 `hub-ui/src/lib/components/ContextMenu.svelte`: only a menu opened from the keyboard (`focusFirst`) moves focus into

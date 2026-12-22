@@ -4095,7 +4095,7 @@
    "at": "template",
    "count": 1,
    "reason": "loading",
-   "why": "§9.1 loading: a moving row shows its mark once job_done has passed it; it means the move was handled, the result lists any not moved"
+   "why": "§9.1 loading: a moving row shows the outcome the run's events sent for its place in the run; before its event it shows the unhandled mark"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
@@ -4333,7 +4333,7 @@
    "at": "resultOfSave",
    "count": 1,
    "reason": "open_panel",
-   "why": "§9.1 open panel: after the save's answer the result step opens when files moved or the save ended well, else the panel closes (the page says why)"
+   "why": "§9.1 open panel: the result step opens when the save ran (ok) or one batch ran, even one that moved nothing; else the panel closes"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",

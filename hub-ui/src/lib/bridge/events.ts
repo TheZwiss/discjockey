@@ -10,6 +10,8 @@ export type Action = { kind: 'acquire' | 'adopt_bought' | 'upgrade' | string; tr
   aliases: string[]; reason: string; qobuz_id: string | null;
   /** the playlist's own SoundCloud / YouTube Music upload of the song, tried after Qobuz (null: none) */
   upload: SourceTrack | null };
+/** What happened to a move a job handled (`MovesProgress.outcome`). */
+export type MoveOutcome = 'moved' | 'skipped' | 'failed';
 export type Step = 'search' | 'download' | 'check' | 'convert' | 'analyse' | 'compare';
 export type HubEvent =
   | { type: 'RunStarted'; total: number; actions: PlannedAction[] }
@@ -31,7 +33,7 @@ export type HubEvent =
       /** the same over the whole job, which may run several batches (a save: a batch per folder rename, then the files); the total is the moves asked, so it never shrinks between batches */
       job_done: number; job_total: number;
       /** what happened to the move just handled (the `job_done`th of the job): it moved, was skipped (changed since the list was shown, not found, name taken, ... at its turn or already at planning) or failed (the disk refused it) */
-      outcome: 'moved' | 'skipped' | 'failed' }
+      outcome: MoveOutcome }
   /** an AIFF batch (Same track, Upgrade all): `done` of `total` handled; `track_id`/`name` the one in work (null after the last); `batch_id` 0 for a New track / Discard list (no batch record) */
   | { type: 'BatchProgress'; batch_id: number; done: number; total: number; track_id: string | null; name: string | null;
       /** the phase's words (batches.progress_words): "Upgrading" / "3 of 5 upgraded", "Putting in better versions" / "3 of 5 put in"; empty for a list that has no batch record */

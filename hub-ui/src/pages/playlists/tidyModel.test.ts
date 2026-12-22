@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { BatchResult, RenameOffer, SavePlaylistsResult, TidyRow, UndoPreview, UndoRow } from '$lib/bridge/types';
+import { CASES } from '$lib/bridge/fake/parityCases';
 import {
-  carryOver, confirmLabel, folderRows, groupState, initialQuestion, initialTicks, itemOfRow, movesOf, notMovedText,
+  carryOver, confirmLabel, folderRows, groupState, initialQuestion, initialTicks, itemOfFolder, itemOfRow, movesOf, notMovedText,
   folderParts, offerDetail, problemToTell, saveFileCount, saveFiles, saveHeadline, saveItems, saveMoving, tickedRows,
   resultOfBatch, resultOfSave, toggleGroup, toggleRename, toggleTick, undoItems, undoTarget, visibleRows,
 } from './tidyModel';
 
+// The rows below are fixtures of the SHAPE the engine sends (`TidyRow`, `RenameOffer`, `UndoRow`): the model reads the
+// engine's `group`, `from_text` and `name_text` as sent and decides none of them, so a fixture states each of those
+// itself (a row from the Library's own folder passes `from_text: 'Library'`); none re-implements the engine's rules.
+// The undo rows are built from the parity cases of the engine (`tests/fixtures/parity/playlists.json`, `undo_rows_*`).
 let n = 0;
 function row(from: string, to: string, extra: Partial<TidyRow> = {}): TidyRow {
   n += 1;
@@ -13,7 +18,7 @@ function row(from: string, to: string, extra: Partial<TidyRow> = {}): TidyRow {
     track_id: `t${n}`, artist: 'A', title: `T${n}`, folder: to, duration_s: 200, status: 'lossless', quality: 'lossless',
     quality_label: 'Lossless', cutoff_hz: null, source: null, source_name: null, in_playlists: true, own: false, hidden: false,
     upgrade_ready: false, path: `Library/${from}/A - T${n}.aiff`, added: null, cover_url: null, rev: null,
-    key: `file:${n}`, file_id: n, from, to, from_text: from || 'Library', to_text: to || 'Library', group: 'main', from_path: `Library/${from}/A - T${n}.aiff`, placed_by: 'app', ticked: true, yours: false,
+    key: `file:${n}`, file_id: n, from, to, from_text: from, to_text: to, group: 'main', from_path: `Library/${from}/A - T${n}.aiff`, placed_by: 'app', ticked: true, yours: false,
     skip: null, by_rename: null, ...extra,
   };
 }
@@ -73,10 +78,10 @@ describe('groups and ticks', () => {
 describe('the save question', () => {
   const offer = (from: string, to: string, offered = true): RenameOffer => ({ from, to, files: 12, offered,
     why_not: offered ? null : `A folder called ${to} is already in your Library.`, option: 'Rename the folder on disk too',
-    detail: 'One folder move instead of 12 file moves.', name_text: `${from}, the whole folder` });
+    detail: 'One folder move instead of 12 file moves.', name_text: 'Powertrance, the whole folder' });  // as the engine sent it: only Powertrance is offered here
   const p1 = row('Powertrance', 'Powertrance_2026', { by_rename: 'Powertrance' });
   const p2 = row('Powertrance/not_lossless', 'Powertrance_2026/not_lossless', { by_rename: 'Powertrance' });
-  const p3 = row('Powertrance', 'Powertrance_2026', { by_rename: 'Powertrance', skip: { reason: 'offline', text: 'Offline, skipped' }, ticked: false });
+  const p3 = row('Powertrance', 'Powertrance_2026', { by_rename: 'Powertrance', group: 'skipped', skip: { reason: 'offline', text: 'Offline, skipped' }, ticked: false });
   const away = row('Elsewhere', 'Powertrance_2026');   // sits elsewhere: the rename doesn't move it
   const rows = [p1, p2, p3, away];
 
@@ -93,7 +98,7 @@ describe('the save question', () => {
     const q = initialQuestion(rows, [offer('Powertrance', 'Powertrance_2026')]);
     expect(saveHeadline(saveFileCount(q))).toBe('13 files would sit in a different folder');
     expect(visibleRows(q)).toEqual([away]);
-    expect(folderRows(q)).toEqual([{ from: 'Powertrance', to: 'Powertrance_2026', files: 12 }]);
+    expect(folderRows(q)).toEqual([{ from: 'Powertrance', to: 'Powertrance_2026', files: 12, name_text: 'Powertrance, the whole folder' }]);
     expect(offerDetail(q.renames[0])).toBe('One folder move instead of 12 file moves.');
     expect(saveMoving(q)).toBe(13);
   });
@@ -123,6 +128,9 @@ describe('the save question', () => {
   it('the save\'s moves in the order they happen: folders first, then files', () => {
     const q = initialQuestion(rows, [offer('Powertrance', 'Powertrance_2026')]);
     expect(saveItems(q).map((i) => [i.key, i.folder])).toEqual([['dPowertrance', true], [`f${away.file_id}`, false]]);
+    // the folder's item carries the engine's name for it and its files; a file's item the row's words as sent
+    expect(itemOfFolder(folderRows(q)[0])).toEqual({ key: 'dPowertrance', label: 'Powertrance, the whole folder',
+      from: 'Powertrance', to: 'Powertrance_2026', folder: true, files: 12, track_id: null, cover_url: null });
     expect(itemOfRow(p1)).toMatchObject({ label: `A – ${p1.title}`, from: 'Powertrance', to: 'Powertrance_2026' });
     expect(itemOfRow({ ...p1, from_text: 'Library' }).from).toBe('Library');
   });
@@ -138,29 +146,46 @@ describe('the save question', () => {
     expect(next.renameOn.size).toBe(0);
     expect(carryOver(null, rows, offers).renameOn.size).toBe(1);
   });
+  it('a tick carried over to a row the newer preview skips is dropped (the engine says so by its group)', () => {
+    const offers = [offer('Powertrance', 'Powertrance_2026')];
+    const q = initialQuestion(rows, offers);
+    expect(q.ticks.has(away.file_id)).toBe(true);
+    const now = { ...away, group: 'skipped' as const, ticked: false, skip: SKIP };
+    expect(carryOver(q, [p1, p2, p3, now], offers).ticks.has(away.file_id)).toBe(false);
+  });
   it('nothing ticked and no rename: nothing moves', () => {
     const q = initialQuestion([{ ...away, ticked: false }], []);
     expect(saveMoving(q)).toBe(0);
   });
 });
 
-/** An undo row with the engine's words beside its facts (`UndoRow.from_text`, `to_text`, `name_text`). */
-type BareUndoRow = Omit<UndoRow, 'from_text' | 'to_text' | 'name_text'>;
-const texts = (r: BareUndoRow): UndoRow => ({ ...r, from_text: r.from || 'Library', to_text: r.to || 'Library',
-  name_text: r.kind === 'folder' ? `${r.label}, the whole folder` : r.label });
+/** The undo rows the engine's parity case `undo_rows_*` builds: its input rows (the facts) with the words it says for them. */
+function engineUndoRows(id: string, extra: Partial<UndoRow>[] = []): UndoRow[] {
+  const c = CASES.find((x) => x.id === id)!;
+  const sent = (c.args[0] as { rows: UndoRow[] }).rows;
+  return sent.map((r, i) => ({ ...r, ...(c.expect as Partial<UndoRow>[])[i], ...extra[i] }));
+}
 
 describe('what the moving step lists', () => {
+  const preview = (rows: UndoRow[]): UndoPreview => ({ batch_id: 1, title: 'Undo of: Tidy-up', moving: 8, warning: [],
+    nothing_left: false, going: 2, skipped: 1, going_text: '2 of 3 go back', nothing_left_text: null,
+    confirm_text: 'Move 8 files back', rows });
   it('undo lists the sent rows that go back, in order, with the engine\'s words; a row that can\'t go back is recorded skipped before the run', () => {
-    const u: UndoPreview = { batch_id: 1, title: 'Undo of: Tidy-up', moving: 8, warning: [], nothing_left: false, going: 2, skipped: 1, going_text: '2 of 3 go back',
-      nothing_left_text: null, confirm_text: 'Move 8 files back',
-      rows: ([{ label: 'A - B', kind: 'file', files: null, from: '', to: 'Y', skip: null },
-        { label: 'C - D', kind: 'file', files: null, from: 'X', to: 'Z',
-          skip: { reason: 'moved_on', text: 'Moved or changed since' } },
-        { label: 'Sets_2025', kind: 'folder', files: 7, from: 'Sets_2025', to: 'Old_Sets', skip: null }] as BareUndoRow[]).map(texts) };
-    const items = undoItems(u);
+    // the engine's file rows ("A - B" from the Library, "C - D" to it) and folder row (Sets_2025 back to Old_Sets), the middle one cannot go back
+    const files = engineUndoRows('undo_rows_a_file_row_is_its_label_and_the_library_has_its_name',
+      [{}, { skip: { reason: 'moved_on', text: 'Moved or changed since' } }]);
+    const folder = engineUndoRows('undo_rows_a_folder_row_says_the_whole_folder');
+    const items = undoItems(preview([...files, ...folder]));
     expect(items.map((i) => i.label)).toEqual(['A - B', 'Sets_2025, the whole folder']);
     expect(items.map((i) => [i.from, i.to])).toEqual([['Library', 'Y'], ['Sets_2025', 'Old_Sets']]);
     expect(items.map((i) => [i.folder, i.files])).toEqual([[false, null], [true, 7]]);
+  });
+  it('a folder row that can\'t go back is not listed either', () => {
+    const [folder] = engineUndoRows('undo_rows_a_folder_row_says_the_whole_folder',
+      [{ skip: { reason: 'place_taken', text: 'A folder with that name is there' } }]);
+    const [file] = engineUndoRows('undo_rows_a_file_row_is_its_label_and_the_library_has_its_name');
+    expect(undoItems(preview([folder, file])).map((i) => i.label)).toEqual(['A - B']);
+    expect(undoItems(preview([folder]))).toEqual([]);
   });
 });
 

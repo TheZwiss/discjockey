@@ -53,11 +53,11 @@
 <Surface kind="list" {label} {summary} class={dim ? 'dim' : ''} style="--row-cols: 52px minmax(0, 1fr)"
   grow={{ rows: count, tall: true }} data-test={test}>
   {#each folders as f (f.from)}
-    <ListRow wrap title="{f.from}, the whole folder" data-folder={f.from} test="tidy-folder">
+    <ListRow wrap title={f.name_text} data-folder={f.from} test="tidy-folder">
       {#snippet lead()}<span class="gap"></span><span class="folder">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
           <path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.3 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></svg></span>{/snippet}
-      {#snippet name()}<span class="strong">{f.from}, the whole folder</span>{/snippet}
+      {#snippet name()}<span class="strong">{f.name_text}</span>{/snippet}
       {#snippet sub()}<span class="arrow" aria-label="to">→</span> {@render place(f.to)}{#if f.files}{' '}· {f.files} {noun(f.files, 'file')}{/if}{/snippet}
     </ListRow>
   {/each}

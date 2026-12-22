@@ -90,8 +90,9 @@ export function movesOf(rows: TidyRow[], ticks: Ticks): [number, string][] {
 
 /** A folder renamed on disk, in place of its files' rows. `files` = the files in the folder (the offer's count, the
  *  one count this row, the option's detail, the heading and `C` all come from: the folder moves as a whole, so it
- *  carries more than the rows the preview lists when files sit in it that no playlist places). */
-export type FolderRow = { from: string; to: string; files: number };
+ *  carries more than the rows the preview lists when files sit in it that no playlist places); `name_text` the row's
+ *  name as the engine says it ("Old_Sets, the whole folder", `RenameOffer.name_text`). */
+export type FolderRow = { from: string; to: string; files: number; name_text: string };
 
 /** The save question's choices: ticks, and which offered renames are on (all on by default). */
 export type SaveQuestion = { rows: TidyRow[]; renames: RenameOffer[]; ticks: Ticks; renameOn: ReadonlySet<string> };
@@ -107,7 +108,7 @@ export function carryOver(old: SaveQuestion | null, rows: TidyRow[], renames: Re
   if (!old) return next;
   const known = new Set(old.rows.map((r) => r.file_id));
   const ticks = new Set([...next.ticks].filter((id) => !known.has(id)));
-  for (const r of rows) if (known.has(r.file_id) && old.ticks.has(r.file_id) && !r.skip) ticks.add(r.file_id);
+  for (const r of rows) if (known.has(r.file_id) && old.ticks.has(r.file_id) && r.group !== 'skipped') ticks.add(r.file_id);
   const renameOn = new Set([...next.renameOn].filter((f) => {
     const was = old.renames.find((o) => o.from === f);
     return !was || !was.offered || old.renameOn.has(f);
@@ -131,7 +132,7 @@ export function visibleRows(q: SaveQuestion): TidyRow[] {
 /** The folder rows of the renames that are on. */
 export function folderRows(q: SaveQuestion): FolderRow[] {
   return q.renames.filter((r) => r.offered && q.renameOn.has(r.from))
-    .map((r) => ({ from: r.from, to: r.to, files: r.files }));
+    .map((r) => ({ from: r.from, to: r.to, files: r.files, name_text: r.name_text }));
 }
 
 /** The option's detail line as the engine sent it. `leaving`: the user is on "Save, leave files where they are",
@@ -171,7 +172,7 @@ export function itemOfRow(r: TidyRow): MoveItem {
 }
 
 export function itemOfFolder(f: FolderRow): MoveItem {
-  return { key: `d${f.from}`, label: `${f.from}, the whole folder`, from: f.from, to: f.to, folder: true, files: f.files,
+  return { key: `d${f.from}`, label: f.name_text, from: f.from, to: f.to, folder: true, files: f.files,
     track_id: null, cover_url: null };
 }
 

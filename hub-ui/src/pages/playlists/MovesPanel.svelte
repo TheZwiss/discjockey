@@ -28,6 +28,7 @@
   import { api, runJob } from '$lib/bridge/client';
   import { onEvent } from '$lib/bridge/events';
   import type { BatchResult, ProblemKind, TidyPreview, UndoPreview } from '$lib/bridge/types';
+  import type { MoveOutcome } from '$lib/bridge/events';
   import { noun } from '$lib/format';
   import { problemCopy } from '$lib/copy';
   import { choiceKey, countLine, isOld } from '$lib/countLine';
@@ -55,8 +56,10 @@
     // is dimmed while the ticks are newer
     | { s: 'tidy'; preview: TidyPreview; ticks: Ticks; counted: { key: string; text: string | null } }
     | { s: 'undo'; preview: UndoPreview }
-    // `done` of `total`: the last `MovesProgress` of the job (`job_done`, `job_total`), the list's own length before it
-    | { s: 'moving'; title: string; items: MoveItem[]; back: boolean; done: number; total: number }
+    // `done` of `total`: the last `MovesProgress` of the job (`job_done`, `job_total`), the list's own length before it;
+    // `outcomes`: what each handled move came to (`MovesProgress.outcome`, one per event, in the order the moves run)
+    | { s: 'moving'; title: string; items: MoveItem[]; back: boolean; done: number; total: number;
+        outcomes: MoveOutcome[] }
     // the result as the engine sent it (`tidyModel.MoveResult`: where Undo goes, or why it is off)
     | { s: 'result'; result: MoveResult };
   let step = $state<Step>({ s: 'loading' });
@@ -83,12 +86,14 @@
 
   // ---------- moving ----------
   $effect(() => onEvent((e) => {
-    if (e.type === 'MovesProgress' && step.s === 'moving') { step.done = e.job_done; step.total = e.job_total; }
+    if (e.type === 'MovesProgress' && step.s === 'moving') {
+      step.done = e.job_done; step.total = e.job_total; step.outcomes = [...step.outcomes, e.outcome];
+    }
   }));
 
   function startMoving(title: string, items: MoveItem[], back: boolean) {
     stopping = false;
-    step = { s: 'moving', title, items, back, done: 0, total: items.length };
+    step = { s: 'moving', title, items, back, done: 0, total: items.length, outcomes: [] };
     onbusy(true);
   }
   function problem(kind: ProblemKind, message: string) {
@@ -270,10 +275,12 @@
     <Surface kind="list" label={moving.title} summary="{shows.movingRows} moving"
       style="--row-cols: 52px minmax(0, 1fr)" grow={{ rows: shows.movingRows, tall: true }} data-test="moves-list">
       {#each moving.items as it, i (it.key)}
-        {@const isDone = i < moving.done}
-        <ListRow item={it.track_id} wrap title={it.label} data-done={isDone || undefined} test="moving-row">
+        {@const outcome = moving.outcomes[i]}
+        <ListRow item={it.track_id} wrap title={it.label} data-outcome={outcome} test="moving-row">
           {#snippet lead()}
-            {#if isDone}<StatusMark tone="good" quiet />
+            {#if outcome === 'moved'}<StatusMark tone="good" quiet />
+            {:else if outcome === 'skipped'}<StatusMark tone="warn" />
+            {:else if outcome === 'failed'}<StatusMark tone="problem" />
             {:else if moving.back}<StatusMark tone="back" />
             {:else}<Tick on />{/if}
             {#if it.folder}<span class="folder" aria-hidden="true">
