@@ -4416,7 +4416,7 @@
   {
    "file": "src/pages/settings/RowPanel.svelte",
    "at": "template",
-   "count": 3,
+   "count": 2,
    "reason": "debt",
    "row": 36,
    "group": "V6.11/V6.12"

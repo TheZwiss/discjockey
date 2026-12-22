@@ -67,14 +67,11 @@
   }
 
   // ---- Programs ----
-  const DOWNLOAD_TOOLS = ['yt-dlp', 'streamrip'] as const;  // the two tools' names, in the card's order
   let updating = $state(false);
   let goingBack = $state(false);
   let lines = $state<string[] | null>(null);
   let updateError = $state<string | null>(null);
   let quitting = $state(false);
-  // yt-dlp's card: what waits for the next start and what Go back would use (the tools' own words are sent)
-  const ytDlp = $derived(tools?.download_tools?.['yt-dlp'] ?? null);
   function showUpdate(o: { lines: string[] | null; error: string | null }) {
     lines = o.lines;
     updateError = o.error;
@@ -245,7 +242,7 @@
       {:else}
         {#if tools.download_tools}
           <div class="facts" data-test="tool-versions">
-            {#each DOWNLOAD_TOOLS as name (name)}<KeyValue plain keyWidth={80} k={name} v={tools.download_tools[name].value_text} />{/each}
+            {#each tools.download_tools as t (t.name)}<KeyValue plain keyWidth={80} k={t.name} v={t.value_text} />{/each}
           </div>
         {:else}
           <NoteCard tone="warn" data-test="tools-unread">{tools.download_tools_problem
@@ -254,9 +251,9 @@
         <p class="note">yt-dlp downloads from YouTube and SoundCloud: update it when those stop working. streamrip
           downloads from Qobuz and comes with Discjockey.</p>
         <!-- while a version waits for a reopen, Go back would only cancel it: reopen first -->
-        {#if ytDlp?.previous && !ytDlp.waiting && !updating && !goingBack}
+        {#if tools.back_text && !updating && !goingBack}
           <div><Button variant="link" size="sm" disabled={off} title={disabledWhy ?? undefined} onclick={goBack}
-            data-test="tools-back">Go back to yt-dlp {ytDlp.previous}</Button></div>
+            data-test="tools-back">{tools.back_text}</Button></div>
         {/if}
         {#if updating || goingBack}<div class="state"><Spinner size={12} label="Working" /><span class="muted"
           data-test="updating">{updating ? 'Updating… this can take a minute' : 'Going back…'}</span></div>{/if}

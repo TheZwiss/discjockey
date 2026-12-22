@@ -614,9 +614,10 @@ answer was fetched (null: never). `unknown` means no answer (offline, rate limit
 then the page shows nothing; a call with `check` that ends `unknown` says why in `message` ("No answer: this is a
 developer's version." / "No answer: GitHub could not be reached."), else `message` is null. `latest` and `url` are set
 only for `available`, and the page opens `url` with `open_external`. Read it at boot; the `AppUpdate` event brings later
-changes and carries `state`, `current`, `latest` and `url` with the two texts: `about_text` ("up to date", "1.8 is available",
-null without an answer: the About row's state after the version) and `link_text` ("Discjockey 1.8 is available" while
-`available` with `latest` and `url`, else null), made by `views.update_words`.
+changes and carries `state`, `current`, `latest` and `url` with the three texts: `about_text` ("up to date", "1.8 is available",
+null without an answer: the About row's state after the version), `link_text` ("Discjockey 1.8 is available" while
+`available` with `latest` and `url`, else null) and `panel_text` ("Up to date" while `up_to_date`, else null: the About
+panel's word), made by `views.update_words`.
 Shape: `AppUpdate` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
 `quit()` (immediate) — closes the hub window (after `update_tools` or `rollback_tools` with `restart`: the page says
@@ -626,16 +627,20 @@ it has finished, then quit.") while a write job runs; otherwise `{}` and the win
 ### Setup wizard
 
 `setup_check_tools()` (immediate) — which programs are found, and the download tools of Settings → This Mac
-(`download_tools`: `version` is what this window runs, `waiting` the version the next start uses when it differs (an
-update or a step back waits for a reopen), `previous` the version **Go back** would use; streamrip is always `built_in`
-with null `waiting`/`previous`). If reading them fails unexpectedly, `download_tools` is null and `download_tools_problem`
-holds a plain sentence (the logged detail stays out of it); the rest of the check still answers. The engine says the
+(`download_tools`, a list in the card's order, yt-dlp then streamrip, each with its `name`: `version` is what this window
+runs, `waiting` the version the next start uses when it differs (an update or a step back waits for a reopen), `previous`
+the version **Go back** would use; streamrip is always `built_in` with null `waiting`/`previous`). If reading them fails
+unexpectedly (or answers nothing), `download_tools` is null and `download_tools_problem` holds a plain sentence (the
+logged detail stays out of it): it is set exactly when `download_tools` is null. The rest of the check still answers. The engine says the
 words of the Programs card: `programs` (ffmpeg, ffprobe, deno in order: `purpose_text`, and `line_text` with "missing · "
-in front while it isn't found, and `fix`, the Terminal line to type: once per command, so `brew install ffmpeg` stands under
+in front while it isn't found, its `tone` (`good` found, `problem` missing) and `fix`, the Terminal line to type: once per command, so `brew install ffmpeg` stands under
 ffmpeg only while ffmpeg and ffprobe are both missing, under ffprobe when only it is; null for a program that is found),
+`tone` of the card as a whole (`problem` while any program is missing, else `good`: Settings' Programs row marks the same),
 each download tool's `value_text` ("2025.10.22 (updated)", "(built in)", "not installed"),
-`needs_reopen` (`download_tools['yt-dlp'].waiting` is set) with `reopen_text` and `reopen_quit_text` (before and after
-Quit was pressed; null while nothing waits) and `back_confirm` (the question before Go back; null without a `previous`).
+`needs_reopen` (yt-dlp's `waiting` is set) with `reopen_title`, `reopen_text` and `reopen_quit_text` (before and after
+Quit was pressed; null while nothing waits) and `back_text` ("Go back to yt-dlp 2025.1") with `back_confirm` (the question
+before Go back): both null without a `previous` and, too, while a version waits for a reopen (Go back would only cancel
+it: the person reopens first).
 `update_tools` and `rollback_tools` end with `lines_text`, one line per tool ("yt-dlp 2025.1 → 2025.2", or "(already
 the newest)"). `ToolsChange.restart` and `needs_reopen` agree right after a change; they can differ only when a
 version can't be read.
@@ -1259,8 +1264,10 @@ calls, `command` what a person types), `Confirm {title, body, confirm_label, ton
 mark and its words); `Action`, `Outcome`, `OutcomeTone` and `TextPart` are declared before an answer uses them (the
 list `DECLARED_UNUSED` in `tests/test_hub_shapes.py`: a shape nothing uses that is not on it fails the test, and so does
 one on it that is used), and the later groups' shapes extend them. A field whose mark or card knows fewer colours is
-typed with the subset (`MarkTone` good/warn/problem, `CardTone` those and `default`), so the window passes it on without
-a cast. (D4.7) one commit changes the shape, the builder, `words.py`, the fake, the case file
+typed with the subset (`MarkTone` good/warn/problem, `StateTone` those and `none`, `CardTone` those and `default`), so the
+window passes it on without a cast. (D4.2) a `<fact>_text` stands right after its fact in its shape and its builder (the
+command line's page prints in payload order). Every count in a sentence has its thousands ("1,240"), the gain lines and the
+tidy-up's count lines included: a deliberate one-rule change, the window's old copies of those lines had none. (D4.7) one commit changes the shape, the builder, `words.py`, the fake, the case file
 and the goldens together. (D4.6) the cases of a function are `tests/fixtures/parity/<area>.json` (`{id, fn, args,
 expect}`): `tests/test_parity_cases.py` runs them on Python, `fake/parity.test.ts` on the fake's twin and
 `fake/parity.window.test.ts` on the window's own function while it still exists; a case naming no function, and a
@@ -1316,21 +1323,26 @@ The cases of the area are `tests/fixtures/parity/settings.json` (`account_view`,
 
 The Settings list (V6.11, second half; `setup_status()` / `setup status`): `rows` is one `SettingsRowLine` for every row
 of `SettingsRowId` but `folders` (its line counts a running import live, so the window reads it from
-`watched_folders().row`, or the live import line while one runs), in order: its `tone` (the mark; null for no mark: About and Reports), `line_text` and `card_tone` (the colour of
+`watched_folders().row`, or the live import line while one runs), in order: its `tone` (the mark, `StateTone`: `none` for no mark, as About and Reports), `line_text` and `card_tone` (the colour of
 its panel's card, `default` where the panel has no state card). The download rows say what `downloads_view()` says of the
 same sources, Spotify's row `spotify.row_text`. `attention` is the row `#/settings` opens: the first row (never `folders`)
 whose mark is `problem` or `warn`, else `qobuz`. The status reads the library's records for the rows, and falls back to
 an empty library when they can't be read, as `doctor` does. `youtube_music` also says `on` (the switch as shown),
-`can_add` ("Add Liked music to my playlists" is offered) and `sub_text`. The cases are in the same file
-(`settings_rows`, `update_words`, `spotify_panel`, `liked_music_panel`, `tool_rows`, `tool_value`, `tools_change_lines`,
-`reopen`).
+`can_add` ("Add Liked music to my playlists" is offered) and `sub_text`. The Spotify panel reads one source: `spotify` (a
+`DownloadsViewSpotify`: its state, `app` (the Client ID is saved), the words, marks and the `note_text` under the
+headline), built from the same read as `spotify_app`/`spotify_login`/`spotify_user`; `reports_text` is the Reports panel's
+headline ("No reports yet", "1 sync report", "1,240 sync reports"). The cases are in the same file (`settings_rows`,
+`update_words`, `spotify_panel`, `liked_music_panel`, `tool_rows`, `tool_value`, `tools_change_lines`, `tools_waiting`,
+`tools_back`, `reports_text`).
 
 Setup's steps (V6.11; `setup_status()` / `setup status`): `steps` is one `SetupStepRow` for each of `SETUP_STEPS` (the six:
 music, existing, tools, spotify, downloads, playlists) while `next_step` and `complete` keep the five required ones. A row says
 `done`, `reachable` (the strip can open it: with no music folder only the first step, else the done steps, every optional
 step and the steps up to the first required one not done), `optional` (Your existing music), `blocked` with `blocked_text`
 (Continue is off: a required step not done, and why) and `continue_filled` (Continue is the screen's filled button: not
-blocked and, on an optional step, done). The Programs step's `done` reads the engine's own `which` (the three programs), not
+blocked and, on an optional step, done) and `card_tone` (the frame of the step's card: `good` once the thing itself is set
+up, as the music folder, a watched import folder and a connected Spotify; else `default`: a step still to do is not wrong,
+so Setup's Spotify card stays `default` where Settings' is `problem`). The Programs step's `done` reads the engine's own `which` (the three programs), not
 `setup_check_tools`. `spotify_state` is `downloads_view`'s `spotify.state` (Connect saves the Client ID first only while it is `not_set_up`, then signs in) and `spotify_parts` Setup's Spotify line as pieces
 (`text`, `strong`). The cases are in the same file (`setup_steps_*` from the status's facts, `setup_spotify_*`,
 `tool_rows_fix_*`).

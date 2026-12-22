@@ -15,7 +15,7 @@ import type { MusicFacts, UnreadableFacts } from './importWords';
 export const FAKE_NEWEST_YT_DLP = '2026.10.28';
 
 /** The download tools as the fake keeps them: the facts (`value_text` is the engine's words, added when they are read). */
-export type FakeDownloadTools = Record<'yt-dlp' | 'streamrip', Omit<DownloadTool, 'value_text'>>;
+export type FakeDownloadTools = Record<'yt-dlp' | 'streamrip', Omit<DownloadTool, 'name' | 'value_text'>>;
 export function builtInTools(): FakeDownloadTools {
   return { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null },
     streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null } };
@@ -885,7 +885,7 @@ export const FAKE_HOME = '/Users/you';
 /** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words, the music folder's `ready` and
  *  `path_text`, the steps and Spotify's state and line are the engine's to say (`setup_status` builds them with settingsWords,
  *  importWords and setupWords). */
-export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_state' | 'spotify_parts'>
+export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_state' | 'spotify_parts' | 'spotify' | 'reports_text'>
   & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'>; music: MusicFacts };
 export function setupComplete(): FakeSetup {
   return { music: { state: 'ok', path: FAKE_MUSIC, suggested: FAKE_MUSIC }, tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true, spotify_login: true, qobuz: true,

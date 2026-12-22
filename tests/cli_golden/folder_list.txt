@@ -4,8 +4,8 @@ Watching    no
 Unreadable  none
 
 Folders
-Id  Name     Kind     Waiting  Unreadable  Crates  Too many  State           Tone  Files    Label text  Path           Crate switches
-1   Library  library  0        0           none    no        Always watched  good  2 files  Library     <tmp>/Library  no
+Id  Path           Name     Label text  Kind     State           Tone  Files    Waiting  Unreadable  Crates  Too many  Crate switches
+1   <tmp>/Library  Library  Library     library  Always watched  good  2 files  0        0           none    no        no
 1 of 1 shown
 
 Row

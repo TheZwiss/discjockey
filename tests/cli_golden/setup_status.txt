@@ -15,12 +15,13 @@ Qobuz last check  none
 Spotify user      none
 Attention         spotify
 Spotify state     not_set_up
+Reports text      No reports yet
 
 Music
 State      ok
+Path       <tmp>
 Suggested  /nonexistent-home/Music/Discjockey
 Ready      yes
-Path       <tmp>
 
 Tools
 Ffmpeg   yes
@@ -28,13 +29,13 @@ Ffprobe  yes
 Deno     yes
 
 Steps
-Id         Done  Optional  Reachable  Blocked                                          Continue filled
-music      yes   no        yes        no                                               yes
-existing   no    yes       yes        no                                               no
-tools      yes   no        yes        no                                               yes
-spotify    no    no        yes        Connect Spotify, or choose I don't use Spotify.  no
-downloads  no    no        no         Sign in to Qobuz, or choose I don't have Qobuz.  no
-playlists  yes   no        yes        no                                               yes
+Id         Done  Optional  Reachable  Blocked                                          Continue filled  Card tone
+music      yes   no        yes        no                                               yes              good
+existing   no    yes       yes        no                                               no               default
+tools      yes   no        yes        no                                               yes              default
+spotify    no    no        yes        Connect Spotify, or choose I don't use Spotify.  no               default
+downloads  no    no        no         Sign in to Qobuz, or choose I don't have Qobuz.  no               default
+playlists  yes   no        yes        no                                               yes              default
 6 of 6 shown
 
 Youtube music
@@ -67,3 +68,14 @@ Spotify parts
 Text                                                              Strong
 Not set up. It needs a free Spotify app, once (about 2 minutes).  no
 1 of 1 shown
+
+Spotify
+State       not_set_up
+App         no
+User        none
+Text        Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).
+Tone        problem
+Card tone   problem
+Title text  Not set up
+Note text   Discjockey reads your playlists from Spotify; it never changes them.
+Row text    not set up

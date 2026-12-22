@@ -456,7 +456,8 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
              # a step of `steps`, but never a required one: it never blocks Continue and is never `next_step`
              "existing": import_folders > 0 or settings.import_skipped}
     done = views.setup_done(facts)
-    steps = views.setup_steps(done)
+    steps = views.setup_steps(done, views.setup_set_up({"music": music, "import_folders": import_folders,
+                                                        "spotify_login": spotify_login}))
     required = [(row["id"], row["done"]) for row in steps if not row["optional"]]
     return {"music": music, "tools": tools, "spotify_app": spotify_app, "spotify_login": spotify_login,
             "qobuz": qobuz_ok,
@@ -1832,7 +1833,8 @@ class HubApi:
         spotify = self._spotify()
         return {**status, **views.settings_rows(status, downloads, spotify, self.app_update(), reports, str(self._svc.home)),
                 "spotify_state": spotify["state"],
-                "spotify_parts": engine_words.setup_spotify_parts(spotify["state"], spotify["user"])}
+                "spotify_parts": engine_words.setup_spotify_parts(spotify["state"], spotify["user"]), "spotify": spotify,
+                "reports_text": engine_words.reports_text(reports)}
 
     @bridge
     def downloads_view(self) -> dict:
@@ -3845,17 +3847,17 @@ class HubApi:
         """ffmpeg/ffprobe/deno and the download tools' versions. An unexpected error reading the versions only
         empties `download_tools` (with `download_tools_problem`); the rest of the check still answers."""
         tools_ = self._tool_presence()
-        download_tools, problem = None, None
+        download_tools = None
         try:
-            download_tools = tool_updates.current_status(self._support.support)
+            download_tools = tool_updates.current_status(self._support.support) or None
         except Exception:  # noqa: BLE001 - one unreadable folder must not blank the whole tool check
             log.warning("download tools: could not read their status", exc_info=True)
-            problem = DOWNLOAD_TOOLS_UNREADABLE
         hints = {t: TOOL_HINTS[t] for t, ok in tools_.items() if not ok}
-        return {"tools": tools_, "programs": views.tool_rows(tools_, hints), "missing": [t for t, ok in tools_.items() if not ok],
-                "hints": hints, "redirect_uri": REDIRECT_URI,
+        return {"tools": tools_, "programs": views.tool_rows(tools_, hints), "tone": views.tools_tone(tools_),
+                "missing": [t for t, ok in tools_.items() if not ok], "hints": hints, "redirect_uri": REDIRECT_URI,
                 "download_tools": views.download_tools_words(download_tools) if download_tools else None,
-                "download_tools_problem": problem, **views.reopen(download_tools)}
+                "download_tools_problem": DOWNLOAD_TOOLS_UNREADABLE if download_tools is None else None,
+                **views.tools_waiting(download_tools), **views.tools_back(download_tools)}
 
     @bridge
     def setup_save_client_id(self, client_id: str) -> dict:
@@ -5076,7 +5078,7 @@ class HubApi:
                  "message": library.FOLDER_PROBLEMS.get(c.problem) if c.problem else None}
         # only the window has a folder open that a set closes: a command line process asks the other-files question alone
         bound = self._bound if self._via == "window" else None
-        return {**check, "path_text": engine_words.short_path(check["path"], str(self._svc.home)),
+        return {**views.beside_facts(check, {"path": {"path_text": engine_words.short_path(check["path"], str(self._svc.home))}}),
                 **views.music_confirm(check, str(bound.root) if bound is not None else None)}
 
     def _music_folder_checked(self, path: str) -> library.FolderCheck:

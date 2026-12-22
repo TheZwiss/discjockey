@@ -385,15 +385,17 @@ describe('fake backend', () => {
       return r.spotify;
     };
     expect(await spotify(createFakeBridge('normal', { speed: 50 }))).toEqual({
-      state: 'connected', user: 'DJ One', text: 'Connected as DJ One.', tone: 'good', card_tone: 'good',
-      title_text: 'Connected as DJ One', row_text: 'connected as DJ One' });
+      state: 'connected', app: true, user: 'DJ One', text: 'Connected as DJ One.', tone: 'good', card_tone: 'good',
+      title_text: 'Connected as DJ One', note_text: 'Discjockey reads your playlists from Spotify; it never changes them.',
+      row_text: 'connected as DJ One' });
     const first = createFakeBridge('first_run', { speed: 50 });
     expect(await spotify(first)).toMatchObject({ state: 'not_connected', user: null });
     const start = await first.setup_skip_spotify();
     if (!start.ok) throw new Error();
     await new Promise((r) => setTimeout(r, 200));
     expect(await spotify(first)).toMatchObject({ state: 'left_out', text: expect.stringContaining('Left out:'), tone: 'none',
-      card_tone: 'default', title_text: 'Left out', row_text: 'left out' });
+      card_tone: 'default', title_text: 'Left out', row_text: 'left out',
+      note_text: expect.stringContaining("You chose I don't use Spotify") });
   });
   it('setup_account names an unknown browser with the words of the command line', async () => {
     const f = createFakeBridge('normal', { speed: 50 });
@@ -407,27 +409,27 @@ describe('fake backend', () => {
       const t = await f.setup_check_tools();
       if (!t.ok) throw new Error();
       if (!t.download_tools) throw new Error();
-      return t.download_tools['yt-dlp'];
+      return t.download_tools.find((x) => x.name === 'yt-dlp');
     };
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
+    expect(await tools()).toEqual({ name: 'yt-dlp', version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
       value_text: '2026.10.21 (built in)' });
     const up = await f.update_tools();
     if (!up.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === up.job_id)).toMatchObject(
       { ok: true, result: { before: { 'yt-dlp': '2026.10.21' }, after: { 'yt-dlp': '2026.10.28' }, restart: true,
         lines_text: ['yt-dlp 2026.10.21 → 2026.10.28'] } });
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: '2026.10.28', previous: '2026.10.21',
+    expect(await tools()).toEqual({ name: 'yt-dlp', version: '2026.10.21', source: 'built_in', waiting: '2026.10.28', previous: '2026.10.21',
       value_text: '2026.10.21 (built in)' });
     const waiting = await f.setup_check_tools();
-    expect(waiting).toMatchObject({ needs_reopen: true, reopen_text: 'Quit Discjockey and open it again to start using yt-dlp 2026.10.28.',
+    expect(waiting).toMatchObject({ needs_reopen: true, reopen_title: 'Open Discjockey again', reopen_text: 'Quit Discjockey and open it again to start using yt-dlp 2026.10.28.',
       reopen_quit_text: 'Open Discjockey again to start using yt-dlp 2026.10.28.',
-      back_confirm: { title: 'Go back to yt-dlp 2026.10.21?', confirm_label: 'Go back', tone: 'primary' } });
+      back_text: null, back_confirm: null });  // Go back would only cancel the waiting version
     const back = await f.rollback_tools();
     if (!back.ok) throw new Error();
     expect(await until(evs, (e) => e.type === 'JobFinished' && e.job_id === back.job_id)).toMatchObject(
       { ok: true, result: { before: { 'yt-dlp': '2026.10.28' }, after: { 'yt-dlp': '2026.10.21' }, restart: false,
         lines_text: ['yt-dlp 2026.10.28 → 2026.10.21'] } });
-    expect(await tools()).toEqual({ version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
+    expect(await tools()).toEqual({ name: 'yt-dlp', version: '2026.10.21', source: 'built_in', waiting: null, previous: null,
       value_text: '2026.10.21 (built in)' });
     expect(await f.setup_check_tools()).toMatchObject({ needs_reopen: false, reopen_text: null, reopen_quit_text: null, back_confirm: null });
     const again = await f.rollback_tools();
@@ -541,13 +543,13 @@ describe('update notice', () => {
   it('app_update: up to date in normal, a newer version in update_available', async () => {
     expect(await createFakeBridge('normal').app_update())
       .toEqual({ ok: true, state: 'up_to_date', current: '1.0.0', latest: null, url: null, about_text: 'up to date', link_text: null,
-        ran_check: false, checked_at: expect.any(String), message: null });
+        panel_text: 'Up to date', ran_check: false, checked_at: expect.any(String), message: null });
     const r = await createFakeBridge('update_available').app_update();
     expect(r).toMatchObject({ ok: true, state: 'available', latest: '1.1.0', about_text: '1.1 is available',
       link_text: 'Discjockey 1.1 is available' });
     expect(await createFakeBridge('offline').app_update())
       .toEqual({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, about_text: null, link_text: null,
-        ran_check: false, checked_at: null, message: null });
+        panel_text: null, ran_check: false, checked_at: null, message: null });
     expect(await createFakeBridge('normal').app_update(true)).toMatchObject({ ok: true, ran_check: true, message: null });
     expect(await createFakeBridge('offline').app_update(true)).toMatchObject({ ok: true, ran_check: true, message: 'No answer: GitHub could not be reached.' });
     expect((r as { url: string }).url).toMatch(/^https:\/\/github\.com\/TheZwiss\/discjockey\/releases\/tag\//);
@@ -1268,12 +1270,23 @@ describe('setup_status: the steps and the Spotify line', () => {
     await f.setup_skip_import();
     expect(await existing()).toMatchObject({ done: true, optional: true, continue_filled: true });
   });
+  it('says the Reports panel headline and each Setup card frame as the engine does', async () => {
+    const r = await status('normal');
+    expect(r.reports_text).toMatch(/^(No reports yet|1 sync report|[\d,]+ sync reports)$/);
+    expect(r.steps.map((x) => [x.id, x.card_tone])).toEqual([['music', 'good'], ['existing', 'good'], ['tools', 'default'],  // normal watches an import folder
+      ['spotify', 'good'], ['downloads', 'default'], ['playlists', 'default']]);
+  });
+  it('refuses a Client ID with the engine\'s sentence', async () => {
+    expect(await createFakeBridge('normal', { speed: 50 }).setup_save_client_id('nope')).toMatchObject({ ok: false, kind: 'refused',
+      message: 'That does not look like a Client ID (32 letters and digits).' });
+  });
   it('says where Spotify stands as downloads_view does, with the line for it', async () => {
     for (const scenario of ['normal', 'setup:new', 'setup:no-qobuz']) {
       const f = createFakeBridge(scenario, { speed: 50 });
       const r = await f.setup_status(), d = await f.downloads_view();
       if (!r.ok || !d.ok) throw new Error();
       expect(r.spotify_state).toBe(d.spotify.state);
+      expect(r.spotify).toEqual(d.spotify);  // one source for the Spotify panel
     }
     const r = await status('normal');
     expect(r.spotify_parts).toEqual([{ text: 'Connected as DJ One', strong: true }]);
@@ -1299,7 +1312,7 @@ describe('setup_status: the Settings list', () => {
       'programs', 'about', 'reports']);
     expect(r.rows.find((x) => x.id === 'spotify')).toEqual({ id: 'spotify', tone: 'good', line_text: 'connected as DJ One', card_tone: 'good' });
     expect(r.rows.find((x) => x.id === 'music')).toMatchObject({ tone: 'good', line_text: '~/Music/Discjockey', card_tone: 'good' });
-    expect(r.rows.find((x) => x.id === 'about')).toMatchObject({ tone: null, line_text: '1.0.0 · up to date' });
+    expect(r.rows.find((x) => x.id === 'about')).toMatchObject({ tone: 'none', line_text: '1.0.0 · up to date' });
     expect(r.attention).toBe('qobuz');
   });
   it('opens at the first row that needs the user', async () => {

@@ -29,26 +29,29 @@ from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place,
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
-from ..words import (AUTO_BATCH_DETAIL, CHROMIUM, GAIN_KBPS, PLAN, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
-                     CHECK_NO_DOWNLOADS, CLOSE_BODY, CLOSE_LABEL, CLOSE_TITLE, OTHER_FILES_BODY, OTHER_FILES_LABEL,
-                     OTHER_FILES_TITLE, CHECK_NOTHING_DELETED, CHECK_UNDO, NO_CHANGE_HEADLINE, PACE,
-                     PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE, SERVICE_TITLES, SIGN_OUT_BODY,
-                     SIGN_OUT_LABEL, SPOTIFY_STATE, SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TOOLS_BACK_BODY, TOOLS_BACK_LABEL,
-                     REMOVAL_LABEL, TODO_EMPTY, TODO_GROUP_EMPTY, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
-                     account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text, check_downloads,
-                     checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count, days_to_load_text,
-                     downloads_count, estimate_text, extra_label, files_count, folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, import_done, import_phase, import_share,
-                     import_stopped, instead_of,
-                     gain_without_share, keychain_hint, ladder_chip_label, ladder_line, ladder_rung_text, last_download, limit_suggestion,
-                     library_place, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
+from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
+                     CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_BODY, CLOSE_LABEL,
+                     CLOSE_TITLE, GAIN_KBPS, NO_CHANGE_HEADLINE, OTHER_FILES_BODY, OTHER_FILES_LABEL,
+                     OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
+                     REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
+                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
+                     TOOLS_BACK_BODY, TOOLS_BACK_LABEL, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
+                     account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text,
+                     check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
+                     days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_label,
+                     folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
+                     import_done, import_phase, import_share, import_stopped, instead_of, keychain_hint,
+                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_place, liked_music_sub,
+                     limit_suggestion, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
                      minutes_estimate, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
-                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, rename_headline,
-                     removal_body, removal_title, reroute_headline, rows_text, save_headline, short_day, sign_out_title, signal_latest,
-                     sign_in_hint, sign_in_phase, signal_title, tidy_count, today_line, tracks_move, undo_going, undo_row_name,
-                     unknown_text, unreadable_label, unreadable_where, verdict_sub, verdict_title,
-                     watched_text, zone_range, liked_music_sub, reopen_text, settings_row_line, spotify_row, spotify_title,
-                     setup_step_blocked, short_path, tool_line, tool_purpose, tool_value, tools_back_title, update_about, update_link)
+                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
+                     rename_headline, reopen_text, reroute_headline, rows_text, save_headline, settings_row_line,
+                     setup_step_blocked, short_day, short_path, sign_in_hint, sign_in_phase, sign_out_title,
+                     signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
+                     tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move, undo_going,
+                     undo_row_name, unknown_text, unreadable_label, unreadable_where, update_about, update_link,
+                     update_panel, verdict_sub, verdict_title, watched_text, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -572,7 +575,8 @@ def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: 
     ("I don't use Spotify" was chosen, and no switched-on playlists.txt line is Spotify's: then the missing login is the
     problem it is), else `not_connected` (a Client ID is saved), else `not_set_up`. `used`: a switched-on Spotify line.
     `user`: the saved account name, only shown while connected. Its words and marks: the sentence, the panel's headline,
-    Settings' row line, the mark and the card's frame."""
+    Settings' row line, the mark, the card's frame and the note under the headline. `app`: the Client ID is saved (the panel
+    offers its form, or sends the person to Setup, by it)."""
     if login:
         state = "connected"
     elif skipped and not used:
@@ -581,10 +585,10 @@ def spotify_view(app: bool, login: bool, user: str | None, skipped: bool, used: 
         state = "not_connected" if app else "not_set_up"
     name = user if login else None
     text = (SPOTIFY_STATE["connected"].format(user=name) if name else SPOTIFY_STATE_NO_NAME) if login else SPOTIFY_STATE[state]
-    return {"state": state, "user": name, "text": text,
+    return {"state": state, "app": app, "user": name, "text": text,
             "tone": {"connected": "good", "left_out": "none"}.get(state, "problem"),
             "card_tone": {"connected": "good", "left_out": "default"}.get(state, "problem"),
-            "title_text": spotify_title(state, name), "row_text": spotify_row(state, name)}
+            "title_text": spotify_title(state, name), "note_text": spotify_note(state), "row_text": spotify_row(state, name)}
 
 
 def liked_music_panel(youtube_music: Mapping) -> dict:
@@ -597,14 +601,18 @@ def liked_music_panel(youtube_music: Mapping) -> dict:
 
 
 def update_words(update: Mapping) -> dict:
-    """The words of the update check's answer: the About row's state and the link's text (None without them)."""
+    """The words of the update check's answer: the About row's state, the link's text and the panel's word for an app that
+    is the newest (None without them)."""
     return {"about_text": update_about(update["state"], update["latest"]),
-            "link_text": update_link(update["state"], update["latest"], update["url"])}
+            "link_text": update_link(update["state"], update["latest"], update["url"]),
+            "panel_text": update_panel(update["state"])}
 
 
-def download_tools_words(download_tools: Mapping) -> dict:
-    """The download tools as `setup_check_tools` answers them, each with how the Programs card says its version."""
-    return {name: {**tool, "value_text": tool_value(tool["version"], tool["source"])} for name, tool in download_tools.items()}
+def download_tools_words(download_tools: Mapping) -> list[dict]:
+    """The download tools as `setup_check_tools` answers them, in order, each with its name and how the Programs card says
+    its version (`download_tools`: name -> the tool, as `tool_updates.status` says it)."""
+    return [{"name": name, **tool, "value_text": tool_value(tool["version"], tool["source"])}
+            for name, tool in download_tools.items()]
 
 
 def tool_fixes(found: Mapping[str, bool], hints: Mapping[str, str]) -> dict[str, str | None]:
@@ -625,24 +633,44 @@ def tool_fixes(found: Mapping[str, bool], hints: Mapping[str, str]) -> dict[str,
     return out
 
 
+def tools_tone(tools: Mapping[str, bool]) -> str:
+    """The programs' mark as a whole (Settings' Programs row, Setup's card): `problem` while any is missing, else `good`."""
+    return "good" if all(tools.values()) else "problem"
+
+
 def tool_rows(tools: Mapping[str, bool], hints: Mapping[str, str]) -> list[dict]:
-    """The programs Discjockey needs, in order, each with what it does, Setup's line and the line to type while it is
-    missing (`tools`: name -> found; `hints`: name -> how to get it, as `setup_check_tools` says them)."""
+    """The programs Discjockey needs, in order, each with its mark (`good` found, `problem` missing), what it does, Setup's
+    line and the line to type while it is missing (`tools`: name -> found; `hints`: name -> how to get it, as
+    `setup_check_tools` says them)."""
     fixes = tool_fixes(tools, hints)
-    return [{"name": name, "found": found, "purpose_text": tool_purpose(name), "line_text": tool_line(name, found),
-             "fix": fixes[name]} for name, found in tools.items()]
+    return [{"name": name, "found": found, "tone": tools_tone({name: found}), "purpose_text": tool_purpose(name),
+             "line_text": tool_line(name, found), "fix": fixes[name]} for name, found in tools.items()]
 
 
-def reopen(download_tools: Mapping | None) -> dict:
-    """What the Programs card says while a yt-dlp waits for Discjockey to be opened again (`waiting` is set), and the
-    question before Go back (`previous` is set); nothing when the download tools can't be read."""
-    yt = (download_tools or {}).get("yt-dlp") or {}
-    waiting, previous = yt.get("waiting"), yt.get("previous")
-    return {"needs_reopen": waiting is not None,
+def _yt_dlp(download_tools: Mapping | None) -> Mapping:
+    return (download_tools or {}).get("yt-dlp") or {}
+
+
+def tools_waiting(download_tools: Mapping | None) -> dict:
+    """What the Programs card says while a yt-dlp waits for Discjockey to be opened again (`waiting` is set): the card's
+    title and its two notes (before and after Quit); nothing when none waits or the download tools can't be read.
+    `download_tools`: name -> the tool, as `tool_updates.status` says it."""
+    waiting = _yt_dlp(download_tools).get("waiting")
+    return {"needs_reopen": waiting is not None, "reopen_title": REOPEN_TITLE if waiting is not None else None,
             "reopen_text": reopen_text(waiting, False) if waiting is not None else None,
-            "reopen_quit_text": reopen_text(waiting, True) if waiting is not None else None,
+            "reopen_quit_text": reopen_text(waiting, True) if waiting is not None else None}
+
+
+def tools_back(download_tools: Mapping | None) -> dict:
+    """Go back to the earlier yt-dlp: its link's words and the question before it. Offered (`back_confirm`) only while one is
+    there to go back to (`previous` is set) and no yt-dlp waits for a reopen: Go back would only cancel that one, so the
+    person reopens first. Nothing when the download tools can't be read."""
+    yt = _yt_dlp(download_tools)
+    previous = yt.get("previous")
+    offered = previous is not None and yt.get("waiting") is None
+    return {"back_text": tools_back_text(previous) if offered else None,
             "back_confirm": {"title": tools_back_title(previous), "body": TOOLS_BACK_BODY, "confirm_label": TOOLS_BACK_LABEL,
-                             "tone": "primary"} if previous is not None else None}
+                             "tone": "primary"} if offered else None}
 
 
 SETTINGS_ROW_ORDER = ("qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music", "folders", "upgrades",
@@ -653,8 +681,9 @@ def settings_rows(status: Mapping, downloads: Mapping, spotify: Mapping, update:
     """The Settings list: each row's mark, line and card frame, and the row `#/settings` opens (the first whose mark is
     `problem` or `warn`, else Qobuz). `status`: `setup_status`'s own facts (`music`, `tools`, `auto_upgrade`, `version`,
     `youtube_music`); `downloads` and `spotify`: `downloads_view`'s two parts; `update`: the update check's answer;
-    `reports`: how many sync reports there are; `home`: the home folder (`~` in a path). No `folders` row: its line counts
-    a running import live, so the window reads it from the watched folders itself."""
+    `reports`: how many sync reports there are (a count of the files in the reports folder: a damaged one counts, the runs
+    list leaves it out); `home`: the home folder (`~` in a path). No `folders` row: its line counts a running import
+    live, so the window reads it from the watched folders itself."""
     missing = [name for name, found in status["tools"].items() if not found]
     music = status["music"]
     facts = {
@@ -671,9 +700,9 @@ def settings_rows(status: Mapping, downloads: Mapping, spotify: Mapping, update:
         "youtube_music": ("good", "default"),
         "music": {"ok": ("good", "good"), "missing": ("problem", "default")}.get(music["state"], ("none", "default")),
         "upgrades": ("good" if status["auto_upgrade"] else "none", "default"),
-        "programs": ("problem" if missing else "good", "default"),
-        "about": (None, "default"),
-        "reports": (None, "default"),
+        "programs": (tools_tone(status["tools"]), "default"),
+        "about": ("none", "default"),
+        "reports": ("none", "default"),
     }
     rows = []
     for row in SETTINGS_ROW_ORDER:
@@ -3018,6 +3047,16 @@ def watched_folders(folders: Sequence[WatchedFolder], counts: Mapping[int, Impor
                          "waiting": waiting, "stopped": stopped}, home)
 
 
+def beside_facts(row: Mapping, words: Mapping[str, Mapping[str, object]]) -> dict:
+    """`row` with the fields of `words[fact]` put right after `fact`: a `<fact>_text` sits next to its fact (D4.2), and the
+    command line's page prints in payload order. A fact the row does not have takes its words nowhere."""
+    out: dict = {}
+    for fact, value in row.items():
+        out[fact] = value
+        out.update(words.get(fact, {}))
+    return out
+
+
 def folder_texts(answer: Mapping, home: str) -> dict:
     """`watched_folders`' answer with its words and marks: each row's `state_text`, `tone`, `files_text`, `label_text`,
     `path_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
@@ -3034,8 +3073,9 @@ def folder_texts(answer: Mapping, home: str) -> dict:
             return "warn"
         return None if r["state"] in ("scanning", "importing") else "good"
 
-    shown = [{**r, "state_text": folder_state(r["kind"], r["state"], r["waiting"]), "tone": tone(r),
-              "files_text": files_count(r["files"]), "label_text": label(r), "path_text": short_path(r["path"], home),
+    shown = [{**beside_facts(r, {"path": {"path_text": short_path(r["path"], home)}, "name": {"label_text": label(r)},
+                                 "state": {"state_text": folder_state(r["kind"], r["state"], r["waiting"]), "tone": tone(r)},
+                                 "files": {"files_text": files_count(r["files"])}}),
               "crate_switches": r["kind"] == "import" and bool(r["crates"])} for r in rows]
     imports = [r for r in rows if r["kind"] == "import"]
     first_away = next((r for r in imports if r["state"] in ("offline", "missing")), None)
@@ -3047,9 +3087,9 @@ def folder_texts(answer: Mapping, home: str) -> dict:
     for u in answer["unreadable"]:
         root = by_id.get(u["folder_id"])
         parts = [part for part in u["path"].split("/") if part]
-        files.append({**u, "name": parts[-1] if parts else u["path"],
-                      "where_text": unreadable_where(u["path"], root["path"] if root else None,
-                                                     root["name"] if root else None, home)})
+        files.append(beside_facts(u, {"path": {"name": parts[-1] if parts else u["path"],
+                                               "where_text": unreadable_where(u["path"], root["path"] if root else None,
+                                                                              root["name"] if root else None, home)}}))
     return {**answer, "folders": shown, "unreadable": files, "watching": bool(imports),
             "unreadable_text": unreadable_label(len(files)) if files else None,
             "row": {"id": "folders", "tone": "warn" if away else "none" if not imports else "good", "line_text": line,
@@ -3729,11 +3769,22 @@ def setup_done(status: Mapping) -> dict[str, bool]:
             "downloads": status["qobuz"] or status["qobuz_skipped"], "playlists": status["playlists"]}
 
 
-def setup_steps(done: Mapping[str, bool]) -> list[dict]:
-    """Setup's six steps with where each stands (`done`: step -> done, as `setup_done` says it). Reachable: with no music
-    folder only that step; then the done steps, every optional step and the steps up to the first required one not done.
-    Continue is blocked on a required step that is not done (`blocked_text` says why); it is the filled button once it is not
-    blocked, and on an optional step only once the step is done."""
+def setup_set_up(status: Mapping) -> list[str]:
+    """The Setup steps whose card is framed `good`: the thing itself is set up, not merely left out or skipped. Music: the
+    folder is there; Your existing music: a folder is watched; Spotify: a login is saved. The other cards have no frame.
+    `status`: `music`, `import_folders` and `spotify_login`, as `setup_status` says them. (Settings' Spotify card is
+    `problem` while it is not set up: there it is a state to fix, in Setup it is a step still to do.)"""
+    return [step for step, set_up in (("music", status["music"]["state"] == "ok"),
+                                      ("existing", status["import_folders"] > 0),
+                                      ("spotify", bool(status["spotify_login"]))) if set_up]
+
+
+def setup_steps(done: Mapping[str, bool], set_up: Collection[str] = ()) -> list[dict]:
+    """Setup's six steps with where each stands (`done`: step -> done, as `setup_done` says it; `set_up`: the steps whose
+    card is `good`, as `setup_set_up` says them). Reachable: with no music folder only that step; then the done steps, every
+    optional step and the steps up to the first required one not done. Continue is blocked on a required step that is not
+    done (`blocked_text` says why); it is the filled button once it is not blocked, and on an optional step only once the
+    step is done."""
     first_open = next((i for i, k in enumerate(SETUP_STEP_ORDER) if not done[k] and k not in OPTIONAL_STEPS), None)
     rows = []
     for i, step in enumerate(SETUP_STEP_ORDER):
@@ -3744,7 +3795,8 @@ def setup_steps(done: Mapping[str, bool]) -> list[dict]:
             "reachable": step == "music" if not done["music"]
             else optional or done[step] or first_open is None or i <= first_open,
             "blocked": blocked, "blocked_text": setup_step_blocked(step) if blocked else None,
-            "continue_filled": not blocked and (not optional or done[step])})
+            "continue_filled": not blocked and (not optional or done[step]),
+            "card_tone": "good" if step in set_up else "default"})
     return rows
 
 
@@ -3753,8 +3805,8 @@ def setup_steps(done: Mapping[str, bool]) -> list[dict]:
 def music_status(state: str, path: str | None, suggested: str, home: str) -> dict:
     """`MusicStatus`: the folder's state and path, `ready` (chosen and there) and `path_text` (the path as the page says
     it, `~` for the home folder; null while no path)."""
-    return {"state": state, "path": path, "suggested": suggested, "ready": state == "ok",
-            "path_text": short_path(path, home) if path is not None else None}
+    return {"state": state, "path": path, "path_text": short_path(path, home) if path is not None else None,
+            "suggested": suggested, "ready": state == "ok"}
 
 
 def music_confirm(check: Mapping, open_path: str | None) -> dict:

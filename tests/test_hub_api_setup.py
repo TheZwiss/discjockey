@@ -28,15 +28,19 @@ def test_check_tools(root):
     assert t["missing"] == ["deno"] and t["hints"] == {"deno": "brew install deno"}
     assert t["redirect_uri"] == "http://127.0.0.1:8888/callback"
     assert "versions" not in t and t["download_tools_problem"] is None
-    assert t["download_tools"]["yt-dlp"] == {"version": yt_dlp.version.__version__, "source": "built_in",
-                                             "waiting": None, "previous": None,
-                                             "value_text": f"{yt_dlp.version.__version__} (built in)"}
-    assert [(p["name"], p["found"], p["line_text"]) for p in t["programs"]] == [
-        ("ffmpeg", True, words.TOOL_PURPOSE["ffmpeg"]), ("ffprobe", True, words.TOOL_PURPOSE["ffprobe"]),
-        ("deno", False, "missing · helps with YouTube downloads")]
+    tools_by_name = {t_["name"]: t_ for t_ in t["download_tools"]}
+    assert list(tools_by_name) == ["yt-dlp", "streamrip"]  # in the card's order
+    assert tools_by_name["yt-dlp"] == {"name": "yt-dlp", "version": yt_dlp.version.__version__, "source": "built_in",
+                                       "waiting": None, "previous": None,
+                                       "value_text": f"{yt_dlp.version.__version__} (built in)"}
+    assert [(p["name"], p["found"], p["tone"], p["line_text"]) for p in t["programs"]] == [
+        ("ffmpeg", True, "good", words.TOOL_PURPOSE["ffmpeg"]), ("ffprobe", True, "good", words.TOOL_PURPOSE["ffprobe"]),
+        ("deno", False, "problem", "missing · helps with YouTube downloads")]
+    assert t["tone"] == "problem"  # the card's mark: one program is missing
     assert [p["fix"] for p in t["programs"]] == [None, None, "brew install deno"]  # the line to type, only under a missing one
-    assert (t["needs_reopen"], t["reopen_text"], t["reopen_quit_text"], t["back_confirm"]) == (False, None, None, None)
-    assert t["download_tools"]["streamrip"]["version"] and t["download_tools"]["streamrip"]["source"] == "built_in"
+    assert (t["needs_reopen"], t["reopen_title"], t["reopen_text"], t["reopen_quit_text"]) == (False, None, None, None)
+    assert (t["back_text"], t["back_confirm"]) == (None, None)
+    assert tools_by_name["streamrip"]["version"] and tools_by_name["streamrip"]["source"] == "built_in"
 
 
 def test_a_missing_ffmpeg_and_ffprobe_show_one_install_line_under_ffmpeg(root):
@@ -198,7 +202,8 @@ def test_setup_status_without_a_music_folder_says_the_settings_rows(tmp_path):
     assert [r["id"] for r in status["rows"]] == ["qobuz", "youtube", "soundcloud", "spotify", "youtube_music", "music",
                                                   "upgrades", "programs", "about", "reports"]  # no `folders`: its line is live
     assert (rows["music"]["line_text"], rows["music"]["tone"]) == ("not chosen", "none")
-    assert rows["reports"]["line_text"] == "no reports yet" and rows["reports"]["tone"] is None
+    assert rows["reports"]["line_text"] == "no reports yet" and rows["reports"]["tone"] == "none"
+    assert status["reports_text"] == "No reports yet"
     assert rows["about"]["line_text"].startswith(discjockey.__version__)
     assert status["attention"] == "spotify"  # a Spotify that is not set up needs the user first
 
@@ -309,11 +314,14 @@ def test_update_tools(root):
     assert f.ok and f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
     assert f.result["lines_text"] == [f"yt-dlp {f.result['before']['yt-dlp']} → 2999.1.1"]
     checked = api.setup_check_tools()
-    assert checked["download_tools"]["yt-dlp"]["waiting"] == "2999.1.1"
+    yt = {t["name"]: t for t in checked["download_tools"]}["yt-dlp"]
+    assert yt["waiting"] == "2999.1.1"
     # the reopen note follows `waiting`, which `restart` equals right after a change (they differ only when a version is unreadable)
     assert checked["needs_reopen"] is True and checked["reopen_text"] == words.reopen_text("2999.1.1", False)
     assert checked["reopen_quit_text"] == words.reopen_text("2999.1.1", True)
-    assert checked["back_confirm"]["title"] == words.tools_back_title(checked["download_tools"]["yt-dlp"]["previous"])
+    assert checked["reopen_title"] == words.REOPEN_TITLE
+    # Go back would only cancel the waiting version: it is offered once the person has reopened
+    assert (checked["back_text"], checked["back_confirm"]) == (None, None)
     f = wait_job(api, rec, api.update_tools())  # the same newest again: nothing downloaded, the reopen still waits
     assert f.ok and f.result["before"] == f.result["after"] == {"yt-dlp": "2999.1.1"} and f.result["restart"] is True
     assert f.result["lines_text"] == ["yt-dlp 2999.1.1 (already the newest)"]
@@ -364,7 +372,8 @@ def test_update_tools_disk_problem_is_plain(root, monkeypatch):
 def test_rollback_tools(root):
     api, rec = make_api(root, fetch=FakePyPI("2999.1.1"), run=CheckRun())
     assert wait_job(api, rec, api.update_tools()).ok
-    previous = api.setup_check_tools()["download_tools"]["yt-dlp"]["previous"]
+    checked = api.setup_check_tools()
+    previous = {t["name"]: t for t in checked["download_tools"]}["yt-dlp"]["previous"]
     f = wait_job(api, rec, api.rollback_tools())
     assert f.ok and f.result["before"] == {"yt-dlp": "2999.1.1"} and f.result["after"] == {"yt-dlp": previous}
     assert f.result["restart"] is False  # this window never used 2999.1.1
@@ -422,6 +431,18 @@ def test_check_tools_survives_a_failing_download_tools_read(root, monkeypatch, c
     assert t["missing"] == ["deno"] and t["download_tools"] is None
     assert t["download_tools_problem"] == api_mod.DOWNLOAD_TOOLS_UNREADABLE and "secret" not in t["download_tools_problem"]
     assert "secret detail" in caplog.text
+    # the versions are the Programs card's own read: the Settings row still says what `which` found (D11a divergence)
+    rows = {r["id"]: r["line_text"] for r in api.setup_status()["rows"]}
+    assert rows["programs"] == "deno missing"
+    assert (t["reopen_title"], t["reopen_text"], t["back_text"], t["back_confirm"]) == (None, None, None, None)
+
+
+def test_a_status_that_comes_back_empty_has_the_same_problem_as_one_that_fails(root, monkeypatch):
+    """`download_tools` is null exactly when `download_tools_problem` says why: no card is left without a sentence."""
+    monkeypatch.setattr(tool_updates, "current_status", lambda support: {})
+    api, _ = make_api(root)
+    t = api.setup_check_tools()
+    assert t["download_tools"] is None and t["download_tools_problem"] == api_mod.DOWNLOAD_TOOLS_UNREADABLE
 
 
 def test_the_whole_contract_is_there(root):

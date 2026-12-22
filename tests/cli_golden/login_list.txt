@@ -108,9 +108,11 @@ soundcloud  off    none  SoundCloud Go+: not set up   none
 
 Spotify
 State       not_set_up
+App         no
 User        none
 Text        Not set up: it needs the Client ID of a free Spotify app of your own (`login spotify --client-id <ID>`).
 Tone        problem
 Card tone   problem
 Title text  Not set up
+Note text   Discjockey reads your playlists from Spotify; it never changes them.
 Row text    not set up

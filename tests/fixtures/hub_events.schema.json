@@ -747,6 +747,12 @@
             "string",
             "null"
           ]
+        },
+        "panel_text": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -756,7 +762,8 @@
         "latest",
         "url",
         "about_text",
-        "link_text"
+        "link_text",
+        "panel_text"
       ],
       "additionalProperties": false
     },

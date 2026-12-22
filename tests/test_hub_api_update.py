@@ -28,7 +28,7 @@ def updates(rec):
 def test_app_update_answers_before_any_check_and_without_a_music_folder(tmp_path):
     api, _ = make_unbound_api(tmp_path / "support")
     assert api.app_update() == {"ok": True, "state": "unknown", "current": __version__, "latest": None, "url": None,
-                                "about_text": None, "link_text": None, "ran_check": False, "checked_at": None, "message": None}
+                                "about_text": None, "link_text": None, "panel_text": None, "ran_check": False, "checked_at": None, "message": None}
 
 
 def test_the_watch_checks_at_start_and_sends_the_answer_once(tmp_path):

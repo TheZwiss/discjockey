@@ -3,7 +3,8 @@
 // (phase 6, V6.11). Same names (camelCase), same arguments, same answers: the parity cases
 // (tests/fixtures/parity/settings.json) run each one here and in Python. `today` is an ISO date, as in Python.
 import type { AccountCheck, Browser, Confirm, DownloadsAccount, DownloadsView, DownloadsViewQobuz, FindLogins, HrefKind, LadderChip,
-  LadderRung, LoginBrowser, LoginChoice, LoginOffer, OfferKind, RungId, Service, Tone } from '../types';
+  LadderRung, LoginBrowser, LoginChoice, LoginOffer, OfferKind, RungId, Service, StateTone } from '../types';
+import { count } from '../../format';
 import { BROWSER_NAMES } from './browsers';
 import { dayMonth } from './limitsWords';
 
@@ -101,11 +102,11 @@ function accountCompact(service: Service, rung: Rung, today: string): string {
 type Counts = { qobuz: { tracks: number }; library: { lossless: number; account: number; free: number } };
 
 function gainLine(service: Service, d: Counts): string | null {
-  if (service === 'qobuz') return d.qobuz.tracks > 0 ? `${d.qobuz.tracks} of your tracks came from Qobuz.` : null;
-  return d.library.free > 0 ? `${d.library.free} of your tracks came from free streams at about ${GAIN_KBPS.without} kbps.` : null;
+  if (service === 'qobuz') return d.qobuz.tracks > 0 ? `${count(d.qobuz.tracks)} of your tracks came from Qobuz.` : null;
+  return d.library.free > 0 ? `${count(d.library.free)} of your tracks came from free streams at about ${GAIN_KBPS.without} kbps.` : null;
 }
 const gainCaption = (service: AccountService): string => `with ${PLAN[service]} · about ${GAIN_KBPS.without} without`;
-const qobuzShareText = (total: number): string => (total ? `lossless from Qobuz · of ${total}` : 'lossless from Qobuz · 16-bit AIFF');
+const qobuzShareText = (total: number): string => (total ? `lossless from Qobuz · of ${count(total)}` : 'lossless from Qobuz · 16-bit AIFF');
 const signOutTitle = (service: Service): string => `Sign out of ${SERVICE_TITLES[service]}?`;
 
 const CHIP_WORDS: Partial<Record<State, (service: AccountService) => string>> = {
@@ -233,7 +234,7 @@ const signInHint = (phase: 'waiting' | 'checking'): string | null =>
 
 /** The mark of a source's state: good signed in, warn something to look at, problem the login is gone or can't be read,
  *  none nothing to say (not set up, left out, YouTube without Premium: it never downloads, so no tick). */
-function accountTone(service: Service, rung: Rung): Tone {
+function accountTone(service: Service, rung: Rung): StateTone {
   switch (rung.state) {
     case 'on': return 'good';
     case 'paused': case 'used_up': return 'warn';
@@ -351,7 +352,7 @@ export function checkResult(service: AccountService, browser: Browser, profile: 
   return { tone: checkTone(check), unreadable: refused ? unreadableOffer(service, browser, profile) : null };
 }
 
-const chipTone = (state: State): Tone => (state === 'on' ? 'good' : state === 'no_premium' || state === 'paused' || state === 'used_up' ? 'warn' : 'none');
+const chipTone = (state: State): StateTone => (state === 'on' ? 'good' : state === 'no_premium' || state === 'paused' || state === 'used_up' ? 'warn' : 'none');
 
 type LadderIn = { qobuz: { state: DownloadsViewQobuz['state'] }; youtube: { state: State; download_account: boolean };
   soundcloud: { state: State; download_account: boolean } };

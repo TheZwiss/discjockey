@@ -99,6 +99,7 @@ class AppUpdate:
     url: str | None  # its release page when available
     about_text: str | None  # the About row's state after the version (`words.update_about`)
     link_text: str | None  # the link's words (`words.update_link`)
+    panel_text: str | None  # the About panel's word for an app that is the newest (`words.update_panel`)
 
 
 @dataclass(frozen=True)

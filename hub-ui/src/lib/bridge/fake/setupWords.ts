@@ -41,8 +41,14 @@ export function setupDone(s: Facts): Record<SetupStepId, boolean> {
     playlists: s.playlists };
 }
 
-/** Setup's six steps with where each stands (views.setup_steps). */
-export function setupSteps(done: Record<SetupStepId, boolean>): SetupStepRow[] {
+/** The steps whose card is framed `good`: the thing itself is set up, not merely left out or skipped (views.setup_set_up). */
+export function setupSetUp(s: { music: Pick<SetupStatus['music'], 'state'>; import_folders: number; spotify_login: boolean }): SetupStepId[] {
+  const set: [SetupStepId, boolean][] = [['music', s.music.state === 'ok'], ['existing', s.import_folders > 0], ['spotify', !!s.spotify_login]];
+  return set.filter(([, on]) => on).map(([id]) => id);
+}
+
+/** Setup's six steps with where each stands (views.setup_steps); `setUp`: the steps whose card is `good` (`setupSetUp`). */
+export function setupSteps(done: Record<SetupStepId, boolean>, setUp: readonly SetupStepId[] = []): SetupStepRow[] {
   const firstOpen = SETUP_STEPS.findIndex((k) => !done[k] && !OPTIONAL.includes(k));
   return SETUP_STEPS.map((id, i) => {
     const optional = OPTIONAL.includes(id);
@@ -50,6 +56,6 @@ export function setupSteps(done: Record<SetupStepId, boolean>): SetupStepRow[] {
     return { id, done: done[id], optional,
       reachable: !done.music ? id === 'music' : optional || done[id] || firstOpen === -1 || i <= firstOpen,
       blocked, blocked_text: blocked ? setupStepBlocked(id as Exclude<SetupStepId, 'existing'>) : null,
-      continue_filled: !blocked && (!optional || done[id]) };
+      continue_filled: !blocked && (!optional || done[id]), card_tone: setUp.includes(id) ? 'good' : 'default' };
   });
 }

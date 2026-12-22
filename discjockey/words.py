@@ -20,6 +20,7 @@ from typing import NamedTuple
 from . import convert, rbstep, report
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import person_step
+from .hub.shapes.common import TextPart
 from .rekordbox.preview import REASON_WORDS
 
 
@@ -1381,9 +1382,10 @@ def gain_line(service: str, downloads: Mapping) -> str | None:
     """What the source brought in, from the library numbers; None when it brought none."""
     if service == "qobuz":
         tracks = downloads["qobuz"]["tracks"]
-        return f"{tracks} of your tracks came from Qobuz." if tracks > 0 else None
+        return f"{count(tracks)} of your tracks came from Qobuz." if tracks > 0 else None
     free = downloads["library"]["free"]
-    return f"{free} of your tracks came from free streams at about {GAIN_KBPS['without']} kbps." if free > 0 else None
+    return (f"{count(free)} of your tracks came from free streams at about {GAIN_KBPS['without']} kbps."
+            if free > 0 else None)
 
 
 def gain_caption(service: str) -> str:
@@ -1398,7 +1400,7 @@ def gain_without_share() -> int:
 
 def qobuz_share_text(total: int) -> str:
     """The label of Qobuz's stat card: what share of the library is lossless from Qobuz, of how many tracks."""
-    return f"lossless from Qobuz · of {total}" if total else "lossless from Qobuz · 16-bit AIFF"
+    return f"lossless from Qobuz · of {count(total)}" if total else "lossless from Qobuz · 16-bit AIFF"
 
 
 def sign_out_title(service: str) -> str:
@@ -1566,6 +1568,12 @@ AUTO_UPGRADE_LINE = {True: "Automatic at the end of each sync",
 TOOLS_BACK_BODY = ("Use this when downloads got worse after the last update. Discjockey uses the earlier version once "
                    "you open it again.")  # the question before Go back puts the earlier yt-dlp in place
 TOOLS_BACK_LABEL = "Go back"
+UPDATE_UP_TO_DATE = "Up to date"  # the About panel's word for an app that is the newest
+SPOTIFY_NOTE = {  # the line under the Spotify panel's headline: what Spotify is for, or why it is left out
+    "left_out": "You chose I don't use Spotify in Setup. Connect it when a playlist of yours is on Spotify.",
+    "other": "Discjockey reads your playlists from Spotify; it never changes them.",
+}
+REOPEN_TITLE = "Open Discjockey again"  # the card that says a yt-dlp waits for a reopen
 MISSING_TOOL = "missing · {purpose}"  # Setup's line for a program that is not found
 TOOL_NOT_INSTALLED = "not installed"  # a download tool or version that is not there
 
@@ -1583,6 +1591,11 @@ def update_about(state: str, latest: str | None) -> str | None:
     if state == "up_to_date":
         return "up to date"
     return f"{short_version(latest)} is available" if state == "available" and latest else None
+
+
+def update_panel(state: str) -> str | None:
+    """The About panel's word for an answer that needs no link: "Up to date" while the app is the newest, else None."""
+    return UPDATE_UP_TO_DATE if state == "up_to_date" else None
 
 
 def update_link(state: str, latest: str | None, url: str | None) -> str | None:
@@ -1608,6 +1621,11 @@ def spotify_title(state: str, user: str | None) -> str:
     return {"left_out": "Left out", "not_connected": "Not connected"}.get(state, "Not set up")
 
 
+def spotify_note(state: str) -> str:
+    """The line under the Spotify panel's headline."""
+    return SPOTIFY_NOTE["left_out" if state == "left_out" else "other"]
+
+
 def spotify_row(state: str, user: str | None) -> str:
     """Spotify's state as Settings' row says it."""
     if state == "connected":
@@ -1630,8 +1648,18 @@ def _about_row(facts: Mapping) -> str:
 
 
 def _reports_row(facts: Mapping) -> str:
-    count = facts["count"]
-    return "no reports yet" if count == 0 else "1 sync report" if count == 1 else f"{count} sync reports"
+    return _reports_phrase(facts["count"])
+
+
+def _reports_phrase(reports: int) -> str:
+    return "no reports yet" if reports == 0 else "1 sync report" if reports == 1 else f"{count(reports)} sync reports"
+
+
+def reports_text(reports: int) -> str:
+    """The Reports panel's headline, the row's words with a capital: "No reports yet", "1 sync report", "1,240 sync
+    reports"."""
+    phrase = _reports_phrase(reports)
+    return phrase[0].upper() + phrase[1:]
 
 
 def settings_row_line(row: str, facts: Mapping) -> str:
@@ -1688,6 +1716,11 @@ def reopen_text(waiting: str, quitting: bool) -> str:
         else f"Quit Discjockey and open it again to start using {what}."
 
 
+def tools_back_text(version: str) -> str:
+    """The Go back link: which yt-dlp it goes back to."""
+    return f"Go back to yt-dlp {version}"
+
+
 def tools_back_title(version: str) -> str:
     """The question before Go back: which yt-dlp it goes back to."""
     return f"Go back to yt-dlp {version}?"
@@ -1715,13 +1748,13 @@ def setup_step_blocked(step: str) -> str:
     return SETUP_STEP_BLOCKED[step]
 
 
-def setup_spotify_parts(state: str, user: str | None) -> list[dict]:
+def setup_spotify_parts(state: str, user: str | None) -> list[TextPart]:
     """Setup's Spotify line as pieces, the strong ones marked: "Connected as dj" (just "Connected" without a name) while
     connected, "Left out." in front of what to do when it is left out, else one plain sentence."""
     if state == "connected":
-        return [{"text": f"Connected as {user}" if user else "Connected", "strong": True}]
+        return [TextPart(text=f"Connected as {user}" if user else "Connected", strong=True)]
     lead, rest = SETUP_SPOTIFY[state]
-    return ([{"text": lead, "strong": True}] if lead else []) + [{"text": rest, "strong": False}]
+    return ([TextPart(text=lead, strong=True)] if lead else []) + [TextPart(text=rest, strong=False)]
 
 
 # --- Tidy-up (phase 6, V6.11) ---
@@ -1738,10 +1771,10 @@ def tidy_count(pairs: Sequence[tuple[str, str, int]]) -> str | None:
     """The line over the files a tidy-up or a save moves, from `(from, to, how many)` of each route in order of
     appearance, or None when no file moves. One route: "8 files move from A to B."; two or three: "2 files move: 1 from
     A to B, 1 from C to D."; more: "4 files move between 5 folders." (the folders are counted by name, once each)."""
-    n = sum(count for _, _, count in pairs)
+    n = sum(files for _, _, files in pairs)
     if not n:
         return None
-    verb = plural(n, "1 file moves", "{n} files move")
+    verb = plural(n, "1 file moves", f"{count(n)} files move")
 
     def route(frm: str, to: str) -> str:
         return f"from {library_place(frm)} to {library_place(to)}"
@@ -1749,7 +1782,7 @@ def tidy_count(pairs: Sequence[tuple[str, str, int]]) -> str | None:
     if len(pairs) == 1:
         return f"{verb} {route(pairs[0][0], pairs[0][1])}."
     if len(pairs) <= 3:
-        return f"{verb}: " + ", ".join(f"{count} {route(frm, to)}" for frm, to, count in pairs) + "."
+        return f"{verb}: " + ", ".join(f"{count(files)} {route(frm, to)}" for frm, to, files in pairs) + "."
     folders = {folder for frm, to, _ in pairs for folder in (frm, to)}
     return f"{verb} between {len(folders)} folders."
 

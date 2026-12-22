@@ -3432,19 +3432,60 @@ def test_the_settings_list_leaves_out_the_watched_folders_and_opens_at_the_first
     assert "folders" not in [r["id"] for r in got["rows"]]
     assert got["attention"] == "soundcloud"  # before Programs, which is missing too
     assert {r["id"]: r["line_text"] for r in got["rows"]}["programs"] == "deno missing"
-    assert got["rows"][-1] == {"id": "reports", "tone": None, "line_text": "3 sync reports", "card_tone": "default"}
+    assert {r["id"]: r["tone"] for r in got["rows"]}["programs"] == views.tools_tone(status["tools"]) == "problem"
+    assert got["rows"][-1] == {"id": "reports", "tone": "none", "line_text": "3 sync reports", "card_tone": "default"}
     quiet = views.settings_rows({**status, "tools": {**status["tools"], "deno": True}}, {**downloads, "soundcloud": source},
                                 spotify, update, 0, "/Users/you")
     assert quiet["attention"] == "qobuz"
 
 
-def test_go_back_asks_only_while_there_is_an_earlier_yt_dlp_and_the_reopen_follows_what_waits():
+def test_go_back_asks_only_while_there_is_an_earlier_yt_dlp_and_no_version_waits_for_a_reopen():
     tool = {"version": "1", "source": "built_in", "waiting": None, "previous": None}
-    assert views.reopen({"yt-dlp": tool})["back_confirm"] is None
-    waiting = views.reopen({"yt-dlp": {**tool, "waiting": "2", "previous": "1"}})
-    assert waiting["needs_reopen"] is True and waiting["back_confirm"] == {
+    assert views.tools_back({"yt-dlp": tool}) == {"back_text": None, "back_confirm": None}
+    earlier = views.tools_back({"yt-dlp": {**tool, "previous": "1"}})
+    assert earlier["back_text"] == "Go back to yt-dlp 1" and earlier["back_confirm"] == {
         "title": "Go back to yt-dlp 1?", "body": words.TOOLS_BACK_BODY, "confirm_label": "Go back", "tone": "primary"}
-    assert views.reopen(None) == {"needs_reopen": False, "reopen_text": None, "reopen_quit_text": None, "back_confirm": None}
+    # a version waits for a reopen: Go back would only cancel it, so the person reopens first
+    assert views.tools_back({"yt-dlp": {**tool, "waiting": "2", "previous": "1"}}) == {"back_text": None, "back_confirm": None}
+    assert views.tools_back(None) == {"back_text": None, "back_confirm": None}
+
+
+def test_the_reopen_card_follows_what_waits():
+    tool = {"version": "1", "source": "built_in", "waiting": None, "previous": "0"}
+    waiting = views.tools_waiting({"yt-dlp": {**tool, "waiting": "2"}})
+    assert waiting == {"needs_reopen": True, "reopen_title": words.REOPEN_TITLE,
+                       "reopen_text": "Quit Discjockey and open it again to start using yt-dlp 2.",
+                       "reopen_quit_text": "Open Discjockey again to start using yt-dlp 2."}
+    nothing = {"needs_reopen": False, "reopen_title": None, "reopen_text": None, "reopen_quit_text": None}
+    assert views.tools_waiting({"yt-dlp": tool}) == nothing and views.tools_waiting(None) == nothing
+
+
+def test_the_download_tools_come_in_order_each_named():
+    got = views.download_tools_words({"yt-dlp": {"version": "2026.1", "source": "updated", "waiting": None, "previous": None},
+                                      "streamrip": {"version": None, "source": "built_in", "waiting": None, "previous": None}})
+    assert [(t["name"], t["value_text"]) for t in got] == [("yt-dlp", "2026.1 (updated)"), ("streamrip", "not installed")]
+
+
+def test_the_settings_rows_are_the_shape_s_in_its_order():
+    from typing import get_args
+    from discjockey.hub.shapes.setup import SettingsRowId
+    assert views.SETTINGS_ROW_ORDER == get_args(get_args(SettingsRowId)[0])
+
+
+def test_every_program_says_what_it_does_and_how_to_get_it():
+    from discjockey import tools
+    assert set(words.TOOL_PURPOSE) == set(tools.TOOL_HINTS)  # a new tool needs both, or tool_rows would fail
+
+
+def test_a_step_s_card_is_good_only_where_the_thing_itself_is_set_up():
+    status = {"music": {"state": "ok"}, "import_folders": 0, "spotify_login": False}
+    assert views.setup_set_up(status) == ["music"]
+    assert views.setup_set_up({"music": {"state": "missing"}, "import_folders": 2, "spotify_login": True}) == ["existing", "spotify"]
+    done = dict.fromkeys(views.SETUP_STEP_ORDER, True)
+    framed = {r["id"]: r["card_tone"] for r in views.setup_steps(done, views.setup_set_up(status))}
+    assert framed == {"music": "good", "existing": "default", "tools": "default", "spotify": "default",
+                      "downloads": "default", "playlists": "default"}  # done by being skipped is not set up
+    assert {r["card_tone"] for r in views.setup_steps(done)} == {"default"}
 
 
 def test_the_setup_steps_are_the_shape_s_six_in_its_order():

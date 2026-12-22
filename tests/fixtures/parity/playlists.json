@@ -140,5 +140,7 @@
   {"id": "skip_tone_name_taken", "fn": "skip_tone", "args": [{"label": "a", "from": "A", "to": "B", "reason": "name_taken", "text": "x"}], "expect": "warn"},
   {"id": "skip_tone_changed", "fn": "skip_tone", "args": [{"label": "a", "from": "A", "to": "B", "reason": "changed", "text": "x"}], "expect": "warn"},
   {"id": "skip_tone_stopped", "fn": "skip_tone", "args": [{"label": "a", "from": "A", "to": "B", "reason": "stopped", "text": "x"}], "expect": "warn"},
-  {"id": "skip_tone_in_place", "fn": "skip_tone", "args": [{"label": "a", "from": "A", "to": "B", "reason": "in_place", "text": "x"}], "expect": "warn"}
+  {"id": "skip_tone_in_place", "fn": "skip_tone", "args": [{"label": "a", "from": "A", "to": "B", "reason": "in_place", "text": "x"}], "expect": "warn"},
+  {"id": "tidy_count_counts_have_thousands", "fn": "tidy_count", "args": [[{"from": "Powertrance", "to": "Powertrance_2026", "n": 1240}]], "expect": "1,240 files move from Powertrance to Powertrance_2026."},
+  {"id": "tidy_count_routes_have_thousands", "fn": "tidy_count", "args": [[{"from": "A", "to": "B", "n": 1240}, {"from": "C", "to": "D", "n": 2}]], "expect": "1,242 files move: 1,240 from A to B, 2 from C to D."}
 ]}

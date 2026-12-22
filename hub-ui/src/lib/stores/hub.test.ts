@@ -131,11 +131,11 @@ describe('reduceHub', () => {
   it('AppUpdate replaces the update answer', () => {
     const url = 'https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0';
     const s = reduceHub(EMPTY_HUB, { type: 'AppUpdate', state: 'available', current: '1.0.0', latest: '1.1.0', url,
-      about_text: '1.1 is available', link_text: 'Discjockey 1.1 is available' });
+      about_text: '1.1 is available', link_text: 'Discjockey 1.1 is available', panel_text: null });
     expect(s.app_update).toEqual({ state: 'available', current: '1.0.0', latest: '1.1.0', url, about_text: '1.1 is available',
-      link_text: 'Discjockey 1.1 is available' });
+      link_text: 'Discjockey 1.1 is available', panel_text: null });
     expect(reduceHub(s, { type: 'AppUpdate', state: 'up_to_date', current: '1.1.0', latest: null, url: null,
-      about_text: 'up to date', link_text: null })
+      about_text: 'up to date', link_text: null, panel_text: 'Up to date' })
       .app_update?.state).toBe('up_to_date');
   });
 });
@@ -256,7 +256,7 @@ describe('an AppUpdate event that arrives while a refresh runs', () => {
     const refresh = refreshHub();
     dispatch({ type: 'AppUpdate', state: 'available', current: '1.0.0', latest: '1.1.0',
       url: 'https://github.com/TheZwiss/Discjockey/releases/tag/v1.1.0', about_text: '1.1 is available',
-      link_text: 'Discjockey 1.1 is available' });
+      link_text: 'Discjockey 1.1 is available', panel_text: null });
     release();
     await vi.waitFor(() => expect(get(hub).setup).not.toBeNull());  // the first round ended; the second waits for its gate
     expect(get(hub).app_update?.state).toBe('available');

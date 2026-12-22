@@ -6,9 +6,10 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
   zoneRows } from './limitsWords';
 import { accountView, checkResult, keychainTexts, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
-import { likedMusicPanel, reopen, settingsRows, spotifyPanel, toolRows, toolValue, toolsChangeLines, updateWords } from './settingsWords';
+import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, toolValue, toolsBack, toolsChangeLines, toolsWaiting,
+  updateWords } from './settingsWords';
 import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
-import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
+import { setupDone, setupSetUp, setupSpotifyParts, setupSteps } from './setupWords';
 import { libraryPlace, saveCount, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs, undoRowName } from './tidy';
 import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
 import {
@@ -84,7 +85,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   tool_rows: toolRows,
   tool_value: (t: { version: string | null; source: string }) => toolValue(t.version, t.source),
   tools_change_lines: toolsChangeLines,
-  reopen,
+  reports_text: reportsText,
+  tools_waiting: toolsWaiting,
+  tools_back: toolsBack,
   // Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone
   tidy_rows: (p: { rows: TidyRow[]; items?: unknown }) => ({
     rows: p.rows.map((r) => ({ group: tidyGroup(r.yours, r.skip !== null), from_text: libraryPlace(r.from), to_text: libraryPlace(r.to) })),
@@ -99,7 +102,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   music_check: musicCheck,
   music_status: musicStatus,
   // Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
-  setup_steps: (status: Parameters<typeof setupDone>[0]) => setupSteps(setupDone(status)),
+  setup_steps: (status: Parameters<typeof setupDone>[0] & Parameters<typeof setupSetUp>[0]) => setupSteps(setupDone(status), setupSetUp(status)),
   setup_spotify: setupSpotifyParts,
   // the import card (V6.11, E11d2a): the card from the job's facts and the folders' answer; a running phase's line and fill
   import_status: importView,

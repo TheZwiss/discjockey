@@ -35,7 +35,7 @@ SAMPLES = [
                      "Use the window that just opened to sign in. Discjockey keeps watching for 10 minutes.",
                      {"kind": "none", "browser": "chrome", "browser_name": "Chrome", "searched": ["Chrome"]}),
     jobs.AppUpdate("available", "1.0.0", "1.1.0", "https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0",
-                   "1.1 is available", "Discjockey 1.1 is available"),
+                   "1.1 is available", "Discjockey 1.1 is available", None),
     jobs.DrivesChanged(1),
 ]
 

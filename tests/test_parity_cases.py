@@ -94,7 +94,9 @@ REGISTRY = {
     "tool_rows": views.tool_rows,
     "tool_value": lambda tool: words.tool_value(tool["version"], tool["source"]),
     "tools_change_lines": words.tools_change_lines,
-    "reopen": views.reopen,
+    "reports_text": words.reports_text,
+    "tools_waiting": views.tools_waiting,
+    "tools_back": views.tools_back,
     # Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone
     "tidy_rows": lambda preview: {
         "rows": [{"group": views.tidy_group(r["yours"], r["skip"] is not None), "from_text": words.library_place(r["from"]),
@@ -112,7 +114,7 @@ REGISTRY = {
         **views.music_confirm(check, music["path"] if music and music["state"] == "ok" else None)},
     "music_status": lambda music, home: views.music_status(music["state"], music["path"], music["suggested"], home),
     # Setup (V6.11, E11d1): the six steps from the status's facts, Spotify's line by its state
-    "setup_steps": lambda status: views.setup_steps(views.setup_done(status)),
+    "setup_steps": lambda status: views.setup_steps(views.setup_done(status), views.setup_set_up(status)),
     "setup_spotify": words.setup_spotify_parts,
     # the import card (V6.11, E11d2a): the card from the job's facts and the folders' answer; a running phase's line and fill
     "import_status": views.import_status,

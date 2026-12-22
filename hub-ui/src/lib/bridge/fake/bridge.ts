@@ -29,8 +29,9 @@ import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
-import { setupDone, setupSpotifyParts, setupSteps } from './setupWords';
-import { TOOL_HINTS, downloadToolsWords, reopen, settingsRows, toolRows, toolsChangeLines, updateWords } from './settingsWords';
+import { setupDone, setupSetUp, setupSpotifyParts, setupSteps } from './setupWords';
+import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChangeLines, toolsTone, toolsWaiting, updateWords }
+  from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
@@ -1028,8 +1029,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const spotify = spotifyView(s), existing = imports > 0 || s.imp.skipped;
       return ok({ ...facts, music: musicStatus(s.setup.music, FAKE_HOME), ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotify,
         { ...s.appUpdate }, s.runs.length, FAKE_HOME), qobuz_skipped: s.qobuzSkipped,
-        steps: setupSteps(setupDone({ ...facts, qobuz_skipped: s.qobuzSkipped, existing })),
-        spotify_state: spotify.state, spotify_parts: setupSpotifyParts(spotify.state, spotify.user),
+        steps: setupSteps(setupDone({ ...facts, qobuz_skipped: s.qobuzSkipped, existing }),
+          setupSetUp({ music: s.setup.music, import_folders: imports, spotify_login: s.setup.spotify_login })),
+        spotify_state: spotify.state, spotify_parts: setupSpotifyParts(spotify.state, spotify.user), spotify,
+        reports_text: reportsText(s.runs.length),
         existing, import_folders: imports, import_skipped: s.imp.skipped,
         qobuz_last_check: s.qobuzLastCheck ?? null,
         spotify_user: s.setup.spotify_login ? s.spotifyUser ?? 'DJ One' : null,
@@ -1644,12 +1647,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const missing = Object.entries(tools).filter(([, v]) => !v).map(([k]) => k);
       const downloadTools = { 'yt-dlp': { ...s.downloadTools['yt-dlp'] }, streamrip: { ...s.downloadTools.streamrip } };
       const hints = Object.fromEntries(missing.map((m) => [m, TOOL_HINTS[m as keyof typeof TOOL_HINTS]]));  // tools.TOOL_HINTS
-      return later(400, () => ok({ tools, programs: toolRows(tools, hints), missing, hints,
+      return later(400, () => ok({ tools, programs: toolRows(tools, hints), tone: toolsTone(tools), missing, hints,
         redirect_uri: 'http://127.0.0.1:8888/callback',
-        download_tools: downloadToolsWords(downloadTools), download_tools_problem: null, ...reopen(downloadTools) }));
+        download_tools: downloadToolsWords(downloadTools), download_tools_problem: null, ...toolsWaiting(downloadTools),
+        ...toolsBack(downloadTools) }));
     },
     async setup_save_client_id(client_id: string) {
-      if (!/^[0-9a-f]{32}$/i.test(client_id ?? '')) return fail('refused', 'A Client ID has 32 letters and digits (0–9, a–f).');
+      if (!/^[0-9a-f]{32}$/i.test(client_id ?? '')) return fail('refused', 'That does not look like a Client ID (32 letters and digits).');
       return startJob('setup_save_client_id', null, (finish) => setTimeout(() => {
         s.setup = nextStep({ ...s.setup, spotify_app: true });
         finish(true, {});

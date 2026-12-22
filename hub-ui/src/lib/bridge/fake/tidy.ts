@@ -1,6 +1,7 @@
 // Fake mode: the tidy-up, the move log, undo and the save question (plan library stage 2, I5/I6). The words are
 // views.py's, verbatim. A file's target is its track's `folder`; where it sits is `at ?? folder`.
 import type { HubEvent } from '../events';
+import { count } from '../../format';
 import type {
   BatchResult, ChangePreview, MoveBatch, MoveBatches, RenameOffer, SaveFiles, SaveItem, SavePlaylistsResult, SkippedMove, TidyGroup,
   TidyPreview, TidyRow, UndoPreview,
@@ -65,10 +66,10 @@ export function tidyPairs(items: Iterable<{ from: string; to: string; n?: number
 export function tidyCount(pairs: Pair[]): string | null {
   const n = pairs.reduce((a, p) => a + p[2], 0);
   if (!n) return null;
-  const verb = n === 1 ? '1 file moves' : `${n} files move`;
+  const verb = n === 1 ? '1 file moves' : `${count(n)} files move`;
   const route = (from: string, to: string) => `from ${libraryPlace(from)} to ${libraryPlace(to)}`;
   if (pairs.length === 1) return `${verb} ${route(pairs[0][0], pairs[0][1])}.`;
-  if (pairs.length <= 3) return `${verb}: ${pairs.map(([f, t, c]) => `${c} ${route(f, t)}`).join(', ')}.`;
+  if (pairs.length <= 3) return `${verb}: ${pairs.map(([f, t, c]) => `${count(c)} ${route(f, t)}`).join(', ')}.`;
   return `${verb} between ${new Set(pairs.flatMap(([f, t]) => [f, t])).size} folders.`;
 }
 

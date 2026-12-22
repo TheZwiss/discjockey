@@ -37,7 +37,8 @@ class ShapeError(TypeError):
 class F:
     """What a field is. `doc` is its meaning for the reference. `shown` is whether the window shows it: False for ids,
     `rev`, keys the window sends back, URLs and raw numbers that have a `_text` companion. It is reference metadata
-    (`x-shown` in the JSON Schema), nothing checks it. `headline` marks the field whose sentence is the verdict or the
+    (`x-shown` in the JSON Schema), nothing checks it; it says nothing of the command line, whose text page prints
+    every field (a superset of the window, test T7': every leaf appears with `--verbose`). `headline` marks the field whose sentence is the verdict or the
     state of the command line's text page: its first line, never a row (`x-headline` in the JSON Schema; the text
     printer reads it through the shape, `Registry.headline`). At most one per shape, a `str` (`NotRequired` allowed): the
     window ignores it and the payload stays as it is."""

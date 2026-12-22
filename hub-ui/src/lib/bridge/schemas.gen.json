@@ -1185,7 +1185,7 @@
     },
     "AppUpdate": {
       "additionalProperties": false,
-      "description": "`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and the two texts); without `check` it never touches the network.",
+      "description": "`app_update(check)`: the update check's last answer (the event `AppUpdate` carries its first four fields and the three texts); without `check` it never touches the network.",
       "properties": {
         "about_text": {
           "anyOf": [
@@ -1252,6 +1252,18 @@
           "description": "Why a check that ran has no answer (a developer's version asks nobody; GitHub could not be reached); null otherwise.",
           "x-shown": true
         },
+        "panel_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The About panel's word for an app that is the newest (words.update_panel): \"Up to date\" while `up_to_date`, else null.",
+          "x-shown": true
+        },
         "ran_check": {
           "description": "This call ran the update check (`--check`); the network is asked only when the last answer is a day old.",
           "type": "boolean",
@@ -1288,7 +1300,8 @@
         "checked_at",
         "message",
         "about_text",
-        "link_text"
+        "link_text",
+        "panel_text"
       ],
       "type": "object"
     },
@@ -5051,6 +5064,14 @@
       "additionalProperties": false,
       "description": "One download tool in Settings → This Mac.",
       "properties": {
+        "name": {
+          "description": "The tool.",
+          "enum": [
+            "yt-dlp",
+            "streamrip"
+          ],
+          "x-shown": true
+        },
         "previous": {
           "anyOf": [
             {
@@ -5102,19 +5123,13 @@
         }
       },
       "required": [
+        "name",
         "version",
         "source",
         "waiting",
         "previous",
         "value_text"
       ],
-      "type": "object"
-    },
-    "DownloadTools": {
-      "additionalProperties": {
-        "$ref": "#/$defs/DownloadTool"
-      },
-      "description": "The two download tools by name: `yt-dlp`, and `streamrip` (always `built_in` with null `waiting` and `previous`). Keyed by name because `yt-dlp` is no identifier.",
       "type": "object"
     },
     "DownloadsAccount": {
@@ -5290,8 +5305,8 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
-          "description": "The state's mark: `good`, `warn`, `problem` or `none`.",
+          "$ref": "#/$defs/StateTone",
+          "description": "The state's mark.",
           "x-shown": true
         },
         "tracks": {
@@ -5563,8 +5578,8 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
-          "description": "The state's mark: `good`, `warn`, `problem` or `none`.",
+          "$ref": "#/$defs/StateTone",
+          "description": "The state's mark.",
           "x-shown": true
         },
         "tracks": {
@@ -5601,10 +5616,20 @@
       "additionalProperties": false,
       "description": "Spotify's state beside the ladder (`login list` shows it; `setup status`' Spotify row says the same).",
       "properties": {
+        "app": {
+          "description": "The Spotify Client ID is saved: the panel offers its form while it is, and sends the person to Setup to make the Spotify app while it is not.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "card_tone": {
           "$ref": "#/$defs/CardTone",
           "description": "The panel card's frame: `good` connected, `default` left out, else `problem`.",
           "x-shown": false
+        },
+        "note_text": {
+          "description": "The line under the headline (words.spotify_note): what Spotify is for, or, left out, how to bring it back.",
+          "type": "string",
+          "x-shown": true
         },
         "row_text": {
           "description": "The state as Settings' row says it (words.spotify_row).",
@@ -5627,7 +5652,7 @@
           "x-shown": true
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/StateTone",
           "description": "The state's mark: `good` connected, `none` left out, else `problem`.",
           "x-shown": true
         },
@@ -5646,11 +5671,13 @@
       },
       "required": [
         "state",
+        "app",
         "user",
         "text",
         "tone",
         "card_tone",
         "title_text",
+        "note_text",
         "row_text"
       ],
       "type": "object"
@@ -6840,12 +6867,12 @@
       },
       "required": [
         "path",
+        "path_text",
         "exists",
         "usable",
         "problem",
         "kind",
         "message",
-        "path_text",
         "needs_yes",
         "confirm"
       ],
@@ -7899,7 +7926,7 @@
           "x-shown": false
         },
         "tone": {
-          "$ref": "#/$defs/Tone",
+          "$ref": "#/$defs/StateTone",
           "description": "The chip's mark: `good` (signed in), `warn` (no Premium confirmed, paused, used up), `none` (nothing).",
           "x-shown": true
         }
@@ -10556,9 +10583,9 @@
       "required": [
         "state",
         "path",
+        "path_text",
         "suggested",
-        "ready",
-        "path_text"
+        "ready"
       ],
       "type": "object"
     },
@@ -15029,15 +15056,8 @@
           "x-shown": true
         },
         "tone": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Tone"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The row's mark; null for no mark (About, Reports).",
+          "$ref": "#/$defs/StateTone",
+          "description": "The row's mark; `none` for no mark (About, Reports).",
           "x-shown": true
         }
       },
@@ -15240,12 +15260,22 @@
           "type": "boolean",
           "x-shown": true
         },
+        "reports_text": {
+          "description": "The Reports panel's headline (words.reports_text): \"No reports yet\", \"1 sync report\", \"1,240 sync reports\".",
+          "type": "string",
+          "x-shown": true
+        },
         "rows": {
           "description": "The Settings list's rows in order, each with its mark and line. `folders` is not among them: its line counts a running import live (`watched_folders`).",
           "items": {
             "$ref": "#/$defs/SettingsRowLine"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "spotify": {
+          "$ref": "#/$defs/DownloadsViewSpotify",
+          "description": "Spotify's state with its words, marks and buttons' facts, from the same read as `spotify_app`, `spotify_login` and `spotify_user`: the Spotify panel of Settings reads it all from here (`downloads_view` says the same).",
           "x-shown": true
         },
         "spotify_app": {
@@ -15273,7 +15303,7 @@
         },
         "spotify_state": {
           "$ref": "#/$defs/SpotifyState",
-          "description": "Where Spotify stands (`downloads_view`'s `spotify.state`).",
+          "description": "Where Spotify stands (`spotify.state`).",
           "x-shown": true
         },
         "spotify_user": {
@@ -15336,7 +15366,9 @@
         "attention",
         "steps",
         "spotify_state",
-        "spotify_parts"
+        "spotify_parts",
+        "spotify",
+        "reports_text"
       ],
       "type": "object"
     },
@@ -15489,6 +15521,11 @@
           "description": "Why Continue is off (words.setup_step_blocked), null when it is not.",
           "x-shown": true
         },
+        "card_tone": {
+          "$ref": "#/$defs/CardTone",
+          "description": "The frame of the step's card: `good` once the thing itself is set up (the music folder is there, an import folder is watched, Spotify is connected), else `default`: a step still to do is not wrong, so Setup's Spotify card stays `default` where Settings' is `problem` (words skipped or left out do not count as set up).",
+          "x-shown": true
+        },
         "continue_filled": {
           "description": "Continue is the screen's filled button: not blocked and, on an optional step, done (before that its own main action is the filled one).",
           "type": "boolean",
@@ -15522,7 +15559,8 @@
         "optional",
         "blocked",
         "blocked_text",
-        "continue_filled"
+        "continue_filled",
+        "card_tone"
       ],
       "type": "object"
     },
@@ -15539,19 +15577,34 @@
               "type": "null"
             }
           ],
-          "description": "The question before Go back puts the earlier yt-dlp in place; null when there is nothing to go back to.",
+          "description": "The question before Go back puts the earlier yt-dlp in place. Null when there is nothing to go back to, and while a yt-dlp waits for a reopen: Go back would only cancel that one, so the person reopens first.",
           "x-shown": true
         },
-        "download_tools": {
+        "back_text": {
           "anyOf": [
             {
-              "$ref": "#/$defs/DownloadTools"
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "description": "The download tools; null when reading them failed unexpectedly (`download_tools_problem` says so).",
+          "description": "The Go back link's words (words.tools_back_text): \"Go back to yt-dlp 2025.1\"; null when Go back is not offered (views.tools_back).",
+          "x-shown": true
+        },
+        "download_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DownloadTool"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The download tools in order: `yt-dlp`, then `streamrip` (always `built_in` with null `waiting` and `previous`); null when reading them failed unexpectedly (`download_tools_problem` says so).",
           "x-shown": true
         },
         "download_tools_problem": {
@@ -15563,7 +15616,7 @@
               "type": "null"
             }
           ],
-          "description": "A plain sentence when `download_tools` is null, else null.",
+          "description": "A plain sentence exactly when `download_tools` is null, else null.",
           "x-shown": true
         },
         "hints": {
@@ -15583,7 +15636,7 @@
           "x-shown": true
         },
         "needs_reopen": {
-          "description": "A yt-dlp update or step back waits for Discjockey to be opened again (`download_tools['yt-dlp'].waiting` is set).",
+          "description": "A yt-dlp update or step back waits for Discjockey to be opened again (yt-dlp's `waiting` is set).",
           "type": "boolean",
           "x-shown": true
         },
@@ -15624,6 +15677,23 @@
           "description": "\"Quit Discjockey and open it again to start using yt-dlp X.\"; null while nothing waits (words.reopen_text).",
           "x-shown": true
         },
+        "reopen_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The title of the card that says so (words.REOPEN_TITLE); null while nothing waits.",
+          "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The programs' mark as a whole (views.tools_tone): `problem` while any is missing, else `good`; Settings' Programs row says the same.",
+          "x-shown": true
+        },
         "tools": {
           "$ref": "#/$defs/SetupToolsTools",
           "description": "Which tools are found.",
@@ -15633,14 +15703,17 @@
       "required": [
         "tools",
         "programs",
+        "tone",
         "missing",
         "hints",
         "redirect_uri",
         "download_tools",
         "download_tools_problem",
         "needs_reopen",
+        "reopen_title",
         "reopen_text",
         "reopen_quit_text",
+        "back_text",
         "back_confirm"
       ],
       "type": "object"
@@ -16066,6 +16139,15 @@
         "left_out",
         "not_connected",
         "not_set_up"
+      ]
+    },
+    "StateTone": {
+      "description": "The colour of a state's mark when `none` (no mark) is one of them: `good`, `warn`, `problem` or `none`. A subset of `Tone` for the marks of an account, a ladder chip, a Settings row and Spotify, so the window draws only what the engine sends.",
+      "enum": [
+        "good",
+        "warn",
+        "problem",
+        "none"
       ]
     },
     "Status": {
@@ -18976,11 +19058,17 @@
           "description": "What it does for Discjockey (words.tool_purpose).",
           "type": "string",
           "x-shown": true
+        },
+        "tone": {
+          "$ref": "#/$defs/MarkTone",
+          "description": "The program's mark: `good` found, `problem` missing (views.tool_rows).",
+          "x-shown": true
         }
       },
       "required": [
         "name",
         "found",
+        "tone",
         "purpose_text",
         "line_text",
         "fix"
@@ -20740,9 +20828,9 @@
       "required": [
         "folder_id",
         "path",
-        "reason",
         "name",
-        "where_text"
+        "where_text",
+        "reason"
       ],
       "type": "object"
     },
@@ -21975,19 +22063,19 @@
       "required": [
         "id",
         "path",
+        "path_text",
         "name",
+        "label_text",
         "kind",
         "state",
+        "state_text",
+        "tone",
         "files",
+        "files_text",
         "waiting",
         "unreadable",
         "crates",
         "too_many",
-        "state_text",
-        "tone",
-        "files_text",
-        "label_text",
-        "path_text",
         "crate_switches"
       ],
       "type": "object"

@@ -1,8 +1,9 @@
 // Fake mode only: the words and decisions of Settings' rows, the Programs card and the update check, one function for each of
 // discjockey/words.py and hub/views.py that says a fact of them (phase 6, V6.11, E11b). Same names (camelCase), same
 // arguments, same answers: the parity cases (tests/fixtures/parity/settings.json) run each one here and in Python.
-import type { Confirm, DownloadsViewSpotify, DownloadTool, DownloadTools, SettingsRowId, SettingsRowLine, SetupStatus,
-  SetupTools, ToolRow } from '../types';
+import type { Confirm, DownloadsViewSpotify, DownloadTool, SettingsRowId, SettingsRowLine, SetupStatus, SetupTools, ToolRow }
+  from '../types';
+import { count } from '../../format';
 import { SERVICE_TITLES } from './accountWords';
 
 type Spotify = DownloadsViewSpotify;
@@ -23,6 +24,12 @@ const TOOLS_BACK_BODY = 'Use this when downloads got worse after the last update
   + 'Discjockey uses the earlier version once you open it again.';
 const TOOLS_BACK_LABEL = 'Go back';
 const TOOL_NOT_INSTALLED = 'not installed';
+const UPDATE_UP_TO_DATE = 'Up to date';
+const REOPEN_TITLE = 'Open Discjockey again';
+const SPOTIFY_NOTE = {  // words.SPOTIFY_NOTE
+  left_out: "You chose I don't use Spotify in Setup. Connect it when a playlist of yours is on Spotify.",
+  other: 'Discjockey reads your playlists from Spotify; it never changes them.',
+};
 const SPOTIFY_TEXT = {  // words.SPOTIFY_STATE
   connected: (user: string | null) => (user ? `Connected as ${user}.` : 'Connected.'),
   left_out: () => 'Left out: your playlists come from your Qobuz, SoundCloud and YouTube Music links.',
@@ -55,6 +62,10 @@ export function shortPath(path: string, home: string): string {
   return base && path.startsWith(`${base}/`) ? `~${path.slice(base.length)}` : path;
 }
 
+function spotifyNote(state: Spotify['state']): string {
+  return SPOTIFY_NOTE[state === 'left_out' ? 'left_out' : 'other'];
+}
+
 function spotifyTitle(state: Spotify['state'], user: string | null): string {
   if (state === 'connected') return user ? `Connected as ${user}` : 'Connected';
   return state === 'left_out' ? 'Left out' : state === 'not_connected' ? 'Not connected' : 'Not set up';
@@ -64,6 +75,10 @@ function spotifyRow(state: Spotify['state'], user: string | null): string {
   if (state === 'connected') return user ? `connected as ${user}` : 'connected';
   return state === 'left_out' ? 'left out' : state === 'not_connected' ? 'not connected' : 'not set up';
 }
+
+const reportsPhrase = (reports: number): string => (reports === 0 ? 'no reports yet' : reports === 1 ? '1 sync report' : `${count(reports)} sync reports`);
+/** The Reports panel's headline (words.reports_text): the row's words with a capital. */
+export const reportsText = (reports: number): string => reportsPhrase(reports).replace(/^./, (c) => c.toUpperCase());
 
 /** The facts a row's line reads, by row (words.settings_row_line). */
 type RowFacts = {
@@ -85,7 +100,7 @@ const LINES: { [R in keyof RowFacts]: (facts: RowFacts[R]) => string } = {
   upgrades: (f) => (f.auto_upgrade ? AUTO_UPGRADE_LINE.on : AUTO_UPGRADE_LINE.off),
   programs: (f) => (f.missing.length ? `${f.missing.join(', ')} missing` : 'all there'),
   about: (f) => join(f.version, f.about_text),
-  reports: (f) => (f.count === 0 ? 'no reports yet' : f.count === 1 ? '1 sync report' : `${f.count} sync reports`),
+  reports: (f) => reportsPhrase(f.count),
 };
 
 const settingsRowLine = <R extends keyof RowFacts>(row: R, facts: RowFacts[R]): string =>
@@ -118,9 +133,9 @@ const toolsBackTitle = (version: string): string => `Go back to yt-dlp ${version
 export function spotifyPanel(app: boolean, login: boolean, user: string | null, skipped: boolean, used: boolean): DownloadsViewSpotify {
   const state: Spotify['state'] = login ? 'connected' : skipped && !used ? 'left_out' : app ? 'not_connected' : 'not_set_up';
   const name = login ? user : null;
-  return { state, user: name, text: SPOTIFY_TEXT[state](name), tone: state === 'connected' ? 'good' : state === 'left_out' ? 'none' : 'problem',
+  return { state, app, user: name, text: SPOTIFY_TEXT[state](name), tone: state === 'connected' ? 'good' : state === 'left_out' ? 'none' : 'problem',
     card_tone: state === 'connected' ? 'good' : state === 'left_out' ? 'default' : 'problem',
-    title_text: spotifyTitle(state, name), row_text: spotifyRow(state, name) };
+    title_text: spotifyTitle(state, name), note_text: spotifyNote(state), row_text: spotifyRow(state, name) };
 }
 
 type Liked = Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'>;
@@ -129,10 +144,11 @@ export function likedMusicPanel(y: Liked): Pick<SetupStatus['youtube_music'], 'o
 }
 
 export const updateWords = (u: { state: string; latest: string | null; url: string | null }) =>
-  ({ about_text: updateAbout(u.state, u.latest), link_text: updateLink(u.state, u.latest, u.url) });
+  ({ about_text: updateAbout(u.state, u.latest), link_text: updateLink(u.state, u.latest, u.url),
+    panel_text: u.state === 'up_to_date' ? UPDATE_UP_TO_DATE : null });
 
-export const downloadToolsWords = (tools: Record<string, Omit<DownloadTool, 'value_text'>>): DownloadTools =>
-  Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, { ...t, value_text: toolValue(t.version, t.source) }]));
+export const downloadToolsWords = (tools: Record<string, Omit<DownloadTool, 'name' | 'value_text'>>): DownloadTool[] =>
+  Object.entries(tools).map(([name, t]) => ({ name: name as DownloadTool['name'], ...t, value_text: toolValue(t.version, t.source) }));
 
 /** The Terminal line under each missing program, once per command (views.tool_fixes): a hint is cut to its `brew install ...`
  *  when it has one, else it is the line itself; null for a program that is found or has no hint. */
@@ -149,20 +165,30 @@ function toolFixes(found: Record<ToolName, boolean>, hints: Partial<Record<ToolN
   return out;
 }
 
+/** The programs' mark as a whole (views.tools_tone): `problem` while any is missing, else `good`. */
+export const toolsTone = (tools: Record<string, boolean>): ToolRow['tone'] => (Object.values(tools).every(Boolean) ? 'good' : 'problem');
+
 export const toolRows = (tools: Record<ToolName, boolean>, hints: Partial<Record<ToolName, string>>): ToolRow[] => {
   const fixes = toolFixes(tools, hints);
-  return (Object.entries(tools) as [ToolName, boolean][])
-    .map(([name, found]) => ({ name, found, purpose_text: toolPurpose(name), line_text: toolLine(name, found), fix: fixes[name] }));
+  return (Object.entries(tools) as [ToolName, boolean][]).map(([name, found]) => ({ name, found, tone: found ? 'good' : 'problem',
+    purpose_text: toolPurpose(name), line_text: toolLine(name, found), fix: fixes[name] }));
 };
 
 type Waiting = Pick<DownloadTool, 'waiting' | 'previous'>;
-export function reopen(tools: Record<string, Waiting> | null): Pick<SetupTools, 'needs_reopen' | 'reopen_text' | 'reopen_quit_text' | 'back_confirm'> {
+/** What the Programs card says while a yt-dlp waits for a reopen (views.tools_waiting). */
+export function toolsWaiting(tools: Record<string, Waiting> | null): Pick<SetupTools, 'needs_reopen' | 'reopen_title' | 'reopen_text' | 'reopen_quit_text'> {
+  const waiting = tools?.['yt-dlp']?.waiting ?? null;
+  return { needs_reopen: waiting !== null, reopen_title: waiting === null ? null : REOPEN_TITLE,
+    reopen_text: waiting === null ? null : reopenText(waiting, false), reopen_quit_text: waiting === null ? null : reopenText(waiting, true) };
+}
+
+/** Go back's words and question, offered only while an earlier yt-dlp is there and no version waits for a reopen (views.tools_back). */
+export function toolsBack(tools: Record<string, Waiting> | null): Pick<SetupTools, 'back_text' | 'back_confirm'> {
   const yt = tools?.['yt-dlp'];
-  const waiting = yt?.waiting ?? null, previous = yt?.previous ?? null;
-  const back: Confirm | null = previous === null ? null
-    : { title: toolsBackTitle(previous), body: TOOLS_BACK_BODY, confirm_label: TOOLS_BACK_LABEL, tone: 'primary' };
-  return { needs_reopen: waiting !== null, reopen_text: waiting === null ? null : reopenText(waiting, false),
-    reopen_quit_text: waiting === null ? null : reopenText(waiting, true), back_confirm: back };
+  const previous = yt?.previous ?? null;
+  if (previous === null || (yt?.waiting ?? null) !== null) return { back_text: null, back_confirm: null };
+  const back: Confirm = { title: toolsBackTitle(previous), body: TOOLS_BACK_BODY, confirm_label: TOOLS_BACK_LABEL, tone: 'primary' };
+  return { back_text: `Go back to yt-dlp ${previous}`, back_confirm: back };
 }
 
 const ROW_ORDER: SettingsRowId[] = ['qobuz', 'youtube', 'soundcloud', 'spotify', 'youtube_music', 'music', 'folders', 'upgrades',
@@ -196,9 +222,9 @@ export function settingsRows(
     music: music.state === 'ok' ? { tone: 'good', card_tone: 'good' }
       : music.state === 'missing' ? { tone: 'problem', card_tone: 'default' } : { tone: 'none', card_tone: 'default' },
     upgrades: { tone: status.auto_upgrade ? 'good' : 'none', card_tone: 'default' },
-    programs: { tone: missing.length ? 'problem' : 'good', card_tone: 'default' },
-    about: { tone: null, card_tone: 'default' },
-    reports: { tone: null, card_tone: 'default' },
+    programs: { tone: toolsTone(status.tools), card_tone: 'default' },
+    about: { tone: 'none', card_tone: 'default' },
+    reports: { tone: 'none', card_tone: 'default' },
   };
   const rows: SettingsRowLine[] = [];
   for (const id of ROW_ORDER) {

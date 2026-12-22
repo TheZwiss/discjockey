@@ -5,7 +5,7 @@ import { api, onNoLibrary } from '../bridge/client';
 import type { AppUpdate, ConsoleHolder, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 /** The update check's last answer as the window keeps it: what the AppUpdate event carries (the sidebar's link, About). */
-export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text'>;
+export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text' | 'panel_text'>;
 
 export type HubState = {
   booted: boolean; fake: boolean;
@@ -142,7 +142,7 @@ export function reduceHub(s: HubState, e: Parameters<Parameters<typeof onEvent>[
         console: e.running && e.text !== null ? { job: e.job, kind: e.kind, line: e.line, text: e.text, where: e.where } : null };
     case 'AppUpdate':
       return { ...s, app_update: { state: e.state, current: e.current, latest: e.latest, url: e.url,
-        about_text: e.about_text, link_text: e.link_text }, app_update_seq: s.app_update_seq + 1 };
+        about_text: e.about_text, link_text: e.link_text, panel_text: e.panel_text }, app_update_seq: s.app_update_seq + 1 };
     default:
       return s;
   }

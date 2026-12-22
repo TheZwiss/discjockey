@@ -4,6 +4,7 @@ Latest      none
 Url         none
 About text  none
 Link text   none
+Panel text  none
 Ran check   no
 Checked at  none
 Message     none
