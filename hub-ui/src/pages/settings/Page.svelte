@@ -100,7 +100,8 @@
     <SourceLadder {downloads} onpick={open} test="settings-ladder" />
   {/if}
   {#if !$hub.setup && $hub.setup_error}
-    <ProblemCard kind={$hub.setup_error.kind} message={$hub.setup_error.message} onretry={() => void refreshHub()} />
+    <ProblemCard kind={$hub.setup_error.kind} message={$hub.setup_error.message} onretry={() => void refreshHub()}
+      hint="Discjockey couldn't read your settings, so most of this list stays empty." />
   {/if}
   <Surface kind="list" style="--row-cols: 20px minmax(0, 1fr) 16px" data-test="settings-list">
     {#each ROW_GROUPS as g (g.label)}

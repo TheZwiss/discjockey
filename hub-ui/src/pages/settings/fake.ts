@@ -24,6 +24,9 @@ const toolsHeld = new WeakSet<FakeState>();
 // (it finds the programs itself and answers `setup_status`' Programs row from the same scan, so the row stays "all
 // there" while the panel shows the failure and its retry)
 const checkFails = new WeakSet<FakeState>();
+// states whose reads of the page itself (downloads_view, setup_check_tools, watched_folders) never answer
+const pageReadsHeld = new WeakSet<FakeState>();
+const held = <T>() => new Promise<T>(() => {});
 
 const fake: PageFake = {
   scenarios: {
@@ -104,8 +107,10 @@ const fake: PageFake = {
     'licences-missing'(s) { signedQobuz(s); s.licensesMissing = true; },
     // the update check had no answer (offline): About shows the version only
     'update-unknown'(s) { signedQobuz(s); s.appUpdate = { state: 'unknown', current: '1.0.0', latest: null, url: null }; },
-    // setup_status is not answered, so the window has no status: the About card shows its loading state
+    // setup_status is not answered, so the window has no status: the page says so and its rows and cards stay empty
     'status-unreachable'(s) { signedQobuz(s); s.unanswered = ['setup_status']; },
+    // the reads the page makes itself never answer: the ladder, the panel and the folders row show their loading state
+    loading(s) { signedQobuz(s); pageReadsHeld.add(s); },
     // Change… saves the new folder, but quit is refused (still busy): the row says it is saved for the next start
     'music-quit-busy'(s) { signedQobuz(s); s.pick = '/Volumes/DJ SSD/Discjockey'; quitBusy.add(s); },
     // yt-dlp was updated and Discjockey reopened; Go back is offered
@@ -142,7 +147,10 @@ const fake: PageFake = {
     quit: (ctx, base) => async () => quitBusy.has(ctx.s)
       ? { ok: false, kind: 'busy', message: 'Discjockey is still busy with a change. Wait until it has finished, then quit.' }
       : base(),
+    downloads_view: (ctx, base) => () => pageReadsHeld.has(ctx.s) ? held() : base(),
+    watched_folders: (ctx, base) => () => pageReadsHeld.has(ctx.s) ? held() : base(),
     setup_check_tools: (ctx, base) => async () => {
+      if (pageReadsHeld.has(ctx.s)) return held();
       if (checkFails.has(ctx.s)) {
         return { ok: false as const, kind: 'failed' as const, message: "Discjockey couldn't check the programs on this Mac. Try again in a moment." };
       }
