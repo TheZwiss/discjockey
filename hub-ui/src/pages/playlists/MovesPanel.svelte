@@ -27,15 +27,15 @@
   import { Panel } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
   import { onEvent } from '$lib/bridge/events';
-  import type { BatchResult, ProblemKind, SkippedMove, TidyPreview, UndoPreview } from '$lib/bridge/types';
+  import type { BatchResult, ProblemKind, TidyPreview, UndoPreview } from '$lib/bridge/types';
   import { noun } from '$lib/format';
   import { problemCopy } from '$lib/copy';
-  import { PREVIEW_DEBOUNCE_MS, previewRequests } from '$lib/previewRequests';
+  import { choiceKey, countLine, isOld } from '$lib/countLine';
   import { toasts } from '$lib/stores/toasts';
   import TidyList from './TidyList.svelte';
   import {
-    CANT_MOVE_BACK, NOTHING_LEFT, confirmLabel, folderParts, initialTicks, itemOfRow, movesOf, notMovedText,
-    problemToTell, tickedRows, toggleGroup, toggleTick, undoItems, type Ticks,
+    CANT_MOVE_BACK, confirmLabel, folderParts, initialTicks, itemOfRow, movesOf, notMovedText, problemToTell,
+    resultOfBatch, resultOfSave, tickedRows, toggleGroup, toggleTick, undoItems, undoTarget, type MoveResult, type Ticks,
   } from './tidyModel';
 
   let { entry, onclose, onlist, onbusy }: {
@@ -51,16 +51,17 @@
   type Step =
     | { s: 'loading' }
     | { s: 'failed'; kind: ProblemKind; message: string; retry: () => void }
-    // `counted`: the ticks the shown count line (`count_text`) answers; it is dimmed while the ticks are newer
-    | { s: 'tidy'; preview: TidyPreview; ticks: Ticks; counted: { ticks: Ticks; text: string | null } }
+    // `counted`: the choice (`choiceKey` of the moves the ticks send) the shown count line (`count_text`) answers; it
+    // is dimmed while the ticks are newer
+    | { s: 'tidy'; preview: TidyPreview; ticks: Ticks; counted: { key: string; text: string | null } }
     | { s: 'undo'; preview: UndoPreview }
     // `done` of `total`: the last `MovesProgress` of the job (`job_done`, `job_total`), the list's own length before it
     | { s: 'moving'; title: string; items: MoveItem[]; back: boolean; done: number; total: number }
-    // the result as the engine sent it; Undo goes to `undoBatch`, or to the Recent moves list when `undoList`
-    | { s: 'result'; moved: number; skipped: SkippedMove[]; back: boolean; undoBatch: number | null; undoList: boolean };
+    // the result as the engine sent it (`tidyModel.MoveResult`: where Undo goes, or why it is off)
+    | { s: 'result'; result: MoveResult };
   let step = $state<Step>({ s: 'loading' });
   let stopping = $state(false);
-  const countReq = previewRequests();
+  const line = countLine();
 
   // ---------- reads ----------
   async function loadTidy() {
@@ -69,7 +70,8 @@
     if (!r.ok) { step = { s: 'failed', kind: r.kind, message: r.message, retry: loadTidy }; return; }
     const { ok: _ok, ...preview } = r;
     const ticks = initialTicks(preview.rows);
-    step = { s: 'tidy', preview, ticks, counted: { ticks, text: preview.count_text } };
+    line.answered();
+    step = { s: 'tidy', preview, ticks, counted: { key: choiceKey(movesOf(preview.rows, ticks)), text: preview.count_text } };
   }
   async function loadUndo(batch_id: number) {
     step = { s: 'loading' };
@@ -103,7 +105,7 @@
     const out = await runJob<BatchResult>(api.tidy_up(movesOf(preview.rows, ticks)), { quiet: true, success: false });
     onbusy(false);
     tell(out);
-    if (out.result) step = resultOf(out.result, false);
+    if (out.result) step = { s: 'result', result: resultOfBatch(out.result, false) };
     else await loadTidy();
   }
   async function moveBack(preview: UndoPreview) {
@@ -111,19 +113,17 @@
     const out = await runJob<BatchResult>(api.undo_moves(preview.batch_id), { quiet: true, success: false });
     onbusy(false);
     tell(out);
-    if (out.result) step = resultOf(out.result, true);
+    if (out.result) step = { s: 'result', result: resultOfBatch(out.result, true) };
     else await loadUndo(preview.batch_id);
   }
   async function followSave(e: Extract<MovesEntry, { kind: 'save' }>) {
     startMoving(SAVE_TITLE, e.items, false);
     const out = await e.outcome;
     onbusy(false);
-    const saved = out.result;
     // a save that failed before it moved anything is the page's to say (changed elsewhere, refused, …)
-    if (saved && (out.ok || saved.batches.length)) {
-      step = { s: 'result', moved: saved.moved, skipped: saved.moves_skipped, back: false, undoBatch: saved.undo_batch,
-        undoList: saved.undo_list };
-    } else onclose();
+    const saved = resultOfSave(out);
+    if (saved) step = { s: 'result', result: saved };
+    else onclose();
   }
   async function stop() {
     stopping = true;
@@ -131,33 +131,32 @@
     if (!r.ok) { stopping = false; problem(r.kind, r.message); }
   }
 
-  /** A tidy-up's or an undo's result as sent: what moved, what did not, and the batch Undo goes to (null: none moved). */
-  function resultOf(r: BatchResult, back: boolean): Step {
-    return { s: 'result', moved: r.moved, skipped: r.skipped, back, undoBatch: r.batch_id, undoList: false };
-  }
-  function undoResult(r: Extract<Step, { s: 'result' }>) {
-    if (r.undoList) onlist();
-    else if (r.undoBatch !== null) void loadUndo(r.undoBatch);
+  function undoResult(r: MoveResult) {
+    const to = undoTarget(r);
+    if (to?.to === 'list') onlist();
+    else if (to) void loadUndo(to.id);
   }
 
   // The ticks changed: the warning's count line is the engine's answer for them (a selection's dry run), asked after
-  // the ticks rest (a request id drops an answer to older ticks); until it comes the old line stays, dimmed.
-  // Nothing ticked asks nothing: the engine refuses an empty selection, and nothing moves.
-  async function recount(t: Extract<Step, { s: 'tidy' }>, ticks: Ticks, id: number) {
-    const moves = movesOf(t.preview.rows, ticks);
+  // the ticks rest (the controller drops an answer to older ticks); until it comes the old line stays, dimmed. Nothing
+  // ticked asks nothing: the engine refuses an empty selection (the Move button is off too), so there is no line. A
+  // count that fails keeps the old line and is told once, not on every tick.
+  async function recount(t: Extract<Step, { s: 'tidy' }>, key: string, moves: [number, string][], isCurrent: () => boolean) {
     const r = moves.length ? await api.tidy_preview(moves) : null;
-    if (!countReq.isLatest(id)) return;
-    if (r && !r.ok) problem(r.kind, r.message);
-    t.counted = { ticks, text: r?.ok ? r.count_text : null };
+    if (!isCurrent()) return;
+    if (r && !r.ok) {
+      if (line.failed()) problem(r.kind, r.message);
+      return;
+    }
+    line.answered();
+    t.counted = { key, text: r?.ok ? r.count_text : null };
   }
   $effect(() => {
     const t = tidy;
-    if (!t) { countReq.cancel(); return; }
-    const ticks = t.ticks;
-    if (ticks === t.counted.ticks) return;
-    const id = countReq.next();
-    const timer = setTimeout(() => void recount(t, ticks, id), PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    if (!t) { line.cancel(); return; }
+    const moves = movesOf(t.preview.rows, t.ticks);
+    const key = choiceKey(moves);
+    return line.want(key, t.counted.key, (isCurrent) => recount(t, key, moves, isCurrent));
   });
 
   $effect(() => {
@@ -173,20 +172,20 @@
   // ---------- what each step shows ----------
   const tidy = $derived(step.s === 'tidy' ? step : null);
   const tidyTicked = $derived(tidy ? tickedRows(tidy.preview.rows, tidy.ticks) : []);
+  // the choice the ticks make as the bridge is sent it: what the count line is asked for
+  const wantKey = $derived(tidy ? choiceKey(movesOf(tidy.preview.rows, tidy.ticks)) : null);
   const undo = $derived(step.s === 'undo' ? step.preview : null);
   const moving = $derived(step.s === 'moving' ? step : null);
-  const result = $derived(step.s === 'result' ? step : null);
+  const result = $derived(step.s === 'result' ? step.result : null);
   // the person's ticks: how many, the Move button's label and off state, and whether the count line still answers older ticks
   const tick = $derived.by(() => {
     const n = tidyTicked.length;
     return { n, label: confirmLabel(n), off: n === 0, title: n ? undefined : 'Tick the files to move first.',
-      oldCount: !!tidy && tidy.counted.ticks !== tidy.ticks };
+      oldCount: isOld(wantKey, tidy?.counted.key ?? null) };
   });
   // the moving step: the unit's words (a folder rename carries many files) and how full the bar is, from the last event
   const progress = $derived({ folder: !!moving?.items.some((i) => i.folder),
     share: moving && moving.total ? moving.done / moving.total : 0 });
-  // Undo of a result is off when the engine sent no batch to go back to and no list of them
-  const resultUndo = $derived(result && result.undoBatch === null && !result.undoList ? NOTHING_LEFT : null);
   // whether a part of the sent answer has content to show, and the rows a list gives its height by
   const shows = $derived({
     tidyEmpty: !!tidy && !tidy.preview.rows.length,
@@ -208,7 +207,7 @@
 {/snippet}
 
 <!-- a folder's file count, after its route: "→ Old_Sets · 7 files" (a file has none) -->
-{#snippet count(n: number | null)}{#if n !== null} · {n} {noun(n, 'file')}{/if}{/snippet}
+{#snippet count(n: number | null)}{#if n !== null}{' '}· {n} {noun(n, 'file')}{/if}{/snippet}
 
 {#snippet head()}
   {#if step.s === 'loading'}
@@ -216,15 +215,17 @@
   {:else if step.s === 'failed'}
     <ProblemCard kind={step.kind} message={step.message} onretry={step.retry} />
   {:else if tidy}
-    {#if shows.tidyEmpty}
-      <Surface kind="card" data-test="tidy-empty">
-        <EmptyState title={tidy.preview.empty_text ?? 'Every file is where the playlist order puts it.'} action={null} />
-      </Surface>
-    {:else if tidy.preview.empty_text}
-      <NoteCard data-test="tidy-only-yours">{tidy.preview.empty_text}</NoteCard>
+    {#if tidy.preview.empty_text}
+      {#if shows.tidyEmpty}
+        <Surface kind="card" data-test="tidy-empty">
+          <EmptyState title={tidy.preview.empty_text} action={null} />
+        </Surface>
+      {:else}
+        <NoteCard data-test="tidy-only-yours">{tidy.preview.empty_text}</NoteCard>
+      {/if}
     {/if}
-  {:else if undo?.nothing_left}
-    <NoteCard data-test="undo-nothing-left">{NOTHING_LEFT}</NoteCard>
+  {:else if undo?.nothing_left_text}
+    <NoteCard data-test="undo-nothing-left">{undo.nothing_left_text}</NoteCard>
   {:else if moving}
     <StatCard value={moving.done} unit="of {moving.total}" label={progress.folder ? 'moved' : moving.back ? 'files moved back' : 'files moved'}
       valueTest="moves-done" data-test="moves-progress">
@@ -300,8 +301,8 @@
 {/snippet}
 
 {#snippet after()}
-  {#if tidy?.counted.text}
-    <NoteCard tone="warn" title={tidy.counted.text} class={tick.oldCount ? 'dim' : ''} data-test="tidy-warning">
+  {#if tidy && !tick.off}
+    <NoteCard tone="warn" title={tidy.counted.text ?? undefined} class={tick.oldCount ? 'dim' : ''} data-test="tidy-warning">
       {#each tidy.preview.rekordbox as line (line)}{line}{' '}{/each}{tidy.preview.undo_note}</NoteCard>
   {:else if shows.undoWarning && undo}
     <NoteCard tone="warn" data-test="undo-warning">
@@ -320,12 +321,15 @@
     {:else if undo}
       <Button onclick={onclose} data-test="moves-cancel">Cancel</Button>
       <WriteButton wide variant="filled" disabled={undo.nothing_left}
-        onclick={() => undo && moveBack(undo)} data-test="undo-move">{confirmLabel(undo.moving)} back</WriteButton>
+        onclick={() => undo && moveBack(undo)} data-test="undo-move">{undo.confirm_text}</WriteButton>
     {:else if moving}
       <Button wide busy={stopping} busyLabel="Stopping" onclick={stop} data-test="moves-stop">Stop</Button>
     {:else if result}
-      <Button disabled={!!resultUndo} title={resultUndo ?? undefined}
-        onclick={() => result && undoResult(result)} data-test="result-undo">Undo</Button>
+      {#if result.undoBlockedText}
+        <Button disabled title={result.undoBlockedText} data-test="result-undo">Undo</Button>
+      {:else}
+        <Button onclick={() => result && undoResult(result)} data-test="result-undo">Undo</Button>
+      {/if}
       <Button wide variant="filled" onclick={onclose} data-test="moves-done">Done</Button>
     {:else}
       <Button wide onclick={onclose} data-test="moves-cancel">Cancel</Button>
@@ -340,8 +344,6 @@
 <style>
   .moves { display: contents; }
   .foot { display: flex; gap: var(--s-2); }
-  /* the count line while the ticks are newer than its answer */
-  .moves :global([data-surface].dim) { opacity: var(--dim-locked); transition: opacity var(--t-state) var(--ease); }
   .arrow { color: var(--text-label); }
   .warn { color: var(--risk-notice); }
   .bad { color: var(--q-weak); }

@@ -58,7 +58,7 @@
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
           <path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.3 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></svg></span>{/snippet}
       {#snippet name()}<span class="strong">{f.from}, the whole folder</span>{/snippet}
-      {#snippet sub()}<span class="arrow" aria-label="to">→</span> {@render place(f.to)}{#if f.files} · {f.files} {noun(f.files, 'file')}{/if}{/snippet}
+      {#snippet sub()}<span class="arrow" aria-label="to">→</span> {@render place(f.to)}{#if f.files}{' '}· {f.files} {noun(f.files, 'file')}{/if}{/snippet}
     </ListRow>
   {/each}
   {#each g.main as r (r.file_id)}{@render file(r)}{/each}
@@ -90,5 +90,4 @@
   .gap { width: 16px; flex: none; }
   .folder { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-icon);
     border: var(--bw) solid var(--ctl-line); color: var(--text-muted); }
-  :global([data-surface].dim) { opacity: var(--dim-locked); transition: opacity var(--t-state) var(--ease); }
 </style>

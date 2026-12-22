@@ -21,14 +21,17 @@
   import { api } from '$lib/bridge/client';
   import type { MoveBatches, PlaylistLine, PlaylistTrack, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
   import { dataVersion, networkReadsAllowed } from '$lib/stores/hub';
-  import { artistTitle, noun, runWhen, signed } from '$lib/format';
+  import { artistTitle, noun, signed } from '$lib/format';
+  import { problemCopy } from '$lib/copy';
+  import { choiceKey, countLine, isOld } from '$lib/countLine';
   import { PREVIEW_DEBOUNCE_MS, previewRequests } from '$lib/previewRequests';
+  import { toasts } from '$lib/stores/toasts';
   import {
     NO_PREVIEW, PREVIEW_AFTER_SYNC, panelFor, shownFolders, type Panel as PanelState, type PanelTab, type PreviewState,
   } from './changeModel';
   import TidyList from './TidyList.svelte';
   import {
-    LEAVE_HINT, NOTHING_LEFT, NO_MOVES_YET, R1, R2, U1, carryOver, folderRows, initialQuestion, offerDetail,
+    LEAVE_HINT, NO_MOVES_YET, R1, R2, U1, carryOver, folderRows, initialQuestion, offerDetail,
     saveFileCount, saveFiles, saveHeadline, saveItems, saveMoving, toggleGroup, toggleRename,
     toggleTick, visibleRows, type MoveItem, type SaveQuestion,
   } from './tidyModel';
@@ -49,25 +52,27 @@
 
   const req = previewRequests();
   let preview = $state<PreviewState>(NO_PREVIEW);
-  // the save question's count line (`ChangePreviewTidy.count_text`) and the answer it is for: `key` is the question's
-  // `saveFiles` ("move") it was asked with; a new list's answer is for the default save, which is what the question
-  // starts as. A key the question has moved on from means the line is old (shown dimmed) until the engine answers.
+  // the save question's count line (`ChangePreviewTidy.count_text`) and the answer it is for: `key` is the `choiceKey`
+  // of the question's `saveFiles` ("move") it was asked with; a new list's answer is for the default save, which is
+  // what the question starts as. A key the question has moved on from means the line is old (shown dimmed) until the
+  // engine answers (the same controller as the tidy-up's count line).
   let counted = $state<{ key: string; text: string | null } | null>(null);
-  const countReq = previewRequests();
+  const line = countLine();
 
   async function ask(ls: PlaylistLine[], id: number) {
     const r = await api.preview_playlist_change(ls, null, true);  // the window reads a line not read yet
     if (!req.isLatest(id)) return;
     preview = { loading: false, answer: r };
     if (r.ok && r.tidy) {
-      countReq.cancel();   // a count asked for the older list no longer counts
-      counted = { key: JSON.stringify(saveFiles(initialQuestion(r.tidy.rows, r.renames), 'move')), text: r.tidy.count_text };
+      line.cancel();   // a count asked for the older list no longer counts
+      line.answered();
+      counted = { key: choiceKey(saveFiles(initialQuestion(r.tidy.rows, r.renames), 'move')), text: r.tidy.count_text };
     }
   }
 
   $effect(() => {
     const ls = lines;
-    if (!dirty) { req.cancel(); countReq.cancel(); preview = NO_PREVIEW; counted = null; return; }
+    if (!dirty) { req.cancel(); line.cancel(); preview = NO_PREVIEW; counted = null; return; }
     if (!$networkReadsAllowed) {
       req.cancel();
       preview = { loading: false, answer: { ok: false, kind: 'sync_running', message: PREVIEW_AFTER_SYNC } };
@@ -102,22 +107,29 @@
   const qMoving = $derived(q ? saveMoving(q) : 0);
   // the count line follows the switches and ticks: the engine counts the question as the person has it now, asked once
   // they rest (the same throttle as the line edits; a request id drops an answer to older choices)
-  const wantFiles = $derived(q ? saveFiles(q, 'move') : null);
-  const wantKey = $derived(wantFiles ? JSON.stringify(wantFiles) : null);
-  async function recount(files: SaveFiles, key: string, id: number) {
-    const r = await api.preview_playlist_change(lines, null, true, files);
-    if (!countReq.isLatest(id)) return;
-    if (r.ok) counted = { key, text: r.tidy?.count_text ?? null };
-    else preview = { loading: false, answer: r };
+  const want = $derived.by(() => {
+    if (!q) return null;
+    const files = saveFiles(q, 'move');
+    return { files, key: choiceKey(files) };
+  });
+  // the stored reads count it (`read_unread` false: nothing is fetched again on every tick, and a running sync does not
+  // refuse it). A count that fails keeps the question, its choices and the old line (dimmed) and is told once.
+  async function recount(files: SaveFiles, key: string, isCurrent: () => boolean) {
+    const r = await api.preview_playlist_change(lines, null, false, files);
+    if (!isCurrent()) return;
+    if (!r.ok) {
+      if (line.failed()) toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+      return;
+    }
+    line.answered();
+    counted = { key, text: r.tidy?.count_text ?? null };
   }
   $effect(() => {
-    const files = wantFiles, key = wantKey;
-    if (!files || key === null || key === counted?.key) return;
-    const id = countReq.next();
-    const t = setTimeout(() => void recount(files, key, id), PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(t);
+    const w = want;
+    if (!w) { line.cancel(); return; }
+    return line.want(w.key, counted?.key ?? null, (isCurrent) => recount(w.files, w.key, isCurrent));
   });
-  const countOld = $derived(panel.dim || (wantKey !== null && wantKey !== counted?.key));
+  const countOld = $derived(panel.dim || isOld(want?.key ?? null, counted?.key ?? null));
 
   // ---------- recent moves ----------
   let moves = $state<MoveBatches | null>(null);
@@ -298,9 +310,9 @@
         {#each moves.batches as b (b.id)}
           <ListRow item={b.id} wrap title={b.title} data-batch={b.id} test="batch">
             {#snippet name()}{b.title}{/snippet}
-            {#snippet sub()}{runWhen(b.at)} · {b.undoable ? b.summary : NOTHING_LEFT}{/snippet}
+            {#snippet sub()}{b.when_text} · {b.undo_text}{/snippet}
             {#snippet trailing()}
-              <Button size="sm" disabled={!b.undoable} title={b.undoable ? undefined : NOTHING_LEFT}
+              <Button size="sm" disabled={b.blocked} title={b.blocked_text ?? undefined}
                 onclick={() => onundobatch(b.id)} data-test="batch-undo-{b.id}">Undo</Button>
             {/snippet}
           </ListRow>
@@ -382,7 +394,7 @@
 <style>
   .part { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0;
     transition: opacity var(--t-state) var(--ease); }
-  .dim, :global(.dim[data-surface]) { opacity: var(--dim-locked); }
+  .dim { opacity: var(--dim-locked); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
   .working { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
   /* the engine's note sits in the badge's column. Its column gives way before the name column goes under 7.5rem (the room

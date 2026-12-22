@@ -3,6 +3,16 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 54. The moving step marks a skipped move as done until the result lists it (found by the V6.11/V6.12 review RV11 E1-9, 2026-12-22)
+
+`MovesProgress.job_done` counts the moves handled, a move skipped at its turn included, so `MovesPanel`'s row mark
+(`i < moving.done`, a green tick) shows a skipped move as done until the result step lists it under "not moved". A
+move the batch recorded as skipped at planning sends its event too (E2a) and is marked the same way. Fix at the root:
+`MovesProgress` carries whether the move just handled moved or was skipped (`events.py`, `tidy._run`, `registry`, the
+event schema, `hub-ui/src/lib/bridge/events.ts`, the fake's emitter and `hub_events_moves.jsonl`), the step keeps one
+outcome per handled move, and a skipped one gets the warn mark of the not-moved list. Until then the derive entry's
+`why` says the mark means "handled".
+
 ## 53. A context menu opened with the mouse doesn't take the arrow keys (found by issue 51's fix round F2, 2026-12-09)
 
 `hub-ui/src/lib/components/ContextMenu.svelte`: only a menu opened from the keyboard (`focusFirst`) moves focus into

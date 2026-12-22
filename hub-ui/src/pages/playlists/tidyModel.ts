@@ -2,9 +2,11 @@
 // files that move by default, "You put these here", "Can't move"), the ticks per file, the confirm
 // label and what goes to the bridge. Used by the Tidy up files preview and by the save question, where a folder renamed
 // on disk replaces its files' rows. The engine sends the groups, the places, the count lines, the details and the
-// results (`TidyRow.group`, `from_text`, `TidyPreview.count_text`, `SavePlaylistsResult`, ...); what is left here is the
-// person's draft (their ticks and switches, carried across a newer answer) and the few fixed words of the panel.
-import type { ProblemKind, RenameOffer, SaveFiles, TidyRow, UndoPreview } from '$lib/bridge/types';
+// results (`TidyRow.group`, `from_text`, `TidyPreview.count_text`, `SavePlaylistsResult`, `undo_blocked_text`, ...); what
+// is left here is the person's draft (their ticks and switches, carried across a newer answer), the few fixed words of
+// the panel and the result step's shape (`MoveResult`: what the panel keeps of an answer).
+import type { BatchResult, ProblemKind, RenameOffer, SaveFiles, SavePlaylistsResult, SkippedMove, TidyRow, UndoPreview }
+  from '$lib/bridge/types';
 import { artistTitle, plural } from '$lib/format';
 
 export type Ticks = ReadonlySet<number>;
@@ -19,10 +21,12 @@ export const CANT_MOVE = "Can't move";
 export const CANT_MOVE_BACK = "Can't move back";
 export const LEAVE_HINT = 'If you leave them, Tidy up files can move them later.';
 export const LEAVE_RENAME = 'Not renamed when you leave the files where they are.';
-export const NOTHING_LEFT = 'Nothing left to undo';
 export const NO_MOVES_YET = 'No files moved yet.';
 
-/** SAVE_HEADLINE: "{n} files would sit in a different folder". */
+/** SAVE_HEADLINE: "{n} files would sit in a different folder". The save question's heading counts the rows its list
+ *  shows while the person switches renames (`saveFileCount`: the draft's own count), so the sentence stays a window
+ *  twin of `words.save_headline`, pinned to it by the shared cases (`parity.window.test.ts`, `playlists.json`).
+ *  `ChangePreviewTidy.headline` (the default save's) serves the preview that asks no question. */
 export function saveHeadline(n: number): string {
   return `${plural(n, 'file')} would sit in a different folder`;
 }
@@ -190,4 +194,34 @@ export function problemToTell(out: { ok: boolean; kind?: ProblemKind; message?: 
   { kind: ProblemKind; message: string } | null {
   if (out.ok || !out.kind || out.kind === 'stopped') return null;
   return { kind: out.kind, message: out.message ?? '' };
+}
+
+// ---- the result step ----
+
+/** What the result step keeps of a move job's answer: the number moved, what was not, and where Undo goes: `undoBatch`
+ *  (the one batch that moved files), `undoList` (several did: the Recent moves list), neither (`undoBlockedText` says
+ *  why Undo is off, as the engine sent it; null when it may run). */
+export type MoveResult = { moved: number; skipped: SkippedMove[]; back: boolean; undoBatch: number | null;
+  undoList: boolean; undoBlockedText: string | null };
+
+/** A tidy-up's or an undo's result (`back`: the files went back). */
+export function resultOfBatch(r: BatchResult, back: boolean): MoveResult {
+  return { moved: r.moved, skipped: r.skipped, back, undoBatch: r.batch_id, undoList: false,
+    undoBlockedText: r.undo_blocked_text };
+}
+
+/** A save's outcome: its result when it moved files or ended well; null when it failed before it moved anything
+ *  (changed elsewhere, refused, ...): the page says that, the panel closes. */
+export function resultOfSave(out: { ok: boolean; result?: SavePlaylistsResult | null }): MoveResult | null {
+  const saved = out.result;
+  if (!saved || !(out.ok || saved.batches.length)) return null;
+  return { moved: saved.moved, skipped: saved.moves_skipped, back: false, undoBatch: saved.undo_batch,
+    undoList: saved.undo_list, undoBlockedText: saved.undo_blocked_text };
+}
+
+/** Where the result's Undo goes: the Recent moves list, one batch's undo preview, or nowhere (it is off). */
+export type UndoTarget = { to: 'list' } | { to: 'batch'; id: number } | null;
+export function undoTarget(r: Pick<MoveResult, 'undoBatch' | 'undoList'>): UndoTarget {
+  if (r.undoList) return { to: 'list' };
+  return r.undoBatch === null ? null : { to: 'batch', id: r.undoBatch };
 }

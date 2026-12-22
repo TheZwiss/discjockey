@@ -1240,6 +1240,19 @@ def test_a_saves_undo_goes_to_the_one_batch_that_moved_and_a_skip_tells_its_tone
     assert f.result["undo_batch"] == f.result["batches"][0]["batch_id"] is not None
 
 
+def test_the_count_line_is_asked_without_a_read_so_it_answers_next_to_a_sync_and_reads_nothing(root, monkeypatch):
+    """The window's re-ask of the count (the person ticks, then rests) is `read_unread` false: it counts from the stored
+    reads, so a running sync does not refuse it and no playlist is fetched again on every tick."""
+    api, rec = make_api(root)
+    place_elsewhere(root, "t1")
+    refreshed(api, rec)
+    monkeypatch.setattr(api._jobs, "sync_running", lambda: True)
+    monkeypatch.setattr(api, "_read_unread", lambda rows: pytest.fail("a count re-ask reads the network"))
+    counted = api.preview_playlist_change(RENAMED, None, False, FILES_MOVE)
+    assert counted["ok"] and counted["tidy"]["count_text"] == "2 files move: 1 from Hard_Bounce to Hard_New, 1 from Elsewhere to Hard_New."
+    assert api.preview_playlist_change(RENAMED, None, True, FILES_MOVE)["kind"] == "sync_running"
+
+
 def test_the_count_line_of_a_preview_follows_the_answer_to_the_save_question(root):
     api, rec = make_api(root)
     place_elsewhere(root, "t1")

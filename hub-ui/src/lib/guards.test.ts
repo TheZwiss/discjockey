@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { FULL_W, NARROW_BELOW, RAIL_W } from './stores/chrome';
-import { handWrittenMarkers, importedBlocks, MARKER_EXCEPTIONS, outdatedBlocksIn, outdatedTokensIn, unexcusedMarkers, usesGhost } from './guards';
+import { blockEdgeBlanks, handWrittenMarkers, importedBlocks, MARKER_EXCEPTIONS, outdatedBlocksIn, outdatedTokensIn, unexcusedMarkers, usesGhost } from './guards';
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f);
@@ -47,6 +47,32 @@ describe('the guards on source fixtures', () => {
     expect(unexcusedMarkers('pages/settings/FoldersPanel.svelte', ['data-dim'])).toEqual(['data-dim']);
     expect(unexcusedMarkers('pages/setup/StepExisting.svelte', ['data-note', 'data-tone'])).toEqual(['data-note']);
     expect(unexcusedMarkers('lib/decisions/UpgradeCards.svelte', ['data-tone'])).toEqual([]);
+  });
+});
+
+describe('a blank at the edge of a block is lost (Svelte 5 trims it)', () => {
+  it('blockEdgeBlanks fails a blank before the first or after the last text of a block on its line', () => {
+    expect(blockEdgeBlanks('<p>{#if f.files} · {f.files} files{/if}</p>')).toHaveLength(1);
+    expect(blockEdgeBlanks('{#if n !== null} · {n} {noun(n)}{/if}')).toHaveLength(1);
+    expect(blockEdgeBlanks('{#each rows as { f } (f.id)} {f.name}{/each}')).toHaveLength(1);
+    expect(blockEdgeBlanks('{:else} or {x}{/if}')).toHaveLength(1);
+    expect(blockEdgeBlanks('{#if x}{y} {/if}')).toHaveLength(1);
+    expect(blockEdgeBlanks('{#if x}Moved {n} files {/if}')).toHaveLength(1);
+  });
+  it('passes the forms that keep the blank: {\' \'} inside, outside the block, a tag, or the end of the line', () => {
+    expect(blockEdgeBlanks("{#if f.files}{' '}· {f.files} files{/if}")).toEqual([]);
+    expect(blockEdgeBlanks('word {#if x}· 9 files{/if}')).toEqual([]);
+    expect(blockEdgeBlanks('{#if x} <b>bold</b> {/if}')).toEqual([]);
+    expect(blockEdgeBlanks('{#if x}\n  text\n{/if}')).toEqual([]);
+    expect(blockEdgeBlanks('{#if x}   \n  text {y}\n{/if}')).toEqual([]);
+    expect(blockEdgeBlanks('{#if a} {#if b}x{/if}{/if}')).toEqual([]);
+    expect(blockEdgeBlanks('<script>\n  // the {#each} key when {x} is one\n</script>\n<p>x</p>')).toEqual([]);   // script text is no markup
+  });
+  it('no .svelte file of src has one', () => {
+    const src = join(__dirname, '..');
+    const bad = files(src).filter((f) => f.endsWith('.svelte'))
+      .flatMap((f) => blockEdgeBlanks(readFileSync(f, 'utf8')).map((l) => `${relative(src, f)}: ${l}`));
+    expect(bad).toEqual([]);
   });
 });
 

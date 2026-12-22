@@ -122,6 +122,8 @@
   .surface.list { background: var(--surface-list); overflow: clip; }
   .surface.table { overflow: hidden; }
   .pad { padding: var(--s-4); gap: var(--s-3); }
+  /* a surface whose content answers an older choice (a count line, a list while the engine counts): `class="dim"`, faded in and out */
+  .surface:global(.dim) { opacity: var(--dim-locked); transition: opacity var(--t-state) var(--ease); }
   .body { display: contents; }
   .rows { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; container: list / inline-size; }
   .list > .rows > :global(:not(:first-child)) { border-top: var(--bw) solid var(--line-soft); }

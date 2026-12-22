@@ -1089,6 +1089,27 @@
    "group": "V6.1/V6.2"
   },
   {
+   "file": "src/lib/countLine.ts",
+   "at": "choiceKey",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the person's choices as the key the bridge is sent, so an unchanged choice is told from a changed one"
+  },
+  {
+   "file": "src/lib/countLine.ts",
+   "at": "countLine",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the count line is asked again once the person's choice rests, unless the line shown already answers it"
+  },
+  {
+   "file": "src/lib/countLine.ts",
+   "at": "isOld",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft (U4): the count line shown answers an older choice than the person's now; it is dimmed from that moment"
+  },
+  {
    "file": "src/lib/days.ts",
    "at": "daysToLoad",
    "count": 1,
@@ -4001,13 +4022,6 @@
   },
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "draft",
-   "why": "§9.1 draft (U4): the count line is asked again once the person's switches and ticks rest, unless the line shown already answers them"
-  },
-  {
-   "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "hasFill",
    "count": 1,
    "reason": "layout",
@@ -4051,31 +4065,9 @@
   {
    "file": "src/pages/playlists/ChangePanel.svelte",
    "at": "template",
-   "count": 7,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/playlists/ChangePanel.svelte",
-   "at": "wantKey",
-   "count": 1,
+   "count": 4,
    "reason": "draft",
-   "why": "§9.1 draft (U4): the save question's switches and ticks as the file choices to count, kept as one key so an unchanged choice asks nothing"
-  },
-  {
-   "file": "src/pages/playlists/MovesPanel.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "selection",
-   "why": "§9.3 U5: the ticked keys are sent to the selection's dry run once the ticks rest, unless the shown count line already answers them"
-  },
-  {
-   "file": "src/pages/playlists/MovesPanel.svelte",
-   "at": "followSave",
-   "count": 1,
-   "reason": "open_panel",
-   "why": "§9.1 open panel: after the save's answer the result step opens when files moved, else the panel closes"
+   "why": "§9.1 draft: the save question's own switches: has it renames, is a rename on, is its row greyed; Save and move is off while nothing is ticked"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
@@ -4103,12 +4095,12 @@
    "at": "template",
    "count": 1,
    "reason": "loading",
-   "why": "§9.1 loading: a moving row shows its done mark while the last MovesProgress's job_done has passed its place in the list"
+   "why": "§9.1 loading: a moving row shows its mark once job_done has passed it; it means the move was handled, the result lists any not moved"
   },
   {
    "file": "src/pages/playlists/MovesPanel.svelte",
    "at": "tick",
-   "count": 2,
+   "count": 1,
    "reason": "selection",
    "why": "§9.3 U4/U5: how many rows the person ticked (the Move button's label, its off state, its words) and whether the shown count line answers older ticks"
   },
@@ -4296,13 +4288,6 @@
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
-   "at": "confirmLabel",
-   "count": 1,
-   "reason": "selection",
-   "why": "§9.3 U5: the Move button counts the files the person ticked (a view number: D4.1)"
-  },
-  {
-   "file": "src/pages/playlists/tidyModel.ts",
    "at": "folderParts",
    "count": 1,
    "reason": "layout",
@@ -4342,6 +4327,13 @@
    "count": 1,
    "reason": "loading",
    "why": "§9.1 loading: the moving list's row key; its words are the sent texts"
+  },
+  {
+   "file": "src/pages/playlists/tidyModel.ts",
+   "at": "resultOfSave",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: after the save's answer the result step opens when files moved or the save ended well, else the panel closes (the page says why)"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { RenameOffer, TidyRow, UndoPreview, UndoRow } from '$lib/bridge/types';
+import type { BatchResult, RenameOffer, SavePlaylistsResult, TidyRow, UndoPreview, UndoRow } from '$lib/bridge/types';
 import {
   carryOver, confirmLabel, folderRows, groupState, initialQuestion, initialTicks, itemOfRow, movesOf, notMovedText,
   folderParts, offerDetail, problemToTell, saveFileCount, saveFiles, saveHeadline, saveItems, saveMoving, tickedRows,
-  toggleGroup, toggleRename, toggleTick, undoItems, visibleRows,
+  resultOfBatch, resultOfSave, toggleGroup, toggleRename, toggleTick, undoItems, undoTarget, visibleRows,
 } from './tidyModel';
 
 let n = 0;
@@ -173,5 +173,35 @@ describe('problemToTell', () => {
   it('says nothing after a Stop the user pressed, or after a success', () => {
     expect(problemToTell({ ok: false, kind: 'stopped', message: 'Stopped.' })).toBeNull();
     expect(problemToTell({ ok: true })).toBeNull();
+  });
+});
+
+describe('the result step', () => {
+  const skip = { reason: 'changed' as const, tone: 'warn' as const, label: 'A - B', text: 'Changed since' };
+  const batch = (extra: Partial<BatchResult> = {}): BatchResult => ({ batch_id: 4, title: 'Tidy-up', moved: 3,
+    headline: 'Moved 3 files.', skipped: [skip], stopped: false, undo_blocked_text: null, ...extra } as BatchResult);
+  const save = (extra: Partial<SavePlaylistsResult> = {}): SavePlaylistsResult => ({ version: 'v', batches: [], moved: 0,
+    moves_skipped: [], undo_batch: null, undo_list: false, undo_blocked_text: 'Nothing left to undo', ...extra } as SavePlaylistsResult);
+
+  it('a tidy-up or an undo keeps its batch for Undo, as the engine sent it', () => {
+    expect(resultOfBatch(batch(), false)).toEqual({ moved: 3, skipped: [skip], back: false, undoBatch: 4, undoList: false,
+      undoBlockedText: null });
+    const none = resultOfBatch(batch({ batch_id: null, moved: 0, undo_blocked_text: 'Nothing left to undo' }), true);
+    expect(none).toMatchObject({ back: true, undoBatch: null, undoBlockedText: 'Nothing left to undo' });
+  });
+  it('a save shows its result when it moved files or ended well, else the panel closes', () => {
+    const moved = save({ batches: [batch()], moved: 3, undo_batch: 4, undo_blocked_text: null });
+    expect(resultOfSave({ ok: true, result: moved })).toEqual({ moved: 3, skipped: [], back: false, undoBatch: 4,
+      undoList: false, undoBlockedText: null });
+    expect(resultOfSave({ ok: false, result: moved })).not.toBeNull();         // stopped half way: what moved is shown
+    expect(resultOfSave({ ok: true, result: save() })).toMatchObject({ undoBlockedText: 'Nothing left to undo' });
+    expect(resultOfSave({ ok: false, result: save() })).toBeNull();            // failed before it moved anything
+    expect(resultOfSave({ ok: false, result: null })).toBeNull();
+    expect(resultOfSave({ ok: false })).toBeNull();
+  });
+  it('Undo goes to the one batch, to the Recent moves list when several moved files, and nowhere when none did', () => {
+    expect(undoTarget({ undoBatch: 4, undoList: false })).toEqual({ to: 'batch', id: 4 });
+    expect(undoTarget({ undoBatch: null, undoList: true })).toEqual({ to: 'list' });
+    expect(undoTarget({ undoBatch: null, undoList: false })).toBeNull();
   });
 });
