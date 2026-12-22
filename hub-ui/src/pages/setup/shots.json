@@ -24,7 +24,7 @@
  { "name": "setup-music-done", "route": "#/setup/music", "scenario": "setup:music-done", "reads": ["app_update", "job_status", "setup_check_tools", "setup_status", "sidebar"],
    "steps": [{ "wait": "[data-test=music-done]" }, { "sleep": 300 }] },
  { "name": "setup-tools-missing", "route": "#/setup/tools", "scenario": "setup:tools-missing", "reads": ["app_update", "job_status", "setup_check_tools", "setup_status", "sidebar"],
-   "steps": [{ "wait": "[data-test=tool-ffmpeg].missing" }, { "sleep": 300 }] },
+   "steps": [{ "wait": "[data-test=tool-fix-ffmpeg]" }, { "sleep": 300 }] },
  { "name": "setup-spotify", "route": "#/setup/spotify", "scenario": "setup:new", "reads": ["app_update", "job_status", "setup_check_tools", "setup_status", "sidebar"],
    "steps": [{ "wait": "[data-test=client-id]" }, { "sleep": 400 }] },
  { "name": "setup-spotify-waiting", "route": "#/setup/spotify", "scenario": "setup:spotify-waits", "reads": ["app_update", "job_status", "setup_check_tools", "setup_status", "sidebar"],

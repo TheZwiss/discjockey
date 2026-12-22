@@ -6,7 +6,7 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
   zoneRows } from './limitsWords';
 import { accountView, checkResult, keychainTexts, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
-import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, toolValue, toolsBack, toolsChangeLines, toolsWaiting,
+import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, toolValue, toolsBack, toolsFixText, toolsChangeLines, toolsWaiting,
   updateWords } from './settingsWords';
 import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
@@ -87,6 +87,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   tool_value: (t: { version: string | null; source: string }) => toolValue(t.version, t.source),
   tools_change_lines: toolsChangeLines,
   reports_text: reportsText,
+  tools_fix_text: toolsFixText,
   tools_waiting: toolsWaiting,
   tools_back: toolsBack,
   // Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone

@@ -26,7 +26,7 @@
   $effect(() => { if (y && pending !== null && y.on === pending) pending = null; });
 
   async function setLiked(on: boolean) {
-    if (!y || !y.can_turn_on || off || pending !== null) return;
+    if (!y || off || pending !== null) return;  // without a YouTube login the switch is the locked row below: it cannot call this
     error = null;
     pending = on;
     const r = await runJob(api.set_read_liked_music(on), { quiet: true, success: false });
@@ -58,9 +58,13 @@
         <p class="note">Public and unlisted playlists need no login.</p>
       </Surface>
       <Surface kind="list" data-test="liked-music">
-        <ToggleRow item={{ key: 'liked', label: 'Read my Liked music', on: pending ?? y.on }} sub={y.sub_text}
-          disabled={!y.can_turn_on || off} title={!y.can_turn_on ? y.sub_text : disabledWhy ?? undefined}
-          action={!y.can_turn_on ? signIn : undefined} onchange={(_k, on) => void setLiked(on)} test="liked-music-switch" />
+        {#if y.can_turn_on}
+          <ToggleRow item={{ key: 'liked', label: 'Read my Liked music', on: pending ?? y.on }} sub={y.sub_text}
+            disabled={off} title={disabledWhy ?? undefined} onchange={(_k, on) => void setLiked(on)} test="liked-music-switch" />
+        {:else}
+          <ToggleRow item={{ key: 'liked', label: 'Read my Liked music', on: y.on }} sub={y.sub_text} disabled title={y.sub_text}
+            action={signIn} onchange={() => {}} test="liked-music-switch" />
+        {/if}
       </Surface>
       <NoteCard tone="warn" data-test="liked-music-warning">{LIKED_WARNING}</NoteCard>
       {#if error}<NoteCard tone="problem" data-test="liked-music-error">{error}</NoteCard>{/if}

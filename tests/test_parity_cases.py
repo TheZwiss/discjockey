@@ -96,6 +96,7 @@ REGISTRY = {
     "tool_value": lambda tool: words.tool_value(tool["version"], tool["source"]),
     "tools_change_lines": words.tools_change_lines,
     "reports_text": words.reports_text,
+    "tools_fix_text": views.tools_fix_text,
     "tools_waiting": views.tools_waiting,
     "tools_back": views.tools_back,
     # Tidy-up (V6.11, E11c): the tidy list's rows and facts, the count lines, the save's sums, the undo's rows, a skip's tone

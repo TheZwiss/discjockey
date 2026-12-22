@@ -576,6 +576,8 @@ class SetupTools(TypedDict):
     programs: Annotated[list[ToolRow], F("The programs in order: ffmpeg, ffprobe, deno.")]
     tone: Annotated[MarkTone, F("The programs' mark as a whole (views.tools_tone): `problem` while any is missing, else "
                                 "`good`; Settings' Programs row says the same.")]
+    fix_text: Annotated[str | None, F("What to do with the Terminal lines under the missing programs (words.TOOLS_FIX_TEXT): "
+                                      "paste them, press Return, check again; null while none is missing.")]
     missing: Annotated[list[str], F("The tools not found.")]
     hints: Annotated[dict[str, str], F("For each missing tool, how to get it.")]
     redirect_uri: Annotated[str, F("The Spotify redirect address to enter in the Spotify app.", shown=False)]

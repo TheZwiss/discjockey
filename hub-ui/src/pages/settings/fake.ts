@@ -20,7 +20,9 @@ const updateFails = new WeakSet<FakeState>();
 const toolsUnread = new WeakSet<FakeState>();
 // states whose update / Go back never finishes (the busy line stays for its shot)
 const toolsHeld = new WeakSet<FakeState>();
-// states whose programs check (setup_check_tools) fails altogether
+// states whose programs check (setup_check_tools) fails altogether: a bridge failure, not a state the engine can make
+// (it finds the programs itself and answers `setup_status`' Programs row from the same scan, so the row stays "all
+// there" while the panel shows the failure and its retry)
 const checkFails = new WeakSet<FakeState>();
 
 const fake: PageFake = {
@@ -85,7 +87,9 @@ const fake: PageFake = {
     },
     // deno is missing
     'tools-missing'(s) { signedQobuz(s); s.setup = { ...s.setup, tools: { ...s.setup.tools, deno: false } }; },
-    // Spotify is set up but not connected
+    // Spotify is set up but not connected: the engine counts Setup as unfinished then (a step still to do), so the window
+    // opens Setup once per session; the shot waits for that and goes on to Settings, as a person who signed out in the
+    // session does
     'spotify-off'(s) {
       signedQobuz(s);
       s.setup = { ...s.setup, spotify_login: false };
@@ -129,7 +133,7 @@ const fake: PageFake = {
         'yt-dlp': { version: '2026.10.28', source: 'updated', waiting: null, previous: '2026.10.21' } };
       toolsHeld.add(s);
     },
-    // the programs check fails (the cards give way to a retry)
+    // the programs check fails at the bridge (the cards give way to a retry); the Programs row, read apart, still says all there
     'tools-check-fails'(s) { signedQobuz(s); checkFails.add(s); },
     // a Discjockey run in the terminal holds the library
     console(s) { signedQobuz(s); s.console_running = true; },

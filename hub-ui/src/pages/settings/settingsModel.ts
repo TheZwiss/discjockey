@@ -1,7 +1,7 @@
 // Settings (spec settings-setup §3): the rows' names, leads and groups, which are the window's own words, and the page's
 // one small rule about its jobs. What each row says (its mark, its line, the colour of its panel's card, the row that
 // opens first) is the engine's, sent with `setup_status` (`rows`, `attention`).
-import type { JobSnap, ToolsChange } from '$lib/bridge/types';
+import type { ImportStatus, JobSnap, SettingsRowLine, StateTone, ToolsChange } from '$lib/bridge/types';
 import type { LogoKey } from '$lib/components/serviceLogos';
 import { SETTINGS_ROWS } from '$lib/router';
 
@@ -47,6 +47,21 @@ export function cardJob(job: JobSnap | null, kind: 'setup_spotify_login' | 'upda
   { id: string; running: true } | { id: string; running: false; finished: JobSnap['finished'] } | null {
   if (!job || job.kind !== kind) return null;
   return job.running ? { id: job.id, running: true } : { id: job.id, running: false, finished: job.finished };
+}
+
+/** A row of the list as it draws: its mark and line. `null` mark and an empty line: not read yet (the row shows a skeleton). */
+export type RowLine = { tone: StateTone | null; text: string };
+/** A row as the engine sent it (`setup_status`' `rows`). */
+export function rowLine(sent: SettingsRowLine | null | undefined): RowLine {
+  return { tone: sent?.tone ?? null, text: sent?.line_text ?? '' };
+}
+/** The Watched folders row follows the import card: while the engine says an import runs (this window's or another
+ *  process's, `import_status`) it says the run's words, the newest event's text when this window runs it, else the
+ *  engine's line for the moment before the first event; any other time it is the watched folders' own row. */
+export function foldersRowLine(job: JobSnap | null, status: ImportStatus | null, sent: SettingsRowLine | null | undefined): RowLine {
+  if (status?.state !== 'running') return rowLine(sent);
+  const live = job?.kind === 'import' && job.running ? job.last?.ImportProgress?.text : null;
+  return { tone: 'none', text: live || status.state_text || '' };
 }
 
 /** How Update download tools or Go back ended, as the card shows it: the engine's lines (`lines_text`) or the problem's

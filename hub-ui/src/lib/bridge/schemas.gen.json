@@ -15777,6 +15777,18 @@
           "description": "A plain sentence exactly when `download_tools` is null, else null.",
           "x-shown": true
         },
+        "fix_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What to do with the Terminal lines under the missing programs (words.TOOLS_FIX_TEXT): paste them, press Return, check again; null while none is missing.",
+          "x-shown": true
+        },
         "hints": {
           "additionalProperties": {
             "type": "string"
@@ -15862,6 +15874,7 @@
         "tools",
         "programs",
         "tone",
+        "fix_text",
         "missing",
         "hints",
         "redirect_uri",

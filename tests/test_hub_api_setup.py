@@ -37,6 +37,7 @@ def test_check_tools(root):
         ("ffmpeg", True, "good", words.TOOL_PURPOSE["ffmpeg"]), ("ffprobe", True, "good", words.TOOL_PURPOSE["ffprobe"]),
         ("deno", False, "problem", "missing · helps with YouTube downloads")]
     assert t["tone"] == "problem"  # the card's mark: one program is missing
+    assert t["fix_text"] == words.TOOLS_FIX_TEXT  # what to do with the lines, while one is missing
     assert [p["fix"] for p in t["programs"]] == [None, None, "brew install deno"]  # the line to type, only under a missing one
     assert (t["needs_reopen"], t["reopen_title"], t["reopen_text"], t["reopen_quit_text"]) == (False, None, None, None)
     assert (t["back_text"], t["back_confirm"]) == (None, None)

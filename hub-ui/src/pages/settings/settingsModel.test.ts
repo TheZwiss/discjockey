@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SETTINGS_ROWS as SENT_ROWS, type JobSnap } from '$lib/bridge/types';
-import { ROW_GROUPS, ROW_LEADS, ROW_NAMES, SETTINGS_ROWS, cardJob, isAccountRow, isSettingsRow, updateOutcome } from './settingsModel';
+import { SETTINGS_ROWS as SENT_ROWS, type ImportStatus, type JobSnap, type SettingsRowLine } from '$lib/bridge/types';
+import { ROW_GROUPS, ROW_LEADS, ROW_NAMES, SETTINGS_ROWS, cardJob, foldersRowLine, isAccountRow, isSettingsRow, rowLine,
+  updateOutcome } from './settingsModel';
 
 const snap = (kind: string, running: boolean, finished: unknown = null): JobSnap => ({ id: 'job:00000004', kind, track_id: null,
   started: '', running, stopping: false, last: {}, results: [], finished, actions: [] });
@@ -74,5 +75,38 @@ describe('settings list', () => {
     expect(isSettingsRow('programs')).toBe(true);
     expect(isSettingsRow('nope')).toBe(false);
     expect(isSettingsRow(undefined)).toBe(false);
+  });
+});
+
+describe('the Watched folders row', () => {
+  const sent: SettingsRowLine = { id: 'folders', tone: 'good', line_text: '2 folders · 1,240 files', card_tone: 'default' };
+  const away: SettingsRowLine = { id: 'folders', tone: 'warn', line_text: 'Music is offline', card_tone: 'default' };
+  const status = (state: ImportStatus['state'], state_text: string | null): ImportStatus => ({ state, job_id: null, stopping: false,
+    phase: null, state_text, share: null, waiting: 0, can_continue: false, tone: 'default', mark_tone: 'warn' });
+  const own = (text?: string): JobSnap => ({ ...snap('import', true), last: text === undefined ? {} : { ImportProgress: { text } } });
+
+  it("says this window's own import by the newest event's text", () => {
+    expect(foldersRowLine(own('Reading tags · 340 of 1,500'), status('running', 'Reading tags · 300 of 1,500'), sent))
+      .toEqual({ tone: 'none', text: 'Reading tags · 340 of 1,500' });
+  });
+  it("says the engine's line between the import's start and its first event, not a skeleton", () => {
+    expect(foldersRowLine(own(), status('running', 'Looking for files…'), sent)).toEqual({ tone: 'none', text: 'Looking for files…' });
+  });
+  it("says another process's import too (this window holds no job for it)", () => {
+    expect(foldersRowLine(null, status('running', 'Reading tags · 12 of 90'), sent))
+      .toEqual({ tone: 'none', text: 'Reading tags · 12 of 90' });
+    expect(foldersRowLine(snap('sync', true), status('running', 'Reading tags · 12 of 90'), sent).text).toBe('Reading tags · 12 of 90');
+  });
+  it('is the sent row when no import runs, whatever an old job holds', () => {
+    expect(foldersRowLine(null, status('idle', null), sent)).toEqual({ tone: 'good', text: '2 folders · 1,240 files' });
+    expect(foldersRowLine(own('Reading tags · 340 of 1,500'), status('done', 'Imported 1,240 files.'), sent).text).toBe('2 folders · 1,240 files');
+    expect(foldersRowLine(null, status('stopped', 'Import stopped with 12 files to go.'), sent).tone).toBe('good');
+  });
+  it('a folder that is away says so', () => {
+    expect(foldersRowLine(null, status('idle', null), away)).toEqual({ tone: 'warn', text: 'Music is offline' });
+  });
+  it('nothing read yet: no mark and no line', () => {
+    expect(foldersRowLine(null, null, undefined)).toEqual({ tone: null, text: '' });
+    expect(rowLine(undefined)).toEqual({ tone: null, text: '' });
   });
 });

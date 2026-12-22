@@ -1693,6 +1693,9 @@ def tool_line(name: str, found: bool) -> str:
     return TOOL_PURPOSE[name] if found else MISSING_TOOL.format(purpose=TOOL_PURPOSE[name])
 
 
+TOOLS_FIX_TEXT = "Paste the line into the Terminal app, press Return, then Check again."
+
+
 def tool_value(version: str | None, source: str) -> str:
     """A download tool as the Programs card says it: "2025.10.22 (updated)", "(built in)", or "not installed"."""
     if not version:

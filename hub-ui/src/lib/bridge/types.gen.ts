@@ -4151,6 +4151,11 @@ export type SetupTools = {
    * Programs row says the same.
    */
   tone: MarkTone;
+  /**
+   * What to do with the Terminal lines under the missing programs (words.TOOLS_FIX_TEXT): paste them, press
+   * Return, check again; null while none is missing.
+   */
+  fix_text: string | null;
   /** The tools not found. */
   missing: string[];
   /** For each missing tool, how to get it. */

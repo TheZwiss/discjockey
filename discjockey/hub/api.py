@@ -3890,7 +3890,7 @@ class HubApi:
             log.warning("download tools: could not read their status", exc_info=True)
         hints = {t: TOOL_HINTS[t] for t, ok in tools_.items() if not ok}
         return {"tools": tools_, "programs": views.tool_rows(tools_, hints), "tone": views.tools_tone(tools_),
-                "missing": [t for t, ok in tools_.items() if not ok], "hints": hints, "redirect_uri": REDIRECT_URI,
+                "fix_text": views.tools_fix_text(tools_), "missing": [t for t, ok in tools_.items() if not ok], "hints": hints, "redirect_uri": REDIRECT_URI,
                 "download_tools": views.download_tools_words(download_tools) if download_tools else None,
                 "download_tools_problem": DOWNLOAD_TOOLS_UNREADABLE if download_tools is None else None,
                 **views.tools_waiting(download_tools), **views.tools_back(download_tools)}

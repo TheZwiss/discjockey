@@ -174,6 +174,10 @@ function toolFixes(found: Record<ToolName, boolean>, hints: Partial<Record<ToolN
 /** The programs' mark as a whole (views.tools_tone): `problem` while any is missing, else `good`. */
 export const toolsTone = (tools: Record<string, boolean>): ToolRow['tone'] => (Object.values(tools).every(Boolean) ? 'good' : 'problem');
 
+/** What to do with the Terminal lines under the missing programs (views.tools_fix_text): the sentence while any is missing. */
+export const toolsFixText = (tools: Record<string, boolean>): string | null => (Object.values(tools).every(Boolean) ? null
+  : 'Paste the line into the Terminal app, press Return, then Check again.');
+
 export const toolRows = (tools: Record<ToolName, boolean>, hints: Partial<Record<ToolName, string>>): ToolRow[] => {
   const fixes = toolFixes(tools, hints);
   return (Object.entries(tools) as [ToolName, boolean][]).map(([name, found]) => ({ name, found, tone: found ? 'good' : 'problem',

@@ -2,7 +2,7 @@
 import { derived, get, writable, type Readable } from 'svelte/store';
 import { onEvent } from '../bridge/events';
 import { api, onNoLibrary } from '../bridge/client';
-import type { AppUpdate, ConsoleHolder, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
+import type { AppUpdate, ConsoleHolder, ProblemKind, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 /** The update check's last answer as the window keeps it: what the AppUpdate event carries (the sidebar's link, About). */
 export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text' | 'panel_text'>;
@@ -19,6 +19,8 @@ export type HubState = {
    *  (`text`, "Sync running in the Terminal · 4 of 60") next to what they name; null while none does */
   console: ConsoleState | null;
   read_status: ReadStatus | null;  setup: SetupStatus | null;  sidebar: Sidebar | null;
+  /** why the last `setup_status` read failed (null: it answered), so a page can tell "not read yet" from "could not be read" */
+  setup_error: { kind: ProblemKind; message: string } | null;
   /** while Spotify is read (a refresh or a sync's start): which playlist, from ReadingPlaylist */
   read_progress: ReadProgress | null;
   /** the last playlist read was stopped (until the next one starts): ReadStatus says so */
@@ -38,7 +40,7 @@ const consoleOf = (c: ConsoleHolder | null): ConsoleState | null =>
   c ? { job: c.job, kind: c.kind, line: c.line, text: c.text, where: c.where } : null;
 export type ReadProgress = { index: number; total: number; folder: string };
 export const EMPTY_HUB: HubState = { booted: false, fake: false, job: null, sign_in: null, last_sync: null, refresh_running: false,
-  console_running: false, console: null, read_status: null, setup: null, sidebar: null, read_progress: null, read_stopped: false, app_update: null,
+  console_running: false, console: null, read_status: null, setup: null, setup_error: null, sidebar: null, read_progress: null, read_stopped: false, app_update: null,
   app_update_seq: 0, console_seq: 0 };
 
 const state = writable<HubState>({ ...EMPTY_HUB });
@@ -203,6 +205,7 @@ export function refreshHub(): Promise<void> {
           read_status: js.read_status, last_sync: js.last_sync ?? null,
           sign_in: js.sign_in ?? (s.sign_in && !s.sign_in.running ? s.sign_in : null) } : {}),
         setup: setup.ok ? stripOk(setup) : s.setup,
+        setup_error: setup.ok ? null : { kind: setup.kind, message: setup.message },
         sidebar: side.ok && turn === sidebarTurn ? stripOk(side) : s.sidebar,
         app_update: upd.ok && s.app_update_seq === updateSeq ? stripOk(upd) : s.app_update,
       }));

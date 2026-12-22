@@ -266,6 +266,50 @@ describe('an AppUpdate event that arrives while a refresh runs', () => {
   });
 });
 
+describe('a plain refresh after an AppUpdate event', () => {
+  afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
+  // nothing newer arrived during this round: the answer of app_update() is taken, even over an earlier event
+  it('takes the answer of app_update() when no event arrived during the round', async () => {
+    (globalThis as any).window = new EventTarget();
+    installBridge({
+      job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
+        sign_in: null }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
+      app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, about_text: null,
+        link_text: null, panel_text: null }),
+    });
+    dispatch({ type: 'AppUpdate', state: 'available', current: '1.0.0', latest: '1.1.0', url: null, about_text: '1.1 is available',
+      link_text: null, panel_text: null });
+    expect(get(hub).app_update?.state).toBe('available');
+    await refreshHub();
+    expect(get(hub).app_update?.state).toBe('unknown');
+  });
+});
+
+describe('a setup_status that fails', () => {
+  afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
+  it('is kept as setup_error until a read answers, so a page can tell "not read yet" from "could not be read"', async () => {
+    (globalThis as any).window = new EventTarget();
+    let fail = true;
+    installBridge({
+      job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
+        sign_in: null }),
+      setup_status: async () => fail ? { ok: false, kind: 'failed', message: "Discjockey couldn't read its setup." }
+        : { ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } },
+      sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
+      app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
+    });
+    expect(EMPTY_HUB.setup_error).toBeNull();
+    await refreshHub();
+    expect(get(hub).setup_error).toEqual({ kind: 'failed', message: "Discjockey couldn't read its setup." });
+    fail = false;
+    await refreshHub();
+    expect(get(hub).setup?.music.state).toBe('ok');
+    expect(get(hub).setup_error).toBeNull();
+  });
+});
+
 describe('the last sync in job_status', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
   it('starts as none and is copied from the engine on every refresh', async () => {

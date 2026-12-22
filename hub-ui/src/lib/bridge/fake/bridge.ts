@@ -30,7 +30,7 @@ import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
 import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
-import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsTone, toolsWaiting, updateWords }
+import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
@@ -1664,7 +1664,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const missing = Object.entries(tools).filter(([, v]) => !v).map(([k]) => k);
       const downloadTools = { 'yt-dlp': { ...s.downloadTools['yt-dlp'] }, streamrip: { ...s.downloadTools.streamrip } };
       const hints = Object.fromEntries(missing.map((m) => [m, TOOL_HINTS[m as keyof typeof TOOL_HINTS]]));  // tools.TOOL_HINTS
-      return later(400, () => ok({ tools, programs: toolRows(tools, hints), tone: toolsTone(tools), missing, hints,
+      return later(400, () => ok({ tools, programs: toolRows(tools, hints), tone: toolsTone(tools), fix_text: toolsFixText(tools), missing, hints,
         redirect_uri: 'http://127.0.0.1:8888/callback',
         download_tools: downloadToolsWords(downloadTools), download_tools_problem: null, ...toolsWaiting(downloadTools),
         ...toolsBack(downloadTools) }));

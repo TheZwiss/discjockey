@@ -35,7 +35,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
                      SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
-                     TOOLS_BACK_BODY, TOOLS_BACK_LABEL, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
+                     TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text,
                      check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_check_line,
@@ -640,6 +640,12 @@ def tool_fixes(found: Mapping[str, bool], hints: Mapping[str, str]) -> dict[str,
 def tools_tone(tools: Mapping[str, bool]) -> str:
     """The programs' mark as a whole (Settings' Programs row, Setup's card): `problem` while any is missing, else `good`."""
     return "good" if all(tools.values()) else "problem"
+
+
+def tools_fix_text(tools: Mapping[str, bool]) -> str | None:
+    """What to do with the Terminal lines under the missing programs (Settings' Programs card, Setup's Programs step):
+    the sentence while any program is missing, else None."""
+    return None if all(tools.values()) else TOOLS_FIX_TEXT
 
 
 def tool_rows(tools: Mapping[str, bool], hints: Mapping[str, str]) -> list[dict]:

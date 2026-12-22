@@ -4401,32 +4401,10 @@
   },
   {
    "file": "src/pages/settings/Page.svelte",
-   "at": "foldersLine",
-   "count": 2,
-   "reason": "loading",
-   "why": "§9.1 loading: a running import says its live text (the event's `text`, no mark) in the Watched folders row, else the sent row"
-  },
-  {
-   "file": "src/pages/settings/Page.svelte",
-   "at": "load",
-   "count": 1,
-   "reason": "loading",
-   "why": "§9.1 loading: the page's three reads with a turn guard, the skeleton until they answer and the ready mark"
-  },
-  {
-   "file": "src/pages/settings/Page.svelte",
    "at": "sentRow",
    "count": 1,
    "reason": "selection",
    "why": "§9.1 selection: picks the sent row line by the row the list draws; no fact is made"
-  },
-  {
-   "file": "src/pages/settings/RowPanel.svelte",
-   "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
   },
   {
    "file": "src/pages/settings/UpgradesPanel.svelte",
@@ -4441,14 +4419,6 @@
    "count": 1,
    "reason": "draft",
    "why": "§9.1 draft: the switch's pending flip clears once the sent value equals it"
-  },
-  {
-   "file": "src/pages/settings/YouTubeMusicPanel.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": 36,
-   "group": "V6.11/V6.12"
   },
   {
    "file": "src/pages/settings/cratesModel.ts",
@@ -4496,6 +4466,13 @@
    "count": 1,
    "reason": "loading",
    "why": "§9.1 loading: which card's button spins is the live job whose kind is the card's; its outcome words are sent"
+  },
+  {
+   "file": "src/pages/settings/settingsModel.ts",
+   "at": "foldersRowLine",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.3 refresh wiring: while the window's own import runs, its newest event's text is fresher than the last import_status read (as in ImportCard)"
   },
   {
    "file": "src/pages/settings/settingsModel.ts",
@@ -4574,22 +4551,6 @@
    "file": "src/pages/setup/StepSpotify.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepTools.svelte",
-   "at": "missing",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepTools.svelte",
-   "at": "template",
-   "count": 2,
    "reason": "debt",
    "row": 37,
    "group": "V6.11/V6.12"

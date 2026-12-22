@@ -8,7 +8,7 @@
   // opens its row, so the ladder doubles as a map of the settings below it.
   import { untrack } from 'svelte';
   import { api } from '$lib/bridge/client';
-  import type { DownloadsView, DownloadsViewSpotify, ProblemKind, SetupTools, StateTone } from '$lib/bridge/types';
+  import type { DownloadsView, ProblemKind, SetupTools } from '$lib/bridge/types';
   import {
     AccountFlow, AccountPanel, ListRow, ListSection, PageHeader, ProblemCard, ServiceMark, Skeleton, SourceLadder,
     StatusMark, Surface, WatchedFoldersFlow, accountBlocked,
@@ -22,18 +22,17 @@
   import RowPanel from './RowPanel.svelte';
   import UpgradesPanel from './UpgradesPanel.svelte';
   import YouTubeMusicPanel from './YouTubeMusicPanel.svelte';
-  import { ROW_GROUPS, ROW_LEADS, ROW_NAMES, isAccountRow, isSettingsRow, type SettingsRow } from './settingsModel';
+  import { ROW_GROUPS, ROW_LEADS, ROW_NAMES, foldersRowLine, isAccountRow, isSettingsRow, rowLine, type RowLine, type SettingsRow }
+    from './settingsModel';
 
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
 
   const row = $derived<SettingsRow | null>(isSettingsRow(params.row) ? params.row : null);
 
   let downloads = $state<DownloadsView | null>(null);
-  let spotify = $state<DownloadsViewSpotify | null>(null);
   let downloadsError = $state<{ kind: ProblemKind; message: string } | null>(null);
   let tools = $state<SetupTools | null>(null);
   let toolsError = $state<{ kind: ProblemKind; message: string } | null>(null);
-  let reports = $state<number | null>(null);
   let retry = $state(0);
   let ready = false;
 
@@ -42,12 +41,11 @@
   function load(): Promise<void> {
     const t = ++turn;
     if (!tools) toolsError = null;  // Try again shows the skeleton until it answers
-    return Promise.all([api.downloads_view(), api.setup_check_tools(), api.runs()]).then(([d, tl, r]) => {
+    return Promise.all([api.downloads_view(), api.setup_check_tools()]).then(([d, tl]) => {
       if (t !== turn) return;
-      if (d.ok) { downloads = d.downloads; spotify = d.spotify; downloadsError = null; } else downloadsError = { kind: d.kind, message: d.message };
+      if (d.ok) { downloads = d.downloads; downloadsError = null; } else downloadsError = { kind: d.kind, message: d.message };
       if (tl.ok) { const { ok: _ok, ...rest } = tl; tools = rest; toolsError = null; }
       else toolsError = { kind: tl.kind, message: tl.message };
-      if (r.ok) reports = r.runs.length;
       if (!ready) { ready = true; markReady('settings'); }
     });
   }
@@ -73,21 +71,12 @@
   const folders = new WatchedFoldersFlow();
   $effect(() => untrack(() => folders.mount()));
 
-  // each row's mark and line are the engine's (`setup_status`' `rows`); the Watched folders row is the exception: it says
-  // a running import's live text (no mark), else the watched folders' own row
-  type Line = { tone: StateTone | null; text: string };
+  // each row's mark and line are the engine's (`setup_status`' `rows`); the Watched folders row follows the import card:
+  // while the engine says an import runs it says the running import's words (foldersRowLine), else the watched
+  // folders' own row
   const sentRow = (r: SettingsRow) => $hub.setup?.rows.find((l) => l.id === r);
-  const foldersLine = $derived.by((): Line => {
-    const job = $hub.job;
-    if (job?.kind === 'import' && job.running) return { tone: null, text: job.last?.ImportProgress?.text ?? '' };
-    const sent = folders.data?.row;
-    return { tone: sent?.tone ?? null, text: sent?.line_text ?? '' };
-  });
-  const lineOf = (r: SettingsRow): Line => {
-    if (r === 'folders') return foldersLine;
-    const sent = sentRow(r);
-    return { tone: sent?.tone ?? null, text: sent?.line_text ?? '' };
-  };
+  const lineOf = (r: SettingsRow): RowLine => r === 'folders'
+    ? foldersRowLine($hub.job, folders.status, folders.data?.row) : rowLine(sentRow(r));
   // #/settings: the row the engine says needs the user first, once the setup status is there
   $effect(() => {
     const attention = $hub.setup?.attention;
@@ -98,7 +87,7 @@
   $effect(() => { if (row === 'spotify') return sayInBody({ readStatus: true }); });
 
   // Check again and a finished change read the programs again; the Programs row is the setup status', so that is read too
-  const recheck = () => { void refreshHub(); return load(); };
+  const recheck = () => Promise.all([refreshHub(), load()]).then(() => {});
   const blockedAccount = $derived(accountBlocked($hub));
   const open = (r: SettingsRow) => { if (r !== row) void go(`/settings/${r}`); };
 </script>
@@ -110,6 +99,9 @@
   {:else}
     <SourceLadder {downloads} onpick={open} test="settings-ladder" />
   {/if}
+  {#if !$hub.setup && $hub.setup_error}
+    <ProblemCard kind={$hub.setup_error.kind} message={$hub.setup_error.message} onretry={() => void refreshHub()} />
+  {/if}
   <Surface kind="list" style="--row-cols: 20px minmax(0, 1fr) 16px" data-test="settings-list">
     {#each ROW_GROUPS as g (g.label)}
       <ListSection label={g.label} test="settings-group-{g.label}" />
@@ -120,7 +112,7 @@
             label={ROW_NAMES[r]} />{:else}<span class="glyph" class:heavy={'heavy' in l && l.heavy}>{l.glyph}</span>{/if}{/snippet}
           {#snippet name()}{ROW_NAMES[r]}{/snippet}
           {#snippet sub()}{#if line.text}{line.text}{:else}<Skeleton height={10} width="140px" />{/if}{/snippet}
-          {#snippet trailing()}{#if line.tone}<StatusMark tone={line.tone} />{/if}{/snippet}
+          {#snippet trailing()}{#if line.tone && line.tone !== 'none'}<StatusMark tone={line.tone} />{/if}{/snippet}
         </ListRow>
       {/each}
     {/each}
@@ -141,7 +133,7 @@
   {:else if row === 'upgrades'}
     <UpgradesPanel status={$hub.setup} disabledWhy={$writeBlockedReason} onchanged={changed} />
   {:else if row}
-    <RowPanel {row} status={$hub.setup} {spotify} cardTone={sentRow(row)?.card_tone} {tools} {toolsError} {reports}
+    <RowPanel {row} status={$hub.setup} cardTone={sentRow(row)?.card_tone} {tools} {toolsError}
       disabledWhy={$writeBlockedReason} onchanged={changed} onrecheck={recheck} />
   {/if}
 {/snippet}

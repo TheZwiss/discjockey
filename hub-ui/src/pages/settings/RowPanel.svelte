@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { api, runJob } from '$lib/bridge/client';
-  import type { CardTone, DownloadsViewSpotify, ProblemKind, SetupStatus, SetupTools, ToolsChange } from '$lib/bridge/types';
+  import type { CardTone, ProblemKind, SetupStatus, SetupTools, ToolsChange } from '$lib/bridge/types';
   import {
     Button, CopyCode, ExternalLink, FolderField, Hint, KeyValue, NoteCard, ProblemCard, SecretField, Skeleton, Spinner, StatusMark, Surface, WriteButton,
     confirm, confirmOptions,
@@ -16,16 +16,17 @@
   import { go } from '$lib/router';
   import { hub } from '$lib/stores/hub';
   import { waitForJob } from '$lib/stores/jobs';
-  import { CLIENT_ID_BAD, checkClientId, takeSecret } from '../setup/setupModel';
+  import { takeSecret } from '../setup/setupModel';
   import { cardJob, updateOutcome, type SettingsRow } from './settingsModel';
 
-  // `toolsError`: reading the programs failed and there are no versions to show (the cards give way to a retry).
-  // `spotify`: where Spotify stands, from downloads_view; `cardTone`: the colour of the row's panel card, from the
+  // `toolsError`: the last read of the programs failed (the cards give way to a retry while there are no versions to
+  // show, else a note says the versions are the last ones read). Spotify's state and the Reports line come with `status`
+  // (the setup status), as the Spotify panel's buttons do; `cardTone`: the colour of the row's panel card, from the
   // setup status' rows (the Music folder's); `onrecheck` answers once the programs are read again.
-  let { row, status, spotify, cardTone = 'default', tools, toolsError = null, reports, disabledWhy = null, onchanged, onrecheck }: {
+  let { row, status, cardTone = 'default', tools, toolsError = null, disabledWhy = null, onchanged, onrecheck }: {
     row: Exclude<SettingsRow, 'qobuz' | 'youtube' | 'soundcloud' | 'folders' | 'youtube_music' | 'upgrades'>; status: SetupStatus | null;
-    spotify: DownloadsViewSpotify | null; cardTone?: CardTone;
-    tools: SetupTools | null; toolsError?: { kind: ProblemKind; message: string } | null; reports: number | null;
+    cardTone?: CardTone;
+    tools: SetupTools | null; toolsError?: { kind: ProblemKind; message: string } | null;
     disabledWhy?: string | null; onchanged: () => void; onrecheck: () => Promise<void>;
   } = $props();
 
@@ -33,7 +34,7 @@
   let connecting = $state(false);
   let spotifyError = $state<string | null>(null);
   let idEl = $state<HTMLInputElement | HTMLTextAreaElement>();
-  let idOk = $state(false);
+  let idFilled = $state(false);
   let idError = $state<string | null>(null);
   let savingId = $state(false);
 
@@ -56,8 +57,7 @@
   }
   async function saveId() {
     const value = takeSecret(idEl).trim();
-    idOk = false;
-    if (checkClientId(value) !== 'ok') { idError = CLIENT_ID_BAD; return; }
+    idFilled = false;
     idError = null;
     savingId = true;
     const r = await runJob(api.setup_save_client_id(value), { quiet: true, success: false });
@@ -129,6 +129,8 @@
   }
 
   const off = $derived(!!disabledWhy);
+  // Spotify's state, its words and the facts behind its buttons: one part of the setup status
+  const spotify = $derived(status?.spotify ?? null);
 
   // A panel opened while its job runs, or after it ended elsewhere, picks it up (the job lives in the hub, the
   // panel only while its row is open): Spotify's browser login with its Cancel, the update or Go back with its
@@ -164,7 +166,7 @@
 
 {#snippet spotifyHead()}
   <div class="col" data-test="settings-spotify">
-    {#if !status || !spotify}
+    {#if !spotify}
       <Skeleton lines={3} />
     {:else}
       <Surface kind="card" label="Spotify" tone={spotify.card_tone}>
@@ -172,14 +174,12 @@
           <StatusMark tone={spotify.tone} />
           <span class="strong" data-test="spotify-state">{spotify.title_text}</span>
         </div>
-        <p class="note">{spotify.state === 'left_out'
-          ? "You chose I don't use Spotify in Setup. Connect it when a playlist of yours is on Spotify."
-          : 'Discjockey reads your playlists from Spotify; it never changes them.'}</p>
+        <p class="note">{spotify.note_text}</p>
         {#if connecting}
           <div class="state"><Spinner size={12} label="Waiting" /><span class="muted">Waiting for the Spotify login in
             your browser…</span></div>
           <div><Button size="sm" onclick={() => void api.stop()} data-test="spotify-cancel">Cancel</Button></div>
-        {:else if status.spotify_login}
+        {:else if spotify.state === 'connected'}
           <div class="row">
             <WriteButton size="sm" disabled={off} title={disabledWhy ?? undefined} onclick={connect}
               data-test="spotify-connect-again">Connect again</WriteButton>
@@ -189,7 +189,7 @@
         {/if}
         {#if spotifyError}<NoteCard tone="problem">{spotifyError}</NoteCard>{/if}
       </Surface>
-      {#if !status.spotify_app}
+      {#if !spotify.app}
         <NoteCard title="The Spotify app comes first">Setup walks you through making it (a few minutes, once).
           <div class="row top"><Button variant="primary" size="sm" onclick={() => void go('/setup/spotify')}
             data-test="spotify-open-setup">Open setup</Button></div></NoteCard>
@@ -197,10 +197,10 @@
         <Surface kind="card" label="Spotify app (Client ID)" foldable open={false} data-test="spotify-advanced">
           <p class="note">Only when you made a new app in Spotify's developer dashboard.</p>
           <SecretField bind:el={idEl} type="text" mono placeholder="Client ID" label="Spotify Client ID"
-            test="settings-client-id" oninput={(v) => { idOk = checkClientId(v) === 'ok'; idError = null; }}
+            test="settings-client-id" oninput={(v) => { idFilled = v.trim() !== ''; idError = null; }}
             onenter={saveId} />
           {#if idError}<NoteCard tone="problem">{idError}</NoteCard>{/if}
-          <div><WriteButton size="sm" busy={savingId} disabled={!idOk || off} onclick={saveId}
+          <div><WriteButton size="sm" busy={savingId} disabled={!idFilled || off} onclick={saveId}
             data-test="settings-save-client-id">Save the Client ID</WriteButton></div>
         </Surface>
       {/if}
@@ -213,6 +213,8 @@
     {#if !tools && toolsError}
       <ProblemCard kind={toolsError.kind} message={toolsError.message} onretry={onrecheck} />
     {:else}
+    <!-- the versions below are the last ones read: the engine's words for why the new read failed, until Check again answers -->
+    {#if toolsError}<NoteCard tone="warn" data-test="tools-stale">{toolsError.message}</NoteCard>{/if}
     <Surface kind="card" label="On this Mac">
       {#snippet header()}<Button variant="link" size="sm" onclick={onrecheck} data-test="programs-check">Check
         again</Button>{/snippet}
@@ -222,7 +224,7 @@
         <div class="tools">
           {#each tools.programs as p (p.name)}
             <div class="tool" data-test="tool-{p.name}">
-              <StatusMark tone={p.found ? 'good' : 'problem'} />
+              <StatusMark tone={p.tone} />
               <span class="two"><span class="strong">{p.name}</span><span class="note">{p.purpose_text}</span></span>
             </div>
             <!-- one line per command, as Setup shows it: ffprobe comes with ffmpeg -->
@@ -231,9 +233,7 @@
             {/if}
           {/each}
         </div>
-        {#if tools.missing.length}
-          <p class="note">Paste the line into the Terminal app and press Return; then Check again.</p>
-        {/if}
+        {#if tools.fix_text}<p class="note">{tools.fix_text}</p>{/if}
       {/if}
     </Surface>
     <Surface kind="card" label="Download tools">
@@ -245,8 +245,7 @@
             {#each tools.download_tools as t (t.name)}<KeyValue plain keyWidth={80} k={t.name} v={t.value_text} />{/each}
           </div>
         {:else}
-          <NoteCard tone="warn" data-test="tools-unread">{tools.download_tools_problem
-            ?? "Discjockey couldn't read the download tools' versions. Check again in a moment."}</NoteCard>
+          <NoteCard tone="warn" data-test="tools-unread">{tools.download_tools_problem}</NoteCard>
         {/if}
         <p class="note">yt-dlp downloads from YouTube and SoundCloud: update it when those stop working. streamrip
           downloads from Qobuz and comes with Discjockey.</p>
@@ -261,7 +260,7 @@
           <ul class="lines" data-test="update-lines">{#each lines as l (l)}<li>{l}</li>{/each}</ul>
         {/if}
         {#if tools.needs_reopen}
-          <NoteCard title="Open Discjockey again" data-test="tools-waiting">{quitting ? tools.reopen_quit_text
+          <NoteCard title={tools.reopen_title ?? undefined} data-test="tools-waiting">{quitting ? tools.reopen_quit_text
             : tools.reopen_text}</NoteCard>
         {/if}
         {#if updateError}<NoteCard tone="problem" data-test="update-error">{updateError}</NoteCard>{/if}
@@ -279,8 +278,8 @@
         {#if $hub.app_update?.link_text && $hub.app_update.url}
           <div class="state" data-test="about-update-link"><ExternalLink href={$hub.app_update.url}>{$hub.app_update.link_text}</ExternalLink></div>
           <p class="note">Drag the new Discjockey onto Applications: your music, logins and settings stay.</p>
-        {:else if $hub.app_update?.state === 'up_to_date'}
-          <div class="state"><span class="muted" data-test="about-update">Up to date</span></div>
+        {:else if $hub.app_update?.panel_text}
+          <div class="state"><span class="muted" data-test="about-update">{$hub.app_update.panel_text}</span></div>
         {/if}
       {:else}
         <div class="state wait"><Skeleton lines={1} width="40%" /></div>
@@ -310,8 +309,8 @@
 {#snippet reportsHead()}
   <div class="col" data-test="settings-reports">
     <Surface kind="card" label="Reports">
-      <div class="state"><span class="strong">{reports === null ? '…' : reports === 0 ? 'No reports yet'
-        : reports === 1 ? '1 sync report' : `${reports} sync reports`}</span></div>
+      <div class="state wait">{#if status}<span class="strong" data-test="reports-count">{status.reports_text}</span>
+        {:else}<Skeleton lines={1} width="40%" />{/if}</div>
       <p class="note">Every sync writes a report: what came in, from where, and what's still missing.</p>
       <div><Button variant="link" size="sm" onclick={() => void go('/runs')} data-test="settings-all-runs">See all runs
         →</Button></div>
@@ -343,7 +342,7 @@
 
 {#if row === 'spotify'}
   <Panel head={spotifyHead} after={why}
-    foot={status && status.spotify_app && !status.spotify_login && !connecting ? spotifyFoot : undefined} />
+    foot={spotify && spotify.app && spotify.state !== 'connected' && !connecting ? spotifyFoot : undefined} />
 {:else if row === 'music'}
   <!-- no foot: a bound folder is nothing to do, and Change… sits on the folder it changes -->
   <Panel head={musicHead} />

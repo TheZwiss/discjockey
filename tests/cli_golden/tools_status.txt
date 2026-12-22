@@ -1,4 +1,5 @@
 Tone                    good
+Fix text                none
 Missing                 none
 Redirect uri            http://127.0.0.1:8888/callback
 Download tools problem  none
