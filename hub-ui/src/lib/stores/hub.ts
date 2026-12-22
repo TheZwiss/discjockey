@@ -183,8 +183,8 @@ let sidebarTurn = 0;
  *  no_library too) and not once the gate already knows. */
 export function refreshOnNoLibrary(): void {
   if (inflight) return;
-  const music = get(state).setup?.music?.state;
-  if (music && music !== 'ok') return;
+  const music = get(state).setup?.music;
+  if (music && !music.ready) return;
   void refreshHub();
 }
 onNoLibrary(refreshOnNoLibrary);

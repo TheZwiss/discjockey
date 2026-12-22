@@ -63,6 +63,8 @@ class MusicStatus(TypedDict):
     path_text: Annotated[str | None, F("`path` as the page says it (words.short_path): `~` for the home folder, "
                                        "`~/Music/X` under it, any other path whole; null while `path` is null.")]
     suggested: Annotated[str, F("The default to offer (`~/Music/Discjockey`).")]
+    suggested_text: Annotated[str, F("`suggested` as the page says it (words.short_path): the first screen shows it before "
+                                     "any folder is checked.")]
     ready: Annotated[bool, F("The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page "
                              "shows the folder instead of the chooser.")]
 
@@ -249,7 +251,7 @@ class SetupStatus(TypedDict):
     version: Annotated[str, F("`discjockey.__version__` (Settings → About shows it).")]
     qobuz_skipped: Annotated[bool, F("\"I don't have Qobuz\": the Downloads step counts as done.")]
     spotify_skipped: Annotated[bool, F("\"I don't use Spotify\": the choice itself (connecting Spotify clears it). The "
-                                       "step counts as done only while `spotify_state` is `left_out`: a switched-on "
+                                       "step counts as done only while `spotify.state` is `left_out`: a switched-on "
                                        "Spotify playlist needs the login, so it stays to do.")]
     youtube_music: Annotated[SetupStatusYoutubeMusic, F("YouTube Music's Liked music.")]
     auto_upgrade: Annotated[bool, F("\"Upgrade automatically when I sync\" (Settings, Setup's Downloads step): on by "
@@ -269,7 +271,6 @@ class SetupStatus(TypedDict):
                                           "`problem` or `warn`, else `qobuz`.")]
     steps: Annotated[list[SetupStepRow], F("Setup's six steps in `SETUP_STEPS` order, each with where it stands. "
                                            "`next_step` and `complete` stay the five required ones.")]
-    spotify_state: Annotated[SpotifyState, F("Where Spotify stands (`spotify.state`).")]
     spotify_tone: Annotated[StateTone, F(
         "The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step still to "
         "do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.")]

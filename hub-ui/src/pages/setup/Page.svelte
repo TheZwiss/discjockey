@@ -21,7 +21,7 @@
   import StepPlaylists from './StepPlaylists.svelte';
   import StepSpotify from './StepSpotify.svelte';
   import StepTools from './StepTools.svelte';
-  import { STEP_LABELS, doneRedirect, firstStep, isStep, neighbour, stepRow, type WizardStep } from './setupModel';
+  import { doneRedirect, isStep, neighbour, setupRoute, stepRow, stripFrom, type WizardStep } from './setupModel';
 
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
 
@@ -39,9 +39,9 @@
   const existing = new WatchedFoldersFlow();
 
   const asked = $derived<WizardStep | null>(isStep(params.step) ? params.step : null);
-  // no music folder yet: the music step only, whatever the address says (the later steps read the library)
-  const step = $derived<WizardStep | null>(status && !status.music.ready ? 'music'
-    : asked ?? (status ? firstStep(status) : null));
+  // no music folder yet: the music step only, whatever the address says (the later steps read the library); a bare
+  // `#/setup` opens at the engine's next step (the effect below puts the step in the address)
+  const step = $derived<WizardStep | null>(status && !status.music.ready ? 'music' : asked);
 
   // only the newest answer counts
   let turn = 0;
@@ -58,7 +58,6 @@
         const to = doneRedirect(s, asked);
         if (to) { void go(to, { replace: true }); return; }
       }
-      if (!s.music.ready && asked && asked !== 'music') void go('/setup/music', { replace: true });
       markReady('setup');
     });
   }
@@ -78,12 +77,15 @@
     untrack(loadStatus);
   });
   checkTools();
+  $effect(() => {
+    const to = status ? setupRoute(status, asked) : null;
+    if (to) untrack(() => void go(to, { replace: true }));
+  });
 
   /** the shown step's row of the status: Continue's gate and fill are the engine's */
   const row = $derived(status && step ? stepRow(status, step) : undefined);
   /** the strip: each step's sent `done` and `reachable`; the one on screen is the route's */
-  const strip = $derived((status?.steps ?? []).map((r) => ({ key: r.id, label: STEP_LABELS[r.id], done: r.done,
-    state: r.id === step ? 'current' as const : r.done ? 'done' as const : r.reachable ? 'open' as const : 'locked' as const })));
+  const strip = $derived(stripFrom(status?.steps ?? [], step));
   const back = $derived(step ? neighbour(step, -1) : null);
   /** the step after this one; none after the last, where Continue reads Finish and opens the Sync page */
   const onward = $derived(step ? neighbour(step, 1) : null);
@@ -91,10 +93,11 @@
   /** a step in the strip: not while the step on screen waits (Back is held for the same reason) */
   function pickStep(s: WizardStep) { if (!stepBusy) goto(s); }
   const finish = () => void go('/');
-  /** Continue: on Your existing music while the step is not done it is the skip (setup_skip_import); a refused
-   *  skip (another change runs) doesn't hold the user, the step stays open in the strip */
+  /** Continue: on Your existing music it is the skip (setup_skip_import; the engine changes nothing while a folder is
+   *  watched or after an earlier skip); a refused skip (another change runs) doesn't hold the user, the step stays
+   *  open in the strip */
   async function onContinue() {
-    if (step === 'existing' && row && !row.done) {
+    if (step === 'existing') {
       const r = await api.setup_skip_import();
       if (r.ok) loadStatus();
     }
@@ -118,10 +121,12 @@
     <Banner tone="warn" text={consoleBanner($hub.console.text, BANNER.console_tail_setup)} />
   {/if}
   <div class="step" data-test="setup-step" data-step={step}>
-    {#if loadError && !status}
+    <!-- a failed read says so (Retry) beside the last good status, whose rows would otherwise go stale unnoticed -->
+    {#if loadError}
       <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
-    {:else if !status || !step}
-      <div data-test="setup-loading"><Skeleton shape="card" height={160} /></div>
+    {/if}
+    {#if !status || !step}
+      {#if !loadError}<div data-test="setup-loading"><Skeleton shape="card" height={160} /></div>{/if}
     {:else if step === 'music'}
       <StepMusic {status} />
     {:else if step === 'existing'}

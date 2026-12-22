@@ -2262,14 +2262,6 @@
    "why": "§9.1 draft: the folder dialog starts in the suggested folder's parent; the choice is the person's draft until checked"
   },
   {
-   "file": "src/lib/musicFolderFlow.ts",
-   "at": "isFail",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.11/V6.12"
-  },
-  {
    "file": "src/lib/prefs.ts",
    "at": "setPref",
    "count": 1,
@@ -4474,13 +4466,6 @@
    "why": "§9.1 loading: a job the user stopped says nothing (its failure kind is `stopped`); the lines and failure words are sent"
   },
   {
-   "file": "src/pages/setup/Page.svelte",
-   "at": "strip",
-   "count": 1,
-   "reason": "selection",
-   "why": "§9.3 the strip marks the step on screen (the route's) and opens the steps the engine says are done or reachable"
-  },
-  {
    "file": "src/pages/setup/StepDownloads.svelte",
    "at": "effect",
    "count": 1,
@@ -4503,49 +4488,24 @@
   },
   {
    "file": "src/pages/setup/StepMusic.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "loading",
-   "why": "§9.1 loading: the picked folder's check with a turn guard; its answer is the engine's"
-  },
-  {
-   "file": "src/pages/setup/StepMusic.svelte",
    "at": "pickFirst",
    "count": 1,
    "reason": "draft",
    "why": "§9.1 draft: \"A folder I already have\" with nothing picked yet fills the choose button"
   },
   {
-   "file": "src/pages/setup/StepMusic.svelte",
-   "at": "template",
+   "file": "src/pages/setup/setupModel.ts",
+   "at": "needsClientId",
    "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
+   "reason": "draft",
+   "why": "§9.1 draft: the Client ID form shows while none is saved (`spotify_app`) or the person asked for another one"
   },
   {
-   "file": "src/pages/setup/StepMusic.svelte",
-   "at": "usable",
+   "file": "src/pages/setup/setupModel.ts",
+   "at": "setupRoute",
    "count": 1,
-   "reason": "debt",
-   "row": 38,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "askId",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
-  },
-  {
-   "file": "src/pages/setup/StepSpotify.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": 37,
-   "group": "V6.11/V6.12"
+   "reason": "open_panel",
+   "why": "§9.3 the page that opens first: a bare #/setup opens at the step `setup status` names as `next_step`, and with no music folder at the music step"
   },
   {
    "file": "src/pages/setup/setupModel.ts",
@@ -4553,6 +4513,13 @@
    "count": 1,
    "reason": "selection",
    "why": "§9.1 selection: picks the step's sent row by the step on screen; no fact is made"
+  },
+  {
+   "file": "src/pages/setup/setupModel.ts",
+   "at": "stripFrom",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 the strip marks the step on screen (the route's) and opens the steps the engine says are done or reachable"
   },
   {
    "file": "src/pages/sync/BeforeStart.svelte",

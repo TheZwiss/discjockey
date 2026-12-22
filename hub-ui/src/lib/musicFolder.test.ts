@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { checkLine, musicGate, newFolderPath, parentOf } from './musicFolder';
-import type { FolderCheck, MusicState, SetupStatus } from './bridge/types';
+import { musicGate, newFolderPath, parentOf } from './musicFolder';
+import type { MusicState, SetupStatus } from './bridge/types';
 
-const chk = (o: Partial<FolderCheck>): FolderCheck =>
-  ({ path: '/Users/you/Music/Discjockey', exists: true, usable: true, problem: null, kind: 'empty', message: null, path_text: '~/Music/Discjockey', line_text: 'An empty folder.', line_tone: 'good', needs_yes: false, confirm: null, ...o });
 const setup = (state: MusicState) =>
   ({ music: { state, path: state === 'not_chosen' ? null : '/Volumes/DJ SSD/Discjockey', suggested: '/Users/you/Music/Discjockey' } }) as unknown as SetupStatus;
 
@@ -12,25 +10,6 @@ describe('musicGate', () => {
   it('ok is the app as usual', () => expect(musicGate(setup('ok'))).toBeNull());
   it('not chosen sends to Setup', () => expect(musicGate(setup('not_chosen'))).toBe('setup'));
   it('missing shows the missing screen', () => expect(musicGate(setup('missing'))).toBe('missing'));
-});
-
-describe('checkLine', () => {
-  it('says nothing before a check', () => expect(checkLine(null)).toEqual({ tone: null, text: '' }));
-  it('names every kind', () => {
-    expect(checkLine(chk({ kind: 'new', exists: false }))).toEqual({ tone: 'good', text: 'Discjockey makes this folder.' });
-    expect(checkLine(chk({ kind: 'empty' }))).toEqual({ tone: 'good', text: 'An empty folder.' });
-    expect(checkLine(chk({ kind: 'discjockey_library' })))
-      .toEqual({ tone: 'good', text: 'Your Discjockey library is here; it is used as it is.' });
-    expect(checkLine(chk({ kind: 'other_files' })))
-      .toEqual({ tone: 'warn', text: 'Other files are in it. Discjockey adds its folders next to them.' });
-  });
-  it("a problem says the engine's message", () => {
-    const m = "Discjockey can't write in that folder. Choose one of your own folders.";
-    expect(checkLine(chk({ usable: false, problem: 'not_writable', kind: null, message: m }))).toEqual({ tone: 'problem', text: m });
-  });
-  it('a problem without a message still says something', () => {
-    expect(checkLine(chk({ usable: false, problem: 'not_a_folder', kind: null })).text).toMatch(/Choose another/);
-  });
 });
 
 describe('newFolderPath', () => {

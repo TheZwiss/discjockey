@@ -11,7 +11,7 @@
 import { api, runJob } from '$lib/bridge/client';
 import { onEvent } from '$lib/bridge/events';
 import type { ImportStatus, ProblemKind, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
-import { chooseFolder, isFail } from '$lib/musicFolderFlow';
+import { chooseFolder } from '$lib/musicFolderFlow';
 import { filesVersion } from '$lib/stores/hub';
 import { confirm, confirmOptions } from './confirm';
 
@@ -77,10 +77,10 @@ export class WatchedFoldersFlow {
     this.adding = true;
     try {
       const picked = await chooseFolder(this.lastPath);
-      if (picked === null) return;
-      if (isFail(picked)) { this.note = { tone: 'problem', lines: [picked.message] }; return; }
-      this.lastPath = picked;
-      const c = await api.check_import_folder(picked);
+      if (!picked.ok) { this.note = { tone: 'problem', lines: [picked.message] }; return; }
+      if (picked.path === null) return;
+      this.lastPath = picked.path;
+      const c = await api.check_import_folder(picked.path);
       if (!c.ok) { this.note = { tone: 'problem', lines: [c.message] }; return; }
       if (!c.usable) { this.note = { tone: 'problem', lines: [c.message ?? ''] }; return; }
       const r = await api.add_watched_folder(c.path);

@@ -1326,7 +1326,6 @@ describe('setup_status: the steps and the Spotify line', () => {
       const f = createFakeBridge(scenario, { speed: 50 });
       const r = await f.setup_status(), d = await f.downloads_view();
       if (!r.ok || !d.ok) throw new Error();
-      expect(r.spotify_state).toBe(d.spotify.state);
       expect(r.spotify).toEqual(d.spotify);  // one source for the Spotify panel
     }
     const r = await status('normal');

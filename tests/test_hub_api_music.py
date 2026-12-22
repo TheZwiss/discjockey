@@ -30,7 +30,7 @@ def test_unbound_setup_status_starts_with_the_music_folder(support):
     s = api.setup_status()
     assert s["ok"] and s["next_step"] == "music" and s["complete"] is False
     assert s["music"] == {"state": "not_chosen", "path": None, "suggested": "/nonexistent-home/Music/Discjockey",
-                          "ready": False, "path_text": None}
+                          "suggested_text": "~/Music/Discjockey", "ready": False, "path_text": None}
     assert s["playlists"] is False
 
 
@@ -253,7 +253,8 @@ def test_missing_at_start_answers_no_library_then_binds_when_back(support, tmp_p
     assert api.retry_music_folder()["music"]["state"] == "missing" and not gone.exists() and seen == []
     (support / "config.json").unlink()  # config.json no longer names a folder: back to Setup's first step
     assert api.retry_music_folder()["music"] == {"state": "not_chosen", "path": None, "ready": False, "path_text": None,
-                                                 "suggested": "/nonexistent-home/Music/Discjockey"}
+                                                 "suggested": "/nonexistent-home/Music/Discjockey",
+                                                 "suggested_text": "~/Music/Discjockey"}
     library.write_music_folder(support, gone)
     assert api.retry_music_folder()["music"]["state"] == "missing"
     gone.mkdir(parents=True)
@@ -276,13 +277,16 @@ def test_choose_another_while_missing_binds_it(support, tmp_path, monkeypatch):
 def test_pick_folder_uses_the_window_dialog(support, tmp_path):
     asked = []
     api, _ = make_unbound_api(support, pick_folder=lambda start: asked.append(start) or "/Users/dj/Music/DJ")
-    assert api.pick_folder() == {"ok": True, "path": "/Users/dj/Music/DJ"}
+    # `path_text` is the path as a page says it: whole outside the home folder, `~` inside it
+    assert api.pick_folder() == {"ok": True, "path": "/Users/dj/Music/DJ", "path_text": "/Users/dj/Music/DJ"}
     assert asked == ["/"]  # /nonexistent-home/Music doesn't exist: the nearest folder that does
     (tmp_path / "start").mkdir()
     api.pick_folder(str(tmp_path / "start"))
     assert asked[-1] == str(tmp_path / "start")
     cancelled, _ = make_unbound_api(support, pick_folder=lambda start: None)
-    assert cancelled.pick_folder() == {"ok": True, "path": None}
+    assert cancelled.pick_folder() == {"ok": True, "path": None, "path_text": None}
+    home, _ = make_unbound_api(support, pick_folder=lambda start: "/nonexistent-home/Music/DJ Sets")
+    assert home.pick_folder()["path_text"] == "~/Music/DJ Sets"
     none, _ = make_unbound_api(support)
     assert none.pick_folder()["kind"] == "refused"
 
@@ -329,7 +333,8 @@ def test_a_music_folder_that_vanishes_while_open_is_missing_not_empty(tmp_path):
         assert (r["ok"], r["kind"], r["message"]) == (False, "no_library", library.MUSIC_GONE), name
     status = api.setup_status()
     assert status["ok"] and status["music"] == {"state": "missing", "path": str(music), "ready": False,
-                                                "path_text": str(music), "suggested": "/nonexistent-home/Music/Discjockey"}
+                                                "path_text": str(music), "suggested": "/nonexistent-home/Music/Discjockey",
+                                                "suggested_text": "~/Music/Discjockey"}
     assert api.retry_music_folder()["music"]["state"] == "missing"  # nothing to rebind, still not there
     moved.rename(music)  # plugged in again
     r = api.retry_music_folder()

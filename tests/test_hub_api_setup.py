@@ -243,21 +243,21 @@ def test_the_optional_step_never_changes_next_step_or_complete(root):
 
 
 def test_the_spotify_step_follows_the_state_settings_shows(root):
-    """One rule decides "Spotify is done" (`spotify_state` connected or left_out), for the Setup step and Settings' row."""
+    """One rule decides "Spotify is done" (`spotify.state` connected or left_out), for the Setup step and Settings' row."""
     api, _ = make_api(root)
     steps = lambda: {s["id"]: s for s in api.setup_status()["steps"]}  # noqa: E731
     root.spotify_token.write_text(json.dumps({"refresh_token": "r"}))  # a login without a Client ID file
     status = api.setup_status()
-    assert (status["spotify_state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
+    assert (status["spotify"]["state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
         "connected", True, "good", False)
     root.spotify_token.unlink()
     save_settings(root.settings_file, Settings(spotify_skipped=True))
     status = api.setup_status()  # the root's playlists.txt lists Spotify playlists. Left out, but a switched-on playlist is Spotify's: Settings says "not set up", Setup agrees
-    assert (status["spotify_state"], steps()["spotify"]["done"], status["spotify_can_skip"]) == ("not_set_up", False, False)
+    assert (status["spotify"]["state"], steps()["spotify"]["done"], status["spotify_can_skip"]) == ("not_set_up", False, False)
     assert steps()["spotify"]["blocked_text"] == "Connect Spotify, or choose I don't use Spotify."
     root.playlists_file.write_text("")
     status = api.setup_status()
-    assert (status["spotify_state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
+    assert (status["spotify"]["state"], steps()["spotify"]["done"], status["spotify_tone"], status["spotify_can_skip"]) == (
         "left_out", True, "none", False)
 
 
@@ -283,18 +283,18 @@ def test_setup_status_says_where_spotify_stands_as_downloads_view_does(root):
     for facts in ({}, {"client_id": "0" * 32}, {"client_id": "0" * 32, "user": "DJ One"}):
         root.spotify_app.write_text(json.dumps(facts))
         status = api.setup_status()
-        assert status["spotify_state"] == api.downloads_view()["spotify"]["state"]
-    assert status["spotify_state"] == "not_connected"
+        assert status["spotify"]["state"] == api.downloads_view()["spotify"]["state"]
+    assert status["spotify"]["state"] == "not_connected"
     assert status["spotify_parts"] == [{"text": "Your Spotify app is ready. Connect to log in.", "strong": False}]
     root.spotify_token.write_text(json.dumps({"refresh_token": "r"}))
     status = api.setup_status()
-    assert (status["spotify_state"], status["spotify_parts"]) == ("connected", [{"text": "Connected as DJ One", "strong": True}])
+    assert (status["spotify"]["state"], status["spotify_parts"]) == ("connected", [{"text": "Connected as DJ One", "strong": True}])
     root.spotify_token.unlink()
     save_settings(root.settings_file, Settings(spotify_skipped=True))
-    assert api.setup_status()["spotify_state"] == "not_connected"  # skipped, but a playlist of the file is Spotify's
+    assert api.setup_status()["spotify"]["state"] == "not_connected"  # skipped, but a playlist of the file is Spotify's
     root.playlists_file.write_text("")
     status = api.setup_status()
-    assert status["spotify_state"] == "left_out" and status["spotify_parts"][0] == {"text": "Left out.", "strong": True}
+    assert status["spotify"]["state"] == "left_out" and status["spotify_parts"][0] == {"text": "Left out.", "strong": True}
 
 
 def test_setup_status_rows_follow_the_library_and_the_settings(root):

@@ -12,7 +12,7 @@
     confirm, confirmOptions,
   } from '$lib/components';
   import { Panel } from '$lib/frames';
-  import { SAVED_MESSAGE, chooseFolder, isFail, useFolder } from '$lib/musicFolderFlow';
+  import { SAVED_MESSAGE, chooseFolder, useFolder } from '$lib/musicFolderFlow';
   import { go } from '$lib/router';
   import { hub } from '$lib/stores/hub';
   import { waitForJob } from '$lib/stores/jobs';
@@ -111,11 +111,12 @@
   async function changeMusic() {
     musicNote = null;
     changing = true;
-    const p = await chooseFolder(status?.music.path ?? null);
-    const r = p === null ? 'cancelled' : isFail(p) ? p : await useFolder(p);
+    const picked = await chooseFolder(status?.music.path ?? null);
+    const r = !picked.ok ? picked : picked.path ? await useFolder(picked.path) : null;
     changing = false;
-    if (r === 'saved') musicNote = { tone: 'info', text: SAVED_MESSAGE };
-    else if (isFail(r)) musicNote = { tone: 'problem', text: r.message };
+    if (!r) return;  // the dialog was cancelled
+    if (!r.ok) musicNote = { tone: 'problem', text: r.message };
+    else if (r.result === 'saved') musicNote = { tone: 'info', text: SAVED_MESSAGE };
   }
   async function showMusic() {
     const r = await api.reveal('.');

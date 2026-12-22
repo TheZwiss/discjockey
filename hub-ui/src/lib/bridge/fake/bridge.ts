@@ -30,7 +30,7 @@ import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
 import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
-import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords }
+import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords, shortPath }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
@@ -1046,7 +1046,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return ok({ ...facts, music: musicStatus(s.setup.music, FAKE_HOME), ...settingsRows({ ...facts, youtube_music: likedStatus(s) }, downloads(s), spotify,
         { ...s.appUpdate }, reports, FAKE_HOME), qobuz_skipped: s.qobuzSkipped,
         steps, next_step, complete,
-        spotify_state: spotify.state, spotify_tone: card.tone, spotify_can_skip: card.can_skip,
+        spotify_tone: card.tone, spotify_can_skip: card.can_skip,
         spotify_parts: setupSpotifyParts(spotify.state, spotify.user), spotify,
         reports_text: reportsText(reports),
         existing, import_folders: imports, import_skipped: s.imp.skipped,
@@ -1640,7 +1640,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         message: check && unknown ? 'No answer: GitHub could not be reached.' : null });
     },
     // the music folder (api.py pick_folder / check_music_folder / set_music_folder / retry_music_folder)
-    async pick_folder(_start?: string | null) { return later(300, () => ok({ path: s.pick })); },
+    async pick_folder(_start?: string | null) {
+      return later(300, () => ok({ path: s.pick, path_text: s.pick === null ? null : shortPath(s.pick, FAKE_HOME) }));
+    },
     async check_music_folder(path: string) { return ok(checkFolder(path)); },
     async set_music_folder(path: string) {
       const c = checkFolder(path);

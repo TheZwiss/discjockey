@@ -885,7 +885,7 @@ export const FAKE_HOME = '/Users/you';
 /** What the fake keeps of `setup_status`: the facts. `rows`, `attention`, Liked music's words, the music folder's `ready` and
  *  `path_text`, the steps and Spotify's state and line are the engine's to say (`setup_status` builds them with settingsWords,
  *  importWords and setupWords); so are `next_step` and `complete`, from the steps (`setupProgress`). */
-export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_state' | 'spotify_tone' | 'spotify_can_skip' | 'spotify_parts' | 'spotify' | 'reports_text'
+export type FakeSetup = Omit<SetupStatus, 'rows' | 'attention' | 'youtube_music' | 'music' | 'steps' | 'spotify_tone' | 'spotify_can_skip' | 'spotify_parts' | 'spotify' | 'reports_text'
   | 'next_step' | 'complete'>
   & { youtube_music: Pick<SetupStatus['youtube_music'], 'liked_music' | 'can_turn_on' | 'listed'>; music: MusicFacts };
 export function setupComplete(): FakeSetup {

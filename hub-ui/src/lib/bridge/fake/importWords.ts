@@ -15,10 +15,11 @@ const OTHER_FILES_TITLE = 'Use a folder with other files in it?';
 const OTHER_FILES_BODY = 'Other files are in it. Discjockey adds its folders next to them.';
 const OTHER_FILES_LABEL = 'Use this folder';
 
-/** `MusicStatus` from the facts the fake keeps: `ready` (chosen and there) and `path_text` (views.music_status). */
-export type MusicFacts = Omit<MusicStatus, 'ready' | 'path_text'>;
+/** `MusicStatus` from the facts the fake keeps: `ready` (chosen and there), `path_text` and `suggested_text` (views.music_status). */
+export type MusicFacts = Omit<MusicStatus, 'ready' | 'path_text' | 'suggested_text'>;
 export function musicStatus(m: MusicFacts, home: string): MusicStatus {
-  return { ...m, ready: m.state === 'ok', path_text: m.path === null ? null : shortPath(m.path, home) };
+  return { ...m, ready: m.state === 'ok', path_text: m.path === null ? null : shortPath(m.path, home),
+    suggested_text: shortPath(m.suggested, home) };
 }
 
 type CheckFacts = Pick<FolderCheck, 'path' | 'usable' | 'problem' | 'kind' | 'message'>;

@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Setup's foot (ColumnFrame `foot`): Back · the reason Continue is off · Continue. Continue is the screen's one
-  // filled button once its step is done; before that it is off, and the step's own main action (Connect, Qobuz's
-  // Sign in, Check again) is the filled one. On the last step the same button reads Finish.
+  // Setup's foot (ColumnFrame `foot`): Back · the reason Continue is off · Continue. Whether Continue is off, why and
+  // whether it is the filled button are the engine's (the step's `SetupStepRow`): it is the screen's one filled
+  // button once the step is done; before that the step's own main action (Connect, Qobuz's Sign in, Check again) is
+  // the filled one. On the last step the same button reads Finish.
   import { Button, Hint } from '$lib/components';
   let { onback = null, backOff = false, why = null, blocked, waiting = false, filled, oncontinue, label = 'Continue' }: {
     onback?: (() => void) | null; backOff?: boolean; why?: string | null;

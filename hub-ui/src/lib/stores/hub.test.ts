@@ -188,7 +188,7 @@ describe('readBlockIn: the read is blocked only by a service playlists.txt uses 
 
 describe('a no_library answer from any page', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
-  const music = (state: string) => ({ ok: true, music: { state, path: '/Volumes/DJ', suggested: '/x' } });
+  const music = (state: string) => ({ ok: true, music: { state, ready: state === 'ok', path: '/Volumes/DJ', suggested: '/x' } });
   function bridge(setupState: () => string) {
     const calls = { setup: 0 };
     const w = new EventTarget() as any;
@@ -242,7 +242,7 @@ describe('an AppUpdate event that arrives while a refresh runs', () => {
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
       app_update: async () => {
         if (++asked > 1) {
@@ -274,7 +274,7 @@ describe('a plain refresh after an AppUpdate event', () => {
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null, about_text: null,
         link_text: null, panel_text: null }),
@@ -296,7 +296,7 @@ describe('a setup_status that fails', () => {
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
       setup_status: async () => fail ? { ok: false, kind: 'failed', message: "Discjockey couldn't read its setup." }
-        : { ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } },
+        : { ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } },
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
     });
@@ -319,7 +319,7 @@ describe('the last sync in job_status', () => {
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         last_sync: last, sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
     });
@@ -341,7 +341,7 @@ describe('the console state while the hub is read (B2, B4)', () => {
     (globalThis as any).window = new EventTarget();
     installBridge({
       job_status: jobStatus,
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
     });
@@ -421,7 +421,7 @@ describe('a scan job in job_status', () => {
     installBridge({
       job_status: async () => ({ ok: true, job, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
     });
@@ -465,7 +465,7 @@ describe('a JobFinished of another process', () => {
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: true, todo: 2, all_tracks: 5, folders: [], not_in_playlist: 3, limits_warning: false }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
     });
@@ -484,7 +484,7 @@ describe('a DrivesChanged event', () => {
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => { sidebars++; return { ok: true, todo: 2, all_tracks: 5, folders: [], not_in_playlist: 3,
         limits_warning: false }; },
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
@@ -514,7 +514,7 @@ describe('a full refreshHub that lands during a Favourites save', () => {
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
       sidebar: async () => {
         const read = [...stored];
@@ -556,7 +556,7 @@ describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () =>
     installBridge({
       job_status: async () => { seen.others++; if (opts.hang) return never; return { ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
         sign_in: null }; },
-      setup_status: async () => { seen.others++; return { ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }; },
+      setup_status: async () => { seen.others++; return { ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }; },
       sidebar: async () => { seen.sidebars++; return { ok: true, todo: 0, all_tracks: 0, not_in_playlist: 0, limits_warning: false,
         favourites: seen.stored.map((key) => ({ key })), playlists: [], watched: [], library_folders: [] }; },
       app_update: async () => { seen.others++; if (opts.hang) return never; return { ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }; },
@@ -663,7 +663,7 @@ describe('a reloaded window while another process holds the library', () => {
     installBridge({
       job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: holder !== null, console: holder,
         read_status: null, sign_in: null }),
-      setup_status: async () => ({ ok: true, music: { state: 'ok', path: '/Volumes/DJ', suggested: '/x' } }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
       sidebar: async () => ({ ok: false, kind: 'no_library', message: 'Gone.' }),
       app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
     });

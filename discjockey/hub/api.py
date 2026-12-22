@@ -445,8 +445,8 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
     """What is set up (spec 6.9; the music folder first, spec public-release §4). Never returns any secret, only
     whether it is there. `paths`: the bound library (None: no music folder yet, so no playlists); `music`:
     HubApi._music_status(). `home`: where the browsers keep their files, for the profile names (None: not read).
-    Spotify is read once here (`spotify_files`, playlists.txt, the settings): `spotify` is `views.spotify_view`'s answer and
-    `spotify_state` its state, which the Spotify step's `done` reads too."""
+    Spotify is read once here (`spotify_files`, playlists.txt, the settings): `spotify` is `views.spotify_view`'s answer,
+    whose state the Spotify step's `done` reads too."""
     tools = {tool: which(tool) is not None for tool in TOOL_HINTS}
     spotify_app, spotify_login, spotify_user = spotify_files(support)
     playlists_ok = False
@@ -480,7 +480,7 @@ def setup_status(support: SupportPaths, paths: Paths | None, music: dict, which:
             "playlists": playlists_ok, "complete": all(ok for _, ok in required),
             "next_step": next((name for name, ok in required if not ok), None), "steps": steps,
             "version": __version__, "qobuz_skipped": settings.qobuz_skipped,
-            "spotify_skipped": settings.spotify_skipped, "spotify_state": spotify["state"], "spotify": spotify,
+            "spotify_skipped": settings.spotify_skipped, "spotify": spotify,
             "spotify_tone": card["tone"], "spotify_can_skip": card["can_skip"],
             # YouTube Music's Liked music (sources-round D5, I3): the choice, whether it can be turned on (a YouTube
             # account is set up) and whether a Liked music line is in playlists.txt (on or off)
@@ -5095,15 +5095,16 @@ class HubApi:
 
     @bridge
     def pick_folder(self, start: str | None = None) -> dict:
-        """The Mac's folder dialog (Setup's music folder, Settings' Change…, the missing-folder screen). {"path"}:
-        the chosen folder, null when the user cancelled. Opens at `start`, else ~/Music (the nearest folder that
-        exists)."""
+        """The Mac's folder dialog (Setup's music folder, Settings' Change…, the missing-folder screen). {"path",
+        "path_text"}: the chosen folder and the way a page says it (words.short_path), both null when the user
+        cancelled. Opens at `start`, else ~/Music (the nearest folder that exists)."""
         if self._svc.pick_folder is None:
             raise OpProblem("The folder dialog can't open here.", "refused")
         begin = Path(start).expanduser() if start else self._svc.home / "Music"
         while not begin.is_dir() and begin != begin.parent:
             begin = begin.parent
-        return {"path": self._svc.pick_folder(str(begin))}
+        path = self._svc.pick_folder(str(begin))
+        return {"path": path, "path_text": engine_words.short_path(path, str(self._svc.home)) if path is not None else None}
 
     @bridge
     def check_music_folder(self, path: str) -> dict:

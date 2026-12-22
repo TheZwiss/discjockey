@@ -31,8 +31,9 @@ export function setupSpotifyParts(state: SpotifyState, user: string | null): Tex
 
 const OPTIONAL: readonly SetupStepId[] = ['existing'];  // never required: they block nothing and lock nothing
 
-type Facts = Pick<SetupStatus, 'tools' | 'spotify_state' | 'qobuz' | 'qobuz_skipped' | 'existing' | 'playlists'>
-  & { music: Pick<SetupStatus['music'], 'state'> };
+/** the facts views.setup_done reads: `spotify_state` is the state of the status's `spotify` (setup_status' own input, not a field) */
+type Facts = Pick<SetupStatus, 'tools' | 'qobuz' | 'qobuz_skipped' | 'existing' | 'playlists'>
+  & { music: Pick<SetupStatus['music'], 'state'>; spotify_state: SpotifyState };
 
 /** The Spotify states in which the step counts done: one rule for Setup and Settings (views.SPOTIFY_DONE_STATES). */
 const SPOTIFY_DONE: readonly SpotifyState[] = ['connected', 'left_out'];

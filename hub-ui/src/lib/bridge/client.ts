@@ -169,7 +169,7 @@ export interface Bridge {
   qobuz_check_login(): Promise<JobStart>;
   spotify_sign_out(): Promise<JobStart>;
   // the music folder
-  pick_folder(start?: string | null): Promise<Res<{ path: string | null }>>;
+  pick_folder(start?: string | null): Promise<Res<{ path: string | null; path_text: string | null }>>;
   check_music_folder(path: string): Promise<Res<FolderCheck>>;
   set_music_folder(path: string): Promise<Res<MusicFolderSet>>;
   retry_music_folder(): Promise<Res<MusicFolderAnswer>>;

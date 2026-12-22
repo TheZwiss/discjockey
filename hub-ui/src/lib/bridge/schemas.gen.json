@@ -10692,6 +10692,11 @@
           "description": "The default to offer (`~/Music/Discjockey`).",
           "type": "string",
           "x-shown": true
+        },
+        "suggested_text": {
+          "description": "`suggested` as the page says it (words.short_path): the first screen shows it before any folder is checked.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
@@ -10699,6 +10704,7 @@
         "path",
         "path_text",
         "suggested",
+        "suggested_text",
         "ready"
       ],
       "type": "object"
@@ -15448,13 +15454,8 @@
           "x-shown": true
         },
         "spotify_skipped": {
-          "description": "\"I don't use Spotify\": the choice itself (connecting Spotify clears it). The step counts as done only while `spotify_state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.",
+          "description": "\"I don't use Spotify\": the choice itself (connecting Spotify clears it). The step counts as done only while `spotify.state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.",
           "type": "boolean",
-          "x-shown": true
-        },
-        "spotify_state": {
-          "$ref": "#/$defs/SpotifyState",
-          "description": "Where Spotify stands (`spotify.state`).",
           "x-shown": true
         },
         "spotify_tone": {
@@ -15521,7 +15522,6 @@
         "rows",
         "attention",
         "steps",
-        "spotify_state",
         "spotify_tone",
         "spotify_can_skip",
         "spotify_parts",

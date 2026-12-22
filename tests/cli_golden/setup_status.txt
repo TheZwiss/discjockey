@@ -7,7 +7,6 @@ Next step         spotify
 Version           1.0.0
 Qobuz skipped     no
 Spotify skipped   no
-Spotify state     not_set_up
 Spotify tone      none
 Spotify can skip  yes
 Auto upgrade      yes
@@ -22,7 +21,7 @@ Reports text      No reports yet
 Music
 State      ok
 Path       <tmp>
-Suggested  /nonexistent-home/Music/Discjockey
+Suggested  ~/Music/Discjockey
 Ready      yes
 
 Tools

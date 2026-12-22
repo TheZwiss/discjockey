@@ -1,10 +1,11 @@
-// What stays in the window of Setup: the step order and labels, where a done setup sends each step, the first step to open,
-// the Client ID check and the secret field. Which steps are done or reachable, why Continue is off and its fill are the
+// What stays in the window of Setup: the step labels, the strip's marks from the route and the sent rows, where an
+// address goes, where a done setup sends each step, the Client ID form and check and the secret field. Which steps are done or reachable, why Continue is off and its fill are the
 // engine's (`SetupStatus.steps`, tests/fixtures/parity/settings.json setup_steps_*).
 import { describe, expect, it } from 'vitest';
 import { SETUP_STEPS, type SetupStatus, type SetupStepRow } from '$lib/bridge/types';
 import {
-  STEPS, STEP_LABELS, checkClientId, doneRedirect, filledCard, firstStep, isStep, neighbour, stepRow, takeSecret,
+  STEPS, STEP_LABELS, checkClientId, doneRedirect, filledCard, isStep, needsClientId, neighbour, setupRoute, stepRow, stripFrom,
+  takeSecret, type WizardStep,
 } from './setupModel';
 
 /** the rows `setup status` sends, with the named steps done (only `id` and `done` are read here) */
@@ -14,20 +15,21 @@ const ALL = SETUP_STEPS.filter((id) => id !== 'existing');
 
 const complete: SetupStatus = {
   music: { state: 'ok', path: '/Users/you/Music/Discjockey', suggested: '/Users/you/Music/Discjockey', ready: true,
-    path_text: '~/Music/Discjockey' },
+    path_text: '~/Music/Discjockey', suggested_text: '~/Music/Discjockey' },
   tools: { ffmpeg: true, ffprobe: true, deno: true }, spotify_app: true,
   spotify_login: true, qobuz: true, playlists: true, complete: true, next_step: null, version: '1.0.0',
   qobuz_skipped: false, spotify_skipped: false, existing: false, import_folders: 0, import_skipped: false,
   qobuz_last_check: null, spotify_user: null, accounts: { youtube: null, soundcloud: null },
   youtube_music: { liked_music: false, can_turn_on: false, listed: false, on: false, can_add: false, sub_text: 'Sign in to YouTube first' }, auto_upgrade: true,
-  rows: [], attention: 'qobuz', steps: rows(...ALL), spotify_state: 'connected', spotify_tone: 'good', spotify_can_skip: false, spotify_parts: [],
+  rows: [], attention: 'qobuz', steps: rows(...ALL), spotify_tone: 'good', spotify_can_skip: false, spotify_parts: [],
   spotify: { state: 'connected', app: true, user: null, text: 'Connected.', tone: 'good', card_tone: 'good', title_text: 'Connected',
     note_text: '', row_text: 'connected' }, reports_text: 'No reports yet' };
 const fresh: SetupStatus = { ...complete, spotify_app: false, spotify_login: false, qobuz: false, playlists: false,
-  complete: false, next_step: 'spotify', steps: rows('music', 'tools'), spotify_state: 'not_set_up',
-  spotify_tone: 'none', spotify_can_skip: true };
+  complete: false, next_step: 'spotify', steps: rows('music', 'tools'),
+  spotify_tone: 'none', spotify_can_skip: true,
+  spotify: { ...complete.spotify, state: 'not_set_up', app: false, tone: 'none', card_tone: 'default' } };
 const status = (over: Partial<SetupStatus>): SetupStatus => ({ ...complete, ...over });
-const noMusic = status({ music: { state: 'not_chosen', path: null, suggested: '/Users/you/Music/Discjockey', ready: false, path_text: null },
+const noMusic = status({ music: { state: 'not_chosen', path: null, suggested: '/Users/you/Music/Discjockey', ready: false, path_text: null, suggested_text: '~/Music/Discjockey' },
   complete: false, next_step: 'music', playlists: false, steps: rows() });
 
 describe('the steps', () => {
@@ -62,10 +64,6 @@ describe('the steps', () => {
 });
 
 describe('the music folder step', () => {
-  it('is the only step to open while no folder is chosen, even with the programs there', () => {
-    expect(firstStep(noMusic)).toBe('music');
-    expect(firstStep({ ...noMusic, next_step: 'tools' })).toBe('music');
-  });
   it('opens Settings → Music folder once setup is done', () => {
     expect(doneRedirect(complete, 'music')).toBe('/settings/music');
   });
@@ -89,15 +87,52 @@ describe('Client ID check', () => {
   });
 });
 
-describe('first step', () => {
-  it('opens at next_step', () => {
-    expect(firstStep(fresh)).toBe('spotify');
-    expect(firstStep({ ...fresh, next_step: 'tools' })).toBe('tools');
-    expect(firstStep({ ...fresh, next_step: 'downloads' })).toBe('downloads');
+describe('the strip', () => {
+  const marks = (r: SetupStepRow[], current: WizardStep | null) => stripFrom(r, current).map((x) => x.state);
+  it('marks the step on screen as the route says, whatever the row says', () => {
+    expect(marks(rows('music'), 'music')[0]).toBe('current');
+    expect(marks(rows(), 'tools')[2]).toBe('current');
   });
-  it('skips Programs when every program is there (the Programs row is done)', () => {
-    expect(firstStep(complete)).toBe('spotify');
-    expect(firstStep(status({ steps: rows('music', 'spotify', 'downloads', 'playlists') }))).toBe('tools');
+  it('then a done step, then one the engine says can be opened, then a locked one', () => {
+    const r = rows('music').map((x) => (x.id === 'tools' || x.id === 'spotify' ? { ...x, reachable: false } : x));
+    expect(marks(r, 'existing')).toEqual(['done', 'current', 'locked', 'locked', 'open', 'open']);
+  });
+  it('says each step in its words and sends its done', () => {
+    expect(stripFrom(rows('music'), null)[0]).toEqual({ key: 'music', label: 'Music folder', done: true, state: 'done' });
+    expect(stripFrom([], 'music')).toEqual([]);
+  });
+});
+
+describe('where an address goes', () => {
+  it('a step address stays while a folder is chosen', () => {
+    expect(setupRoute(fresh, 'tools')).toBeNull();
+    expect(setupRoute(fresh, 'music')).toBeNull();
+  });
+  it("a bare #/setup opens at the engine's next step", () => {
+    expect(setupRoute(fresh, null)).toBe('/setup/spotify');
+    expect(setupRoute({ ...fresh, next_step: 'downloads' }, null)).toBe('/setup/downloads');
+  });
+  it('nothing left to do: the address stays (a done setup opens Settings: doneRedirect)', () => {
+    expect(setupRoute(complete, null)).toBeNull();
+  });
+  it('with no music folder only the music step opens, whatever was asked', () => {
+    expect(setupRoute(noMusic, null)).toBe('/setup/music');
+    expect(setupRoute(noMusic, 'playlists')).toBe('/setup/music');
+    expect(setupRoute({ ...noMusic, next_step: 'tools' }, 'tools')).toBe('/setup/music');
+    expect(setupRoute(noMusic, 'music')).toBeNull();
+  });
+});
+
+describe("Spotify's Client ID form", () => {
+  it('shows while no Client ID is saved, also when Spotify was left out before it was set up', () => {
+    expect(needsClientId(fresh, false)).toBe(true);
+    const skipped = status({ spotify_app: false, spotify_login: false, spotify_skipped: true,
+      spotify: { ...complete.spotify, state: 'left_out', app: false } });
+    expect(needsClientId(skipped, false)).toBe(true);
+  });
+  it('is hidden once one is saved, unless the person asks for another', () => {
+    expect(needsClientId(complete, false)).toBe(false);
+    expect(needsClientId(complete, true)).toBe(true);
   });
 });
 
@@ -127,7 +162,8 @@ describe('a done setup opens Settings', () => {
     expect(doneRedirect(fresh, null)).toBeNull();
   });
   it("keeps a Spotify left out in the guide's Spotify step, where Settings sends it to make the app (plan stage 3, D1)", () => {
-    const skipped = status({ spotify_app: false, spotify_login: false, spotify_skipped: true, spotify_state: 'left_out' });
+    const skipped = status({ spotify_app: false, spotify_login: false, spotify_skipped: true,
+      spotify: { ...complete.spotify, state: 'left_out', app: false, tone: 'none', card_tone: 'default' } });
     expect(doneRedirect(skipped, 'spotify')).toBeNull();
     expect(doneRedirect(skipped, 'downloads')).toBe('/settings/qobuz');
     expect(doneRedirect(skipped, null)).toBe('/settings');

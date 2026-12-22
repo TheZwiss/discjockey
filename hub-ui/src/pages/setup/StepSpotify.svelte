@@ -12,7 +12,7 @@
     Button, CopyCode, ExternalLink, Hint, NoteCard, NumberedSteps, SecretField, Spinner, StatusMark, Surface, WriteButton,
   } from '$lib/components';
   import { problemCopy, detailLine } from '$lib/copy';
-  import { CLIENT_ID_BAD, checkClientId, stepRow, takeSecret, type ClientIdCheck } from './setupModel';
+  import { CLIENT_ID_BAD, checkClientId, needsClientId, stepRow, takeSecret, type ClientIdCheck } from './setupModel';
 
   let { status, tools, onchanged, busy = $bindable(false) }: {
     status: SetupStatus; tools: SetupTools | null; onchanged: () => void; busy?: boolean;
@@ -30,12 +30,13 @@
   let alive = true;
   onDestroy(() => { alive = false; });
 
-  // the step's own `done` (connected, or "I don't use Spotify": plan stage 3, D1; Connect stays here and in Settings for later)
-  const done = $derived(stepRow(status, 'spotify')?.done);
+  // the step's own row: `done` (connected, or "I don't use Spotify": plan stage 3, D1; Connect stays here and in
+  // Settings for later) and the card's frame
+  const spotifyRow = $derived(stepRow(status, 'spotify'));
+  const done = $derived(spotifyRow?.done);
   let skipping = $state(false);
-  // the Client ID is asked while none is saved (`spotify_app`, also when Spotify was left out before it was set up) or
-  // the person wants another one
-  const askId = $derived(!status.spotify_app || otherId);
+  // the Client ID form shows while none is saved or the person asked for another one (a draft of the view)
+  const askId = $derived(needsClientId(status, otherId));
   const redirect = $derived(tools?.redirect_uri ?? 'http://127.0.0.1:8888/callback');
   $effect(() => { busy = phase === 'saving' || phase === 'waiting' || skipping; });
 
@@ -77,14 +78,14 @@
 </script>
 
 <Surface kind="card" label="Spotify" summary="Discjockey only reads your playlists; it never changes them."
-  tone={status.spotify_state === 'connected' ? 'good' : 'default'} data-test="spotify-card">
+  tone={spotifyRow?.card_tone} data-test="spotify-card">
   <div class="state" data-test="spotify-state">
     {#if phase === 'waiting'}
       <Spinner size={12} label="Waiting for Spotify" />
       <span data-test="spotify-waiting">Your browser opened. Log in to Spotify there; Discjockey goes on by itself.</span>
     {:else}
-      {#if status.spotify_state === 'connected'}<StatusMark tone="good" />{:else}<StatusMark tone="none" />{/if}
-      <span data-test="spotify-line" data-state={status.spotify_state}>{#each status.spotify_parts as part}{#if part.strong}<span class="strong">{part.text}</span>{:else}{part.text}{/if}{/each}</span>
+      <StatusMark tone={status.spotify_tone} />
+      <span data-test="spotify-line" data-state={status.spotify.state}>{#each status.spotify_parts as part}{#if part.strong}<span class="strong">{part.text}</span>{:else}{part.text}{/if}{/each}</span>
     {/if}
   </div>
 
@@ -119,7 +120,7 @@
       <Hint text="Stops waiting after 5 minutes." />
     {:else}
       <WriteButton variant={done ? 'secondary' : 'filled'} busy={phase === 'saving'} disabled={skipping}
-        onclick={connect} data-test="spotify-login">{phase === 'failed' ? 'Try again' : status.spotify_state === 'connected' ? 'Connect again'
+        onclick={connect} data-test="spotify-login">{phase === 'failed' ? 'Try again' : status.spotify.state === 'connected' ? 'Connect again'
           : 'Connect'}</WriteButton>
       {#if phase === 'cancelled'}<Hint text="Cancelled." data-test="spotify-cancelled" />
       {:else if !done}<Hint text="Your browser opens to log in to Spotify, then Discjockey comes back here." />{/if}
@@ -129,7 +130,7 @@
           Client ID</Button>
       {/if}
       <!-- the Qobuz card's "I don't have Qobuz", in the same voice and place: a muted link at the actions' end -->
-      {#if status.spotify_state !== 'connected' && !status.spotify_skipped}
+      {#if status.spotify_can_skip}
         <WriteButton variant="link" muted size="sm" disabled={skipping || phase === 'saving'} onclick={skip}
           data-test="spotify-skip">I don't use Spotify</WriteButton>
       {/if}

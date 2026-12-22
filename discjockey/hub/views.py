@@ -3817,8 +3817,8 @@ OPTIONAL_STEPS = ("existing",)  # never required: they block nothing and lock no
 
 
 def setup_done(status: Mapping) -> dict[str, bool]:
-    """Which Setup steps are done, from `setup_status`'s facts (`music`, `tools`, `spotify_state`, `qobuz`, `qobuz_skipped`,
-    `existing`, `playlists`): the music folder is there, a folder is watched or the step was skipped, every program is
+    """Which Setup steps are done, from `setup_status`'s facts (`music`, `tools`, `spotify_state` (the state of
+    `spotify`), `qobuz`, `qobuz_skipped`, `existing`, `playlists`): the music folder is there, a folder is watched or the step was skipped, every program is
     found, Spotify is connected or left out (`spotify_view`'s states: one rule for Setup and Settings, so a saved login
     without a Client ID is connected, and "I don't use Spotify" is not done while a switched-on playlists.txt line is
     Spotify's), Qobuz is signed in or left out."""
@@ -3870,10 +3870,10 @@ def setup_steps(done: Mapping[str, bool], set_up: Collection[str] = ()) -> list[
 # --- The music folder (phase 6, V6.11) ---
 
 def music_status(state: str, path: str | None, suggested: str, home: str) -> dict:
-    """`MusicStatus`: the folder's state and path, `ready` (chosen and there) and `path_text` (the path as the page says
-    it, `~` for the home folder; null while no path)."""
+    """`MusicStatus`: the folder's state and path, `ready` (chosen and there), `path_text` (the path as the page says
+    it, `~` for the home folder; null while no path) and `suggested_text` (the same for the suggested folder)."""
     return {"state": state, "path": path, "path_text": short_path(path, home) if path is not None else None,
-            "suggested": suggested, "ready": state == "ok"}
+            "suggested": suggested, "suggested_text": short_path(suggested, home), "ready": state == "ok"}
 
 
 def closes_window(path: str, open_path: str | None) -> bool:

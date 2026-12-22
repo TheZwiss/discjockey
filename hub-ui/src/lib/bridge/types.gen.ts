@@ -3414,6 +3414,11 @@ export type MusicStatus = {
   /** The default to offer (`~/Music/Discjockey`). */
   suggested: string;
   /**
+   * `suggested` as the page says it (words.short_path): the first screen shows it before any folder is
+   * checked.
+   */
+  suggested_text: string;
+  /**
    * The folder is chosen and there (`state` is `ok`): Setup's music step is done, the page shows the folder
    * instead of the chooser.
    */
@@ -3697,7 +3702,7 @@ export type SetupStatus = {
   qobuz_skipped: boolean;
   /**
    * "I don't use Spotify": the choice itself (connecting Spotify clears it). The step counts as done only
-   * while `spotify_state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.
+   * while `spotify.state` is `left_out`: a switched-on Spotify playlist needs the login, so it stays to do.
    */
   spotify_skipped: boolean;
   /** YouTube Music's Liked music. */
@@ -3733,8 +3738,6 @@ export type SetupStatus = {
    * five required ones.
    */
   steps: SetupStepRow[];
-  /** Where Spotify stands (`spotify.state`). */
-  spotify_state: SpotifyState;
   /**
    * The mark of Setup's Spotify line (`views.setup_spotify_card`): `good` once connected, else `none`: a step
    * still to do is not a problem in Setup, where Settings' mark (`spotify.tone`) is `problem`.

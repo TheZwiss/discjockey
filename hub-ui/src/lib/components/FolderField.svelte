@@ -1,7 +1,7 @@
 <script lang="ts">
   // A folder chosen with the Mac's own dialog, never typed (design language §6, decision log 2026-10-23): the path in
   // a recessed well (mono, `~` for the home folder; when narrow the middle ends in "…" so the folder's own name stays,
-  // the full path in `title`), `Choose…` beside it, and one line under it from `checkLine`: a StatusMark (✓ usable,
+  // the full path in `title`), `Choose…` beside it, and one line under it, the engine's (`check.line_text`, marked by `check.line_tone`): a StatusMark (✓ usable,
   // ! other files, ▪ refused) and the Hint. A refusal or a warning may take up to three lines: a refusal says what to choose instead.
   // The button is the filled one when a checked folder is refused (`check.usable` false: choose another) or when the page
   // says so (`filled`: nothing is picked yet).
@@ -10,7 +10,6 @@
   // When the field itself is narrow (under 300 px) the button sits under the path, so the path takes the full width. Without `onchoose` it only shows where the folder is
   // (the missing screen). It never calls the bridge: the page goes through musicFolderFlow.
   import type { FolderCheck } from '../bridge/types';
-  import { checkLine } from '../musicFolder';
   import Button from './Button.svelte';
   import Hint from './Hint.svelte';
   import StatusMark from './StatusMark.svelte';
@@ -28,7 +27,6 @@
   const shown = $derived(check?.path_text ?? pathText ?? path ?? '');
   // head shrinks first ("~/Music/Long…"), the last part ("/DJ Sets") keeps its place
   const cut = $derived(shown.lastIndexOf('/') > 0 ? shown.lastIndexOf('/') : 0);
-  const line = $derived(checkLine(check));
 </script>
 
 <div class="field" data-test={test}>
@@ -50,10 +48,10 @@
   </div>
   {#if disabledWhy}
     <Hint text={disabledWhy} wrap data-test="{test}-why" />
-  {:else if line.text}
-    <div class="line" data-test="{test}-check" data-tone={line.tone}>
-      {#if line.tone}<StatusMark tone={line.tone} />{/if}
-      <Hint text={line.text} tone={line.tone === 'problem' ? 'problem' : 'muted'} wrap />
+  {:else if check}
+    <div class="line" data-test="{test}-check" data-tone={check.line_tone}>
+      <StatusMark tone={check.line_tone} />
+      <Hint text={check.line_text} tone={check.line_tone === 'problem' ? 'problem' : 'muted'} wrap />
     </div>
   {/if}
 </div>
