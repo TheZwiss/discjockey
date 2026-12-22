@@ -3022,8 +3022,16 @@ export type Library = {
    * `empty_kind` `library`).
    */
   library_empty: boolean;
-  /** The view holds at least one file, before any search or filter. */
+  /**
+   * The view's own rows hold at least one file, before any search or filter; a file under "Also in this
+   * folder" does not count.
+   */
   has_files: boolean;
+  /**
+   * The view's rows or its "Also in this folder" hold at least one file, before any search or filter: whether
+   * `--all --in <view>` has a file to act on.
+   */
+  has_any_file: boolean;
   /** A playlist that is there but was in no read yet. */
   never_read: boolean;
 };

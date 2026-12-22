@@ -923,7 +923,12 @@ class Library(TypedDict):
     library_empty: Annotated[bool, F(
         "The whole library holds no file yet, also while a playlist lists songs that wait (the first-run state is "
         "`empty_kind` `library`).", shown=False)]
-    has_files: Annotated[bool, F("The view holds at least one file, before any search or filter.", shown=False)]
+    has_files: Annotated[bool, F(
+        "The view's own rows hold at least one file, before any search or filter; a file under \"Also in this folder\" "
+        "does not count.", shown=False)]
+    has_any_file: Annotated[bool, F(
+        "The view's rows or its \"Also in this folder\" hold at least one file, before any search or filter: whether "
+        "`--all --in <view>` has a file to act on.", shown=False)]
     never_read: Annotated[bool, F("A playlist that is there but was in no read yet.", shown=False)]
 
 

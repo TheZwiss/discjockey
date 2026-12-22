@@ -7,7 +7,7 @@ import time
 import pytest
 
 from discjockey import models, report, words
-from discjockey.hub import views
+from discjockey.hub import actions, views
 from discjockey.rekordbox.master import Status
 from discjockey.models import (Action, BatchResult, BatchRow, FetchedPlaylist, MoveRow, Plan, PlannedMove, PlaylistInfo,
                                PlaylistLine, PlaylistRecord, RecordedTrack, SourceTrack)
@@ -2928,6 +2928,22 @@ def test_the_files_of_the_playlists_folder_it_does_not_hold_come_below_as_also()
     assert [(r["track_id"], r["position"], r["place"]) for r in out["also"]] == [("d", None, None)]  # "techno" is "Techno"
     assert views.library(playlist_state(), "all", None, "", "all", None, today=TODAY, lines=[])["also"] is None
     assert [r["track_id"] for r in playlist_view(sort="-title")["also"]] == ["d"]
+
+
+def test_a_view_offers_its_button_exactly_when_all_would_act_on_a_file_whatever_the_search_or_filter():
+    """`has_files` is the view's own rows; the header's button goes by `library_files`, `also` files included."""
+    lines = [TECHNO, HOUSE]
+    cases = [("all", None, {}), ("unlisted", None, {}), ("playlist", "Techno", {}),
+             ("playlist", "Techno", {"records": {}}),  # never read: only the files under "Also in this folder"
+             ("playlist", "Nowhere", {}), ("folder", "Library/Nothing", {})]
+    for view, key, more in cases:
+        records = more.get("records", techno_records())
+        out = views.library(playlist_state(), view, key, "zzz", "weak", None, today=TODAY, lines=lines, records=records)
+        files = views.library_files(playlist_state(), view, key, lines=lines, records=records).keys
+        assert bool(actions.library_actions(out)) == out["has_any_file"] == bool(files), (view, key, more)
+    only_also = playlist_view(records={})
+    assert (only_also["has_files"], only_also["has_any_file"]) == (False, True)
+    assert [a["command"] for a in actions.library_actions(only_also)] == ["aiff convert --all --in playlist:Techno"]
 
 
 def test_a_playlists_summary_and_quality_chips_count_its_rows_with_a_file_and_the_search_narrows_rows_and_also():

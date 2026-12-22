@@ -1147,7 +1147,7 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   `views.in_todo`; a song listed only for a rekordbox check, as a CDJ file or under Other is false; `summary.to_do` and
   Upgrade all count the first kind only, `views.has_state_to_do`), `playable`, `dim` and `dim_text` (`views.row_state`; `dim_text` is null
   unless the file is here), `place_text` (a playlist view's row outside the playlist's folder), `playlists_text` and
-  `playlists_more`. The window decides none of them. Nor the view's state: `gone`, `library_empty`, `has_files`,
+  `playlists_more`. The window decides none of them. Nor the view's state: `gone`, `library_empty`, `has_files`, `has_any_file`,
   `never_read`, and which empty state shows (`empty_kind`, `empty_text`, `empty_body_text`; with `also` rows and no
   `rows` the table stays and `empty_text` is its one line) and `also_text` beside "Also in this folder".
   A row without a file says `wait_mark` (the Quality column: NOT FOUND, Waiting or Switched off, with its tooltip),
@@ -1419,8 +1419,9 @@ button calls; `command` is the line a person types for the same thing (`catalog.
 on an answer, never on a list's rows: a row's menu has its own facts (`removal`, `track_link`, `in_todo`). What a list
 says depends on the songs' records and files, the To-do list and the stopped batch, so it is read again with
 `filesVersion`, as the answer it sits on; `blocked` can also follow rekordbox, of which no event tells, so a page that
-draws a `blocked` button asks again when the window gets focus. `Library.actions` is empty while the view holds no file
-(`has_files`), is `gone` or the whole library is empty; else it is one button: `batch_resume` ("Resume · 3 left", the
+draws a `blocked` button asks again when the window gets focus. `Library.actions` is empty while neither the view's rows
+nor its "Also in this folder" hold a file (`has_any_file`, the files `--all --in <view>` acts on; `has_files` speaks
+of the rows alone), and for a view that is `gone` or an empty library; else it is one button: `batch_resume` ("Resume · 3 left", the
 batch of `aiff_stopped`) while a `library:*` batch is stopped, otherwise `make_aiff` ("Make AIFF…", `aiff convert --all`
 with the view as `--in`); never `primary`, never `blocked`. Its cases are `library_actions_*` of the Library's case file.
 The command line's page prints a button's words, block and command, `id` and `primary` only with `--verbose`.

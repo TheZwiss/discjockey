@@ -628,6 +628,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   }
 
   const have = entries.filter((e) => e.row.file_state !== 'no_file');
+  const hasAnyFile = have.length > 0 || !!also?.length;   // before the search and the filter narrow them
   const by = byQuality(have.map((e) => e.t!));
   const counted = Object.values(by).reduce((n, c) => n + c, 0);
   const summary = { tracks: have.length, lossless_share: counted ? Math.round((by.lossless / counted) * 10000) / 10000 : null,
@@ -661,7 +662,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
     subtitle: parts, header_subtitle: headerSubtitle(parts, songs, summary.tracks > 0), summary, chips,
     filters: libraryFilters(chips, filter || 'all'), ...folderCrates(folderKind, cratesBelow), rows, also: alsoRows,
     also_text: alsoRows?.length ? alsoHint(title, facts.never_read) : null, songs, read_at: readAt, enabled, service,
-    empty, ...emptyWords, ...facts };
+    empty, ...emptyWords, ...facts, has_any_file: hasAnyFile };
 }
 
 /** Issue 37: the collections of the browser column a preview row's song belongs to, as views._members gives them:

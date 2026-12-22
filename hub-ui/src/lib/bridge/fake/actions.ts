@@ -11,8 +11,8 @@ const action = (id: ActionId, label: string, command: string, more: Partial<Pick
   ({ id, label, tip_text: null, primary: false, blocked: false, blocked_text: null, command, ...more });
 
 /** The buttons of a Library view's header (`actions.library_actions`): Make AIFF, or Resume while a batch is stopped. */
-export function libraryActions(lib: Pick<Library, 'view' | 'key' | 'has_files' | 'gone' | 'library_empty' | 'aiff_stopped'>): Action[] {
-  if (!lib.has_files || lib.gone || lib.library_empty) return [];
+export function libraryActions(lib: Pick<Library, 'view' | 'key' | 'has_any_file' | 'gone' | 'library_empty' | 'aiff_stopped'>): Action[] {
+  if (!lib.has_any_file || lib.gone || lib.library_empty) return [];
   const stopped = lib.aiff_stopped;
   if (stopped) {
     return [action('batch_resume', `Resume · ${stopped.left.toLocaleString('en-US')} left`,

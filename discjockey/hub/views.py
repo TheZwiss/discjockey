@@ -1996,7 +1996,8 @@ def view_known(state: dict, view: str, key: str | None, *, lines: Sequence[pf.Ro
 
 def library_state(view: str, gone: bool, read_at: str | None, library_files: int, view_files: int) -> dict:
     """What a Library view is about, whatever it lists: `gone` (the playlist or folder isn't there any more),
-    `library_empty` (no file in the whole library), `has_files` (the view holds one, before any search or filter) and
+    `library_empty` (no file in the whole library), `has_files` (the view's own rows hold one, `view_files`, before any
+    search or filter; a playlist's `also` files do not count) and
     `never_read` (a playlist that is there but was in no read)."""
     return {"gone": gone, "library_empty": not library_files, "has_files": view_files > 0,
             "never_read": view == "playlist" and not gone and read_at is None}
@@ -2139,6 +2140,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
                                                     listing.gone)
         crates_below = listing.crates_below
     have = [r for r in rows if r["file_state"] != "no_file"]
+    has_any_file = bool(have or also)  # before the search and the filter narrow them: `library_files` holds one
     entries = [state["tracks"][r["track_id"]] for r in have]
     # sound_checked: false while an imported file has only the codec's provisional quality: the page says "sound not
     # checked yet", and no count below holds the file (it still counts under All and in "tracks")
@@ -2174,7 +2176,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
             "chips": chips, "filters": library_filters(chips, filt or "all"), **folder_crates(folder_kind, crates_below),
             "rows": rows, "also": also, "also_text": also_text(title, facts["never_read"]) if also else None,
             "songs": songs, "read_at": read_at, "enabled": enabled, "service": service,
-            "empty": empty, **empty_words, **facts,
+            "empty": empty, **empty_words, **facts, "has_any_file": has_any_file,
             "aiff_stopped": {"batch_id": aiff_stopped[0], "left": aiff_stopped[1]} if aiff_stopped else None}
 
 

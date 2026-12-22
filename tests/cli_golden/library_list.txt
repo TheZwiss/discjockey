@@ -19,6 +19,7 @@ Gone             no
 Library empty    no
 Has files        yes
 Never read       no
+Has any file     yes
 Aiff stopped     none
 
 Summary

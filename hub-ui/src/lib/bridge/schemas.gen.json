@@ -8386,8 +8386,13 @@
           "type": "boolean",
           "x-shown": false
         },
+        "has_any_file": {
+          "description": "The view's rows or its \"Also in this folder\" hold at least one file, before any search or filter: whether `--all --in <view>` has a file to act on.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "has_files": {
-          "description": "The view holds at least one file, before any search or filter.",
+          "description": "The view's own rows hold at least one file, before any search or filter; a file under \"Also in this folder\" does not count.",
           "type": "boolean",
           "x-shown": false
         },
@@ -8535,6 +8540,7 @@
         "gone",
         "library_empty",
         "has_files",
+        "has_any_file",
         "never_read"
       ],
       "type": "object"

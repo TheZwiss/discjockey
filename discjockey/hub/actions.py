@@ -25,8 +25,9 @@ def _in_view(view: str, key: str | None) -> list[str]:
 
 def library_actions(lib: Mapping) -> list[dict]:
     """The buttons of a Library view's header (`lib`: `views.library`'s answer): Make AIFF, or Resume while the
-    Library's newest Convert batch is stopped; none for a view with no file, one that is gone or an empty library."""
-    if not lib["has_files"] or lib["gone"] or lib["library_empty"]:
+    Library's newest Convert batch is stopped; none for a view that is gone, an empty library or a view where the
+    button's command (`--all --in <view>`, `views.library_files`) finds no file, `also` files counted."""
+    if not lib["has_any_file"] or lib["gone"] or lib["library_empty"]:
         return []
     if stopped := lib["aiff_stopped"]:
         return [_action("batch_resume", words.resume_label(stopped["left"]),
