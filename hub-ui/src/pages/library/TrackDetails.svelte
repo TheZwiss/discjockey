@@ -14,9 +14,9 @@
   // says where the file sits, in the Folder and Subfolder columns' words ("in Hardtechno › 2019", plan library stage 5
   // D11); the playlists it is in are the Playlists row, by name ("–" for none).
   // A playlist song without a file (`pending`, the selected row: a song only just read isn't a track `track()` knows)
-  // has no file to show: its head (the dashed cover, "Artist · length · not downloaded yet", Waiting or NOT FOUND as in
-  // its row) and one NoteCard that says what happens next; a song not found also has Open in to-do, where the ways to
-  // get it are (`next`: when Qobuz looks again, from its details when the engine has them).
+  // has no file to show: its head (the dashed cover, "Artist · length · not downloaded yet", the row's Waiting or NOT
+  // FOUND mark, its Open in) and one NoteCard with the row's words on what happens next; a song not found also has Open
+  // in to-do, where the ways to get it are.
   // A song whose file waits as missing (issue 43 §7.3): the engine's line and hint as a warn NoteCard where the file's
   // picture would say it, the facts of the file it last had (no cutoff, spectrum or player: there is nothing to measure
   // or play; an offline drive keeps its picture, which says to connect it), and Open in to-do in the foot, to its Missing
@@ -32,11 +32,10 @@
   } from '$lib/decisions';
   import { Panel } from '$lib/frames';
   import { artistTitle, cutoffStat, dateShort, fileAwayWords, qualityWords } from '$lib/format';
-  import type { Fail, LibraryRow, TrackDetail, TrackLink } from '$lib/bridge/types';
+  import type { Fail, LibraryRow, TrackDetail } from '$lib/bridge/types';
   import { sourceHowWords } from '$lib/copy';
   import {
-    NOT_FOUND_WORD, NO_FILE_PLACE, fileName, waitWords, noFileNote, footAction, missingNote, missingTodoHref, placeLine,
-    playlistsLine, shortUrl,
+    NO_FILE_PLACE, fileName, footAction, missingNote, missingTodoHref, placeLine, playlistsLine, shortUrl,
   } from './libraryModel';
 
   type Spec = ComponentProps<typeof Spectrum>['spectrum'];
@@ -47,9 +46,8 @@
     decision?: Decision;
     /** the foot's link back while a duplicate's file plays: this track in this view */
     playSource?: { label: string; href: string };
-    /** the selected row when it is a playlist song without a file; `next`: its details' `next_qobuz_check` (not found),
-   *  `link` its `track_link` (the head's Open in: the song's page, file or no file) */
-    pending?: { row: LibraryRow; next: string | null; off: boolean; link: TrackLink | null } | null;
+    /** the selected row when it is a playlist song without a file */
+    pending?: LibraryRow | null;
     loading?: boolean; gone?: boolean; error?: Fail | null; spectrum?: Spec;
     spectrumLoading?: boolean; spectrumError?: string | null; upgradeSpectrum?: Spec;
     onretry: () => void; onfinder: () => void; ontodo: () => void;
@@ -156,15 +154,13 @@
 
 {#snippet noFile()}
   {#if pending}
-    {@const r = pending.row}
-    <div class="details" data-test="track-details" data-track={r.track_id} data-wait={r.wait}>
+    <div class="details" data-test="track-details" data-track={pending.track_id} data-wait={pending.wait}>
       <Surface kind="card">
-        <TrackHead track={r} place={NO_FILE_PLACE} empty link={pending.link}>
-          {#snippet badge()}{#if r.wait === 'not_found'}<Badge tone="missing" text={NOT_FOUND_WORD} />
-          {:else}<Badge tone="quiet" text={waitWords(pending.off).word} />{/if}{/snippet}
+        <TrackHead track={pending} place={NO_FILE_PLACE} empty link={pending.track_link}>
+          {#snippet badge()}{#if pending?.wait_mark}<Badge tone={pending.wait_mark.tone} text={pending.wait_mark.text} />{/if}{/snippet}
         </TrackHead>
       </Surface>
-      <NoteCard data-test="no-file-note">{noFileNote(r.wait, pending.next, pending.off, r.hidden)}</NoteCard>
+      <NoteCard data-test="no-file-note">{pending.no_file_text}</NoteCard>
     </div>
   {/if}
 {/snippet}
@@ -194,7 +190,7 @@
 {/snippet}
 
 {#if pending}
-  <Panel head={noFile} foot={pending.row.wait === 'not_found' && !pending.row.hidden ? noFileFoot : undefined} />
+  <Panel head={noFile} foot={pending.wait === 'not_found' && !pending.hidden ? noFileFoot : undefined} />
 {:else if gone}
   <Panel head={isGone} />
 {:else if error && !t}

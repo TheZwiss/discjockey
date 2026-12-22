@@ -22,9 +22,10 @@
   // The views (plan library stage 5, B6): a playlist lists its songs in its order (`#`), a song without a file too
   // (Waiting / NOT FOUND, its details from the row itself), then the other files of its folder in an `Also in this
   // folder` section; a folder view has its own columns (Subfolder, Playlist). Each view kind remembers its own sort.
-  // The empty states are worded by the view (`pageEmpty`); a playlist never read has Read playlists in the header's
-  // read-status slot (its one place, design language §4); a watched folder with too many crates for the sidebar links
-  // to Settings' list, where the user picks the ones to show.
+  // The header's second line, the filter strip, the empty states and a song without a file are worded by the engine's
+  // answer; a playlist never read has Read playlists in the header's read-status slot (its one place, design language
+  // §4); a watched folder with too many crates for the sidebar links to Settings' list, where the user picks the ones
+  // to show.
   import { untrack, type ComponentProps } from 'svelte';
   import {
     Button, EmptyState, PageHeader, ProblemCard, SearchField, Segmented, Skeleton, Spectrum, SummaryStrip, Surface,
@@ -52,9 +53,9 @@
   import LibraryTable from './LibraryTable.svelte';
   import TrackDetails from './TrackDetails.svelte';
   import {
-    LEGACY_SORT_KEY, LIBRARY_FILTERS, aiffHeader, allRows, inspectorSubject, isBatchSubject, keepTableSelection, alsoHint, filterKey, hasSubfolders, heldRow, holdApplies, libraryCalls,
+    LEGACY_SORT_KEY, LIBRARY_FILTERS, aiffHeader, allRows, inspectorSubject, isBatchSubject, keepTableSelection, filterKey, heldRow, holdApplies, libraryCalls,
     nextSort, offTable, withHeld, type Hold,
-    pageEmpty, playQueue, playlistColumnFor, artistColumnFor, shownSort, rowOf, segOptions, sortKey, subtitleParts, tableKind, targetTitle, todoHref, tooManyFor,
+    playQueue, playlistColumnFor, artistColumnFor, shownSort, rowOf, sortKey, tableKind, targetTitle, todoHref,
     viewSort, type LibraryCall,
     type SortColumn,
   } from './libraryModel';
@@ -233,9 +234,8 @@
   // the selected row when it is a song without a file: its details come from the row (the engine may not know it yet)
   const selRow = $derived(rowOf(lib, selected));
   const noFileRow = $derived(selRow?.file_state === 'no_file' ? selRow : null);
-  // a song still waiting for its file: nothing to ask (its details are the row's; a song only just read isn't one the
-  // engine's track() knows)
-  const skipTrack = $derived(noFileRow?.wait === 'waiting');
+  // so there is nothing to ask track() (a song only just read isn't one it knows)
+  const skipTrack = $derived(!!noFileRow);
   $effect(() => {
     const id = selected;
     const skip = skipTrack;
@@ -334,24 +334,8 @@
   function todo(id: string) {
     void go(todoHref(id));
   }
-  const options = $derived(segOptions(lib?.chips, filter));
-  // the header's second line: its parts in order of importance, the last dropping first when the header is narrow; a
-  // read playlist's count is in the strip while the strip shows (D10)
-  const sub = $derived(lib ? subtitleParts(lib, lib.summary.tracks > 0) : undefined);
-  const emptyLibrary = $derived(lib?.empty === 'empty_library');
-  // a playlist or folder that isn't there any more: nothing to search and no track to show, so the header keeps only
-  // the title (the empty state's All tracks is the way on)
-  const viewGone = $derived(lib?.empty === 'gone');
-  // what the list area says when the table has nothing (or a playlist's own part is empty beside its folder's files)
-  const empty = $derived(lib ? pageEmpty(lib, q, filter) : { page: null, line: null });
-  // the strip and the filter count the files the collection holds: none, nothing to sum up or to filter
-  const hasFiles = $derived(!!lib && lib.summary.tracks > 0);
-  // the table's kind (its columns), and whether a folder view has crates inside it (its Subfolder column)
+  // the table's kind (its columns)
   const kind = $derived(lib ? tableKind(lib) : 'library');
-  const subfolders = $derived(!!lib && hasSubfolders(lib, $hub.sidebar));
-  const neverRead = $derived(lib?.view === 'playlist' && lib.empty !== 'gone' && lib.read_at === null);
-  // a watched folder with more crates than the sidebar holds: the link to Settings' list of them
-  const tooMany = $derived(tooManyFor(lib, $hub.sidebar));
   const playlistColumn = $derived(!lib ? true : playlistHeld && playlistHeld.for === libFor ? playlistHeld.value
     : playlistColumnFor(lib));
   // the same for the Artist column (artistColumnFor); with it gone a sort by Artist reads as one by Track
@@ -362,9 +346,6 @@
   // a duplicate's file playing in the foot links back to this track in this view
   const playSource = $derived(detail ? { label: lib?.title ?? 'All tracks',
     href: `${libraryHref(target)}?track=${encodeURIComponent(detail.track_id)}` } : undefined);
-  const pending = $derived(noFileRow ? { row: noFileRow,
-    next: detail?.track_id === noFileRow.track_id ? detail.next_qobuz_check : null, off: lib?.enabled === false,
-    link: detail?.track_id === noFileRow.track_id ? detail.track_link : null } : null);
   const playing = $derived($player.playing ? $player.track_id : null);
   function playOrPause(id: string) {
     if ($player.track_id === id && $player.url) player.toggle();
@@ -457,15 +438,16 @@
 {/snippet}
 
 {#snippet main()}
-  <PageHeader title={lib?.title ?? targetTitle(target)} {sub}
-    readStatus={neverRead}>
-    {#snippet actions()}{#if tooMany}<Button variant="link" size="sm" href={settingsFolderHref(tooMany.path)}
-        tip={`${tooMany.crate_count} folders with music, too many for the sidebar: choose which to show in Settings`}
-        data-test="library-show-some">Show some in the sidebar…</Button>{/if}{#if hasFiles && !viewGone && !emptyLibrary}<Button variant="secondary" size="sm" tip={header.tip}
+  <!-- a playlist or folder that isn't there any more has nothing to search and no track to show: the header keeps only
+       the title (the empty state's All tracks is the way on) -->
+  <PageHeader title={lib?.title ?? targetTitle(target)} sub={lib?.header_subtitle}
+    readStatus={lib?.never_read}>
+    {#snippet actions()}{#if lib?.too_many_text && lib.key}<Button variant="link" size="sm" href={settingsFolderHref(lib.key)}
+        tip={lib.too_many_text} data-test="library-show-some">Show some in the sidebar…</Button>{/if}{#if lib?.has_files}<Button variant="secondary" size="sm" tip={header.tip}
         onclick={aiffHeaderClick} data-test="library-make-aiff" data-kind={header.kind}
-        data-running={running || undefined}>{header.label}</Button>{/if}{#if !viewGone}<SearchField bind:value={search}
+        data-running={running || undefined}>{header.label}</Button>{/if}{#if !lib?.gone}<SearchField bind:value={search}
       bind:input={searchInput} placeholder="Search title, artist…" shortcut="cmd+f"
-      test="library-search" />{/if}{#if !emptyLibrary && !viewGone}<Button variant="icon"
+      test="library-search" />{/if}{#if !lib?.gone && lib?.empty_kind !== 'library'}<Button variant="icon"
         icon={handHidden ? detailsHiddenIcon : detailsIcon} pressed={detailsOpen} disabled={!$detailsSubject}
         switchedOff={handHidden ? 'Show details' : undefined}
         aria-label={detailsOpen ? 'Hide details' : 'Show details'}
@@ -480,22 +462,26 @@
     <Surface kind="card"><Skeleton lines={8} height={18} gap={14} /></Surface>
   {:else}
     {#if libError}<ProblemCard compact kind={libError.kind} message={libError.message} />{/if}
-    {#if hasFiles}
+    <!-- the strip and the filter count the files the collection holds: none, nothing to sum up or to filter -->
+    {#if lib.has_files}
       <SummaryStrip summary={lib.summary} songs={lib.view === 'playlist' && lib.read_at !== null ? lib.songs : null}
         onupgrades={() => setFilter('upgrade_ready')} ontodo={() => void go('/todo')} />
-      <Segmented {options} value={filter} onchange={setFilter} label="Quality" test="library-filter" />
+      <Segmented options={lib.filters} value={filter} onchange={setFilter} label="Quality" test="library-filter" />
     {/if}
-    {#if empty.page}
-      {@const e = empty.page}
-      <Surface kind="card" data-test="library-empty-{e.kind}">
-        <EmptyState title={e.title} body={e.body} action={e.kind === 'library' ? { label: 'Open Sync', href: '#/sync' }
-          : e.kind === 'gone' ? { label: 'All tracks', href: '#/library' }
-          : e.kind === 'search' ? { label: 'Clear search', onclick: () => { search = ''; q = ''; } }
-          : e.kind === 'filter' ? { label: 'Show all', onclick: () => setFilter('all') } : null} />
+    <!-- no `empty_kind` but an `empty_text`: a playlist's own part is empty beside its folder's other files, so the table
+         stays and the text is its one line -->
+    {#if lib.empty_kind}
+      {@const why = lib.empty_kind}
+      <Surface kind="card" data-test="library-empty-{why}">
+        <EmptyState title={lib.empty_text ?? undefined} body={lib.empty_body_text ?? undefined}
+          action={why === 'library' ? { label: 'Open Sync', href: '#/sync' }
+          : why === 'gone' ? { label: 'All tracks', href: '#/library' }
+          : why === 'search' ? { label: 'Clear search', onclick: () => { search = ''; q = ''; } }
+          : why === 'filter' ? { label: 'Show all', onclick: () => setFilter('all') } : null} />
       </Surface>
     {:else}
-      <LibraryTable rows={lib.rows} also={lib.also} alsoHint={alsoHint(lib.title, neverRead)} emptyLine={empty.line} {loading} {kind}
-        {subfolders} {playlistColumn} {artistColumn} sort={shown} {sel} {playing} {onsort} onselect={choose} onplay={playOrPause}
+      <LibraryTable rows={lib.rows} also={lib.also} alsoHint={lib.also_text ?? undefined} emptyLine={lib.empty_text} {loading} {kind}
+        subfolders={lib.has_subfolders} {playlistColumn} {artistColumn} sort={shown} {sel} {playing} {onsort} onselect={choose} onplay={playOrPause}
         onfinder={(id) => void finder(id)} ontodo={todo} ondetails={showDetails} />
     {/if}
   {/if}
@@ -509,9 +495,9 @@
       oncancel={subject.kind === 'view' ? leaveView : leaveSelection}
       ondone={subject.kind === 'view' ? leaveView : leaveSelection} />
   {:else}
-  <TrackDetails {detail} {decision} {playSource} {pending} loading={detailLoading} {gone} error={detailError} {spectrum}
+  <TrackDetails {detail} {decision} {playSource} pending={noFileRow} loading={detailLoading} {gone} error={detailError} {spectrum}
     {spectrumLoading} {spectrumError} {upgradeSpectrum} onretry={() => { trackRetry++; }}
-    onfinder={() => detail && void finder(detail.track_id)} ontodo={() => { const id = pending?.row.track_id ?? detail?.track_id; if (id) todo(id); }}
+    onfinder={() => detail && void finder(detail.track_id)} ontodo={() => { const id = noFileRow?.track_id ?? detail?.track_id; if (id) todo(id); }}
     onlisten={() => detail && play(detail.track_id)} onacted={acted} />
   {/if}
 {/snippet}

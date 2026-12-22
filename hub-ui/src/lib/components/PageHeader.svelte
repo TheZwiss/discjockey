@@ -30,12 +30,12 @@
   import type { Snippet } from 'svelte';
   import ReadStatus from './ReadStatus.svelte';
   import type { ReadStatus as ReadState } from '../bridge/types';
+  import { keepDots } from '../format';
   let { title, sub, actions, readStatus = false, readStatusInBody = false, readStatusState }:
     { title: string; sub?: string | string[]; actions?: Snippet; readStatus?: boolean; readStatusInBody?: boolean;
       readStatusState?: ReadState | null } = $props();
-  const parts = $derived(Array.isArray(sub) ? sub.filter(Boolean) : null);
-  // a line breaks after the "·", never before it: the separator stays with the words it follows (no line starts "· 5 …")
-  const subText = $derived(typeof sub === 'string' ? sub.replaceAll(' · ', '\u00a0· ') : '');
+  const parts = $derived(Array.isArray(sub) ? sub : null);
+  const subText = $derived(typeof sub === 'string' ? keepDots(sub) : '');
 </script>
 
 <header class="ph" data-page-header>

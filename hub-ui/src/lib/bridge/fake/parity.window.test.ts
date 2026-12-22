@@ -5,8 +5,7 @@
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
 import {
-  aiffHeader, alsoHint, fileName, hasSubfolders, libraryCalls, noFileNote, pageEmpty, placeLine, playlistsLine, segOptions,
-  shortUrl, subtitleParts,
+  aiffHeader, fileName, libraryCalls, placeLine, playlistsLine, shortUrl,
 } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
@@ -57,17 +56,17 @@ const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compar
   // the Library's rows (V6.1, window W1a): the table's dimming, play, note, playlist cell, To-do membership and what a song
   // without a file says are the engine's; LibraryTable reads the fields
   'row_state', 'row_place', 'row_playlists', 'in_todo', 'next_try_text', 'wait_mark',
-  // the Library's view state (V6.1, E1a2): Page.svelte computes the facts itself, no model function
-  'library_state',
+  // the Library's view state, its words and its header (V6.1, E1a2): the page reads `gone`, `has_files`, `never_read`, the
+  // empty state's words, `also_text`, `header_subtitle`, `filters`, `has_subfolders` and `too_many_text`
+  'library_state', 'library_empty_words', 'also_text', 'header_subtitle', 'library_filters', 'folder_crates',
+  // what a song without a file says in its details (V6.1, E1a3): the row's `no_file_text`
+  'no_file_text',
   // the buttons of one song (V6.1, E1b2b): the window has no one list; the details' foot (footAction, aiffShown) and
   // To-do's panel (actionsFor) each decide a part, and put a CDJ file's Convert beside its open check
   'track_actions']);
 
 /** Cases where the engine's rule differs from the window's. */
 const ENGINE_ONLY_IDS = new Set([
-  // V6.1, E1a3: the window's note says a day that has passed as that day, and never its year (its `next` comes from the
-  // track details, where the engine has said "next_sync" already)
-  'no_file_not_found_due', 'no_file_not_found_next_year',
   // the engine answers with the stored spelling (the playlists.txt line's, a folder's without the trailing slash); the
   // window asks by the route's text
   'library_target_playlist', 'library_target_trailing_slash',
@@ -108,24 +107,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { login_block: block ? windowWords(block.kind, block.service) : null,
       blocked_text: block ? `Connect ${PLAYLIST_SERVICE_NAMES[block.service]} first.` : needsSetup ? READ_NEEDS_SETUP : null };
   },
-  // the empty states (V6.1, E1a2): the headline or the playlist's one line, and the second line
-  library_empty_words: (lib: Parameters<typeof pageEmpty>[0], query: string, filter: Parameters<typeof pageEmpty>[2]) => {
-    const { page, line } = pageEmpty(lib, query, filter);
-    return { empty_text: page?.title ?? line, empty_body_text: page?.body ?? null, empty_kind: page?.kind ?? null };
-  },
-  also_text: alsoHint,
-  // what a song without a file says in its details (V6.1, E1a3)
-  no_file_text: (wait: 'waiting' | 'not_found', next: string | null, off: boolean, hidden: boolean) => noFileNote(wait, next, off, hidden),
-  // the header: the engine has `songs` only for a read playlist, the one view whose count the window moves
-  header_subtitle: (subtitle: string[], songs: { listed: number; with_file: number } | null, strip: boolean) =>
-    subtitleParts({ subtitle, songs, view: songs ? 'playlist' : 'all', read_at: songs ? '2026-11-01T10:00:00' : null }, strip),
-  library_filters: (chips: Parameters<typeof segOptions>[0], chosen: Parameters<typeof segOptions>[1]) =>
-    segOptions(chips, chosen).map(({ key, label, count, dot }) => ({ key, label, count, dot })),
-  // the window asks the sidebar for the folder's lines inside; it says the sentence of too many itself (its template)
-  folder_crates: (kind: 'watched' | 'crate' | 'library' | null, below: number) => ({ has_subfolders: hasSubfolders(
-    { view: kind === null ? 'all' : 'folder', folder_kind: kind, key: '/x', rows: [] },
-    { watched: [kind === 'crate' ? { path: '/p', crate_count: 1, too_many: false, crates: [{ path: '/x', has_crates: below > 0 }] }
-      : { path: '/x', crate_count: below, too_many: below > 25, crates: [] }] } as never) }),
   library_target: (view: 'all' | 'playlist' | 'folder', key: string | null, playlists: string[], folders: string[]) =>
     libraryCalls(view === 'all' ? { kind: 'all' } : view === 'playlist' ? { kind: 'playlist', name: key! } : { kind: 'folder', path: key! },
       { playlists: playlists.map((name) => ({ name })), library_folders: folders.map((name) => ({ name, path: `Library/${name}` })) } as never)[0],

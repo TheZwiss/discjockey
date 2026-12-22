@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, lengthText, rowAway, titleLines, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
+import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
   qualityWords, runIdFromReport, runWhen, upgradeLabel } from './format';
 
 describe('format', () => {
@@ -111,6 +111,13 @@ describe('format', () => {
         { text: ' · ' }, { label: 'Bandcamp', href: 'https://bandcamp.com/search?q=a' }]);
     expect(noteParts('plain')).toEqual([{ text: 'plain' }]);
     expect(noteParts('[x](http://insecure)')).toEqual([{ text: '[x](http://insecure)' }]);
+  });
+});
+
+describe('keepDots', () => {
+  it('keeps each dot with the words before it, so a line never starts with one', () => {
+    expect(keepDots('33 tracks · 5 questions · 1 upgrade')).toBe('33 tracks\u00a0· 5 questions\u00a0· 1 upgrade');
+    expect(keepDots('No dot here')).toBe('No dot here');
   });
 });
 

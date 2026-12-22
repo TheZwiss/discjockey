@@ -130,6 +130,11 @@ export function signed(n: number): string {
 export function artistTitle(artist: string | null | undefined, title: string | null | undefined): string {
   return [artist, title].filter((x) => x && String(x).trim()).join(' – ');
 }
+/** A status line of " · " parts, so that it breaks after a "·" and never before it: the separator stays with the words
+ *  it follows (no line starts "· 5 …"). */
+export function keepDots(text: string): string {
+  return text.replaceAll(' · ', '\u00a0· ');
+}
 /** A tooltip of several facts, one a line; a fact that isn't there takes no line. */
 export function titleLines(...lines: (string | null | undefined)[]): string {
   return lines.filter(Boolean).join('\n');

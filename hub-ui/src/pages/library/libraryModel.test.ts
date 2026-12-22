@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { TrackRow } from '$lib/bridge/types';
 import { NOT_IN_PLAYLIST } from '$lib/bridge/types';
 import {
-  centerLine, columnThresholds, columnsAt, defaultSort, fileName, folderCell, footAction, gridColumns, hasSubfolders, inTodo,
-  isSort, keepLine, lineTop, moveSelection, noFileNote, pageEmpty, placeLine, playQueue,
-  playlistsLine, libraryCalls, filterKey, nextSort, offTable, optionalColumns, rowOf, segOptions, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, subtitleParts, tableKind, tableLines,
-  viewSort, waitWords, windowSlice, alsoHint, playlistColumnFor, artistColumnFor, shownSort, tooManyFor,
+  centerLine, columnThresholds, columnsAt, defaultSort, fileName, folderCell, footAction, gridColumns, inTodo,
+  isSort, keepLine, lineTop, moveSelection, placeLine, playQueue,
+  playlistsLine, libraryCalls, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, shortUrl, sortKey, sortState, subfolderCell, tableKind, tableLines,
+  viewSort, windowSlice, playlistColumnFor, artistColumnFor, shownSort,
   heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, MAKE_AIFF, aiffHeader, inspectorSubject, isBatchSubject,
   keepTableSelection, selectAllRows, tableScope, missingNote, missingTodoHref,
 } from './libraryModel';
@@ -150,14 +150,6 @@ describe('the panel', () => {
 });
 
 describe('table and strip', () => {
-  it('filter strip: Fake only when there are fake files or it is chosen; dots and counts', () => {
-    const c = { all: 3, lossless: 1, good_lossy: 1, weak: 1, fake: 0, upgrade_ready: 1 };
-    expect(segOptions(c, 'all').map((o) => o.label)).toEqual(['All', 'Lossless', 'Good lossy', 'Weak', 'Upgrade ready']);
-    expect(segOptions({ ...c, fake: 2 }, 'all').map((o) => o.key)).toContain('fake');
-    expect(segOptions(c, 'fake').map((o) => o.key)).toContain('fake');
-    expect(segOptions(c, 'all')[1]).toEqual({ key: 'lossless', label: 'Lossless', count: 1, dot: 'lossless' });
-    expect(segOptions(null, 'all')[0].count).toBe(0);
-  });
   it('optional columns (D10): per kind, a column that would say the same on every row left out', () => {
     expect(optionalColumns('all')).toEqual(['folder', 'playlist', 'length']);
     expect(optionalColumns('unlisted')).toEqual(['folder', 'length']);
@@ -372,16 +364,11 @@ describe('a playlist view (D6, D9): its rows, its queue and its count', () => {
   const lr = (id: string, over: Partial<LibraryRow> = {}): LibraryRow => ({ ...here(row(id, { title: id })), ...over });
   const waiting = (id: string, wait: LibraryRow['wait'] = 'waiting'): LibraryRow =>
     ({ ...here(row(id, { path: null, quality: 'missing', status: 'missing' }), 'no_file'), wait });
-  const summary = (tracks: number) => ({ tracks, lossless_share: null, by_quality: { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 },
-    upgrades_ready: 0, to_do: 0, not_lossless: 0 });
-  const view = (over: object): never => ({ view: 'playlist', key: 'Hard_Bounce', title: 'Hard_Bounce', folder: 'Hard_Bounce',
-    folder_kind: null, empty: null, subtitle: ['Spotify playlist', '9 tracks', 'Library › Hard_Bounce'], summary: summary(9),
-    chips: { all: 9, lossless: 0, good_lossy: 0, weak: 0, fake: 0, upgrade_ready: 0 }, rows: [], also: null,
-    songs: null, read_at: '2026-10-01', enabled: true, service: 'spotify', ...over }) as never;
+  const view = (over: object): never => ({ view: 'playlist', rows: [], also: null, ...over }) as never;
 
   it('the table lists the songs, then the folder\'s other files under their head; an empty line only beside them', () => {
     const kinds = (l: ReturnType<typeof tableLines>) => l.map((x) => (x.kind === 'row' ? `${x.also ? '+' : ''}${x.row.track_id}` : x.kind));
-    expect(kinds(tableLines([lr('a'), waiting('w')], [lr('left')], 'x'))).toEqual(['a', 'w', 'section', '+left']);
+    expect(kinds(tableLines([lr('a'), waiting('w')], [lr('left')], null))).toEqual(['a', 'w', 'section', '+left']);
     expect(kinds(tableLines([], [lr('left')], 'This playlist is empty.'))).toEqual(['empty', 'section', '+left']);
     expect(kinds(tableLines([lr('a')], [], null))).toEqual(['a']);
     expect(kinds(tableLines([lr('a')], null, null))).toEqual(['a']);
@@ -395,131 +382,6 @@ describe('a playlist view (D6, D9): its rows, its queue and its count', () => {
     expect(playQueue(view({ rows: [lr('b'), waiting('w'), away], also: [lr('a', { in_playlists: false })] })).map((r) => r.track_id))
       .toEqual(['b', 'a']);
     expect(playQueue(view({ rows: [lr('x'), away], also: null, view: 'folder' })).map((r) => r.track_id)).toEqual(['x']);
-  });
-  it('the subtitle counts the songs with a file against all of them, from the one answer, so 9 + 3 make its 12', () => {
-    const songs = (listed: number, with_file: number) => ({ listed, with_file });
-    // a playlist's count stands after its service, which leads (the last part to drop when the header is narrow)
-    expect(subtitleParts(view({ songs: songs(12, 9) }))).toEqual(['Spotify playlist', '9 of 12 downloaded', 'Library › Hard_Bounce']);
-    // all downloaded, never read, or not a playlist: the engine's parts as they are
-    expect(subtitleParts(view({ songs: songs(9, 9) }))).toEqual(['Spotify playlist', '9 tracks', 'Library › Hard_Bounce']);
-    expect(subtitleParts(view({ songs: null }))).toEqual(['Spotify playlist', '9 tracks', 'Library › Hard_Bounce']);
-    expect(subtitleParts(view({ songs: songs(12, 9), subtitle: [] }))).toEqual([]);
-    expect(subtitleParts(view({ songs: songs(12, 0), read_at: null, subtitle: ['Spotify playlist', 'not read yet'] })))
-      .toEqual(['Spotify playlist', 'not read yet']);
-    // any other view leads with its count
-    expect(subtitleParts(view({ view: 'folder', songs: songs(12, 9), subtitle: ['9 tracks', 'Library › X'] })))
-      .toEqual(['9 of 12 downloaded', 'Library › X']);
-    // with the strip shown a read playlist's count leaves the header: the strip says it (D10)
-    expect(subtitleParts(view({ songs: songs(12, 9) }), true)).toEqual(['Spotify playlist', 'Library › Hard_Bounce']);
-    expect(subtitleParts(view({ songs: songs(9, 9) }), true)).toEqual(['Spotify playlist', 'Library › Hard_Bounce']);
-    expect(subtitleParts(view({ songs: null }), true)).toEqual(['Spotify playlist', '9 tracks', 'Library › Hard_Bounce']);
-    expect(subtitleParts(view({ songs: songs(12, 0), read_at: null, subtitle: ['Spotify playlist', 'not read yet'] }), true))
-      .toEqual(['Spotify playlist', 'not read yet']);
-  });
-  it('a song not found says what To-do offers; a waiting one when it comes', () => {
-    expect(noFileNote('waiting')).toMatch(/^It downloads at the next sync/);
-    expect(noFileNote('not_found', '2026-10-20'))
-      .toBe('No source had a usable copy when the sync looked. Qobuz looks again on 20\u00a0Oct. To-do has links to buy it or get it another way.');
-    expect(noFileNote('not_found', '2026-10-20', false, true)).toBe(
-      'No source had a usable copy when the sync looked. Qobuz looks again on 20\u00a0Oct. You hid it from To-do.');
-    expect(noFileNote('not_found', 'next_sync')).toMatch(/Qobuz looks again at the next sync\./);
-    expect(noFileNote('not_found')).not.toMatch(/Qobuz/);
-    // a switched-off playlist downloads nothing new: its waiting song says how to get it, not "at the next sync"
-    expect(noFileNote('waiting', null, true)).toMatch(/switched off.*Switch it on in Playlists/);
-    expect(noFileNote('not_found', null, true)).toMatch(/^No source/);
-    expect(waitWords(false)).toEqual({ word: 'Waiting', tip: 'Downloads at the next sync' });
-    expect(waitWords(true)).toEqual({ word: 'Switched off', tip: 'Switched off: its files stay, nothing new downloads' });
-  });
-});
-
-describe('the empty states, worded by the view (I7; the engine says no_match even without search)', () => {
-  const lr = (id: string): LibraryRow => here(row(id));
-  const lib = (over: object) => ({ view: 'playlist', title: 'Hard_Bounce', empty: 'no_match', read_at: '2026-10-01', rows: [],
-    also: null, ...over }) as never;
-  it('an empty playlist, an empty folder, Not in a playlist with nothing', () => {
-    expect(pageEmpty(lib({}), '', 'all').page).toMatchObject({ kind: 'empty', title: 'This playlist is empty.' });
-    expect(pageEmpty(lib({ view: 'folder' }), '', 'all').page).toMatchObject({ kind: 'empty', title: 'No music in this folder.' });
-    expect(pageEmpty(lib({ view: 'unlisted' }), '', 'all').page?.title).toBe('Every track is in a playlist.');
-  });
-  it('a playlist never read: not in the last read, which the header\'s "read 2 min ago" may name beside it', () => {
-    expect(pageEmpty(lib({ read_at: null }), '', 'all').page).toEqual({ kind: 'never_read',
-      title: "This playlist wasn't in the last read.",
-      body: "It was added since, or it couldn't be opened. Read your playlists to see its songs." });
-    expect(pageEmpty(lib({ read_at: null }), 'neon', 'all').page?.kind).toBe('never_read');
-    // a filter changes nothing either: there are no songs to filter
-    expect(pageEmpty(lib({ read_at: null }), '', 'weak').page?.kind).toBe('never_read');
-    expect(pageEmpty(lib({ read_at: null, also: [lr('left')] }), '', 'weak').line).toBe("This playlist wasn't in the last read.");
-  });
-  it('All tracks and Not in a playlist with a search that matches nothing', () => {
-    expect(pageEmpty(lib({ view: 'all', title: 'All tracks' }), 'neon', 'all').page)
-      .toEqual({ kind: 'search', title: 'Nothing in All tracks matches “neon”.' });
-    expect(pageEmpty(lib({ view: 'unlisted', title: 'Not in a playlist' }), 'neon', 'all').page)
-      .toEqual({ kind: 'search', title: 'Nothing in Not in a playlist matches “neon”.' });
-  });
-  it('gone, by the view', () => {
-    expect(pageEmpty(lib({ empty: 'gone' }), '', 'all').page?.title).toBe("This playlist isn't in your list any more.");
-    expect(pageEmpty(lib({ empty: 'gone', view: 'folder' }), '', 'all').page?.title).toBe("This folder isn't in your library any more.");
-  });
-  it('a search or a filter that matches nothing; an empty library', () => {
-    expect(pageEmpty(lib({}), ' neon ', 'all').page).toEqual({ kind: 'search', title: 'Nothing in Hard_Bounce matches “neon”.' });
-    expect(pageEmpty(lib({}), '', 'weak').page).toEqual({ kind: 'filter', title: 'No tracks with this quality here.' });
-    expect(pageEmpty(lib({ empty: 'empty_library', view: 'all' }), '', 'all').page?.kind).toBe('library');
-  });
-  it('rows on the table: nothing to say', () => {
-    expect(pageEmpty(lib({ rows: [lr('a')], empty: null }), '', 'all')).toEqual({ page: null, line: null });
-  });
-  it('the playlist\'s own part empty beside its folder\'s other files: one line in the table, no empty page', () => {
-    const also = [lr('left')];
-    expect(pageEmpty(lib({ also }), '', 'all')).toEqual({ page: null, line: 'This playlist is empty.' });
-    expect(pageEmpty(lib({ also, read_at: null }), '', 'all').line).toBe("This playlist wasn't in the last read.");
-    expect(pageEmpty(lib({ also }), 'neon', 'all').line).toBe("None of the playlist's songs match “neon”.");
-    expect(pageEmpty(lib({ also }), '', 'weak').line).toBe("None of the playlist's songs have this quality.");
-  });
-});
-
-describe('the Also section\'s hint', () => {
-  it('says the files aren\'t in the playlist only once it was read', () => {
-    expect(alsoHint('Hard_Bounce')).toBe("files in Hard_Bounce that aren't in this playlist");
-    expect(alsoHint('Hard_Bounce', true)).toBe('files in Hard_Bounce, until the playlist is read');
-  });
-});
-
-describe('a folder view\'s Subfolder column: only with crates inside', () => {
-  const lib = (over: object) => ({ view: 'folder', folder_kind: 'watched', key: '/Users/you/Music/Rekordbox Library', rows: [], ...over }) as never;
-  const crate = (path: string, has_crates: boolean) => ({ path, has_crates });
-  const side = { watched: [{ path: '/Users/you/Music/Rekordbox Library/', crate_count: 4, too_many: false,
-    crates: [crate('/Users/you/Music/Rekordbox Library/Hardtechno', true), crate('/Users/you/Music/Rekordbox Library/Edits', false)] },
-  { path: '/Volumes/Example Drive/Albums', crate_count: 312, too_many: true, crates: [] },
-  { path: '/Users/you/Music/Plain', crate_count: 0, too_many: false, crates: [] }] } as never;
-  it('the sidebar says: a watched folder by its crates, a crate by the crates inside it', () => {
-    expect(hasSubfolders(lib({}), side)).toBe(true);
-    expect(hasSubfolders(lib({ key: '/Volumes/Example Drive/Albums' }), side)).toBe(true);
-    expect(hasSubfolders(lib({ key: '/Users/you/Music/Plain' }), side)).toBe(false);
-    expect(hasSubfolders(lib({ folder_kind: 'crate', key: '/Users/you/Music/Rekordbox Library/Hardtechno' }), side)).toBe(true);
-    expect(hasSubfolders(lib({ folder_kind: 'crate', key: '/Users/you/Music/Rekordbox Library/Edits' }), side)).toBe(false);
-  });
-  it('before the sidebar, the rows do; a Library folder and the views never', () => {
-    expect(hasSubfolders(lib({ rows: [{ subfolder: '2019' }] }), null)).toBe(true);
-    expect(hasSubfolders(lib({ rows: [{ subfolder: '' }] }), null)).toBe(false);
-    expect(hasSubfolders(lib({ folder_kind: 'library', rows: [{ subfolder: 'x' }] }), side)).toBe(false);
-    expect(hasSubfolders(lib({ view: 'all' }), side)).toBe(false);
-  });
-  it('a key with a trailing slash is the same folder', () => {
-    expect(hasSubfolders(lib({ key: '/Users/you/Music/Plain/' }), side)).toBe(false);
-    expect(hasSubfolders(lib({ key: '/Volumes/Example Drive/Albums/' }), side)).toBe(true);
-    expect(hasSubfolders(lib({ folder_kind: 'crate', key: '/Users/you/Music/Rekordbox Library/Hardtechno/' }), side)).toBe(true);
-  });
-  it('the too-many link: a watched folder whose crates the sidebar can\'t hold, matched as a path', () => {
-    expect(tooManyFor(lib({ key: '/Volumes/Example Drive/Albums' }), side)?.crate_count).toBe(312);
-    expect(tooManyFor(lib({ key: '/Volumes/Example Drive/Albums/' }), side)?.crate_count).toBe(312);
-    // NFD spelling of the same name (a drive's file system may hand it so)
-    const nfd = { watched: [{ path: '/Volumes/Cafe\u0301/Albums', crate_count: 40, too_many: true, crates: [] }] } as never;
-    expect(tooManyFor(lib({ key: '/Volumes/Caf\u00e9/Albums' }), nfd)?.crate_count).toBe(40);
-    expect(tooManyFor(lib({}), side)).toBeNull();
-    expect(tooManyFor(lib({ folder_kind: 'crate', key: '/Volumes/Example Drive/Albums' }), side)).toBeNull();
-    expect(tooManyFor(lib({ view: 'playlist', key: '/Volumes/Example Drive/Albums' }), side)).toBeNull();
-    expect(tooManyFor(lib({ key: '/Volumes/Example Drive/Albums' }), null)).toBeNull();
-    expect(tooManyFor(null, side)).toBeNull();
   });
 });
 
@@ -540,15 +402,29 @@ describe('the held track (the one just acted on in the details)', () => {
     expect(heldRow(rows, { id: 'local:5', keep: ['/Volumes/M/kept.aiff'] })?.track_id).toBe('t9');
     expect(heldRow(rows, { id: 'local:5', keep: null })).toBeNull();
   });
+  const answer = (over: object) => ({ rows: [] as LibraryRow[], also: null as LibraryRow[] | null, also_text: null, gone: false,
+    empty_kind: null, empty_text: null, empty_body_text: null, ...over });
   it('puts the held row back where it stood, or leaves an answer that lists it alone', () => {
-    const before = { rows: [lr('t1'), lr('t2'), lr('t3')], also: null };
-    const after = { rows: [lr('t1'), lr('t3')], also: null };
+    const before = answer({ rows: [lr('t1'), lr('t2'), lr('t3')] });
+    const after = answer({ rows: [lr('t1'), lr('t3')] });
     expect(withHeld(after, lr('t2'), before, 't2').rows.map((r) => r.track_id)).toEqual(['t1', 't2', 't3']);
     expect(withHeld(before, lr('t2'), before, 't2')).toBe(before);
     expect(withHeld(after, lr('t9'), null, 't2').rows.map((r) => r.track_id)).toEqual(['t1', 't3', 't9']);
-    const inAlso = { rows: [lr('t1')], also: [lr('a1'), lr('t2')] };
-    expect(withHeld({ rows: [lr('t1')], also: [lr('a1')] }, lr('t2'), inAlso, 't2').also?.map((r) => r.track_id))
+    const inAlso = answer({ rows: [lr('t1')], also: [lr('a1'), lr('t2')] });
+    expect(withHeld(answer({ rows: [lr('t1')], also: [lr('a1')] }), lr('t2'), inAlso, 't2').also?.map((r) => r.track_id))
       .toEqual(['a1', 't2']);
+  });
+  it('a row put back ends the answer\'s empty state: the table shows it with its result and Undo', () => {
+    const none = answer({ empty_kind: 'filter', empty_text: 'WORDS' });
+    expect(withHeld(none, lr('t2'), answer({ rows: [lr('t2')] }), 't2'))
+      .toMatchObject({ empty_kind: null, empty_text: null, empty_body_text: null, rows: [{ track_id: 't2' }] });
+    // put back into `also`: the playlist's own part is as empty as before, and its line stays with the head's hint
+    const before = answer({ also: [lr('t2')], also_text: 'HINT' });
+    expect(withHeld(answer({ also: [], empty_kind: 'filter', empty_text: 'WORDS' }), lr('t2'), before, 't2'))
+      .toMatchObject({ empty_kind: null, empty_text: 'WORDS', also_text: 'HINT', also: [{ track_id: 't2' }] });
+    // a view that isn't there any more stays said, though the row is kept for its details
+    const gone = answer({ gone: true, empty_kind: 'gone', empty_text: 'GONE' });
+    expect(withHeld(gone, lr('t2'), null, 't2')).toMatchObject({ empty_kind: 'gone', empty_text: 'GONE', rows: [{ track_id: 't2' }] });
   });
 });
 

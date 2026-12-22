@@ -1,12 +1,10 @@
-// Pure helpers for the Library page (sorting, windowing, selection, the filter segments, the columns, the cells,
-// the words of the header and the empty states, the inspector). Tested in libraryModel.test.ts.
+// Pure helpers for the Library page (sorting, windowing, selection, the columns, the cells, the inspector). The words
+// of the header, the filter strip, the empty states and a song without a file come with the engine's answer. Tested
+// in libraryModel.test.ts.
 import type { Decision } from '$lib/decisions/decisionModel';
-import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Quality, RowRemoval, Sidebar, TrackDetail,
+import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, RowRemoval, Sidebar, TrackDetail,
   TrackRow } from '$lib/bridge/types';
 import { resolveTarget, type LibraryTarget } from '$lib/router';
-import type { SegOption } from '$lib/components/segmentedModel';
-import { dayMonth } from '$lib/format';
-import { EMPTY } from '$lib/copy';
 import { heldRow, putAt } from '$lib/decisions/hold';
 import {
   keep as keepSelected, only, selectAll, single, type ScopeOf, type Selection,
@@ -102,7 +100,8 @@ export type TableLine = { kind: 'row'; row: LibraryRow; also: boolean } | { kind
 export function tableLines(rows: LibraryRow[], also: LibraryRow[] | null, emptyLine: string | null): TableLine[] {
   const out: TableLine[] = rows.map((row) => ({ kind: 'row', row, also: false }));
   if (also?.length) {
-    if (!rows.length && emptyLine) out.push({ kind: 'empty', text: emptyLine });
+    // the engine sends the line only while the main part has no rows (and `withHeld` takes it away with a row)
+    if (emptyLine) out.push({ kind: 'empty', text: emptyLine });
     out.push({ kind: 'section', summary: String(also.length) });
     for (const row of also) out.push({ kind: 'row', row, also: true });
   }
@@ -154,17 +153,24 @@ export function holdApplies(h: Hold | null, folder: string | null, q: string, fi
 }
 /** The held track's row among `rows` (lib/decisions/hold). */
 export { heldRow };
+/** What `withHeld` reads and changes of an answer: its two lists, and the words that go with them. */
+export type HeldAnswer = Pick<Library, 'rows' | 'also' | 'also_text' | 'gone' | 'empty_kind' | 'empty_text' | 'empty_body_text'>;
 /** The answer with the held row put back where it stood before (`before`: the answer on screen, the held track's
  *  place in it), when the new answer no longer lists it: in the playlist's `also` part when it stood there, else among
- *  the rows (at their end when it stood nowhere). An answer that lists it already comes back as it is. */
-export function withHeld<L extends Pick<Library, 'rows' | 'also'>>(lib: L, row: LibraryRow, before: Pick<Library, 'rows' | 'also'> | null,
-  was: string): L {
+ *  the rows (at their end when it stood nowhere). An answer that lists it already comes back as it is. With the row
+ *  back there is a table again, so the answer's empty state goes (a view that isn't there any more stays said). */
+export function withHeld<L extends HeldAnswer>(lib: L, row: LibraryRow,
+  before: Pick<Library, 'rows' | 'also' | 'also_text'> | null, was: string): L {
   if (rowOf(lib, row.track_id)) return lib;
   const put = (list: LibraryRow[], at: number) => putAt(list, row, at);
   const inAlso = before?.also?.findIndex((r) => r.track_id === was) ?? -1;
-  if (inAlso >= 0 && lib.also) return { ...lib, also: put(lib.also, Math.min(inAlso, lib.also.length)) };
+  const shown: L = lib.gone ? lib : { ...lib, empty_kind: null, empty_body_text: null };
+  // into `also`: the playlist's own part is as empty as it was, so its one line stays; the head keeps its hint
+  if (inAlso >= 0 && lib.also) {
+    return { ...shown, also: put(lib.also, Math.min(inAlso, lib.also.length)), also_text: lib.also_text ?? before?.also_text ?? null };
+  }
   const at = before ? before.rows.findIndex((r) => r.track_id === was) : -1;
-  return { ...lib, rows: put(lib.rows, at < 0 ? lib.rows.length : Math.min(at, lib.rows.length)) };
+  return { ...shown, empty_text: lib.gone ? lib.empty_text : null, rows: put(lib.rows, at < 0 ? lib.rows.length : Math.min(at, lib.rows.length)) };
 }
 
 /** ↑/↓: the next selected id (stays at the ends; nothing selected → first/last row). */
@@ -200,18 +206,9 @@ export function filterKey(t: LibraryTarget): string {
   return `library.filter.${k}`;
 }
 
-const FILTERS: { key: LibraryFilter; label: string; dot: Quality | null }[] = [
-  { key: 'all', label: 'All', dot: null }, { key: 'lossless', label: 'Lossless', dot: 'lossless' },
-  { key: 'good_lossy', label: 'Good lossy', dot: 'good_lossy' }, { key: 'weak', label: 'Weak', dot: 'weak' },
-  { key: 'fake', label: 'Fake', dot: 'fake' }, { key: 'upgrade_ready', label: 'Upgrade ready', dot: 'lossless' },
-];
-export const LIBRARY_FILTERS = FILTERS.map((f) => f.key);
-/** The quality filter as one Segmented strip, in this order; Fake only when there are fake files (or it is chosen). */
-export function segOptions(chips: Library['chips'] | null | undefined, value: LibraryFilter): SegOption<LibraryFilter>[] {
-  const c = chips ?? { all: 0, lossless: 0, good_lossy: 0, weak: 0, fake: 0, upgrade_ready: 0 };
-  return FILTERS.filter((f) => f.key !== 'fake' || c.fake > 0 || value === 'fake')
-    .map((f) => ({ key: f.key, label: f.label, count: c[f.key], dot: f.dot }));
-}
+/** The filters the engine takes, what a remembered one is checked against (the strip's segments come with the
+ *  answer, `Library.filters`). */
+export const LIBRARY_FILTERS: LibraryFilter[] = ['all', 'lossless', 'good_lossy', 'weak', 'fake', 'upgrade_ready'];
 
 // ---------- columns (D10) ----------
 /** The table's optional columns (D10, notes N6, the mockup's `columns()`): Track, Artist, Quality and the upgrade slot
@@ -279,30 +276,6 @@ const TRACK: Record<OptionalColumn | 'order' | 'title' | 'artist' | 'end', strin
 export function gridColumns(cols: OptionalColumn[], order = false, artist = true): string {
   return [...(order ? [TRACK.order] : []), TRACK.title, ...(artist ? [TRACK.artist] : []), ...cols.map((c) => TRACK[c]), TRACK.end].join(' ');
 }
-/** Whether a watched folder or a crate has crates inside it (its Subfolder column, D10): the sidebar says (a watched
- *  folder's crate count, a crate's `has_crates`); before it is there, the rows do (a row in a crate below). */
-export function hasSubfolders(lib: Pick<Library, 'view' | 'folder_kind' | 'key' | 'rows'>,
-  side: Pick<Sidebar, 'watched'> | null | undefined): boolean {
-  if (lib.view !== 'folder' || (lib.folder_kind !== 'watched' && lib.folder_kind !== 'crate')) return false;
-  const key = lib.key === null ? null : samePath(lib.key);
-  const w = side?.watched.find((x) => samePath(x.path) === key);
-  if (w) return w.crate_count > 0 || w.too_many;
-  const c = side?.watched.flatMap((x) => x.crates).find((x) => samePath(x.path) === key);
-  if (c) return c.has_crates;
-  return lib.rows.some((r) => !!r.subfolder);
-}
-const samePath = (p: string): string => p.normalize('NFC').replace(/\/+$/, '');
-/** A watched folder with more crates than the sidebar holds (its header's link to Settings' list of them): the sidebar's
- *  line for it when `too_many`, else null. The folder's key and the sidebar's path match as paths (NFC, no trailing
- *  slash), as `hasSubfolders` matches them. */
-export function tooManyFor(lib: Pick<Library, 'view' | 'folder_kind' | 'key'> | null,
-  side: Pick<Sidebar, 'watched'> | null | undefined): Sidebar['watched'][number] | null {
-  if (!lib || lib.view !== 'folder' || lib.folder_kind !== 'watched' || lib.key === null) return null;
-  const key = samePath(lib.key);
-  const w = side?.watched.find((x) => samePath(x.path) === key);
-  return w?.too_many ? w : null;
-}
-
 // ---------- the cells ----------
 /** The two views' Folder cell: where the file sits (D12, `place`); null → "–". Being in no playlist is told by the
  *  dim and the title's tooltip, not here. */
@@ -313,85 +286,6 @@ export function folderCell(r: Pick<LibraryRow, 'place'>): string | null {
  *  in the folder itself. */
 export function subfolderCell(r: Pick<LibraryRow, 'subfolder'>): string | null {
   return r.subfolder || null;
-}
-
-// ---------- a song without a file, in the details ----------
-/** "Waiting" in muted words while the next sync will download a playlist song without a file; the red NOT FOUND badge
- *  when the sync looked and found nothing usable (To-do's not-found group). The table's rows say it with `wait_mark`. */
-export const WAITING_WORD = 'Waiting';
-export const WAITING_TIP = 'Downloads at the next sync';
-/** In a switched-off playlist nothing new downloads, so its songs without a file aren't waiting for anything: they say
- *  so, in the same muted words (I7's line for a switched-off playlist as the tooltip). */
-export const OFF_WORD = 'Switched off';
-export const OFF_TIP = 'Switched off: its files stay, nothing new downloads';
-export function waitWords(off: boolean): { word: string; tip: string } {
-  return off ? { word: OFF_WORD, tip: OFF_TIP } : { word: WAITING_WORD, tip: WAITING_TIP };
-}
-export const NOT_FOUND_WORD = 'NOT FOUND';
-
-// ---------- the header ----------
-/** The header's second line (I7, the engine's parts). A read playlist's count is its songs with a file, which is what
- *  the strip and the filter count, while the table also lists the songs still without one and the sidebar counts every
- *  song (13 tracks beside 18 rows and "18 songs" would read as a disagreement). So when some have no
- *  file the count names both in one part, "13 of 18 downloaded" (the inspector's "not downloaded yet" for such a
- *  song): one part, so the parts dropping at a narrow width never leave half of it. Both numbers come from the one
- *  answer (`songs`, before any search or filter).
- *  `strip`: the SummaryStrip is shown. A read playlist's count then leaves the header (sources round D10, notes
- *  problem 8): the strip says it at every size ("13 of 18 downloaded", with the bar's dashed end), and a header part
- *  drops first when the panel is open, so the count was the part that went. The header keeps `{Service} playlist`
- *  and its breadcrumb. Without the strip (no file yet) the header keeps the count, so it is never gone. */
-export function subtitleParts(lib: Pick<Library, 'subtitle' | 'songs' | 'view' | 'read_at'>, strip = false): string[] {
-  const s = lib.songs;
-  // a read playlist's count is its second part, after the service (the engine's order); every other view's is its first
-  const at = lib.view === 'playlist' ? 1 : 0;
-  if (strip && s && lib.view === 'playlist' && lib.read_at !== null && lib.subtitle.length > at) {
-    return lib.subtitle.filter((_, i) => i !== at);
-  }
-  if (!s || s.listed <= s.with_file || (lib.view === 'playlist' && lib.read_at === null) || lib.subtitle.length <= at) {
-    return lib.subtitle;
-  }
-  return lib.subtitle.map((p, i) => (i === at ? `${s.with_file} of ${s.listed} downloaded` : p));
-}
-
-// ---------- the empty states (I7) ----------
-/** A playlist with no read record (`read_at` null) while the header's read status (every playlist's) may say "read 2 min
- *  ago": it was added since the last read, or that read couldn't open it. Both stay true side by side. */
-export const NOT_IN_LAST_READ = "This playlist wasn't in the last read.";
-export type PageEmpty = { kind: 'library' | 'gone' | 'never_read' | 'empty' | 'search' | 'filter'; title: string;
-  body?: string };
-/** What the list area says when the table has nothing to show, or (`line`) when a playlist's own part is empty but its
- *  folder holds files it doesn't (`also`): then the table stays, with this line above the `Also in this folder`
- *  section. The engine answers an empty folder and a read playlist with no songs as `no_match` even without search
- *  text, so the words come from the view, the folder's kind, the read and the search, not from `empty`. */
-export function pageEmpty(lib: Pick<Library, 'view' | 'title' | 'empty' | 'read_at' | 'rows' | 'also'>, query: string,
-  filter: LibraryFilter): { page: PageEmpty | null; line: string | null } {
-  if (lib.empty === 'empty_library') return { page: { kind: 'library', title: EMPTY.empty_library.title }, line: null };
-  if (lib.empty === 'gone') {
-    return { page: { kind: 'gone', title: lib.view === 'playlist' ? "This playlist isn't in your list any more."
-      : "This folder isn't in your library any more." }, line: null };
-  }
-  if (lib.rows.length) return { page: null, line: null };
-  const q = query.trim();
-  const playlist = lib.view === 'playlist';
-  const neverRead = playlist && lib.read_at === null;
-  const empty: PageEmpty = neverRead
-    ? { kind: 'never_read', title: NOT_IN_LAST_READ, body: "It was added since, or it couldn't be opened. Read your playlists to see its songs." }
-    : q ? { kind: 'search', title: `Nothing in ${lib.title} matches “${q}”.` }
-    : filter !== 'all' ? { kind: 'filter', title: 'No tracks with this quality here.' }
-    : { kind: 'empty', title: playlist ? 'This playlist is empty.' : lib.view === 'unlisted' ? 'Every track is in a playlist.'
-      : lib.view === 'all' ? EMPTY.empty_library.title : 'No music in this folder.' };
-  if (!lib.also?.length) return { page: empty, line: null };
-  // the folder's other files are there: the playlist's own part says it is empty, in one line of the table
-  const line = neverRead ? NOT_IN_LAST_READ
-    : q ? `None of the playlist's songs match “${q}”.`
-    : filter !== 'all' ? "None of the playlist's songs have this quality."
-    : 'This playlist is empty.';
-  return { page: null, line };
-}
-/** The `Also in this folder` head's hint (I7). Before the playlist was ever read nobody knows which of its folder's
- *  files it holds, so the hint doesn't claim they aren't in it. */
-export function alsoHint(folder: string, neverRead = false): string {
-  return neverRead ? `files in ${folder}, until the playlist is read` : `files in ${folder} that aren't in this playlist`;
 }
 
 // ---------- the inspector ----------
@@ -441,20 +335,6 @@ export function shortUrl(url: string | null | undefined, max = 9): string {
 export const NO_FILE_PLACE = 'not downloaded yet';
 export function placeLine(place: string | null): string {
   return place ? `in ${place}` : '';
-}
-/** The details of a song without a file say what happens next (one NoteCard): a waiting one downloads at the next
- *  sync, Qobuz first (the order every download takes); a song not found was looked for, Qobuz looks again (`next`, its
- *  details' `next_qobuz_check` when the engine has them: "next_sync" or a date), and To-do has the other ways to get it
- *  (its foot: Open in to-do). In a switched-off playlist (`off`) a song still to come waits for nothing: it says how to
- *  get it. A song not found that the user hid from To-do (`hidden`) is not sent there: To-do doesn't show it. */
-export function noFileNote(wait: LibraryRow['wait'], next: string | null = null, off = false, hidden = false): string {
-  if (off && wait !== 'not_found') {
-    return 'Its playlist is switched off, so nothing new downloads. Switch it on in Playlists to get this song.';
-  }
-  if (wait !== 'not_found') return 'It downloads at the next sync: from Qobuz when it has it, else from the best other source.';
-  const day = next === 'next_sync' ? 'at the next sync' : next && dayMonth(next) ? `on ${dayMonth(next)}` : null;
-  return `No source had a usable copy when the sync looked.${day ? ` Qobuz looks again ${day}.` : ''}`
-    + (hidden ? ' You hid it from To-do.' : ' To-do has links to buy it or get it another way.');
 }
 /** The details' Playlists row: every playlist holding the song, by name; "–" for a song in none; nothing while the
  *  playlists weren't read yet (`playlists` null). */

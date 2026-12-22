@@ -341,25 +341,22 @@
    "file": "src/lib/components/PageHeader.svelte",
    "at": "parts",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: a status line as one string or as parts; the parts are drawn as sent"
   },
   {
    "file": "src/lib/components/PageHeader.svelte",
    "at": "subText",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: typography of the sent line (lib/format keepDots)"
   },
   {
    "file": "src/lib/components/PageHeader.svelte",
    "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 6,
+   "reason": "width",
+   "why": "§8.2 width: the tooltip repeats the sent parts a narrow header drops; the first part never does"
   },
   {
    "file": "src/lib/components/PlayButton.svelte",
@@ -3339,22 +3336,6 @@
   },
   {
    "file": "src/pages/library/Page.svelte",
-   "at": "emptyLibrary",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "hasFiles",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
    "at": "keepHeld",
    "count": 2,
    "reason": "selection",
@@ -3369,14 +3350,6 @@
   },
   {
    "file": "src/pages/library/Page.svelte",
-   "at": "neverRead",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
    "at": "onsort",
    "count": 1,
    "reason": "view_pref",
@@ -3384,35 +3357,24 @@
   },
   {
    "file": "src/pages/library/Page.svelte",
-   "at": "pending",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
    "at": "play",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§9.3 L D17: the queue of the table as shown and its label stay window"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "playOrPause",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: the cover toggles the track that plays, else starts it"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "playSource",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: where the foot links back to, this view and this track"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3425,9 +3387,8 @@
    "file": "src/pages/library/Page.svelte",
    "at": "running",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "§8.2 loading: the header button marks that the batch this window started still runs"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3440,9 +3401,8 @@
    "file": "src/pages/library/Page.svelte",
    "at": "skipTrack",
    "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "§8.2 loading: whether the details are asked for at all; a song without a file has them on its row"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3450,29 +3410,6 @@
    "count": 1,
    "reason": "view_pref",
    "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "sub",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "subfolders",
-   "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3485,14 +3422,6 @@
   {
    "file": "src/pages/library/Page.svelte",
    "at": "view",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "viewGone",
    "count": 1,
    "reason": "debt",
    "row": null,
@@ -3555,14 +3484,6 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "alsoHint",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "artistColumnFor",
    "count": 1,
    "reason": "layout",
@@ -3575,13 +3496,6 @@
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "hasSubfolders",
-   "count": 4,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3658,26 +3572,10 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "noFileNote",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "offTable",
    "count": 1,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "pageEmpty",
-   "count": 5,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3708,22 +3606,6 @@
    "count": 1,
    "reason": "selection",
    "why": "L D16: the selection kept across answers and the inspector's subject (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "samePath",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "segOptions",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3763,14 +3645,6 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "subtitleParts",
-   "count": 4,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "tableLines",
    "count": 5,
    "reason": "layout",
@@ -3790,13 +3664,6 @@
    "reason": "debt",
    "row": null,
    "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "tooManyFor",
-   "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
