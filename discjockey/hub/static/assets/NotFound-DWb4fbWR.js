@@ -1,1 +1,0 @@
-import{f as t,aL as e,R as n,eL as s,j as r}from"./index-BbKDoxLA.js";import{E as i}from"./EmptyState-BaceJvYM.js";function h(a,o){t(o,!1),e(()=>n("unknown")),s(),i(a,{title:"Nothing here.",action:{label:"Go to the Dashboard →",href:"#/"}}),r()}export{h as default};
