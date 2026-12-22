@@ -7,6 +7,7 @@ import type {
   TidyPreview, TidyRow, UndoPreview,
 } from '../types';
 import { isoLocal, pathOf, trackRow, type FakeBatch, type FakeMove, type FakeState, type FakeTrack } from './data';
+import { filesCount } from './importWords';
 import { undoCounts, undoGoing } from './playlists';
 
 const SKIP_OFFLINE = 'Offline, skipped';
@@ -536,7 +537,7 @@ export function renameOffers(s: FakeState, renames: [string, string][], lines: {
     const inUse = lines.some((l) => l.folder === was);
     const why = taken(now) ? FOLDER_TAKEN(now) : inUse ? `${was} is still the folder of another playlist.` : null;
     const n = files(was);
-    return { from: was, to: now, files: n, offered: why === null, why_not: why, option: 'Rename the folder on disk too',
+    return { from: was, to: now, files: n, files_text: filesCount(n), offered: why === null, why_not: why, option: 'Rename the folder on disk too',
       detail: `One folder move instead of ${n} file move${n === 1 ? '' : 's'}.`, name_text: undoRowName(was, 'folder') };
   });
 }

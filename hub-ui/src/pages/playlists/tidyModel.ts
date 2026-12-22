@@ -88,11 +88,11 @@ export function movesOf(rows: TidyRow[], ticks: Ticks): [number, string][] {
 
 // ---- the save question: folder renames on disk ----
 
-/** A folder renamed on disk, in place of its files' rows. `files` = the files in the folder (the offer's count, the
- *  one count this row, the option's detail, the heading and `C` all come from: the folder moves as a whole, so it
- *  carries more than the rows the preview lists when files sit in it that no playlist places); `name_text` the row's
- *  name as the engine says it ("Old_Sets, the whole folder", `RenameOffer.name_text`). */
-export type FolderRow = { from: string; to: string; files: number; name_text: string };
+/** A folder renamed on disk, in place of its files' rows: the engine's offer as sent. `files` = the files in the folder
+ *  (the one count the row, the option's detail, the heading and the moving count all come from: the folder moves as a
+ *  whole, so it carries more than the rows the preview lists when files sit in it that no playlist places);
+ *  `files_text` says it as the row shows it; `name_text` is the row's name ("Old_Sets, the whole folder"). */
+export type FolderRow = RenameOffer;
 
 /** The save question's choices: ticks, and which offered renames are on (all on by default). */
 export type SaveQuestion = { rows: TidyRow[]; renames: RenameOffer[]; ticks: Ticks; renameOn: ReadonlySet<string> };
@@ -131,8 +131,7 @@ export function visibleRows(q: SaveQuestion): TidyRow[] {
 
 /** The folder rows of the renames that are on. */
 export function folderRows(q: SaveQuestion): FolderRow[] {
-  return q.renames.filter((r) => r.offered && q.renameOn.has(r.from))
-    .map((r) => ({ from: r.from, to: r.to, files: r.files, name_text: r.name_text }));
+  return q.renames.filter((r) => r.offered && q.renameOn.has(r.from));
 }
 
 /** The option's detail line as the engine sent it. `leaving`: the user is on "Save, leave files where they are",

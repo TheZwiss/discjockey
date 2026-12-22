@@ -76,7 +76,7 @@ describe('groups and ticks', () => {
 });
 
 describe('the save question', () => {
-  const offer = (from: string, to: string, offered = true): RenameOffer => ({ from, to, files: 12, offered,
+  const offer = (from: string, to: string, offered = true): RenameOffer => ({ from, to, files: 12, files_text: '12 files', offered,
     why_not: offered ? null : `A folder called ${to} is already in your Library.`, option: 'Rename the folder on disk too',
     detail: 'One folder move instead of 12 file moves.', name_text: 'Powertrance, the whole folder' });  // as the engine sent it: only Powertrance is offered here
   const p1 = row('Powertrance', 'Powertrance_2026', { by_rename: 'Powertrance' });
@@ -98,7 +98,7 @@ describe('the save question', () => {
     const q = initialQuestion(rows, [offer('Powertrance', 'Powertrance_2026')]);
     expect(saveHeadline(saveFileCount(q))).toBe('13 files would sit in a different folder');
     expect(visibleRows(q)).toEqual([away]);
-    expect(folderRows(q)).toEqual([{ from: 'Powertrance', to: 'Powertrance_2026', files: 12, name_text: 'Powertrance, the whole folder' }]);
+    expect(folderRows(q)).toEqual([offer('Powertrance', 'Powertrance_2026')]);
     expect(offerDetail(q.renames[0])).toBe('One folder move instead of 12 file moves.');
     expect(saveMoving(q)).toBe(13);
   });

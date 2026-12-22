@@ -6,7 +6,7 @@
   // renamed on disk is one row in place of its files. Each row: tick · cover · "Artist – Title" · from → to; the
   // folders and reasons wrap (they are read whole), long names end in "…".
   import { Cover, ListRow, ListSection, StatusMark, Surface, Tick } from '$lib/components';
-  import { artistTitle, noun } from '$lib/format';
+  import { artistTitle } from '$lib/format';
   import type { TidyRow } from '$lib/bridge/types';
   import {
     CANT_MOVE, YOURS_CONTROL, YOURS_HEADER, folderParts, groupState, type FolderRow, type Ticks,
@@ -58,7 +58,7 @@
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
           <path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.3 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></svg></span>{/snippet}
       {#snippet name()}<span class="strong">{f.name_text}</span>{/snippet}
-      {#snippet sub()}<span class="arrow" aria-label="to">→</span> {@render place(f.to)}{#if f.files}{' '}· {f.files} {noun(f.files, 'file')}{/if}{/snippet}
+      {#snippet sub()}<span class="arrow" aria-label="to">→</span> {@render place(f.to)}{' '}· {f.files_text}{/snippet}
     </ListRow>
   {/each}
   {#each g.main as r (r.file_id)}{@render file(r)}{/each}

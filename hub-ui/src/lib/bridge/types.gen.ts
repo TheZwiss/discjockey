@@ -4395,6 +4395,8 @@ export type RenameOffer = {
   to: string;
   /** How many files are in the folder. */
   files: number;
+  /** `files` as the folder's row says it (words.files_count): "1 file", "1,240 files". */
+  files_text: string;
   /** False: show `why_not` instead of the choice. */
   offered: boolean;
   /** Why the rename is not offered ("A folder called {new} is already in your Library."); else null. */

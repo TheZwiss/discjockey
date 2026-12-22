@@ -3680,7 +3680,7 @@ def _rename_items(pairs: list[tuple[str, str]], rows: list, files: list[str], li
         detail = (plural(n, RENAME_DETAIL_ONE, RENAME_DETAIL) if songs in (None, n)
                   else RENAME_DETAIL_ALL.format(files=plural(n, "1 file", "{n} files"),
                                                       songs=plural(songs, "1 of them is a song", "{n} of them are songs")))
-        items.append({"from": was, "to": now, "files": n, "offered": why is None,
+        items.append({"from": was, "to": now, "files": n, "files_text": files_count(n), "offered": why is None,
                       "why_not": None if why is None else text.get(why), "option": RENAME_OPTION, "detail": detail,
                       "name_text": undo_row_name(was, "folder")})
     return items

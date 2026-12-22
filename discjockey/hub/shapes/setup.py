@@ -753,6 +753,7 @@ RenameOffer = _record(
         "from": Annotated[str, F("The playlist folder's old name.")],
         "to": Annotated[str, F("The new folder name.")],
         "files": Annotated[int, F("How many files are in the folder.")],
+        "files_text": Annotated[str, F("`files` as the folder's row says it (words.files_count): \"1 file\", \"1,240 files\".")],
         "offered": Annotated[bool, F("False: show `why_not` instead of the choice.")],
         "why_not": Annotated[str | None, F("Why the rename is not offered (\"A folder called {new} is already in your "
                                            "Library.\"); else null.")],

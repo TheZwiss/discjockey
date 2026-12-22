@@ -4315,6 +4315,13 @@
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",
+   "at": "itemOfFolder",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: the moving list's folder-row key (like itemOfRow's); its words are the sent name_text"
+  },
+  {
+   "file": "src/pages/playlists/tidyModel.ts",
    "at": "itemOfRow",
    "count": 1,
    "reason": "loading",
@@ -4326,6 +4333,20 @@
    "count": 1,
    "reason": "open_panel",
    "why": "§9.1 open panel: the result step opens when the save ran (ok) or one batch ran, even one that moved nothing; else the panel closes"
+  },
+  {
+   "file": "src/pages/playlists/tidyModel.ts",
+   "at": "saveFileCount",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the heading counts the files the list shows for the person's rename switches (sent `files` of each folder on); words.save_headline pins its sentence"
+  },
+  {
+   "file": "src/pages/playlists/tidyModel.ts",
+   "at": "saveMoving",
+   "count": 1,
+   "reason": "draft",
+   "why": "§9.1 draft: the files Save and move would move for the person's switches and ticks; 0 turns the button off"
   },
   {
    "file": "src/pages/playlists/tidyModel.ts",

@@ -63,7 +63,7 @@ export function musicCheck(check: CheckFacts, music: Pick<MusicStatus, 'state' |
 /** A count as people read it: 1,240 (words.count). */
 const count = (n: number): string => n.toLocaleString('en-US');
 /** "1 file" · "1,240 files" (words.files_count). */
-const filesCount = (n: number): string => (n === 1 ? '1 file' : `${count(n)} files`);
+export const filesCount = (n: number): string => (n === 1 ? '1 file' : `${count(n)} files`);
 
 const PHASE_LINES: Record<ImportPhase, (done: string, total: string) => string> = {
   scan: () => 'Looking for music files',

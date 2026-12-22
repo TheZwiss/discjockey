@@ -1009,7 +1009,7 @@ def test_change_reorder():
 def test_change_rename():
     c = change([Row("Hard Bounce", OLD[0].link), OLD[1]])
     assert (c["kind"], c["headline"]) == ("rename", "3 files would sit in a different folder")
-    assert c["renames"] == [{"from": "Hard_Bounce", "to": "Hard Bounce", "files": 3, "offered": True,
+    assert c["renames"] == [{"from": "Hard_Bounce", "to": "Hard Bounce", "files": 3, "files_text": "3 files", "offered": True,
                              "why_not": None, "option": "Rename the folder on disk too",
                              "detail": "One folder move instead of 3 file moves.",
                                  "name_text": "Hard_Bounce, the whole folder"}]

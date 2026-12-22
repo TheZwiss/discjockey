@@ -13506,6 +13506,11 @@
           "type": "integer",
           "x-shown": true
         },
+        "files_text": {
+          "description": "`files` as the folder's row says it (words.files_count): \"1 file\", \"1,240 files\".",
+          "type": "string",
+          "x-shown": true
+        },
         "from": {
           "description": "The playlist folder's old name.",
           "type": "string",
@@ -13548,6 +13553,7 @@
         "from",
         "to",
         "files",
+        "files_text",
         "offered",
         "why_not",
         "option",
