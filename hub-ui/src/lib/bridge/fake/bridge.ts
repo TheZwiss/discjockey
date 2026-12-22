@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, fold, libraryOf, membersOf, nextDue, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -964,10 +964,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         : t.source === 'youtube_music' ? (t.how === 'upload' ? link.url : 'https://music.youtube.com/watch?v=abcdefghijk')
           : t.source === 'soundcloud' ? null   // as the engine: a SoundCloud id is a number, no page link
             : t.source === 'qobuz' ? 'https://open.qobuz.com/track/112233' : null;
+      const playlists = songPlaylists(s, t.track_id);
       const detail = {
         ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), place: trackPlace(s, t), isrc: t.isrc,
-        playlists: s.previewRead ? [...t.playlists] : null,
-        in_playlist_count: t.playlists.length, quality_line: qualityLine(t), format_line: fileFormatLine(t),
+        playlists, in_playlist_count: playlists?.length ?? null, quality_line: qualityLine(t), format_line: fileFormatLine(t),
         source_format_line: sourceFormatLine(t), source_how: sourceHowOf(t),
         source_full: q === 'missing' ? null : sourceFull(t),
         source_url: sourceUrl === link.url ? null : sourceUrl,
@@ -976,7 +976,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         rejected_sources: [...t.rejected_sources],
         buy_links: { beatport: `https://www.beatport.com/search?q=${query}`, bandcamp: `https://bandcamp.com/search?q=${query}` },
         free_downloads: q === 'lossless' ? [] : [...(t.free_downloads ?? [])],
-        bought_name: `Library/${t.folder}/${t.artist} - ${t.title}.wav`,
+        bought_name: boughtName({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         audio_url: q === 'missing' || !fileThere(t) ? null : media(t, 'current'),
         upgrade: t.upgrade ? { ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t) } : null,
         aiff: fileAnswer(s, t), cutoff_text: cutoffText(t), missing: missingDetail(s, t),
@@ -984,9 +984,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const asked = new Set(s.imp.questions.map((x) => x.song_key));
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
       const full = { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) };
-      // views.own_group: the CDJ group for an own file the CDJs play badly, else its state's
-      const group = decision?.kind !== 'duplicate' && !asked.has(t.track_id) && cdjMembers(s, true).has(t.track_id) ? 'cdj'
-        : todoListed(t, asked, s.never) ? todoGroup(t) : null;
+      // views.own_group: the CDJ group for an own file the CDJs play badly (cdjMembers leaves out what a question or a
+      // duplicate group holds, as To-do does), else its state's
+      const group = cdjMembers(s, true).has(t.track_id) ? 'cdj' : todoListed(t, asked, s.never) ? todoGroup(t) : null;
       return ok({ track: { ...full, actions: trackActions(full, group, s.rekordbox_state ?? 'ready', !!s.rekordbox_running) } });
     },
     // the engine answers bad_args for a filter that is no group; the window sends only TodoFilter keys

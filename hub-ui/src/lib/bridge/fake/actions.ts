@@ -83,7 +83,8 @@ export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, 
     offered.push(action('show_in_finder', 'Show in Finder', typed('open file', id),
       { primary: free && !offered.some((a) => a.primary) }));
   }
-  if (hidden || group) {
+  // a song with an open rekordbox check is not hidden from here: the check comes first
+  if (hidden || (group && detail.decision?.kind !== 'check')) {
     offered.push(action('hide', hidden ? 'Unhide' : 'Hide', typed(`track ${hidden ? 'unhide' : 'hide'}`, id)));
   }
   return offered;

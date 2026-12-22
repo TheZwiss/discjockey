@@ -312,7 +312,8 @@ innermost watched folder holding it is offline or not found) puts its words seco
 `track(track_id)` — details panel (Library and To-do). The answer is `{track: TrackDetail}`.
 Shape: `TrackAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 Beside the facts it says the panel's words (V6.1, `views.track_words`): `place_text`, `playlists_text` (null both
-for no playlist and while none were read: `playlists` tells which), `file_name`, `source_url_text`, `source_how_text`,
+for no playlist and while none were read: `playlists` tells which; it names the playlists as the song's Library row
+does, from their read records, switched-off ones too), `file_name`, `source_url_text`, `source_how_text`,
 `quality_text`, `file_state_text`; and `in_todo`, by the same rule as a Library row's. The command line prints the
 whole value where the words only cut it short (path, link, place), and those cut forms with `--verbose`.
 
@@ -1145,7 +1146,9 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   has no such buttons and only opens To-do: "... Or open it in To-do to download it again, or right-click it and choose
   Don't want it." / with `upgrade_waiting` "... Or open it in To-do to download it again: the better version already
   waiting for it goes in, and nothing is downloaded. Or right-click it and choose Don't want it." / "... Or right-click
-  it and choose Don't want it." (Don't want it's parked-version sentence follows as in `hint`); the several-places hint is the same in both; amended at FC: for a song already asked for (`asked`, which
+  it and choose Don't want it." (Don't want it's parked-version sentence follows as in `hint`); a hidden song's two
+  download-again hints say "You hid it from To-do: show hidden tracks there to download it again" in place of "Or open
+  it in To-do ...", since To-do lists it only there; the several-places hint is the same in both; amended at FC: for a song already asked for (`asked`, which
   To-do doesn't list) it is the same as `hint`, the first sentence and "You asked for it already: it happens at your next
   sync.", never "open it in To-do"). A file gone since the last scan shows `file_state: "file_missing"` from the
   live check, without `missing`. `next_qobuz_check` is `"next_sync"` for a song whose Download again was asked.
@@ -1157,12 +1160,15 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   Every row also says what the table shows of it (V6.1): `in_todo` (the song is on the To-do list, so "Open in To-do"
   lands on it: in the group of its own state, not hidden, or as an open "Is this the same song?" question,
   `views.in_todo`; a song listed only for a rekordbox check, as a CDJ file or under Other is false; `summary.to_do` and
-  Upgrade all count the first kind only, `views.has_state_to_do`), `playable`, `dim` and `dim_text` (`views.row_state`; `dim_text` is null
-  unless the file is here), `place_text` (a playlist view's row outside the playlist's folder), `playlists_text` and
+  Upgrade all count the first kind only, `views.has_state_to_do`), `playable`, `dim` and `dim_text` (`views.row_state`;
+  dimmed while the file isn't there or no switched-on playlist holds the song, own files aside; `dim_text` is null
+  unless the file is here, and says a switched-off playlist when one holds it), `place_text` (a playlist view's row outside the playlist's folder), `playlists_text` and
   `playlists_more`. The window decides none of them. Nor the view's state: `gone`, `library_empty`, `has_files`, `has_any_file`,
   `never_read`, and which empty state shows (`empty_kind`, `empty_text`, `empty_body_text`; with `also` rows and no
   `rows` the table stays and `empty_text` is its one line) and `also_text` beside "Also in this folder".
-  A row without a file says `wait_mark` (the Quality column: NOT FOUND, Waiting or Switched off, with its tooltip),
+  A row without a file says `wait_mark` (the Quality column: NOT FOUND, Waiting or Switched off, with its tooltip;
+  a song whose "Is this the same song?" question is open only waits for the answer: `wait` is `waiting`, `next_try`
+  null, `views.row_wait`),
   `next_try_text` and `no_file_text` (the note of its details). The header's second line is `header_subtitle`, the filter
   strip `filters` (`chips` with their words and dots; Fake only when there are fake files or it is the filter asked
   for), and a folder view says `has_subfolders` and, past `CRATE_LIMIT` folders, `too_many_text`.
@@ -1443,7 +1449,8 @@ run, an open rekordbox blocking `rename` alone), `todo` (no `decision`, `in_todo
 refuse), `search_candidates` ("Wrong song?", or "Find a version" and `primary` for a song without a file; none while the
 file waits as missing), `add_bought_file` (the song isn't lossless and no lossless version waits; for a missing file
 while Download again is its action; `PATH` stands for the file), `show_in_finder` (To-do's Other, with its file),
-`hide` (hidden: "Unhide"; else "Hide" for a song with a To-do group of its own, `views.own_group`). While a `decision`
+`hide` (hidden: "Unhide"; else "Hide" for a song with a To-do group of its own, `views.own_group`, and no open
+rekordbox check). While a `decision`
 stands none is `primary`: its foot is the filled button. A page that draws a `blocked` `convert` or `rename` asks
 `track` again when the window gets focus. Cases: `track_actions_*` and `aiff_blocked_*`.
 The command line's page prints a button's words, block and command, `id` and `primary` only with `--verbose`.

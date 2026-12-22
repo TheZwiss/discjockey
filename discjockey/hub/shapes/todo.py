@@ -454,8 +454,8 @@ class TrackDetail(TrackRow):
                                          "end · lossless reaches about 22 kHz\"); null for a lossless or missing file "
                                          "and for a sound not checked yet.")]
     isrc: Annotated[str | None, F("The song's ISRC, or null.")]
-    playlists: Annotated[list[str] | None, F("The playlist folders holding the song, null until the playlists were "
-                                             "read.")]
+    playlists: Annotated[list[str] | None, F("The playlists whose read holds the song, switched-off ones too, as "
+                                             "its Library row names them; null while none was read.")]
     in_playlist_count: Annotated[int | None, F("How many playlists hold the song; null until the playlists were "
                                                "read.")]
     quality_line: Annotated[str | None, F("The file's source and quality (\"YouTube OPUS · cutoff 16.0 kHz\"); null "

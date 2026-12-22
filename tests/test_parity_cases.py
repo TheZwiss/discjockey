@@ -151,6 +151,9 @@ REGISTRY = {
     "header_subtitle": views.header_subtitle,
     "library_filters": views.library_filters,
     "folder_crates": views.folder_crates,
+    "row_wait": views.row_wait,
+    "bought_name": views.bought_name,
+    "crate_labels": lambda files, watched: [c["label"] for c in views.crates(files, [watched], {})[watched]["crates"]],
     "library_target": views.library_target,
     # the words of one song's details (E1a4): the panel's eight from the answer's facts, how a source was found, a short link
     "track_words": views.track_words,

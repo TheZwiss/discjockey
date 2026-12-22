@@ -812,6 +812,8 @@ def test_superseded_and_upgrades_ready_mirror_the_file_folder(path, superseded, 
     ("Library/Sets/2024/x.aiff", "not_lossless", "Library/Sets/2024"),
     ("Library/A/B/not_lossless/x.aiff", "lossless", "Library/A/B/not_lossless"),
     ("Library/x.aiff", "lossless", "Library"),
+    ("/Music/x.aiff", "lossless", "/Music"),  # a file of a watched folder near the disk's root is no playlist's
+    ("/Sets/2024/not_lossless/x.aiff", "lossless", "/Sets/2024/not_lossless"),
 ])
 def test_replacement_dir(path, status, where):
     e = entry(folder="A", path=path) if path else entry(folder="A", status="missing")

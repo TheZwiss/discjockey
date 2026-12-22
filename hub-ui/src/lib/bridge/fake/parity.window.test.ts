@@ -56,6 +56,8 @@ const ENGINE_ONLY_FNS = new Set([
   'no_file_text',
   // the buttons of one song (V6.1, E1b2b): the Library's and To-do's panels draw them from `actions`
   'track_actions',
+  // a held song's wait, the order of the crates and a bought file's name (V6.1, FX1): rows, `sidebar` and `track` say them
+  'row_wait', 'crate_labels', 'bought_name',
   // what a To-do group's "all" button selects (V6.2, window W1b1b): the page selects the sent `all.ids`
   'group_all_ids',
   // what a song waits for and the Library header's one button (V6.1, window W1b1a): the Library reads `decision` and

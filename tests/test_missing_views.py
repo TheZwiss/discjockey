@@ -279,15 +279,15 @@ def test_the_todo_answer_carries_the_sub():
 
 def test_track_detail_carries_the_missing_object_with_line_and_hint():
     st = state(a=gone(), b=e())
-    d = views.track_detail("a", st["tracks"]["a"], [], TODAY, exists=True, place="Techno 2019", records=st, where=place)
+    d = views.track_detail("a", st["tracks"]["a"], [], TODAY, exists=True, place="Techno 2019", stored=st, where=place)
     assert d["file_state"] == "file_missing" and d["audio_url"] is None
     assert d["missing"] == missing.detail_view("a", st["tracks"]["a"], st, place, TODAY)
     assert d["missing"]["line"] == "Missing since 12 Nov. It was in Techno 2019."
     assert d["next_qobuz_check"] is None
-    ok = views.track_detail("b", st["tracks"]["b"], [], TODAY, exists=True, place="A", records=st, where=place)
+    ok = views.track_detail("b", st["tracks"]["b"], [], TODAY, exists=True, place="A", stored=st, where=place)
     assert ok["missing"] is None and ok["file_state"] == "here"
     asked = gone(file_gone="2026-11-18")
-    d = views.track_detail("a", asked, [], TODAY, records=state(a=asked), where=place)
+    d = views.track_detail("a", asked, [], TODAY, stored=state(a=asked), where=place)
     assert d["missing"]["why_not"] == "asked" and d["next_qobuz_check"] == "next_sync"
     assert views.track_detail("b", e(), [], TODAY)["missing"] is None                # no records given: still answers
 

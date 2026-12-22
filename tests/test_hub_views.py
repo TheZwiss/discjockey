@@ -515,7 +515,7 @@ def test_track_detail():
     fetched = [FetchedPlaylist(PlaylistLine("A", "p1", 1), [t("t1")], []),
                FetchedPlaylist(PlaylistLine("B", "p2", 2), [t("t9")], []),
                FetchedPlaylist(PlaylistLine("C", "p3", 3), [t("other")], [])]
-    d = views.track_detail("t1", entry, fetched, TODAY, cover, media)
+    d = views.track_detail("t1", entry, fetched, TODAY, cover, media, playlists=["A", "B"])
     assert d["playlists"] == ["A", "B"] and d["in_playlist_count"] == 2
     assert d["quality_line"] == "YouTube OPUS · cutoff 16.0 kHz"
     assert d["source_url"] == "https://www.youtube.com/watch?v=abcdefghijk"
@@ -531,7 +531,7 @@ def test_track_detail_says_its_words_and_whether_to_do_lists_the_song():
     entry = e("not_lossless", cutoff=16000, source="youtube", source_id="abcdefghijk", source_format="opus",
               source_how="fallback", path=path)
     fetched = [FetchedPlaylist(PlaylistLine("A", "p1", 1), [t("t1")], [])]
-    d = views.track_detail("t1", entry, fetched, TODAY, place="Techno 2019")
+    d = views.track_detail("t1", entry, fetched, TODAY, place="Techno 2019", playlists=["A"])
     assert {k: d[k] for k in ("in_todo", "place_text", "playlists_text", "file_name", "source_url_text",
                               "source_how_text", "quality_text", "file_state_text")} == {
         "in_todo": True, "place_text": "in Techno 2019", "playlists_text": "A", "file_name": "x.aiff",
@@ -544,7 +544,7 @@ def test_track_detail_says_its_words_and_whether_to_do_lists_the_song():
     assert not views.track_detail("t1", fine, [], TODAY)["in_todo"]
     assert views.track_detail("t1", fine, [], TODAY, held={"t1"})["in_todo"]
     assert not views.track_detail("t1", {**entry, "hidden": True}, [], TODAY)["in_todo"]
-    never = views.track_detail("t1", e("missing"), [], TODAY, records=state(t1=e("missing")) | {"never": {"t1": {}}})
+    never = views.track_detail("t1", e("missing"), [], TODAY, stored=state(t1=e("missing")) | {"never": {"t1": {}}})
     assert not never["in_todo"] and never["file_name"] is None and never["playlists_text"] is None
 
 
@@ -925,6 +925,13 @@ def test_library_knows_the_folders_with_music_inside_a_folder_view():
     assert has and too_many == "30 folders with music, too many for the sidebar: choose which to show in Settings"
     assert facts(deep, "folder", f"{W}/Crate 00/Sub") == (False, None)  # no folder below it
     assert facts(nested, "folder", f"{W}/Hard") == (True, None)
+    # a watched folder inside this one is no crate of it, but its rows say it as their Subfolder
+    inner = [WatchedFolder(2, Path(W), "import"), WatchedFolder(3, Path(f"{W}/N"), "import")]
+    both = state(**{"local:1": own(path=f"{W}/Example Artist - B.aiff"),
+                    "local:2": own(path=f"{W}/N/Example Artist - A.aiff")})
+    a = lib_of(both, "folder", W, lines=[], watched=inner)
+    assert sorted(r["subfolder"] for r in a["rows"]) == ["", "N"] and a["has_subfolders"]
+    assert lib_of(both, "folder", W, lines=[], watched=inner, query="- B")["has_subfolders"]  # before the search
     assert facts(LIB, "folder", "Library/Hard_Bounce") == (False, None) and facts(LIB, "all", None) == (False, None)
 
 
@@ -2221,7 +2228,11 @@ def test_track_detail_link_is_the_first_fetched_tracks_else_the_keys():
                FetchedPlaylist(PlaylistLine("B", "p2", 2), [t("t1")], [])]
     d = views.track_detail("t1", entry, fetched, TODAY)
     assert d["track_link"] == {"url": "https://open.qobuz.com/track/900000001", "label": "Open in Qobuz", "service": "qobuz"}
-    assert d["playlists"] == ["A", "B"]  # a Qobuz track is found by its token, not its bare id
+    lines = [Row("A", "https://open.qobuz.com/playlist/900000001"),
+             Row("B", "https://open.spotify.com/playlist/3DiscjockeyExampleList")]
+    records = {lines[0].ref: record("qobuz:900000001", service="qobuz"), lines[1].ref: record("t1")}
+    # a Qobuz track is found by its token, not its bare id
+    assert views.song_playlists("t1", state(t1=entry), lines, records) == ["A", "B"]
     d = views.track_detail("t1", entry, [], TODAY)  # nothing read yet: the link its key gives
     assert d["track_link"] == {"url": "https://open.spotify.com/track/t1", "label": "Open in Spotify", "service": "spotify"}
     d = views.track_detail("qobuz:900000001", e("lossless"), [], TODAY)
@@ -2751,6 +2762,12 @@ def test_crates_sharing_a_name_read_with_their_parent_folder_in_one_watched_fold
     assert [c["label"] for c in crate_rows(nested)] == ["Bounce", "Bounce › Peak", "Peak"]
 
 
+@pytest.mark.parametrize("name", ["②", "2²", "٣"])
+def test_a_folder_named_with_a_digit_sign_that_is_no_number_is_listed(name):
+    rows = crate_rows(under(W, name, "b"))
+    assert sorted(c["label"] for c in rows) == sorted([name, "b"])
+
+
 def test_crates_come_in_natural_case_folded_label_order():
     files = under(W, "Set 10", "set 2", "Set 1", "Zeta", "alpha")
     assert [c["label"] for c in crate_rows(files)] == ["alpha", "Set 1", "set 2", "Set 10", "Zeta"]
@@ -2890,6 +2907,29 @@ def test_a_switched_off_playlist_is_dimmed_and_an_away_folder_is_not():
     assert (sb["playlists"][0]["dim"], sb["playlists"][0]["dim_text"]) == (True, "switched off")
     assert [(f["dim"], f["dim_text"], f["away_text"]) for f in sb["favourites"]] == [
         (True, "switched off", None), (False, None, "Offline: connect the drive")]
+
+
+def test_a_song_of_a_switched_off_playlist_reads_the_same_in_the_table_and_in_the_details():
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd", enabled=False)]
+    records = {lines[0].ref: record("t1")}
+    st = state(t1=e(in_playlists=False))  # as a sync with the line off leaves it
+    for view, key in (("all", None), ("playlist", "A"), ("unlisted", None)):
+        [row] = lib_of(st, view, key, lines=lines, records=records)["rows"]
+        assert (row["playlists"], row["dim"], row["dim_text"]) == (["A"], True, "Its playlist is switched off")
+    assert views.song_playlists("t1", st, lines, records) == ["A"]
+    assert views.song_playlists("t1", st, lines, {}) is None  # nothing read yet
+
+
+def test_a_song_held_by_its_question_waits_for_the_answer_not_for_a_sync():
+    st = state(g=e("missing", folder="Hard_Bounce", last_attempt="2026-10-17"))
+    records = {LINES[0].ref: record("g", "new")}
+    lib = views.library(st, "playlist", "Hard_Bounce", "", "all", None, today=TODAY, lines=LINES, records=records,
+                        held={"g", "new"})
+    for row in lib["rows"]:  # a song with a record that found nothing, and one with no record yet
+        assert (row["wait"], row["next_try"], row["next_try_text"], row["in_todo"]) == ("waiting", None, None, True)
+        assert row["wait_mark"] == {"tone": "quiet", "text": "Waiting", "tip_text": "Waits for your answer in To-do"}
+        assert row["no_file_text"] == ("To-do asks whether a file of yours is this song. It downloads only if you "
+                                       "answer no.")
 
 
 def test_every_row_says_whether_it_is_a_favourite():
@@ -3429,16 +3469,19 @@ def test_a_songs_own_group_is_the_one_todo_lists_it_in():
                             "loose": e("not_lossless", cutoff=12000.0, in_playlists=False),
                             "nv": e("missing"), "q": e("missing")})
     mixed["never"] = {"nv": {}}
-    others, held = {"m": "MOVE BLOCKED · a file is in the way"}, {"q"}
-    groups = views.todo(mixed, None, True, others, TODAY)["groups"]
-    listed = {i["track_id"]: g["key"] for g in groups for i in g["items"]}
-    listed.pop("q", None)  # a question's own group is not the song's
+    others = {"m": "MOVE BLOCKED · a file is in the way"}
+    questions = [question(song_key="q", own_key="local:1")]  # the question's own file is not its playlist song
+    held = views.held_songs(mixed, questions)
+    decided = views.decided_songs(mixed, questions, [], {}, (), None, {})
+    assert (held, decided) == ({"q"}, {"local:1"})
+    groups = views.todo(mixed, None, True, others, TODAY, None, questions, decided=decided)["groups"]
+    listed = {i["track_id"]: g["key"] for g in groups if g["key"] != "same_song" for i in g["items"]}
     never = mixed["never"]
-    got = {k: views.own_group(k, entry, held, held, never, others) for k, entry in mixed["tracks"].items()}
+    got = {k: views.own_group(k, entry, held, decided, never, others) for k, entry in mixed["tracks"].items()}
     assert got == {k: listed.get(k) for k in mixed["tracks"]}
-    assert {got["local:1"], got["w"], got["n"], got["m"], got["local:6"]} == {
+    assert {got["local:2"], got["w"], got["n"], got["m"], got["local:6"]} == {
         "cdj", "weak", "not_found", "other", "upgrade_ready"}
-    assert (got["q"], got["nv"], got["loose"]) == (None, None, None)
+    assert (got["local:1"], got["q"], got["nv"], got["loose"]) == (None, None, None, None)
     # while a duplicate group holds an own file its CDJ group waits, and nothing else lists it
     assert views.own_group("local:1", mixed["tracks"]["local:1"], set(), {"local:1"}, {}, {}) is None
 

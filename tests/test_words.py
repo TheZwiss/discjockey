@@ -361,8 +361,11 @@ def test_every_problem_kind_has_a_headline_and_every_goto_a_problem_that_leads_t
 
 
 def test_the_librarys_row_words():
-    assert words.row_dim_text(off=True, here=True) == "Not in any playlist any more"
-    assert words.row_dim_text(off=True, here=False) is None and words.row_dim_text(off=False, here=True) is None
+    assert words.row_dim_text(off=True, here=True, playlists=0) == "Not in any playlist any more"
+    assert words.row_dim_text(off=True, here=True, playlists=1) == "Its playlist is switched off"
+    assert words.row_dim_text(off=True, here=True, playlists=2) == "Its playlists are switched off"
+    assert words.row_dim_text(off=True, here=False, playlists=1) is None
+    assert words.row_dim_text(off=False, here=True, playlists=1) is None
     assert words.in_place("Techno 2019") == "in Techno 2019" and words.in_place(None) is None
     assert words.names_text(["Hard_Bounce", "Bouncy"]) == "Hard_Bounce, Bouncy" and words.names_text([]) is None
 

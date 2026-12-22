@@ -6,16 +6,18 @@ import shlex
 import threading
 import time
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
-from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, fake_qobuz, fake_spotify, make_api, make_root,
-                         refreshed, wait_job, write, window, write_state)
+from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, entry, fake_qobuz, fake_spotify, make_api,
+                         make_root, refreshed, wait_job, write, window, write_state)
 
-from discjockey import words
+from discjockey import db, words
 from discjockey.cli import parser
 from discjockey.hub import api as api_module, jobs
 from discjockey.hub.api import HubApi
 from discjockey.library import load_state, save_state
+from discjockey.models import DuplicateGroup, FileAudio, Question, SourceTrack
 from discjockey.settings import Settings, save_settings
 from discjockey.sources import qobuz as qobuz_source, spotify
 
@@ -380,6 +382,64 @@ def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
     write_state(root, state)
     assert api.track("t2")["track"]["decision"] == {"kind": "upgrade", "item_id": "t2"}
     assert api.track("t1")["track"]["decision"] is None
+
+
+def with_question(api, monkeypatch, *, questions=(), duplicates=()):
+    """The last read's plan as `api` sees it, asking `questions` and listing `duplicates`."""
+    plan = SimpleNamespace(questions=list(questions), duplicates=list(duplicates), actions=[], ambiguous=[])
+    prep = SimpleNamespace(plan=plan, fetched=[], state={"tracks": {}})
+    monkeypatch.setattr(api, "_plan", lambda: prep)
+
+
+def store_facts(root, key, audio):
+    """The audio facts of the song's file, as the facts fill stores them."""
+    with db.connect(root.db_file) as conn:
+        [file_id] = db.files_of_song(conn, key, None)
+        db.set_file_facts(conn, file_id, audio)
+        conn.commit()
+
+
+def listed_in(api, key):
+    """The To-do groups that list the song."""
+    return [g["key"] for g in api.todo("all", True)["groups"] if any(i["track_id"] == key for i in g["items"])]
+
+
+def test_track_offers_no_hide_for_the_file_a_question_asks_about(root, monkeypatch):
+    """An own file the CDJs play badly, asked about by "Is this the same song?": To-do's CDJ group waits, and so does
+    the Hide button of its details."""
+    state = load_state(root)
+    state["tracks"]["local:1"] = entry(artist="Example Artist", title="Own", folder=None, status="lossless",
+                                       path=LOSSLESS.replace("Vatoz", "Own"), source="manual", placed_by="import",
+                                       in_playlists=False)
+    write(root, state["tracks"]["local:1"]["path"], b"own audio")
+    write_state(root, state)
+    store_facts(root, "local:1", FileAudio("flac", 192000, 24, None))
+    api, _ = make_api(root)
+    assert listed_in(api, "local:1") == ["cdj"]
+    track = SourceTrack("t3", "Gone Track", ("Some Artist",), "Al", None, 180000, None)
+    with_question(api, monkeypatch, questions=[Question("t3", track, "Hard_Bounce", "local:1", 9, "artist", None)])
+    assert listed_in(api, "local:1") == []
+    assert "hide" not in [a["id"] for a in api.track("local:1")["track"]["actions"]]
+
+
+def test_track_puts_a_song_in_the_group_to_do_lists_it_in_while_a_check_and_a_duplicate_hold_it(root, monkeypatch):
+    """A bought file the CDJs refuse with an open check, a duplicate group and a blocked move: To-do lists it under the
+    check and Other (the duplicate holds back the CDJ group), so its details offer Show in Finder, and no Hide while the
+    check is open."""
+    state = load_state(root)
+    state["tracks"]["t1"].update(source="manual", rekordbox_check={"reason": "swapped", "since": "2026-10-19"})
+    write_state(root, state)
+    store_facts(root, "t1", FileAudio("flac", 192000, 24, None))
+    root.reports.mkdir(exist_ok=True, parents=True)
+    report = {"results": [{"section": "conflicts", "track_id": "t1"}]}
+    (root.reports / "2026-11-01_100000.json").write_text(json.dumps(report), encoding="utf-8")
+    api, _ = make_api(root)
+    with api._move_log() as conn:
+        ids = sorted(i for key, path in (("t1", LOSSLESS), ("t2", LOSSY)) for i in db.files_of_song(conn, key, path))
+    with_question(api, monkeypatch, duplicates=[DuplicateGroup(f"dup:{ids[0]}-{ids[1]}", "same_song", tuple(ids))])
+    assert listed_in(api, "t1") == ["rekordbox_check", "other"]  # its duplicate is the group's own item
+    assert listed_in(api, f"dup:{ids[0]}-{ids[1]}") == ["duplicate"]
+    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "show_in_finder"]
 
 
 def test_every_song_offers_buttons_whose_commands_the_parser_takes(root):

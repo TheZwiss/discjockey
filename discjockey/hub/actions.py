@@ -65,7 +65,7 @@ def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bo
     """The buttons of one song's details (`detail`: `track().track` as built, before `actions`). `group`: the To-do
     group it stands in for what it is (`views.own_group`); `rb_state` / `running`: rekordbox's cached state. While a
     decision stands (`detail["decision"]`) its own foot is the filled button, and the AIFF step and "Open in To-do"
-    wait for it."""
+    wait for it. A song with an open rekordbox check is not hidden from here: the check comes first."""
     key, missing, free = detail["track_id"], detail["missing"], detail["decision"] is None
     step = _aiff_step(detail, rb_state, running) if free else None
     todo = None
@@ -85,7 +85,8 @@ def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bo
     if group == "other" and detail["file_state"] == "here":
         offered.append(_action("show_in_finder", words.SHOW_IN_FINDER, catalog.typed("open file", key),
                                primary=free and not any(a["primary"] for a in offered)))
-    if detail["hidden"] or group:
+    checking = (detail["decision"] or {}).get("kind") == "check"  # first in the decision order
+    if detail["hidden"] or (group and not checking):
         offered.append(_action("hide", words.UNHIDE if detail["hidden"] else words.HIDE,
                                catalog.typed("track unhide" if detail["hidden"] else "track hide", key)))
     return offered

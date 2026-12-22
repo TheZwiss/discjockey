@@ -85,9 +85,9 @@
   const way = $derived(upFlow.way(t?.upgrade ? upgradeWays(t.upgrade, swap) : null));
   const check = $derived(t?.decision?.kind === 'check' ? t.decision.item : null);
   const dup = $derived(t?.decision?.kind === 'duplicate' ? t.decision.item : null);
-  // every playlist the song is in, by name, whole (the head only says where the file sits): "–" for a song in none,
-  // no row while the playlists weren't read yet (`playlists_text` null)
-  const playlists = $derived(t ? (t.in_playlists ? t.playlists_text : '–') : null);
+  // every playlist that holds the song, by name, whole (the head only says where the file sits), a switched-off one
+  // too: "–" for a song in none, no row while the playlists weren't read yet (`playlists_text` null)
+  const playlists = $derived(t ? (t.playlists_text ?? (t.in_playlists ? null : '–')) : null);
 </script>
 
 <!-- a blocked Convert or Rename is the answer of its moment (rekordbox open, closed, readable): asked again with the

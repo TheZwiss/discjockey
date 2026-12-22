@@ -118,6 +118,18 @@ export function playlistRows(s: FakeState): PlaylistRow[] {
       lossless_text: playlistLossless(quality), remove_confirm: removeConfirm(p.folder) };
   });
 }
+/** views.song_playlists: the playlists that hold the song, as its row names them; null while none was read */
+export function songPlaylists(s: FakeState, key: string): string[] | null {
+  if (!s.playlists.some((p) => readOf(s, p.folder))) return null;
+  return holders(s).get(key) ?? [];
+}
+/** views.bought_name: a bought file goes beside the current one (a playlist folder's `not_lossless/` left behind:
+ *  planner.replacement_dir), without one into the song's folder */
+export function boughtName(e: { path: string | null; folder: string | null; artist: string; title: string }): string {
+  const dir = e.path ? parent(e.path).replace(/^(Library\/[^/]+)\/not_lossless$/i, '$1')
+    : ['Library', e.folder].filter(Boolean).join('/');
+  return `${dir}/${e.artist} - ${e.title}.wav`;
+}
 /** song key -> the names of the playlists whose read holds it, in playlists.txt order */
 function holders(s: FakeState): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -461,10 +473,14 @@ export function editedFavourites(op: FavouritesEdited['op'], stored: readonly st
 
 // ---------- what a row says of its file, its playlists and To-do (views.row_state, row_place, row_playlists, in_todo) ----------
 export const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
-export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own'>): Pick<LibraryRow, 'playable' | 'dim' | 'dim_text'> {
+/** `switchedOff`: the names of the switched-off playlists */
+export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own' | 'playlists'>, switchedOff: readonly string[])
+  : Pick<LibraryRow, 'playable' | 'dim' | 'dim_text'> {
   const playable = r.file_state === 'here';
-  const off = !r.in_playlists && !r.own;
-  return { playable, dim: off || !playable, dim_text: off && playable ? ROW_DIM_TEXT : null };
+  const off = !r.in_playlists && !r.own && r.playlists.every((p) => switchedOff.includes(p));
+  return { playable, dim: off || !playable, dim_text: off && playable
+    ? (r.playlists.length ? plural(r.playlists.length, 'Its playlist is switched off', 'Its playlists are switched off') : ROW_DIM_TEXT)
+    : null };
 }
 export const rowPlace = (place: string | null, playlist: boolean): Pick<LibraryRow, 'place_text'> =>
   ({ place_text: playlist && place ? `in ${place}` : null });
@@ -603,9 +619,14 @@ export function noFileText(wait: 'waiting' | 'not_found', next_try: string | nul
   return `No source had a usable copy when the sync looked.${again} ${
     hidden ? 'You hid it from To-do.' : 'To-do has links to buy it or get it another way.'}`;
 }
-/** views.row_wait: what a row without a file says of its wait, from its own `wait`, `next_try` and `hidden` */
-function rowWait(r: Pick<LibraryRow, 'wait' | 'next_try' | 'hidden'>, off: boolean, today: string)
+/** views.row_wait: what a row without a file says of its wait, from its own `wait`, `next_try` and `hidden`; `held`:
+ *  its "Is this the same song?" question is open, so it waits for the answer and nothing else */
+export function rowWait(r: Pick<LibraryRow, 'wait' | 'next_try' | 'hidden'>, off: boolean, today: string, held: boolean)
   : Pick<LibraryRow, 'wait_mark' | 'next_try_text' | 'no_file_text'> {
+  if (r.wait !== null && held) {
+    return { wait_mark: { tone: 'quiet', text: 'Waiting', tip_text: 'Waits for your answer in To-do' }, next_try_text: null,
+      no_file_text: 'To-do asks whether a file of yours is this song. It downloads only if you answer no.' };
+  }
   return { wait_mark: waitMark(r.wait, off, r.next_try, r.hidden, today), next_try_text: nextTryText(r.next_try, today),
     no_file_text: r.wait === null ? null : noFileText(r.wait, r.next_try, off, r.hidden, today) };
 }
@@ -625,8 +646,9 @@ export function headerSubtitle(subtitle: string[], songs: Library['songs'], stri
   if (songs.listed <= songs.with_file) return [...subtitle];
   return subtitle.map((p, i) => (i === 1 ? `${songs.with_file} of ${songs.listed} downloaded` : p));
 }
-export function folderCrates(kind: Library['folder_kind'], below: number): Pick<Library, 'has_subfolders' | 'too_many_text'> {
-  return { has_subfolders: (kind === 'watched' || kind === 'crate') && below > 0,
+export function folderCrates(kind: Library['folder_kind'], below: number, rows: readonly Pick<LibraryRow, 'subfolder'>[])
+  : Pick<Library, 'has_subfolders' | 'too_many_text'> {
+  return { has_subfolders: rows.some((r) => !!r.subfolder),
     too_many_text: kind === 'watched' && below > CRATE_LIMIT ? cratesTooMany(below) : null };
 }
 export function libraryTarget(view: LibraryView, key: string | null, playlists: readonly string[],
@@ -689,12 +711,14 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const viewLine = view === 'playlist' ? s.playlists.find((p) => p.folder === key) : undefined;
   const off = viewLine !== undefined && !viewLine.enabled;
   const today = dateOnly(s.now);
+  const enabledNames = new Set(s.playlists.filter((p) => p.enabled).map((p) => p.folder));
+  const switchedOff = s.playlists.map((p) => p.folder).filter((n) => !enabledNames.has(n));
   type Bare = Omit<LibraryRow, 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'
     | 'wait_mark' | 'next_try_text' | 'no_file_text'>;
   /** the fields that follow from a row's own ones (`t` null: a song with no record yet) */
   const finish = (row: Bare, t: FakeTrack | null): LibraryRow => ({ ...row, in_todo: inTodo(row.track_id, t, asked, s.never),
-    ...rowState(row), ...rowPlace(row.place, view === 'playlist'), ...rowPlaylists(row.playlists),
-    ...rowWait(row, off, today) });
+    ...rowState(row, switchedOff), ...rowPlace(row.place, view === 'playlist'), ...rowPlaylists(row.playlists),
+    ...rowWait(row, off, today, asked.has(row.track_id)) });
   const mk = (t: FakeTrack, over: Partial<Bare> = {}): Entry => ({ t, row: finish({
     ...trackRow(t), sound_checked: !t.unchecked, file_state: pathState(s, t), wait: null, next_try: null, position: null,
     place: placeOf(sites, pathOf(t)!), subfolder: null, playlists: held.get(t.track_id) ?? [], track_link: fakeLink(t),
@@ -744,7 +768,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
           isrc: null, playlists: [line.folder], upgrade: null, rekordbox_check: null, other: null, next_try_days: null,
           rejected_sources: [] };
         const missing: FakeTrack = { ...name, status: 'missing', source: null, cutoff_hz: null, upgrade: null, away: undefined };
-        const notFound = h.t !== null && todoGroup(h.t) === 'not_found';
+        const notFound = h.t !== null && !asked.has(h.key) && todoGroup(h.t) === 'not_found';
         entries.push({ t: null, row: finish({ ...trackRow(missing), rev: null, sound_checked: true, file_state: 'no_file',
           wait: notFound ? 'not_found' : 'waiting', next_try: notFound ? nextTry(h.t!.next_try_days, s.now) : null, position, place: null,
           subfolder: null, playlists: held.get(h.key) ?? [line.folder], track_link: fakeLink(missing), in_missing_files: false,
@@ -786,6 +810,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
     }
   }
 
+  const inner = folderCrates(folderKind, cratesBelow, entries.map((e) => e.row));   // before the search and the filter
   const have = entries.filter((e) => e.row.file_state !== 'no_file');
   const hasAnyFile = have.length > 0 || !!also?.length;   // before the search and the filter narrow them
   const by = byQuality(have.map((e) => e.t!));
@@ -819,7 +844,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const parts = gone ? [] : subtitle(plural(have.length, '1 track', '{n} tracks'));
   return { title, folder, view, key: shownKey, folder_kind: folderKind,
     subtitle: parts, header_subtitle: headerSubtitle(parts, songs, summary.tracks > 0), summary, chips,
-    filters: libraryFilters(chips, filter || 'all'), ...folderCrates(folderKind, cratesBelow), rows, also: alsoRows,
+    filters: libraryFilters(chips, filter || 'all'), ...inner, rows, also: alsoRows,
     also_text: alsoRows?.length ? alsoHint(title, facts.never_read) : null, songs, read_at: readAt, enabled, service,
     empty, ...emptyWords, ...facts, has_any_file: hasAnyFile };
 }

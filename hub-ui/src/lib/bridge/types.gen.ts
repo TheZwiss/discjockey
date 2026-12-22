@@ -1053,7 +1053,10 @@ export type TrackDetail = TrackRow & {
   cutoff_text: string | null;
   /** The song's ISRC, or null. */
   isrc: string | null;
-  /** The playlist folders holding the song, null until the playlists were read. */
+  /**
+   * The playlists whose read holds the song, switched-off ones too, as its Library row names them; null while
+   * none was read.
+   */
   playlists: string[] | null;
   /** How many playlists hold the song; null until the playlists were read. */
   in_playlist_count: number | null;
@@ -2787,8 +2790,8 @@ export type LibraryRow = TrackRow & {
    */
   file_state: LibraryFileState;
   /**
-   * A song without a file: `waiting` (the sync has yet to get it) or `not_found` (the sync found nothing
-   * usable); null for a row with a file.
+   * A song without a file: `waiting` (the sync has yet to get it, or its "Is this the same song?" question is
+   * open) or `not_found` (the sync found nothing usable); null for a row with a file.
    */
   wait: 'waiting' | 'not_found' | null;
   /**
@@ -3071,8 +3074,8 @@ export type Library = {
   /** The filter strip in its order; Fake only when there are fake files or it is the filter asked for. */
   filters: LibraryFilterChip[];
   /**
-   * A watched folder or a crate with folders with music inside it (its Subfolder column), hidden ones
-   * included.
+   * A watched folder or a crate with a row in a folder inside it (its Subfolder column): a hidden crate or a
+   * watched folder inside it counts.
    */
   has_subfolders: boolean;
   /**

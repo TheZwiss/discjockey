@@ -742,8 +742,8 @@ class LibraryRow(TrackRow):
         "that waits as missing, issue 43); a row that is not `here` does not play. `no_file`: a playlist song that "
         "has no file yet.")]
     wait: Annotated[Literal["waiting", "not_found"] | None, F(
-        "A song without a file: `waiting` (the sync has yet to get it) or `not_found` (the sync found nothing "
-        "usable); null for a row with a file.")]
+        "A song without a file: `waiting` (the sync has yet to get it, or its \"Is this the same song?\" question "
+        "is open) or `not_found` (the sync found nothing usable); null for a row with a file.")]
     next_try: Annotated[str | None, F(
         "A `not_found` row: the day the sync looks again (ISO; due on and after it) or `next_sync` (never looked "
         "yet); null on every other row.", shown=False)]
@@ -943,7 +943,8 @@ class Library(TypedDict):
     filters: Annotated[list[LibraryFilterChip], F(
         "The filter strip in its order; Fake only when there are fake files or it is the filter asked for.")]
     has_subfolders: Annotated[bool, F(
-        "A watched folder or a crate with folders with music inside it (its Subfolder column), hidden ones included.",
+        "A watched folder or a crate with a row in a folder inside it (its Subfolder column): a hidden crate or a "
+        "watched folder inside it counts.",
         shown=False)]
     too_many_text: Annotated[str | None, F(
         "A watched folder with more folders with music than the sidebar lists: why it shows as one row, and where to "

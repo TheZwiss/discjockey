@@ -2006,10 +2006,14 @@ def removal_body(files: int, redownload: int, where: str | None) -> str:
 ROW_DIM_TEXT = "Not in any playlist any more"
 
 
-def row_dim_text(off: bool, here: bool) -> str | None:
-    """Why a Library row whose file is here is dimmed: no playlist holds its song any more (`off`). None otherwise: an
-    away row and a song without a file say why in the Quality column."""
-    return ROW_DIM_TEXT if off and here else None
+def row_dim_text(off: bool, here: bool, playlists: int) -> str | None:
+    """Why a Library row whose file is here is dimmed (`off`): its song is in no playlist any more, or only in
+    switched-off ones (`playlists`: how many hold it). None otherwise: an away row and a song without a file say why
+    in the Quality column."""
+    if not (off and here):
+        return None
+    return plural(playlists, "Its playlist is switched off", "Its playlists are switched off") if playlists \
+        else ROW_DIM_TEXT
 
 
 def in_place(place: str | None) -> str | None:
@@ -2146,6 +2150,11 @@ def wait_tip(wait: str, off: bool, next_try: str | None, hidden: bool, today: st
         where = "You hid it from To-do." if hidden else "To-do has other ways to get it."
         return f"Nothing usable found yet{f', {line}' if line else ''}. {where}"
     return SWITCHED_OFF_TIP if off else "Downloads at the next sync"
+
+
+# a song held by "Is this the same song?" (issue 39 phase 6): the tooltip of its "Waiting" and the note of its details
+ASKED_WAIT_TIP = "Waits for your answer in To-do"
+ASKED_NO_FILE_TEXT = "To-do asks whether a file of yours is this song. It downloads only if you answer no."
 
 
 def no_file_text(wait: str, next_try: str | None, off: bool, hidden: bool, today: str) -> str:

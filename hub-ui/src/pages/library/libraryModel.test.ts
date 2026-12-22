@@ -217,7 +217,7 @@ describe('the cells', () => {
 
 const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): LibraryRow => ({ ...r, sound_checked: true, file_state,
   wait: null, next_try: null, next_try_text: null, wait_mark: null, no_file_text: null, position: null, place: null, subfolder: null,
-  playlists: [], in_missing_files: false, track_link: null, removal: null, in_todo: false, ...rowState({ ...r, file_state }), ...rowPlace(null, false), ...rowPlaylists([]) });
+  playlists: [], in_missing_files: false, track_link: null, removal: null, in_todo: false, ...rowState({ ...r, file_state, playlists: [] }, []), ...rowPlace(null, false), ...rowPlaylists([]) });
 
 describe('offTable: the selected track known to be off the table (the details then never stand empty)', () => {
   // the answer's own `folder`/`key` is the engine's spelling; offTable goes by the route param the answer was asked for

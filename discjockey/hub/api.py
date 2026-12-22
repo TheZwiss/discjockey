@@ -1541,6 +1541,7 @@ class HubApi:
         exists = not e.get("path") or (self._paths.root / e["path"]).exists()
         with self._move_log() as conn:
             folders = db.watched_folders(conn) if conn is not None else []
+            records = db.playlist_records(conn) if conn is not None else {}
             groups, files = self._duplicates_of(conn, prep, track_id, e.get("path"))
         lines = pf.load(self._paths.playlists_file).rows
         place_of = views.sites(state, lines, folders).place
@@ -1549,15 +1550,16 @@ class HubApi:
         cover, away = self._cover(self._images(prep)), self._away_by_root(folders)
         held = self._held(state, prep)
         detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(), cover, self._audio, away,
-                                    exists, where, rb, self._auto_upgrade_on(), state, place_of, held)
+                                    exists, where, rb, self._auto_upgrade_on(), state, place_of, held,
+                                    views.song_playlists(track_id, state, lines, records))
         detail["decision"] = views.track_decision(
             track_id, e, views.open_check_item(state, track_id, cover, away, self._paths.root),
             views.duplicate_items(groups, files, state, cover, self._audio, away), detail["upgrade"])
         # what Convert and Rename would do for this file (null: no file, a download, a better version waiting)
         detail["aiff"] = plans.file_answer(self._paths, state, track_id, rb=rb, tags=self._tags) if exists else None
-        duplicate = (detail["decision"] or {}).get("kind") == "duplicate"
-        group = views.own_group(track_id, e, held, {*held, track_id} if duplicate else held, state.get("never") or {},
-                                self._others(prep))
+        # the CDJ group waits for a question or a duplicate group exactly as in `todo`: one set decides both
+        decided = views.decided_songs(state, prep.plan.questions if prep else [], groups, files, (), away, {})
+        group = views.own_group(track_id, e, held, decided, state.get("never") or {}, self._others(prep))
         detail["actions"] = actions.track_actions(detail, group, rb.state, rb.running)
         return {"track": detail}
 

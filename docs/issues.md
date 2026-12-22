@@ -3,6 +3,15 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 54. Until the next sync, Library playlist rows don't know the songs the last read linked (found by issue 39 phase 6, fix part E1a, 2026-12-22)
+
+A read links a new playlist's track to a song you already have (by ISRC, or a Qobuz id) by adding an alias in the plan
+only (`prep.state`); the records get it with the next sync. `views.library` takes those planned aliases for `track_link`
+alone: its `_resolver(state)` (playlist rows, the Playlists column, the sidebar's counts) and `views.song_playlists`
+(the details) know only the stored ones. So the new playlist's view lists the track as a row of its own, "Waiting ·
+Downloads at the next sync", although the sync only links it, and the song's other rows don't name that playlist. Fix
+direction: one resolver over the stored and the planned aliases for every answer that reads the playlists' records.
+
 ## 53. A context menu opened with the mouse doesn't take the arrow keys (found by issue 51's fix round F2, 2026-12-09)
 
 `hub-ui/src/lib/components/ContextMenu.svelte`: only a menu opened from the keyboard (`focusFirst`) moves focus into
