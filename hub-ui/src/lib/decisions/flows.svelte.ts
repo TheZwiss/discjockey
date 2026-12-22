@@ -2,7 +2,7 @@
 // choice does the same thing on both pages (mockup todo-decisions). One flow per details panel: its cards (the choice,
 // disabled while a job runs) and its foot (the buttons) read the same flow. Every action is a write job through
 // runJob (its toast on a refusal); the finished job bumps filesVersion, and each page re-fetches what it shows.
-import { api, rekordboxStatus, runJob, type JobOutcome } from '$lib/bridge/client';
+import { api, CRASHED, rekordboxStatus, runJob, type JobOutcome } from '$lib/bridge/client';
 import { onEvent } from '$lib/bridge/events';
 import { waitForJob } from '$lib/stores/jobs';
 import type {
@@ -14,7 +14,7 @@ import { aiffProblem } from './aiffModel';
 import { scopeKey } from './aiffBatchModel';
 import { confirm, confirmOptions } from '$lib/components/confirm';
 import { toasts } from '$lib/stores/toasts';
-import { problemCopy, successCopy } from '$lib/copy';
+import { successCopy } from '$lib/copy';
 import {
   batchEnd, canTryAgain, discardConfirm, endRows, isOwnCheck, progressRows, runRow, undoAsk, undoManyConfirm, undoProblem, undoneToast,
   type BatchEnd,
@@ -270,7 +270,7 @@ export class MissingFlow {
     const keep = this.previews;
     this.previews = { ids, download_again: keep?.download_again ?? null, dont_want: keep?.dont_want ?? null, phase: 'loading', message: '' };
     const ask = async (action: MissingAction) => {
-      try { return await api.missing_files_preview(ids, action); } catch { return { ok: false as const, kind: 'crashed' as const, message: '' }; }
+      try { return await api.missing_files_preview(ids, action); } catch { return { ...CRASHED, message: '' }; }
     };
     const [d, r] = await Promise.all([ask('download_again'), ask('dont_want')]);
     if (!this.#reads.isLatest(ticket)) return;
@@ -278,7 +278,7 @@ export class MissingFlow {
     const bad = d.ok ? r : d;
     // no stale buttons: the engine's message shows in the Hint instead
     this.previews = { ids, download_again: null, dont_want: null, phase: 'error',
-      message: (!bad.ok && bad.message) || problemCopy(!bad.ok ? bad.kind : 'crashed').title };
+      message: bad.ok ? '' : bad.message || bad.said.title_text };
   }
   /** `panel`: pressed in the selection panel (the end stays there), else the words are a toast. */
   async downloadAgain(ids: string[], opts: { panel?: boolean } = {}): Promise<void> {
@@ -297,8 +297,8 @@ export class MissingFlow {
    *  engine's words come as a toast). */
   async #question(ids: string[]): Promise<MissingConfirm | null> {
     let r: Awaited<ReturnType<typeof api.missing_files_preview>>;
-    try { r = await api.missing_files_preview(ids, 'dont_want'); } catch { r = { ok: false, kind: 'crashed', message: '' }; }
-    if (!r.ok) { toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined }); return null; }
+    try { r = await api.missing_files_preview(ids, 'dont_want'); } catch { r = { ...CRASHED, message: '' }; }
+    if (!r.ok) { toasts.problem(r); return null; }
     if (!r.confirm) nothingToRun(r);
     return r.confirm;
   }
@@ -313,12 +313,12 @@ export class MissingFlow {
     const result = out.result ?? null;
     // refused before it started (busy, console, a sync running): nothing ran, a toast says why
     if (!out.ok && out.job_id === null) {
-      toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: out.message || undefined });
+      toasts.problem(out);
       return;
     }
     if (panel) {
       this.ended = missingEnd(result, this.#name);
-      if (!this.ended && !out.ok) toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: out.message || undefined });
+      if (!this.ended && !out.ok) toasts.problem(out);
       return;
     }
     jobToast(out);   // the details' button: the words as a toast
@@ -333,7 +333,7 @@ function jobToast(out: JobOutcome<EndedResult>): void {
   const words = result?.words || (out.ok ? '' : out.message);
   if (out.ok) { if (words) toasts.show({ tone: 'success', title: words }); return; }
   const why = result?.results.find((r) => r.state === 'skipped')?.words;
-  toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: why || words || undefined });
+  toasts.show({ tone: 'problem', title: out.said.title_text, body: why || words || undefined });
 }
 
 /** A dry run with no question (every picked song would be skipped): the engine's line is the toast, and for one song
@@ -353,8 +353,8 @@ export class TrashFlow {
     this.busy = true;
     try {
       let p: Awaited<ReturnType<typeof api.move_to_trash_preview>>;
-      try { p = await api.move_to_trash_preview(keys); } catch { p = { ok: false, kind: 'crashed', message: '' }; }
-      if (!p.ok) { toasts.show({ tone: 'problem', title: problemCopy(p.kind).title, body: p.message || undefined }); return; }
+      try { p = await api.move_to_trash_preview(keys); } catch { p = { ...CRASHED, message: '' }; }
+      if (!p.ok) { toasts.problem(p); return; }
       if (!p.confirm) { nothingToRun(p); return; }
       if (!(await confirm(confirmOptions(p.confirm)))) return;
       jobToast(await runJob<TrashResult>(api.move_to_trash(keys), { quiet: true, success: false }));
@@ -488,7 +488,7 @@ export class UpgradeBatchFlow {
     const fin = await waitForJob(job_id);
     const mode = this.view?.mode ?? 'swap';
     this.#end(mode, fin.ok ? { ok: true, job_id, result: fin.result as AiffBatchResult }
-      : { ok: false, job_id, kind: fin.problem ?? 'crashed', message: fin.message, result: (fin.result ?? null) as AiffBatchResult | null }, null);
+      : { ok: false, job_id, kind: fin.problem ?? 'crashed', message: fin.message, said: fin.said, result: (fin.result ?? null) as AiffBatchResult | null }, null);
   }
   #end(mode: BatchMode, out: JobOutcome<AiffBatchResult>, again: (() => void) | null): void {
     this.#off?.();
@@ -497,7 +497,7 @@ export class UpgradeBatchFlow {
     // refused before it started (busy, console, a sync running): nothing ran, the decision stays and a toast says why
     if (!out.ok && out.job_id === null) {
       this.view = null;
-      toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: out.message || undefined });
+      toasts.problem(out);
       return;
     }
     const v = this.view;
@@ -561,14 +561,14 @@ export class AiffBatchFlow {
     try {
       r = await api.aiff_plan(scope);
     } catch {
-      r = { ok: false, kind: 'crashed', message: '' };
+      r = { ...CRASHED, message: '' };
     }
     if (!this.#reads.isLatest(ticket)) return;
     if (r.ok) {
       this.know([...r.plan.items, ...r.plan.skipped].map((i): [string, string] => [i.track, i.name]));
       this.read = { key, phase: 'ready', plan: r.plan, message: '' };
     } else {
-      this.read = { key, phase: 'error', plan: keep, message: r.message || problemCopy(r.kind).title };
+      this.read = { key, phase: 'error', plan: keep, message: r.message || r.said.title_text };
     }
   }
 
@@ -628,7 +628,7 @@ export class AiffBatchFlow {
   async #follow(job_id: string): Promise<void> {
     const fin = await waitForJob(job_id);
     this.#end(fin.ok ? { ok: true, job_id, result: fin.result as AiffBatchResult }
-      : { ok: false, job_id, kind: fin.problem ?? 'crashed', message: fin.message, result: (fin.result ?? null) as AiffBatchResult | null }, null);
+      : { ok: false, job_id, kind: fin.problem ?? 'crashed', message: fin.message, said: fin.said, result: (fin.result ?? null) as AiffBatchResult | null }, null);
   }
   #end(out: JobOutcome<AiffBatchResult>, again: (() => void) | null): void {
     this.#off?.();
@@ -638,7 +638,7 @@ export class AiffBatchFlow {
     // refused before it started (busy, console, a sync running): nothing ran, the plan stays and a toast says why
     if (!out.ok && out.job_id === null) {
       this.view = null;
-      toasts.show({ tone: 'problem', title: problemCopy(out.kind).title, body: out.message || undefined });
+      toasts.problem(out);
       return;
     }
     const v = this.view;

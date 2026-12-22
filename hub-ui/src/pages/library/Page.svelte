@@ -46,7 +46,6 @@
   import { player } from '$lib/stores/player';
   import { listen } from '$lib/listen';
   import { toasts } from '$lib/stores/toasts';
-  import { problemCopy } from '$lib/copy';
   import { getPref, setPref } from '$lib/prefs';
   import { go, keyTarget, libraryHref, libraryTarget, respellLibrary, settingsFolderHref, targetKey } from '$lib/router';
   import { markReady } from '$lib/ready';
@@ -330,7 +329,7 @@
   }
   async function finder(id: string) {
     const r = await api.show_in_finder(id, 'current');
-    if (!r.ok) toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+    if (!r.ok) toasts.problem(r);
   }
   function todo(id: string) {
     void go(todoHref(id));

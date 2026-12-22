@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BatchResult, RenameOffer, SavePlaylistsResult, TidyRow, UndoPreview, UndoRow } from '$lib/bridge/types';
 import { CASES } from '$lib/bridge/fake/parityCases';
+import { failed } from '$lib/bridge/fake/problemWords';
 import {
   carryOver, confirmLabel, folderRows, groupState, initialQuestion, initialTicks, itemOfFolder, itemOfRow, movesOf, notMovedText,
   folderParts, offerDetail, problemToTell, saveFileCount, saveFiles, saveHeadline, saveItems, saveMoving, tickedRows,
@@ -190,14 +191,16 @@ describe('what the moving step lists', () => {
 });
 
 describe('problemToTell', () => {
+  const bad = (kind: Parameters<typeof failed>[0], message: string) => ({ ...failed(kind, message), job_id: 'job:00000001' });
   it('tells every failed job, also one that still carries a result', () => {
-    expect(problemToTell({ ok: false, kind: 'crashed', message: 'The disk is gone' }))
-      .toEqual({ kind: 'crashed', message: 'The disk is gone' });
-    expect(problemToTell({ ok: false, kind: 'busy', message: '' })).toEqual({ kind: 'busy', message: '' });
+    const crashed = { ...bad('crashed', 'The disk is gone'), result: null };
+    expect(problemToTell(crashed)).toBe(crashed);
+    const busy = bad('busy', '');
+    expect(problemToTell(busy)).toBe(busy);
   });
   it('says nothing after a Stop the user pressed, or after a success', () => {
-    expect(problemToTell({ ok: false, kind: 'stopped', message: 'Stopped.' })).toBeNull();
-    expect(problemToTell({ ok: true })).toBeNull();
+    expect(problemToTell(bad('stopped', 'Stopped.'))).toBeNull();
+    expect(problemToTell({ ok: true, job_id: 'job:00000001', result: null })).toBeNull();
   });
 });
 

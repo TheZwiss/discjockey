@@ -9,7 +9,7 @@ import type { AiffBatchResult, DuplicateItem, JobSnap, Todo, TodoItem } from '..
 import { answerConfirm, confirmRequest } from '../components/confirm';
 import { _resetJobs, waitForJob } from '../stores/jobs';
 import { toasts } from '../stores/toasts';
-import { problemCopy } from '../copy';
+import { failed, problemTitle } from '../bridge/fake/problemWords';
 import { artistTitle } from '../format';
 import { AiffBatchFlow, AiffFlow, ChecksFlow, DuplicateFlow, MissingFlow, RemovalFlow, TrashFlow, UpgradeBatchFlow, UpgradeFlow } from './flows.svelte';
 import { missingSet } from '../bridge/fake/missingFiles';
@@ -611,7 +611,7 @@ describe('the writes send the rev of the row they act on', () => {
     const spy = vi.spyOn(api, 'upgrade');
     await new UpgradeFlow().upgrade(a.track_id, 'swap', a.rev);
     expect(spy.mock.lastCall).toEqual([[a.track_id], 'same_track', null, a.rev]);
-    spy.mockResolvedValue({ ok: false, kind: 'refused', message: 'Not now.' } as never);  // the batch flow's own run is not under test
+    spy.mockResolvedValue(failed('refused', 'Not now.'));  // the batch flow's own run is not under test
     await new UpgradeBatchFlow().start('swap', [b], false, name);
     expect(spy.mock.lastCall).toEqual([[b.track_id], 'same_track', null, b.rev]);
     await new UpgradeBatchFlow().start('swap', [a, b], false, name);
@@ -752,7 +752,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     await flow.read([ids.plain, ids.parked]);
     expect(flow.previews).toMatchObject({ phase: 'ready', ids: [ids.plain, ids.parked] });
     expect(flow.previews!.download_again).not.toBeNull();
-    vi.spyOn(f, 'missing_files_preview').mockResolvedValue({ ok: false, kind: 'crashed', message: 'It broke.' } as any);
+    vi.spyOn(f, 'missing_files_preview').mockResolvedValue(failed('crashed', 'It broke.'));
     await flow.read([ids.plain]);
     expect(flow.previews).toMatchObject({ phase: 'error', ids: [ids.plain], download_again: null, dont_want: null, message: 'It broke.' });
   });
@@ -762,7 +762,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     const flow = new MissingFlow();
     await flow.downloadAgain([ids.plain, ids.parked], { panel: true });
     expect(flow.ended).not.toBeNull();
-    vi.spyOn(f, 'missing_files').mockResolvedValue({ ok: false, kind: 'busy', message: 'Another job is running.' } as any);
+    vi.spyOn(f, 'missing_files').mockResolvedValue(failed('busy', 'Another job is running.'));
     await flow.downloadAgain([ids.twice, ids.never], { panel: true });
     expect(flow.ended).toBeNull();
     expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', body: 'Another job is running.' });
@@ -772,7 +772,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     const { ids } = env();
     vi.spyOn(api, 'missing_files_preview').mockRejectedValueOnce(new Error('boom'));
     await new MissingFlow().dontWant([ids.own]);
-    expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', title: problemCopy('crashed').title });
+    expect(get(toasts).at(-1)).toMatchObject({ tone: 'problem', title: problemTitle('crashed', null) });
     expect(get(confirmRequest)).toBeNull();
   });
 
@@ -886,13 +886,13 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     const { here } = env();
     const flow = new TrashFlow();
     const asked = vi.spyOn(api, 'move_to_trash_preview');
-    asked.mockResolvedValueOnce({ ok: false, kind: 'busy', message: 'Wait.' } as never);
+    asked.mockResolvedValueOnce(failed('busy', 'Wait.'));
     await flow.run([here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('busy').title, body: 'Wait.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null), body: 'Wait.' }]);
     toasts.clear();
     asked.mockRejectedValueOnce(new Error('boom'));
     await flow.run([here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('crashed').title }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('crashed', null) }]);
     expect(flow.busy).toBe(false);
     toasts.clear();
     yes();
@@ -905,10 +905,10 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
 
   it('the job refused before it starts: a problem toast with the engine\'s message, nothing moved', async () => {
     const { here, s } = env();
-    vi.spyOn(api, 'move_to_trash').mockResolvedValueOnce({ ok: false, kind: 'busy', message: 'Another change is running.' } as never);
+    vi.spyOn(api, 'move_to_trash').mockResolvedValueOnce(failed('busy', 'Another change is running.'));
     yes();
     await new TrashFlow().run([here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('busy').title, body: 'Another change is running.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null), body: 'Another change is running.' }]);
     expect(s.tracks.some((t: any) => t.track_id === here[0])).toBe(true);
   });
 
@@ -954,9 +954,9 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     await flow.run('never', [here[0]]);   // a song the sync plan does not hold: the engine refuses with its words
     expect(get(toasts)).toMatchObject([{ tone: 'problem', body: 'This track is not in the sync plan any more.' }]);
     toasts.clear();
-    never.mockResolvedValueOnce({ ok: false, kind: 'busy', message: 'Wait.' } as never);
+    never.mockResolvedValueOnce(failed('busy', 'Wait.'));
     await flow.run('never', [here[0]]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemCopy('busy').title, body: 'Wait.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null), body: 'Wait.' }]);
     expect(flow.busy).toBe(false);
   });
 });

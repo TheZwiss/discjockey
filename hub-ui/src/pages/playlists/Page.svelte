@@ -18,7 +18,6 @@
   import type { AddedPlaylist, PlaylistLine, Playlists, ProblemKind, SaveFiles, SavePlaylistsResult } from '$lib/bridge/types';
   import { dataVersion } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
-  import { problemCopy, detailLine } from '$lib/copy';
   import { go, setLeaveGuard } from '$lib/router';
   import { markReady } from '$lib/ready';
   import Row from './Row.svelte';
@@ -106,7 +105,7 @@
     if (!out.ok && out.kind === 'changed') { changedElsewhere = out.message; return; }
     // the job ran quiet (the moves panel follows it): a failure is told here, also one that still moved something
     const bad = problemToTell(out);
-    if (bad) toasts.show({ tone: 'problem', title: problemCopy(bad.kind).title, body: bad.message || undefined });
+    if (bad) toasts.problem(bad);
     // saved even when it ended early (a Stop after the file was written): the panel shows what moved
     if (out.ok || out.result) await load(true);
   }
@@ -184,7 +183,7 @@
   {#if changedElsewhere}
     <Surface kind="card" tone="problem" label="playlists.txt was changed elsewhere." data-test="changed-elsewhere">
       {#snippet header()}<Button size="sm" onclick={reload} data-test="reload">Reload</Button>{/snippet}
-      <Hint text={detailLine(changedElsewhere, 'Load it again before saving.')} />
+      <Hint text={changedElsewhere} />
     </Surface>
   {/if}
 

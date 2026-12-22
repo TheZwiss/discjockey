@@ -1,7 +1,7 @@
 // The only bridge to Python. Only this file touches window.pywebview (plan 64.4).
 import type {
   AddedPlaylist, Empty, Opened, Stopped, Runs, RunAnswer, SpectrumAnswer, AppUpdate, Candidate, Candidates, ChangePreview, Dashboard, Fail, JobEvents, JobStart, JobStatus, Library,
-  Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, Res,
+  Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, ProblemWords, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
   RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesSaved, FavouritesEdited, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
@@ -10,7 +10,7 @@ import type {
 import { CONTRACT_METHODS } from './contract';
 import { waitForJob } from '../stores/jobs';
 import { toasts } from '../stores/toasts';
-import { CRASHED_MESSAGE, RECOVERED_TITLE, problemCopy, successCopy } from '../copy';
+import { CRASHED_MESSAGE, RECOVERED_TITLE, WINDOW_CRASH, successCopy } from '../copy';
 
 export interface Bridge {
   // read, any time
@@ -183,7 +183,8 @@ declare global {
   interface Window { pywebview?: { api?: Partial<Record<string, (...args: unknown[]) => Promise<unknown>>> } }
 }
 
-const CRASHED: Fail = { ok: false, kind: 'crashed', message: CRASHED_MESSAGE };
+/** The answer when the bridge call itself threw or answered nonsense. */
+export const CRASHED: Fail = { ok: false, kind: 'crashed', message: CRASHED_MESSAGE, said: WINDOW_CRASH };
 
 let ready: Promise<void> | null = null;
 /** Resolves when window.pywebview.api exists (pywebview injects it after load and fires 'pywebviewready'). */
@@ -229,9 +230,10 @@ async function call(method: string, args: unknown[]): Promise<unknown> {
       devWarn(`bridge ${method}: unexpected answer`);
       return CRASHED;
     }
-    const f = r as { ok: boolean; kind?: unknown };
+    const f = r as { ok: boolean; kind?: unknown; said?: unknown };
     if (!f.ok && f.kind === 'no_library') noLibraryHandlers.forEach((fn) => fn());
-    return r;
+    // a `bad_args` comes without words: the window sent something wrong, which is a crash of its own
+    return !f.ok && !f.said ? { ...f, said: WINDOW_CRASH } : r;
   } catch (err) {
     devWarn(`bridge ${method} failed`, err);
     return CRASHED;
@@ -263,11 +265,7 @@ export type JobOutcome<R> =
   /** `message`: the engine's own line for a job that ends well (a duplicate's "Moved 2 files to Superseded/."), "" for most */
   | { ok: true; job_id: string; result: R; message?: string }
   /** `result`: what a job that ended with a problem still carries (a stopped move batch: the moves it made), else null */
-  | { ok: false; job_id: string | null; kind: ProblemKind; message: string; result?: R | null };
-
-function problemToast(kind: ProblemKind, message: string): void {
-  toasts.show({ tone: 'problem', title: problemCopy(kind).title, body: message || undefined });
-}
+  | { ok: false; job_id: string | null; kind: ProblemKind; message: string; said: ProblemWords; result?: R | null };
 
 /**
  * Starts a write job and waits for its JobFinished. An immediate refusal resolves at once with job_id null.
@@ -283,9 +281,9 @@ export async function runJob<R = unknown>(start: Promise<JobStart>,
     started = CRASHED;
   }
   if (!started || started.ok !== true) {
-    const f = (started as Fail) ?? CRASHED;
-    if (!opts.quiet) problemToast(f.kind, f.message);
-    return { ok: false, job_id: null, kind: f.kind, message: f.message };
+    const f = (started as Fail | undefined) ?? CRASHED;
+    if (!opts.quiet) toasts.problem(f);
+    return { ok: false, job_id: null, kind: f.kind, message: f.message, said: f.said };
   }
   const job_id = started.job_id;
   const fin = await waitForJob(job_id);
@@ -295,8 +293,8 @@ export async function runJob<R = unknown>(start: Promise<JobStart>,
   }
   if (!fin.ok) {
     const kind = (fin.problem ?? 'crashed') as ProblemKind;
-    if (!opts.quiet) problemToast(kind, fin.message);
-    return { ok: false, job_id, kind, message: fin.message, result: (fin.result ?? null) as R | null };
+    if (!opts.quiet) toasts.problem(fin);
+    return { ok: false, job_id, kind, message: fin.message, said: fin.said, result: (fin.result ?? null) as R | null };
   }
   if (opts.success !== false) {
     const text = typeof opts.success === 'string' ? opts.success : successCopy(fin.kind);

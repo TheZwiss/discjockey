@@ -30,7 +30,6 @@
   import type { BatchResult, ProblemKind, TidyPreview, UndoPreview } from '$lib/bridge/types';
   import type { MoveOutcome } from '$lib/bridge/events';
   import { noun } from '$lib/format';
-  import { problemCopy } from '$lib/copy';
   import { choiceKey, countLine, isOld } from '$lib/countLine';
   import { toasts } from '$lib/stores/toasts';
   import TidyList from './TidyList.svelte';
@@ -96,13 +95,10 @@
     step = { s: 'moving', title, items, back, done: 0, total: items.length, outcomes: [] };
     onbusy(true);
   }
-  function problem(kind: ProblemKind, message: string) {
-    toasts.show({ tone: 'problem', title: problemCopy(kind).title, body: message || undefined });
-  }
   /** A job that ran quiet: a failure is told in a toast, except a Stop the user pressed. */
-  function tell(out: { ok: boolean; kind?: ProblemKind; message?: string }) {
+  function tell<R>(out: JobOutcome<R>) {
     const bad = problemToTell(out);
-    if (bad) problem(bad.kind, bad.message);
+    if (bad) toasts.problem(bad);
   }
 
   async function moveTicked(preview: TidyPreview, ticks: Ticks) {
@@ -133,7 +129,7 @@
   async function stop() {
     stopping = true;
     const r = await api.stop();
-    if (!r.ok) { stopping = false; problem(r.kind, r.message); }
+    if (!r.ok) { stopping = false; toasts.problem(r); }
   }
 
   function undoResult(r: MoveResult) {
@@ -150,7 +146,7 @@
     const r = moves.length ? await api.tidy_preview(moves) : null;
     if (!isCurrent()) return;
     if (r && !r.ok) {
-      if (line.failed()) problem(r.kind, r.message);
+      if (line.failed()) toasts.problem(r);
       return;
     }
     line.answered();

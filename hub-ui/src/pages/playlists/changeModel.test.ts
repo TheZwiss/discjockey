@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AddedPlaylist, PlaylistLine, Playlists } from '$lib/bridge/types';
+import { failed } from '$lib/bridge/fake/problemWords';
 import {
   addRow, draftFrom, dropIndex, isDirty, lines, loadedFrom, moveBy, priorities,
   remove, rename, reorder, shiftFor, toggle, undo, panelFor, folderChanges, shownFolders, changeText, listSummary,
@@ -204,11 +205,11 @@ describe('panelFor', () => {
     expect(panelFor(true, { loading: true, answer: bad })).toMatchObject({ view: 'problem', dim: true, saveAllowed: false });
   });
   it('sync_running → the "after the sync" view, Save not blocked by the panel', () => {
-    const a: PreviewAnswer = { ok: false, kind: 'sync_running', message: 'Not while a sync runs.' };
+    const a: PreviewAnswer = failed('sync_running', 'Not while a sync runs.');
     expect(panelFor(true, ready(a))).toMatchObject({ view: 'sync_running', saveAllowed: true });
   });
   it('other failures → failed with the message', () => {
-    const a: PreviewAnswer = { ok: false, kind: 'offline', message: 'No internet connection.' };
+    const a: PreviewAnswer = failed('offline', 'No internet connection.');
     expect(panelFor(true, ready(a))).toMatchObject({ view: 'failed', fail: a, saveAllowed: true });
   });
 });

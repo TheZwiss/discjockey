@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { createFakeBridge } from '../bridge/fake/bridge';
+import { failed } from '../bridge/fake/problemWords';
 import { _resetBridge, installBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
 import { _resetJobs } from './jobs';
@@ -70,7 +71,7 @@ describe('the Sync scope store', () => {
 
   it('a refused job shows its problem and the scope is read again', async () => {
     const f = await start();
-    vi.spyOn(f, 'set_sync_scope').mockResolvedValue({ ok: false, kind: 'refused', message: 'That is not a playlist.' });
+    vi.spyOn(f, 'set_sync_scope').mockResolvedValue(failed('refused', 'That is not a playlist.'));
     const shown: string[] = [];
     const stop = toasts.subscribe((list) => { shown.push(...list.map((t) => t.body ?? '')); });
     syncScope.update((s) => toggleScope(s, 'off', BOUNCE));

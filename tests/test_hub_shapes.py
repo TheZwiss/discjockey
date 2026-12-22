@@ -1053,7 +1053,8 @@ def test_types_ts_declares_only_the_hand_helpers():
 
     text = (BRIDGE_DIR / "types.ts").read_text(encoding="utf-8")
     declared = re.findall(r"^export (?:type|const|function) (\w+)", text, re.M)
-    assert sorted(declared) == sorted(["Res", "JobStart", "NOT_IN_PLAYLIST", "isBatch", "isQuestion", "isDuplicate"])
+    # `Fail` narrows the generated one: in the window every failure carries its words (`said`)
+    assert sorted(declared) == sorted(["Res", "JobStart", "Fail", "NOT_IN_PLAYLIST", "isBatch", "isQuestion", "isDuplicate"])
 
 
 def test_client_ts_has_no_inline_answer_type_but_the_window_only_method():

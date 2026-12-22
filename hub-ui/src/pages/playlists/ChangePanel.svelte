@@ -22,7 +22,7 @@
   import type { MoveBatches, PlaylistLine, PlaylistTrack, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
   import { dataVersion, networkReadsAllowed } from '$lib/stores/hub';
   import { artistTitle, noun, signed } from '$lib/format';
-  import { problemCopy } from '$lib/copy';
+  import { saidByWindow } from '$lib/copy';
   import { choiceKey, countLine, isOld } from '$lib/countLine';
   import { PREVIEW_DEBOUNCE_MS, previewRequests } from '$lib/previewRequests';
   import { toasts } from '$lib/stores/toasts';
@@ -75,7 +75,8 @@
     if (!dirty) { req.cancel(); line.cancel(); preview = NO_PREVIEW; counted = null; return; }
     if (!$networkReadsAllowed) {
       req.cancel();
-      preview = { loading: false, answer: { ok: false, kind: 'sync_running', message: PREVIEW_AFTER_SYNC } };
+      preview = { loading: false, answer: { ok: false, kind: 'sync_running', message: PREVIEW_AFTER_SYNC,
+        said: saidByWindow(PREVIEW_AFTER_SYNC) } };
       return;
     }
     const id = req.next();   // planned now, so an answer to older lines no longer counts
@@ -118,7 +119,7 @@
     const r = await api.preview_playlist_change(lines, null, false, files);
     if (!isCurrent()) return;
     if (!r.ok) {
-      if (line.failed()) toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+      if (line.failed()) toasts.problem(r);
       return;
     }
     line.answered();

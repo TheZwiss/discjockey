@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AiffBatchResult, ItemResult, RekordboxStatus, TrackAiff } from '$lib/bridge/types';
 import type { JobOutcome } from '$lib/bridge/client';
+import { failed } from '$lib/bridge/fake/problemWords';
 import {
   AIFF_LINE, CONVERT_LABEL, LOSSY_NOTE, REKORDBOX_OPEN_WORDS, RENAME_LABEL, aiffAction, aiffBlocked, aiffLabel, aiffNotes, aiffOutcomes,
   aiffProblem, aiffRows, aiffShown, aiffVariant,
@@ -170,9 +171,9 @@ describe('a job that did not take the track', () => {
     results: results.map((r) => ({ track: 'own:1', action: 'convert', state: 'skipped', reason: null, message: null, path: null,
       rekordbox: null, ...r })) } });
   it('a refusal says its own words; rekordbox open has design §8\'s as a fallback', () => {
-    expect(aiffProblem({ ok: false, job_id: 'job:00000003', kind: 'refused', message: 'Nothing here can be changed.' })).toBe('Nothing here can be changed.');
-    expect(aiffProblem({ ok: false, job_id: 'job:00000003', kind: 'rekordbox_open', message: '' })).toBe(REKORDBOX_OPEN_WORDS);
-    expect(aiffProblem({ ok: false, job_id: null, kind: 'busy', message: '' })).toBe("That didn't work.");
+    expect(aiffProblem({ ...failed('refused', 'Nothing here can be changed.'), job_id: 'job:00000003' })).toBe('Nothing here can be changed.');
+    expect(aiffProblem({ ...failed('rekordbox_open', ''), job_id: 'job:00000003' })).toBe(REKORDBOX_OPEN_WORDS);
+    expect(aiffProblem({ ...failed('busy', ''), job_id: null })).toBe("That didn't work.");
   });
   it('a skipped or failed track says why; a track that went says nothing', () => {
     expect(aiffProblem(done([{ message: 'Analyse the track again in rekordbox.' }]))).toBe('Analyse the track again in rekordbox.');

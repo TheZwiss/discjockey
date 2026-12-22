@@ -7,11 +7,10 @@
   // The Client ID stays in its SecretField until Connect sends it (takeSecret); the page keeps only the live check.
   import { onDestroy } from 'svelte';
   import { api, runJob } from '$lib/bridge/client';
-  import type { SetupStatus, SetupTools } from '$lib/bridge/types';
+  import type { ProblemWords, SetupStatus, SetupTools } from '$lib/bridge/types';
   import {
     Button, CopyCode, ExternalLink, Hint, NoteCard, NumberedSteps, SecretField, Spinner, StatusMark, Surface, WriteButton,
   } from '$lib/components';
-  import { problemCopy, detailLine } from '$lib/copy';
   import { CLIENT_ID_BAD, checkClientId, needsClientId, stepRow, takeSecret, type ClientIdCheck } from './setupModel';
 
   let { status, tools, onchanged, busy = $bindable(false) }: {
@@ -24,8 +23,8 @@
   let idCheck = $state<ClientIdCheck>('empty');
   let idEl = $state<HTMLInputElement | HTMLTextAreaElement>();
   let otherId = $state(false);
-  let failTitle = $state('');
-  let failMessage = $state('');
+  /** the words of what failed, while `phase` is 'failed' */
+  let failure = $state<ProblemWords | null>(null);
   let fieldError = $state<string | null>(null);
   let alive = true;
   onDestroy(() => { alive = false; });
@@ -59,8 +58,7 @@
     if (!alive) return;
     if (r.ok) { phase = 'form'; return; }
     if (r.kind === 'stopped') { phase = 'cancelled'; return; }
-    failTitle = r.kind === 'login_failed' ? "The Spotify login didn't work." : problemCopy(r.kind).title;
-    failMessage = r.message;
+    failure = r.said;
     phase = 'failed';
   }
   async function skip() {
@@ -70,11 +68,9 @@
     skipping = false;
     onchanged();
     if (!alive || r.ok) return;
-    failTitle = problemCopy(r.kind).title;
-    failMessage = r.message;
+    failure = r.said;
     phase = 'failed';
   }
-  const failDetail = $derived(detailLine(failMessage, failTitle));
 </script>
 
 <Surface kind="card" label="Spotify" summary="Discjockey only reads your playlists; it never changes them."
@@ -110,8 +106,8 @@
     </div>
   {/if}
 
-  {#if phase === 'failed'}
-    <NoteCard tone="problem" title={failTitle} data-test="spotify-failed">{#if failDetail}{failDetail}{/if}</NoteCard>
+  {#if phase === 'failed' && failure}
+    <NoteCard tone="problem" title={failure.title_text} data-test="spotify-failed">{#if failure.detail_text}{failure.detail_text}{/if}</NoteCard>
   {/if}
 
   <div class="actions">

@@ -1238,7 +1238,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         setTimeout(() => {
           if (savePending === wait) savePending = null;
           if (loaded_version !== null && loaded_version !== versionHash()) {
-            return finish(false, null, 'changed', 'playlists.txt was changed elsewhere. Load it again before saving.');
+            // the engine's sentence (playlists_file.CHANGED_ELSEWHERE)
+            return finish(false, null, 'changed', 'playlists.txt was changed elsewhere (by hand or by the console). Reload the page and try again.');
           }
           // as the engine: a key of `files` left out is every one the question offers (asked on the list as it is now)
           const choice = asked && filledFiles(asked, () => changePreview(lines));

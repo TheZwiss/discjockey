@@ -11,7 +11,7 @@
   import { Banner, Button, PageHeader, ProblemCard, Skeleton, StepStrip, WatchedFoldersFlow } from '$lib/components';
   import { ColumnFrame } from '$lib/frames';
   import { dataVersion, hub } from '$lib/stores/hub';
-  import { BANNER, consoleBanner } from '$lib/copy';
+  import { BANNER } from '$lib/copy';
   import { go } from '$lib/router';
   import { markReady } from '$lib/ready';
   import StepDownloads from './StepDownloads.svelte';
@@ -118,7 +118,7 @@
     <StepStrip steps={strip} onpick={pickStep} label="Setup steps" test="setup-steps" />
   {/if}
   {#if $hub.console}
-    <Banner tone="warn" text={consoleBanner($hub.console.text, BANNER.console_tail_setup)} />
+    <Banner tone="warn" text="{$hub.console.sentence_text} {BANNER.console_tail_setup}" />
   {/if}
   <div class="step" data-test="setup-step" data-step={step}>
     <!-- a failed read says so (Retry) beside the last good status, whose rows would otherwise go stale unnoticed -->

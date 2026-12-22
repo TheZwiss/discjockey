@@ -6,6 +6,7 @@
 // recorded answers and events alone, so nothing a real page shows passes because of this log.
 import { folderCheckLine as folderCheckLine0, folderTexts as folderTexts0, importView as importView0 } from '../bridge/fake/importWords';
 import { signInOffer as signInOffer0, withOffers as withOffers0, withWords as withWords0 } from '../bridge/fake/accountWords';
+import { readWords as readWords0 } from '../bridge/fake/problemWords';
 
 declare global {
   interface Window { __fakeBuilt?: unknown[] }
@@ -25,6 +26,7 @@ export const withWords = logged(withWords0);
 export const folderCheckLine = logged(folderCheckLine0);
 export const folderTexts = logged(folderTexts0);
 export const importView = logged(importView0);
+export const readWords = logged(readWords0);
 
 export type { DownloadsFacts } from '../bridge/fake/accountWords';
 export type { FolderFacts, UnreadableFacts } from '../bridge/fake/importWords';

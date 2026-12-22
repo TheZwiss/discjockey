@@ -19,7 +19,6 @@
   import { latestOnly } from '$lib/latest';
   import { sayInBody } from '$lib/stores/shell';
   import { artistTitle, plural } from '$lib/format';
-  import { sentence } from '$lib/copy';
   import { planCounts as publishedCounts, syncScope } from '$lib/stores/syncScope';
   import { carryTicks } from './selection';
   import {
@@ -115,7 +114,7 @@
   // states have no Start, so the console banner stays there (final review I1). While loading, both are claimed: the
   // body says them in nearly every outcome, and a banner drawn over the skeleton would jump away when the plan comes
   $effect(() => sayInBody({ console: loading || hasPlan, readStatus: loading || (!problem && !!preview) }));
-  const startTitle = $derived($hub.console ? `${sentence($hub.console.text)} Its progress shows there.`
+  const startTitle = $derived($hub.console ? `${$hub.console.sentence_text} Its progress shows there.`
     : scoped.length === 0 ? 'Everything is switched off' : chosen.length === 0 ? 'Nothing ticked' : nothingToday ? NOTHING_TODAY : undefined);
 
   /** Ticks what the engine's preset for this choice holds; a choice the plan doesn't offer changes nothing. */
@@ -257,7 +256,7 @@
     const out = await runJob(started, { quiet: true });
     starting = false;
     if (!out.ok && out.job_id === null) {
-      startProblem = { ok: false, kind: out.kind, message: out.message };
+      startProblem = { ok: false, kind: out.kind, message: out.message, said: out.said };
       void load();   // an expired or pruned plan is replaced at once; the refusal shows as before
     }
   }

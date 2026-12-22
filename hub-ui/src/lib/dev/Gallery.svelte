@@ -9,7 +9,7 @@
   import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
+  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -129,10 +129,13 @@
     ['Long names', 'cut with …, the full name in the tooltip', np({ at: 0, items: [longItem, ...qItems], label: 'Hard_Bounce_Classics_2026' }), {}],
     ['Playing while a sync runs', 'the sync\'s short form at the right end, a link to Sync', np(), { sync: true }],
   ];
-  const sp = (o: Partial<ReadStatusT>): ReadStatusT => ({ read_at: new Date(now.getTime() - 120000).toISOString(),
-    minutes_ago: 2, problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: true,
-    problem_service: null, services: [{ service: 'spotify', name: 'Spotify', connected: true }],
-    said: null, login_block: null, blocked_text: null, ...o });
+  // the words (`said`, `login_block`, `blocked_text`) are what the engine derives from the state given
+  const sp = (o: Partial<ReadStatusT>): ReadStatusT => {
+    const s = { read_at: new Date(now.getTime() - 120000).toISOString(), minutes_ago: 2, problem: null, message: '',
+      lines_changed: false, reading: false, offline: false, auto_read: true, problem_service: null,
+      services: [{ service: 'spotify' as const, name: 'Spotify', connected: true }], ...o };
+    return { ...s, ...readWords(s.problem, s.problem_service, s.message, s.services, false) };
+  };
   const EMPTY_KINDS: EmptyKind[] = ['no_playlists', 'not_set_up', 'empty_library', 'no_preview', 'up_to_date', 'no_match',
     'all_lossless', 'all_hidden', 'nothing_here'];
   const BY_Q = { lossless: 226, good_lossy: 49, weak: 24, fake: 3, missing: 4 };

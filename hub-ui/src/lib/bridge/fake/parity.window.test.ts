@@ -13,9 +13,10 @@ import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, p
 import { crateItems, tooManyText } from '../../../pages/settings/cratesModel';
 import { navTip } from '../../shell/sidebarModel';
 import { cratesOf } from './library';
-import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP, detailLine, problemCopy, sentence, sourceHowWords } from '../../copy';
-import { readBlockIn, readNeedsSetupIn, type ReadBlock } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, SetupStatus, Sidebar, SidebarCrate, TrackAiff, TrackDetail, WatchedEntry } from '../types';
+import { detailLine, problemCopy, sourceHowWords } from '../../copy';
+import { problemWords } from './problemWords';
+import { readBlockIn } from '../../stores/hub';
+import type { PlaylistService, ReadStatus, Sidebar, SidebarCrate, TrackAiff, TrackDetail, WatchedEntry } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { decisionFor } from '../../decisions/decisionModel';
@@ -24,7 +25,9 @@ import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
  *  Playlists page and AddRow, V6.10, window W9b), the page reads the fields. */
-const ENGINE_ONLY_FNS = new Set(['assessment', 'backlog', 'clears_text', 'compare_days', 'compare_run', 'day_label', 'day_tooltip',
+const ENGINE_ONLY_FNS = new Set([
+  // the banner's holder sentence: the window reads `sentence_text`
+  'sentence','assessment', 'backlog', 'clears_text', 'compare_days', 'compare_run', 'day_label', 'day_tooltip',
   'default_service', 'downloads_count', 'extra_options', 'last_download', 'service_status', 'signal_latest', 'signals_by_kind',
   'suggestion', 'today_line', 'verdict_sub', 'verdict_title', 'zone_index', 'zone_range', 'zone_tone',
   'signal_title', 'limit_suggestion', 'signals_card', 'left_today', 'days_used', 'usage_day', 'zone_rows',
@@ -96,16 +99,12 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // a problem's words (V6.2): the window's headline and button, and the detail line
   problem_words: (kind: string, _message: string, service: PlaylistService | null) => windowWords(kind, service),
   problem_detail: (message: string | null, title: string) => detailLine(message, title) || null,
-  // a holder's words as a sentence; the banner's block and why the header's Read playlists is off (ReadStatus.svelte's
-  // line, without its running sync)
-  sentence,
+  // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
+  // the engine's `login_block`
   read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, _message: string,
-    services: ReadStatus['services'], noPlaylistsFile: boolean) => {
-    const sp = { problem, problem_service, services } as ReadStatus;
-    const block: ReadBlock | null = readBlockIn(sp);
-    const needsSetup = readNeedsSetupIn(sp, { playlists: !noPlaylistsFile } as SetupStatus);
-    return { login_block: block ? windowWords(block.kind, block.service) : null,
-      blocked_text: block ? `Connect ${PLAYLIST_SERVICE_NAMES[block.service]} first.` : needsSetup ? READ_NEEDS_SETUP : null };
+    services: ReadStatus['services']) => {
+    const block = readBlockIn({ problem, problem_service, services } as ReadStatus);
+    return { login_block: block ? problemWords(block.kind, null, block.service) : null };
   },
   // what a song waits for (V6.1, E1b1a): the window reads the whole to-do list and says no item id
   track_decision: (id: string, e: Obj, check: Obj | null, duplicates: Obj[], upgrade: Obj | null) =>

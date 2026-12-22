@@ -1,5 +1,5 @@
 // All shared copy in one place: plain English, short, sentence case, "you" voice (plan Part C "Copy").
-import type { EmptyKind, PlanCounts, PlaylistService, ProblemKind, SourceHow } from './bridge/types';
+import type { EmptyKind, PlanCounts, PlaylistService, ProblemKind, ProblemWords, SourceHow } from './bridge/types';
 
 export type CopyAction = { label: string; href?: string; retry?: boolean; report?: boolean };
 export type ProblemCopy = { title: string; hint?: string; action?: CopyAction };
@@ -36,6 +36,13 @@ export const PROBLEMS: Record<ProblemKind, ProblemCopy> = {
 export const SYNC_CRASHED = 'The sync stopped unexpectedly';
 export const CRASHED_MESSAGE = 'Something went wrong. Try again.';
 export const NOT_WHILE_SYNC = "Not while a sync runs. Try again when it's finished.";
+
+/** The words of a failure the window makes itself because the bridge call threw or answered nonsense: what the engine
+ *  says of a crash with CRASHED_MESSAGE (pinned by client.test.ts). */
+export const WINDOW_CRASH: ProblemWords = { title_text: 'Something went wrong', detail_text: 'Try again.',
+  action: { label: 'Open report', goto: 'report' } };
+/** The words of a refusal the window makes itself: its own line is the headline. */
+export const saidByWindow = (title_text: string): ProblemWords => ({ title_text, detail_text: null, action: null });
 
 /** How a download's source was found, in words (plan D11, binding): the Sync card's from line and the details' Source
  *  line under its value. A fallback search is a name search, so it says the same as `name`. */
@@ -125,27 +132,17 @@ export const EMPTY: Record<EmptyKind, { title: string; body?: string; action?: C
   gone: { title: "This isn't in your library any more.", action: { label: 'All tracks →', href: '#/library' } },
 };
 
-/** Why Read playlists is off while setup isn't finished (the header slot; the first-run page says the rest). */
-export const READ_NEEDS_SETUP = 'Finish setup first.';
-
 export const WRITE_BLOCKED = {
   busy: 'Wait until the current change is finished.',
   console: 'A sync is running in the terminal.',
 } as const;
 
-/** The banner while another process holds the library says the engine's words for the holder (`HubState.console.text`),
- *  then a tail: the shell's, or Setup's (its steps wait, nothing to look around at). */
+/** The banner while another process holds the library says the engine's words for the holder as a sentence
+ *  (`HubState.console.sentence_text`), then a tail: the shell's, or Setup's (its steps wait, nothing to look around at). */
 export const BANNER = {
   console_tail: "You can look around; changes wait until it's finished.",
   console_tail_setup: 'You can go on with setup when it has finished.',
 } as const;
-
-/** `t` as a sentence: a full stop after it unless it already ends in one (the engine's holder text may end in "…" or ".":
- *  "Reading your playlists..."). */
-export const sentence = (t: string): string => (/[.!?…]$/.test(t) ? t : `${t}.`);
-
-/** The holder's words (engine text), then the tail: the one composition both console banners use. */
-export const consoleBanner = (holderText: string, tail: string = BANNER.console_tail): string => `${sentence(holderText)} ${tail}`;
 
 export const DROP_BLOCKED = "macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in "
   + 'System Settings → Privacy & Security → Files and Folders.';

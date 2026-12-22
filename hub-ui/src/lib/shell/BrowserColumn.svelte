@@ -57,7 +57,6 @@
   import { go, libraryTarget, link, route } from '../router';
   import { browserClosed, chrome, filterFocus, playlistsAz } from '../stores/chrome';
   import { toasts } from '../stores/toasts';
-  import { problemCopy } from '../copy';
   import { listen } from '../listen';
   import { count as thousands } from '../format';
   import { getPref } from '../prefs';
@@ -323,7 +322,7 @@
     const sort = viewSort(c.view, getPref<string | null>(sortKey(c.view), null), getPref<string | null>(LEGACY_SORT_KEY, null));
     const r = await api.library(c.view, c.key, '', 'all', sort);
     if (!r.ok) {
-      toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+      toasts.problem(r);
       return;
     }
     const rows = playQueue(r);
@@ -336,7 +335,7 @@
     const path = revealPath(row);
     if (!path) return;
     const r = await api.reveal(path);
-    if (!r.ok) toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+    if (!r.ok) toasts.problem(r);
   }
 
   // ---------- Favourites by drag ----------

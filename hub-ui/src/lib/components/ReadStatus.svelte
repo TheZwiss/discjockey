@@ -7,16 +7,12 @@
   // `inBody`: the page shows the read in progress and the read's problems as cards in its body (Sync before the
   // start), so the slot says neither again: while reading it holds only "Stop reading", otherwise the last read and
   // Read playlists without the OFFLINE badge or the compact problem line. The control always stays in the slot.
-  // While a service playlists.txt uses can't be read (not connected, login expired) the shell's banner says so with its
-  // Connect link, so the slot doesn't repeat it: only the last read, if any, and Read playlists disabled with
-  // "Connect Qobuz first." as its reason (§5a: a state said once).
-  // The same for a not_set_up without a service (playlists.txt is missing, setup isn't finished): the first-run page
-  // and the setup flow say it, so the slot shows no problem card and no "haven't been read yet" line (a never-read
-  // slot holds only the disabled button) and gives "Finish setup first." as the reason. Only while setup says
-  // playlists.txt is missing (`hub.setup.playlists` not true): the stored problem outlives setup until a read clears it.
+  // While a read can't run, the engine says why (`blocked_text`: a service to connect first, else setup to finish) and
+  // the shell's banner or the first-run page says the rest, so the slot doesn't repeat it (§5a: a state said once):
+  // only the last read, if any (a never-read slot holds only the disabled button), and Read playlists disabled with
+  // that reason.
   import { api, runJob } from '../bridge/client';
-  import { hub, hubSyncRunning, bumpData, readBlock, readBlockIn, readNeedsSetupIn } from '../stores/hub';
-  import { PLAYLIST_SERVICE_NAMES, READ_NEEDS_SETUP } from '../copy';
+  import { hub, hubSyncRunning, bumpData } from '../stores/hub';
   import { ago } from '../format';
   import Badge from './Badge.svelte';
   import Button from './Button.svelte';
@@ -31,41 +27,40 @@
   let now = $state(Date.now());
   $effect(() => { const t = setInterval(() => (now = Date.now()), 30_000); return () => clearInterval(t); });
   const sp = $derived(status !== undefined ? status : $hub.read_status);
-  const reading = $derived(!!sp?.reading || (status === undefined && $hub.refresh_running));
   const progress = $derived(status === undefined ? $hub.read_progress : null);
-  const minutes = $derived(sp?.read_at ? (now - Date.parse(sp.read_at)) / 60000 : sp?.minutes_ago ?? null);
-  const when = $derived(sp?.read_at ? `Playlists read ${ago(minutes)}` : "Playlists haven't been read yet");
-  const block = $derived(status !== undefined ? readBlockIn(status) : $readBlock);
-  const needsSetup = $derived(readNeedsSetupIn(sp, $hub.setup));
-  const problem = $derived(sp?.problem && !sp.offline && sp.problem !== 'offline' && !block && !needsSetup
-    ? sp.problem : null);
-  const blocked = $derived(block ? `Connect ${PLAYLIST_SERVICE_NAMES[block.service]} first.`
-    : needsSetup ? READ_NEEDS_SETUP : $hubSyncRunning ? 'Not while a sync runs.' : undefined);
-  const stopped = $derived(status === undefined && $hub.read_stopped);
+  // the read's age on this window's own 30 s clock, between two answers
+  const minutes = $derived(sp?.read_at ? (now - Date.parse(sp.read_at)) / 60000 : null);
+  // a problem the slot says itself: not offline (a badge) and not what Read playlists gives as its reason
+  const problem = $derived(sp?.problem && !sp.offline && !sp.blocked_text ? sp.problem : null);
 
   function read() { void runJob(api.refresh(), { success: false, quiet: true }); }
   async function stop() { const r = await api.stop_refresh(); if (r.ok) bumpData(); }
 </script>
 
+{#snippet readButton(reason?: string)}
+  <Button size="sm" disabled={reason !== undefined} title={reason} onclick={read} data-test="read-read">↻ Read playlists</Button>
+{/snippet}
+
 <span class="sp" data-test="read-status" data-read-status>
   {#if !sp}
     <span class="sk"><Skeleton height={10} width="140px" /></span>
-  {:else if reading && inBody}
+  {:else if sp.reading && inBody}
     <Button size="sm" variant="secondary" onclick={stop} data-test="read-stop">Stop reading</Button>
-  {:else if reading}
+  {:else if sp.reading}
     <span class="txt reading" data-test="read-reading"><Spinner size={10} label="Reading playlists" />
-      Reading{progress ? ` · ${progress.index} of ${progress.total}` : ' playlists…'}</span>
+      {#if progress}Reading · {progress.index} of {progress.total}{:else}Reading playlists…{/if}</span>
     <Button size="sm" variant="secondary" onclick={stop} data-test="read-stop">Stop reading</Button>
   {:else if problem && !inBody}
     <ProblemCard kind={problem} message={sp.message} service={sp.problem_service} compact />
   {:else}
     {#if sp.offline && !inBody}<Badge tone="muted" text="OFFLINE" />{/if}
-    {#if stopped}<span class="txt" data-test="read-stopped">Stopped reading.</span>{/if}
-    {#if !(block || needsSetup) || sp.read_at}
-      <span class="txt" data-test="read-when">{sp.lines_changed && !sp.offline ? 'Your playlists changed since.' : when}</span>
+    {#if $hub.read_stopped}<span class="txt" data-test="read-stopped">Stopped reading.</span>{/if}
+    {#if !sp.blocked_text || sp.read_at}
+      <span class="txt" data-test="read-when">{#if sp.lines_changed && !sp.offline}Your playlists changed since.{:else if sp.read_at}Playlists read {ago(minutes)}{:else}Playlists haven't been read yet{/if}</span>
     {/if}
-    <Button size="sm" disabled={!!blocked} title={blocked}
-      onclick={read} data-test="read-read">↻ Read playlists</Button>
+    {#if sp.blocked_text}{@render readButton(sp.blocked_text)}
+    {:else if $hubSyncRunning}{@render readButton('Not while a sync runs.')}
+    {:else}{@render readButton()}{/if}
   {/if}
 </span>
 

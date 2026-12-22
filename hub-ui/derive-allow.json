@@ -382,51 +382,17 @@
   },
   {
    "file": "src/lib/components/ReadStatus.svelte",
-   "at": "blocked",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
    "at": "minutes",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
-   "at": "reading",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
-   "at": "stopped",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "timer",
+   "why": "§8.2 timer: the age of read_at on this window's own 30 s clock, between two answers"
   },
   {
    "file": "src/lib/components/ReadStatus.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
-   "at": "when",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the header slot's button is off exactly while it is given a reason"
   },
   {
    "file": "src/lib/components/Ring.svelte",
@@ -893,6 +859,13 @@
    "group": "V6.3/V6.4"
   },
   {
+   "file": "src/lib/components/problemGoto.ts",
+   "at": "gotoLink",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the fixed table from the place the engine names (ProblemAction.goto) to this window's address: no fact is made"
+  },
+  {
    "file": "src/lib/components/qualityBarModel.ts",
    "at": "barParts",
    "count": 1,
@@ -1039,14 +1012,6 @@
   },
   {
    "file": "src/lib/copy.ts",
-   "at": "consoleBanner",
-   "count": 1,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
    "at": "detailLine",
    "count": 1,
    "reason": "debt",
@@ -1057,14 +1022,6 @@
    "file": "src/lib/copy.ts",
    "at": "problemCopy",
    "count": 5,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "sentence",
-   "count": 1,
    "reason": "debt",
    "row": 18,
    "group": "V6.1/V6.2"
@@ -2938,14 +2895,6 @@
    "file": "src/lib/stores/hub.ts",
    "at": "readBlockIn",
    "count": 2,
-   "reason": "debt",
-   "row": 26,
-   "group": "V6.7/V6.8"
-  },
-  {
-   "file": "src/lib/stores/hub.ts",
-   "at": "readNeedsSetupIn",
-   "count": 1,
    "reason": "debt",
    "row": 26,
    "group": "V6.7/V6.8"

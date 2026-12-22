@@ -35,6 +35,7 @@ import type { Bridge } from '$lib/bridge/client';
 import type { FakeContext, PageFake } from '$lib/bridge/fake/bridge';
 import type { FakeState } from '$lib/bridge/fake/data';
 import { numberPlan } from '$lib/bridge/fake/plan';
+import { failed } from '$lib/bridge/fake/problemWords';
 import { FAKE_MUSIC, SPOTIFY_HINT, coverUri, previewAction, runId, samplePlaylists } from '$lib/bridge/fake/data';
 import { addPastAutoRun, readyTracks, seedUpgrades } from '$lib/bridge/fake/auto';
 import { sampleQuestions } from '$lib/bridge/fake/folders';
@@ -190,7 +191,7 @@ export const overrides: PageFake['overrides'] = {
   // the real run(run_id) is a pywebview round trip plus a report parse; this one takes a minute
   // Stop safely fails (the foot's red alert line); every other scenario stops as the base does
   stop: (ctx, base) => async (job_id) => ctx.s.scenario === 'sync:stop-refused'
-    ? { ok: false as const, kind: 'refused' as const, message: "The sync didn't answer. It is still running; try again in a moment." }
+    ? failed('refused', "The sync didn't answer. It is still running; try again in a moment.")
     : base(job_id),
   run: (ctx, base) => async (run_id) => {
     if (ctx.s.scenario === 'sync:up-to-date-wait') await new Promise((r) => setTimeout(r, 60_000));

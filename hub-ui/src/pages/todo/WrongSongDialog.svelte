@@ -5,7 +5,6 @@
   import { api, runJob, type JobOutcome } from '$lib/bridge/client';
   import type { Candidate, Candidates, Fail, TrackDetail } from '$lib/bridge/types';
   import { Button, Dialog, ProblemCard, ProgressBar, Spinner, TextField, WriteButton, confirm } from '$lib/components';
-  import { problemCopy } from '$lib/copy';
   import { networkReadsAllowed } from '$lib/stores/hub';
   import { CANT_PLAY, claimSound, releaseSound } from '$lib/stores/player';
   import { run } from '$lib/stores/run';
@@ -89,7 +88,7 @@
     if (!o.ok && o.kind === 'protected' && usingKey) gone = new Set([...gone, usingKey]);
     job = null; usingKey = null;
     if (o.ok) { open = false; onclose(); return; }   // the success toast comes from runJob; the page re-fetches
-    message = o.message || problemCopy(o.kind).title;
+    message = o.message || o.said.title_text;
   }
   async function use(c: Candidate) {
     stopPreview(); message = null; job = 'use'; usingKey = c.key;

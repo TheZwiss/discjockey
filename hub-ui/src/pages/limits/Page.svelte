@@ -18,7 +18,6 @@
   import type { LimitCard, ProblemKind, Service, ServiceUsage, WhatIf } from '$lib/bridge/types';
   import { go } from '$lib/router';
   import { dataVersion } from '$lib/stores/hub';
-  import { problemCopy } from '$lib/copy';
   import { markReady } from '$lib/ready';
   import { view } from '$lib/view';
   import UsageChart from './UsageChart.svelte';
@@ -119,7 +118,7 @@
     const r = await runJob(api.save_limits(service, draft.limit, draft.extra), { quiet: true });
     saving = false;
     if (!r.ok) {
-      saveError = { title: r.kind === 'refused' ? null : problemCopy(r.kind).title, message: r.message };
+      saveError = { title: r.kind === 'refused' ? null : r.said.title_text, message: r.message };
       return;
     }
     justSaved = true;

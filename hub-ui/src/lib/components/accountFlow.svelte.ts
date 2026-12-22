@@ -231,7 +231,7 @@ export class AccountFlow implements AccountActions {
     const retry: Offer = last.offer;
     const fin = await waitForJob(job.id);
     const outcome: JobOutcome<unknown> = fin.ok ? { ok: true, job_id: job.id, result: fin.result }
-      : { ok: false, job_id: job.id, kind: fin.problem ?? 'crashed', message: fin.message };
+      : { ok: false, job_id: job.id, kind: fin.problem ?? 'crashed', message: fin.message, said: fin.said };
     this.#settle(outcome, retry);
   }
 }

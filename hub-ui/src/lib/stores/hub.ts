@@ -33,11 +33,13 @@ export type HubState = {
   console_seq: number;
 };
 export type ConsoleState = { job: string | null; kind: string | null; line: string | null; text: string;
+  /** `text` as a sentence, for a banner that says more after it */
+  sentence_text: string;
   /** where it runs, in the engine's words for the Sync page ("In the Terminal"); null for a holder nobody can name */
   where: string | null };
 /** The holder of job_status as the store keeps it (the one `via` the window does not need is left out) */
 const consoleOf = (c: ConsoleHolder | null): ConsoleState | null =>
-  c ? { job: c.job, kind: c.kind, line: c.line, text: c.text, where: c.where } : null;
+  c ? { job: c.job, kind: c.kind, line: c.line, text: c.text, sentence_text: c.sentence_text, where: c.where } : null;
 export type ReadProgress = { index: number; total: number; folder: string };
 export const EMPTY_HUB: HubState = { booted: false, fake: false, job: null, sign_in: null, last_sync: null, refresh_running: false,
   console_running: false, console: null, read_status: null, setup: null, setup_error: null, sidebar: null, read_progress: null, read_stopped: false, app_update: null,
@@ -54,11 +56,10 @@ export const hubSyncRunning = derived(state, (s) => s.job?.kind === 'sync' && !!
 export const networkReadsAllowed = derived(syncRunning, (r) => !r);
 export const writeBlockedReason = derived(state, (s): string | null =>
   s.job?.running ? WRITE_BLOCKED.busy : s.console_running ? WRITE_BLOCKED.console : null);
-/** Why the playlists can't be read until the user logs in (again), and to which service: a service playlists.txt
- *  uses isn't connected, or a read found its login missing or expired. Only the services playlists.txt uses count
- *  (`services`): a Spotify left out in Setup is no problem until a Spotify line is there (plan stage 3, D1). The
- *  shell's banner says it (with its Connect link) and the header slot turns Read playlists off, so the state is said
- *  once (design system §5a/§11). Offline is not a block: a read fixes it. */
+/** Which playlist service blocks a read and why, for Sync's card and the add row: they name the service and its
+ *  playlists, and the engine sends the block's words only (`read_status.login_block`, which the banner and the header
+ *  slot read). Only the services playlists.txt uses count (`services`): a Spotify left out in Setup is no problem until
+ *  a Spotify line is there (plan stage 3, D1). Offline is not a block: a read fixes it. */
 export type ReadBlock = { kind: 'login_expired' | 'not_set_up'; service: PlaylistService };
 export function readBlockIn(sp: ReadStatus | null): ReadBlock | null {
   if (!sp) return null;
@@ -75,17 +76,6 @@ export function readBlockIn(sp: ReadStatus | null): ReadBlock | null {
   }
   return null;
 }
-/** The engine's not_set_up without a service: playlists.txt is missing, so setup isn't finished. No login fixes it and
- *  the first-run page and the setup flow say it, so the header slot neither repeats it as a problem card nor lets
- *  Read playlists run (it would find nothing). A login block takes precedence (`readBlockIn` names it). The stored
- *  problem only clears after a successful read, so the live setup state decides too: once playlists.txt exists
- *  (`setup.playlists`) the problem is stale and Read must stay enabled so a read can clear it. Setup not known yet
- *  keeps the block. */
-export function readNeedsSetupIn(sp: ReadStatus | null, setup: SetupStatus | null): boolean {
-  return !!sp && sp.problem === 'not_set_up' && !sp.problem_service && readBlockIn(sp) === null
-    && setup?.playlists !== true;
-}
-/** The one source for the banner, the header slot and Sync's card (spec §5a/§11). */
 export const readBlock = derived(state, (s) => readBlockIn(s.read_status));
 export const readBlocked = derived(readBlock, (b) => b !== null);
 /** +1 on every JobFinished (any kind), ConsoleBusy {running:false} and a finished refresh. Pages re-fetch on change. */
@@ -141,7 +131,8 @@ export function reduceHub(s: HubState, e: Parameters<Parameters<typeof onEvent>[
       return s.job?.running ? { ...s, read_progress: null, job: { ...s.job, actions: e.actions ?? [] } } : s;
     case 'ConsoleBusy':
       return { ...s, console_running: e.running, console_seq: s.console_seq + 1,
-        console: e.running && e.text !== null ? { job: e.job, kind: e.kind, line: e.line, text: e.text, where: e.where } : null };
+        console: e.running && e.text !== null && e.sentence_text !== null
+          ? { job: e.job, kind: e.kind, line: e.line, text: e.text, sentence_text: e.sentence_text, where: e.where } : null };
     case 'AppUpdate':
       return { ...s, app_update: { state: e.state, current: e.current, latest: e.latest, url: e.url,
         about_text: e.about_text, link_text: e.link_text, panel_text: e.panel_text }, app_update_seq: s.app_update_seq + 1 };

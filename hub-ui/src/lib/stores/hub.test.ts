@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { installBridge, _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
-import { EMPTY_HUB, dataVersion, filesVersion, hub, refreshHub, refreshOnNoLibrary, readBlockIn, readNeedsSetupIn, reduceHub,
+import { EMPTY_HUB, dataVersion, filesVersion, hub, refreshHub, refreshOnNoLibrary, readBlockIn, reduceHub,
   saveCrateShown, saveCratesShown, saveFavourites } from './hub';
-import type { SetupStatus, ReadStatus } from '../bridge/types';
+import type { ReadStatus } from '../bridge/types';
 
 describe('reduceHub', () => {
   it('tracks the write job from JobStarted to JobFinished', () => {
@@ -49,6 +49,13 @@ describe('reduceHub', () => {
     expect(s.refresh_running).toBe(true);
     expect(reduceHub(s, { type: 'JobFinished', job_id: 'job:00000001', kind: 'refresh', ok: true, problem: null, message: '',
       result: null }).refresh_running).toBe(false);
+  });
+  it("says the same of the running read in read_status.reading, which the header slot reads", () => {
+    const read_status = { reading: false } as ReadStatus;
+    let s = reduceHub({ ...EMPTY_HUB, read_status }, { type: 'JobStarted', job_id: 'job:00000001', kind: 'refresh', track_id: null, batch_kind: null });
+    expect([s.refresh_running, s.read_status?.reading]).toEqual([true, true]);
+    s = reduceHub(s, { type: 'JobFinished', job_id: 'job:00000001', kind: 'refresh', ok: true, problem: null, message: '', result: null });
+    expect([s.refresh_running, s.read_status?.reading]).toEqual([false, false]);
   });
   it('remembers that the read was stopped until the next read starts', () => {
     let s = reduceHub(EMPTY_HUB, { type: 'JobStarted', job_id: 'job:00000001', kind: 'refresh', track_id: null, batch_kind: null });
@@ -113,7 +120,7 @@ describe('reduceHub', () => {
     const held = reduceHub(EMPTY_HUB, busy);
     expect(held.console_running).toBe(true);
     expect(held.console).toEqual({ job: 'job:00000007', kind: 'sync', line: '4 of 60', text: 'Sync running in the Terminal · 4 of 60',
-      where: 'In the Terminal' });
+      sentence_text: 'Sync running in the Terminal · 4 of 60.', where: 'In the Terminal' });
     // another window's job is told as such (the live view says "In another window", not "In the Terminal")
     expect(reduceHub(EMPTY_HUB, { ...busy, text: 'Sync running in another window · 4 of 60', where: 'In another window' }).console?.where)
       .toBe('In another window');
@@ -126,7 +133,8 @@ describe('reduceHub', () => {
     const unnamed = reduceHub(EMPTY_HUB, { type: 'ConsoleBusy', running: true, job: null, kind: null, line: null,
       text: 'A Discjockey command is running in the Terminal', where: null, sentence_text: 'A Discjockey command is running in the Terminal.' });
     expect([unnamed.console_running, unnamed.console]).toEqual([true, { job: null, kind: null, line: null,
-      text: 'A Discjockey command is running in the Terminal', where: null }]);
+      text: 'A Discjockey command is running in the Terminal', sentence_text: 'A Discjockey command is running in the Terminal.',
+      where: null }]);
   });
   it('AppUpdate replaces the update answer', () => {
     const url = 'https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0';
@@ -436,26 +444,6 @@ describe('a scan job in job_status', () => {
     bridge(snap('sync'));
     await refreshHub();
     expect(get(hub).job).toMatchObject({ kind: 'sync', running: true });
-  });
-});
-
-describe('readNeedsSetupIn: a not_set_up without a service is a missing playlists.txt (first-run Dashboard, §5a)', () => {
-  const ok: ReadStatus = { read_at: null, minutes_ago: null, problem: 'not_set_up', problem_service: null,
-    message: '', services: [], said: null, login_block: null, blocked_text: null, lines_changed: false, reading: false, offline: false, auto_read: false };
-  const setup = (playlists: boolean) => ({ playlists }) as unknown as SetupStatus;
-  it('is true for the missing playlists.txt, which is no login block', () => {
-    expect(readNeedsSetupIn(ok, null)).toBe(true);
-    expect(readNeedsSetupIn(ok, setup(false))).toBe(true);
-    expect(readBlockIn(ok)).toBeNull();
-  });
-  it('is false once setup says playlists.txt exists (the stored problem is stale; a read must be able to clear it)', () => {
-    expect(readNeedsSetupIn(ok, setup(true))).toBe(false);
-  });
-  it('is false while nothing is known, with no problem, and for a login problem (that has its own block)', () => {
-    expect(readNeedsSetupIn(null, null)).toBe(false);
-    expect(readNeedsSetupIn({ ...ok, problem: null }, null)).toBe(false);
-    expect(readNeedsSetupIn({ ...ok, problem_service: 'qobuz' }, null)).toBe(false);
-    expect(readNeedsSetupIn({ ...ok, services: [{ service: 'qobuz', name: 'Qobuz', connected: false }] }, null)).toBe(false);
   });
 });
 
