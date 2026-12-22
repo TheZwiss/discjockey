@@ -3,16 +3,16 @@
 </script>
 
 <script lang="ts">
-  // Canvas cols × bands (y = band, low at the bottom), colour map --spec-0…5 by v/255, dashed cutoff line. Nothing to
-  // draw: "No file yet", or, for a file that isn't there (`away`: the words for why), those.
+  // Canvas cols × bands (y = band, low at the bottom), colour map --spec-0…5 by v/255, dashed cutoff line. A skeleton
+  // while the first picture is fetched (`loading`); one already there stays while the next is. Nothing to draw:
+  // "No file yet", or, for a file that isn't there (`away`: the words for why), those.
   import type { Spectrum } from '../bridge/types';
   import { khz } from '../format';
   import { colourMap, decodeSpectrum, hexRgb, showTopLabel } from './spectrum-data';
   import Skeleton from './Skeleton.svelte';
 
-  let { spectrum, height = 96, loading = false, cutoffLabel = true, error = null, noFile = false, away = null }:
+  let { spectrum, height = 96, loading = false, cutoffLabel = true, error = null, away = null }:
     { spectrum: Spectrum | null; height?: number; loading?: boolean; cutoffLabel?: boolean; error?: string | null;
-      noFile?: boolean;
       /** the file isn't there (drive away, folder or file not found): these words instead of "No file yet" */
       away?: string | null } = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
@@ -42,11 +42,11 @@
 </script>
 
 <div class="spec" style:height="{height}px">
-  {#if loading}
+  {#if loading && !spectrum}
     <Skeleton height={height - 2} />
   {:else if error}
     <div class="msg bad">{error}</div>
-  {:else if !spectrum || noFile}
+  {:else if !spectrum}
     <div class="msg" data-test="spectrum-empty">{away ?? 'No file yet'}</div>
   {:else}
     <canvas bind:this={canvas} aria-label="Spectrum{cut ? ', cut off at ' : ''}{cut ? khz(spectrum.cutoff_hz) : ''}"></canvas>

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AutoRefused, BatchCheckItem, RekordboxCheckView, TodoItem, TrackDetail, Upgrade } from '$lib/bridge/types';
 import {
   AUTO_WAITS_HINT, NOT_IN_REKORDBOX, UNDO_SYNC_LABEL, USB_STEP, autoNotes, isAutoBatch, batchCheckCard, checkCard, checkRow, checkTracks, checksTitle,
-  decisionFor, inRekordbox, keptLine, replacedCard, tracksSummary, undoAllLabel, undoFoot, undoManyConfirm, undoManyLabel, undoProblem, undoProblemLine,
+  inRekordbox, keptLine, replacedCard, tracksSummary, undoAllLabel, undoFoot, undoManyConfirm, undoManyLabel, undoProblem, undoProblemLine,
   undoneToast,
 } from './decisionModel';
 
@@ -210,9 +210,5 @@ describe('several checks selected, and their undo', () => {
     // a refusal before the job (busy): its own words
     expect(undoProblem({ ok: false, kind: 'busy', message: 'Something else is changing your library.' })!.line)
       .toBe('Something else is changing your library.');
-  });
-  it('the Library finds a track a batch upgraded: its own single check', () => {
-    const t = { track_id: 'b2', path: null, upgrade: null } as unknown as TrackDetail;
-    expect(decisionFor([batch], t)).toEqual({ kind: 'check', item: batch.batch.tracks[1] });
   });
 });

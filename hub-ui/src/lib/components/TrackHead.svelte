@@ -90,6 +90,8 @@
   .title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-title); font-weight: var(--fw-semi);
     color: var(--text-strong); overflow-wrap: anywhere; }
   .action { flex: none; }
+  /* an action slot with no element in it takes no room beside the title */
+  .action:not(:has(*)) { display: none; }
   .sub { font-size: var(--fs-small); color: var(--text-muted); min-width: 0; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
   /* one line, the badge's height: a word that doesn't fit beside the badge wraps onto the second line, which the

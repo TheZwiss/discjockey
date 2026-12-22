@@ -1,8 +1,7 @@
 // Pure helpers for the Library page (sorting, windowing, selection, the columns, the cells, the inspector). The words
 // of the header, the filter strip, the empty states and a song without a file come with the engine's answer. Tested
 // in libraryModel.test.ts.
-import type { Decision } from '$lib/decisions/decisionModel';
-import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Res, RowRemoval, TrackDetail,
+import type { Library, LibraryFilter, LibraryRow, LibrarySort, LibraryView, Res, RowRemoval,
   TrackRow } from '$lib/bridge/types';
 import { targetKey, type LibraryTarget } from '$lib/router';
 import { heldRow, putAt } from '$lib/decisions/hold';
@@ -278,26 +277,6 @@ export function subfolderCell(r: Pick<LibraryRow, 'subfolder'>): string | null {
 }
 
 // ---------- the inspector ----------
-/** What the panel's foot holds: the decision the track waits for (the upgrade, the rekordbox check a replace left, a
- *  duplicate group: decisionFor), decided right here with To-do's own foot; else the AIFF card's button (Convert to
- *  AIFF, Give it its clean name: `aiff`, its look and whether the CDJs refuse the file) and Open in to-do for any other
- *  to-do (a weak file is bought and dropped there); Open in to-do only for a song the engine says is on the list
- *  (`in_todo`).
- *  A file the CDJs refuse is To-do's CDJ item, so the AIFF button stands in for Open in to-do; any other file keeps
- *  both, the filled one first (`aiff_todo`: Convert above Open in to-do; `todo_aiff`: the outlined Convert under it).
- *  A song whose file waits as missing and that the Missing files group lists (`missing.in_missing_files`, issue 43)
- *  has `missing`: Open in to-do to its item, where Download again or Don't want it is decided; the Library
- *  offers no action of its own for it. A song already asked for is in no group, so it has no such button. */
-export type FootKind = NonNullable<Decision>['kind'] | 'todo' | 'aiff' | 'aiff_todo' | 'todo_aiff' | 'missing';
-export function footAction(t: Pick<TrackDetail, 'in_todo'> & Partial<Pick<TrackDetail, 'missing'>>,
-  decision: Decision, aiff: { variant: 'filled' | 'outline'; cdj: boolean } | null = null): FootKind | null {
-  if (decision) return decision.kind;
-  if (t.missing?.in_missing_files) return 'missing';
-  if (!aiff) return t.in_todo ? 'todo' : null;
-  if (!t.in_todo || aiff.cdj) return 'aiff';
-  return aiff.variant === 'filled' ? 'aiff_todo' : 'todo_aiff';
-}
-
 /** The panel head's place for a song with no file yet (a song with one says `place_text`), in the words the header
  *  counts it with. */
 export const NO_FILE_PLACE = 'not downloaded yet';
@@ -402,17 +381,3 @@ export function inspectorSubject(sel: Selection, viewOpen: boolean): InspectorSu
 }
 /** Whether the subject is a batch panel (the chrome's `batchSubject`). */
 export const isBatchSubject = (s: InspectorSubject): boolean => s?.kind === 'tracks' || s?.kind === 'view';
-
-export const MAKE_AIFF = 'Make AIFF…';
-export const MAKE_AIFF_TIP = 'Make all lossless files AIFF';
-/** The header's AIFF button: "Make AIFF…" opens the view's plan; "Resume · {k} left" while a library batch is stopped.
- *  While the flow runs it keeps the label it had when it started (`frozen`) and opens the panel. */
-export type AiffHeader = { kind: 'make' | 'resume'; label: string; tip: string | null; batch_id: number | null };
-export function aiffHeader(stopped: { batch_id: number; left: number } | null, running: boolean,
-  frozen: string | null = null): AiffHeader {
-  const resume = !!stopped && !running;
-  const base: AiffHeader = resume
-    ? { kind: 'resume', label: `Resume · ${stopped.left} left`, tip: 'Carry on with the files this batch left', batch_id: stopped.batch_id }
-    : { kind: 'make', label: MAKE_AIFF, tip: MAKE_AIFF_TIP, batch_id: null };
-  return running && frozen ? { ...base, label: frozen } : base;
-}

@@ -1542,14 +1542,6 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "decisionFor",
-   "count": 3,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "dirOf",
    "count": 1,
    "reason": "debt",
@@ -3246,62 +3238,6 @@
    "count": 1,
    "reason": "view_pref",
    "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "todoAt",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "action",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "aiff",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "hasFile",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "template",
-   "count": 5,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "upgrading",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "aiffHeader",
-   "count": 2,
-   "reason": "debt",
-   "row": 4,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",

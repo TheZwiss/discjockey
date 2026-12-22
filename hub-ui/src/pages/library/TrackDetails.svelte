@@ -1,16 +1,17 @@
 <script lang="ts">
   // The selected track in the panel (design system mockup design-system/library.html), as a Panel with the same
   // cards in the same order as To-do's: the track card (cover, name, "Artist · length · place", quality and its
-  // words), then the decision the track waits for (`decision`, decisionFor), the very panel To-do shows and decided
-  // here the same way (lib/decisions, mockup todo-decisions): the rekordbox check a replace left (its steps, what was
+  // words), then the decision the track waits for (`detail.decision`, the engine's), the very panel To-do shows and
+  // decided here the same way (lib/decisions, mockup todo-decisions): the rekordbox check a replace left (its steps, what was
   // replaced; Done and Undo the replace in the foot), "Which file stays?" for a duplicate group one of its files is in
   // (Keep … in the foot), or the upgrade (Now/New and the compare player stand in for the file's own spectrum and
   // player, "In rekordbox"; Replace with lossless and Discard in the foot). Without an upgrade the cutoff follows as a
   // number over the spectrum, then Current file (the player, Format, Source, Added, File) with Show in Finder as its
   // link (not for a file that isn't there: the pictures say why). The foot holds the decision's buttons (its one
-  // filled button), else Open in to-do (outline) for any other track on the to-do list, else nothing. Without a decision
-  // a file Convert or Give it its clean name can do something for (or says why it can't) has the AIFF card after the
-  // track card, its button in the foot (issue 33 stage D, plan §6.1; lib/decisions AiffCard, AiffFoot). The head's place line
+  // filled button); without one, the song's `actions` in the engine's order, of which the Library draws Convert or
+  // Give it its clean name and Open in to-do (outline); else nothing (an empty foot takes no room, Panel). A file that
+  // has one of the two (it can run, or says why it can't) has the AIFF card after the track card, its button in the
+  // foot (issue 33 stage D, plan §6.1; lib/decisions AiffCard, AiffFoot). The head's place line
   // says where the file sits, in the Folder and Subfolder columns' words ("in Hardtechno › 2019", plan library stage 5
   // D11); the playlists it is in are the Playlists row, by name ("–" for none).
   // A playlist song without a file (`pending`, the selected row: a song only just read isn't a track `track()` knows)
@@ -20,7 +21,7 @@
   // A song whose file waits as missing (issue 43 §7.3): the engine's line and hint as a warn NoteCard where the file's
   // picture would say it, the facts of the file it last had (no cutoff, spectrum or player: there is nothing to measure
   // or play; an offline drive keeps its picture, which says to connect it), and Open in to-do in the foot, to its Missing
-  // files item: the actions are decided there, the Library has none of its own for it.
+  // files item: the actions are decided there, the Library draws none of its own for it.
   import type { ComponentProps } from 'svelte';
   import {
     Badge, Button, EmptyState, ExternalLink, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Skeleton,
@@ -28,20 +29,19 @@
   } from '$lib/components';
   import {
     AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, DuplicateChoice, DuplicateFlow, DuplicateFoot, UpgradeCards, UpgradeFlow,
-    UpgradeFoot, aiffShown, aiffVariant, canSwap, upgradeWays, type Decision,
+    UpgradeFoot, canSwap, upgradeWays,
   } from '$lib/decisions';
   import { Panel } from '$lib/frames';
   import { artistTitle, cutoffStat, dateShort } from '$lib/format';
   import type { Fail, LibraryRow, TrackDetail } from '$lib/bridge/types';
   import { buildHash } from '$lib/router';
-  import { NO_FILE_PLACE, footAction, missingNote } from './libraryModel';
+  import { NO_FILE_PLACE, missingNote } from './libraryModel';
 
   type Spec = ComponentProps<typeof Spectrum>['spectrum'];
-  let { detail, decision = null, playSource, pending = null, loading = false, gone = false, error = null, spectrum = null,
-    spectrumLoading = false, spectrumError = null, upgradeSpectrum = null, onretry, onfinder, ontodo, onlisten, onacted }: {
+  let { detail, playSource, pending = null, loading = false, gone = false, error = null, spectrum = null,
+    spectrumLoading = false, spectrumError = null, upgradeSpectrum = null, onretry, onrecheck, onfinder, ontodo, onlisten,
+    onacted }: {
     detail: TrackDetail | null;
-    /** what `detail` waits for (decisionFor over the to-do list, fetched with it) */
-    decision?: Decision;
     /** the foot's link back while a duplicate's file plays: this track in this view */
     playSource?: { label: string; href: string };
     /** the selected row when it is a playlist song without a file */
@@ -49,6 +49,8 @@
     loading?: boolean; gone?: boolean; error?: Fail | null; spectrum?: Spec;
     spectrumLoading?: boolean; spectrumError?: string | null; upgradeSpectrum?: Spec;
     onretry: () => void; onfinder: () => void; ontodo: () => void;
+    /** ask for this song's details again, with the panel as it stands */
+    onrecheck: () => void;
     /** ▶ in the player: start the folder from this track (the page's queue) */
     onlisten?: () => void;
     /** a decision's job starts here: the page keeps this track on its table and selected (its Hold); `keep`: a
@@ -58,34 +60,39 @@
 
   const t = $derived(detail);
   // the file isn't there (drive away, folder or file not found): the picture says why, the player stays off, there is
-  // nothing to show in Finder; the AIFF card isn't offered either
+  // nothing to show in Finder
   const away = $derived(t?.file_state_text ?? null);
   // a missing file: the note says it, so only a drive or folder that is away keeps its picture
   const note = $derived(t ? missingNote(t, 'library') : null);
   const noteAway = $derived(note && t?.file_state !== 'file_missing' ? away : null);
-  // the AIFF card (Convert, Give it its clean name): only without a decision, for a file there
-  const aiff = $derived(t && aiffShown(t.aiff, decision, !!away) ? t.aiff : null);
+  // the AIFF card (Convert, Give it its clean name): it stands while one of the two is among the song's buttons
+  const aiff = $derived.by(() => {
+    if (!t) return null;
+    for (const a of t.actions) if (a.id === 'convert' || a.id === 'rename') return t.aiff;
+    return null;
+  });
   const aiffFlow = new AiffFlow({ onact: () => onacted?.(null) });
   $effect(() => { if (t) aiffFlow.follow(t.track_id); });
   // rekordbox as it is now, asked while the card shows (for each track) and when the window gets focus back
   $effect(() => { if (!aiff || !t) return; void t.track_id; return aiffFlow.attach(); });
   // the upgrade decision's Now/New and compare player stand in for the cutoff and the file's own spectrum and player
-  const upgrading = $derived(decision?.kind === 'upgrade' && !!t?.upgrade);
-  const cutoff = $derived(t && !upgrading && !note ? cutoffStat(t) : null);
-  const action = $derived(t ? footAction(t, decision, aiff ? { variant: aiffVariant(aiff), cdj: !!aiff.cdj } : null) : null);
+  const cutoff = $derived(t && t.decision?.kind !== 'upgrade' && !note ? cutoffStat(t) : null);
   // the decisions' state (the "In rekordbox" pick, the file that stays, the running job), as in To-do's panel
   const upFlow = new UpgradeFlow({ onact: () => onacted?.(null) });
   const dupFlow = new DuplicateFlow({ onact: (keep) => onacted?.(keep) });
   $effect(() => { if (t) upFlow.follow(t.track_id); });
   const swap = $derived(canSwap(t?.upgrade));
   const way = $derived(upFlow.way(t?.upgrade ? upgradeWays(t.upgrade, swap) : null));
-  const check = $derived(decision?.kind === 'check' ? decision.item : null);
-  const dup = $derived(decision?.kind === 'duplicate' ? decision.item : null);
+  const check = $derived(t?.decision?.kind === 'check' ? t.decision.item : null);
+  const dup = $derived(t?.decision?.kind === 'duplicate' ? t.decision.item : null);
   // every playlist the song is in, by name, whole (the head only says where the file sits): "–" for a song in none,
   // no row while the playlists weren't read yet (`playlists_text` null)
   const playlists = $derived(t ? (t.in_playlists ? t.playlists_text : '–') : null);
-  const hasFile = $derived(!!t && t.status !== 'missing');
 </script>
+
+<!-- a blocked Convert or Rename is the answer of its moment (rekordbox open, closed, readable): asked again with the
+     window in front -->
+<svelte:window onfocus={() => { if (aiff) onrecheck(); }} />
 
 {#snippet waiting()}<Skeleton lines={6} height={18} gap={10} />{/snippet}
 {#snippet isGone()}<div data-test="track-gone"><EmptyState title="This track isn't here any more." /></div>{/snippet}
@@ -97,7 +104,7 @@
       <Surface kind="card">
         <TrackHead track={t} place={t.place_text ?? ''} link={t.track_link} word={t.quality_text ?? undefined}>
           {#snippet badge(tipped)}<QualityBadge quality={t.quality} label={t.quality_label} upgrade={t.upgrade_ready}
-            checked={t.sound_checked} titled={!tipped && t.sound_checked} />{/snippet}
+            checked={t.sound_checked} titled={!tipped} />{/snippet}
         </TrackHead>
       </Surface>
 
@@ -106,28 +113,27 @@
       {#if check}<CheckCards item={check} />{/if}
       {#if dup}<DuplicateChoice item={dup} flow={dupFlow} source={playSource} />{/if}
 
-      {#if upgrading && t.upgrade}
+      {#if t.decision?.kind === 'upgrade' && t.upgrade}
         <UpgradeCards track={t} current={spectrum ?? null} upgrade={upgradeSpectrum ?? null} loading={spectrumLoading} {swap}
           {way} onway={(w) => (upFlow.picked = w)} busy={upFlow.busy !== null} />
       {:else if cutoff}
         <StatCard value={cutoff.value} unit={cutoff.value ? 'kHz' : undefined} label={cutoff.label} wrap data-test="cutoff">
-          <Spectrum {spectrum} height={64} loading={spectrumLoading && !spectrum} error={spectrumError}
-            noFile={!t.audio_url} {away} cutoffLabel={false} />
+          <Spectrum {spectrum} height={64} loading={spectrumLoading} error={spectrumError} {away} cutoffLabel={false} />
         </StatCard>
       {/if}
 
-      {#if hasFile}
+      {#if t.status !== 'missing'}
         <Surface kind="card" label={note ? 'Last known file' : 'Current file'} data-test="current-file">
           {#snippet header()}
             {#if !away}<Button variant="link" size="sm" onclick={onfinder} data-test="details-finder">Show in Finder</Button>{/if}
           {/snippet}
           {#if note}
             {#if noteAway}<div data-test="spectrum"><Spectrum spectrum={null} height={64} away={noteAway} /></div>{/if}
-          {:else if !cutoff && !upgrading}
-            <div data-test="spectrum"><Spectrum {spectrum} height={64} loading={spectrumLoading && !spectrum}
-              error={spectrumError} noFile={!t.audio_url} {away} /></div>
+          {:else if !cutoff && t.decision?.kind !== 'upgrade'}
+            <div data-test="spectrum"><Spectrum {spectrum} height={64} loading={spectrumLoading} error={spectrumError}
+              {away} /></div>
           {/if}
-          {#if !upgrading && !note}
+          {#if t.decision?.kind !== 'upgrade' && !note}
             <MiniPlayer url={t.audio_url} title={artistTitle(t.artist, t.title)} track_id={t.track_id}
               envelope={envelope(spectrum)} length_s={t.duration_s} start={onlisten} />
           {/if}
@@ -164,26 +170,25 @@
 {#snippet noFileFoot()}<Button wide onclick={ontodo} data-test="details-todo">Open in To-do</Button>{/snippet}
 
 {#snippet foot()}
-  {#if action === 'upgrade' && t?.upgrade}
+  {#if t?.decision?.kind === 'upgrade' && t.upgrade}
     <UpgradeFoot track_id={t.track_id} rev={t.rev} upgrade={t.upgrade} {way} flow={upFlow} />
-  {:else if action === 'check' && check}
+  {:else if check}
     <CheckFoot item={check} flow={upFlow} />
-  {:else if action === 'duplicate' && dup}
+  {:else if dup}
     <DuplicateFoot item={dup} flow={dupFlow} />
-  {:else if action === 'aiff' && t && aiff}
-    <AiffFoot track_id={t.track_id} {aiff} flow={aiffFlow} />
-  {:else if action === 'aiff_todo' && t && aiff}
-    <AiffFoot track_id={t.track_id} {aiff} flow={aiffFlow} />
-    <Button wide onclick={ontodo} data-test="details-todo">Open in To-do</Button>
-  {:else if action === 'todo_aiff' && t && aiff}
-    <Button wide onclick={ontodo} data-test="details-todo">Open in To-do</Button>
-    <AiffFoot track_id={t.track_id} {aiff} flow={aiffFlow} />
-  {:else if action === 'todo'}
-    <Button wide onclick={ontodo} data-test="details-todo">Open in To-do</Button>
-  {:else if action === 'missing' && t}
-    <!-- to the song's item in Missing files, picked: its Download again or Don't want it is decided there -->
-    <Button wide href={buildHash('/todo', {}, { filter: 'missing_file', track: t.track_id })}
-      data-test="missing-open-todo">Open in To-do</Button>
+  {:else if t}
+    <!-- the song's buttons in the engine's order: the ones the Library has a place for -->
+    {#each t.actions as a (a.id)}
+      {#if (a.id === 'convert' || a.id === 'rename') && t.aiff}
+        <AiffFoot track_id={t.track_id} aiff={t.aiff} flow={aiffFlow} />
+      {:else if a.id === 'todo' && t.missing?.in_missing_files}
+        <!-- to the song's item in Missing files, picked: its Download again or Don't want it is decided there -->
+        <Button wide href={buildHash('/todo', {}, { filter: 'missing_file', track: t.track_id })}
+          data-test="missing-open-todo">{a.label}</Button>
+      {:else if a.id === 'todo'}
+        <Button wide onclick={ontodo} data-test="details-todo">{a.label}</Button>
+      {/if}
+    {/each}
   {/if}
 {/snippet}
 
@@ -196,7 +201,7 @@
 {:else if !t}
   <Panel head={waiting} />
 {:else}
-  <Panel {head} foot={action ? foot : undefined} />
+  <Panel {head} {foot} />
 {/if}
 
 <style>

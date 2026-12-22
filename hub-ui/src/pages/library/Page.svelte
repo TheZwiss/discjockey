@@ -30,12 +30,12 @@
   import {
     Button, EmptyState, PageHeader, ProblemCard, SearchField, Segmented, Skeleton, Spectrum, SummaryStrip, Surface,
   } from '$lib/components';
-  import { AiffBatchPanel, aiffBatch, decisionFor } from '$lib/decisions';
+  import { AiffBatchPanel, aiffBatch } from '$lib/decisions';
   import { NONE, escape as escapeSelection, only, single, type Selection } from '$lib/components/selectionModel';
   import { ListPanelFrame } from '$lib/frames';
   import { api } from '$lib/bridge/client';
   import type {
-    Fail, Library, LibraryFilter, LibrarySort, LibraryView, TodoItem, TrackDetail,
+    Action, Fail, Library, LibraryFilter, LibrarySort, LibraryView, TrackDetail,
   } from '$lib/bridge/types';
   import { filesVersion, hub } from '$lib/stores/hub';
   import {
@@ -52,7 +52,7 @@
   import LibraryTable from './LibraryTable.svelte';
   import TrackDetails from './TrackDetails.svelte';
   import {
-    LEGACY_SORT_KEY, LIBRARY_FILTERS, aiffHeader, allRows, inspectorSubject, isBatchSubject, keepTableSelection, filterKey, heldRow, holdApplies, answeredPlace, askPlace,
+    LEGACY_SORT_KEY, LIBRARY_FILTERS, allRows, inspectorSubject, isBatchSubject, keepTableSelection, filterKey, heldRow, holdApplies, answeredPlace, askPlace,
     nextSort, offTable, withHeld, type Hold,
     playQueue, playlistColumnFor, artistColumnFor, shownSort, rowOf, sortKey, tableKind, targetTitle,
     viewSort,
@@ -107,9 +107,6 @@
   /** the files version the current spectrum was drawn at: a replace keeps the file's name (and so its audio_url) but
    *  not its sound, so a new version draws it again (the old picture stays meanwhile) */
   let spectrumAt = -1;
-  // the to-do list's items, fetched with the details: the rekordbox check a replace left and the duplicate groups
-  // aren't in a track's details, and the panel decides them as To-do's does (decisionFor)
-  let todoItems = $state<TodoItem[]>([]);
   let ready = false;
   let retry = $state(0);
 
@@ -251,20 +248,10 @@
     });
   });
 
-  // one to-do read per files version (every finished job bumps it), shared by the picks in between: ↑ ↓ through the
-  // table asks for each track's details, not for the whole list again; hidden tracks too (their decisions are here)
-  let todoAsk: { version: number; items: Promise<TodoItem[]> } | null = null;
-  function todoAt(version: number): Promise<TodoItem[]> {
-    if (todoAsk?.version !== version) {
-      todoAsk = { version, items: api.todo('all', true).then((r) => (r.ok ? r.groups.flatMap((g) => g.items) : todoItems)) };
-    }
-    return todoAsk.items;
-  }
-
-  async function loadTrack(id: string, turn: number, version: number) {
-    detailLoading = true;
-    // together, so the panel never shows the details of after a job beside the to-do list of before it
-    const [r, items] = await Promise.all([api.track(id), todoAt(version)]);
+  /** `quiet`: the song shown is asked again as it stands, nothing dims (the focus re-ask of a Convert). */
+  async function loadTrack(id: string, turn: number, version: number, quiet = false) {
+    detailLoading = !quiet;
+    const r = await api.track(id);
     if (turn !== trackTurn) return;
     detailLoading = false;
     if (!r.ok) {
@@ -275,8 +262,8 @@
     const t = r.track;
     const fresh = detail?.track_id !== t.track_id || detail?.audio_url !== t.audio_url;
     detail = t;
-    todoItems = items;
-    if (!t.audio_url) { spectrum = null; return; }
+    // no file to measure: nothing of an earlier read stands (its picture, its wait, its problem)
+    if (!t.audio_url) { spectrum = null; spectrumLoading = false; spectrumError = null; return; }
     if (fresh || !spectrum || spectrumAt !== version) {
       spectrumAt = version;
       spectrumLoading = true;
@@ -342,7 +329,6 @@
   const artistColumn = $derived(!lib ? true : playlistHeld && playlistHeld.for === libFor ? playlistHeld.artist
     : artistColumnFor(lib));
   const shown = $derived(shownSort(sort, artistColumn));
-  const decision = $derived(detail ? decisionFor(todoItems, detail) : null);
   // a duplicate's file playing in the foot links back to this track in this view
   const playSource = $derived(detail ? { label: lib?.title ?? 'All tracks',
     href: `${libraryHref(target)}?track=${encodeURIComponent(detail.track_id)}` } : undefined);
@@ -391,23 +377,23 @@
     untrack(() => { seenDone = step.seen; if (step.reload) retry++; });
   });
   const running = $derived(aiffBatch.view?.phase === 'running');
-  // the header's button keeps the label it had when the batch started
-  let frozen = $state<string | null>(null);
+  // the header's button is the view's one action (Make AIFF…, or Resume); while the batch runs it stays the one it
+  // was when the batch started
+  let frozen = $state<Action | null>(null);
   $effect(() => {
     const on = running;
-    untrack(() => { frozen = on ? aiffHeader(lib?.aiff_stopped ?? null, false).label : null; });
+    untrack(() => { frozen = on ? lib?.actions[0] ?? null : null; });
   });
-  const header = $derived(aiffHeader(lib?.aiff_stopped ?? null, running, frozen));
+  const header = $derived(running && frozen ? frozen : lib?.actions[0] ?? null);
   /** The view's plan stands in the inspector; the selection clears and comes back with Cancel or Done. */
   function openView() {
     if (!viewOpen) { viewFrom = sel; viewOpen = true; sel = NONE; void go(libraryHref(target), { replace: true }); }
     showDetails();
   }
   function aiffHeaderClick() {
-    if (header.kind === 'resume' && header.batch_id !== null && !running) {
-      openView();
-      void aiffBatch.resume(header.batch_id);
-    } else openView();
+    const stopped = lib?.aiff_stopped;
+    openView();
+    if (header?.id === 'batch_resume' && stopped && !running) void aiffBatch.resume(stopped.batch_id);
   }
   /** Cancel and Done of the view's plan: back to the selection it came from. */
   function leaveView() {
@@ -443,8 +429,8 @@
   <PageHeader title={lib?.title ?? targetTitle(target)} sub={lib?.header_subtitle}
     readStatus={lib?.never_read}>
     {#snippet actions()}{#if lib?.too_many_text && lib.key}<Button variant="link" size="sm" href={settingsFolderHref(lib.key)}
-        tip={lib.too_many_text} data-test="library-show-some">Show some in the sidebar…</Button>{/if}{#if lib?.has_files}<Button variant="secondary" size="sm" tip={header.tip}
-        onclick={aiffHeaderClick} data-test="library-make-aiff" data-kind={header.kind}
+        tip={lib.too_many_text} data-test="library-show-some">Show some in the sidebar…</Button>{/if}{#if header}<Button variant="secondary" size="sm" tip={header.blocked_text ?? header.tip_text} disabled={header.blocked}
+        onclick={aiffHeaderClick} data-test="library-make-aiff" data-kind={header.id}
         data-running={running || undefined}>{header.label}</Button>{/if}{#if !lib?.gone}<SearchField bind:value={search}
       bind:input={searchInput} placeholder="Search title, artist…" shortcut="cmd+f"
       test="library-search" />{/if}{#if !lib?.gone && lib?.empty_kind !== 'library'}<Button variant="icon"
@@ -495,8 +481,9 @@
       oncancel={subject.kind === 'view' ? leaveView : leaveSelection}
       ondone={subject.kind === 'view' ? leaveView : leaveSelection} />
   {:else}
-  <TrackDetails {detail} {decision} {playSource} pending={noFileRow} loading={detailLoading} {gone} error={detailError} {spectrum}
+  <TrackDetails {detail} {playSource} pending={noFileRow} loading={detailLoading} {gone} error={detailError} {spectrum}
     {spectrumLoading} {spectrumError} {upgradeSpectrum} onretry={() => { trackRetry++; }}
+    onrecheck={() => { if (selected) void loadTrack(selected, trackTurn, $filesVersion, true); }}
     onfinder={() => detail && void finder(detail.track_id)} ontodo={() => { const id = noFileRow?.track_id ?? detail?.track_id; if (id) todo(id); }}
     onlisten={() => detail && play(detail.track_id)} onacted={acted} />
   {/if}

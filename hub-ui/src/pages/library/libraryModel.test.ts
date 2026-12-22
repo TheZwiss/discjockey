@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { TrackRow } from '$lib/bridge/types';
 import { NOT_IN_PLAYLIST } from '$lib/bridge/types';
 import {
-  centerLine, columnThresholds, columnsAt, defaultSort, folderCell, footAction, gridColumns,
+  centerLine, columnThresholds, columnsAt, defaultSort, folderCell, gridColumns,
   isSort, keepLine, lineTop, moveSelection, playQueue,
   answeredPlace, askPlace, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, sortKey, sortState, subfolderCell, tableKind, tableLines,
   viewSort, windowSlice, playlistColumnFor, artistColumnFor, shownSort,
-  heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, MAKE_AIFF, aiffHeader, inspectorSubject, isBatchSubject,
+  heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, inspectorSubject, isBatchSubject,
   keepTableSelection, selectAllRows, tableScope, missingNote,
 } from './libraryModel';
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
-import { decisionFor } from '$lib/decisions/decisionModel';
 import type { LibraryRow, LibrarySort, LibraryView, TrackDetail } from '$lib/bridge/types';
 import { rowPlace, rowPlaylists, rowState } from '$lib/bridge/fake/library';
 
@@ -80,53 +79,6 @@ describe('selection after a re-fetch', () => {
     expect(moveSelection(rows, 't2', 1)).toBe('t2');
     expect(moveSelection(rows, 't1', -1)).toBe('t1');
     expect(moveSelection([], 't1', 1)).toBeNull();
-  });
-});
-
-describe('the panel', () => {
-  const up = (swap_safe: boolean, swap_possible = true) => ({ swap_safe, swap_possible }) as TrackDetail['upgrade'];
-  const t = (extra: Partial<TrackDetail>) => ({ ...row('x'), upgrade: null, in_todo: false, ...extra }) as TrackDetail;
-  const listed = (extra: Partial<TrackDetail> = {}) => t({ in_todo: true, ...extra });
-  const check = { kind: 'check' as const, item: { ...row('x'), group: 'rekordbox_check' as const, detail: '', free: false,
-    file_state: 'here' as const } };
-  it('foot: the decision the track waits for, else Open in to-do when the engine lists the song, else nothing', () => {
-    expect(footAction(listed({ upgrade: up(true) }), { kind: 'upgrade' })).toBe('upgrade');
-    expect(footAction(listed({ upgrade: up(false) }), { kind: 'upgrade' })).toBe('upgrade');
-    // a song the to-do list doesn't show can still be upgraded right here
-    expect(footAction(t({ upgrade: up(true) }), { kind: 'upgrade' })).toBe('upgrade');
-    expect(footAction(t({}), check)).toBe('check');
-    expect(footAction(listed(), null)).toBe('todo');
-    expect(footAction(t({}), null)).toBeNull();
-  });
-  it('foot with the AIFF card: its button stands in for Open in to-do on a CDJ file, else both, the filled one first', () => {
-    const filled = { variant: 'filled' as const, cdj: false };
-    expect(footAction(t({}), null, filled)).toBe('aiff');                            // not on the to-do list
-    expect(footAction(listed(), null, { variant: 'filled', cdj: true })).toBe('aiff');   // the to-do item is the CDJ item
-    expect(footAction(listed(), null, { variant: 'outline', cdj: true })).toBe('aiff');
-    expect(footAction(listed(), null, filled)).toBe('aiff_todo');
-    expect(footAction(listed(), null, { variant: 'outline', cdj: false })).toBe('todo_aiff');
-    expect(footAction(t({}), null, { variant: 'outline', cdj: false })).toBe('aiff');
-    // a decision wins; the card isn't there then, and without it the foot is as before
-    expect(footAction(listed(), { kind: 'upgrade' }, filled)).toBe('upgrade');
-    expect(footAction(listed(), null, null)).toBe('todo');
-  });
-  it('foot of a song whose file waits as missing: Open in to-do to its Missing files item, whatever else it is', () => {
-    const missing = { line: 'Missing since 12 Nov.', hint: 'Put the file back.', in_missing_files: true } as TrackDetail['missing'];
-    expect(footAction(t({ missing }), null)).toBe('missing');
-    expect(footAction(listed({ missing }), null)).toBe('missing');                   // would be Open in to-do
-    expect(footAction(t({ missing }), null, { variant: 'filled', cdj: false })).toBe('missing');
-    // a decision the to-do list holds for it (its rekordbox check) still wins
-    expect(footAction(t({ missing }), check)).toBe('check');
-    expect(footAction(t({ missing: null }), null)).toBeNull();
-    // a song already asked for (Download again) is in no group: no button that would find nothing, the usual foot instead
-    const asked = { ...missing!, in_missing_files: false };
-    expect(footAction(t({ missing: asked }), null)).toBeNull();
-    expect(footAction(listed({ missing: asked }), null)).toBe('todo');
-    // a parked better version is no decision for it (its file is gone: Download again in To-do puts it in): the foot says Open in to-do
-    const parked = listed({ upgrade: up(true), missing });
-    expect(decisionFor([], parked)).toBeNull();
-    expect(footAction(parked, decisionFor([], parked))).toBe('missing');
-    expect(footAction({ ...parked, missing: null }, decisionFor([], { ...parked, missing: null }))).toBe('upgrade');
   });
 });
 
@@ -560,22 +512,6 @@ describe('the inspector\'s subject', () => {
     expect(isBatchSubject({ kind: 'tracks', ids: ['a', 'b'] })).toBe(true);
     expect(isBatchSubject({ kind: 'track', id: 'a' })).toBe(false);
     expect(isBatchSubject(null)).toBe(false);
-  });
-});
-
-describe('the header\'s AIFF button (three states)', () => {
-  const stopped = { batch_id: 3, left: 7 };
-  it('"Make AIFF…" with its tip; "Resume · k left" while a library batch is stopped', () => {
-    expect(aiffHeader(null, false)).toEqual({ kind: 'make', label: MAKE_AIFF, tip: 'Make all lossless files AIFF', batch_id: null });
-    expect(aiffHeader(stopped, false)).toMatchObject({ kind: 'resume', label: 'Resume · 7 left', batch_id: 3 });
-  });
-  it('while the flow runs it keeps the label it had when it started', () => {
-    expect(aiffHeader(null, true, MAKE_AIFF).label).toBe('Make AIFF…');
-    // a Resume that started: the stopped batch is running now, the answer still (or no longer) says it was stopped
-    expect(aiffHeader(stopped, true, 'Resume · 7 left').label).toBe('Resume · 7 left');
-    expect(aiffHeader(null, true, 'Resume · 7 left').label).toBe('Resume · 7 left');
-    // a run found in a reloaded window has no frozen label: the idle one
-    expect(aiffHeader(null, true).label).toBe('Make AIFF…');
   });
 });
 

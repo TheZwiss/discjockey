@@ -4,7 +4,6 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { aiffHeader } from '../../../pages/library/libraryModel';
 import { cdjAllKeys, upgradeAllKeys } from '../../../pages/todo/todoModel';
 import { crateTip, favouriteOf, favouriteRow, foldersAround, libraryFolderTip, playlistTip, revealPath,
   watchedTip } from '../../shell/browserModel';
@@ -17,7 +16,6 @@ import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, Sidebar, SidebarCrate, TrackAiff, TrackDetail, WatchedEntry } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
-import { decisionFor } from '../../decisions/decisionModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -62,9 +60,12 @@ const ENGINE_ONLY_FNS = new Set([
   'library_state', 'library_empty_words', 'also_text', 'header_subtitle', 'library_filters', 'folder_crates',
   // what a song without a file says in its details (V6.1, E1a3): the row's `no_file_text`
   'no_file_text',
-  // the buttons of one song (V6.1, E1b2b): the window has no one list; the details' foot (footAction, aiffShown) and
-  // To-do's panel (actionsFor) each decide a part, and put a CDJ file's Convert beside its open check
+  // the buttons of one song (V6.1, E1b2b): the Library draws them from `actions`; To-do's panel (actionsFor) still
+  // decides its own and puts a CDJ file's Convert beside its open check
   'track_actions',
+  // what a song waits for and the Library header's one button (V6.1, window W1b1a): the Library reads `decision` and
+  // `actions`
+  'track_decision', 'library_actions',
   // which place a Library call is answered as (V6.1, window W1a): the page asks by its route and takes the answer's
   // `view` and `key`
   'library_target',
@@ -73,9 +74,6 @@ const ENGINE_ONLY_FNS = new Set([
 
 /** Cases where the engine's rule differs from the window's. */
 const ENGINE_ONLY_IDS = new Set([
-  // V6.1, E1b2a: a resume count has its thousands; where the view has no button, Page.svelte's template says it, no
-  // function
-  'library_actions_resume_many', 'library_actions_no_files', 'library_actions_gone', 'library_actions_library_empty',
   // V6.1/V6.2, E1c1: the window's watched row says "Settings → Watched folders" for too many; the engine says the
   // Library header's sentence
   'watched_tip_too_many']);
@@ -92,16 +90,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     services: ReadStatus['services']) => {
     const block = readBlockIn({ problem, problem_service, services } as ReadStatus);
     return { login_block: block ? problemWords(block.kind, null, block.service) : null };
-  },
-  // what a song waits for (V6.1, E1b1a): the window reads the whole to-do list and says no item id
-  track_decision: (id: string, e: Obj, check: Obj | null, duplicates: Obj[], upgrade: Obj | null) =>
-    decisionFor([...(check ? [check] : []), ...duplicates] as Parameters<typeof decisionFor>[0],
-      { track_id: id, path: e.path, upgrade: upgrade as TrackDetail['upgrade'],
-        missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
-  // the Library header's one button (V6.1, E1b2a): the window's kind stands for the engine's action
-  library_actions: (lib: { aiff_stopped: Parameters<typeof aiffHeader>[0] }) => {
-    const h = aiffHeader(lib.aiff_stopped, false);
-    return [{ id: h.kind === 'resume' ? 'batch_resume' : 'make_aiff', label: h.label, tip_text: h.tip }];
   },
   // what a To-do group's "all" button selects (V6.2, E1b1b): the window says item keys (`<group>/<song>`)
   group_all_ids: (group: string, items: Obj[]) =>
