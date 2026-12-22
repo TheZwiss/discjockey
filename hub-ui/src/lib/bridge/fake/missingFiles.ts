@@ -7,6 +7,7 @@ import type { FakeState, FakeTrack } from './data';
 import { dateOnly, inMissingGroup, makeUpgrade } from './data';
 import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
+import { NEVER_BACK } from './switches';
 import type { MissingAction, MissingAll, MissingAlso, MissingConfirm, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
   MissingReason, MissingResult, MissingView, TodoItem } from '../types';
 
@@ -208,7 +209,6 @@ function counts(action: MissingAction, rows: { will: boolean; upgrade_waiting: b
 /** missing.FORGETS_ONE / FORGETS_MANY and the sentences of Don't want it's question */
 export const FORGETS_ONE = 'Discjockey forgets this song, your answers about it and any better version waiting for it.';
 export const FORGETS_MANY = 'Discjockey forgets these songs, your answers about them and any better version waiting for them.';
-const NEVER_BACK = (one: string) => `to get ${one} back, choose Download for it under Never download on the Sync page.`;
 export const NEVER_ONE = `It is in your playlists and is never downloaded again: ${NEVER_BACK('it')}`;
 export const NEVER_ALL = `They are in your playlists and are never downloaded again: ${NEVER_BACK('one')}`;
 export const neverSome = (k: number): string => `${k} of them ${k === 1 ? 'is' : 'are'} in your playlists and never downloaded again: ${NEVER_BACK('one')}`;

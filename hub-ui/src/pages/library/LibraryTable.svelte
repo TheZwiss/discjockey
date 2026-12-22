@@ -25,7 +25,7 @@
   // Row signals (D6), all the engine's: `dim` dims the lead (a song that left every playlist, `dim_text` says so in the
   // tooltip; a file that is away, an `AwayTag` in the quality column says why; a playlist song without a file). A song
   // without a file has a `wait_mark`: a dashed empty cover, and "Waiting", "Switched off" or the red NOT FOUND badge in
-  // the quality column. Only a `playable` row plays; `in_todo` puts "Open in to-do" in the menu.
+  // the quality column. Only a `playable` row plays; `in_todo` puts "Open in To-do" in the menu.
   // `playlistColumn` false: no row of the collection's unfiltered answer is in a playlist, so the Playlist column would
   // say "–" on every row and only take room from the cut titles (D10 amended); the page holds it while a search or
   // filter is on.
@@ -44,12 +44,14 @@
     type TableKind, menuKeys, rowMenu, type RowMenuItem,
   } from './libraryModel';
 
-  let { rows, also = null, alsoHint = '', emptyLine = null, loading = false, kind = 'library', subfolders = false,
+  let { rows, also = null, alsoHint = '', alsoCount = null, emptyLine = null, loading = false, kind = 'library', subfolders = false,
     playlistColumn = true, artistColumn = true, sort,
     sel, playing = null, onsort, onselect, onplay, onfinder, ontodo, ondetails }: {
     rows: LibraryRow[];
     /** a playlist's other files of its folder, under their own section head (null elsewhere) */
     also?: LibraryRow[] | null; alsoHint?: string;
+    /** the section head's count of those files (`Library.also_count_text`) */
+    alsoCount?: string | null;
     /** the playlist's own part has no rows but `also` has: what the table says above the section */
     emptyLine?: string | null;
     loading?: boolean;
@@ -99,7 +101,7 @@
   const st = $derived(sortState(sort));
   const extra = $derived(columnsAt(kind, width, subfolders, playlistColumn));
   const grid = $derived(gridColumns(extra, playlist, artistColumn));
-  const lines = $derived(tableLines(rows, also, emptyLine));
+  const lines = $derived(tableLines(rows, also, emptyLine, alsoCount));
   // what ↑ ↓ walk and a selection is found in: the rows, the section's included, in the table's order
   const walk = $derived(lines.flatMap((l) => (l.kind === 'row' ? [l.row] : [])));
   const order = $derived(walk.map((r) => r.track_id));
@@ -192,7 +194,7 @@
     if (i.kind === 'details') return () => pick(() => ondetails());
     if (i.kind === 'finder') return () => pick(onfinder);
     if (i.kind === 'open') return () => pick(() => { if (link) void api.open_external(link.url); });
-    if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id, order)); });
+    if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id, lines)); });
     return () => pick(ontodo);
   }
   /** the open menu's items with what each pick does; the removal item waits while one runs */
@@ -222,7 +224,7 @@
     <span class="tip"><InfoTip label="Keys and clicks" data-test="library-keys">Click a header to sort, again to turn it
       round. A click or ↑ ↓ selects a row and shows its details, unless you hid them. ⌘-click and ⇧-click select
       several rows, ⌘A all of them, Esc goes back to one. Double-click, Enter or the cover plays. ⌘I shows or hides the details; a quality badge shows them. Right-click: Show details, Show in Finder, Open
-      in to-do, and the last item (the row's way out) acts on every selected row.</InfoTip></span>
+      in To-do, and the last item (the row's way out) acts on every selected row.</InfoTip></span>
   </div>
 {/snippet}
 

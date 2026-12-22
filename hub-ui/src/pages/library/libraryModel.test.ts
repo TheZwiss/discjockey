@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { TrackRow } from '$lib/bridge/types';
 import { NOT_IN_PLAYLIST } from '$lib/bridge/types';
 import {
-  centerLine, columnThresholds, columnsAt, defaultSort, folderCell, gridColumns,
+  centerLine, columnThresholds, columnsAt, folderCell, gridColumns,
   isSort, keepLine, lineTop, moveSelection, playQueue,
   answeredPlace, askPlace, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, sortKey, sortState, subfolderCell, tableKind, tableLines,
   viewSort, windowSlice, playlistColumnFor, artistColumnFor, shownSort,
   heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, inspectorSubject, isBatchSubject,
-  keepTableSelection, selectAllRows, tableScope, missingNote, askKey, filterFallsBack, keptOnFailure, type AskInputs,
+  keepTableSelection, selectAllRows, tableScope, askKey, filterFallsBack, keptOnFailure, type AskInputs,
 } from './libraryModel';
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
 import type { LibraryRow, LibrarySort, LibraryView, TrackDetail } from '$lib/bridge/types';
@@ -170,12 +170,7 @@ describe('table and strip', () => {
   });
 });
 
-describe('sorts: a default and a saved sort per view kind', () => {
-  it('a playlist opens in its own order, every other view by Artist', () => {
-    expect(defaultSort('playlist')).toBe('order');
-    expect(defaultSort('all')).toBe('artist');
-    expect(defaultSort('folder')).toBe('artist');
-  });
+describe('sorts: a saved sort per view kind, else the engine\'s own order', () => {
   it('each kind has its own key', () => {
     expect(sortKey('playlist')).toBe('library.sort.playlist');
     expect(sortKey('folder')).not.toBe(sortKey('all'));
@@ -193,12 +188,15 @@ describe('sorts: a default and a saved sort per view kind', () => {
     expect(isSort('bpm', 'all')).toBe(false);
     expect(isSort(3, 'all')).toBe(false);
   });
-  it('opens with its own saved sort, else the shared one from before when it fits, else its default', () => {
+  it('opens with its own saved sort, else the shared one from before when it fits, else none', () => {
     expect(viewSort('playlist', '-length', 'artist')).toBe('-length');
     expect(viewSort('playlist', null, '-title')).toBe('-title');
-    expect(viewSort('folder', null, 'folder')).toBe('artist');
-    expect(viewSort('playlist', 'folder', null)).toBe('order');
-    expect(viewSort('all', null, null)).toBe('artist');
+    expect(viewSort('folder', null, 'folder')).toBeNull();
+    expect(viewSort('playlist', 'folder', null)).toBeNull();
+    expect(viewSort('all', null, null)).toBeNull();
+  });
+  it('a first click on a column sorts up by it, with no sort known yet too', () => {
+    expect(nextSort(null, 'title')).toBe('title');
   });
 });
 
@@ -220,7 +218,7 @@ const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): Libra
   playlists: [], in_missing_files: false, track_link: null, removal: null, in_todo: false, ...rowState({ ...r, file_state, playlists: [] }, []), ...rowPlace(null, false), ...rowPlaylists([]) });
 
 describe('offTable: the selected track known to be off the table (the details then never stand empty)', () => {
-  // the answer's own `folder`/`key` is the engine's spelling; offTable goes by the route param the answer was asked for
+  // offTable goes by the `targetKey` the answer is of, not by the answer's own `folder`/`key`
   const lib = (ids: string[], also: string[] | null = null) => ({ folder: 'Library/Old_Sets', key: 'Library/Old_Sets',
     rows: ids.map((id) => row(id)) as unknown as LibraryRow[], also: also && (also.map((id) => row(id)) as unknown as LibraryRow[]) });
   it('a track among the rows shown is on the table', () => {
@@ -229,7 +227,7 @@ describe('offTable: the selected track known to be off the table (the details th
   it('filtered or searched away, or gone from the library: off', () => {
     expect(offTable(lib(['t1']), 'Hard_Bounce', 'Hard_Bounce', 't2')).toBe(true);
   });
-  it('the engine echoing another spelling of the folder (Library/Old_Sets for the route Old_Sets) changes nothing', () => {
+  it('the answer\'s own spelling of the folder is not what is compared', () => {
     expect(offTable(lib(['t1']), 'Old_Sets', 'Old_Sets', 't2')).toBe(true);
     expect(offTable(lib(['t1', 't2']), 'Old_Sets', 'Old_Sets', 't2')).toBe(false);
   });
@@ -262,15 +260,15 @@ describe('the library call of a target (askPlace), and the place its answer is o
       calls.push([view, key, sort]);
       const a = answers[calls.length - 1];
       return (a ? { ok: true, ...a } : { ok: false, kind: 'refused', message: 'no' }) as Awaited<ReturnType<Parameters<typeof askPlace>[1]>>;
-    }, (v) => sorts[v] ?? defaultSort(v));
+    }, (v) => sorts[v] ?? null);
     return { calls, r };
   }
-  it('one call from the target: its view and key, in that view\u2019s sort', async () => {
-    for (const [target, view, key, sort] of [
-      [{ kind: 'all' }, 'all', null, 'artist'], [{ kind: 'unlisted' }, 'unlisted', null, 'artist'],
-      [pl('Techno'), 'playlist', 'Techno', 'order'], [{ kind: 'folder', path: '/Volumes/X/Hard' }, 'folder', '/Volumes/X/Hard', 'artist'],
+  it('one call from the target: its view and key, with no sort while none is saved', async () => {
+    for (const [target, view, key] of [
+      [{ kind: 'all' }, 'all', null], [{ kind: 'unlisted' }, 'unlisted', null],
+      [pl('Techno'), 'playlist', 'Techno'], [{ kind: 'folder', path: '/Volumes/X/Hard' }, 'folder', '/Volumes/X/Hard'],
     ] as const) {
-      expect((await ask(target, [{ view, key }])).calls).toEqual([[view, key, sort]]);
+      expect((await ask(target, [{ view, key }])).calls).toEqual([[view, key, null]]);
     }
   });
   it('an old link to a Library folder asks once when the two views sort alike', async () => {
@@ -280,10 +278,15 @@ describe('the library call of a target (askPlace), and the place its answer is o
   });
   it('and once more, in the folder\u2019s own sort, when they differ; never a third time', async () => {
     const there = { view: 'folder' as const, key: 'Library/Old_Sets' };
-    expect((await ask(pl('Old_Sets'), [there, there])).calls).toEqual(
-      [['playlist', 'Old_Sets', 'order'], ['folder', 'Library/Old_Sets', 'artist']]);
+    const sorts = { folder: '-length' as const };
+    expect((await ask(pl('Old_Sets'), [there, there], sorts)).calls).toEqual(
+      [['playlist', 'Old_Sets', null], ['folder', 'Library/Old_Sets', '-length']]);
     // whatever the second answer says (the playlist was added meanwhile)
-    expect((await ask(pl('Old_Sets'), [there, { view: 'playlist', key: 'Old_Sets' }])).calls).toHaveLength(2);
+    expect((await ask(pl('Old_Sets'), [there, { view: 'playlist', key: 'Old_Sets' }], sorts)).calls).toHaveLength(2);
+  });
+  it('once when neither view has a saved sort: each answers in its own order', async () => {
+    const { calls } = await ask(pl('Old_Sets'), [{ view: 'folder', key: 'Library/Old_Sets' }]);
+    expect(calls).toHaveLength(1);
   });
   it('a refused call is the answer', async () => {
     const { calls, r } = await ask(pl('Old_Sets'), [null]);
@@ -354,12 +357,13 @@ describe('a playlist view (D6, D9): its rows, its queue and its count', () => {
 
   it('the table lists the songs, then the folder\'s other files under their head; an empty line only beside them', () => {
     const kinds = (l: ReturnType<typeof tableLines>) => l.map((x) => (x.kind === 'row' ? `${x.also ? '+' : ''}${x.row.track_id}` : x.kind));
-    expect(kinds(tableLines([lr('a'), waiting('w')], [lr('left')], null))).toEqual(['a', 'w', 'section', '+left']);
-    expect(kinds(tableLines([], [lr('left')], 'This playlist is empty.'))).toEqual(['empty', 'section', '+left']);
-    expect(kinds(tableLines([lr('a')], [], null))).toEqual(['a']);
-    expect(kinds(tableLines([lr('a')], null, null))).toEqual(['a']);
-    const lines = tableLines([lr('a'), lr('b')], [lr('left')], null);
-    expect(lines[2]).toEqual({ kind: 'section', summary: '1' });
+    expect(kinds(tableLines([lr('a'), waiting('w')], [lr('left')], null, '1'))).toEqual(['a', 'w', 'section', '+left']);
+    expect(kinds(tableLines([], [lr('left')], 'This playlist is empty.', '1'))).toEqual(['empty', 'section', '+left']);
+    expect(kinds(tableLines([lr('a')], [], null, null))).toEqual(['a']);
+    expect(kinds(tableLines([lr('a')], null, null, null))).toEqual(['a']);
+    const lines = tableLines([lr('a'), lr('b')], [lr('left')], null, '1,240');
+    // the head's count is the engine's text, not the number of lines here
+    expect(lines[2]).toEqual({ kind: 'section', summary: '1,240' });
     expect(lineTop(lines, 3, 38, 32)).toBe(2 * 38 + 32);
     expect(lineTop(lines, 99, 38, 32)).toBe(3 * 38 + 32);
   });
@@ -388,26 +392,27 @@ describe('the held track (the one just acted on in the details)', () => {
     expect(heldRow(rows, { id: 'local:5', keep: ['/Volumes/M/kept.aiff'] })?.track_id).toBe('t9');
     expect(heldRow(rows, { id: 'local:5', keep: null })).toBeNull();
   });
-  const answer = (over: object) => ({ rows: [] as LibraryRow[], also: null as LibraryRow[] | null, also_text: null, gone: false,
-    empty_kind: null, empty_text: null, empty_body_text: null, ...over });
+  const answer = (over: object) => ({ rows: [] as LibraryRow[], also: null as LibraryRow[] | null, also_text: null, also_count_text: null,
+    gone: false, empty_kind: null, empty_text: null, empty_body_text: null, ...over });
   it('puts the held row back where it stood, or leaves an answer that lists it alone', () => {
     const before = answer({ rows: [lr('t1'), lr('t2'), lr('t3')] });
     const after = answer({ rows: [lr('t1'), lr('t3')] });
     expect(withHeld(after, lr('t2'), before, 't2').rows.map((r) => r.track_id)).toEqual(['t1', 't2', 't3']);
     expect(withHeld(before, lr('t2'), before, 't2')).toBe(before);
     expect(withHeld(after, lr('t9'), null, 't2').rows.map((r) => r.track_id)).toEqual(['t1', 't3', 't9']);
-    const inAlso = answer({ rows: [lr('t1')], also: [lr('a1'), lr('t2')] });
-    expect(withHeld(answer({ rows: [lr('t1')], also: [lr('a1')] }), lr('t2'), inAlso, 't2').also?.map((r) => r.track_id))
-      .toEqual(['a1', 't2']);
+    const inAlso = answer({ rows: [lr('t1')], also: [lr('a1'), lr('t2')], also_count_text: '2' });
+    const back = withHeld(answer({ rows: [lr('t1')], also: [lr('a1')], also_count_text: '1' }), lr('t2'), inAlso, 't2');
+    expect(back.also?.map((r) => r.track_id)).toEqual(['a1', 't2']);
+    expect(back.also_count_text).toBe('2');   // the count from before, which counted the held row
   });
   it('a row put back ends the answer\'s empty state: the table shows it with its result and Undo', () => {
     const none = answer({ empty_kind: 'filter', empty_text: 'WORDS' });
     expect(withHeld(none, lr('t2'), answer({ rows: [lr('t2')] }), 't2'))
       .toMatchObject({ empty_kind: null, empty_text: null, empty_body_text: null, rows: [{ track_id: 't2' }] });
     // put back into `also`: the playlist's own part is as empty as before, and its line stays with the head's hint
-    const before = answer({ also: [lr('t2')], also_text: 'HINT' });
+    const before = answer({ also: [lr('t2')], also_text: 'HINT', also_count_text: '1' });
     expect(withHeld(answer({ also: [], empty_kind: 'filter', empty_text: 'WORDS' }), lr('t2'), before, 't2'))
-      .toMatchObject({ empty_kind: null, empty_text: 'WORDS', also_text: 'HINT', also: [{ track_id: 't2' }] });
+      .toMatchObject({ empty_kind: null, empty_text: 'WORDS', also_text: 'HINT', also_count_text: '1', also: [{ track_id: 't2' }] });
     // a view that isn't there any more stays said, though the row is kept for its details
     const gone = answer({ gone: true, empty_kind: 'gone', empty_text: 'GONE' });
     expect(withHeld(gone, lr('t2'), null, 't2')).toMatchObject({ empty_kind: 'gone', empty_text: 'GONE', rows: [{ track_id: 't2' }] });
@@ -415,21 +420,22 @@ describe('the held track (the one just acted on in the details)', () => {
 });
 
 describe('rowMenu (the row context menu)', () => {
+  const linesOf = (...ids: string[]) => tableLines(ids.map((id) => row(id) as LibraryRow), null, null, null);
   const link = { url: 'https://open.qobuz.com/track/1', label: 'Open in Qobuz', service: 'qobuz' as const };
   it('has "Open in {Service}" from the row on its first render, between Finder and to-do, in the old order', () => {
     expect(rowMenu({ todo: true, finder: true, link }).map((i) => i.label))
-      .toEqual(['Show details', 'Show in Finder', 'Open in Qobuz', 'Open in to-do']);
+      .toEqual(['Show details', 'Show in Finder', 'Open in Qobuz', 'Open in To-do']);
     expect(rowMenu({ todo: false, finder: false, link }).map((i) => i.label)).toEqual(['Show details', 'Open in Qobuz']);
   });
   it('leaves the item out from the start when the row has no link', () => {
     expect(rowMenu({ todo: true, finder: true, link: null }).map((i) => i.label))
-      .toEqual(['Show details', 'Show in Finder', 'Open in to-do']);
+      .toEqual(['Show details', 'Show in Finder', 'Open in To-do']);
   });
   it('the removal is the last item, with the engine\'s label and action and a separator above it; null adds nothing', () => {
     const m = { todo: true, finder: true, link };
     for (const removal of [{ action: 'dont_want', label: 'WORDS A' }, { action: 'trash', label: 'WORDS B' }, { action: 'never', label: 'WORDS C' }] as const) {
       const items = rowMenu({ ...m, removal });
-      expect(items.map((i) => i.label)).toEqual(['Show details', 'Show in Finder', 'Open in Qobuz', 'Open in to-do', removal.label]);
+      expect(items.map((i) => i.label)).toEqual(['Show details', 'Show in Finder', 'Open in Qobuz', 'Open in To-do', removal.label]);
       expect(items.at(-1)).toMatchObject({ kind: 'removal', action: removal.action, label: removal.label, separator: true });
       expect(items.slice(0, -1).some((i) => i.separator || i.action)).toBe(false);
     }
@@ -439,16 +445,21 @@ describe('rowMenu (the row context menu)', () => {
   });
   it('the menu acts on the selection when the clicked row is in it, else on the row alone', () => {
     const sel = { keys: ['a', 'b', 'c'], anchor: 'c' };
-    const order = ['a', 'b', 'c', 'z'];
-    expect(menuKeys(sel, 'b', order)).toEqual(['a', 'b', 'c']);
-    expect(menuKeys(sel, 'z', order)).toEqual(['z']);
-    expect(menuKeys({ keys: [], anchor: null }, 'z', order)).toEqual(['z']);
-    expect(menuKeys({ keys: ['z'], anchor: 'z' }, 'z', order)).toEqual(['z']);
+    const lines = linesOf('a', 'b', 'c', 'z');
+    expect(menuKeys(sel, 'b', lines)).toEqual(['a', 'b', 'c']);
+    expect(menuKeys(sel, 'z', lines)).toEqual(['z']);
+    expect(menuKeys({ keys: [], anchor: null }, 'z', lines)).toEqual(['z']);
+    expect(menuKeys({ keys: ['z'], anchor: 'z' }, 'z', lines)).toEqual(['z']);
   });
   it('a selection reaches the menu in the table\'s order, not the order it was picked in; a row the table no longer shows is left out', () => {
-    const order = ['t1', 't2', 't3'];
-    expect(menuKeys({ keys: ['t3', 't1'], anchor: 't1' }, 't1', order)).toEqual(['t1', 't3']);
-    expect(menuKeys({ keys: ['t3', 'gone', 't1'], anchor: 't1' }, 't3', order)).toEqual(['t1', 't3']);
+    const lines = linesOf('t1', 't2', 't3');
+    expect(menuKeys({ keys: ['t3', 't1'], anchor: 't1' }, 't1', lines)).toEqual(['t1', 't3']);
+    expect(menuKeys({ keys: ['t3', 'gone', 't1'], anchor: 't1' }, 't3', lines)).toEqual(['t1', 't3']);
+  });
+  it('a row under "Also in this folder" is acted on like any other, alone and in a selection across both parts', () => {
+    const lines = tableLines([row('t1') as LibraryRow], [row('a1') as LibraryRow], null, '1');
+    expect(menuKeys(single('a1'), 'a1', lines)).toEqual(['a1']);
+    expect(menuKeys({ keys: ['a1', 't1'], anchor: 'a1' }, 'a1', lines)).toEqual(['t1', 'a1']);
   });
   it('is fixed by the row: the same input always gives the same items, nothing is asked later', () => {
     const m = { todo: false, finder: true, link };
@@ -543,13 +554,5 @@ describe('the inspector\'s subject', () => {
     expect(isBatchSubject({ kind: 'tracks', ids: ['a', 'b'] })).toBe(true);
     expect(isBatchSubject({ kind: 'track', id: 'a' })).toBe(false);
     expect(isBatchSubject(null)).toBe(false);
-  });
-});
-
-describe('a missing file\'s details (issue 43)', () => {
-  it('the note is the engine\'s line and hint', () => {
-    expect(missingNote({ missing: { line: 'Missing since 12 Nov. It was in Techno 2019.', hint: 'Put the file back.', hint_library: 'Open it in To-do.' } as any }, 'library'))
-      .toEqual({ title: 'Missing since 12 Nov. It was in Techno 2019.', text: 'Open it in To-do.' });
-    expect(missingNote({ missing: null })).toBeNull();
   });
 });

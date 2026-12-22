@@ -29,10 +29,6 @@ export function sortColumns(view: LibraryView): SortColumn[] {
   if (view === 'folder') return COMMON;
   return [...COMMON, 'folder'];
 }
-/** A playlist starts in its own order (D9), every other view by Artist ↑ (the mockup). */
-export function defaultSort(view: LibraryView): LibrarySort {
-  return view === 'playlist' ? 'order' : 'artist';
-}
 /** Each view kind remembers its own sort: a playlist sorted by Length doesn't turn All tracks round, and `order` (a
  *  playlist's) never reaches a view that has no order. */
 export function sortKey(view: LibraryView): string {
@@ -45,16 +41,16 @@ export function isSort(v: unknown, view: LibraryView): v is LibrarySort {
   const c = v.startsWith('-') ? v.slice(1) : v;
   return (sortColumns(view) as string[]).includes(c);
 }
-/** The sort a view kind opens with: its own saved one, else the shared one from before (when this view has that
- *  column), else its default. */
-export function viewSort(view: LibraryView, saved: unknown, legacy: unknown = null): LibrarySort {
+/** The sort saved for a view kind: its own, else the shared one from before (when this view has that column); null:
+ *  nothing saved, the engine sorts in the view's own order and says which (`Library.sort`). */
+export function viewSort(view: LibraryView, saved: unknown, legacy: unknown = null): LibrarySort | null {
   if (isSort(saved, view)) return saved;
   if (isSort(legacy, view)) return legacy;
-  return defaultSort(view);
+  return null;
 }
 
 /** Header click: same column → flips direction; another column → ascending. */
-export function nextSort(current: LibrarySort, column: SortColumn): LibrarySort {
+export function nextSort(current: LibrarySort | null, column: SortColumn): LibrarySort {
   if (current === column) return `-${column}`;
   return column;
 }
@@ -94,14 +90,15 @@ export function centerLine(viewport: number, top: number, height: number): numbe
 /** The table's lines in order: the main rows, then (a playlist whose folder holds files it doesn't) the main part's
  *  empty line when it has no rows, the `Also in this folder` head and those files. One table, one column grid (D9). */
 export type TableLine = { kind: 'row'; row: LibraryRow; also: boolean } | { kind: 'empty'; text: string }
-  /** `summary`: the section head's count of the rows under it */
+  /** `summary`: the section head's count of the rows under it (`Library.also_count_text`) */
   | { kind: 'section'; summary: string };
-export function tableLines(rows: LibraryRow[], also: LibraryRow[] | null, emptyLine: string | null): TableLine[] {
+export function tableLines(rows: LibraryRow[], also: LibraryRow[] | null, emptyLine: string | null,
+  alsoCount: string | null): TableLine[] {
   const out: TableLine[] = rows.map((row) => ({ kind: 'row', row, also: false }));
   if (also?.length) {
     // the engine sends the line only while the main part has no rows (and `withHeld` takes it away with a row)
     if (emptyLine) out.push({ kind: 'empty', text: emptyLine });
-    out.push({ kind: 'section', summary: String(also.length) });
+    out.push({ kind: 'section', summary: alsoCount ?? '' });
     for (const row of also) out.push({ kind: 'row', row, also: true });
   }
   return out;
@@ -131,10 +128,9 @@ export function rowOf(lib: Pick<Library, 'rows' | 'also'> | null, id: string | n
 /** Whether the selected track is known to be off the table (its details then don't stand, stores/chrome.ts
  *  `detailsStand`): not among the rows shown (a playlist's `also` count), filtered or searched away, gone from the
  *  library, or no rows at all (an empty library or folder, nothing matches). Not known (false) before the first
- *  answer, or while the answer on screen is still another folder's (a link into a new folder with a track): the
- *  selection came from a table. `answeredFor` is the route's folder param the answer on screen was asked for; the
- *  answer's own `key` is not compared, since the engine echoes its spelling of it (`Library/Old_Sets` for the route's
- *  `Old_Sets`). */
+ *  answer, or while the answer on screen is still another collection's (a link into a new folder with a track): the
+ *  selection came from a table. `answeredFor` and `folder` are `targetKey`s: the collection the answer on screen is of
+ *  (the address is respelled to it, `answeredPlace`) and the one in the address. */
 export function offTable(lib: Pick<Library, 'rows' | 'also'> | null, answeredFor: string | null | undefined,
   folder: string | null, track: string | null): boolean {
   if (!lib || track === null || answeredFor !== folder) return false;
@@ -153,20 +149,23 @@ export function holdApplies(h: Hold | null, folder: string | null, q: string, fi
 /** The held track's row among `rows` (lib/decisions/hold). */
 export { heldRow };
 /** What `withHeld` reads and changes of an answer: its two lists, and the words that go with them. */
-export type HeldAnswer = Pick<Library, 'rows' | 'also' | 'also_text' | 'gone' | 'empty_kind' | 'empty_text' | 'empty_body_text'>;
+export type HeldAnswer = Pick<Library, 'rows' | 'also' | 'also_text' | 'also_count_text' | 'gone' | 'empty_kind'
+  | 'empty_text' | 'empty_body_text'>;
 /** The answer with the held row put back where it stood before (`before`: the answer on screen, the held track's
  *  place in it), when the new answer no longer lists it: in the playlist's `also` part when it stood there, else among
  *  the rows (at their end when it stood nowhere). An answer that lists it already comes back as it is. With the row
  *  back there is a table again, so the answer's empty state goes (a view that isn't there any more stays said). */
 export function withHeld<L extends HeldAnswer>(lib: L, row: LibraryRow,
-  before: Pick<Library, 'rows' | 'also' | 'also_text'> | null, was: string): L {
+  before: Pick<Library, 'rows' | 'also' | 'also_text' | 'also_count_text'> | null, was: string): L {
   if (rowOf(lib, row.track_id)) return lib;
   const put = (list: LibraryRow[], at: number) => putAt(list, row, at);
   const inAlso = before?.also?.findIndex((r) => r.track_id === was) ?? -1;
   const shown: L = lib.gone ? lib : { ...lib, empty_kind: null, empty_body_text: null };
-  // into `also`: the playlist's own part is as empty as it was, so its one line stays; the head keeps its hint
+  // into `also`: the playlist's own part is as empty as it was, so its one line stays; the head keeps its hint, and
+  // its count from before the action, which counted the held row (head and rows agree)
   if (inAlso >= 0 && lib.also) {
-    return { ...shown, also: put(lib.also, Math.min(inAlso, lib.also.length)), also_text: lib.also_text ?? before?.also_text ?? null };
+    return { ...shown, also: put(lib.also, Math.min(inAlso, lib.also.length)), also_text: lib.also_text ?? before?.also_text ?? null,
+      also_count_text: before?.also_count_text ?? lib.also_count_text };
   }
   const at = before ? before.rows.findIndex((r) => r.track_id === was) : -1;
   return { ...shown, empty_text: lib.gone ? lib.empty_text : null, rows: put(lib.rows, at < 0 ? lib.rows.length : Math.min(at, lib.rows.length)) };
@@ -179,12 +178,6 @@ export function moveSelection(rows: Pick<TrackRow, 'track_id'>[], id: string | n
   if (i < 0) return rows[delta > 0 ? 0 : rows.length - 1].track_id;
   return rows[Math.min(rows.length - 1, Math.max(0, i + delta))].track_id;
 }
-
-// ---------- missing files ----------
-/** A song whose file waits as missing (issue 43; `track().missing` is set): its details' note is the engine's `line` and
- *  `hint` (`missingNote`), and its one button "Open in To-do" goes to the Missing files group with the song picked. The
- *  actions stay in To-do (one place decides). */
-export { missingNote } from '$lib/decisions/missingModel';
 
 // ---------- asking for the list, and what an answer changes ----------
 /** Everything the `library` call follows. The fetch reads these from one object and takes its key from it, so a new
@@ -294,20 +287,20 @@ export function subfolderCell(r: Pick<LibraryRow, 'subfolder'>): string | null {
 }
 
 // ---------- the inspector ----------
-/** The panel head's place for a song with no file yet (a song with one says `place_text`), in the words the header
- *  counts it with. */
+/** The panel head's place for a song with no file yet (a song with one says `place_text`): the header's "N of M
+ *  downloaded" counts it out. */
 export const NO_FILE_PLACE = 'not downloaded yet';
 
 // ---------- the place asked and the place answered ----------
 /** What `api.library` is asked for a target: the view is the target's kind, the key its name or path. */
 const callOf = (t: LibraryTarget): { view: LibraryView; key: string | null } =>
   ({ view: t.kind, key: t.kind === 'playlist' ? t.name : t.kind === 'folder' ? t.path : null });
-/** The `library` call of a target, in its view kind's sort. The answer may be of another view (an old playlist link
+/** The `library` call of a target, in its view kind's sort (null: the view's own order). The answer may be of another view (an old playlist link
  *  that is a Library folder is answered as that folder): when that view is sorted otherwise, it is asked once more, in
  *  its own sort. Once, whatever the second answer says. */
 export async function askPlace(asked: LibraryTarget,
-  ask: (view: LibraryView, key: string | null, sort: LibrarySort) => Promise<Res<Library>>,
-  order: (view: LibraryView) => LibrarySort): Promise<Res<Library>> {
+  ask: (view: LibraryView, key: string | null, sort: LibrarySort | null) => Promise<Res<Library>>,
+  order: (view: LibraryView) => LibrarySort | null): Promise<Res<Library>> {
   const { view, key } = callOf(asked);
   const r = await ask(view, key, order(view));
   if (!r.ok || order(r.view) === order(view)) return r;
@@ -347,13 +340,14 @@ export function rowMenu(m: { todo: boolean; finder: boolean; link: LibraryRow['t
   return [{ kind: 'details', label: 'Show details', test: 'menu-details' },
     ...(m.finder ? [{ kind: 'finder' as const, label: 'Show in Finder' }] : []),
     ...(m.link ? [{ kind: 'open' as const, label: m.link.label, test: 'menu-open-in' }] : []),
-    ...(m.todo ? [{ kind: 'todo' as const, label: 'Open in to-do', test: 'menu-todo' }] : []),
+    ...(m.todo ? [{ kind: 'todo' as const, label: 'Open in To-do', test: 'menu-todo' }] : []),
     ...(m.removal ? [{ kind: 'removal' as const, label: m.removal.label, action: m.removal.action, test: 'menu-removal', separator: true as const }] : [])];
 }
 /** The songs the row menu acts on: the whole selection when the clicked row is in it, else the row alone. A selection
- *  comes in the table's order (`order`, the rows on screen), not the order the rows were picked in, so a confirm's list
- *  and the job read like the table; a selected row the table no longer shows is left out. */
-export function menuKeys(sel: Selection, id: string, order: string[]): string[] {
+ *  comes in the table's order (the `row` lines on screen, an `also` row's too), not the order the rows were picked in,
+ *  so a confirm's list and the job read like the table; a selected row the table no longer shows is left out. */
+export function menuKeys(sel: Selection, id: string, lines: TableLine[]): string[] {
+  const order = lines.flatMap((l) => (l.kind === 'row' ? [l.row.track_id] : []));
   return sel.keys.includes(id) ? order.filter((k) => sel.keys.includes(k)) : [id];
 }
 

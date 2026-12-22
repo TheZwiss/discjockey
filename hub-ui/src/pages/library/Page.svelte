@@ -66,9 +66,9 @@
   // the route's collection (router.libraryTarget) as one string: `target` changes only when it does, not on ?track=
   const folder = $derived(targetKey(libraryTarget(params)));
   const target = $derived(keyTarget(folder));
-  // each view kind's sort: what the user chose here, else what was saved, else the kind's default
+  // each view kind's sort as the user chose it, here or saved; null: the engine's own order for the view
   let sorts = $state<Partial<Record<LibraryView, LibrarySort>>>({});
-  const sortOf = (v: LibraryView): LibrarySort => sorts[v]
+  const sortOf = (v: LibraryView): LibrarySort | null => sorts[v]
     ?? viewSort(v, getPref<string | null>(sortKey(v), null), getPref<string | null>(LEGACY_SORT_KEY, null));
   let filter = $state<LibraryFilter>('all');
   let search = $state('');
@@ -161,7 +161,8 @@
   // the view the page shows and so its sort: the answer's, before one the address's. The fetch doesn't follow it:
   // each call takes its own view's sort (askPlace), and a sort chosen by the user (`sorts`) asks again.
   const view = $derived<LibraryView>(lib && libFor === folder ? lib.view : target.kind);
-  const sort = $derived(sortOf(view));
+  // the head's arrow: the chosen sort, else the order the answer says its rows are in
+  const sort = $derived(sortOf(view) ?? lib?.sort ?? null);
   // whether the Playlist column can say anything (libraryModel.playlistColumnFor): the collection's last answer without
   // search or filter, held while one is on so the columns don't jump; before one, the answer at hand
   let playlistHeld = $state<{ for: string | null; value: boolean; artist: boolean } | null>(null);
@@ -175,7 +176,7 @@
     untrack(() => { loading = true; });
     const order = (v: LibraryView) => chosen[v] ?? sortOf(v);
     const asked = keyTarget(f);
-    const ask = (v: LibraryView, key: string | null, s: LibrarySort) => api.library(v, key, text, filt, s);
+    const ask = (v: LibraryView, key: string | null, s: LibrarySort | null) => api.library(v, key, text, filt, s);
     void askPlace(asked, ask, order).then(async (r) => {
       if (turn !== libTurn) return;
       // an answer of another place: a row held in the collection asked for doesn't follow into it
@@ -209,7 +210,8 @@
   // without filter and search, then from All tracks, and put back where it stood, so the details keep its result and
   // Undo instead of closing. Not found anywhere: the details say the track isn't here any more. An answer that came
   // too late (`turn` is no longer the last call's, or the hold is gone) moves nothing.
-  async function keepHeld<L extends Library>(r: L, order: (v: LibraryView) => LibrarySort, turn: number): Promise<L> {
+  async function keepHeld<L extends Library>(r: L, order: (v: LibraryView) => LibrarySort | null,
+    turn: number): Promise<L> {
     const h = hold;
     if (!holdApplies(h, folder, q, filter)) return r;
     const follow = (id: string) => { if (id !== h.id) { hold = { ...h, id }; select(id, false); } };
@@ -334,7 +336,7 @@
   // the same for the Artist column (artistColumnFor); with it gone a sort by Artist reads as one by Track
   const artistColumn = $derived(!lib ? true : playlistHeld && playlistHeld.for === libFor ? playlistHeld.artist
     : artistColumnFor(lib));
-  const shown = $derived(shownSort(sort, artistColumn));
+  const shown = $derived(sort && shownSort(sort, artistColumn));
   // a duplicate's file playing in the foot links back to this track in this view
   const playSource = $derived(detail ? { label: lib?.title ?? 'All tracks',
     href: `${libraryHref(target)}?track=${encodeURIComponent(detail.track_id)}` } : undefined);
@@ -456,7 +458,7 @@
     {#if libError}<ProblemCard compact kind={libError.kind} said={libError.said} />{/if}
     <!-- the strip and the filter count the files the collection holds: none, nothing to sum up or to filter -->
     {#if lib.has_files}
-      <SummaryStrip summary={lib.summary} songs={lib.view === 'playlist' && lib.read_at !== null ? lib.songs : null}
+      <SummaryStrip summary={lib.summary} songs={lib.songs}
         onupgrades={() => setFilter('upgrade_ready')} ontodo={() => void go('/todo')} />
       <Segmented options={lib.filters} value={filter} onchange={setFilter} label="Quality" test="library-filter" />
     {/if}
@@ -471,8 +473,9 @@
           : why === 'search' ? { label: 'Clear search', onclick: () => { search = ''; q = ''; } }
           : why === 'filter' ? { label: 'Show all', onclick: () => setFilter('all') } : null} />
       </Surface>
-    {:else}
-      <LibraryTable rows={lib.rows} also={lib.also} alsoHint={lib.also_text ?? undefined} emptyLine={lib.empty_text} {loading} {kind}
+    {:else if shown}<!-- always here: an answer says its sort -->
+      <LibraryTable rows={lib.rows} also={lib.also} alsoHint={lib.also_text ?? undefined} alsoCount={lib.also_count_text}
+        emptyLine={lib.empty_text} {loading} {kind}
         subfolders={lib.has_subfolders} {playlistColumn} {artistColumn} sort={shown} {sel} {playing} {onsort} onselect={choose} onplay={playOrPause}
         onfinder={(id) => void finder(id)} ontodo={todo} ondetails={showDetails} />
     {/if}

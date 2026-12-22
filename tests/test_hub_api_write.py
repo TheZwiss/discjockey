@@ -2691,7 +2691,9 @@ def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root)
     assert load_state(root)["never"] == {}
     assert [line["operation"] for line in oplog(root)][-2:] == ["download allowed", "download allowed"]
     mixed = wait_job(api, rec, api.never_download(["t4", "t1"], True))
-    assert mixed.ok and mixed.result["words"] == "1 song is left out of every sync. 1 song is skipped."
+    assert mixed.ok and mixed.result["words"] == (
+        "1 song is left out of every sync: to get it back, choose Download for it under Never download on the Sync page. "
+        "1 song is skipped.")
     assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in mixed.result["results"]] == [
         ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t1", "skipped", "changed", engine_words.NOT_IN_PLAN)]
     assert mixed.result["results"][0]["artist"] and mixed.result["results"][0]["title"]

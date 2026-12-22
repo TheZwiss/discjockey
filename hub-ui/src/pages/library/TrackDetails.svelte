@@ -9,7 +9,7 @@
   // number over the spectrum, then Current file (the player, Format, Source, Added, File) with Show in Finder as its
   // link (not for a file that isn't there: the pictures say why). The foot holds the decision's buttons (its one
   // filled button); without one, the song's `actions` in the engine's order, of which the Library draws Convert or
-  // Give it its clean name and Open in to-do (outline); else nothing (an empty foot takes no room, Panel). A file that
+  // Give it its clean name and Open in To-do (outline); else nothing (an empty foot takes no room, Panel). A file that
   // has one of the two (it can run, or says why it can't) has the AIFF card after the track card, its button in the
   // foot (issue 33 stage D, plan §6.1; lib/decisions AiffCard, AiffFoot). The head's place line
   // says where the file sits, in the Folder and Subfolder columns' words ("in Hardtechno › 2019", plan library stage 5
@@ -20,7 +20,7 @@
   // in to-do, where the ways to get it are.
   // A song whose file waits as missing (issue 43 §7.3): the engine's line and hint as a warn NoteCard where the file's
   // picture would say it, the facts of the file it last had (no cutoff, spectrum or player: there is nothing to measure
-  // or play; an offline drive keeps its picture, which says to connect it), and Open in to-do in the foot, to its Missing
+  // or play; an offline drive keeps its picture, which says to connect it), and Open in To-do in the foot, to its Missing
   // files item: the actions are decided there, the Library draws none of its own for it.
   import type { ComponentProps } from 'svelte';
   import {
@@ -35,7 +35,8 @@
   import { artistTitle, cutoffStat, dateShort } from '$lib/format';
   import type { Fail, LibraryRow, TrackDetail } from '$lib/bridge/types';
   import { buildHash } from '$lib/router';
-  import { NO_FILE_PLACE, missingNote } from './libraryModel';
+  import { missingNote } from '$lib/decisions/missingModel';
+  import { NO_FILE_PLACE } from './libraryModel';
 
   type Spec = ComponentProps<typeof Spectrum>['spectrum'];
   let { detail, playSource, pending = null, loading = false, gone = false, error = null, spectrum = null,

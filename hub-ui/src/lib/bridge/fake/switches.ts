@@ -13,10 +13,13 @@ export const SWITCH_ALREADY: Record<Switch, string> = {
   hide: 'Hidden already: nothing to change.', unhide: 'On the to-do list already: nothing to change.',
   never: 'Set to never download already: nothing to change.', download: 'Not set to never download: nothing to change.',
 };
+/** missing.NEVER_BACK: how a song left out of every sync comes back (missingFiles.ts says it too) */
+export const NEVER_BACK = (one: string) => `to get ${one} back, choose Download for it under Never download on the Sync page.`;
 const COUNT: Record<Switch, [string, string]> = {
   hide: ['1 song is hidden from the to-do list.', '{n} songs are hidden from the to-do list.'],
   unhide: ['1 song is back on the to-do list.', '{n} songs are back on the to-do list.'],
-  never: ['1 song is left out of every sync.', '{n} songs are left out of every sync.'],
+  never: [`1 song is left out of every sync: ${NEVER_BACK('it')}`,
+    `{n} songs are left out of every sync: ${NEVER_BACK('one')}`],
   download: ['1 song can download again.', '{n} songs can download again.'],
 };
 const SKIPPED: [string, string] = ['1 song is skipped.', '{n} songs are skipped.'];

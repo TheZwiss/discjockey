@@ -4875,10 +4875,15 @@ class HubApi:
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
+        if method == "never_download" and isinstance(result.get("words"), str):
+            said = {"message": result["words"]}
+            if result.get("switch") == "never" and (done := result.get("done")):
+                said["next"] = [{"run": shlex.join(["track", "download", *done]), "why": engine_words.NEVER_BACK_WHY}]
+            return said
         if method == "move_to_trash" and isinstance(result.get("words"), str):
             steps = self._finder_steps(result)
             return {"message": result["words"], **({"person_steps": steps} if steps else {})}
-        if method in ("missing_files", "missing_files_preview", "move_to_trash_preview", "keep_preview", "hide", "never_download",
+        if method in ("missing_files", "missing_files_preview", "move_to_trash_preview", "keep_preview", "hide",
                   "add_file_preview", "reject_preview", "use_preview") \
                 and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)

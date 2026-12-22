@@ -3072,7 +3072,7 @@
    "at": "sortOf",
    "count": 1,
    "reason": "view_pref",
-   "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
+   "why": "L D2: the sort the user chose for a view kind, here or saved; with none, the engine's (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3170,7 +3170,7 @@
    "at": "shownSort",
    "count": 1,
    "reason": "view_pref",
-   "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
+   "why": "L D18: with the Artist column gone, an Artist sort shows on Track (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3191,7 +3191,7 @@
    "at": "tableLines",
    "count": 5,
    "reason": "layout",
-   "why": "§9.1: the sent rows, empty line, section head (with its count of rows) and also rows as the lines one scroller measures"
+   "why": "§9.1: the sent rows, empty line, section head (with its sent count) and also rows as the lines one scroller measures"
   },
   {
    "file": "src/pages/library/libraryModel.ts",

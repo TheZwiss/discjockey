@@ -10,6 +10,7 @@ import { CHANGED } from './problemWords';
 import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 
 const words = readFileSync(fileURLToPath(new URL('../../../../../discjockey/words.py', import.meta.url)), 'utf8');
+const missing = readFileSync(fileURLToPath(new URL('../../../../../discjockey/missing.py', import.meta.url)), 'utf8');
 const ops = readFileSync(fileURLToPath(new URL('../../../../../discjockey/ops.py', import.meta.url)), 'utf8');
 const strings = (src: string) => [...src.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1'));
 /** The string literals of a top-level constant of `src`, joined (a dict's values in order, an implicit concatenation too) */
@@ -44,7 +45,11 @@ describe('the switches\' words are the engine\'s', () => {
   it('the one line counts the done songs, then the skipped ones', () => {
     const row = (id: string, state: 'done' | 'skipped') => ({ track_id: id, artist: null, title: null, state, words: '' });
     expect(switchResult('hide', [row('a', 'done'), row('b', 'done')]).words).toBe('2 songs are hidden from the to-do list.');
-    expect(switchResult('never', [row('a', 'done'), row('b', 'skipped')]).words).toBe('1 song is left out of every sync. 1 song is skipped.');
+    const back = (word: string) => one(missing, 'NEVER_BACK').replace('{one}', word);
+    expect(switchResult('never', [row('a', 'done'), row('b', 'skipped')]).words)
+      .toBe(`1 song is left out of every sync: ${back('it')} 1 song is skipped.`);
+    expect(switchResult('never', [row('a', 'done'), row('b', 'done')]).words)
+      .toBe(`2 songs are left out of every sync: ${back('one')}`);
     expect(switchResult('download', [row('a', 'skipped')]).words).toBe('1 song is skipped.');
     expect(switchResult('unhide', [row('a', 'skipped')]).results[0].reason).toBe('changed');
   });

@@ -7,10 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { LibrarySort, LibraryView, PlaylistService, ReadStatus, TrackAiff, TrackDetail } from '../types';
+import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail } from '../types';
 import { cutoffStat, fileAwayWords, qualityWords } from '../../format';
 import { stripView } from '../../components/summaryStripModel';
-import { defaultSort } from '../../../pages/library/libraryModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import { CASES, type ParityCase } from './parityCases';
@@ -82,13 +81,11 @@ const ENGINE_ONLY_FNS = new Set([
   // the cutoff card as one phrase (V6.1, FX1-E1b): the engine joins it; the window shows the card (`cutoff`)
   'cutoff_text',
   // how names and searches compare (names.py): the window compares none, it sends the query
-  'fold', 'search_fold']);
+  'fold', 'search_fold',
+  // the order a view's rows are in (V6.1): with nothing saved the page asks without one and reads `sort`
+  'applied_sort']);
 
-/** Cases where the engine's rule differs from the window's. */
-// `order` asked outside a playlist is `artist`: the window never asks it there (its columns have no `#`)
-const ENGINE_ONLY_IDS = new Set<string>(['sort_unlisted_order_is_artist', 'sort_all_order_descending']);
-
-const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
+const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -111,9 +108,8 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  // the sort a view opens with when nothing is saved (window W1 reads `sort`), the strip's To-do words (window W3 reads
-  // `to_do_text`, `to_do_tip_text`) and the cutoff card (window W2 reads `cutoff`)
-  applied_sort: (view: LibraryView, sort: LibrarySort | null) => sort ?? defaultSort(view),
+  // the strip's To-do words (window W3 reads `to_do_text`, `to_do_tip_text`) and the cutoff card (window W2 reads
+  // `cutoff`)
   to_do_words: (to_do: number, not_lossless: number) => {
     const by_quality = { lossless: 0, good_lossy: not_lossless, weak: 0, fake: 0, missing: 0 };
     const row = stripView({ tracks: not_lossless, lossless_share: 0, by_quality, upgrades_ready: 0, to_do, to_do_text: null,
@@ -139,7 +135,6 @@ function subset(actual: unknown, expected: unknown): unknown {
 describe('parity cases on the window functions', () => {
   it('skips only functions that have cases, and every other case has an adapter', () => {
     expect([...ENGINE_ONLY_FNS].filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
-    expect([...ENGINE_ONLY_IDS].filter((id) => !CASES.some((c) => c.id === id))).toEqual([]);
     expect(CASES.filter((c) => !isEngineOnly(c) && !(c.fn in ADAPTERS)).map((c) => c.id)).toEqual([]);
     expect(Object.keys(ADAPTERS).filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
   });

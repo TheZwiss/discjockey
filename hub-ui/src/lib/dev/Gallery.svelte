@@ -340,7 +340,7 @@
   let rowMenuAt = $state<{ x: number; y: number; busy: boolean } | null>(null);
   const rowMenuItems = (busy: boolean): MenuItem[] => [
     { label: 'Show details', onpick: () => (rowMenuAt = null) }, { label: 'Show in Finder', onpick: () => (rowMenuAt = null) },
-    { label: 'Open in to-do', onpick: () => (rowMenuAt = null) },
+    { label: 'Open in To-do', onpick: () => (rowMenuAt = null) },
     { label: 'Move to Trash…', onpick: () => (rowMenuAt = null), separator: true, disabled: busy, test: 'g-menu-removal' }];
   function openRowMenu(e: MouseEvent, busy: boolean) {
     e.stopPropagation();

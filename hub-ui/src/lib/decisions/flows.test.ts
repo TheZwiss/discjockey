@@ -928,7 +928,8 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     await flow.run('never', ['t3']);   // the due Not found song of the scene
     expect(never).toHaveBeenCalledWith(['t3'], true);
     expect(get(confirmRequest)).toBeNull();
-    expect(get(toasts)).toMatchObject([{ tone: 'success', title: '1 song is left out of every sync.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'success', title: '1 song is left out of every sync: to get it back, '
+      + 'choose Download for it under Never download on the Sync page.' }]);
     expect(flow.busy).toBe(false);
   });
 
