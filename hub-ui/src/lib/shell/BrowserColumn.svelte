@@ -53,6 +53,7 @@
   import { get } from 'svelte/store';
   import { api } from '../bridge/client';
   import { hub, saveCrateShown, saveFavourites } from '../stores/hub';
+  import { saveQueue } from '../stores/saveQueue';
   import { go, libraryTarget, link, route } from '../router';
   import { browserClosed, chrome, filterFocus, playlistsAz } from '../stores/chrome';
   import { toasts } from '../stores/toasts';
@@ -66,9 +67,10 @@
   import { folderSwitch, switchTip as collectionTip } from '../../pages/sync/planModel';
   import type { MenuItem } from '../components/ContextMenu.svelte';
   import {
-    HANDOFF, LANDING_TEXT, browserList, crateShownValue, currentTarget, dropIndex, dropSpring, favouritesIn, foldersAround, inDropZone,
-    foldWatchedTip, highlightOf, menuFor, moveHighlight, moveKey, nameParts, playCall, rowByKey, rowId,
-    sortTip, toggleClosed, type BrowserRow, type CollectionRow, type MenuAction, type Match, type ViewRow,
+    HANDOFF, LANDING_TEXT, addFavourite, browserList, currentTarget, dropFavourite, dropIndex, dropSpring, favouritesIn,
+    inDropZone, foldWatchedTip, highlightOf, menuFor, moveHighlight, nameParts, playCall, removeFavourite, rowByKey, rowId,
+    sortTip, stepFavourite, toggleClosed, type BrowserRow, type CollectionRow, type FavouriteEdit, type MenuAction,
+    type Match, type ViewRow,
   } from './browserModel';
   import RowLead from './RowLead.svelte';
 
@@ -77,7 +79,7 @@
   let moved = $state<string | null>(null);
   let input: HTMLInputElement | undefined = $state();
   let scroller: HTMLDivElement | undefined = $state();
-  /** a Favourites order saved a moment ago and not read back yet (shown at once), and crate switches likewise */
+  /** the Favourites order of saves not read back yet (shown at once), and crate switches likewise */
   let pendingFavs = $state<string[] | null>(null);
   let pendingShown = $state<Record<string, boolean>>({});
 
@@ -89,15 +91,14 @@
   const list = $derived(browserList({ side: shownSide, query, az: $playlistsAz, closed: $browserClosed,
     shown: pendingShown, switching: onSync }, current));
   const filtering = $derived(list.targets.length > 0);
-  const switches = (r: CollectionRow) => onSync && (r.kind === 'playlist' || r.kind === 'folder');
   /** the filter is a combobox over a listbox of links (Library); on Sync its matches are switches */
   const listbox = $derived(!onSync);
   type Sw = { on: boolean; can: boolean; tip: string };
   /** A playlist switched off on the Playlists page whose plan holds rows of it anyway (a read from before it was
    *  switched off) is a switch like any other on Sync (`sw`): it is not dimmed as a switched-off row, nor read out as one */
   const heldByPlan = (r: CollectionRow) => onSync && !!$planCounts?.[r.target];
-  /** the playlist is switched off, as its row says: dimmed, "switched off", a switch that can't turn on */
-  const isOff = (r: CollectionRow) => r.kind === 'playlist' && !r.enabled && !heldByPlan(r);
+  /** the row says it is switched off (dimmed, "switched off", a switch that can't turn on), unless the plan holds it */
+  const isOff = (r: CollectionRow) => r.dim && !heldByPlan(r);
   /** A row's switch on Sync: on, whether it can switch (`can`; never while a sync runs) and its tooltip. A playlist
    *  switched off on the Playlists page is never planned, so its switch stays off and can't turn on; should the plan
    *  still hold rows of it (a read from before it was switched off), it switches like any other. A folder goes by
@@ -106,11 +107,11 @@
     const n = $planCounts ? ($planCounts[r.target] ?? 0) : null;
     const running = $syncRunning;
     if (r.kind === 'playlist') {
-      const enabled = r.enabled || heldByPlan(r);
+      const enabled = !isOff(r);
       const on = enabled && !$syncScope.off.includes(r.target);
       return { on, can: enabled && !running, tip: collectionTip(r.name, { enabled, on, n, running }) };
     }
-    const f = folderSwitch(r.target, side ? foldersAround(side, r.path) : [], !!r.crate?.hidden, $syncScope);
+    const f = folderSwitch(r.target, r.around, !!r.crate?.hidden, $syncScope);
     return { on: f.on, can: f.can && !running,
       tip: collectionTip(r.name, { enabled: true, on: f.on, n, running, under: f.under, follows: f.follows }) };
   }
@@ -147,7 +148,7 @@
   }
   function enter(r: BrowserRow) {
     // Sync: Enter flips the highlighted switch; the filter stays, so the next one is a few keys away
-    if (r.kind !== 'handoff' && r.kind !== 'view' && switches(r)) return flipSync(r);
+    if (onSync && r.kind !== 'handoff' && r.kind !== 'view') return flipSync(r);
     opened(r);
     void go(r.href);
   }
@@ -231,22 +232,17 @@
   }
 
   // ---------- saving: Favourites and crate switches (brief saves, D15), shown at once, put back on a refusal ----------
-  let favSeq = 0;
-  async function saveFavs(keys: string[]) {
-    const mine = ++favSeq;
-    pendingFavs = keys;
-    const r = await saveFavourites(keys);
-    if (mine !== favSeq) return;   // a later save is under way: it decides
-    pendingFavs = null;            // the sidebar was read again: what is stored shows
-    if (!r.ok) toasts.show({ tone: 'problem', title: 'Couldn’t save your favourites. Try again.' });
-  }
-  async function saveShown(path: string, tooMany: boolean, show: boolean) {
-    pendingShown = { ...pendingShown, [path]: show };
-    const r = await saveCrateShown(path, crateShownValue(tooMany, show));
-    const { [path]: _, ...rest } = pendingShown;
-    pendingShown = rest;
-    if (!r.ok) toasts.show({ tone: 'problem', title: 'Couldn’t save that. Try again.' });
-  }
+  const favQueue = saveQueue<string[]>({
+    pending: (keys) => { pendingFavs = keys; },
+    failed: (r) => toasts.show({ tone: 'problem', title: 'Couldn’t save your favourites.', body: r.message }),
+  });
+  const saveFavs = (e: FavouriteEdit) => favQueue(e.shown, () => saveFavourites(e.op, e.key, e.to));
+  const crateQueue = saveQueue<Record<string, boolean>>({
+    pending: (p) => { pendingShown = p ?? {}; },
+    failed: () => toasts.show({ tone: 'problem', title: 'Couldn’t save that. Try again.' }),
+  });
+  const saveShown = (path: string, show: boolean) =>
+    crateQueue({ ...pendingShown, [path]: show }, () => saveCrateShown(path, show));
 
   // ---------- the right-click menu ----------
   /** `pending`: the Favourites order not read back yet when the menu opened. With `row` it says what the menu offers,
@@ -267,11 +263,10 @@
     if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || filtering || row.place !== 'favourites') return false;
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return false;
     e.preventDefault();
-    const i = favKeys.indexOf(row.target);
-    const to = i + (e.key === 'ArrowUp' ? -1 : 1);
-    if (i < 0 || to < 0 || to >= favKeys.length || drag?.started) return true;
+    const edit = stepFavourite(favKeys, row.target, e.key === 'ArrowUp' ? -1 : 1);
+    if (!edit || drag?.started) return true;
     flipMs = 0;
-    void saveFavs(moveKey(favKeys, row.target, to));
+    void saveFavs(edit);
     void tick().then(() => {
       scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(row.key)}"]`)?.focus();
       reveal(row.key);
@@ -311,10 +306,10 @@
     if (action === 'open') enter(row);
     else if (action === 'play') void play(row);
     else if (row.kind === 'view') return;
-    else if (action === 'fav-add') { showFavourites(); void saveFavs(moveKey(favKeys, row.target, favKeys.length)); }
-    else if (action === 'fav-remove') void saveFavs(favKeys.filter((k) => k !== row.target));
+    else if (action === 'fav-add') { showFavourites(); void saveFavs(addFavourite(favKeys, row.target)); }
+    else if (action === 'fav-remove') void saveFavs(removeFavourite(favKeys, row.target));
     else if ((action === 'hide' || action === 'show') && row.kind === 'folder' && row.crate) {
-      void saveShown(row.path, row.crate.tooMany, action === 'show');
+      void saveShown(row.path, action === 'show');
     } else if (action === 'finder') void finder(row);
   }
   /** Play: what ▶ on the collection's page queues (`playQueue`: the page's list in the page's sort, a playlist's songs
@@ -370,7 +365,8 @@
   function favGeometry(d: Drag): { top: number; n: number; zone: [number, number] } | null {
     if (!favBox) return null;
     const box = favBox.getBoundingClientRect();
-    const n = favKeys.filter((k) => !(d.fromFav && k === d.row.target)).length;
+    // the dragged row's own place is not one to land among, whether it came from Favourites or is one of them already
+    const n = favKeys.filter((k) => k !== d.row.target).length;
     const head = favBox.previousElementSibling?.getBoundingClientRect();
     return { top: box.top, n, zone: [(head?.top ?? box.top) - ROW_H / 2, box.top + Math.max(n, 1) * ROW_PITCH + ROW_H / 2] };
   }
@@ -468,9 +464,9 @@
     document.documentElement.classList.remove('fav-drag');
     drag = null;
     if (d?.started && d.over) {
-      const next = moveKey(favKeys, d.row.target, d.at);
+      const edit = dropFavourite(favKeys, d.row.target, d.at, d.fromFav);
       showFavourites();
-      if (next.join('\n') !== favKeys.join('\n')) void saveFavs(next);
+      if (edit) void saveFavs(edit);
     }
   }
   /** Favourites open (they were folded): a row added by a drop or the menu lands where it shows. */
@@ -541,7 +537,7 @@
 {/snippet}
 
 {#snippet row(r: CollectionRow)}
-  {#if switches(r)}
+  {#if onSync}
     {@const s = sw(r)}
     <button type="button" class="row sw-row" class:out={!s.on} class:off={isOff(r)}
       class:indent={r.indent} class:kb={hi === r.key} class:menu-on={menu?.row.key === r.key} role="switch"
@@ -565,7 +561,7 @@
   {/if}
   {#if r.kind === 'folder' && r.fold}
     {@const f = r.fold}
-    <button type="button" class="chev" class:open={f.open} class:by-switch={switches(r)} aria-expanded={f.open}
+    <button type="button" class="chev" class:open={f.open} class:by-switch={onSync} aria-expanded={f.open}
       aria-label={foldWatchedTip(f.open, r.name)} use:tip={foldWatchedTip(f.open, r.name)}
       onclick={() => fold(f.key)} data-test="browser-fold-watched"><svg viewBox="0 0 8 8" aria-hidden="true"><path
         d="M2.6 1.2 5.6 4l-3 2.8" /></svg></button>
@@ -649,8 +645,8 @@
     style:left="{live.left}px" style:top="{live.top}px" style:width="{live.width}px" aria-hidden="true"
     data-test="browser-lifted">
     {#if live.row.indent}<RowLead row={live.row} lead="folder" />{/if}
-    {@render inner(live.row, !switches(live.row))}
-    {#if switches(live.row)}<Switch on={sw(live.row).on} label={live.row.name} />{/if}
+    {@render inner(live.row, !onSync)}
+    {#if onSync}<Switch on={sw(live.row).on} label={live.row.name} />{/if}
   </div>
 {/if}
 

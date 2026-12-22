@@ -511,7 +511,7 @@ describe('a full refreshHub that lands during a Favourites save', () => {
         return { ok: true, todo: 0, all_tracks: 0, not_in_playlist: 0, limits_warning: false,
           favourites: read.map((key) => ({ key })), playlists: [], watched: [], library_folders: [] };
       },
-      set_favourites: async (keys: string[]) => { stored = keys; return { ok: true, favourites: keys }; },
+      edit_favourites: async (_op: string, keys: string[]) => { stored = [...keys, ...stored]; return { ok: true, favourites: stored }; },
     });
     return release;
   }
@@ -519,7 +519,42 @@ describe('a full refreshHub that lands during a Favourites save', () => {
   it('does not put the old order back when its sidebar answer arrives after the save read the new one', async () => {
     const release = slowFirstSidebar();
     const refresh = refreshHub();           // its sidebar question was asked before the save wrote
-    await saveFavourites(['playlist:b', 'playlist:a']);
+    await saveFavourites('add', 'playlist:b', 1);
+    expect(order()).toEqual(['playlist:b', 'playlist:a']);
+    release();
+    await refresh;
+    expect(order()).toEqual(['playlist:b', 'playlist:a']);
+  });
+  it('a save is read back even when a full refresh asks after it and has not answered yet', async () => {
+    (globalThis as any).window = new EventTarget();
+    let stored = ['playlist:a'];
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    let calls = 0;
+    let answerSave = () => {};
+    installBridge({
+      job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null, sign_in: null }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
+      app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
+      sidebar: async () => {
+        const read = [...stored];
+        // the first read fills the sidebar; the save's own read answers when told; the full refresh's after it stays out
+        const call = ++calls;
+        if (call === 2) await new Promise<void>((r) => { answerSave = r; });
+        else if (call === 3) await gate;
+        return { ok: true, todo: 0, all_tracks: 0, not_in_playlist: 0, limits_warning: false,
+          favourites: read.map((key) => ({ key })), playlists: [], watched: [], library_folders: [] };
+      },
+      edit_favourites: async (_op: string, keys: string[]) => { stored = [...keys, ...stored]; return { ok: true, favourites: stored }; },
+    });
+    await refreshHub();
+    expect(order()).toEqual(['playlist:a']);
+    const saved = saveFavourites('add', 'playlist:b', 1);
+    await vi.waitFor(() => expect(calls).toBe(2));
+    const refresh = refreshHub();
+    await vi.waitFor(() => expect(calls).toBe(3));
+    answerSave();
+    await saved;
     expect(order()).toEqual(['playlist:b', 'playlist:a']);
     release();
     await refresh;
@@ -537,10 +572,9 @@ describe('a full refreshHub that lands during a Favourites save', () => {
 describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
   /** a bridge that counts the sidebar reads and keeps the Favourites the way library.db would */
-  function bridge(opts: { busy?: boolean; hang?: boolean; busyFrom?: number } = {}) {
+  function bridge(opts: { busy?: boolean; hang?: boolean } = {}) {
     (globalThis as any).window = new EventTarget();
-    const seen = { sidebars: 0, others: 0, saved: [] as unknown[][], stored: ['playlist:a'], crates: [] as string[],
-      writes: [] as string[][] };
+    const seen = { sidebars: 0, others: 0, edits: [] as unknown[][], stored: ['playlist:a'], crates: [] as unknown[][] };
     const never = new Promise<never>(() => {});   // an unrelated call that does not answer
     installBridge({
       job_status: async () => { seen.others++; if (opts.hang) return never; return { ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
@@ -549,21 +583,19 @@ describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () =>
       sidebar: async () => { seen.sidebars++; return { ok: true, todo: 0, all_tracks: 0, not_in_playlist: 0, limits_warning: false,
         favourites: seen.stored.map((key) => ({ key })), playlists: [], watched: [], library_folders: [] }; },
       app_update: async () => { seen.others++; if (opts.hang) return never; return { ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }; },
-      set_favourites: async (keys: string[]) => {
-        seen.saved.push(keys);
+      edit_favourites: async (op: string, keys: string[], to: number | null) => {
+        seen.edits.push([op, keys, to]);
         if (opts.busy) return { ok: false, kind: 'busy', message: 'Discjockey couldn\'t save that just now.' };
-        seen.stored = keys;
-        return { ok: true, favourites: keys };
+        seen.stored = [...keys, ...seen.stored.filter((k) => !keys.includes(k))];
+        return { ok: true, favourites: seen.stored };
       },
-      set_crates_shown: async (paths: string[], shown: boolean | null) => {
-        seen.writes.push([...paths]);
-        if (opts.busyFrom !== undefined && seen.writes.length > opts.busyFrom) return { ok: false, kind: 'busy', message: 'Held.' };
-        return { ok: true, paths, shown };
+      set_crates_shown: async (paths: string[], shown: boolean) => {
+        seen.crates.push(['many', paths, shown]);
+        return opts.busy ? { ok: false, kind: 'busy', message: 'Held.' } : { ok: true, paths, shown };
       },
-      set_crate_shown: async (path: string, shown: boolean | null) => {
-        seen.crates.push(path);
-        if (opts.busyFrom !== undefined && seen.crates.length > opts.busyFrom) return { ok: false, kind: 'busy', message: 'Held.' };
-        return { ok: true, path, shown };
+      set_crate_shown: async (path: string, shown: boolean) => {
+        seen.crates.push(['one', path, shown]);
+        return opts.busy ? { ok: false, kind: 'busy', message: 'Held.' } : { ok: true, path, shown };
       },
     });
     return seen;
@@ -587,16 +619,17 @@ describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () =>
   it('after its own save of the Favourites, which shows the stored list', async () => {
     const seen = bridge();
     await refreshHub();
-    const r = await saveFavourites(['playlist:b', 'playlist:a']);
+    const r = await saveFavourites('add', 'playlist:b', 1);
     expect(r).toMatchObject({ ok: true, favourites: ['playlist:b', 'playlist:a'] });
     expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:b', 'playlist:a']);
-    expect(seen.saved).toEqual([['playlist:b', 'playlist:a']]);
+    await saveFavourites('remove', 'playlist:b');
+    expect(seen.edits).toEqual([['add', ['playlist:b'], 1], ['remove', ['playlist:b'], null]]);
   });
   it('after a refused save too: the stored list comes back and the refusal is handed on', async () => {
     const seen = bridge({ busy: true });
     await refreshHub();
     const before = seen.sidebars;
-    const r = await saveFavourites(['playlist:b']);
+    const r = await saveFavourites('add', 'playlist:b');
     expect(r).toMatchObject({ ok: false, kind: 'busy' });
     expect(seen.sidebars).toBeGreaterThan(before);
     expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:a']);
@@ -608,37 +641,31 @@ describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () =>
     expect(await saveCrateShown('/Volumes/Example Drive/Albums/Aphex', false)).toMatchObject({ ok: true, shown: false });
     expect(seen.sidebars).toBeGreaterThan(before);
   });
-  it('after several crate switches: one write per stored value, the sidebar read once, stopping at the first refusal', async () => {
+  it('after several crate switches: one write, the sidebar read once, also after a refusal', async () => {
+    const paths = ['/A/x', '/A/y', '/A/z'];
     const seen = bridge();
     await refreshHub();
     const before = seen.sidebars;
-    const all = ['/A/x', '/A/y', '/A/z'].map((path) => ({ path, shown: true }));
-    expect(await saveCratesShown(all)).toEqual({ saved: ['/A/x', '/A/y', '/A/z'], failed: null });
-    expect(seen.writes).toEqual([['/A/x', '/A/y', '/A/z']]);   // one write, no crate saved one by one
-    expect(seen.crates).toEqual([]);
+    expect(await saveCratesShown(paths, true)).toMatchObject({ ok: true, shown: true });
+    expect(seen.crates).toEqual([['many', paths, true]]);
     expect(seen.sidebars).toBe(before + 1);
-    const held = bridge({ busyFrom: 1 });
+    const held = bridge({ busy: true });
     await refreshHub();
-    const r = await saveCratesShown([...all, { path: '/A/w', shown: null }]);
-    expect(r.saved).toEqual(['/A/x', '/A/y', '/A/z']);
-    expect(r.failed).toMatchObject({ ok: false, kind: 'busy' });
-    expect(held.writes).toEqual([['/A/x', '/A/y', '/A/z'], ['/A/w']]);
-    const busy = bridge({ busyFrom: 0 });
-    await refreshHub();
-    expect(await saveCratesShown(all)).toMatchObject({ saved: [], failed: { kind: 'busy' } });
-    expect(busy.writes).toHaveLength(1);
+    const reads = held.sidebars;
+    expect(await saveCratesShown(paths, false)).toMatchObject({ ok: false, kind: 'busy' });
+    expect(held.sidebars).toBe(reads + 1);
   });
   it('a save reads only the sidebar and does not wait for the other calls', async () => {
     const seen = bridge();
     await refreshHub();
     const others = seen.others;
-    await saveFavourites(['playlist:b']);
+    await saveFavourites('add', 'playlist:b');
     await saveCrateShown('/Volumes/Example Drive/Albums/Aphex', false);
     expect(seen.others).toBe(others);
     const hung = bridge({ hang: true });
-    const r = await saveFavourites(['playlist:b']);   // would never return if it waited for job_status or app_update
+    const r = await saveFavourites('add', 'playlist:b', 1);   // would never return if it waited for job_status or app_update
     expect(r).toMatchObject({ ok: true });
-    expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:b']);
+    expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:b', 'playlist:a']);
     expect(hung.sidebars).toBeGreaterThan(0);
   });
 });

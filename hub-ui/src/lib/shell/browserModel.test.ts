@@ -5,8 +5,8 @@ import { parseHash } from '../router';
 import {
   EDGE_TIP, HANDOFF, browserList, currentTarget, edgeValueText, filterText, fold, highlightOf, matchName, moveHighlight,
   rowByKey, rowId, searchTracksHref, sortTip, toggleClosed,
-  LANDING_TEXT, crateShownValue, dropIndex, inDropZone, dropSpring, favouriteOf, favouriteRow, favouritesIn, folderHref, menuFor,
-  moveKey, nameParts, playCall, watchedFoldKey, type CollectionRow, type FolderRow, foldersAround, noMatch,
+  LANDING_TEXT, addFavourite, dropFavourite, removeFavourite, stepFavourite, dropIndex, inDropZone, dropSpring, favouriteOf, favouriteRow, favouritesIn, folderHref, menuFor,
+  moveKey, nameParts, playCall, watchedFoldKey, type CollectionRow, type FolderRow, noMatch,
 } from './browserModel';
 
 type Bare = Parameters<typeof sidebarRows>;
@@ -426,6 +426,32 @@ describe('the drag', () => {
   });
 });
 
+describe('a change of the Favourites', () => {
+  const keys = ['a', 'b', 'c'];
+  it('⌥↑ ⌥↓ move one place, and nothing past an end', () => {
+    expect(stepFavourite(keys, 'a', 1)).toEqual({ op: 'move', key: 'a', to: 2, shown: ['b', 'a', 'c'] });
+    expect(stepFavourite(['b', 'a', 'c'], 'a', 1)).toEqual({ op: 'move', key: 'a', to: 3, shown: ['b', 'c', 'a'] });
+    expect(stepFavourite(keys, 'c', -1)).toEqual({ op: 'move', key: 'c', to: 2, shown: ['a', 'c', 'b'] });
+    expect([stepFavourite(keys, 'a', -1), stepFavourite(keys, 'c', 1), stepFavourite(keys, 'x', 1)]).toEqual([null, null, null]);
+  });
+  it('a drop inside moves to the place counted from 1; where the row already lies it is nothing', () => {
+    expect(dropFavourite(keys, 'c', 0, true)).toEqual({ op: 'move', key: 'c', to: 1, shown: ['c', 'a', 'b'] });
+    expect(dropFavourite(keys, 'a', 9, true)).toEqual({ op: 'move', key: 'a', to: 3, shown: ['b', 'c', 'a'] });
+    expect(dropFavourite(keys, 'b', 1, true)).toBeNull();
+    expect(dropFavourite(keys, 'b', 1, false)).toBeNull();
+  });
+  it('a drop from outside adds at its place, and moves a collection that is a favourite already', () => {
+    expect(dropFavourite(keys, 'x', 1, false)).toEqual({ op: 'add', key: 'x', to: 2, shown: ['a', 'x', 'b', 'c'] });
+    expect(dropFavourite(keys, 'x', 3, false)).toEqual({ op: 'add', key: 'x', to: 4, shown: ['a', 'b', 'c', 'x'] });
+    expect(dropFavourite([], 'x', 0, false)).toEqual({ op: 'add', key: 'x', to: 1, shown: ['x'] });
+    expect(dropFavourite(keys, 'c', 0, false)).toEqual({ op: 'add', key: 'c', to: 1, shown: ['c', 'a', 'b'] });
+  });
+  it('the menu adds at the end without a place, and removes', () => {
+    expect(addFavourite(keys, 'x')).toEqual({ op: 'add', key: 'x', shown: ['a', 'b', 'c', 'x'] });
+    expect(removeFavourite(keys, 'b')).toEqual({ op: 'remove', key: 'b', shown: ['a', 'c'] });
+  });
+});
+
 describe('the right-click menu', () => {
   const l = browserList({ side: full, query: '', az: false, closed: [] });
   const fo = l.sections.find((x) => x.key === 'folders')!.rows;
@@ -460,12 +486,6 @@ describe('the right-click menu', () => {
   it('offers no Show in Finder for a playlist without a folder yet', () => {
     expect(words({ ...pl, reveal_path: null })).toEqual(['Open', 'Play', 'Add to favourites']);
   });
-  it('saves only an override that differs from the default', () => {
-    expect(crateShownValue(false, false)).toBe(false);
-    expect(crateShownValue(false, true)).toBeNull();
-    expect(crateShownValue(true, true)).toBe(true);
-    expect(crateShownValue(true, false)).toBeNull();
-  });
   it('plays a row\'s own view and shows in Finder the folder sent with it', () => {
     expect(playCall(pl)).toEqual({ view: 'playlist', key: 'Hard_Bounce' });
     expect(playCall(byName('Hardtechno'))).toEqual({ view: 'folder', key: `${RB}/DJ/Hardtechno` });
@@ -495,11 +515,13 @@ describe('Sync\'s column: every row a switch, nothing leads to Library (issue 37
     expect(noMatch(' zzz ')).toBe('No playlist or folder called “zzz”');
     expect(browserList({ side: full, query: 'zzz', az: false, closed: [] }).none).toBeNull();   // Library: the hand-off
   });
-  it('knows the folders around a folder: its watched folder and the crates shown that hold it', () => {
-    expect(foldersAround(full, `${RB}/DJ/Hardtechno/2019`)).toEqual([
-      { target: `folder:${RB}`, name: 'Rekordbox Library' }, { target: `folder:${RB}/DJ/Hardtechno`, name: 'Hardtechno' }]);
-    expect(foldersAround(full, `${RB}/Edits`)).toEqual([{ target: `folder:${RB}`, name: 'Rekordbox Library' }]);
-    expect(foldersAround(full, RB)).toEqual([]);
-    expect(foldersAround(full, 'Library/Old_Sets')).toEqual([]);
+  it('gives a row the folders around it as sent: a crate\'s, and none on a watched or a Library folder', () => {
+    const rows = sync().sections.find((x) => x.key === 'folders')!.rows as FolderRow[];
+    const around = (name: string) => rows.find((r) => r.name === name)!.around;
+    expect(around('Hardtechno › 2019')).toEqual([{ target: `folder:${RB}`, name: 'Rekordbox Library' },
+      { target: `folder:${RB}/DJ/Hardtechno`, name: 'Hardtechno' }]);
+    expect([around('Rekordbox Library'), around('Old_Sets')]).toEqual([[], []]);
+    const pinned = favouriteRow(favouriteOf(full, `folder:${RB}/DJ/Hardtechno/2019`)!) as FolderRow;
+    expect(pinned.around).toEqual(around('Hardtechno › 2019'));
   });
 });

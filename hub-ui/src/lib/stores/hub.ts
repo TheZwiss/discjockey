@@ -2,7 +2,7 @@
 import { derived, get, writable, type Readable } from 'svelte/store';
 import { onEvent } from '../bridge/events';
 import { api, onNoLibrary } from '../bridge/client';
-import type { AppUpdate, ConsoleHolder, Fail, CrateSaved, CratesSaved, FavouritesSaved, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
+import type { AppUpdate, ConsoleHolder, Fail, CrateSaved, CratesSaved, FavouritesEdited, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
 /** The update check's last answer as the window keeps it: what the AppUpdate event carries (the sidebar's link, About). */
 export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text' | 'panel_text'>;
@@ -164,10 +164,18 @@ onEvent((e) => {
 
 let inflight: Promise<void> | null = null;
 let again = false;
-/** Numbers every sidebar question, whoever asks (refreshHub or refreshSidebar): an answer is kept only while no newer
- *  question has been asked. Two readers with their own counters let an older full refresh, answering after a save,
- *  put the sidebar from before the save back. */
-let sidebarTurn = 0;
+/** Numbers every sidebar question, whoever asks (refreshHub or refreshSidebar): an answer is kept unless one to a
+ *  later question is in place already. Two readers with their own counters let an older full refresh, answering after a
+ *  save, put the sidebar from before the save back; and dropping an answer only because a later question is under way
+ *  left a save's caller with the old sidebar until that one answered. */
+let sidebarAsked = 0;
+let sidebarShown = 0;
+/** Takes the answer to question `turn` if nothing later is in place. */
+function newerSidebar(turn: number): boolean {
+  if (turn < sidebarShown) return false;
+  sidebarShown = turn;
+  return true;
+}
 
 /** `no_library` from any call means the music folder is gone (or not chosen). The shell's gate reads it from
  *  setup_status, so read it again here, once for every page. Not while a refresh runs (its own sidebar call answers
@@ -187,7 +195,7 @@ export function refreshHub(): Promise<void> {
       again = false;
       const updateSeq = get(state).app_update_seq;  // an event during the calls beats app_update()'s older answer
       const consoleSeq = get(state).console_seq;    // a ConsoleBusy during the calls beats job_status's older console
-      const turn = ++sidebarTurn;
+      const turn = ++sidebarAsked;
       const [js, setup, side, upd] = await Promise.all([api.job_status(), api.setup_status(), api.sidebar(), api.app_update()]);
       state.update((s) => ({
         ...s,
@@ -197,7 +205,7 @@ export function refreshHub(): Promise<void> {
           sign_in: js.sign_in ?? (s.sign_in && !s.sign_in.running ? s.sign_in : null) } : {}),
         setup: setup.ok ? stripOk(setup) : s.setup,
         setup_error: setup.ok ? null : setup,
-        sidebar: side.ok && turn === sidebarTurn ? stripOk(side) : s.sidebar,
+        sidebar: side.ok && newerSidebar(turn) ? stripOk(side) : s.sidebar,
         app_update: upd.ok && s.app_update_seq === updateSeq ? stripOk(upd) : s.app_update,
       }));
     } while (again);
@@ -210,45 +218,32 @@ function stripOk<T extends { ok: true }>(r: T): Omit<T, 'ok'> {
 }
 
 /** Reads only the sidebar again (a save of the Favourites or a crate switch changes nothing else), without waiting for
- *  job_status, setup_status or app_update. The newest question wins when two overlap. */
+ *  job_status, setup_status or app_update. When it resolves, the sidebar in place was asked for no earlier than this. */
 async function refreshSidebar(): Promise<void> {
-  const turn = ++sidebarTurn;
+  const turn = ++sidebarAsked;
   const side = await api.sidebar();
-  if (turn !== sidebarTurn || !side.ok) return;
-  state.update((s) => ({ ...s, sidebar: stripOk(side) }));
+  if (side.ok && newerSidebar(turn)) state.update((s) => ({ ...s, sidebar: stripOk(side) }));
 }
 
-/** Saves the Favourites (the stored order of `keys`) and reads the sidebar again. A brief save, not a job (D15): the
- *  answer is `{favourites}` or `busy` when a running job's write held the file too long. The sidebar is read after a
- *  refusal too, so the list the page showed while saving is put back by what is stored. */
-export async function saveFavourites(keys: string[]): Promise<Res<FavouritesSaved>> {
-  const r = await api.set_favourites(keys);
+/** One change of the Favourites (`to`: the place, counted from 1), then the sidebar read again. A brief save, not a
+ *  job (D15): the answer is the edit, or `busy` when a running job's write held the file too long, or the refusal of a
+ *  place that went away. The sidebar is read after a refusal too, so what the page showed while saving is put back. */
+export async function saveFavourites(op: FavouritesEdited['op'], key: string, to?: number): Promise<Res<FavouritesEdited>> {
+  const r = await api.edit_favourites(op, [key], to ?? null);
   await refreshSidebar();
   return r;
 }
-/** Shows (true), hides (false) or resets (null: the default) a crate in the sidebar, then reads the sidebar again,
- *  as `saveFavourites` does. */
-export async function saveCrateShown(path: string, shown: boolean | null): Promise<Res<CrateSaved>> {
+/** Shows or hides a crate in the sidebar, then reads the sidebar again, as `saveFavourites` does. */
+export async function saveCrateShown(path: string, shown: boolean): Promise<Res<CrateSaved>> {
   const r = await api.set_crate_shown(path, shown);
   await refreshSidebar();
   return r;
 }
-/** Several crate switches at once (Settings' All · None, a switch): one `set_crates_shown` per stored value (a click
- *  saves one value, so one write) and the sidebar read once at the end. Each write is all or nothing; `saved` are the
- *  paths stored, in order, `failed` the refusal that stopped the rest (null when all were stored). */
-export async function saveCratesShown(changes: { path: string; shown: boolean | null }[]):
-  Promise<{ saved: string[]; failed: Extract<Res<CratesSaved>, { ok: false }> | null }> {
-  const byValue = new Map<boolean | null, string[]>();
-  for (const c of changes) byValue.set(c.shown, [...(byValue.get(c.shown) ?? []), c.path]);
-  const saved: string[] = [];
-  let failed: Extract<Res<CratesSaved>, { ok: false }> | null = null;
-  for (const [shown, paths] of byValue) {
-    const r = await api.set_crates_shown(paths, shown);
-    if (!r.ok) { failed = r; break; }
-    saved.push(...paths);
-  }
-  if (changes.length) await refreshSidebar();
-  return { saved, failed };
+/** `saveCrateShown` for several crates at once (Settings' switches and All · None): one write, all or nothing. */
+export async function saveCratesShown(paths: string[], shown: boolean): Promise<Res<CratesSaved>> {
+  const r = await api.set_crates_shown(paths, shown);
+  await refreshSidebar();
+  return r;
 }
 
 /** Boot (main.ts). */

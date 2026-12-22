@@ -4,13 +4,10 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { foldersAround } from '../../shell/browserModel';
-import { crateItems, tooManyText } from '../../../pages/settings/cratesModel';
-import { cratesOf, sidebarRows } from './library';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, Sidebar, TrackAiff, TrackDetail } from '../types';
+import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
@@ -74,7 +71,10 @@ const ENGINE_ONLY_FNS = new Set([
   'short_url',
   // where a row's Show in Finder points and the page signals in words (V6.1/V6.2, window W1b2b): the menu reads the row's
   // `reveal_path`, the rail's tooltips `todo_text` and `limits_warning_text`
-  'reveal_path', 'todo_signal', 'limits_signal']);
+  'reveal_path', 'todo_signal', 'limits_signal',
+  // the folders around a folder, a crate's search words and the note over too many crates (V6.1/V6.2, window W1b3a):
+  // the column reads a row's `around`, CrateSwitches `search_words` and `too_many_text`
+  'folders_around', 'crate_search_words', 'crates_too_many_note']);
 
 /** Cases where the engine's rule differs from the window's. */
 const ENGINE_ONLY_IDS = new Set<string>([]);
@@ -82,10 +82,6 @@ const ENGINE_ONLY_IDS = new Set<string>([]);
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-/** The sidebar a window function reads, from a case's bare rows: the sent fields on them as the fake's mirror of
- *  views.sidebar_rows says them (its own cases hold it to the engine). */
-const sentSidebar = (...bare: Parameters<typeof sidebarRows>): Sidebar => sidebarRows(...bare) as unknown as Sidebar;
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -106,12 +102,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  folders_around: (key: string, _playlists: unknown, watched: Parameters<typeof sidebarRows>[1]) =>
-    foldersAround(sentSidebar([], watched, []), key.slice('folder:'.length)),
-  crate_search_words: (watched: string, path: string) =>
-    crateItems({ crates: cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates } as never)[0].find,
-  // the note over a folder's crate switches (V6.2, E1c3)
-  crates_too_many_note: (crates: number) => tooManyText({ crates: Array.from({ length: crates }) as never[] }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

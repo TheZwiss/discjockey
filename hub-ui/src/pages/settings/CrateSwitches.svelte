@@ -6,12 +6,12 @@
   // crate sits in, and All waits for a search that narrows it (312 at once would bring the flood back), None stays.
   // A switch saves at once (a brief save, D15, also while a sync runs): the rows show the new state straight away,
   // and a refused save puts them back with a toast. The saves go one after the other and put back by crateSaves
-  // (cratesModel). `reload` reads the folders again after a save that stored something, so the rows then show what is stored.
+  // (cratesModel). `reload` reads the folders again after a stored save, so the rows then show what is stored.
   import type { WatchedFolderRow } from '$lib/bridge/types';
   import { Hint, ToggleGroup } from '$lib/components';
   import { saveCratesShown } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
-  import { ALL_MAX, crateItems, crateSaves, tooManyText } from './cratesModel';
+  import { ALL_MAX, crateItems, crateSaves } from './cratesModel';
 
   let { folder, reload, test = 'folders-crates' }:
     { folder: WatchedFolderRow; reload: () => Promise<void>; test?: string } = $props();
@@ -27,7 +27,7 @@
 <ToggleGroup label="In the sidebar" {items} grow placeholder="Search folders in {folder.name}…"
   allMax={folder.too_many ? ALL_MAX : undefined} onchange={(key, on) => void save([key], on)}
   onall={(on, keys) => void save(keys, on)} {test} rowTest="{test}-row" />
-{#if folder.too_many}<div class="many"><Hint text={tooManyText(folder)} wrap data-test="{test}-too-many" /></div>{/if}
+{#if folder.too_many_text}<div class="many"><Hint text={folder.too_many_text} wrap data-test="{test}-too-many" /></div>{/if}
 
 <style>
   /* the panel body's flex item: keeps its lines (the group above gives way, never the words) */

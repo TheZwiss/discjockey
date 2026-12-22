@@ -2203,17 +2203,15 @@
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "favItems",
    "count": 6,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the favourites as drawn while one is in the air, with the gap where it lands"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "favKeys",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the order shown (saves not read back yet included), which a drag or a key starts from"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2231,18 +2229,11 @@
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "finishSettle",
-   "count": 1,
-   "reason": "layout",
-   "why": "§9.1 layout, geometry and animation: dragging a favourite"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "heldByPlan",
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2250,23 +2241,14 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "moveFav",
-   "count": 2,
-   "reason": "debt",
-   "row": 14,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "pick",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "focus",
+   "why": "§9.1 focus: back to the row ⌥↑ ⌥↓ moved"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2306,10 +2288,9 @@
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "saveShown",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "draft",
+   "why": "§8.2 draft: the crate switches asked for, shown until the saves are read back"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2321,26 +2302,17 @@
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "sw",
-   "count": 4,
+   "count": 3,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "switches",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "template",
    "count": 16,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: highlight, current mark, menu row, hand-off, drag pointer; a row off is the sent dim (Sync’s exception: heldByPlan)"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2483,7 +2455,7 @@
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "favouritesIn",
-   "count": 2,
+   "count": 1,
    "reason": "draft",
    "why": "§8.2 draft: the favourites in the order just made, until the save is read back"
   },
@@ -2510,14 +2482,6 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "foldersAround",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "highlightOf",
    "count": 2,
    "reason": "selection",
@@ -2541,9 +2505,8 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "moveKey",
    "count": 2,
-   "reason": "debt",
-   "row": 14,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the order the user just made, shown until the save is read back"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2554,10 +2517,24 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
+   "at": "placed",
+   "count": 2,
+   "reason": "draft",
+   "why": "§8.2 draft: where the user put a favourite, as the place to send; nothing when it already lies there"
+  },
+  {
+   "file": "src/lib/shell/browserModel.ts",
    "at": "playCall",
    "count": 1,
    "reason": "player",
    "why": "L D27: Browser Play asks for the list, then plays it (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/lib/shell/browserModel.ts",
+   "at": "removeFavourite",
+   "count": 1,
+   "reason": "draft",
+   "why": "§8.2 draft: the order shown without the row the menu removed"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2572,6 +2549,13 @@
    "count": 1,
    "reason": "focus",
    "why": "§8.2 focus: the element id a screen reader's focus names"
+  },
+  {
+   "file": "src/lib/shell/browserModel.ts",
+   "at": "stepFavourite",
+   "count": 1,
+   "reason": "draft",
+   "why": "§8.2 draft: where ⌥↑ ⌥↓ start from in the order shown"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -3780,41 +3764,15 @@
    "file": "src/pages/settings/cratesModel.ts",
    "at": "crateItems",
    "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/settings/cratesModel.ts",
-   "at": "hasCrates",
-   "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: a switch shows the state asked for until its save is read back"
   },
   {
    "file": "src/pages/settings/cratesModel.ts",
    "at": "pickedFolder",
    "count": 2,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/settings/cratesModel.ts",
-   "at": "samePath",
-   "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/settings/cratesModel.ts",
-   "at": "tooManyText",
-   "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the folder the address names, else the first one with switches"
   },
   {
    "file": "src/pages/settings/settingsModel.ts",
@@ -5725,14 +5683,6 @@
   }
  ],
  "flows": [
-  {
-   "file": "src/lib/stores/hub.ts",
-   "at": "saveCratesShown",
-   "writes": "many",
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
   {
    "file": "src/lib/stores/syncScope.ts",
    "at": "flush",
