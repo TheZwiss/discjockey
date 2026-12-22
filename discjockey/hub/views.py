@@ -46,7 +46,7 @@ from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH
                      minutes_estimate, music_close_body, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
-                     rename_headline, reopen_text, reroute_headline, rows_text, run_when, save_headline, settings_row_line,
+                     remove_row_text, rename_headline, reopen_text, reroute_headline, rows_text, run_when, save_headline, settings_row_line,
                      setup_step_blocked, short_day, short_path, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
                      tidy_only_yours, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
@@ -3086,7 +3086,7 @@ def beside_facts(row: Mapping, words: Mapping[str, Mapping[str, object]]) -> dic
 
 def folder_texts(answer: Mapping, home: str) -> dict:
     """`watched_folders`' answer with its words and marks: each row's `state_text`, `tone`, `files_text`, `label_text`,
-    `path_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
+    `path_text`, `remove_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
     `unreadable_text` and Settings' `row`. `answer`: the rows and files as the facts give them (`folders`, `unreadable`,
     `waiting`, `stopped`); `home`: the home folder."""
     rows = answer["folders"]
@@ -3100,7 +3100,8 @@ def folder_texts(answer: Mapping, home: str) -> dict:
             return "warn"
         return None if r["state"] in ("scanning", "importing") else "good"
 
-    shown = [{**beside_facts(r, {"path": {"path_text": short_path(r["path"], home)}, "name": {"label_text": label(r)},
+    shown = [{**beside_facts(r, {"path": {"path_text": short_path(r["path"], home)}, "name": {"label_text": label(r),
+                                                                     "remove_text": remove_row_text(label(r)) if r["kind"] == "import" else None},
                                  "state": {"state_text": folder_state(r["kind"], r["state"], r["waiting"]), "tone": tone(r)},
                                  "files": {"files_text": files_count(r["files"])}}),
               "crate_switches": r["kind"] == "import" and bool(r["crates"])} for r in rows]

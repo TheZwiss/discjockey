@@ -145,6 +145,9 @@ describe('fake watched folders', () => {
       ['Always watched', 'good', '40 files', 'Library', '~/Music/Discjockey/Library'],
       ['Online', 'good', '1,240 files', 'Music (/Volumes/Example Drive/Music)', '/Volumes/Example Drive/Music'],
       ['Offline: connect the drive', 'warn', '612 files', 'Music (/Volumes/Old Drive/Music)', '/Volumes/Old Drive/Music']]);
+    // Remove's name and tooltip: the Library has none, an import folder's carries its label (words.remove_row_text)
+    expect(offline.folders.map((r) => r.remove_text)).toEqual([null, 'Remove Music (/Volumes/Example Drive/Music)',
+      'Remove Music (/Volumes/Old Drive/Music)']);
     expect(offline).toMatchObject({ watching: true, unreadable_text: null,
       row: { id: 'folders', tone: 'warn', line_text: 'Music (/Volumes/Old Drive/Music) is offline', card_tone: 'default' } });
     const normal = must(await fake('normal').f.watched_folders());

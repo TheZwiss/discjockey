@@ -2249,6 +2249,9 @@ def test_a_folder_is_named_apart_when_another_watched_folder_has_its_name_case_a
     out = views.watched_folders(rows, {}, {}, {}, [], 0, False, None, HOME)
     assert [r["label_text"] for r in out["folders"]] == [
         "Library", "Crates (~/Music/Crates)", "crates (/Volumes/Drive/crates)", "Other"]
+    # the Remove button's name says the same label; the Library is never removed
+    assert [r["remove_text"] for r in out["folders"]] == [
+        None, "Remove Crates (~/Music/Crates)", "Remove crates (/Volumes/Drive/crates)", "Remove Other"]
 
 
 def test_the_watched_folders_with_their_states_counts_and_unreadable_files():

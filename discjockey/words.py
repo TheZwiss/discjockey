@@ -1917,6 +1917,7 @@ FOLDERS_LIBRARY_ONLY = "Library only"
 FOLDERS_ROW = "{folders} · {files}"
 UNREADABLE_LABEL = "Couldn't read ({n})"
 REMOVAL_TITLE = "Remove {name}?"
+REMOVE_ROW = "Remove {label}"
 REMOVAL_LABEL = "Remove folder"
 REMOVAL_WHERE = "This is the folder at {where}. "
 
@@ -1970,6 +1971,11 @@ def unreadable_where(path: str, root_path: str | None, root_name: str | None, ho
     if where == base or not where.startswith(base + "/"):
         return root_name
     return where[len(base) + 1:]
+
+
+def remove_row_text(label: str) -> str:
+    """A watched folder's Remove button, for its tooltip and screen readers: `label` is `folder_label`."""
+    return REMOVE_ROW.format(label=label)
 
 
 def removal_title(name: str) -> str:

@@ -22206,6 +22206,18 @@
           "type": "string",
           "x-shown": true
         },
+        "remove_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Remove button's name and tooltip (words.remove_row_text): \"Remove \" and `label_text`; null for the Library, which is never removed.",
+          "x-shown": true
+        },
         "state": {
           "description": "`offline`: its drive is not connected; `missing`: the folder is not a folder now (moved, renamed or deleted); `scanning`: an import is looking for files; `importing`: one runs and this folder has files it has not finished.",
           "enum": [
@@ -22256,6 +22268,7 @@
         "path_text",
         "name",
         "label_text",
+        "remove_text",
         "kind",
         "state",
         "state_text",

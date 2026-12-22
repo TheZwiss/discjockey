@@ -1143,6 +1143,8 @@ class WatchedFolderRow(TypedDict):
     name: Annotated[str, F("Its name (\"Library\" for the Library).")]
     label_text: Annotated[str, F("The folder as a sentence names it (words.folder_label): `name`, with its short path "
                                  "when another watched folder has the same name, case-blind (\"Crates (~/Music/Crates)\").")]
+    remove_text: Annotated[str | None, F("The Remove button's name and tooltip (words.remove_row_text): \"Remove \" and "
+                                         "`label_text`; null for the Library, which is never removed.")]
     kind: Annotated[Literal["library", "import"], F("The Library or an import folder.")]
     state: Annotated[Literal["online", "offline", "missing", "scanning", "importing"], F(
         "`offline`: its drive is not connected; `missing`: the folder is not a folder now (moved, renamed or "

@@ -4947,6 +4947,11 @@ export type WatchedFolderRow = {
    * folder has the same name, case-blind ("Crates (~/Music/Crates)").
    */
   label_text: string;
+  /**
+   * The Remove button's name and tooltip (words.remove_row_text): "Remove " and `label_text`; null for the
+   * Library, which is never removed.
+   */
+  remove_text: string | null;
   /** The Library or an import folder. */
   kind: 'library' | 'import';
   /**

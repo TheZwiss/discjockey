@@ -136,6 +136,8 @@ const sharesName = (f: Pick<WatchedFolderRow, 'id' | 'name'>, all: Pick<WatchedF
 /** The folder as a sentence names it (words.folder_label). */
 const folderLabel = (name: string, path: string, shared: boolean, home: string): string =>
   (shared ? `${name} (${shortPath(path, home)})` : name);
+/** A watched folder's Remove button (words.remove_row_text). */
+const removeRowText = (label: string): string => `Remove ${label}`;
 /** Settings' `folders` row (words.folders_row_line): the first folder away, else how many folders and files. */
 function foldersRowLine(away: { state: string; name: string; path: string; shared: boolean } | null, imports: number,
   files: number, home: string): string {
@@ -165,15 +167,18 @@ export function removeWords(p: Pick<RemovalPreview, 'name' | 'files' | 'redownlo
   return { title: `Remove ${p.name}?`, body: lead + forget + again, confirm_label: 'Remove folder', tone: 'danger' };
 }
 
-export type FolderFacts = Omit<WatchedFolderRow, 'state_text' | 'tone' | 'files_text' | 'label_text' | 'path_text' | 'crate_switches'>;
+export type FolderFacts = Omit<WatchedFolderRow, 'state_text' | 'tone' | 'files_text' | 'label_text' | 'remove_text' | 'path_text' | 'crate_switches'>;
 export type UnreadableFacts = Omit<UnreadableFile, 'name' | 'where_text'>;
 /** `WatchedFolders` from the facts of its folders and files (views.folder_texts): every row's and file's words, and the list's. */
 export function folderTexts(answer: { folders: FolderFacts[]; unreadable: UnreadableFacts[]; waiting: number; stopped: boolean },
   home: string): WatchedFolders {
   const { folders: rows } = answer;
-  const folders: WatchedFolderRow[] = rows.map((r) => ({ ...r, state_text: folderLine(r.kind, r.state, r.waiting), tone: folderMark(r.state),
-    files_text: filesCount(r.files), label_text: folderLabel(r.name, r.path, sharesName(r, rows), home), path_text: shortPath(r.path, home),
-    crate_switches: r.kind === 'import' && r.crates.length > 0 }));
+  const folders: WatchedFolderRow[] = rows.map((r) => {
+    const label = folderLabel(r.name, r.path, sharesName(r, rows), home);
+    return { ...r, state_text: folderLine(r.kind, r.state, r.waiting), tone: folderMark(r.state),
+      files_text: filesCount(r.files), label_text: label, remove_text: r.kind === 'import' ? removeRowText(label) : null,
+      path_text: shortPath(r.path, home), crate_switches: r.kind === 'import' && r.crates.length > 0 };
+  });
   const imports = rows.filter((r) => r.kind === 'import');
   const first = imports.find((r) => r.state === 'offline' || r.state === 'missing');
   const away = first ? { state: first.state, name: first.name, path: first.path, shared: sharesName(first, rows) } : null;
