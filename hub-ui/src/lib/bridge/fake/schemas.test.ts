@@ -111,7 +111,7 @@ const ONLY_REFUSED: Record<string, string> = {};
 
 /** A scenario that holds one answer back for ever, to show the page's loading state (the fake's own, by design). */
 const HELD: Record<string, string[]> = {
-  'limits:loading': ['limits'],
+  'limits:loading': ['limits'], 'settings:loading': ['downloads_view', 'setup_check_tools', 'watched_folders'],
   // a waiting sign-in and a running tool update never finish, to show the busy line
   'settings:yt-waiting': ['account_sign_in'], 'setup:downloads-waiting': ['account_sign_in'],
   'setup:downloads-cancelled': ['account_sign_in'], 'setup:spotify-waits': ['setup_spotify_login'],
