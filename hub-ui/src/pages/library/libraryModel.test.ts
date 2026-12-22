@@ -7,7 +7,7 @@ import {
   answeredPlace, askPlace, filterKey, nextSort, offTable, optionalColumns, rowOf, selectedIndex, sortKey, sortState, subfolderCell, tableKind, tableLines,
   viewSort, windowSlice, playlistColumnFor, artistColumnFor, shownSort,
   heldRow, holdApplies, withHeld, rowMenu, menuKeys, FILES_SCOPE, inspectorSubject, isBatchSubject,
-  keepTableSelection, selectAllRows, tableScope, missingNote,
+  keepTableSelection, selectAllRows, tableScope, missingNote, askKey, filterFallsBack, keptOnFailure, type AskInputs,
 } from './libraryModel';
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
 import type { LibraryRow, LibrarySort, LibraryView, TrackDetail } from '$lib/bridge/types';
@@ -302,6 +302,37 @@ describe('the library call of a target (askPlace), and the place its answer is o
     expect(answeredPlace(pl('hard_bounce'), { view: 'playlist', key: 'Hard_Bounce' })).toEqual(pl('Hard_Bounce'));
     expect(answeredPlace({ kind: 'folder', path: 'Library/Old_Sets/' }, { view: 'folder', key: 'Library/Old_Sets' }))
       .toEqual({ kind: 'folder', path: 'Library/Old_Sets' });
+  });
+});
+
+describe('what the library call follows (askKey)', () => {
+  const inputs: AskInputs = { folder: 'playlist:X', q: '', filter: 'all', sorts: { playlist: 'order' }, files: 1, retry: 0 };
+  it('changes with each of its inputs, so none can change without asking again', () => {
+    const others: { [K in keyof AskInputs]: AskInputs[K] } = { folder: null, q: 'a', filter: 'weak',
+      sorts: { playlist: '-title' }, files: 2, retry: 1 };
+    for (const k of Object.keys(others) as (keyof AskInputs)[]) {
+      expect(askKey({ ...inputs, [k]: others[k] }), k).not.toBe(askKey(inputs));
+    }
+    expect(askKey({ ...inputs })).toBe(askKey(inputs));
+  });
+});
+
+describe('what a new answer, or none, changes on screen', () => {
+  const chips = { all: 3, lossless: 3, good_lossy: 0, weak: 0, fake: 0, upgrade_ready: 0 };
+  it('a filter that holds nothing any more falls back to All', () => {
+    expect(filterFallsBack(chips, 'upgrade_ready', '', false)).toBe(true);
+    expect(filterFallsBack(chips, 'lossless', '', false)).toBe(false);
+    expect(filterFallsBack(chips, 'all', '', false)).toBe(false);
+  });
+  it('not under a search, and not while a row is held (the last upgrade just replaced keeps its Undo)', () => {
+    expect(filterFallsBack(chips, 'upgrade_ready', 'a', false)).toBe(false);
+    expect(filterFallsBack(chips, 'upgrade_ready', '', true)).toBe(false);
+  });
+  it('a failed call keeps the list only when it is the collection asked for', () => {
+    expect(keptOnFailure('playlist:A', 'playlist:A')).toBe(true);
+    expect(keptOnFailure(null, null)).toBe(true);   // All tracks
+    expect(keptOnFailure('playlist:A', 'folder:Library/B')).toBe(false);
+    expect(keptOnFailure(null, 'folder:Library/B')).toBe(false);
   });
 });
 

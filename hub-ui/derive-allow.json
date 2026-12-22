@@ -3000,16 +3000,16 @@
   {
    "file": "src/pages/library/Page.svelte",
    "at": "effect",
-   "count": 10,
+   "count": 8,
    "reason": "selection",
    "why": "L D2/D3/D16: sort and filter prefs, held row, inspector follow the selection; reload per batch file and whether a respelled address asks (loading)"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "keepHeld",
-   "count": 1,
+   "count": 2,
    "reason": "selection",
-   "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
+   "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays); an answer come too late moves no selection"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3087,6 +3087,13 @@
    "count": 1,
    "reason": "layout",
    "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/library/libraryModel.ts",
+   "at": "filterFallsBack",
+   "count": 1,
+   "reason": "view_pref",
+   "why": "L D2: the chosen quality filter goes back to All when its sent count is 0, without a search or a held row"
   },
   {
    "file": "src/pages/library/libraryModel.ts",

@@ -53,6 +53,7 @@
   import TrackDetails from './TrackDetails.svelte';
   import {
     LEGACY_SORT_KEY, LIBRARY_FILTERS, allRows, inspectorSubject, isBatchSubject, keepTableSelection, filterKey, heldRow, holdApplies, answeredPlace, askPlace,
+    askKey, filterFallsBack, keptOnFailure, type AskInputs,
     nextSort, offTable, withHeld, type Hold,
     playQueue, playlistColumnFor, artistColumnFor, shownSort, rowOf, sortKey, tableKind, targetTitle,
     viewSort,
@@ -76,8 +77,8 @@
   /** the collection (`folder`) `lib` is the answer for */
   let libFor = $state<string | null>(null);
   // an answer can be of another place than the address (`answeredPlace`): the address then takes it and nothing starts
-  // over. `respelled`: the collection the address is changing to; `askedWith`: what the answer on screen was asked with
-  // (the respelled address asks nothing)
+  // over. `respelled`: the collection the address is changing to; `askedWith`: the last call's inputs (`askKey`; the
+  // respelled address asks nothing)
   let respelled: string | null = null;
   let askedWith = '';
   let libError: Fail | null = $state(null);
@@ -110,7 +111,7 @@
   let ready = false;
   let retry = $state(0);
 
-  // folder change → its remembered filter, a fresh search
+  // folder change → its remembered filter, a fresh search, and no failure of the collection left
   $effect(() => {
     const f = folder;
     // the same collection under the engine's spelling: its filter, search and selection stay
@@ -120,6 +121,7 @@
       filter = ((LIBRARY_FILTERS as string[]).includes(saved) ? saved : 'all') as LibraryFilter;
       search = '';
       q = '';
+      libError = null;
       // a selection of several rows is the old folder's: this one starts from the route's track
       if (sel.keys.length > 1 || viewOpen) { viewOpen = false; sel = single(query.get('track')); }
     });
@@ -165,13 +167,10 @@
   let playlistHeld = $state<{ for: string | null; value: boolean; artist: boolean } | null>(null);
   let libTurn = 0;
   $effect(() => {
-    const f = folder;
-    const text = q;
-    const filt = filter;
-    const chosen = { ...sorts };
-    const rest = JSON.stringify([text, filt, chosen, $filesVersion, retry]);
-    if (`${f}\n${rest}` === askedWith) return; // the address was only respelled
-    askedWith = `${f}\n${rest}`;
+    const inputs: AskInputs = { folder, q, filter, sorts: { ...sorts }, files: $filesVersion, retry };
+    if (askKey(inputs) === askedWith) return; // the address was only respelled
+    askedWith = askKey(inputs);
+    const { folder: f, q: text, filter: filt, sorts: chosen } = inputs;
     const turn = ++libTurn;
     untrack(() => { loading = true; });
     const order = (v: LibraryView) => chosen[v] ?? sortOf(v);
@@ -181,21 +180,23 @@
       if (turn !== libTurn) return;
       // an answer of another place: a row held in the collection asked for doesn't follow into it
       const there = r.ok ? answeredPlace(asked, r) : null;
-      if (r.ok && !there) r = await keepHeld(r, order);
+      if (r.ok && !there) r = await keepHeld(r, order, turn);
       if (turn !== libTurn) return;
       loading = false;
       if (r.ok) {
         let answered = f;
         if (there && respellLibrary(asked, there)) {
           answered = respelled = targetKey(there);
-          askedWith = `${answered}\n${rest}`;
+          askedWith = askKey({ ...inputs, folder: answered });
         }
         lib = r;
         libFor = answered;
         if (!text && filt === 'all') playlistHeld = { for: answered, value: playlistColumnFor(r), artist: artistColumnFor(r) };
         libError = null;
-        if (filter !== 'all' && r.chips[filter] === 0 && !q) setFilter('all');
+        if (filterFallsBack(r.chips, filter, q, holdApplies(hold, folder, q, filter))) setFilter('all');
       } else {
+        // the full card then, with its retry, under the route's title
+        if (!keptOnFailure(libFor, f)) { lib = null; libFor = null; }
         libError = r;
       }
       if (!ready) { ready = true; markReady('library'); }
@@ -206,22 +207,27 @@
   // file went, or the engine's heir renamed it) moves the selection to the track that has the kept file now. Not
   // listed (filtered away: a replace under "Upgrade ready" leaves it lossless), its row is asked from the same view
   // without filter and search, then from All tracks, and put back where it stood, so the details keep its result and
-  // Undo instead of closing. Not found anywhere: the details say the track isn't here any more.
-  async function keepHeld<L extends Library>(r: L, order: (v: LibraryView) => LibrarySort): Promise<L> {
+  // Undo instead of closing. Not found anywhere: the details say the track isn't here any more. An answer that came
+  // too late (`turn` is no longer the last call's, or the hold is gone) moves nothing.
+  async function keepHeld<L extends Library>(r: L, order: (v: LibraryView) => LibrarySort, turn: number): Promise<L> {
     const h = hold;
     if (!holdApplies(h, folder, q, filter)) return r;
     const follow = (id: string) => { if (id !== h.id) { hold = { ...h, id }; select(id, false); } };
     const here = heldRow(allRows(r), h);
     if (here) { follow(here.track_id); return r; }
     const before = libFor === folder ? lib : null;
-    for (const c of [{ view: r.view, key: r.key }, { view: 'all' as const, key: null }]) {
+    const own = { view: r.view, key: r.key };
+    for (const c of r.view === 'all' ? [own] : [own, { view: 'all' as const, key: null }]) {
       const a = await api.library(c.view, c.key, '', 'all', order(c.view));
+      if (turn !== libTurn || hold !== h) return r;
       if (!a.ok) continue;
       const row = heldRow(allRows(a), h);
       if (row) { follow(row.track_id); return withHeld(r, row, before, h.id); }
     }
     return r;
   }
+  // gone from the page: an answer still on its way writes nothing and moves nowhere
+  $effect(() => () => { libTurn++; trackTurn++; });
   function acted(keep: string[] | null) {
     if (selected) hold = { id: selected, keep, folder, q, filter };
   }

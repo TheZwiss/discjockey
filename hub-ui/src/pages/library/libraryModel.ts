@@ -186,6 +186,23 @@ export function moveSelection(rows: Pick<TrackRow, 'track_id'>[], id: string | n
  *  actions stay in To-do (one place decides). */
 export { missingNote } from '$lib/decisions/missingModel';
 
+// ---------- asking for the list, and what an answer changes ----------
+/** Everything the `library` call follows. The fetch reads these from one object and takes its key from it, so a new
+ *  input can't be read without asking again. */
+export type AskInputs = { folder: string | null; q: string; filter: LibraryFilter;
+  sorts: Partial<Record<LibraryView, LibrarySort>>; files: number; retry: number };
+export const askKey = (i: AskInputs): string => JSON.stringify(i);
+/** Whether the list on screen stays when a call fails: only when it is the answer of the collection asked for
+ *  (`answeredFor`, `asked`: their `targetKey`s). Another collection's list never stands under this address. */
+export function keptOnFailure(answeredFor: string | null, asked: string | null): boolean {
+  return answeredFor === asked;
+}
+/** Whether a new answer sends the chosen filter back to All: it holds nothing any more, without a search. Not while a
+ *  row is held (`holdApplies`): the last upgrade just replaced stays on the table with its result and Undo. */
+export function filterFallsBack(chips: Library['chips'], filter: LibraryFilter, q: string, held: boolean): boolean {
+  return !held && !q && filter !== 'all' && chips[filter] === 0;
+}
+
 // ---------- the quality filter ----------
 /** Remembered filter per collection (a playlist and a Library folder keep their step A key, the folder's name). */
 export function filterKey(t: LibraryTarget): string {
