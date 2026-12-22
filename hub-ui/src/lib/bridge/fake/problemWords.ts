@@ -11,6 +11,8 @@ type Goto = ProblemAction['goto'];
 // playlist_words.py, outcomes.py, report.py): every fake maker of one takes it from here
 export const STOPPED = 'Stopped. Nothing was left half-done.';
 export const TRACK_CHANGED = 'This track changed in the meantime.';
+/** api.HubApi._entry: a read of a song the records no longer hold (kind `changed`; a write's job says `CHANGED`) */
+export const TRACK_GONE = 'This track is not in your library any more.';
 /** `ops.CHANGED`: what a write on a song that is gone or not as it was answers */
 export const CHANGED = `${TRACK_CHANGED} Nothing was done. The page shows it as it is now.`;
 export const STILL_BUSY = 'Discjockey is still busy with the last change.';

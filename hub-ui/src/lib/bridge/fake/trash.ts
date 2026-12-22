@@ -59,10 +59,11 @@ export function removalOfFile(t: FakeTrack): RowRemoval | null {
   return action ? { action, label: REMOVAL_LABELS[action] } : null;
 }
 /** views.removal_of for a playlist song without a file: Never download, as the engine offers it only for a song its sync plan
- *  holds (a Not found song waits for its next try: the plan lacks it until it is due; the fake's plan holds a song one day
- *  from its next try, `acquire:retry`) */
-export const removalOfWaiting = (t: FakeTrack | null): RowRemoval | null =>
-  (t && (t.next_try_days ?? 0) > 1 ? null : { action: 'never', label: REMOVAL_LABELS.never });
+ *  holds. `planned`: a switched-on playlist holds it, it isn't on Never download and no "same song" question holds it. A
+ *  Not found song waits for its next try, so the plan lacks it until it is due (the fake's plan holds a song one day from
+ *  its next try, `acquire:retry`). */
+export const removalOfWaiting = (t: FakeTrack | null, planned: boolean): RowRemoval | null =>
+  (planned && (t?.next_try_days ?? 0) <= 1 ? { action: 'never', label: REMOVAL_LABELS.never } : null);
 
 /** trash.rekordbox_note */
 function note(n: number, holding: number, state: TrashRekordbox['state']): TrashNote | null {

@@ -2,7 +2,7 @@
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import type { FakeState } from '$lib/bridge/fake/data';
 import { dateOnly, makeUpgrade, pathOf, qualityOf, type FakeMatch, type FakeTrack } from '$lib/bridge/fake/data';
-import { markRefused, markWaiting, seedUpgrades } from '$lib/bridge/fake/auto';
+import { markRefused, markWaiting, seedUpgrades, toLossy } from '$lib/bridge/fake/auto';
 import { sameAudio, sameSong } from '$lib/bridge/fake/folders';
 import { aiffSet, seedBatch } from '$lib/bridge/fake/aiffScenes';
 import type { Candidate } from '$lib/bridge/types';
@@ -55,6 +55,7 @@ function moreUpgrades(s: FakeState, n: number): FakeTrack[] {
   const more = s.tracks.filter((t) => t.in_playlists && !t.upgrade && !t.hidden && !t.rekordbox_check && !t.away
     && qualityOf(t) !== 'missing').slice(0, n);
   more.forEach((t, i) => {
+    toLossy(t);
     if (i % 2) Object.assign(t, { codec: 'mp3', kbps: 320 });
     t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now), i % 2 === 0);
   });

@@ -1,7 +1,8 @@
 // The fake's records, crates, Favourites and views must follow the engine's rules (discjockey/hub/views.py,
 // api.py; plan library stage 5, I4, D8–D12, D15). The pure rules first, then the scenarios the browser is built on.
 import { describe, expect, it } from 'vitest';
-import { createFakeBridge } from './bridge';
+import { createFakeBridge, pageScenarios, SCENARIOS } from './bridge';
+import { qualityOf } from './data';
 import { cratesOf, placeWords } from './library';
 
 const fake = (scenario: string) => createFakeBridge(scenario, { speed: 200 });
@@ -485,14 +486,46 @@ describe('the Library search (views.library, names.search_fold)', () => {
   });
 });
 
-describe('the songs without a file of a playlist (views.wait_of; issue 55)', () => {
+describe('the songs without a file of a playlist (views._playlist_songs, wait_of, removal_of; issues 51, 55)', () => {
   type Prepare = (s: import('./data').FakeState) => void;
   const at = (prepare: Prepare = () => {}) => createFakeBridge('normal', { speed: 200, prepare });
   const view = async (f: ReturnType<typeof at>, key = 'Hard_Bounce') => must(await f.library('playlist', key, '', 'all', null));
   const rowOf = async (f: ReturnType<typeof at>, id: string) => (await view(f)).rows.find((r) => r.track_id === id)!;
+  const waits = async (f: ReturnType<typeof at>) => (await view(f)).rows.filter((r) => r.file_state === 'no_file');
   const question = createFakeBridge('todo_same_song')._ctx.s.imp.questions[0];
   const ask = (s: import('./data').FakeState, song_key: string) => { s.imp.questions.push({ ...question, song_key }); };
   const offLine: Prepare = (s) => { s.playlists.find((p) => p.folder === 'Hard_Bounce')!.enabled = false; };
+
+  it('leaves a Never download song out of the view and the sidebar, keeping the others places', async () => {
+    const before = at(), after = at((s) => { s.never = ['t4']; });
+    const [was, is] = [await view(before), await view(after)];
+    expect(is.rows.map((r) => r.track_id)).toEqual(was.rows.map((r) => r.track_id).filter((id) => id !== 't4'));
+    expect(is.songs!.listed).toBe(was.songs!.listed - 1);
+    expect(is.chips.all).toBe(was.chips.all - 1);
+    for (const r of is.rows) expect(r.position).toBe(was.rows.find((w) => w.track_id === r.track_id)!.position);
+    const songs = async (f: ReturnType<typeof at>) => must(await f.sidebar()).playlists.find((p) => p.name === 'Hard_Bounce')!.songs;
+    expect(await songs(after)).toBe((await songs(before))! - 1);
+    // the Playlists page counts the read's songs, Never download ones too
+    const tracks = async (f: ReturnType<typeof at>) => must(await f.playlists()).rows.map((p) => p.tracks);
+    expect(await tracks(after)).toEqual(await tracks(before));
+  });
+
+  it('offers Never download only for a song the plan holds: a switched-on playlist, no open question', async () => {
+    expect((await waits(at())).some((r) => r.removal?.action === 'never')).toBe(true);
+    const off = await waits(at(offLine));
+    expect(off.length).toBeGreaterThan(0);
+    expect(off.map((r) => r.removal)).toEqual(off.map(() => null));
+    const held = at((s) => ask(s, 't4'));
+    expect((await rowOf(held, 't4')).removal).toBeNull();
+    // another switched-on playlist holding it keeps it in the plan (any on wins)
+    const both = at((s) => { offLine(s); s.newTracks.find((n) => n.track_id === 't4')!.folder = 'Bouncy'; });
+    expect((await view(both, 'Bouncy')).rows.find((r) => r.track_id === 't4')!.removal?.action).toBe('never');
+  });
+
+  it('a song nothing was found for is Not found also with another reason that blocks it', async () => {
+    const f = at((s) => { s.tracks.find((t) => t.track_id === 't3')!.other = 'A different file is in the way.'; });
+    expect((await rowOf(f, 't3')).wait).toBe('not_found');
+  });
 
   it('heads the details of a song without a file with the wait of its row (issue 55)', async () => {
     const detail = async (f: ReturnType<typeof at>, id: string) => must(await f.track(id)).track;
@@ -512,4 +545,19 @@ describe('the songs without a file of a playlist (views.wait_of; issue 55)', () 
     expect((await detail(at(), 't1')).wait_mark).toBeNull();
     expect((await detail(at((s) => { s.never = ['t3']; }), 't3')).wait_mark).toBeNull();
   });
+
+  it('refuses a song that is gone as the engine does, and a file that is not there', async () => {
+    const f = at();
+    expect(await f.track('nope')).toMatchObject({ ok: false, kind: 'changed', message: 'This track is not in your library any more.' });
+    expect(await f.spectrum('t3', 'current')).toMatchObject({ ok: false, kind: 'refused', message: 'That file is not there.' });
+    expect(await f.spectrum('t1', 'upgrade')).toMatchObject({ ok: false, kind: 'refused', message: 'That file is not there.' });
+  });
+});
+
+it('no scene parks a better version on a lossless file or a song without one: the engine checks lossy files only', () => {
+  for (const name of [...SCENARIOS, ...Object.keys(pageScenarios())]) {
+    const bad = createFakeBridge(name)._ctx.s.tracks
+      .filter((t) => t.upgrade && ['lossless', 'missing'].includes(qualityOf(t))).map((t) => t.track_id);
+    expect(bad, name).toEqual([]);
+  }
 });

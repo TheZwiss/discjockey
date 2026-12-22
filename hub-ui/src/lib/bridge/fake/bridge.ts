@@ -27,7 +27,7 @@ import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
-import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, musicMissing, failed as fail, jobFinished,
+import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, TRACK_GONE, musicMissing, failed as fail, jobFinished,
   notConnected } from './problemWords';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
@@ -119,6 +119,10 @@ const MSG = {
   offline: "Spotify did not answer. Check your internet connection.",
   quit_busy: `${STILL_BUSY} Wait until it has finished, then quit.`,
 };
+// api.AUTO_READ_DONE, words.SYNC_READING, api._file_of
+const AUTO_READ_DONE = 'Your playlists were read by themselves once this session already. Use ↻ Read playlists to read them again.';
+const SYNC_READING = 'A sync is running; it reads your playlists itself.';
+const FILE_NOT_THERE = 'That file is not there.';
 const ERROR_TURNS: [ProblemKind, string][] = [
   ['changed', 'This track changed in the meantime. Look at it again, then try once more.'],
   ['refused', 'Not possible: the file is open in another app.'],
@@ -885,11 +889,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         empty: p.actions ? null : 'up_to_date' as const, read_id: readId(), search: null });
     },
     async refresh(auto = false) {
-      if (auto && s.read_status.auto_read) {
-        return fail('refused', 'Spotify was read by itself once this session already. Use ↻ Read Spotify to read it again.');
-      }
-      if (job?.running && job.kind === 'sync') return fail('busy', 'Not while a sync runs.');
-      if (refreshJob) return fail('busy', 'Spotify is being read already.');
+      if (auto && s.read_status.auto_read) return fail('refused', AUTO_READ_DONE);
+      // jobs.start_refresh: its own read first, then a sync of any process
+      if (refreshJob) return fail('busy', 'Your playlists are being read already.');
+      if (syncRunning()) return fail('busy', SYNC_READING);
       // only a service playlists.txt uses must be logged in (plan stage 3, D1)
       const off = readStatus(s).services.find((x) => !x.connected);
       if (off) return fail('not_set_up', notConnected(off.service), off.service);
@@ -927,7 +930,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       refreshJob = null;
       s.read_status = { ...s.read_status, reading: false };
       emit(jobFinished({ job_id: id, kind: 'refresh', ok: false, problem: 'stopped',
-        message: 'Stopped. The last read stays.', result: null, service: null }));
+        message: STOPPED, result: null, service: null }));
       return ok({ stopped: true });
     },
     async job_status() {
@@ -956,7 +959,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async track(track_id: string) {
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', TRACK_GONE);
       const q = qualityOf(t);
       const query = `${t.artist} ${t.title}`.replace(/ /g, '+');
       const link = fakeLink(t);
@@ -1030,7 +1033,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       // like the hub: `report:<stamp>` is the stamp, `last` the newest report
       const stamp = run_id.startsWith('report:') ? run_id.slice('report:'.length) : run_id;
       const r = stamp === 'last' ? [...s.runs].sort((x, y) => (x.run_id < y.run_id ? 1 : -1))[0] : s.runs.find((x) => x.run_id === stamp);
-      if (!r) return fail('refused', stamp === 'last' ? 'There is no run report yet.' : 'This report is not there any more.');
+      if (!r) return fail('refused', stamp === 'last' ? 'There is no run report yet.' : 'That run report is not there any more.');
       // like the hub: each row shown one by one gets its cover; the playlist folders in their order
       const withCover = (x: Result) => x.track_id && x.section !== 'queued'
         ? { ...x, cover_url: coverUri(track(x.track_id)?.cover ?? null) } : x;
@@ -1040,9 +1043,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async spectrum(track_id: string, which: Which) {
       const t = track(track_id);
-      if (!t || t.status === 'missing') return fail('refused', 'This track has no file yet.');
-      if (!fileThere(t)) return fail('refused', "This file isn't there.");
-      if (which === 'upgrade' && !t.upgrade) return fail('refused', 'There is no upgrade for this track.');
+      if (!t) return fail('changed', TRACK_GONE);
+      // api._file_of: the file asked for (the current one, or the parked upgrade's) is not on the disk
+      if (t.status === 'missing' || !fileThere(t) || (which === 'upgrade' && !t.upgrade)) return fail('refused', FILE_NOT_THERE);
       return later(350, () => ok({ spectrum: fakeSpectrum(which === 'upgrade' ? null : t.cutoff_hz,
         Math.abs(hash(t.track_id)), t.duration_s, which) }));
     },
@@ -1096,7 +1099,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           result: good ? result : null, service: null }));
         signInStop = null;
       };
-      signInStop = () => end(false, null, 'stopped', 'Stopped. Nothing was changed.');
+      signInStop = () => end(false, null, 'stopped', STOPPED);
       timers.push(setTimeout(() => {
         send({ type: 'JobStarted', job_id: id, kind: 'account_sign_in', track_id: null, batch_kind: null });
         if (b.problem === 'no_access') {
@@ -1145,7 +1148,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const block = networkBlock();
       if (block) return block;
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', TRACK_GONE);
       return later(900, () => ok({ track_id, track_duration_s: t.duration_s, current_quality_label: qualityLabel(t),
         candidates: sampleCandidates(t), notes: ['YouTube: 1 more result is a live version, left out.'] }));
     },
@@ -1220,7 +1223,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (pendingFinish && job?.running) {
         job.stopping = true;
         const f = pendingFinish; pendingFinish = null;
-        f(false, null, 'stopped', 'Stopped. Nothing was changed.');
+        f(false, null, 'stopped', STOPPED);
         return ok({ stopped: true });
       }
       return ok({ stopped: false });
@@ -1495,7 +1498,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async add_bought_file(track_id: string, path: string, _expect?: string | null) {
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       if (typeof path !== 'string' || !path.startsWith('/')) return fail('refused', `There is no file at ${path}.`);
       return startJob('add_bought_file', track_id, (finish) => setTimeout(() => {
         const name = path.slice(path.lastIndexOf('/') + 1);
@@ -1507,7 +1510,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async use_candidate(track_id: string, candidate: Candidate, _expect?: string | null) {
       if (syncRunning()) return fail('sync_running', MSG.sync_running);   // the engine's use is paced like a sync (no offline refusal)
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       if (!candidate || typeof candidate !== 'object' || !candidate.id) return fail('refused', 'That is not a version from the list.');
       if (candidate.current) return fail('refused', 'This is the version you have now.');
       return startJob('use_candidate', track_id, (finish) => syntheticDownload(t, String(candidate.source), candidate.title,
@@ -1516,7 +1519,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async use_link(track_id: string, url: string, _expect?: string | null) {
       if (syncRunning()) return fail('sync_running', MSG.sync_running);
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       const source = /qobuz\.com/.test(url) ? 'qobuz' : /music\.youtube/.test(url) ? 'youtube_music'
         : /soundcloud\.com/.test(url) ? 'soundcloud' : /youtu\.?be/.test(url) ? 'youtube' : null;
       if (!source) return fail('refused', 'Paste a Qobuz, YouTube, YouTube Music or SoundCloud link.');
@@ -1525,7 +1528,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async reject_current(track_id: string, _expect?: string | null) {
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       return startJob('reject_current', track_id, (finish) => setTimeout(() => {
         if (t.source) t.rejected_sources.push(`${t.source}:${t.track_id}`);
         Object.assign(t, { status: 'missing', cutoff_hz: null, source: null, codec: null, next_try_days: null,
@@ -1649,7 +1652,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         return s.tracks.some((t) => t.in_playlists && qualityOf(t) === 'missing') ? opened(`${FAKE_MUSIC}/.discjockey/not_lossless.md`)
           : fail('refused', NO_BUY_LIST);
       }
-      return s.runs.some((r) => r.run_id === run_id) ? opened(reportPath(run_id)) : fail('refused', 'This report is not there any more.');
+      return s.runs.some((r) => r.run_id === run_id) ? opened(reportPath(run_id)) : fail('refused', 'That file or folder is not there.');
     },
     async open_licenses() {
       return s.licensesMissing ? fail('refused', 'The licences folder is missing from this copy of Discjockey.')

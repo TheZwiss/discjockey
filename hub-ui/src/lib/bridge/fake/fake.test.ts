@@ -1058,7 +1058,7 @@ describe('fake backend: Qobuz playlists (stage 3)', () => {
     await f.refresh();
     await f.stop_refresh();
     expect(events.find((e) => e.type === 'JobFinished')).toMatchObject({ problem: 'stopped', said: {
-      title_text: 'Stopped. Nothing was left half-done.', detail_text: 'The last read stays.', action: null } });
+      title_text: 'Stopped. Nothing was left half-done.', detail_text: null, action: null } });
     // the recorded streams predate `said`: replayed, their lines carry it too
     for (const e of [...STREAMS.sync, ...STREAMS.stopped]) if (e.type === 'JobFinished') expect(e).toHaveProperty('said', null);
   });

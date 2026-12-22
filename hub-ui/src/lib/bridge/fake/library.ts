@@ -102,9 +102,10 @@ export function readOf(s: FakeState, folder: string): Read | null {
   if (!held.length && !s.emptyRead.includes(folder)) return null;
   return { read_at: s.read_status.read_at ?? isoLocal(s.now), held };
 }
-/** The Playlists page's rows (views.playlists): the song count and the quality tally come from the same read record
- *  the Library sidebar counts (`readOf`: the songs of the playlist, downloaded or not, each once), so every page shows
- *  one number for a playlist. A playlist never read has no record: the service's own count, no tally. */
+/** The Playlists page's rows (views.playlists): the song count and the quality tally come from the read record
+ *  (`readOf`: the songs of the playlist, downloaded or not, each once). The Library's view and sidebar leave the Never
+ *  download songs of that read out; the Playlists page doesn't. A playlist never read has no record: the service's own
+ *  count, no tally. */
 export function playlistRows(s: FakeState): PlaylistRow[] {
   return s.playlists.map((p, index) => {
     const read = readOf(s, p.folder);
@@ -391,7 +392,8 @@ export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): 
   const barePlaylists = s.playlists.map((p) => {
     const read = readOf(s, p.folder);
     return { name: p.folder, ref: playlistRef(p.link) ?? '', service: serviceOfLink(p.link) as PlaylistService | null,
-      enabled: p.enabled, songs: read ? new Set(read.held.map((h) => h.key)).size : null };
+      enabled: p.enabled,
+      songs: read ? new Set(read.held.map((h) => h.key).filter((k) => !s.never.includes(k))).size : null };
   });
   const found = cratesIn(s);
   const listed = listedCounts(s);
@@ -788,6 +790,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
       let position = 0;
       for (const h of read?.held ?? []) {
         position++;
+        if (s.never.includes(h.key)) continue;   // left out, keeping its place (views._playlist_songs)
         heldKeys.add(h.key);
         if (h.t && files.includes(h.t)) {
           const own = fold(libraryFolder(pathOf(h.t)!) ?? '') === fold(line.folder);
@@ -801,10 +804,13 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
           rejected_sources: [] };
         const missing: FakeTrack = { ...name, status: 'missing', source: null, cutoff_hz: null, upgrade: null, away: undefined };
         const wait = waitOf(h.key, h.t, asked);
+        const playlists = held.get(h.key) ?? [line.folder];
+        // in the sync's plan: a switched-on playlist holds it and no question holds it back
+        const planned = !asked.has(h.key) && playlists.some((n) => !switchedOff.includes(n));
         entries.push({ t: null, row: finish({ ...trackRow(missing), rev: null, sound_checked: true, file_state: 'no_file',
           wait, next_try: wait === 'not_found' ? nextTry(h.t!.next_try_days, s.now) : null, position, place: null,
-          subfolder: null, playlists: held.get(h.key) ?? [line.folder], track_link: fakeLink(missing), in_missing_files: false,
-          removal: removalOfWaiting(wait === 'not_found' ? h.t : null) }, h.t) });
+          subfolder: null, playlists, track_link: fakeLink(missing), in_missing_files: false,
+          removal: removalOfWaiting(wait === 'not_found' ? h.t : null, planned) }, h.t) });
       }
       also = files.filter((t) => !heldKeys.has(t.track_id) && fold(libraryFolder(pathOf(t)!) ?? '') === fold(line.folder))
         .map((t) => mk(t, { place: null }));
