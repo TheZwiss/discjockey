@@ -11,7 +11,7 @@ import {
   freeHint, qobuzText, selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
   NO_VALUE, compareLines, fileFolder, filePlace, linkService, queueRows,
   findHeld, ghostOf, holdApplies, withHeldItem, allSelection, type TodoHold,
-  batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, headOf, multiCdj, wholeGroup,
+  batchListStep, checksPanelShows, coalesce, keepPinned, groupOf, headOf, pickedGroup, wholeGroup,
 } from './todoModel';
 import {
   checkCard, fileName, fileQueue, fileState, localDay, replacedCard, sinceText,
@@ -573,7 +573,7 @@ describe('the item just acted on (the hold)', () => {
 });
 
 // ---------- multi-select (issue 33 stage B §6.1) and the U1 states in fake mode (§6.5) ----------
-import { multiScope, upgradeGroup } from './todoModel';
+import { multiScope } from './todoModel';
 import { click, keep, selectScope, single } from '$lib/components/selectionModel';
 import type { AiffBatchResult } from '$lib/bridge/types';
 import type { HubEvent } from '$lib/bridge/events';
@@ -600,11 +600,19 @@ describe('multi-select in To-do', () => {
     const after = order.filter((k) => k !== 'upgrade_ready/t2' && k !== 'upgrade_ready/t3');
     expect(keep(sel, order, after)).toEqual(single('upgrade_ready/t5'));
   });
-  it('finds the Upgrade ready group of an answer', () => {
-    const t = { groups: [{ key: 'weak', label: '', hint: '', items: [] }, { key: 'upgrade_ready', label: 'U', hint: '',
-      items: [], all: { n: 1, m: 0, k: 0 }, stopped: null }] } as unknown as Todo;
-    expect(upgradeGroup(t)?.all).toEqual({ n: 1, m: 0, k: 0 });
-    expect(upgradeGroup(null)).toBeNull();
+  it('pickedGroup: the group of two or more picked rows, null for one row or none', () => {
+    for (const g of ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'] as const) {
+      const a = item('a', g);
+      const b = item('b', g);
+      expect([pickedGroup([]), pickedGroup([a]), pickedGroup([a, b])]).toEqual([null, null, g]);
+    }
+  });
+  it('groupOf: the section under a key, null when the answer lists none', () => {
+    const t = todo([['upgrade_ready', ['x']], ['cdj', ['a', 'b']]]);
+    expect(groupOf(t, 'cdj')?.items.map((i) => i.track_id)).toEqual(['a', 'b']);
+    expect(groupOf(t, 'upgrade_ready')?.key).toBe('upgrade_ready');
+    expect(groupOf(t, 'missing_file')).toBeNull();
+    expect(groupOf(null, 'cdj')).toBeNull();
   });
 });
 
@@ -620,7 +628,7 @@ describe('the U1 states in fake mode', () => {
       }
       throw new Error('the job did not finish');
     };
-    const group = async () => upgradeGroup((await f.todo('upgrade_ready', false)) as Todo);
+    const group = async () => groupOf((await f.todo('upgrade_ready', false)) as Todo, 'upgrade_ready');
     return { evs, f, finished, group };
   }
   it('todo-upgrade-multi / todo-upgrade-all: a mixed group (Same track, a choice, something else)', async () => {
@@ -681,7 +689,7 @@ describe('the U1 states in fake mode', () => {
 // ---------- the rekordbox checks: a batch's row and several checks selected (stage B §6.4), the U2 states (§6.5) ----------
 import { isBatch, type BatchCheckItem, type UndoResult } from '$lib/bridge/types';
 import { escape, selectAll } from '$lib/components/selectionModel';
-import { heldBatch, heldChecks, multiChecks, queueRows as queueOf, selectFromTrack as fromTrack } from './todoModel';
+import { heldBatch, heldChecks, queueRows as queueOf, selectFromTrack as fromTrack } from './todoModel';
 
 describe('multi-select of the rekordbox checks', () => {
   const check = (id: string, extra: Partial<TodoItem> = {}) => item(id, 'rekordbox_check', { can_undo: true, quality: 'lossless',
@@ -696,23 +704,22 @@ describe('multi-select of the rekordbox checks', () => {
   const of = (sel: { keys: string[] }) => list.filter((i) => sel.keys.includes(i.item_key));
 
   it('none: nothing selected is no checks panel', () => {
-    expect(multiChecks([])).toBe(false);
+    expect(pickedGroup([])).toBeNull();
   });
   it('one: a plain click is one check (the batch row too), never the checks panel', () => {
     const one = click(single(null), keys('batch:7')[0], {}, order, scopeOf);
     expect(one).toEqual(single('rekordbox_check/batch:7'));
-    expect(multiChecks(of(one))).toBe(false);
+    expect(pickedGroup(of(one))).toBeNull();
   });
   it('several: ⌘-click toggles within the checks, a batch row among single checks', () => {
     let sel = single(keys('batch:7')[0]);
     sel = click(sel, keys('c2')[0], { meta: true }, order, scopeOf);
     expect(sel.keys).toEqual(keys('batch:7', 'c2'));
-    expect(multiChecks(of(sel))).toBe(true);
+    expect(pickedGroup(of(sel))).toBe('rekordbox_check');
     sel = click(sel, keys('c2')[0], { meta: true }, order, scopeOf);
     expect(sel.keys).toEqual(keys('batch:7'));
     // ⌘-click in another group starts over there
     expect(click(single(keys('c1')[0]), 'upgrade_ready/u1', { meta: true }, order, scopeOf)).toEqual(single('upgrade_ready/u1'));
-    expect(multiChecks([check('c1'), item('u1', 'upgrade_ready')])).toBe(false);
   });
   it('range: ⇧-click selects anchor…key in list order, inside the checks only', () => {
     const sel = click(single(keys('c1')[0]), keys('c3')[0], { shift: true }, order, scopeOf);
@@ -886,17 +893,11 @@ describe('the CDJ group (issue 33 stage D §6.3)', () => {
     const u = item('u', 'upgrade_ready');
     const scope = multiScope(groupsOf([a, b, u]));
     expect([scope(a.item_key), scope(b.item_key), scope(u.item_key)]).toEqual(['cdj', 'cdj', 'upgrade_ready']);
-    expect([multiCdj([a, b]), multiCdj([a]), multiCdj([a, u]), multiCdj([])]).toEqual([true, false, false, false]);
-  });
-  it('the group is found in the answer by its key, null without one', () => {
-    const t = todo([['upgrade_ready', ['x']], ['cdj', ['a', 'b']]]);
-    expect(cdjGroup(t)?.items.map((i) => i.track_id)).toEqual(['a', 'b']);
-    expect(cdjGroup(todo([['upgrade_ready', ['x']]]))).toBeNull();
-    expect(cdjGroup(null)).toBeNull();
+    expect(pickedGroup([a, b])).toBe('cdj');
   });
   it('the head draws the engine\'s button: "Convert all · n" from two files, "Resume · k left" while a batch is stopped', async () => {
-    const head = async (scenario: string, offers?: number, phase?: 'running' | 'ended') => headOf(cdjGroup(
-      (await createFakeBridge(scenario, { speed: 1000 }).todo('cdj', true)) as unknown as Todo), { phase, offers });
+    const head = async (scenario: string, offers?: number, phase?: 'running' | 'ended') => headOf(groupOf(
+      (await createFakeBridge(scenario, { speed: 1000 }).todo('cdj', true)) as unknown as Todo, 'cdj'), { phase, offers });
     expect(await head('todo:cdj')).toMatchObject({ action: { label: 'Convert all · 5' }, resumes: null, off: false });
     expect(await head('todo:cdj-resume')).toMatchObject({ action: { label: 'Resume · 3 left' }, resumes: 1, off: false });
     // the panel shows that batch's end and offers its Resume: the head doesn't say it twice; another batch's end does not hide it

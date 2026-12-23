@@ -179,7 +179,7 @@ never text alone.
 | Sync: count and run time as `StatCard`s, today vs later as a `DayBar`, playlists with their counts in a column. | All runs before its redesign: each run is lines of small text; nothing to see at a glance. |
 
 ![Badges: colour plus shape](hub-design-language/do-colour-plus-shape.png)
-*Do: gallery, Badge · QualityBadge. A state is a coloured badge with a word, never colour alone.* `QualityBadge titled={false}` drops its own `title`s ("Upgrade ready", "The sound hasn't been checked yet") where a `Tip` already says the state (TrackHead's state line: its word, or the badge's Tip when the word is hidden), so one hover never shows two tooltips.
+*Do: gallery, Badge · QualityBadge. A state is a coloured badge with a word, never colour alone.* A `QualityBadge`'s ↑ is a badge like the one beside it, with "Upgrade ready" as its own `Tip` (`Badge tip`): never a wrapper around one badge of a pair, which sets it on a text baseline a pixel off the other. `QualityBadge titled={false}` drops its own hover words (that `Tip`, and the "The sound hasn't been checked yet" title) where a `Tip` already says the state (TrackHead's state line: its word, or the badge's Tip when the word is hidden), so one hover never shows two tooltips.
 
 ### Rule: everything sits in a container
 A `Surface` card, list or table. On the bare background only: the page title and its status line, section labels,

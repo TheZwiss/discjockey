@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Todo, TodoItem } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { missingAll, missingSet } from '$lib/bridge/fake/missingFiles';
-import { allSelection, missingGroup, multiMissing, multiScope, selectFromTrack } from './todoModel';
+import { allSelection, groupOf, multiScope, pickedGroup, selectFromTrack } from './todoModel';
 
 async function scene() {
   const f = createFakeBridge('missing_files');
@@ -25,11 +25,11 @@ describe('the group in the list', () => {
   });
   it('the head link is the engine\'s words over the songs shown; Select all selects exactly those (the hidden one is left out)', async () => {
     const { todo, shown, ids } = await scene();
-    const g = missingGroup(todo)!;
+    const g = groupOf(todo, 'missing_file')!;
     expect(g.all!.label).toBe(`Select all · ${g.items.filter((i) => !i.hidden).length}`);
     expect(g.all!.label).toMatch(/^Select all · \d+$/);
     // the hidden song is in the shown answer only; the head's keys leave it out either way
-    const gs = missingGroup(shown)!;
+    const gs = groupOf(shown, 'missing_file')!;
     expect(gs.items.some((i) => i.track_id === ids.hidden)).toBe(true);
     const keys = gs.items.filter((i) => i.track_id !== ids.hidden).map((i) => i.item_key);
     expect(allSelection(gs)).toEqual({ keys, anchor: keys[0] });
@@ -37,17 +37,16 @@ describe('the group in the list', () => {
   });
   it('one song shown, or no group: the engine sends no label, so the page shows no head link', async () => {
     const { todo } = await scene();
-    const items = missingGroup(todo)!.items;
-    expect(missingGroup(null)).toBeNull();
+    const items = groupOf(todo, 'missing_file')!.items;
+    expect(groupOf(null, 'missing_file')).toBeNull();
     expect(missingAll(items.slice(0, 1)).all.label).toBeNull();
     expect(missingAll(items.slice(0, 2)).all.label).toBe('Select all · 2');
     expect(missingAll([]).all.label).toBeNull();
   });
-  it('multiMissing: two or more items, all of the group', async () => {
+  it('two picked songs are a pick of the Missing files group, one is none', async () => {
     const { item, ids } = await scene();
-    expect(multiMissing([item(ids.plain)])).toBe(false);
-    expect(multiMissing([item(ids.plain), item(ids.own)])).toBe(true);
-    expect(multiMissing([item(ids.plain), { ...item(ids.own), group: 'weak' } as TodoItem])).toBe(false);
+    expect(pickedGroup([item(ids.plain)])).toBeNull();
+    expect(pickedGroup([item(ids.plain), item(ids.own)])).toBe('missing_file');
   });
   it('the Library\'s link finds the item by its track', async () => {
     const { shown, ids } = await scene();

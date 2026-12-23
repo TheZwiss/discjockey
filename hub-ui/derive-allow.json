@@ -193,9 +193,8 @@
    "file": "src/lib/components/DropZone.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "hover",
+   "why": "§9.1 hover: the zone's look while a file is dragged over the window, busy while it is added, red after a refused one until the next drag"
   },
   {
    "file": "src/lib/components/EmptyState.svelte",
@@ -223,9 +222,8 @@
    "file": "src/lib/components/Hint.svelte",
    "at": "problem",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: a line the caller gives as a problem is red and is announced"
   },
   {
    "file": "src/lib/components/LinkGuide.svelte",
@@ -536,9 +534,8 @@
    "file": "src/lib/components/StatusMark.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: the shape drawn for the mark's tone, which the caller sends"
   },
   {
    "file": "src/lib/components/SummaryStrip.svelte",
@@ -788,9 +785,8 @@
    "file": "src/lib/components/pathBreak.ts",
    "at": "pathSegments",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "width",
+   "why": "§9.1 width: where a long path may break across lines, after a \"/\" or a \"› \" step"
   },
   {
    "file": "src/lib/components/problemGoto.ts",
@@ -2523,17 +2519,15 @@
    "file": "src/lib/stores/jobs.ts",
    "at": "top",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.1 loading: keeps the ends of the last 50 jobs by id for the window's own wait; an old log's failed end without words gets the window's crash words"
   },
   {
    "file": "src/lib/stores/jobs.ts",
    "at": "waitForJob",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.1 loading: the window's own wait for the end of a job it started, answered at once when the end has arrived"
   },
   {
    "file": "src/lib/stores/player.ts",
@@ -2611,7 +2605,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/stores/run.ts",
@@ -2635,7 +2629,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/stores/syncScope.ts",
@@ -4893,9 +4887,8 @@
    "file": "src/pages/todo/DuplicateDetails.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the file picked in the panel, written on it for the screenshot steps to wait on"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -4908,41 +4901,43 @@
    "file": "src/pages/todo/Page.svelte",
    "at": "aiffRun",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: whether the AIFF batch's panel is pinned"
+  },
+  {
+   "file": "src/pages/todo/Page.svelte",
+   "at": "allUp",
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: whether the pick is the whole group the engine names in `all.ids`, so the panel acts on it as one"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "batchShown",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: whether the upgrade batch's panel is the one on screen"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "cdjScope",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the whole group or the picked rows, sent as the batch's scope"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "checksFlow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 D4: the checks acted on stay in the panel until the next pick"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "effect",
    "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.3 T flows adopt, D4: follow a batch found running, hand it the listed upgrades' names, and end a hold"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -4976,17 +4971,8 @@
    "file": "src/pages/todo/Page.svelte",
    "at": "missingRun",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
-   "at": "multiUp",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: whether the Missing files panel is pinned with its job"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -4999,17 +4985,15 @@
    "file": "src/pages/todo/Page.svelte",
    "at": "picked",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: a pick of the user's own puts the finished panels away"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "pinnedBatch",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: a batch's panel comes before the checks' panel"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5017,6 +5001,13 @@
    "count": 1,
    "reason": "selection",
    "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/todo/Page.svelte",
+   "at": "selPanel",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: the upgrade panel shows for a pick of its group and while a batch's panel stays"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5192,17 +5183,8 @@
    "file": "src/pages/todo/todoModel.ts",
    "at": "batchListStep",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "cdjGroup",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.3 U38 refresh wiring: when the list is read again while a batch runs"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5272,6 +5254,13 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
+   "at": "groupOf",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the listed section under a key, whose sent `all` and `stopped` the head and a pick are held against"
+  },
+  {
+   "file": "src/pages/todo/todoModel.ts",
    "at": "headOf",
    "count": 2,
    "reason": "layout",
@@ -5322,14 +5311,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "missingGroup",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "moveSelection",
    "count": 3,
    "reason": "selection",
@@ -5337,34 +5318,17 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "multiCdj",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "multiChecks",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "multiMissing",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "multiScope",
    "count": 1,
    "reason": "selection",
    "why": "§8.2 selection: which section lists a row, so a pick of several stays inside one the engine marks `multi`"
+  },
+  {
+   "file": "src/pages/todo/todoModel.ts",
+   "at": "pickedGroup",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: which group two or more picked rows are of"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5394,14 +5358,6 @@
    "count": 1,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "upgradeGroup",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/pages/todo/todoModel.ts",

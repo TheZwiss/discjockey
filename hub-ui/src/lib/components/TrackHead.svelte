@@ -31,8 +31,8 @@
      *  is the state line's badge, in place of `badge` */
     wait?: WaitMark | null;
     /** the state line's badge (QualityBadge, Badge). Its argument says whether the line's Tip (the hidden word) covers
-     *  it, so the badge drops its own titles there (one hover, one tooltip) and keeps them while the word shows (the ↑
-     *  chip's "Upgrade ready") */
+     *  it, so the badge drops its own hover words there (one hover, one tooltip) and keeps them while the word shows
+     *  (the ↑ badge's "Upgrade ready") */
     badge?: Snippet<[boolean]>;
     /** the badge in words, beside it, whole or not at all */
     word?: string;

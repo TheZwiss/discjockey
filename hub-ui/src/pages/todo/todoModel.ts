@@ -68,28 +68,23 @@ export function keepSelection(key: string | null, before: TodoItem[], after: Tod
 }
 
 // ---------- multi-select (issue 33 stage B §6.1) ----------
-/** Two or more items selected, all of the Missing files group: its selection panel (MissingSelection). */
-export function multiMissing(selected: TodoItem[]): boolean {
-  return selected.length > 1 && selected.every((i) => i.group === 'missing_file');
+/** The group two or more selected rows are of, null for one row or none: it says which selection panel a pick opens. A
+ *  pick is always of one group (the engine's `multi`, `multiScope`), so it is the first row's. */
+export function pickedGroup(selected: TodoItem[]): TodoGroupKey | null {
+  return selected.length > 1 ? selected[0].group : null;
 }
-/** The Missing files group of an answer (its `all.label` is the head's link: the engine's words, null under two songs),
- *  null when it has none. */
-export function missingGroup(t: Todo | null): MissingGroup | null {
-  return t?.groups.find((g): g is MissingGroup => g.key === 'missing_file') ?? null;
+/** The section of an answer under `key`, null when it lists none: its `head_action`, `all` and `stopped` drive the head
+ *  and what a pick is held against (Missing files' `all.label` is the head's link: the engine's words, null under two
+ *  songs). */
+export function groupOf<K extends TodoGroupKey>(t: Todo | null, key: K): GroupOf<K> | null {
+  return t?.groups.find((g): g is GroupOf<K> => g.key === key) ?? null;
 }
+type GroupOf<K extends TodoGroupKey> = K extends 'missing_file' ? MissingGroup : CountedGroup;
 /** What a head's "all" button selects (Upgrade all, Convert all, Select all): the listed rows of the songs the engine
  *  names (`all.ids`), the first one the anchor; nothing when none is listed. */
 export function allSelection(group: TodoGroup | null): Selection {
   const keys = group?.items.filter((i) => group.all?.ids.includes(i.track_id)).map((i) => i.item_key) ?? [];
   return keys.length ? { keys, anchor: keys[0] } : NONE;
-}
-/** Two or more items selected, all of the CDJ group: the AIFF batch panel for them. */
-export function multiCdj(selected: TodoItem[]): boolean {
-  return selected.length > 1 && selected.every((i) => i.group === 'cdj');
-}
-/** Two or more items selected, all checks: the checks' selection panel (BatchCheckCards). */
-export function multiChecks(selected: TodoItem[]): boolean {
-  return selected.length > 1 && selected.every((i) => i.group === 'rekordbox_check');
 }
 /** selectionModel's scope of a key: its item's group where the section it is listed in allows several (the engine's
  *  `multi`), else null. */
@@ -130,16 +125,6 @@ export function heldChecks(items: TodoItem[], h: CheckHold): { keys: string[]; t
   }
   return tracks.length ? { keys, tracks } : null;
 }
-/** The Upgrade ready group of an answer (its `head_action`, `all` and `stopped` drive the head), null when it has none. */
-export function upgradeGroup(t: Todo | null): CountedGroup | null {
-  return t?.groups.find((g): g is CountedGroup => g.key === 'upgrade_ready') ?? null;
-}
-
-/** The CDJ group of an answer (its `head_action`, `all` and `stopped` drive the head), null when it has none. */
-export function cdjGroup(t: Todo | null): CountedGroup | null {
-  return t?.groups.find((g): g is CountedGroup => g.key === 'cdj') ?? null;
-}
-
 export type GroupHead = { action: Action; resumes: number | null; off: boolean };
 /** A group head's button, the engine's `head_action`: Resume while the group's batch is stopped, else Upgrade all or
  *  Convert all, which only select the group's songs. `resumes`: the batch a Resume carries on, null for the other.

@@ -44,9 +44,9 @@
   import { artistTitle } from '$lib/format';
   import {
     allSelection, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, keepSelection,
-    batchListStep, cdjGroup, checksPanelShows, coalesce, headOf, heldChecks, keepPinned,
-    missingGroup, multiCdj, multiChecks, multiMissing, multiScope, queueRows,
-    selectAfterHide, selectFromTrack, upgradeGroup, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
+    batchListStep, checksPanelShows, coalesce, groupOf, headOf, heldChecks, keepPinned,
+    multiScope, pickedGroup, queueRows,
+    selectAfterHide, selectFromTrack, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
     type CheckHold, type DetailRead, type GroupHead, type TodoHold,
   } from './todoModel';
   import Details from './Details.svelte';
@@ -75,33 +75,31 @@
   // two or more Upgrade ready items: the selection panel; a batch's panel also stays for its own tracks while it runs,
   // and after it until the next pick (`pinned`)
   const selItems = $derived(items.filter((i) => isSelected(sel, i.item_key)));
-  const multiUp = $derived(selItems.length > 1 && selItems.every((i) => i.group === 'upgrade_ready'));
+  const several = $derived(pickedGroup(selItems));
   let pinned = $state(false);
-  const batchShown = $derived(!!upgradeBatch.view && (pinned || multiUp
+  const batchShown = $derived(!!upgradeBatch.view && (pinned || several === 'upgrade_ready'
     || (selected?.group === 'upgrade_ready' && upgradeBatch.covers([selected.track_id]))));
-  const selPanel = $derived(multiUp || batchShown);
+  const selPanel = $derived(several === 'upgrade_ready' || batchShown);
   // a batch's checks (one batch row) or several checks selected: one panel for all their tracks; its undo's words stay
   // until the next pick of the user's own (ChecksFlow), also when the list is fetched again under it
-  const multiCheck = $derived(multiChecks(selItems));
-  const checkBatch = $derived(!multiCheck && selected && isBatch(selected) ? selected : null);
+  const checkBatch = $derived(selected && isBatch(selected) ? selected : null);
   // the checks the panel acted on stay in it until the next pick (todoModel heldChecks): a batch that an undo or Done
   // left with one track is a single check now, and the reason a track wasn't undone belongs beside it
   let checkHold = $state<CheckHold | null>(null);
   const held = $derived(checkHold ? heldChecks(items, checkHold) : null);
   const panelChecks = $derived(held ? { tracks: held.tracks, batch: heldBatch(items, checkHold) }
-    : multiCheck ? { tracks: checkTracks(selItems), batch: null }
+    : several === 'rekordbox_check' ? { tracks: checkTracks(selItems), batch: null }
     : checkBatch ? { tracks: checkBatch.batch.tracks, batch: checkBatch.batch } : null);
   const checksFlow = new ChecksFlow({ onact: () => {
     if (panelChecks) checkHold = { ids: panelChecks.tracks.map((t) => t.track_id), batch: panelChecks.batch ? { id: panelChecks.batch.id } : null };
   } });
-  const upGroup = $derived(upgradeGroup(data));
-  const allUp = $derived(multiUp && wholeGroup(upGroup?.all?.ids, selItems));
+  const upGroup = $derived(groupOf(data, 'upgrade_ready'));
+  const allUp = $derived(several === 'upgrade_ready' && wholeGroup(upGroup?.all?.ids, selItems));
   // two or more CDJ files: the AIFF batch panel for them, or for the whole group (Convert all). `aiffPinned`: the panel
   // of a batch it started (or a Resume, or one found running) stays, with its progress and result, until the next pick,
   // whatever the selection becomes as the files leave the group; `pinnedScope` is what it was started for
-  const cdjG = $derived(cdjGroup(data));
-  const multiCdjSel = $derived(multiCdj(selItems));
-  const cdjScope = $derived<AiffScope | null>(!multiCdjSel ? null
+  const cdjG = $derived(groupOf(data, 'cdj'));
+  const cdjScope = $derived<AiffScope | null>(several !== 'cdj' ? null
     : wholeGroup(cdjG?.all?.ids, selItems) ? { kind: 'cdj' } : { kind: 'tracks', tracks: selItems.map((i) => i.track_id) });
   let aiffPinned = $state(false);
   let pinnedScope = $state<AiffScope | null>(null);
@@ -112,8 +110,7 @@
     { name: i.name, cover_url: i.cover_url }])));
   // two or more songs of Missing files: their selection panel. `missingPinned`: a job pressed there keeps the panel, with
   // the job's words at its end, until the next pick, whatever the selection becomes as the songs leave the group
-  const missingG = $derived(missingGroup(data));
-  const multiMissingSel = $derived(multiMissing(selItems));
+  const missingG = $derived(groupOf(data, 'missing_file'));
   let missingPinned = $state(false);
   const missingFlow = new MissingFlow({ onact: () => (missingPinned = true) });
   const missingRun = $derived(missingPinned && (!!missingFlow.busy || !!missingFlow.ended));
@@ -452,7 +449,7 @@
 {/snippet}
 
 {#snippet panel()}
-  {#if missingRun || multiMissingSel}
+  {#if missingRun || several === 'missing_file'}
     <MissingSelection items={selItems.filter((i) => i.group === 'missing_file')} flow={missingFlow}
       nameOf={(i) => i.name} coverOf={(id) => known.get(id)?.cover_url ?? null}
       ondrop={(i) => {
@@ -460,7 +457,7 @@
         if (sel.keys.length < 2) void focusSelected();   // the selection panel gives way: focus the row left
       }}
       ondone={missingDone} />
-  {:else if aiffScope && (aiffRun || multiCdjSel)}
+  {:else if aiffScope && (aiffRun || several === 'cdj')}
     <AiffBatchPanel scope={aiffScope} origin="todo" known={(id) => known.get(id) ?? null} oncancel={aiffCancel}
       ondone={aiffDone} onact={aiffActed} />
   {:else if panelChecks && checksPanelShows(pinnedBatch, true)}
@@ -491,7 +488,7 @@
 {/snippet}
 
 <!-- with no to-do left the panel says when it will have something, never blank (mockup todo-decisions) -->
-<ListPanelFrame {main} panel={selected || selPanel || panelChecks || aiffScope || missingRun || multiMissingSel ? panel : data?.empty === 'all_lossless' || data?.empty === 'all_hidden' ? nothing : null}
+<ListPanelFrame {main} panel={selected || selPanel || panelChecks || aiffScope || missingRun || several === 'missing_file' ? panel : data?.empty === 'all_lossless' || data?.empty === 'all_hidden' ? nothing : null}
   emptyPanel="Pick a track to see what you can do." />
 
 {#if versionsFor}
