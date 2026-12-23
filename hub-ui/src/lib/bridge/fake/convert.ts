@@ -5,6 +5,7 @@
 // `away`, `upgrade`, the state's `rekordbox_state` / `rekordbox_running` and `freeBytes`. Pure: nothing here keeps state;
 // the bridge runs the jobs and keeps the batch records.
 import type { AiffLeft, AiffPlan, AiffPlanItem, AiffScope, CdjWhy, TrackAiff } from '../types';
+import { itemText } from './checks';
 import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
 import { libraryOf } from './library';
 import { fold } from './names';
@@ -17,24 +18,6 @@ const NO_TRACK_NOTE = "This file isn't in your rekordbox collection, so there wa
 /** the room a drive has unless `FakeState.freeBytes` says otherwise */
 const DEFAULT_FREE = 400_000_000_000;
 
-/** The words of a skip (batches.words for an item of Convert or Rename: rbstep.CONVERT_REFUSED, REFUSED and the own-file
- *  words), also the ones a run finds (`timing`, `not_analysed`, `changed`). */
-export const SKIP_WORDS: Record<string, string> = {
-  downloaded: 'Discjockey downloaded this file: it is a clean AIFF already. Nothing was changed.',
-  no_name: "This song has no artist or title yet, so Discjockey can't give its file a clean name. Nothing was changed.",
-  upgrade_waits: 'A better version is waiting: Same track makes it an AIFF.',
-  clean_aiff: 'This file is a clean AIFF already: Give it its clean name.',
-  named_already: 'A clean AIFF with its clean name already.',
-  needs_convert: "This file isn't a clean AIFF yet: Convert to AIFF gives it its clean name too. Nothing was changed.",
-  away: "The file's drive isn't connected, so nothing was changed.",
-  file_missing: "Discjockey can't find the file where it expects it. Run a sync first, so it can find the file again. Nothing was changed.",
-  rekordbox_unreadable: "Discjockey can't open this rekordbox version's library yet, so it can't point your rekordbox track at the file. Nothing was changed.",
-  cloud: "This track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet. Nothing was changed.",
-  rename_blocked: 'Every name this file could take is in use, so it keeps its name for now. Nothing was changed.',
-  timing: "Discjockey couldn't line the new file up with your rekordbox track exactly, so nothing was changed. Analyse the track again in rekordbox and try again.",
-  not_analysed: "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues sit. Nothing was changed. Analyse it in rekordbox, quit rekordbox, and try again.",
-  changed: 'Your rekordbox track changed while Discjockey was working on it, so nothing was changed. Try again.',
-};
 /** the reasons a file can't run now but may later, in the order `waiting` lists them (aiff_plan.WAITING) */
 const WAITING = ['away', 'file_missing', 'no_name', 'rekordbox_unreadable', 'cloud', 'rename_blocked', 'upgrade_waits'];
 /** the reasons a one-file answer has nothing to say for (aiff_plan.NO_ANSWER) */
@@ -152,7 +135,7 @@ export function cdjMembers(s: FakeState, includeHidden = false): Map<string, Cdj
 
 type Skip = { reason: string; message: string };
 type Judged = { item: (AiffPlanItem & { lossy: boolean; oldBytes: number; held: boolean }) | null; skip: Skip | null };
-const skipOf = (reason: string): Judged => ({ item: null, skip: { reason, message: SKIP_WORDS[reason] } });
+const skipOf = (reason: string): Judged => ({ item: null, skip: { reason, message: itemText(reason, 'convert') } });
 /** Whether rekordbox has a track of this file to change (it has a library, and holds the file). */
 export const heldInRekordbox = (s: FakeState, t: FakeTrack) => (s.rekordbox_state ?? 'ready') === 'ready' && t.inRekordbox !== false;
 const oldBytesOf = (t: FakeTrack, a: FakeAudio) => Math.round(t.duration_s * (a.kbps && !isLosslessCodec(a.codec)
@@ -273,7 +256,7 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
     scope: { ...scope, label },
     items: done.map(({ lossy: _l, oldBytes: _o, held: _h, ...i }) => i),
     skipped: left,
-    waiting: WAITING.filter((r) => waits[r]).map((reason) => ({ reason, message: SKIP_WORDS[reason], n: waits[reason] })),
+    waiting: WAITING.filter((r) => waits[r]).map((reason) => ({ reason, message: itemText(reason, 'convert'), n: waits[reason] })),
     kinds: [...kinds.values()].sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.kind.localeCompare(b.kind)),
     lossy: done.filter((i) => i.lossy).length, total: done.length, space,
     superseded_bytes: done.reduce((n, i) => n + i.oldBytes, 0),

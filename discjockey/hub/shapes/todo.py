@@ -912,7 +912,8 @@ class ItemResult(TypedDict):
     action: Annotated[str, F("What was done: same_track, add_new, convert, rename, ...")]
     state: Annotated[Literal["planned", "done", "skipped", "failed", "undone"], F("What became of it.")]
     reason: Annotated[str | None, F("An `EligibleReason` key (skipped only).")]
-    message: Annotated[str | None, F("The words.")]
+    message: Annotated[str | None, F("The words: a finished sentence for a skipped or failed track, a done one's note; "
+                                     "null for one not run.")]
     path: Annotated[str | None, F("The file's path.")]
     rekordbox: Annotated[ItemResultRekordbox | None, F("What was written in rekordbox, or null.")]
 

@@ -310,7 +310,7 @@ def build_staged(parked: Path, staged: Path, offset_samples: int) -> None:
         try:
             render_aiff(parked, staged, offset_samples)
         except ConversionError as err:
-            raise UpgradeProblem(f"Could not prepare the new version: {err}") from None
+            raise UpgradeProblem(f"Could not prepare the new version ({err}).") from None
         copy_tags(parked, staged)
 
 

@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from .. import missing, trash
 from ..problem import Problem
 from ..rekordbox.eligible import REASONS as ITEM_REASONS
-from ..rekordbox.preview import REASON_WORDS as ITEM_REASON_WORDS
 
 VERSION = 1
 NO_AS_OF = {"scanned_at": None, "read_at": None}
@@ -113,12 +112,11 @@ REASONS: dict[str, Reason] = {
 }
 
 # The reasons of one item (`rekordbox.eligible.REASONS`) are `refused` for that item. The keys come by reference; the
-# words are the preview's own (lower-case pieces of a sentence) made into a sentence. A key the list above has
-# already (`changed`, `rekordbox_open`) keeps its row there.
-for _key in ITEM_REASONS:
+# words are that list's own, made into a sentence. A key the list above has already (`changed`, `rekordbox_open`)
+# keeps its row there.
+for _key, _said in ITEM_REASONS.items():
     if _key not in REASONS:
-        _words = ITEM_REASON_WORDS[_key]
-        REASONS[_key] = Reason("refused", _words[0].upper() + _words[1:] + ".")
+        REASONS[_key] = Reason("refused", _said.sentence)
 
 # The reasons of a missing file's action (issue 43, `missing.why_not`): `refused` for that song. The command line's
 # result rows say them with the action filled in (`missing.reason_words`); here `wrong_action` names no action.

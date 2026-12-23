@@ -1990,7 +1990,7 @@ class HubApi:
                 data = spec.spectrum(self._paths, rel, decode=self._svc.decode)
         except (RuntimeError, OSError) as err:  # a file that cannot be decoded (ffprobe found no audio, ffmpeg failed): a plain `failed`, as `rekordbox preview` says it
             name = imported[1].name if imported is not None else Path(rel).name
-            raise OpProblem(rb_preview.COULDNT_READ.format(file=name, why=err), "failed") from None
+            raise OpProblem(engine_words.COULDNT_READ.format(file=name, why=err), "failed") from None
         return {"spectrum": {**data, "which": which, "cutoff_hz": e.get("cutoff_hz") if which == "current" else None}}
 
     @bridge
@@ -3635,7 +3635,8 @@ class HubApi:
                 if not e or not e.get("upgrade"):
                     if one:
                         raise OpProblem("No better version is waiting for this track any more.", "changed")
-                    results.append(batches.ItemResult(key, mode, "skipped", "no_upgrade", None, None, None))
+                    results.append(batches.ItemResult(key, mode, "skipped", "no_upgrade",
+                                                      batches.words("no_upgrade", mode), None, None))
                     continue
                 ctx.emit(BatchProgress(0, n, len(ids), key, engine_words.song_name(e)))
                 up = dict(e["upgrade"])

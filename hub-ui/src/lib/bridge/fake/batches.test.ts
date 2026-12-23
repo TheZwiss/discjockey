@@ -60,7 +60,7 @@ describe('the fake bridge: Same track batches', () => {
     const same = await preview('same_track');
     const added = await preview('new_track');
     expect(same.ids).toEqual(items.filter((i) => i.same_track === null).map((i) => i.track_id));
-    expect(same.items.map((i) => 'what_text' in i && i.what_text).slice(-1)).toEqual(['no new version waiting']);
+    expect(same.items.map((i) => 'what_text' in i && i.what_text).slice(-1)).toEqual(['no better version waiting']);
     expect([same.ways, same.before_text, same.discard]).toEqual([added.ways, added.before_text, added.discard]);
     expect(same.ways!.options[0].label).toBe(`Same track · ${same.ids.length}`);
     expect(await f.upgrade_preview(asked, 'swap' as never)).toMatchObject({ ok: false, kind: 'bad_args' });

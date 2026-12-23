@@ -450,7 +450,6 @@ def test_the_words_of_the_plan_for_the_reasons_a_file_item_meets():
         "Every name this file could take is in use, so it keeps its name for now. Nothing was changed."
     assert "rekordbox" not in rbstep.NO_FREE_NAME_WORDS
     assert "can't open this rekordbox version's library" in batches.words("rekordbox_unreadable", "convert")
-    # Same track's words are as they were
-    assert batches.words("rekordbox_unreadable") == "Same track needs a rekordbox library Discjockey can open. " \
-                                                     "Nothing was changed."
+    # Same track says what its step says (V6.5), a reason no step words says the list's sentence
+    assert batches.words("rekordbox_unreadable") == rbstep.REFUSED["rekordbox_unreadable"]
     assert batches.words("away") == "Its drive isn't connected. Nothing was changed."

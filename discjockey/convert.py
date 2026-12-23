@@ -475,7 +475,7 @@ def convert_file(paths: Paths, state: dict, track_id: str, *, session: Session,
         try:
             audio.render_aiff(old_file, staged, -d)  # rekordbox's timeline: k = −d (design §3.1)
         except audio.ConversionError as err:
-            raise UpgradeProblem(f"Could not prepare the new file: {err}") from None
+            raise UpgradeProblem(f"Could not prepare the new file ({err}). Nothing was changed.") from None
         _tag_file(e, old_file, staged, facts)
         changes, splices = _plan_rekordbox(session, entries, old_file, staged, new_abs)
         op = _file_op(paths, track_id, e, now, batch, new, superseded, staged, session, changes, splices,

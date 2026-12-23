@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import accounts, missing, names, words
+from discjockey import accounts, batches, missing, names, words
 from discjockey import playlists_file as pf
 from discjockey.hub import actions, views
 from discjockey.hub.api import HubApi, rows_from, save_count as api_save_count
@@ -253,6 +253,7 @@ REGISTRY = {
     # what an undo left and what it says of the songs that went back (V6.5/V6.6, E5a4b)
     "not_undone_text": words.not_undone_text,
     "undone_words": words.undone_words,
+    "item_text": batches.words,
 }
 
 

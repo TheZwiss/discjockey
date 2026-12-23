@@ -3,8 +3,8 @@ rekordbox-repoint §2.2, §3.5, §5.11; plan stage A §2). No I/O: callers read 
 rekordbox answer, whether the file is there) and hand them in; the commands, the later bridge method and the batches
 all ask these same functions, so a button's count and a command's answer can't differ.
 
-Each action answers `Eligible()` or `Skip(reason)`; the reason keys are `REASONS` (the words are the preview's and
-the window's). `entry` is the song's snapshot entry (`library.load_state`'s `tracks[key]`), `facts` the file's
+Each action answers `Eligible()` or `Skip(reason)`; the reason keys are `REASONS`, which also holds the words of each
+(`ReasonSaid`). `entry` is the song's snapshot entry (`library.load_state`'s `tracks[key]`), `facts` the file's
 `audio.FileFacts`, `rb` rekordbox's `master.Status`, `timing` what `rekordbox.timeline_offset` found for the file
 (None: not measured, which only matters to a file that isn't an AIFF), `present` whether the file is there:
 `"here"`, `"away"` (its drive isn't connected) or `"missing"`.
@@ -25,7 +25,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from .. import quality
 from ..audio import TEXT_FIELDS, FileFacts
@@ -34,21 +34,84 @@ from ..names import fold
 from .master import Entry, Status
 from .offset import TimelineOffset
 
-REASONS = ("no_upgrade", "needs_choice", "file_missing", "away", "rekordbox_unreadable", "timing", "not_analysed",
-           "cloud", "downloaded", "clean_aiff", "named_already", "needs_convert", "no_name", "not_in_library",
-           "auto_refused", "unclean", "changed", "space", "rekordbox_open", "busy", "rename_blocked", "relocated",
-           "later_batch", "not_reached", "upgrade_waits", "not_missing")
+
+class ReasonSaid(NamedTuple):
+    """The words of one reason in the three forms it is read in, side by side so a new reason can't get one and miss
+    another. `text`: a piece of a sentence without its full stop (`rekordbox preview`, the reason table of
+    `hub.outcomes`, the base of an item's sentence, `batches.words`). `short`: a few words under a song's name, None for
+    a reason Same track never gives. `card`: what to do about it where New track is offered beside it, None for the
+    rest."""
+    text: str
+    short: str | None = None
+    card: str | None = None
+
+    @property
+    def sentence(self) -> str:
+        """`text` as a sentence of its own: a capital first (rekordbox keeps its small letter) and a full stop."""
+        head = self.text if self.text.startswith("rekordbox") else self.text[:1].upper() + self.text[1:]
+        return f"{head}."
+
+
 # `auto_refused` is the Auto-upgrade phase's own skip (stage C: the phase leaves a track out of its batch because a
 # refusal it recorded still holds; `auto_upgrade.plan` lists those, no item carries the key today); the rest from
-# `unclean` on are what a run finds (stage B): the write is refused (`unclean`, guard 4), the track changed
-# meanwhile, too little room, rekordbox open, another Discjockey window holding the rekordbox lock (`busy`), a
-# rename the repoint can't follow, and an undo refused because the track was moved or removed in rekordbox since
-# the replace; `later_batch`: the track was planned again in a later batch, so an earlier stopped batch gave up its
-# unrun item; `not_reached` (stage C): the sync's Auto-upgrade batch ended (Stop, a crash) before this item;
-# `upgrade_waits` (stage D, plan §0.2): the song has a parked better version, so Convert and Rename leave the old
-# file to Same track (converting it first would cost a render and space for nothing); `not_missing` (issue 43, D9):
-# the placement of a parked version for a missing file found the file back (or never marked missing), so nothing is
-# placed
+# `unclean` on are what a run finds (stage B): the write is refused (`unclean`, guard 4; `other_library`, rekordbox's
+# library is another one now), the track changed meanwhile, too little room, rekordbox open, another Discjockey window
+# holding the rekordbox lock (`busy`), a rename the repoint can't follow, and an undo refused because the track was
+# moved or removed in rekordbox since the replace; `later_batch`: the track was planned again in a later batch, so an
+# earlier stopped batch gave up its unrun item; `not_reached` (stage C): the sync's Auto-upgrade batch ended (Stop, a
+# crash) before this item; `upgrade_waits` (stage D, plan §0.2): the song has a parked better version, so Convert and
+# Rename leave the old file to Same track (converting it first would cost a render and space for nothing);
+# `not_missing` (issue 43, D9): the placement of a parked version for a missing file found the file back (or never
+# marked missing), so nothing is placed
+REASONS: dict[str, ReasonSaid] = {
+    "no_upgrade": ReasonSaid("no better version is waiting", "no better version waiting"),
+    "needs_choice": ReasonSaid("it's a different edit, so you choose", "needs your choice"),
+    "file_missing": ReasonSaid(
+        "the file isn't where Discjockey expects it", "its file is missing",
+        "Same track needs your file where Discjockey expects it. Put it back, then try again."),
+    "away": ReasonSaid("its drive isn't connected", "drive not connected",
+                       "Same track needs your file's drive connected. Connect it, then try again."),
+    "rekordbox_unreadable": ReasonSaid(
+        "Same track needs a rekordbox library Discjockey can open", "rekordbox's library can't be opened",
+        "Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it as a new track."),
+    "timing": ReasonSaid(
+        "Discjockey couldn't line the new file up with your rekordbox track exactly; analyse the track again in "
+        "rekordbox and try again", "analyse it again in rekordbox",
+        "Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track."),
+    "not_analysed": ReasonSaid(
+        "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues sit; analyse it "
+        "in rekordbox, quit rekordbox, and try again", "not analysed in rekordbox yet",
+        "Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track."),
+    "cloud": ReasonSaid(
+        "this track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet",
+        "in rekordbox's Cloud Library Sync",
+        "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead."),
+    "downloaded": ReasonSaid("a file Discjockey downloaded is clean already"),
+    "clean_aiff": ReasonSaid("already a clean AIFF"),
+    "named_already": ReasonSaid("already has its clean name"),
+    "needs_convert": ReasonSaid("needs Convert to AIFF first"),
+    "no_name": ReasonSaid("no artist or title known"),
+    "not_in_library": ReasonSaid("not a file of your library"),
+    "auto_refused": ReasonSaid("an automatic upgrade was refused for it before"),
+    "unclean": ReasonSaid("rekordbox didn't close normally last time; open rekordbox, quit it, and try again",
+                          "rekordbox didn't close normally"),
+    "changed": ReasonSaid("your rekordbox track changed while Discjockey was working on it; try again",
+                          "changed in rekordbox meanwhile"),
+    "other_library": ReasonSaid("your rekordbox library changed while Discjockey was working on it; try again",
+                                "rekordbox's library changed"),
+    "space": ReasonSaid("there isn't enough free space for the new AIFF file", "not enough free space"),
+    "rekordbox_open": ReasonSaid("rekordbox is open; quit rekordbox, then try again", "rekordbox is open"),
+    "busy": ReasonSaid("another Discjockey window or the Terminal is changing your rekordbox library; try again when "
+                       "it is done", "rekordbox is being changed elsewhere"),
+    "rename_blocked": ReasonSaid("Discjockey can only give this file its new name while it can point your rekordbox "
+                                 "track at it, and it can't right now", "can't be renamed now"),
+    "later_batch": ReasonSaid("it was planned again in a later batch"),
+    "not_reached": ReasonSaid("the sync stopped before it got to this one; it is tried again at your next sync"),
+    "upgrade_waits": ReasonSaid("a better version is waiting: Same track makes it an AIFF"),
+    "not_missing": ReasonSaid("its file is back, so there is nothing to put in its place"),
+    "relocated": ReasonSaid("this track was moved or removed in rekordbox since the replace, so Discjockey can't put "
+                            "it back safely"),
+}
 ACTIONS = ("same_track", "convert", "rename")
 AIFF_EXTS = (".aiff", ".aif")
 OWN = "manual"  # the `source` of a file that wasn't downloaded: a bought file or one the import found

@@ -2518,7 +2518,7 @@
               "type": "null"
             }
           ],
-          "description": "The words.",
+          "description": "The words: a finished sentence for a skipped or failed track, a done one's note; null for one not run.",
           "x-shown": true
         },
         "name": {
@@ -8415,7 +8415,7 @@
               "type": "null"
             }
           ],
-          "description": "The words.",
+          "description": "The words: a finished sentence for a skipped or failed track, a done one's note; null for one not run.",
           "x-shown": true
         },
         "path": {
@@ -24138,7 +24138,7 @@
               "type": "null"
             }
           ],
-          "description": "The words.",
+          "description": "The words: a finished sentence for a skipped or failed track, a done one's note; null for one not run.",
           "x-shown": true
         },
         "path": {

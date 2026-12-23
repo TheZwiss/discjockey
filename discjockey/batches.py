@@ -63,11 +63,10 @@ from .problem import Problem
 from .rekordbox import Session, eligible
 from .rekordbox import session as rbsession
 from .rekordbox.eligible import Skip
-from .rekordbox.preview import REASON_WORDS
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
 from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
-from .words import same_track_short, song_name, way_label
+from .words import NOTHING_CHANGED, SKIPPED_UNKNOWN, same_track_short, song_name, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -217,26 +216,29 @@ SWITCHED = {"convert": "clean_aiff", "rename": "needs_convert"}  # the reason of
 
 
 def words(reason: str, action: str = "same_track", why: str | None = None) -> str:
-    """The words of a skip (`reason` an `eligible.REASONS` key) for an item of `action`. A Convert or Rename item says
-    `rbstep.CONVERT_REFUSED`'s sentences (rekordbox lower case, no "upgrade"); `why` (a `rename.BLOCKED_WHY` text)
-    fills `rename_blocked`'s `{reason}`, except `rename.NO_FREE_NAME`: a name clash has its own sentence that does not
-    blame rekordbox."""
-    if action != "same_track":
-        if reason == "rename_blocked" and why == rename.NO_FREE_NAME:
+    """The finished sentence of a skip (`reason` an `eligible.REASONS` key) for an item of `action`: the step's own
+    sentence (`rbstep`) where it has no placeholder to fill, so the quick look and the step say one reason alike; else
+    the reason's `text` and that nothing was changed. A Same track item takes `rbstep.REFUSED` only; any other says
+    what a file without a New track says (`rbstep.refusal`, `own_file`). `why` (a `rename.BLOCKED_WHY` text) fills
+    `rename_blocked`'s `{reason}`, except `rename.NO_FREE_NAME`: a name clash has its own sentence that does not blame
+    rekordbox. A key the list doesn't have (an older batch's) says the general sentence."""
+    own_file = action != "same_track"
+    if own_file and reason == "rename_blocked":
+        if why == rename.NO_FREE_NAME:
             return rbstep.NO_FREE_NAME_WORDS
-        if reason == "rename_blocked":
-            return rbstep.REFUSED[reason].format(reason=why or rename.BLOCKED_WHY["unreadable"])
-        if text := rbstep.OWN_FILE_REFUSED.get(reason) or rbstep.CONVERT_REFUSED.get(reason):
-            return text
-    text = REASON_WORDS.get(reason, reason)
-    if not text.startswith("rekordbox"):  # rekordbox is written in lower case, a sentence's start included
-        text = f"{text[:1].upper()}{text[1:]}"
-    return f"{text}. Nothing was changed."
+        return rbstep.REFUSED[reason].format(reason=why or rename.BLOCKED_WHY["unreadable"])
+    step = rbstep.refusal(reason, own_file=True) if own_file else rbstep.REFUSED.get(reason)
+    if step and "{" not in step:
+        return step
+    said = eligible.REASONS.get(reason)
+    return f"{said.sentence} {NOTHING_CHANGED}" if said else SKIPPED_UNKNOWN
 
 
 def _item_result(item: AiffItemRow) -> ItemResult:
     found = item.result if isinstance(item.result, dict) else {}
     message = found.get("note") or found.get("message") or (item.reason if item.state == "failed" else None)
+    if message is None and item.state == "skipped":  # a row written without words says its reason's
+        message = words(item.reason, item.action)
     return ItemResult(item.track, item.action, item.state, item.reason if item.state == "skipped" else None,
                       message, found.get("path"), found.get("rekordbox"))
 

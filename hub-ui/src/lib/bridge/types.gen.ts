@@ -1702,7 +1702,7 @@ export type ItemResult = {
   state: 'planned' | 'done' | 'skipped' | 'failed' | 'undone';
   /** An `EligibleReason` key (skipped only). */
   reason: string | null;
-  /** The words. */
+  /** The words: a finished sentence for a skipped or failed track, a done one's note; null for one not run. */
   message: string | null;
   /** The file's path. */
   path: string | null;

@@ -24,47 +24,9 @@ from ..names import expected_stem, fold, split_name, strip_id_suffix
 from ..ops import OpProblem
 from ..planner import replacement_dir, superseded_dir
 from ..upgrades import swap_possible
+from ..words import COULDNT_READ
 from . import eligible
 from .eligible import Eligible, Skip
-
-# What a reason says in a sentence (the console's words; the window brings its own from design §8)
-REASON_WORDS = {
-    "no_upgrade": "no better version is waiting",
-    "needs_choice": "it's a different edit, so you choose",
-    "file_missing": "the file isn't where Discjockey expects it",
-    "away": "its drive isn't connected",
-    "rekordbox_unreadable": "Same track needs a rekordbox library Discjockey can open",
-    "timing": "Discjockey couldn't line the new file up with your rekordbox track exactly; analyse the track again "
-              "in rekordbox and try again",
-    "not_analysed": "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues "
-                    "sit; analyse it in rekordbox, quit rekordbox, and try again",
-    "cloud": "this track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet",
-    "downloaded": "a file Discjockey downloaded is clean already",
-    "clean_aiff": "already a clean AIFF",
-    "named_already": "already has its clean name",
-    "needs_convert": "needs Convert to AIFF first",
-    "no_name": "no artist or title known",
-    "not_in_library": "not a file of your library",
-    "auto_refused": "an automatic upgrade was refused for it before",
-    "unclean": "rekordbox didn't close normally last time; open rekordbox, quit it, and try again",
-    "changed": "your rekordbox track changed while Discjockey was working on it; try again",
-    "space": "there isn't enough free space for the new AIFF file",
-    "rekordbox_open": "rekordbox is open; quit rekordbox, then try again",
-    "busy": "another Discjockey window or the Terminal is changing your rekordbox library; try again when it is done",
-    "rename_blocked": "Discjockey can only give this file its new name while it can point your rekordbox track at "
-                      "it, and it can't right now",
-    "later_batch": "it was planned again in a later batch",
-    "not_reached": "the sync stopped before it got to this one; it is tried again at your next sync",
-    "upgrade_waits": "a better version is waiting: Same track makes it an AIFF",
-    "not_missing": "its file is back, so there is nothing to put in its place",
-    "relocated": "this track was moved or removed in rekordbox since the replace, so Discjockey can't put it back safely",
-}
-
-
-# What a file that cannot be decoded says (`rekordbox preview`, `track spectrum`): the file's name, then the tool's reason.
-# Here and not in words.py: words.py imports this module
-COULDNT_READ = "Discjockey couldn't read {file}: {why}"
-
 
 class PreviewRefused(OpProblem):
     """Nothing to preview (a `refused` problem): `reason` is "unknown_track", "file_missing" or "away"."""

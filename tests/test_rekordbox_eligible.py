@@ -2,18 +2,21 @@
 tag rules (`expected_tags`, `tags_clean`) and `text_plan`. Pure: no file is read, nothing is decoded."""
 from __future__ import annotations
 
+import ast
+import inspect
 import os
 
 import pytest
 
+from discjockey import convert as convert_step
 from discjockey.audio import TEXT_FIELDS, FileFacts
-from discjockey.rekordbox import Entry, Status, TimelineOffset
+from discjockey.rekordbox import Entry, Status, TimelineOffset, eligible
+from discjockey.rekordbox import backup as rbbackup, session as rbsession, write as rbwrite
 from discjockey.rekordbox.eligible import (
     ACTIONS, REASONS, Eligible, Skip, aiff_action, convert, expected_tags, fields_kept, reason_of, rename, same_track,
     changed_since_import, same_track_quick, tags_clean, text_plan,
 )
 from discjockey.rekordbox.offset import EntryTiming
-from discjockey.rekordbox.preview import REASON_WORDS
 
 READY = Status("ready", False, "7.0.0", "/rb/master.db", None, "6000", "1")
 NONE = Status("none", False, None, None, None, None, None)
@@ -61,12 +64,50 @@ def why(verdict):
 # --- the reasons ---
 
 def test_every_reason_has_its_words_and_the_actions_are_three():
-    assert set(REASON_WORDS) == set(REASONS) and len(set(REASONS)) == len(REASONS)
+    assert all(said.text and not said.text.endswith(".") for said in REASONS.values())
     assert ACTIONS == ("same_track", "convert", "rename")
     assert reason_of(Eligible()) is None and reason_of(Skip("cloud")) == "cloud"
     assert {"unclean", "changed", "space", "rekordbox_open", "rename_blocked"} <= set(REASONS)  # stage B: a run finds them
     assert "not_reached" in REASONS                       # stage C: an Auto-upgrade batch that ended before this item
     assert "upgrade_waits" in REASONS                     # stage D: a parked upgrade wins over Convert and Rename
+
+
+# the functions that answer or refuse a Same track, quick or by its step (an undo's own refusals are not among them)
+SAME_TRACK_SOURCES = {
+    eligible: ("same_track_quick", "same_track", "_where", "_rekordbox_blocks"),
+    convert_step: ("check_space", "_timeline", "same_track"),
+    rbwrite: ("open_write", "_open_rw", "__init__", "_transaction", "_check_rows", "repoint"),
+    rbbackup: ("_copy_checked", "ensure"),
+    rbsession: ("ensure_backup", "writer"),
+}
+REFUSING = ("Skip", "skipped", "Skipped", "WriteRefused")
+
+
+def reasons_said_by(module, names):
+    """The reason literals the named functions of `module` refuse with, read from their code; `Skip(present ...)` of
+    `_where` names both of its reasons."""
+    found = set()
+    for fn in ast.walk(ast.parse(inspect.getsource(module))):
+        if not isinstance(fn, ast.FunctionDef) or fn.name not in names:
+            continue
+        for call in ast.walk(fn):
+            if isinstance(call, ast.Call) and getattr(call.func, "attr", getattr(call.func, "id", None)) in REFUSING:
+                found |= {c.value for c in ast.walk(call.args[0]) if isinstance(c, ast.Constant) and c.value in REASONS}
+    return found
+
+
+def test_every_reason_same_track_can_give_has_its_few_words():
+    found = set().union(*(reasons_said_by(module, names) for module, names in SAME_TRACK_SOURCES.items()))
+    assert {"no_upgrade", "needs_choice", "away", "file_missing", "unclean", "space", "cloud", "other_library",
+            "rekordbox_unreadable", "rekordbox_open", "changed"} <= found  # the scan sees them
+    assert [r for r in sorted(found) if not REASONS[r].short] == []
+
+
+def test_a_reason_reads_as_a_sentence_with_rekordbox_in_small_letters():
+    for said in REASONS.values():
+        head = said.sentence
+        assert head == f"{said.text}." if said.text.startswith("rekordbox") else head[0].isupper(), head
+        assert head.endswith(".") and not head.endswith(".."), head
 
 
 # --- Same track ---

@@ -3,8 +3,10 @@ from datetime import date, datetime
 
 import pytest
 
-from discjockey import batches, candidates, models, upgrades, words
+from discjockey import batches, candidates, models, rbstep, rename, upgrades, words
 from discjockey.hub import shapes
+from discjockey.rekordbox import eligible
+from discjockey.rekordbox.write import WriteRefused
 
 
 @pytest.mark.parametrize("day, today, said", [
@@ -441,3 +443,34 @@ def test_every_refusal_of_an_undo_reads_as_a_sentence_in_its_row():
     said = [*upgrades.UNDO_REFUSED.values(), *upgrades.UNDO_REFUSED_RENAMED.values(), *upgrades.UNDO_BLOCKED.values(),
             batches.NEWER_BATCH]
     assert [s for s in said if not ((s[0].isupper() or s.startswith("rekordbox ")) and s.endswith("."))] == []
+
+
+# --- one list of reasons (V6.5): the sentence of an item that did not go ---
+
+ITEM_ACTIONS = (*batches.RUNNABLE, "add_new", "discard")
+
+
+def test_every_item_that_did_not_go_reads_as_a_sentence():
+    said = [batches.words(reason, action) for reason in eligible.REASONS for action in ITEM_ACTIONS]
+    said += [batches.words("rename_blocked", "rename", rename.NO_FREE_NAME)]
+    assert [s for s in said if not ((s[0].isupper() or s.startswith("rekordbox ")) and s.endswith("."))] == []
+    assert [s for s in said if "{" in s] == []
+
+
+def test_a_placement_never_offers_new_track():
+    assert [r for r in eligible.REASONS if "New track" in batches.words(r, "place")] == []
+
+
+def test_a_placements_write_refusal_does_not_offer_new_track():
+    """The journal entry of a placement is Same track's (`source` upgrade), its check says `placed_missing`."""
+    for reason in ("rekordbox_unreadable", "unclean", "changed", "cloud"):
+        with pytest.raises(rbstep.Skipped) as refused:
+            rbstep.raise_refusal(WriteRefused(reason), {"source": "upgrade", "check": {"reason": "placed_missing"}})
+        assert str(refused.value) == batches.words(reason, "place")
+    with pytest.raises(rbstep.Skipped, match="Choose New track"):
+        rbstep.raise_refusal(WriteRefused("rekordbox_unreadable"), {"source": "upgrade", "check": {}})
+
+
+def test_a_reason_the_list_no_longer_knows_says_the_general_sentence():
+    for action in ITEM_ACTIONS:
+        assert batches.words("a_reason_of_an_older_batch", action) == words.SKIPPED_UNKNOWN

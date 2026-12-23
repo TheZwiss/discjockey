@@ -102,5 +102,14 @@
   {"id": "undone_files_and_names", "fn": "undone_words", "args": [["converted", "renamed"]], "expect": "Undone. Your old files and names are back."},
   {"id": "undone_placed", "fn": "undone_words", "args": [["placed_missing"]], "expect": "Upgrade undone. The song's file is missing again."},
   {"id": "undone_placed_two", "fn": "undone_words", "args": [["placed_missing", "placed_missing"]], "expect": "Undone. The songs' files are missing again."},
-  {"id": "undone_placed_among_others", "fn": "undone_words", "args": [["placed_missing", "swapped"]], "expect": "Undone. Your songs are as they were before."}
+  {"id": "undone_placed_among_others", "fn": "undone_words", "args": [["placed_missing", "swapped"]], "expect": "Undone. Your songs are as they were before."},
+  {"id": "item_no_upgrade", "fn": "item_text", "args": ["no_upgrade", "add_new"], "expect": "No better version is waiting. Nothing was changed."},
+  {"id": "item_away", "fn": "item_text", "args": ["away", "same_track"], "expect": "Its drive isn't connected. Nothing was changed."},
+  {"id": "item_cloud", "fn": "item_text", "args": ["cloud", "same_track"], "expect": "This track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet. Nothing was changed."},
+  {"id": "item_unclean", "fn": "item_text", "args": ["unclean", "same_track"], "expect": "rekordbox didn't close normally last time. Open rekordbox, quit it, and try again. Nothing was changed."},
+  {"id": "item_unreadable_same_track", "fn": "item_text", "args": ["rekordbox_unreadable", "same_track"], "expect": "Discjockey can't open this rekordbox version's library yet, so nothing was changed. Choose New track, or update Discjockey."},
+  {"id": "item_unreadable_convert", "fn": "item_text", "args": ["rekordbox_unreadable", "convert"], "expect": "Discjockey can't open this rekordbox version's library yet, so it can't point your rekordbox track at the file. Nothing was changed."},
+  {"id": "item_away_convert", "fn": "item_text", "args": ["away", "convert"], "expect": "The file's drive isn't connected, so nothing was changed."},
+  {"id": "item_rekordbox_first", "fn": "item_text", "args": ["rekordbox_open", "same_track"], "expect": "rekordbox is open; quit rekordbox, then try again. Nothing was changed."},
+  {"id": "item_unknown_reason", "fn": "item_text", "args": ["something_new", "same_track"], "expect": "Discjockey can't do this right now. Nothing was changed."}
 ]}

@@ -2,18 +2,10 @@
 // discjockey/hub/views.upgrade_ways builds them: the window's own decision functions, moved here.
 import type { Action, Outcome, Upgrade, UpgradeWay, UpgradeWayKey, UpgradeWays } from '../types';
 import { action, typed } from './actions';
+import { REASONS } from './checks';
 
 export type FakeUpgradeBlock = Omit<Upgrade, 'ways' | 'discard' | 'edit_text' | 'edit_tone'>;
 
-/** `words.SAME_TRACK_LINE` */
-const SAME_TRACK_LINE: Record<string, string> = {
-  rekordbox_unreadable: 'Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it as a new track.',
-  not_analysed: 'Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track.',
-  timing: 'Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track.',
-  cloud: "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead.",
-  file_missing: 'Same track needs your file where Discjockey expects it. Put it back, then try again.',
-  away: "Same track needs your file's drive connected. Connect it, then try again.",
-};
 const NO_REKORDBOX = 'No rekordbox on this Mac: the new file is a new track';
 const QUIT_REKORDBOX = 'Quit rekordbox before you replace';
 const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
@@ -25,7 +17,7 @@ export const replaceLabel = (up: Pick<Upgrade, 'what'>): string =>
   up.what === 'lossless version' ? 'Replace with lossless' : 'Replace with the better version';
 
 /** `words.same_track_reason_text` */
-const sameTrackReason = (why: string | null, result: string): string => SAME_TRACK_LINE[why ?? '']
+const sameTrackReason = (why: string | null, result: string): string => REASONS[why ?? '']?.card
   ?? (result === 'different' ? 'Same track needs the same edit' : !fits(result) ? 'Same track needs a measured match'
     : why ? "Same track isn't possible for this track right now" : 'Same track needs an AIFF file');
 
@@ -107,17 +99,8 @@ const becomeAiff = (n: number): string => plural(n, BECOMES_AIFF.text, 'Become A
 /** `views._new_aiff` */
 const newAiffRow = (r: SelectionRow): boolean => r.same_track === null && !r.aiff;
 
-/** `words.SAME_TRACK_SHORT` */
-const SAME_TRACK_SHORT: Record<string, string> = {
-  needs_choice: 'needs your choice', no_upgrade: 'no new version waiting', file_missing: 'its file is missing',
-  away: 'drive not connected', rekordbox_unreadable: "rekordbox's library can't be opened",
-  timing: 'analyse it again in rekordbox', not_analysed: 'not analysed in rekordbox yet',
-  cloud: "in rekordbox's Cloud Library Sync", rekordbox_open: 'rekordbox is open',
-  busy: 'rekordbox is being changed elsewhere', unclean: "rekordbox didn't close normally",
-  changed: 'changed in rekordbox meanwhile', space: 'not enough free space', rename_blocked: "can't be renamed now",
-};
 export const sameTrackShort = (reason: string | null): string =>
-  !reason ? 'Same track' : SAME_TRACK_SHORT[reason] ?? "can't be upgraded right now";
+  !reason ? 'Same track' : REASONS[reason]?.short ?? "can't be upgraded right now";
 
 export function selectionWays(rows: SelectionRow[], rekordboxState: string): UpgradeWays {
   const same = rows.filter((r) => r.same_track === null);

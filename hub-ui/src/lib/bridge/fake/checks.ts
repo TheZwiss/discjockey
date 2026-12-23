@@ -8,6 +8,89 @@ import { dayMonth } from './limitsWords';
 import { placeWords } from './places';
 import { songName } from './todoRows';
 
+/** `eligible.REASONS`: each reason's words side by side. `text`: a piece of a sentence; `short`: under a song's name;
+ *  `card`: what to do about it where New track is offered beside it */
+export type ReasonSaid = { text: string; short?: string; card?: string };
+export const REASONS: Record<string, ReasonSaid> = {
+  no_upgrade: { text: 'no better version is waiting', short: 'no better version waiting' },
+  needs_choice: { text: "it's a different edit, so you choose", short: 'needs your choice' },
+  file_missing: { text: "the file isn't where Discjockey expects it", short: 'its file is missing',
+    card: 'Same track needs your file where Discjockey expects it. Put it back, then try again.' },
+  away: { text: "its drive isn't connected", short: 'drive not connected',
+    card: "Same track needs your file's drive connected. Connect it, then try again." },
+  rekordbox_unreadable: { text: 'Same track needs a rekordbox library Discjockey can open',
+    short: "rekordbox's library can't be opened",
+    card: 'Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it as a new track.' },
+  timing: { text: "Discjockey couldn't line the new file up with your rekordbox track exactly; analyse the track again in rekordbox and try again",
+    short: 'analyse it again in rekordbox',
+    card: 'Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track.' },
+  not_analysed: { text: "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues sit; analyse it in rekordbox, quit rekordbox, and try again",
+    short: 'not analysed in rekordbox yet',
+    card: 'Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track.' },
+  cloud: { text: "this track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet",
+    short: "in rekordbox's Cloud Library Sync",
+    card: "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead." },
+  downloaded: { text: 'a file Discjockey downloaded is clean already' },
+  clean_aiff: { text: 'already a clean AIFF' },
+  named_already: { text: 'already has its clean name' },
+  needs_convert: { text: 'needs Convert to AIFF first' },
+  no_name: { text: 'no artist or title known' },
+  not_in_library: { text: 'not a file of your library' },
+  auto_refused: { text: 'an automatic upgrade was refused for it before' },
+  unclean: { text: "rekordbox didn't close normally last time; open rekordbox, quit it, and try again",
+    short: "rekordbox didn't close normally" },
+  changed: { text: 'your rekordbox track changed while Discjockey was working on it; try again', short: 'changed in rekordbox meanwhile' },
+  other_library: { text: 'your rekordbox library changed while Discjockey was working on it; try again', short: "rekordbox's library changed" },
+  space: { text: "there isn't enough free space for the new AIFF file", short: 'not enough free space' },
+  rekordbox_open: { text: 'rekordbox is open; quit rekordbox, then try again', short: 'rekordbox is open' },
+  busy: { text: 'another Discjockey window or the Terminal is changing your rekordbox library; try again when it is done',
+    short: 'rekordbox is being changed elsewhere' },
+  rename_blocked: { text: "Discjockey can only give this file its new name while it can point your rekordbox track at it, and it can't right now",
+    short: "can't be renamed now" },
+  later_batch: { text: 'it was planned again in a later batch' },
+  not_reached: { text: 'the sync stopped before it got to this one; it is tried again at your next sync' },
+  upgrade_waits: { text: 'a better version is waiting: Same track makes it an AIFF' },
+  not_missing: { text: 'its file is back, so there is nothing to put in its place' },
+  relocated: { text: "this track was moved or removed in rekordbox since the replace, so Discjockey can't put it back safely" },
+};
+
+/** `rbstep.REFUSED` without the sentences that carry a size or a name */
+const REFUSED: Record<string, string> = {
+  rekordbox_unreadable: "Discjockey can't open this rekordbox version's library yet, so nothing was changed. Choose New track, or update Discjockey.",
+  not_analysed: "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues sit. Nothing was changed. Analyse it in rekordbox, quit rekordbox, and try again.",
+  timing: "Discjockey couldn't line the new file up with your rekordbox track exactly, so nothing was changed. Analyse the track again in rekordbox and try again.",
+  cloud: "This track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet. Nothing was changed.",
+  unclean: "rekordbox didn't close normally last time. Open rekordbox, quit it, and try again. Nothing was changed.",
+  changed: 'Your rekordbox track changed while Discjockey was working on it, so nothing was changed. Try again.',
+  other_library: 'Your rekordbox library changed while Discjockey was working on it, so nothing was changed. Try again.',
+};
+/** `rbstep.OWN_FILE_REFUSED`, then `REFUSED` and `CONVERT_REFUSED`: what a file without a New track says. A fake rename
+ *  is only ever blocked by a name clash (`rbstep.NO_FREE_NAME_WORDS`) */
+const OWN_REFUSED: Record<string, string> = {
+  ...REFUSED,
+  rekordbox_unreadable: "Discjockey can't open this rekordbox version's library yet, so it can't point your rekordbox track at the file. Nothing was changed.",
+  rename_blocked: 'Every name this file could take is in use, so it keeps its name for now. Nothing was changed.',
+  downloaded: 'Discjockey downloaded this file: it is a clean AIFF already. Nothing was changed.',
+  no_name: "This song has no artist or title yet, so Discjockey can't give its file a clean name. Nothing was changed.",
+  upgrade_waits: 'A better version is waiting: Same track makes it an AIFF.',
+  clean_aiff: 'This file is a clean AIFF already: Give it its clean name.',
+  named_already: 'A clean AIFF with its clean name already.',
+  needs_convert: "This file isn't a clean AIFF yet: Convert to AIFF gives it its clean name too. Nothing was changed.",
+  away: "The file's drive isn't connected, so nothing was changed.",
+  not_missing: "The song's file is back where it was, so nothing was put in its place. Nothing was changed.",
+  file_missing: "Discjockey can't find the file where it expects it. Run a sync first, so it can find the file again. Nothing was changed.",
+};
+
+/** `batches.words`: the finished sentence of a skip, for an item of `action` */
+export function itemText(reason: string, action = 'same_track'): string {
+  const step = (action === 'same_track' ? REFUSED : OWN_REFUSED)[reason];
+  if (step) return step;
+  const said = REASONS[reason];
+  if (!said) return "Discjockey can't do this right now. Nothing was changed.";
+  const head = said.text.startsWith('rekordbox') ? said.text : said.text[0].toUpperCase() + said.text.slice(1);
+  return `${head}. Nothing was changed.`;
+}
+
 /** `report.BEATGRID` */
 const BEATGRID = '(lock the beatgrid first if you set it by hand)';
 /** `report.NO_RELOCATE`: rekordbox's Relocate offers only files of the same type. */

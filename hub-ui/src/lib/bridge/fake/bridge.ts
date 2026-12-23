@@ -23,7 +23,7 @@ import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
-import { batchCard, checkButtons, notUndoneText, onDay, undoFacts } from './checks';
+import { batchCard, checkButtons, itemText, notUndoneText, onDay, undoFacts } from './checks';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -54,7 +54,7 @@ import {
   counted, saveCount, saveHeadline, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
-import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, SKIP_WORDS as AIFF_SKIP_WORDS, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
+import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
   planOf, undoneWords } from './convert';
 import { SERVICES, NAMES, RECOMMENDED, serviceOf, limits as limitsOf, whatIf as whatIfOf, gate, syncSplit, cards } from './limits';
 import {
@@ -430,12 +430,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return { auto_waits: waits, auto_refused: waits ? null : t.upgrade!.auto_refused };
   };
   // --- Same track batches (issue 33 stage B): the fake keeps its batch records here ---
-  /** The engine's words for a skip its full check finds (preview.REASON_WORDS, the ones a fake scenario uses). */
-  const SKIP_WORDS: Record<string, string> = {
-    timing: "Discjockey couldn't line the new file up with your rekordbox track exactly; analyse the track again in rekordbox and try again",
-    not_analysed: "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues sit; analyse it in rekordbox, quit rekordbox, and try again",
-    changed: 'your rekordbox track changed while Discjockey was working on it; try again',
-  };
   /** `kind` / `scope` as `aiff_batches` has them (Same track: `upgrade`; Convert and Rename: `convert`); `left`: the songs
    *  of a selection the plan left out, listed as skipped in every result of the batch */
   type AiffBatch = { id: number; state: 'running' | 'stopped' | 'done'; stop_reason: AiffBatchResult['stop_reason'];
@@ -529,7 +523,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             // one track: the item's own words (as the engine's Refused), else the general sentence
             const only = total === 1 ? b.items[0] : null;
             return finish(false, body('done', null), 'refused',
-              (only && (only.message ?? (only.reason ? SKIP_WORDS[only.reason] ?? AIFF_SKIP_WORDS[only.reason] : null)))
+              only?.message
               || (b.kind === 'upgrade' ? 'None of these can be upgraded right now.' : NONE_CHANGEABLE)); }
           return end('done', null, null);
         }
@@ -543,9 +537,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const blocked = converting ? (done === 0 ? left().some((i) => { const x = track(i.track); return !!x && heldInRekordbox(s, x); }) : needsWrite)
           : needsWrite || done > 0 || !quick;
         if (s.rekordbox_running && blocked) {
-          if (quick && done === 0) { item.state = 'skipped'; item.reason = 'rekordbox_open'; }
-          return end(quick && done === 0 ? 'done' : 'stopped', quick && done === 0 ? null : 'rekordbox_open', 'rekordbox_open',
-            'rekordbox is open. Quit rekordbox, then try again. Discjockey changes your rekordbox tracks only while rekordbox is closed.');
+          // `convert.REKORDBOX_OPEN`: what a batch of one that is closed unrun also says of its song (`close_unrun`)
+          const open = 'rekordbox is open. Quit rekordbox, then try again. Discjockey changes your rekordbox tracks only while rekordbox is closed.';
+          if (quick && done === 0) Object.assign(item, { state: 'skipped', reason: 'rekordbox_open', message: open });
+          return end(quick && done === 0 ? 'done' : 'stopped', quick && done === 0 ? null : 'rekordbox_open', 'rekordbox_open', open);
         }
         emit({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? `${t.artist} \u2013 ${t.title}` : item.track,
           ...progressWords(b.items.map((i) => i.action), done, total) } as HubEvent);
@@ -556,17 +551,18 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             const r = planOf(s, { kind: 'tracks', tracks: [item.track] }, item.action === 'rename' ? 'rename' : undefined);
             const now = 'plan' in r ? r.plan : null;
             const planned = now?.items[0];
-            if (late) Object.assign(item, { state: 'skipped', reason: late, message: AIFF_SKIP_WORDS[late] ?? null });
+            if (late) Object.assign(item, { state: 'skipped', reason: late, message: itemText(late, item.action) });
             else if (!t || !planned) {
               const why = now?.skipped[0];
-              Object.assign(item, { state: 'skipped', reason: why?.reason ?? 'file_missing', message: why?.message ?? AIFF_SKIP_WORDS.file_missing });
+              Object.assign(item, { state: 'skipped', reason: why?.reason ?? 'file_missing', message: why?.message ?? itemText('file_missing', item.action) });
             } else {
               const did = applyItem(s, t, planned, b.id);
               Object.assign(item, { action: planned.action, state: 'done', message: did.message, path: did.path, rekordbox: did.rekordbox });
             }
-          } else if (!t?.upgrade) Object.assign(item, { state: 'skipped', reason: 'no_upgrade' });
-          else if (!t.upgrade.swap_safe) Object.assign(item, { state: 'skipped', reason: 'needs_choice' });
-          else if (late) Object.assign(item, { state: 'skipped', reason: late, message: SKIP_WORDS[late] ?? null });
+          } else if (!t?.upgrade || !t.upgrade.swap_safe || late) {
+            const reason = !t?.upgrade ? 'no_upgrade' : !t.upgrade.swap_safe ? 'needs_choice' : late!;
+            Object.assign(item, { state: 'skipped', reason, message: itemText(reason) });
+          }
           else {
             apply(t, 'same_track', b.id);
             Object.assign(item, { state: 'done', message: 'Upgraded, your cues stayed.', path: pathOf(t) ?? null,
@@ -1641,7 +1637,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             return finish(true, batchBody(null, 'done', null, results));
           }
           const t = track(ids[n++]);
-          if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: null,
+          if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: itemText('no_upgrade', mode),
             path: null, rekordbox: null });
           else {
             emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`, lead: '', count: '' } as HubEvent);

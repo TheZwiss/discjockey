@@ -376,9 +376,9 @@ def test_a_preview_words_each_song_and_answers_the_same_card_for_both_ways(hub):
     asked = [*lib.tracks, "nope"]
     same, new = preview_of(api, asked, "same_track"), preview_of(api, asked, "new_track")
     assert [r["what_text"] for r in same["items"]] == [
-        "Same track", "Same track", "its file is missing", "no new version waiting"]
+        "Same track", "Same track", "its file is missing", "no better version waiting"]
     assert [r["what_text"] for r in new["items"]] == [
-        "New track", "New track", "its file is missing", "no new version waiting"]
+        "New track", "New track", "its file is missing", "no better version waiting"]
     for key in ("ways", "before_text", "discard"):
         assert same[key] == new[key], key
     assert same["before_text"] == "2 upgrades keep their cues. 2 wait for something else."

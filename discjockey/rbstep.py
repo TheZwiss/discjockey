@@ -106,11 +106,20 @@ class Skipped(UpgradeProblem):
         self.detail = detail or {}
 
 
+def refusal(reason: str, *, own_file: bool = False) -> str | None:
+    """The sentence a step refuses with for `reason`, with its placeholders; None for a reason no step words.
+    `own_file`: the step works on the user's own file, so a reason in `OWN_FILE_REFUSED` says that sentence instead of
+    Same track's."""
+    return (own_file and OWN_FILE_REFUSED.get(reason)) or REFUSED.get(reason) or CONVERT_REFUSED.get(reason)
+
+
 def skipped(reason: str, /, *, own_file: bool = False, **words) -> Skipped:
     """`Skipped(reason)` with the design's words for it (`REFUSED`, `CONVERT_REFUSED`), `words` put into their
     placeholders; Convert's and Rename's steps raise their refusals through it. `own_file`: the step works on the
     user's own file, so a reason in `OWN_FILE_REFUSED` says that sentence instead of Same track's."""
-    text = (own_file and OWN_FILE_REFUSED.get(reason)) or REFUSED.get(reason) or CONVERT_REFUSED[reason]
+    text = refusal(reason, own_file=own_file)
+    if text is None:
+        raise KeyError(reason)
     return Skipped(reason, text.format(**words), words or None)
 
 
@@ -188,14 +197,16 @@ WAITING = {"upgrade": "; the upgrade is still waiting.", "file": ".", "rename": 
 
 
 def raise_refusal(err: BaseException, op: dict) -> None:
-    """A refusal of the backup or the write (nothing changed) as this step's answer (`op`: the step's journal entry)."""
+    """A refusal of the backup or the write (nothing changed) as this step's answer (`op`: the step's journal entry).
+    Convert's, Rename's and a placement's refusals say the words of a file without a New track."""
     if isinstance(err, RekordboxOpened):
         raise err
     if isinstance(err, WriteRefused):
         if err.reason == "rekordbox_open":
             raise RekordboxOpened() from err
         if err.reason in REFUSED and err.reason not in ("needs_choice", "space"):
-            raise skipped(err.reason, own_file=op.get("source") in ("file", "rename")) from err
+            placement = (op.get("check") or {}).get("reason") == "placed_missing"  # a placement has no New track
+            raise skipped(err.reason, own_file=placement or op.get("source") in ("file", "rename")) from err
         raise Skipped(err.reason, REFUSED["changed"]) from err
     if not isinstance(err, Exception):
         raise err

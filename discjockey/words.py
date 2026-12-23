@@ -27,7 +27,7 @@ from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
 from .library import MUSIC_GONE_TITLE
 from .models import CONTAINER_NAMES
 from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
-from .rekordbox.preview import REASON_WORDS
+from .rekordbox import eligible
 from .report import whole_ms
 
 
@@ -111,10 +111,13 @@ def clock(iso: str) -> str:
     return _local(iso).strftime("%H:%M")
 
 
+# a file that cannot be decoded (`rekordbox preview`, `track spectrum`): the file's name, then the tool's reason
+COULDNT_READ = "Discjockey couldn't read {file}: {why}"
+
 REKORDBOX_STATE = {"ready": "rekordbox's library can be read", "none": "no rekordbox library on this Mac",
                    "unreadable": "rekordbox's library can't be read"}
 REKORDBOX_PROBLEM = {
-    "unclean": "rekordbox didn't close normally last time; open rekordbox, quit it, and try again",
+    "unclean": eligible.REASONS["unclean"].text,
     "busy": "rekordbox is open and its library is busy right now",
     "key": "Discjockey can't unlock rekordbox's library",
     "db_version": "rekordbox's library is a version Discjockey doesn't know",
@@ -617,6 +620,8 @@ FAVOURITES_NOT_THERE = "Not in your favourites: {names}."
 FAVOURITE_MOVED = "{name} is now favourite {place} of {total}."
 FAVOURITE_IN_PLACE = "{name} is favourite {place} of {total} already."
 NOTHING_CHANGED = "Nothing was changed."
+# a skip whose stored reason the list of reasons no longer knows (an older batch's)
+SKIPPED_UNKNOWN = f"Discjockey can't do this right now. {NOTHING_CHANGED}"
 UNDO_LATER_WHY = "undoes the later batch first"  # the next of a track that `batches.NEWER_BATCH` refuses
 UPGRADES_WAIT_WHY = "lists the better versions waiting for you"  # the next of a sync that found one
 # `tools update` and `tools rollback` (yt-dlp in the support folder; `tool_updates` holds the errors' words)
@@ -983,7 +988,8 @@ def preview_words(out: dict) -> dict:
                           **({"writing_text": WRITING_WORDS} if rb.get("writing") else {})},
             "timing": {**out["timing"], "result_text": TIMING_WORDS[out["timing"]["result"]]},
             "eligible": {k: v for action, reason in out["eligible"].items() for k, v in (
-                (action, reason), (f"{action}_text", "possible" if reason is None else REASON_WORDS[reason]))}}
+                (action, reason),
+                (f"{action}_text", "possible" if reason is None else eligible.REASONS[reason].text))}}
 
 
 # English month abbreviations, never the locale's (the words are the engine's, the window and the command line say the
@@ -2684,18 +2690,6 @@ CUES_LAND = "Cues set at the same times land on the same beats"
 CUES_FIT = "Relocate your old track: cues fit"
 CUES_DIFFERENT_EDIT = "A different edit: set the cues again"
 CUES_UNSURE = "Unsure if your cues fit: listen first"
-# why Same track can't run, as the line under the card (`needs_choice` is said from the measurement); the window's
-# words, next to `rekordbox.preview.REASON_WORDS` (merging the two is the batch's work)
-SAME_TRACK_LINE = {
-    "rekordbox_unreadable": "Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it "
-                            "as a new track.",
-    "not_analysed": "Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new "
-                    "track.",
-    "timing": "Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track.",
-    "cloud": "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead.",
-    "file_missing": "Same track needs your file where Discjockey expects it. Put it back, then try again.",
-    "away": "Same track needs your file's drive connected. Connect it, then try again.",
-}
 SAME_EDIT_NEEDED = "Same track needs the same edit"
 MEASURED_MATCH_NEEDED = "Same track needs a measured match"
 SAME_TRACK_NOT_NOW = "Same track isn't possible for this track right now"
@@ -2704,17 +2698,7 @@ DISCARD_NEW_VERSION = "Discard the new version"
 DISCARD_TIP = "Deletes the new version; it isn't offered again"
 DISCARD_TIP_MANY = "Deletes the new versions; they aren't offered again"
 NOTHING_TO_DISCARD = "None of these has a new version"
-# several upgrades selected (`UpgradePreviewAnswer`): the card's words and the rows' few words. The row's words are the
-# window's `SAME_TRACK_WHY`, verbatim (merging them with `rekordbox.preview.REASON_WORDS` is the batch's work)
-SAME_TRACK_SHORT = {
-    "needs_choice": "needs your choice", "no_upgrade": "no new version waiting", "file_missing": "its file is missing",
-    "away": "drive not connected", "rekordbox_unreadable": "rekordbox's library can't be opened",
-    "timing": "analyse it again in rekordbox", "not_analysed": "not analysed in rekordbox yet",
-    "cloud": "in rekordbox's Cloud Library Sync", "rekordbox_open": "rekordbox is open",
-    "busy": "rekordbox is being changed elsewhere", "unclean": "rekordbox didn't close normally",
-    "changed": "changed in rekordbox meanwhile", "space": "not enough free space",
-    "rename_blocked": "can't be renamed now",
-}
+# several upgrades selected (`UpgradePreviewAnswer`): the card's words and the rows' few words
 NOT_UPGRADEABLE_NOW = "can't be upgraded right now"
 FILES_BECOME_AIFF = "Files that aren't AIFF become AIFF files"
 NEW_REKORDBOX_TRACKS = "rekordbox lists them as new tracks"
@@ -2727,7 +2711,8 @@ def same_track_short(reason: str | None) -> str:
     """Why a selected song stays, in a few words; "Same track" when nothing keeps it (`reason` None)."""
     if not reason:
         return SAME_TRACK
-    return SAME_TRACK_SHORT.get(reason, NOT_UPGRADEABLE_NOW)
+    said = eligible.REASONS.get(reason)
+    return (said and said.short) or NOT_UPGRADEABLE_NOW
 
 
 def way_label(way: str, n: int | None) -> str:
@@ -3008,8 +2993,8 @@ def same_track_reason_text(why_not: str | None, result: str) -> str:
     """Why Same track isn't offered: a reason with its own line, then a different edit, then no measured match, then
     "isn't possible right now" (a reason without a line of its own), then the AIFF line. `why_not`: the upgrade's reason
     key; `result`: what the two files measured as."""
-    if line := SAME_TRACK_LINE.get(why_not or ""):
-        return line
+    if (said := eligible.REASONS.get(why_not or "")) and said.card:
+        return said.card
     if result == "different":
         return SAME_EDIT_NEEDED
     if result not in ("exact", "shifted"):

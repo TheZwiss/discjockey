@@ -117,7 +117,9 @@ const ENGINE_ONLY_FNS = new Set([
   // a batch's day after its list's title (V6.5/V6.6): the panel still words it in its template
   'on_day',
   // what an undo says of the songs that went back (V6.5/V6.6): the window's toast only counts them
-  'undone_words']);
+  'undone_words',
+  // the sentence of a song a batch skipped (V6.5/V6.6): the window shows the answer's `message` as it comes
+  'item_text']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
@@ -149,7 +151,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window leaves the "add the new file" step out for a different edit rekordbox can't relocate to
   'card_added_different_other_type', 'card_added_not_compared_other_type',
   // the window asks about a placement for a missing file as about a replace, as if there were an old file to bring back
-  'undo_placed', 'undo_placed_in_rekordbox', 'undo_many_placed', 'undo_placed_and_upgrade', 'undo_placed_and_converted']);
+  'undo_placed', 'undo_placed_in_rekordbox', 'undo_many_placed', 'undo_placed_and_upgrade', 'undo_placed_and_converted',
+  // the window's copy says "new version" for a song with no parked one and has no words for a library swapped meanwhile
+  'short_no_upgrade', 'short_other_library']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
