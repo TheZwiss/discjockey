@@ -23,7 +23,7 @@ from discjockey.hub import catalog
 from discjockey.library import run_lock
 from discjockey.settings import Settings, load_settings, save_settings
 from hub_helpers import ID2, choose_music, fake_import, import_folder, music_root
-from test_cli_golden import WRITES, check_golden
+from test_cli_golden import WRITES, check_golden, golden_run
 from test_cli_locks import fake_locks  # noqa: F401 - fixture
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
 
@@ -317,9 +317,9 @@ def test_the_pages_of_the_four_commands_are_the_golden_text(music, capsys, tmp_p
     assert {"folder_add", "folder_remove", "settings_set"} <= set(WRITES)
 
     def page(argv):
-        code, out, _ = run(argv, capsys)
+        code, out, _ = golden_run(argv, tmp_path, capsys)
         assert code == OK
-        return out.replace(str(tmp_path), "<tmp>")
+        return out
 
     check_golden("folder_add", page(["folder", "add", str(folder)]))
     check_golden("folder_remove", page(["folder", "remove", str(folder), "--yes"]))

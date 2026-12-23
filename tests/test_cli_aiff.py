@@ -173,10 +173,10 @@ def test_library_facts_without_a_music_folder_is_refused(tmp_path, monkeypatch, 
 
 
 def test_golden_the_page_of_library_facts(three, capsys, tmp_path):
-    from test_cli_golden import WRITES, check_golden
-    code, out, err = run(["library", "facts"], capsys)
+    from test_cli_golden import WRITES, check_golden, golden_run
+    code, out, err = golden_run(["library", "facts"], tmp_path, capsys)
     assert code == OK and "library_facts" in WRITES
-    check_golden("library_facts", out.replace(str(tmp_path), "<tmp>"))
+    check_golden("library_facts", out)
 
 
 # --- a dry run reads missing facts in memory, up to 50 files ---
@@ -846,28 +846,28 @@ def test_convert_songs_is_one_batch_started_by_the_user(world, capsys):
     assert [(i.action, i.state) for i in row.items] == [("convert", "done"), ("convert", "done"), ("rename", "done")]
 
 
-def scrubbed(out: str, tmp_path) -> str:
-    """A page as the golden holds it: the temp folder and the backup's name (the time it was made) said by a word."""
-    return re.sub(r"\d{8}T\d{6}Z(?:-\d+)?", "<backup>", out.replace(str(tmp_path), "<tmp>"))
+def unstamped(out: str) -> str:
+    """A page as the golden holds it: the backup's name (the time it was made) said by a word."""
+    return re.sub(r"\d{8}T\d{6}Z(?:-\d+)?", "<backup>", out)
 
 
 def test_the_page_of_a_run_is_the_batch_and_what_to_do_in_rekordbox(world, capsys, tmp_path):
-    from test_cli_golden import WRITES, check_golden
+    from test_cli_golden import WRITES, check_golden, golden_run
     found = world()
-    code, out, err = run(["aiff", "convert", found.tracks[0], found.tracks[2]], capsys)
+    code, out, err = golden_run(["aiff", "convert", found.tracks[0], found.tracks[2]], tmp_path, capsys)
     assert code == OK and "aiff_convert" in WRITES
-    check_golden("aiff_convert", scrubbed(out, tmp_path))
+    check_golden("aiff_convert", unstamped(out))
     assert "step:look" in out and "step:reload_tag" not in out  # rekordbox's text is written: a look, no Reload Tag
     assert "Made 1 file AIFF, gave 1 file its clean name." in out + err and f"Next: {cmd('batch show aiff:1')}" in err
     assert "Your turn: " in err and f"Then: {cmd('check done')}" in err  # the Reload Tag step of a convert
 
 
 def test_the_page_of_a_rename_run(world, capsys, tmp_path):
-    from test_cli_golden import WRITES, check_golden
+    from test_cli_golden import WRITES, check_golden, golden_run
     found = world()
-    code, out, err = run(["aiff", "rename", "--all"], capsys)
+    code, out, err = golden_run(["aiff", "rename", "--all"], tmp_path, capsys)
     assert code == OK and "aiff_rename" in WRITES
-    check_golden("aiff_rename", scrubbed(out, tmp_path))
+    check_golden("aiff_rename", unstamped(out))
 
 
 def test_a_run_by_view_and_by_the_cdj_group_is_started_by_make_aiff_and_cdj_all_and_a_rename_by_the_user(world, capsys):

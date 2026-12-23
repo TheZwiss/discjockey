@@ -210,18 +210,36 @@ def words(entry, root: Path) -> list[str]:
     return shlex.split(entry.example)
 
 
+def scrubbed_answer(text: str, root: Path, also: tuple = ()) -> dict:
+    """An answer's `--json` text with `root` (and every regex in `also`) replaced by a fixed word, parsed. A golden
+    lays its page out from this: the printer pads a column to its longest cell, so a finished page with the temp folder
+    replaced still has that folder's length in its column widths, and differs from machine to machine."""
+    text = text.replace(json.dumps(str(root))[1:-1], "<tmp>")
+    for pattern, word in also:
+        text = re.sub(pattern, word, text)
+    return json.loads(text)
+
+
+def golden_run(argv: list[str], root: Path, capsys, *, also: tuple = ()) -> tuple[int, str, str]:
+    """`run` for a golden: the line runs as typed (a write runs once), and its page is laid out from the scrubbed
+    answer. Returns (exit code, page, stderr); stderr is as typed, paths included."""
+    real = cli.render_text
+
+    def render_scrubbed(env, flags, **kw):
+        return real(scrubbed_answer(json.dumps(env, ensure_ascii=False), root, also), flags, **kw)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(cli, "render_text", render_scrubbed)
+        return run(argv, capsys)
+
+
 def golden_page(argv: list[str], root: Path, capsys, *, also: tuple = ()) -> tuple[int, str, str, dict]:
-    """The page of a command as its golden keeps it, and the notices that went with it: the line runs with `--json`, `root`
-    (and every regex in `also`) is replaced by a fixed word in that text, and the page is printed from the scrubbed
-    answer. The printer pads its columns to the longest cell, so scrubbing the finished page (the old way) made the
-    golden depend on how long the temp folder's name was. Returns (exit code, page, notices as stderr holds them, the
-    scrubbed envelope)."""
+    """The page of a command as its golden keeps it, and the notices that went with it: the line runs with `--json`, and
+    the page is printed from the scrubbed answer (`scrubbed_answer`). Returns (exit code, page, notices as stderr holds
+    them, the scrubbed envelope)."""
     code, out, _ = run([*argv, "--json"], capsys)
     notices = "\n".join(cli.notices(cli.runnable(json.loads(out))))
-    out = out.replace(json.dumps(str(root))[1:-1], "<tmp>")
-    for pattern, word in also:
-        out = re.sub(pattern, word, out)
-    env = json.loads(out)
+    env = scrubbed_answer(out, root, also)
     text = cli.render_text(env, parser.parse(argv).flags)
     return code, text + "\n" if text else "", notices, env
 

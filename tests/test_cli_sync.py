@@ -254,13 +254,12 @@ def test_a_sync_whose_report_cannot_be_read_and_exit_code_is_1_is_failed(synced,
 def test_golden_the_page_of_a_sync_run(synced, capsys, tmp_path):
     import re
 
-    from test_cli_golden import WRITES, check_golden
+    from test_cli_golden import WRITES, check_golden, golden_run
     synced(["mp3", "aiff"])
     assert run_json(["sync", "read"], capsys)[0] == OK
-    code, out, err = run(["sync", "run"], capsys)
+    code, out, err = golden_run(["sync", "run"], tmp_path, capsys)
     assert code == OK and "sync_run" in WRITES
-    text = out.replace(str(tmp_path), "<tmp>")
-    text = re.sub(r"reports/\d{4}-\d{2}-\d{2}_\d{6}\.md", "reports/<stamp>.md", text)  # the clock of the run
+    text = re.sub(r"reports/\d{4}-\d{2}-\d{2}_\d{6}\.md", "reports/<stamp>.md", out)  # the clock of the run
     check_golden("sync_run", text)
 
 

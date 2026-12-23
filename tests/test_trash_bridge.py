@@ -348,7 +348,8 @@ def test_track_trash_when_macos_refuses_finder_says_what_the_person_does_and_for
 
 
 def test_golden_the_page_of_a_track_trash(cli_lib, capsys, tmp_path):
-    from test_cli_golden import WRITES, check_golden
-    code, out, err = run(["track", "trash", "t1", "local:1", "--yes"], capsys)
+    from test_cli_golden import WRITES, check_golden, golden_run
+    code, out, err = golden_run(["track", "trash", "t1", "local:1", "--yes"], tmp_path, capsys,
+                                also=((r'/[^ "\n]*/trash\d*/', "<trash>/"),))
     assert code == OK and "track_trash" in WRITES
-    check_golden("track_trash", re.sub(r"/[^ \n]*/trash\d*/", "<trash>/", out.replace(str(tmp_path), "<tmp>")))
+    check_golden("track_trash", out)

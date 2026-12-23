@@ -688,25 +688,21 @@ def test_the_bridge_takes_tracks_or_a_batch_for_a_check_but_not_both(lib):
 # --- the text pages ---
 
 def test_golden_the_pages_of_a_discard_an_undo_and_a_check(lib, capsys, tmp_path):
-    from test_cli_golden import WRITES, check_golden
+    from test_cli_golden import WRITES, check_golden, golden_run
     found = lib(["mp3", "aiff"])
     assert run(["upgrade", "apply", found.tracks[0], *NEW], capsys)[0] == OK
-    code, out, err = run(["upgrade", "discard", found.tracks[1], "--dry-run"], capsys)
-    assert code == OK and "upgrade_discard_dry_run" in WRITES
-    check_golden("upgrade_discard_dry_run", out.replace(str(tmp_path), "<tmp>"))
-    code, out, err = run(["upgrade", "discard", found.tracks[1], "--yes"], capsys)
-    assert code == OK and "upgrade_discard" in WRITES
-    check_golden("upgrade_discard", out.replace(str(tmp_path), "<tmp>"))
-    code, out, err = run(["track", "undo", found.tracks[0], "--dry-run"], capsys)
-    assert code == OK and "track_undo_dry_run" in WRITES
-    check_golden("track_undo_dry_run", out.replace(str(tmp_path), "<tmp>"))
-    code, out, err = run(["track", "undo", found.tracks[0], "--yes"], capsys)
-    assert code == OK and "track_undo" in WRITES
-    check_golden("track_undo", out.replace(str(tmp_path), "<tmp>"))
+
+    def page(name, argv):
+        code, out, _ = golden_run(argv, tmp_path, capsys)
+        assert code == OK and name in WRITES
+        check_golden(name, out)
+
+    page("upgrade_discard_dry_run", ["upgrade", "discard", found.tracks[1], "--dry-run"])
+    page("upgrade_discard", ["upgrade", "discard", found.tracks[1], "--yes"])
+    page("track_undo_dry_run", ["track", "undo", found.tracks[0], "--dry-run"])
+    page("track_undo", ["track", "undo", found.tracks[0], "--yes"])
     assert run(["upgrade", "apply", found.tracks[0], *NEW], capsys)[0] == OK
-    code, out, err = run(["check", "done", found.tracks[0]], capsys)
-    assert code == OK and "check_done" in WRITES
-    check_golden("check_done", out.replace(str(tmp_path), "<tmp>"))
+    page("check_done", ["check", "done", found.tracks[0]])
 
 
 def test_check_done_batch_leaves_a_song_a_later_batch_changed_again(lib, capsys):

@@ -312,13 +312,13 @@ def test_help_json_lists_the_three_commands_with_their_flags(lib, capsys):
 # --- the text pages ---
 
 def test_golden_the_pages_of_a_download_again_and_a_dont_want(lib, capsys, tmp_path):
-    from test_cli_golden import WRITES, check_golden
-    code, out, err = run(["missing", "download", "t1", "t2"], capsys)
+    from test_cli_golden import WRITES, check_golden, golden_run
+    code, out, err = golden_run(["missing", "download", "t1", "t2"], tmp_path, capsys)
     assert code == OK and "missing_download" in WRITES
-    check_golden("missing_download", out.replace(str(tmp_path), "<tmp>"))
-    code, out, err = run(["missing", "dont-want", "t1", "t4", "t5", "--yes"], capsys)
+    check_golden("missing_download", out)
+    code, out, err = golden_run(["missing", "dont-want", "t1", "t4", "t5", "--yes"], tmp_path, capsys)
     assert code == OK and "missing_dont_want" in WRITES
-    check_golden("missing_dont_want", out.replace(str(tmp_path), "<tmp>"))
+    check_golden("missing_dont_want", out)
 
 
 def test_track_show_words_a_missing_song_in_the_engines_lines_not_raw_keys(lib, capsys):

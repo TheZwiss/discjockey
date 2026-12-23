@@ -344,12 +344,11 @@ def test_the_phase_reads_rekordboxs_library_only_when_no_other_writer_holds_it(l
 # --- the page ---
 
 def test_golden_the_page_of_the_phase_alone(lib, capsys, tmp_path):
-    from test_cli_golden import WRITES, check_golden
+    from test_cli_golden import WRITES, check_golden, golden_run
     lib(["mp3", "aiff"])
-    code, out, err = run(PHASE, capsys)
+    code, out, err = golden_run(PHASE, tmp_path, capsys)
     assert code == OK and "sync_run_auto_upgrade_only" in WRITES
-    text = out.replace(str(tmp_path), "<tmp>")
-    text = re.sub(r"report:\d{4}-\d{2}-\d{2}_\d{6}", "report:<stamp>", text)
+    text = re.sub(r"report:\d{4}-\d{2}-\d{2}_\d{6}", "report:<stamp>", out)
     text = re.sub(r"\d{8}T\d{6}Z(?:-\d+)?", "<backup>", text)
     check_golden("sync_run_auto_upgrade_only", text)
     assert "Your turn: " in err and f"Next: {cmd('batch show aiff:1')}" in err

@@ -424,22 +424,22 @@ def test_the_windows_resume_link_shows_a_stopped_terminal_batch_of_a_library_vie
 BACKUP_STAMP = r"\d{8}T\d{6}Z(?:-\d+)?"  # a backup's name is its time
 
 
-def unstamped(text: str, tmp_path) -> str:
-    """A page as the golden keeps it: no temp folder, no backup's time stamp."""
-    return re.sub(BACKUP_STAMP, "<backup>", text.replace(str(tmp_path), "<tmp>"))
+def unstamped(text: str) -> str:
+    """A page as the golden keeps it: no backup's time stamp."""
+    return re.sub(BACKUP_STAMP, "<backup>", text)
 
 
 def test_golden_the_pages_of_a_resume_and_an_undo(lib, capsys, tmp_path, monkeypatch):
-    from test_cli_golden import WRITES, check_golden
+    from test_cli_golden import WRITES, check_golden, golden_run
     found = lib(["mp3", "aiff"])
     stopped_batch(found, capsys, monkeypatch)
-    code, out, err = run(["batch", "resume", "aiff:1"], capsys)
+    code, out, err = golden_run(["batch", "resume", "aiff:1"], tmp_path, capsys)
     assert code == OK and "batch_resume" in WRITES
-    check_golden("batch_resume", unstamped(out, tmp_path))
+    check_golden("batch_resume", unstamped(out))
     assert "Your turn: " in err and f"Then: {cmd('check done --batch aiff:1')}" in err
-    code, out, err = run(["batch", "undo", "aiff:1", "--yes"], capsys)
+    code, out, err = golden_run(["batch", "undo", "aiff:1", "--yes"], tmp_path, capsys)
     assert code == OK and "batch_undo" in WRITES
-    check_golden("batch_undo", unstamped(out, tmp_path))
+    check_golden("batch_undo", unstamped(out))
 
 
 # --- rekordbox backups and rekordbox restore (part b) ---
